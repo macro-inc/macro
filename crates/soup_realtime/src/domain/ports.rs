@@ -75,6 +75,14 @@ pub trait UserAccessExpander: Send + Sync + 'static {
         &self,
         entities: &[Entity<'static>],
     ) -> impl Future<Output = Result<Vec<SharedAccess>, Report>> + Send;
+
+    /// Returns the current accessors of `entity` (a channel's active members),
+    /// read now: [`Self::expand_user_access`] may answer from a cache a few
+    /// seconds old, which misses the access change a patch reports.
+    fn current_accessors(
+        &self,
+        entity: &Entity<'static>,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, Report>> + Send;
 }
 
 /// Publishes recipient-targeted Soup patches.

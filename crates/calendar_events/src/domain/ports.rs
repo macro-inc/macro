@@ -8,6 +8,7 @@ use futures::future::BoxFuture;
 use rootcause::Report;
 use uuid::Uuid;
 
+use super::calendar_color::{CalendarColor, CalendarColorWrite};
 use super::copies::{CopyChange, CopyRefusal};
 use super::ics::{
     CalendarEventExport, CalendarEventForward, CalendarEventIcs, EventSnapshot, ForwardedCopy,
@@ -29,9 +30,10 @@ use super::models::{
     CalendarSyncFailure, CalendarSyncHealth, CalendarSyncStatus, DisconnectedCalendar,
     DueCalendarReminder, EventDetails, GoogleCalendarSyncSnapshot, GoogleEventSyncBatch,
     GoogleScopeSet, GoogleSyncPlan, GoogleWatchChannel, GoogleWatchConfig, GuestPolicy,
-    MeetingCopy, OccurrenceListing, OccurrenceRange, OwnedInbox, ProviderCalendar,
+    MeetingCopy, OccurrenceListing, OccurrenceRange, OwnOrganizers, OwnedInbox, ProviderCalendar,
     ProviderCalendarTarget, StoredGoogleCalendar, TeamOutOfOffice, VisibleCalendar,
 };
+use super::time_zone::{ResolvedTimeZone, TimeZoneFacts, TimeZoneSettings, TimeZoneSettingsChange};
 
 /// Classification supplied by provider adapters to backfill policy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -60,6 +62,7 @@ pub struct CalendarProviderError {
     kind: CalendarProviderErrorKind,
     message: String,
     retry_after: Option<std::time::Duration>,
+    refused: bool,
 }
 
 impl CalendarProviderError {
@@ -69,6 +72,7 @@ impl CalendarProviderError {
             kind,
             message: message.into(),
             retry_after: None,
+            refused: false,
         }
     }
 
@@ -79,7 +83,27 @@ impl CalendarProviderError {
             kind: CalendarProviderErrorKind::Deferred,
             message: message.into(),
             retry_after,
+            refused: false,
         }
+    }
+
+    /// A [`CalendarProviderErrorKind::Permanent`] change the adapter refuses
+    /// before sending anything to the provider, with a message written for
+    /// the user. Mutations show the message alone, without the "request
+    /// failed" prefix, since no request was made.
+    pub fn refused(message: impl Into<String>) -> Self {
+        Self {
+            kind: CalendarProviderErrorKind::Permanent,
+            message: message.into(),
+            retry_after: None,
+            refused: true,
+        }
+    }
+
+    /// Whether the adapter refused the change before any provider request;
+    /// see [`Self::refused`].
+    pub fn is_refused(&self) -> bool {
+        self.refused
     }
 
     /// When a [`CalendarProviderErrorKind::Deferred`] call may be retried.
@@ -510,6 +534,17 @@ pub trait CalendarEventLabelReader: Send + Sync + 'static {
         requester_id: &'a str,
         event_ids: &'a [Uuid],
     ) -> BoxFuture<'a, Result<HashMap<Uuid, EventLabels>, Report>>;
+
+    /// The organizers of the events the requester made: the address of each
+    /// of their own inboxes, and the Google group calendars those inboxes can
+    /// write, whose events are theirs only when they created them. A
+    /// calendar whose id is a person's address (a colleague's primary
+    /// calendar shared with edit rights) is never theirs, and delegated
+    /// inboxes are not theirs either.
+    fn own_organizers<'a>(
+        &'a self,
+        requester_id: &'a str,
+    ) -> BoxFuture<'a, Result<OwnOrganizers, Report>>;
 }
 
 /// Inbound service port for querying calendar occurrence projections.
@@ -553,13 +588,13 @@ pub trait CalendarOccurrenceService: Send + Sync + 'static {
         limit: u16,
     ) -> impl Future<Output = Result<Vec<TeamOutOfOffice>, Report>> + Send;
 
-    /// The IANA time zone of the requester's primary calendar, resolved the
-    /// same way event creation picks its default target. `None` when no
-    /// calendar is connected or the provider reported no zone.
-    fn primary_time_zone(
+    /// The requester's time zone: the default they chose in calendar
+    /// settings, else their primary calendar's. Every reader of "this
+    /// person's zone" asks here. `None` when neither names one.
+    fn time_zone(
         &self,
         requester_id: &str,
-    ) -> impl Future<Output = Result<Option<String>, Report>> + Send;
+    ) -> impl Future<Output = Result<Option<ResolvedTimeZone>, Report>> + Send;
 
     /// Every copy of `event_id`'s meeting the requester holds through one of
     /// their own inboxes, so a caller can tell when one meeting sits on
@@ -631,6 +666,24 @@ pub struct RetiredCalendarEvent {
     /// Whether teammates' out-of-office rows may have changed. `false`
     /// certifies that nothing retired here fed that overlay.
     pub team_ooo_changed: bool,
+}
+
+/// Inbound service port for a person's own time zone settings.
+pub trait CalendarTimeZoneService: Send + Sync + 'static {
+    /// The requester's zone and prompt switch, as calendar settings show
+    /// them.
+    fn time_zone_settings(
+        &self,
+        requester_id: &str,
+    ) -> impl Future<Output = Result<TimeZoneSettings, Report>> + Send;
+
+    /// Store the requester's settings, keeping what `change` leaves out, and
+    /// return them as they now read.
+    fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> impl Future<Output = Result<TimeZoneSettings, Report>> + Send;
 }
 
 /// Persistence operations used by calendar business logic.
@@ -932,13 +985,33 @@ pub trait CalendarRepository: Send + Sync + 'static {
         requester_id: &str,
     ) -> impl Future<Output = Result<Vec<VisibleCalendar>, Report>> + Send;
 
-    /// The IANA time zone of the requester's primary calendar, resolved the
-    /// same way [`get_creation_target`](Self::get_creation_target) picks its
-    /// default target.
-    fn primary_time_zone(
+    /// Store the requester's own color for a calendar they can see, or
+    /// clear it with `None`, and log the calendar's change for its inbox's
+    /// viewers in the same transaction.
+    fn set_calendar_color(
         &self,
         requester_id: &str,
-    ) -> impl Future<Output = Result<Option<String>, Report>> + Send;
+        calendar_id: Uuid,
+        color: Option<&CalendarColor>,
+    ) -> impl Future<Output = Result<CalendarColorWrite, Report>> + Send;
+
+    /// What decides the requester's time zone, in one read: their stored
+    /// setting and prompt switch, and, only while no zone is stored, the zone
+    /// of their primary calendar, resolved the same way
+    /// [`get_creation_target`](Self::get_creation_target) picks its default
+    /// target.
+    fn time_zone_facts(
+        &self,
+        requester_id: &str,
+    ) -> impl Future<Output = Result<TimeZoneFacts, Report>> + Send;
+
+    /// Store the requester's time zone settings, keeping what `change`
+    /// leaves out.
+    fn set_time_zone_settings(
+        &self,
+        requester_id: &str,
+        change: TimeZoneSettingsChange,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
 
     /// The copies `event_ids` name, whoever asks: a caller resolves who may
     /// see them first. An id with no event is absent.
@@ -1081,6 +1154,17 @@ pub trait CalendarMutationService: Send + Sync + 'static {
         &self,
         requester_id: &str,
     ) -> impl Future<Output = Result<Vec<VisibleCalendar>, CalendarMutationError>> + Send;
+
+    /// Set the requester's own color for a calendar they can see, or go back
+    /// to the provider's with `None`. Macro keeps it; the provider never
+    /// sees it. [`CalendarMutationError::NotFound`] when the calendar is not
+    /// one of theirs.
+    fn set_calendar_color(
+        &self,
+        requester_id: &str,
+        calendar_id: Uuid,
+        color: Option<CalendarColor>,
+    ) -> impl Future<Output = Result<(), CalendarMutationError>> + Send;
 
     /// Patch an event at its provider — the whole event or series, or one
     /// occurrence of a recurring series — and persist the echo. `calendar_id`
@@ -1275,7 +1359,8 @@ impl MeetingLinkProvider for UnavailableMeetingLinks {
 /// Use-case failures surfaced by calendar mutations.
 #[derive(Debug, thiserror::Error)]
 pub enum CalendarMutationError {
-    /// The event does not exist or is not visible to the requester.
+    /// The event, or the calendar, does not exist or is not visible to the
+    /// requester.
     #[error("calendar event was not found")]
     NotFound,
     /// The targeted occurrence does not exist on the recurring event at the
@@ -1441,6 +1526,15 @@ pub trait CalendarBackfillRepository: Send + Sync + 'static {
         disposition: CalendarBackfillFailureDisposition,
         message: &str,
     ) -> impl Future<Output = Result<CalendarBackfillFailureOutcome, Report>> + Send;
+
+    /// Release the lease of a round Macro's own request admission stopped,
+    /// returning the job to pending with its round start kept and recording
+    /// no failure on the job or the account: nothing reached Google.
+    fn defer_google_backfill(
+        &self,
+        key: CalendarBackfillJobKey,
+        lease_token: Uuid,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
 }
 
 /// Dispatch use cases driven by the calendar reminder queue worker.

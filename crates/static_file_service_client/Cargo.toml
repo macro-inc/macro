@@ -8,7 +8,9 @@ version = "0.1.0"
 anyhow = { workspace = true }
 bytes = { workspace = true }
 macro_aws_config = { path = "../macro_aws_config" }
+macro_tower_layers = { path = "../macro_tower_layers" }
 models_sfs = { path = "../models_sfs" }
+nom = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -18,3 +20,4 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 [dev-dependencies]
 macro_service_urls = { path = "../macro_service_urls" }
 tokio = { workspace = true }
+wiremock = { workspace = true }

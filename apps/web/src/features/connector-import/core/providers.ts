@@ -1,3 +1,4 @@
+import type { RemoteFlag } from '@core/constant/featureFlags';
 import type { ImportSource } from '@service-cognition/import';
 import type { Component, JSX } from 'solid-js';
 
@@ -7,22 +8,24 @@ export type ImportIcon = Component<JSX.SvgSVGAttributes<SVGSVGElement>>;
 export type ImportCategory = 'files' | 'tasks' | 'crm' | 'channels';
 
 export type ImportProvider = {
-  /** Pipedream app slug; also keys the provider's connection state. */
+  /** Catalog app slug; also keys the provider's connection state. */
   appSlug: string;
   name: string;
   /** What comes over, in a few words. */
   detail: string;
   icon: ImportIcon;
   /**
-   * Macro's native MCP server for the app, connected with Macro's own OAuth
-   * instead of Pipedream. Agents prefer it over a Pipedream connection.
-   */
-  mcpUrl?: string;
-  /**
    * The import ledger source the agent records copies under, so the user
    * and teammates are never handed a duplicate.
    */
   ledger?: ImportSource;
+  /** A rollout flag the row waits on; without it the row is always offered. */
+  flag?: RemoteFlag;
+  /**
+   * A rollout flag the row's `ledger` import waits on. While it is off the
+   * row is still offered, as an agent-led import without the ledger.
+   */
+  ledgerFlag?: RemoteFlag;
 };
 
 type ImportCategoryCopy = {

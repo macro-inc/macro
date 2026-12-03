@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn inventory_only_changes_run_live_config_validation() {
-    let with = serde_json::to_value(&paths_filter().value.with).unwrap();
+    let with = serde_json::to_value(&paths_filter("").step().value.with).unwrap();
     let filters = with["filters"].as_str().unwrap().to_owned();
     let doppler_filter = filters
         .split("doppler_candidates:")
@@ -22,7 +22,7 @@ fn inventory_only_changes_run_live_config_validation() {
 /// change could skip live validation.
 #[test]
 fn doppler_gate_covers_the_bin_triggers() {
-    let filters = serde_json::to_string(&paths_filter().value.with).unwrap();
+    let filters = serde_json::to_string(&paths_filter("").step().value.with).unwrap();
     for glob in [
         "**/src/config.rs",
         "**/src/doppler_config.rs",
@@ -145,7 +145,7 @@ fn every_exit_goes_through_emit() {
 
 #[test]
 fn test_job_honors_skip_tests() {
-    let yaml = code_check_cloud_storage()
+    let yaml = crate::workflows::cloud_storage_tests::cloud_storage_tests()
         .to_string()
         .expect("workflow yaml");
     assert!(
@@ -247,7 +247,7 @@ fn test_job_keeps_one_sccache_server_for_the_whole_run() {
 /// A schema change runs the compatibility check against the base branch tip.
 #[test]
 fn schema_changes_run_the_compatibility_check() {
-    let filters = serde_json::to_value(&paths_filter().value.with).unwrap()["filters"]
+    let filters = serde_json::to_value(&paths_filter("").step().value.with).unwrap()["filters"]
         .as_str()
         .unwrap()
         .to_owned();
@@ -316,33 +316,20 @@ fn test_postgres_keeps_its_data_in_shared_memory_across_a_restart() {
     assert!(!options.contains("--tmpfs"), "{options}");
 }
 
-/// The gate may run the job with nothing to build, but it must never hide a
-/// service the script builds, or a real-build failure in it passes the PR.
-#[test]
-fn service_bins_gate_covers_every_service_the_script_builds() {
-    let script = include_str!("../scripts/build_service_bins.sh");
-    let services = script
-        .split("for service in ")
-        .nth(1)
-        .and_then(|rest| rest.split("; do").next())
-        .expect("service list");
-
-    for service in services.split_whitespace() {
-        assert!(
-            BUILD_SERVICE_BINS_CONDITION.contains(&format!("'{service}'")),
-            "{service} is built by the script but missing from the job's gate"
-        );
-    }
-}
-
 /// The jobs that compile the workspace date the checkout for the `target` they
 /// keep, and rebuild everything when the pull request changes query data:
 /// `CARGO_TARGET_REBUILD_ALL` reads path-check's output, which reads the
 /// filter that lists `.sqlx` paths.
 #[test]
 fn compiling_jobs_rebuild_everything_when_query_data_changes() {
-    let workflow = serde_json::to_value(code_check_cloud_storage()).unwrap();
-    for id in ["check", "test", "build-service-bins", "doppler-config"] {
+    let checks = serde_json::to_value(code_check_cloud_storage()).unwrap();
+    let tests =
+        serde_json::to_value(crate::workflows::cloud_storage_tests::cloud_storage_tests()).unwrap();
+    for (workflow, id) in [
+        (&checks, "check"),
+        (&tests, "test"),
+        (&checks, "doppler-config"),
+    ] {
         let job = &workflow["jobs"][id];
         let reason = job["env"]["CARGO_TARGET_REBUILD_ALL"]
             .as_str()
@@ -364,10 +351,10 @@ fn compiling_jobs_rebuild_everything_when_query_data_changes() {
     }
 
     assert_eq!(
-        workflow["jobs"]["path-check"]["outputs"]["query_data"].as_str(),
+        checks["jobs"]["path-check"]["outputs"]["query_data"].as_str(),
         Some("${{ steps.filter.outputs.query_data }}")
     );
-    let with = serde_json::to_value(&paths_filter().value.with).unwrap();
+    let with = serde_json::to_value(&paths_filter("").step().value.with).unwrap();
     let filters: serde_yaml::Value =
         serde_yaml::from_str(with["filters"].as_str().unwrap()).unwrap();
     assert_eq!(
@@ -415,5 +402,46 @@ fn live_query_crates_are_where_the_dating_looks() {
             env.ends_with("/.env") && (env.starts_with("crates/") || env.starts_with("services/")),
             "{env}"
         );
+    }
+}
+
+/// The content search target is `test = false`, and cargo's `--tests` drops it
+/// even when `--test` names it, so its step must never pass `--tests`, or a
+/// full run reports success without running it.
+#[test]
+fn the_content_search_step_runs_its_target_on_every_selection() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let stub_bin = tempfile::tempdir().unwrap();
+    let cargo = stub_bin.path().join("cargo");
+    std::fs::write(&cargo, "#!/bin/sh\necho \"$@\"\n").unwrap();
+    std::fs::set_permissions(&cargo, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    for packages in ["all", "opensearch_client search_service"] {
+        let output = std::process::Command::new("bash")
+            .args([
+                "-c",
+                "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
+            ])
+            // CI's dev shell sets BASH_ENV, which puts the real cargo back in
+            // front of the stand-in.
+            .env_remove("BASH_ENV")
+            .env("STUB_BIN", stub_bin.path())
+            .env(
+                "STUB_SCRIPT",
+                std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                    .join("src/workflows/scripts/run_tests.sh"),
+            )
+            .env("RUST_PACKAGES", packages)
+            .env("NEXTEST_RUN_OPENSEARCH_TESTS", "true")
+            .output()
+            .unwrap();
+        let command = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{packages}: {output:?}");
+        assert!(
+            command.contains("--test content_search"),
+            "{packages}: {command}"
+        );
+        assert!(!command.contains("--tests"), "{packages}: {command}");
     }
 }

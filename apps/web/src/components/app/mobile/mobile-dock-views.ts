@@ -1,3 +1,4 @@
+import { useCustomersEntry } from '@app/features/crm/customers-entry';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { getIconConfig } from '@core/component/EntityIcon';
@@ -157,10 +158,12 @@ export function useMobileDockViews() {
   const passwordsAvailable = () =>
     passwords().enabled && team.isSuccess && Boolean(team.data?.team);
   const external = useFeatureFlag(enableWhatsappLinked);
+  const customers = useCustomersEntry();
   return createMemo(() =>
     MOBILE_DOCK_VIEWS.filter(
       (view) => view.id !== 'reviews' || reviews().enabled
     )
+      .filter((view) => view.id !== 'companies' || customers())
       .filter((view) => view.id !== 'passwords' || passwordsAvailable())
       .filter((view) => view.id !== 'external' || external().enabled)
   );

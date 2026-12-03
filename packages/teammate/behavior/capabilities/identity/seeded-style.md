@@ -1,0 +1,5 @@
+
+
+## My working style
+
+{{style}}

@@ -8,9 +8,10 @@ import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { PropertiesProvider } from '@property/context/PropertiesContext';
 import type { Property, PropertyApiValues } from '@property/types';
 import { queryClient } from '@queries/client';
+import { routeCatalogQueries } from '@queries/properties/catalog/fixture-routes';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
-import { propertiesKeys } from '@queries/properties/keys';
 import { registerGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
+import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 import { NOT_SET_GROUP_KEY } from '@queries/soup/grouped/types';
 import {
   EntityPropertiesDocument,
@@ -22,7 +23,6 @@ import {
 import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
-  mapGraphqlProperties,
 } from '@service-storage/graphql-soup';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { stringifyDocument } from '@urql/core';
@@ -92,10 +92,6 @@ const placeholder = soupPropertyToProperty({
     updated_at: new Date(0).toISOString(),
   },
 });
-queryClient.setQueryData(
-  propertiesKeys.options({ propertyDefinitionId: definitionId }).queryKey,
-  placeholder.options
-);
 const saved = new Map<string, SoupPropertyFieldsFragment>();
 const pending: Array<(success: boolean) => void> = [];
 const [requestCount, setRequestCount] = createSignal(0);
@@ -171,6 +167,12 @@ window.fetch = async (input, init) => {
   });
 };
 
+// Outermost, so the catalog reads skip the soup routes above.
+routeCatalogQueries({
+  userId: 'macro|task-optimism@example.test',
+  options: { [definitionId]: placeholder.options ?? [] },
+});
+
 function Fixture() {
   const queries = taskIds.map((entityId) =>
     createUrqlQuery(() => ({
@@ -196,10 +198,14 @@ function Fixture() {
   );
   onMount(async () => {
     if (!groupedMode) return;
-    const host = getGraphqlCacheHost()!;
+    const host = getGraphqlCacheHost();
+    if (!host?.authority)
+      throw new Error('Fixture cache authority is required');
+    const generation = (await host.authority.current()).generation;
     // Real historical query variants, none registered as an active view.
     for (let limit = 3; limit < 133; limit++) {
       await host.writeQuery({
+        generation,
         query: stringifyDocument(GroupSoupMembershipDocument),
         operationName: 'GroupSoupMembership',
         variables: { input: { initial: { ...groupedInput.initial, limit } } },

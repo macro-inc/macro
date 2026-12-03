@@ -4,16 +4,35 @@
 //! delivers every broker event that matches the caller's filters and passes
 //! the caller's entity access. Each SSE event's `id` is the UUIDv7 broker
 //! event id and its `event` is the event name; the `data` is the same broker
-//! envelope persisted webhooks deliver. A client that asks to `resume` with the
+//! envelope persisted webhooks deliver. For a subscriber that is an agent
+//! teammate it adds a top-level W3C `traceparent` when the broker record
+//! carried one, so the agent's answer continues the sender's trace. A client that asks to `resume` with the
 //! standard SSE `Last-Event-ID` header first receives the events this process
 //! still retains after that id (see [`StreamCursor`]); events older than the
 //! retention are missed and must be resynced out of band when needed.
+//!
+//! The response's `x-macro-stream-heartbeat` header gives the interval at which
+//! the stream sends `event: heartbeat` (data `{}`, no id) while this process's
+//! broker consumer is making progress. A client that hears neither an event
+//! nor a heartbeat for several intervals can reconnect and resume.
+//!
+//! Every stream opens with an `: open` comment, written at once, because the
+//! gateway forwards the headers only with the first body bytes. The
+//! `: keep-alive` comments only keep idle proxies from closing the connection;
+//! they come from a timer here and say nothing about the event source. Like
+//! `Last-Event-ID`, the header and the heartbeat event are left out of the
+//! OpenAPI spec while macrod is their one client.
 
 #[cfg(test)]
 mod test;
 
-use crate::domain::models::{WebhookFilters, WebhookScope};
-use crate::domain::stream::{StreamCursor, WebhookEventStreamService, WebhookStreamError};
+use crate::domain::models::{
+    STREAM_HEARTBEAT_EVENT, STREAM_HEARTBEAT_HEADER, STREAM_HEARTBEAT_INTERVAL, WebhookFilters,
+    WebhookScope,
+};
+use crate::domain::stream::{
+    StreamCursor, StreamItem, WebhookEventStreamService, WebhookStreamError,
+};
 use axum::{
     Json, Router,
     extract::{FromRef, Query, State},
@@ -36,6 +55,9 @@ use std::time::Duration;
 ///
 /// Must stay well under every load balancer idle timeout on the path.
 const KEEP_ALIVE_INTERVAL: Duration = Duration::from_secs(20);
+
+/// The SSE comment every stream opens with, so its headers leave at once.
+const OPENING_COMMENT: &str = "open";
 
 /// State for the webhook event stream router.
 pub struct WebhookStreamRouterState<St, Auth> {
@@ -93,9 +115,10 @@ pub struct StreamEventsQuery {
 
 /// Asks for the retained events after `Last-Event-ID` before live ones.
 ///
-/// Kept out of the documented parameters while macrod is its one client:
-/// without it the stream is exactly what it was before resuming existed, so
-/// a browser `EventSource` or SDK listener reconnecting never replays.
+/// Kept out of the documented parameters: its clients opt in on their own
+/// (macrod, and the SDK's `listen({ resume })`, which adds it to the URL).
+/// Without it the stream is exactly what it was before resuming existed, so
+/// a browser `EventSource` or another listener reconnecting never replays.
 #[derive(Debug, serde::Deserialize)]
 pub struct ResumeQuery {
     /// `true` replays the retained events after `Last-Event-ID` first. Kept
@@ -157,7 +180,10 @@ pub async fn stream_events<St: WebhookEventStreamService, Auth: MacroAuthorizati
     Query(query): Query<StreamEventsQuery>,
     Query(resume): Query<ResumeQuery>,
 ) -> Result<
-    Sse<impl Stream<Item = Result<Event, Infallible>> + Send + 'static>,
+    (
+        [(&'static str, String); 1],
+        Sse<impl Stream<Item = Result<Event, Infallible>> + Send + 'static>,
+    ),
     WebhookStreamHandlerError,
 > {
     let filters = parse_filters(query.filters)?;
@@ -175,11 +201,23 @@ pub async fn stream_events<St: WebhookEventStreamService, Auth: MacroAuthorizati
         )
         .await?;
 
-    let events = events.filter_map(|event| async move {
+    let events = events.filter_map(|item| async move {
+        let delivered = match item {
+            StreamItem::Event(delivered) => delivered,
+            StreamItem::Heartbeat => {
+                // `{}`, not empty: SDK listeners JSON-parse every data line.
+                return Some(Ok(Event::default().event(STREAM_HEARTBEAT_EVENT).data("{}")));
+            }
+        };
+        let event = &delivered.candidate.event;
+        let data = StreamEventData {
+            envelope: &event.broker_envelope,
+            traceparent: delivered.traceparent.as_deref(),
+        };
         match Event::default()
             .id(&event.event_id)
             .event(&event.event_name)
-            .json_data(&event.broker_envelope)
+            .json_data(&data)
         {
             Ok(sse_event) => Some(Ok(sse_event)),
             // A broker envelope is already-parsed JSON; failure here is a bug.
@@ -190,11 +228,41 @@ pub async fn stream_events<St: WebhookEventStreamService, Auth: MacroAuthorizati
         }
     });
 
-    Ok(Sse::new(events).keep_alive(
-        KeepAlive::new()
-            .interval(KEEP_ALIVE_INTERVAL)
-            .text("keep-alive"),
+    // Written before any event: the gateway forwards a response's headers only
+    // with its first body bytes, and a quiet stream's are otherwise its first
+    // keep-alive, 20 s away, past macrod's deadline for the headers. SSE
+    // clients ignore comments, so it moves no cursor and is no heartbeat.
+    let events = futures::stream::once(async { Ok(Event::default().comment(OPENING_COMMENT)) })
+        .chain(events);
+
+    let heartbeat = [(
+        STREAM_HEARTBEAT_HEADER,
+        STREAM_HEARTBEAT_INTERVAL.as_secs().to_string(),
+    )];
+    Ok((
+        heartbeat,
+        Sse::new(events).keep_alive(
+            KeepAlive::new()
+                .interval(KEEP_ALIVE_INTERVAL)
+                .text("keep-alive"),
+        ),
     ))
+}
+
+/// One event's SSE `data`: the broker envelope persisted webhooks deliver,
+/// plus, on the stream only and only for an agent teammate, the
+/// `traceparent` of its delivery span (see `DeliveredEvent`).
+///
+/// A top-level JSON field rather than an SSE field: SSE carries only `id`,
+/// `event`, `data` and `retry`, and clients that read the envelope ignore a
+/// key they don't know.
+#[derive(serde::Serialize)]
+struct StreamEventData<'a> {
+    // Always a JSON object, with no `traceparent` key of its own.
+    #[serde(flatten)]
+    envelope: &'a serde_json::Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    traceparent: Option<&'a str>,
 }
 
 /// Webhook stream handler error.

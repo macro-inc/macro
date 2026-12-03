@@ -1,9 +1,12 @@
+import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import {
   readRecordsByKeys,
   selectRecords,
 } from '@graphql-cache/exchange/record-selection';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import {
   EmailDraftThreadFieldsFragmentDoc,
@@ -20,11 +23,7 @@ import {
 } from '@service-storage/graphql-soup';
 import { ResultAsync } from 'neverthrow';
 import { queryClient } from '../client';
-import {
-  invalidateAllSoup,
-  invalidateSoupEntity,
-  refetchSoupEntity,
-} from '../soup/cache';
+import { invalidateAllSoup } from '../soup/cache';
 import {
   draftFailureCode,
   executeGraphqlDeleteEmailDraft,
@@ -217,8 +216,6 @@ function rejection(
     throw new Error(`${message}: network`);
   }
   if (code === 'DRAFT_ALREADY_SENT') {
-    invalidateSoupEntity(threadId);
-    void refetchSoupEntity(threadId, 'emailThread').catch(reportError);
     fireAndForget(fetchAndCacheThread(threadId), 'email-draft-queue');
   } else {
     toast.failure(message);
@@ -240,15 +237,25 @@ export async function readCachedDraftAndThread(
     | 'threadDbId'
     | 'existingDraft'
     | 'existingThread'
+    | 'authorizationEpoch'
     | 'mutationUuid'
   >
 > {
+  const authorizationEpoch = crmSnapshotAuthorization().epoch;
+  const empty = {
+    draftId,
+    threadDbId: threadId,
+    existingDraft: undefined,
+    existingThread: undefined,
+    mutationUuid: undefined,
+    authorizationEpoch,
+  };
   const host = getGraphqlCacheHost();
-  if (!host) return { draftId, threadDbId: threadId };
+  if (!host || crmSnapshotAuthorization().paused) return empty;
   // Settlement can land between these reads. Compose from one revision so a
   // local draft is never combined with a thread already using its server ID.
   for (let attempt = 0; attempt < SNAPSHOT_READ_ATTEMPTS; attempt++) {
-    const [draft, thread] = await Promise.all([
+    const records = await Promise.all([
       readRecordsByKeys(
         host,
         selectRecords(EmailThreadMessageFieldsFragmentDoc),
@@ -259,7 +266,22 @@ export async function readCachedDraftAndThread(
         selectRecords(EmailDraftThreadFieldsFragmentDoc),
         [`GraphqlSoupEmailThread:${threadId}`]
       ),
-    ]);
+    ]).catch((error: unknown) => {
+      if (
+        error instanceof StaleCacheAuthorityError ||
+        crmSnapshotAuthorization().paused ||
+        !cacheSessionGeneration.isCurrent(authorizationEpoch)
+      )
+        return undefined;
+      throw error;
+    });
+    if (
+      !records ||
+      crmSnapshotAuthorization().paused ||
+      !cacheSessionGeneration.isCurrent(authorizationEpoch)
+    )
+      return empty;
+    const [draft, thread] = records;
     if (draft.revision !== thread.revision) continue;
     const mutationUuid = draft.records[0]?.identity?.mutationUuid;
     return {
@@ -268,6 +290,7 @@ export async function readCachedDraftAndThread(
       existingDraft: draft.records[0]?.record,
       existingThread: thread.records[0]?.record,
       mutationUuid: mutationUuid ?? undefined,
+      authorizationEpoch,
     };
   }
   throw new Error('Email draft cache kept changing; retry the draft write');
@@ -275,8 +298,6 @@ export async function readCachedDraftAndThread(
 
 type QueuedSaveInput = {
   args: GraphqlSaveEmailDraftArgs;
-  completingThread?: boolean;
-  previousThreadId?: string;
 };
 
 /**
@@ -371,6 +392,7 @@ export async function saveEmailDraftQueued(
     mutationUuid:
       input.args.mutationUuid ??
       cached.mutationUuid ??
+      local?.key ??
       String(input.args.draftId),
   });
   if (outcome.kind === 'failed') {
@@ -388,7 +410,10 @@ export async function saveEmailDraftQueued(
       ),
     };
   }
-  if (outcome.kind === 'queued') {
+  if (
+    outcome.kind === 'queued' ||
+    outcome.kind === 'committed-without-content'
+  ) {
     if (attempt) {
       try {
         await markDraftAttemptQueued(attempt);
@@ -398,7 +423,7 @@ export async function saveEmailDraftQueued(
     }
     return { kind: 'queued' };
   }
-  refreshAfterCommittedSave(input, outcome.threadId);
+  refreshAfterCommittedSave();
   return {
     kind: 'committed',
     draftId: outcome.draftId,
@@ -407,21 +432,8 @@ export async function saveEmailDraftQueued(
 }
 
 /** A committed save's cache effects; a failure here never fails the save. */
-function refreshAfterCommittedSave(input: QueuedSaveInput, threadId: string) {
-  try {
-    if (input.previousThreadId && input.previousThreadId !== threadId) {
-      invalidateSoupEntity(input.previousThreadId);
-      void refetchSoupEntity(input.previousThreadId, 'emailThread').catch(
-        reportError
-      );
-    }
-    queryClient.invalidateQueries({ queryKey: emailKeys.previews._def });
-    if (!input.completingThread) {
-      void refetchSoupEntity(threadId, 'emailThread').catch(reportError);
-    }
-  } catch (error) {
-    reportError(error);
-  }
+function refreshAfterCommittedSave() {
+  queryClient.invalidateQueries({ queryKey: emailKeys.previews._def });
 }
 
 /** Deletes over the queue; a commit mirrors useDeleteDraftMutation's cache effects. */
@@ -450,7 +462,8 @@ export async function deleteEmailDraftQueued(input: {
     outcome = await executeGraphqlDeleteEmailDraft(client, {
       existingDraft: cached.existingDraft,
       existingThread: cached.existingThread,
-      mutationUuid: cached.mutationUuid ?? input.draftId,
+      authorizationEpoch: cached.authorizationEpoch,
+      mutationUuid: cached.mutationUuid ?? local?.key ?? input.draftId,
       draftId: local?.draftId ?? String(cached.draftId),
       clientMetadata: attempt,
       draftGeneration:
@@ -484,7 +497,6 @@ export async function deleteEmailDraftQueued(input: {
   try {
     queryClient.invalidateQueries({ queryKey: emailKeys.previews._def });
     if (!input.completingThread) {
-      void refetchSoupEntity(input.threadId, 'emailThread').catch(reportError);
       invalidateAllSoup();
     }
   } catch (error) {

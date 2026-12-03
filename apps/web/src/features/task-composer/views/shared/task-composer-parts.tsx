@@ -1,3 +1,6 @@
+import { TemplateDatePair } from '@app/features/templates/components/template-date-pair';
+import { TemplateDatePill } from '@app/features/templates/components/template-date-pill';
+import { t } from '@app/lib/i18n';
 import { EditorSystemMessage } from '@block-md/component/EditorSystemMessage';
 import { InlinePropertyValue } from '@block-md/component/InlinePropertyValue';
 import { RecoverTaskDrafts } from '@block-md/component/RecoverTaskDrafts';
@@ -5,17 +8,29 @@ import { TaskComposerPropertyEditor } from '@block-md/component/TaskComposerProp
 import { SimilarTasksSection } from '@block-md/component/TaskDuplicateList';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import { fireAndForget } from '@core/util/fireAndForget';
-import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import PaperclipIcon from '@icon/system/regular/paperclip.svg';
-import XIcon from '@icon/system/regular/x.svg';
 import { Property } from '@property';
 import { Modals } from '@property/component/modal';
 import { PropertiesProvider } from '@property/context/PropertiesContext';
+import {
+  StartDueEditor,
+  type StartDueEditorProps,
+} from '@property/editors/popover/StartDueEditor';
+import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { InlineTagsPill } from '@property/tags';
+import type { Property as PropertyType } from '@property/types';
+import { isDateProperty } from '@property/utils';
+import {
+  type DateField,
+  dateFieldOf,
+  withStartDateBeforeDue,
+} from '@property/utils/start-due';
+import { Key } from '@solid-primitives/keyed';
 import { Button, EntityComposer, Scroll, ToggleSwitch, Tooltip } from '@ui';
 import {
+  type Component,
   createContext,
-  For,
   type JSX,
   Show,
   Suspense,
@@ -45,11 +60,13 @@ function useTaskComposer() {
 type TaskComposerPickers = {
   tagsPill: typeof InlineTagsPill;
   propertyEditor: typeof Property.PopoverEditor;
+  datesEditor: Component<StartDueEditorProps>;
 };
 
 const TaskComposerPickersContext = createContext<TaskComposerPickers>({
   tagsPill: InlineTagsPill,
   propertyEditor: Property.PopoverEditor,
+  datesEditor: StartDueEditor,
 });
 
 function Root(props: {
@@ -58,6 +75,8 @@ function Root(props: {
   tagsPill?: typeof InlineTagsPill;
   /** The editor property pills open; `Property.SheetEditor` inside a touch sheet. */
   propertyEditor?: typeof Property.PopoverEditor;
+  /** The Start Date and Due Date picker; `StartDueSheetEditor` inside a touch sheet. */
+  datesEditor?: Component<StartDueEditorProps>;
   children: JSX.Element;
 }) {
   const pickers: TaskComposerPickers = {
@@ -66,6 +85,9 @@ function Root(props: {
     },
     get propertyEditor() {
       return props.propertyEditor ?? Property.PopoverEditor;
+    },
+    get datesEditor() {
+      return props.datesEditor ?? StartDueEditor;
     },
   };
   return (
@@ -82,17 +104,11 @@ function Root(props: {
 function ContinueInSplit() {
   const composer = useTaskComposer();
   return (
-    <Show when={composer.isPopover()}>
-      <Button
+    <Show when={composer.isPopover() && !composer.isTemplateMode()}>
+      <EntityComposer.Expand
         onMouseDown={composer.continueInSplit}
         disabled={composer.isCreating()}
-        tabIndex={-1}
-        tooltip="Continue editing in split"
-        variant="ghost"
-        size="icon-md"
-      >
-        <ArrowsOutIcon class="size-4 shrink-0 pointer-events-none" />
-      </Button>
+      />
     </Show>
   );
 }
@@ -100,7 +116,7 @@ function ContinueInSplit() {
 function ClearDraft() {
   const composer = useTaskComposer();
   return (
-    <Show when={composer.hasDraftChanges()}>
+    <Show when={!composer.isTemplateMode() && composer.hasDraftChanges()}>
       <Button
         onMouseDown={composer.clearDraft}
         disabled={composer.isCreating()}
@@ -119,7 +135,7 @@ function ClearDraft() {
 function Clear() {
   const composer = useTaskComposer();
   return (
-    <Show when={composer.hasDraftChanges()}>
+    <Show when={!composer.isTemplateMode() && composer.hasDraftChanges()}>
       <Button
         variant="ghost"
         size="sm"
@@ -136,15 +152,10 @@ function Close() {
   const composer = useTaskComposer();
   return (
     <Show when={composer.isPopover()}>
-      <Button
+      <EntityComposer.Close
         onMouseDown={composer.close}
-        tabIndex={-1}
-        tooltip="Close"
-        variant="ghost"
-        size="icon-md"
-      >
-        <XIcon class="size-4 shrink-0 pointer-events-none" />
-      </Button>
+        disabled={composer.isSavingTemplate()}
+      />
     </Show>
   );
 }
@@ -176,7 +187,11 @@ function Title() {
   const pickers = useContext(TaskComposerPickersContext);
   return (
     <EntityComposer.Title {...{ [TASK_COMPOSER_TITLE_ATTRIBUTE]: '' }}>
-      <Show when={composer.tagLayoutMode() === 'title'}>
+      <Show
+        when={
+          !composer.isTemplateMode() && composer.tagLayoutMode() === 'title'
+        }
+      >
         <TaskTitleAccessory>
           <Dynamic
             component={pickers.tagsPill}
@@ -189,46 +204,53 @@ function Title() {
           />
         </TaskTitleAccessory>
       </Show>
-      <ComposeTaskTitleEditor
-        value={composer.title}
-        onChange={composer.setTitle}
-        disabled={composer.isCreating}
-        bodyEditor={composer.bodyEditor}
-        containerRef={composer.containerRef}
-        onUserInput={() => {
-          if (composer.errorMessage()) {
-            composer.setErrorMessage('');
-          }
-        }}
-        onTagSelected={(tag) => {
-          composer.setTagLayoutMode('title');
-          fireAndForget(
-            composer.composerTags.applyTag(tag.scope, tag.optionId),
-            'compose-task'
-          );
-        }}
-        onDeleteTagsAtStart={composer.deleteTitleTagsAtStart}
-        portalScope={composer.portalScope()}
-        ref={composer.setTitleEditorRoot}
-        autofocus={composer.autofocusTitle}
-      />
+      <Show when={composer.isTemplateMode() ? 'template' : 'task'} keyed>
+        {(mode) => (
+          <ComposeTaskTitleEditor
+            value={composer.title}
+            onChange={composer.setTitle}
+            disabled={composer.isCreating}
+            onSubmit={() => {
+              const submit =
+                mode === 'template'
+                  ? composer.saveTemplate
+                  : composer.createTask;
+              fireAndForget(submit(), 'compose-task');
+            }}
+            bodyEditor={composer.bodyEditor}
+            containerRef={composer.containerRef}
+            onUserInput={() => {
+              if (composer.errorMessage()) composer.setErrorMessage('');
+            }}
+            onTagSelected={mode === 'task' ? composer.applyTitleTag : undefined}
+            onDeleteTagsAtStart={
+              mode === 'task' ? composer.deleteTitleTagsAtStart : undefined
+            }
+            portalScope={composer.portalScope()}
+            ref={composer.setTitleEditorRoot}
+            autofocus={mode === 'task' && composer.autofocusTitle}
+          />
+        )}
+      </Show>
     </EntityComposer.Title>
   );
 }
 
 function Body() {
   const composer = useTaskComposer();
+  const initialState =
+    composer.bodyEditor()?.getEditorState().toJSON() ??
+    composer.initialState.editorState;
+  const initialValue = composer.content();
+  const editorConfig = composer.createEditorConfig();
   return (
     <EntityComposer.Body class="mb-0">
       <Scroll>
         <MarkdownShell
-          config={composer.editorConfig}
-          initialState={composer.initialState.editorState}
-          initialValue={
-            composer.initialState.editorState
-              ? undefined
-              : composer.initialState.content || undefined
-          }
+          config={editorConfig}
+          onConnect={composer.onBodyReady}
+          initialState={initialState}
+          initialValue={initialState ? undefined : initialValue || undefined}
           placeholder={composer.props.placeholder ?? 'Add description...'}
           portalScope={composer.portalScope()}
         />
@@ -275,6 +297,66 @@ function Attach() {
 function Properties(props: { class?: string }) {
   const composer = useTaskComposer();
   const pickers = useContext(TaskComposerPickersContext);
+  // With start dates, a Start Date pill sits right before the Due Date pill,
+  // as in the task's header, and each opens its own date's picker.
+  const startDateEnabled = () =>
+    composer.startDatesEnabled() ||
+    composer.isTemplateMode() ||
+    Boolean(composer.dateDefaults.dates());
+  const draftDate = (definitionId: string) => {
+    const property = composer.draftProperty(definitionId);
+    return property && isDateProperty(property) ? property : undefined;
+  };
+  const pills = () => {
+    const shown = composer.properties();
+    const start = draftDate(SYSTEM_PROPERTY_IDS.START_DATE);
+    if (!startDateEnabled() || !start) return shown;
+    return withStartDateBeforeDue(shown, start);
+  };
+  const shownPills = () => {
+    const values = pills();
+    if (
+      !composer.isTemplateMode() ||
+      !draftDate(SYSTEM_PROPERTY_IDS.START_DATE)
+    )
+      return values;
+    return values.filter(
+      (property) =>
+        property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
+    );
+  };
+  const datesEditor = (field: DateField) =>
+    startDueEditorFor({
+      field,
+      enabled: startDateEnabled,
+      other: () =>
+        draftDate(
+          field === 'start'
+            ? SYSTEM_PROPERTY_IDS.DUE_DATE
+            : SYSTEM_PROPERTY_IDS.START_DATE
+        ),
+      saveOther: (property, value) =>
+        composer.saveHandler.saveProperty(property, value),
+      get editor() {
+        return pickers.datesEditor;
+      },
+      get fallback() {
+        return pickers.propertyEditor;
+      },
+    });
+  const editors = { start: datesEditor('start'), due: datesEditor('due') };
+  const editorFor = (property: PropertyType) => {
+    const field = dateFieldOf(property.propertyDefinitionId);
+    // Relative due rules own cross-field updates; the picker edits only the chosen date.
+    if (field && composer.dateDefaults.dates()) return pickers.propertyEditor;
+    return field ? editors[field] : pickers.propertyEditor;
+  };
+  const datePrefix = (property: PropertyType) => {
+    if (!startDateEnabled()) return undefined;
+    const field = dateFieldOf(property.propertyDefinitionId);
+    if (!field) return undefined;
+    return field === 'start' ? t('taskDates.start') : t('taskDates.due');
+  };
   return (
     <Suspense fallback={<div class="h-7" />}>
       <PropertiesProvider
@@ -302,15 +384,55 @@ function Properties(props: { class?: string }) {
             editor.focus(undefined, { defaultSelection: 'rootEnd' });
           }}
         >
-          <For each={composer.properties()}>
-            {(property) => (
-              <InlinePropertyValue
-                property={property}
-                emptyLabel={property.displayName}
-                editor={pickers.propertyEditor}
-              />
-            )}
-          </For>
+          {/* Keyed by definition: a pill whose value changes keeps its open editor. */}
+          <Key each={shownPills()} by="propertyDefinitionId">
+            {(property) => {
+              const templateDate = () => {
+                const value = property();
+                const field = dateFieldOf(value.propertyDefinitionId);
+                return composer.isTemplateMode() &&
+                  isDateProperty(value) &&
+                  field
+                  ? { property: value, field }
+                  : undefined;
+              };
+              return (
+                <Show
+                  when={templateDate()}
+                  fallback={
+                    <InlinePropertyValue
+                      property={property()}
+                      emptyLabel={property().displayName}
+                      showLabel={datePrefix(property()) ? false : undefined}
+                      editor={editorFor(property())}
+                      prefix={datePrefix(property())}
+                    />
+                  }
+                >
+                  {(date) => (
+                    <Show
+                      when={date().field === 'start'}
+                      fallback={
+                        <TemplateDatePill
+                          property={date().property}
+                          field={date().field}
+                          defaults={composer.dateDefaults}
+                          disabled={composer.isSavingTemplate()}
+                        />
+                      }
+                    >
+                      <TemplateDatePair
+                        start={date().property}
+                        due={draftDate(SYSTEM_PROPERTY_IDS.DUE_DATE)}
+                        defaults={composer.dateDefaults}
+                        disabled={composer.isSavingTemplate()}
+                      />
+                    </Show>
+                  )}
+                </Show>
+              );
+            }}
+          </Key>
           <CustomerContactPill
             values={composer.propertyValues}
             onChange={composer.setPropertyValues}
@@ -326,11 +448,10 @@ function Properties(props: { class?: string }) {
             />
           </Show>
           <TaskComposerPropertyEditor
-            name={composer.title()}
             definitions={composer.availableProperties()}
-            properties={composer.properties()}
+            properties={composer.draftProperties()}
             onAdd={composer.addProperty}
-            onSave={(id, value) => composer.setPropertyValues(id, value)}
+            onSave={composer.setPropertyValue}
           />
         </EntityComposer.Properties>
         <Modals />
@@ -358,14 +479,16 @@ function ShareToggle() {
   return (
     <Show when={composer.team()}>
       {(team) => (
-        <Tooltip label={composer.sharingHint()} tabIndex={0}>
+        <Tooltip class="min-w-0 max-w-full" label={composer.sharingHint()}>
           <ToggleSwitch
-            class="shrink-0 ml-0.5"
+            class="min-w-0 max-w-full"
             checked={composer.shareWithTeam()}
             onChange={composer.setShareWithTeam}
             disabled={composer.isCreating()}
-            label={`Share with ${team().name}`}
-            labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
+            label={t('create.taskTemplateShareWithTeam', {
+              name: team().name,
+            })}
+            labelClass="min-w-0 truncate text-xs text-ink-muted font-normal"
           />
         </Tooltip>
       )}
@@ -376,7 +499,7 @@ function ShareToggle() {
 function LinkInSourceToggle() {
   const composer = useTaskComposer();
   return (
-    <Show when={composer.props.linkInSource}>
+    <Show when={!composer.isTemplateMode() && composer.props.linkInSource}>
       {(linkInSource) => (
         <ToggleSwitch
           labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
@@ -392,31 +515,60 @@ function LinkInSourceToggle() {
 function CreateMoreToggle() {
   const composer = useTaskComposer();
   return (
-    <ToggleSwitch
-      labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
-      onChange={composer.setCreateMore}
-      disabled={!!composer.recovered || composer.isCreating()}
-      checked={composer.createMore()}
-      label="Create More"
-    />
+    <Show when={!composer.isTemplateMode()}>
+      <ToggleSwitch
+        labelClass="text-xs text-ink-muted font-normal whitespace-nowrap"
+        onChange={composer.setCreateMore}
+        disabled={!!composer.recovered || composer.isCreating()}
+        checked={composer.createMore()}
+        label="Create More"
+      />
+    </Show>
   );
 }
 
 function Submit() {
   const composer = useTaskComposer();
+  const label = () => {
+    if (composer.isTemplateMode()) return t('create.taskTemplateSave');
+    return composer.createMore()
+      ? t('create.taskCreateMore')
+      : t('create.taskCreate');
+  };
+  const submit = () => {
+    const action = composer.isTemplateMode()
+      ? composer.saveTemplate
+      : composer.createTask;
+    fireAndForget(action(), 'compose-task');
+  };
   return (
     <EntityComposer.Submit
       variant="primary"
       size="sm"
-      onClick={composer.createTask}
-      disabled={composer.title().trim().length === 0 || composer.isCreating()}
-      hasContent={composer.title().trim().length > 0}
+      onClick={submit}
+      disabled={!composer.canSubmit() || composer.isCreating()}
+      hasContent={composer.canSubmit()}
     >
-      Create Task
+      {label()}
     </EntityComposer.Submit>
   );
 }
 
+function CancelTemplate() {
+  const composer = useTaskComposer();
+  return (
+    <Show when={composer.isTemplateMode()}>
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={composer.isSavingTemplate()}
+        onClick={composer.cancelTemplateEdit}
+      >
+        {t('create.taskTemplateCancel')}
+      </Button>
+    </Show>
+  );
+}
 function SimilarTasks() {
   const composer = useTaskComposer();
   return (
@@ -448,5 +600,6 @@ export const TaskComposerParts = {
   LinkInSourceToggle,
   CreateMoreToggle,
   Submit,
+  CancelTemplate,
   SimilarTasks,
 };

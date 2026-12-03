@@ -3,14 +3,11 @@
 //! changed, and `CI gate` reads the call's result, so it has no path-check or
 //! roll-up job of its own.
 
-use gh_workflow::{Event, Job, Run, Step, Use, Workflow, WorkflowCall};
+use gh_workflow::{Event, Job, Run, Step, Use, Workflow, WorkflowCall, ZizmorRule};
 use xtask_paths::RepoGlob;
 
-use crate::workflows::{
-    runners,
-    steps::{self, FluentBuilder},
-    vars,
-};
+use crate::workflows::actions::ActionsCheckout;
+use crate::workflows::{runners, steps, vars};
 
 /// Files whose change makes `PR CI` call this workflow.
 pub const PATHS: &[RepoGlob<'static>] = &[
@@ -27,7 +24,7 @@ pub const PATHS: &[RepoGlob<'static>] = &[
 /// volumes are keyed workspace-wide by tag, so `small` mounts the exact same
 /// volume the web checks keep warm on `mid`. biome + tsc over infra/ are
 /// light; they don't need a mid-size machine.
-fn infra_runner() -> String {
+fn infra_runner() -> runners::RunnerLabel {
     runners::Runner::Small.with_cache_tag(vars::WEB_CI_CACHE_TAG)
 }
 
@@ -67,16 +64,17 @@ fn check() -> Job {
 }
 
 fn checkout(full_history: bool) -> Step<Use> {
-    steps::abort_stalled_fetch(Step::new("Checkout Repo").uses(
-        "actions",
-        "checkout",
-        "df4cb1c069e1874edd31b4311f1884172cec0e10",
-    )) // v6
+    let checkout = ActionsCheckout::new("Checkout Repo");
     // `biome --changed` needs the merge base, not old blobs.
-    .when(full_history, |step| {
-        step.add_with(("fetch-depth", 0))
-            .add_with(("filter", "blob:none"))
-    })
+    let checkout = if full_history {
+        checkout.fetch_depth(0).filter("blob:none")
+    } else {
+        checkout
+    };
+    checkout.step().zizmor_ignore(
+        ZizmorRule::Artipacked,
+        "bun and Pulumi tooling run from the checkout",
+    )
 }
 
 fn run_biome() -> Step<Run> {

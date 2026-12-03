@@ -2,14 +2,14 @@ import {
   dismissIncomingCallEverywhere,
   useVisibleIncomingCalls,
 } from '@app/features/block-call/sidebar/incoming-calls';
+import { t } from '@app/lib/i18n';
 import { useCallContextOptional } from '@channel/Call/CallContext';
 import { getMeetingPath, getMeetingShareToken } from '@channel/Call/call-link';
-import { joinChannelCall } from '@channel/Call/join-channel-call';
 import { openChannelCallTab } from '@channel/Call/open-channel-call-tab';
 import { DebugSuspense } from '@channel/DebugSuspense';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_CALLS } from '@core/constant/featureFlags';
-import { useChannelsContext } from '@core/context/channels';
+import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { idToDisplayName } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -33,10 +33,10 @@ async function selectChannelCall(call: {
 }) {
   if (call.joined) return openChannelCallTab(call.channelId);
   try {
-    await joinChannelCall(call.channelId, { kind: 'join', callId: call.id });
+    await openChannelCallTab(call.channelId, { callId: call.id });
   } catch (error) {
-    console.error('Failed to join call', error);
-    toast.failure('Failed to join call');
+    console.error('Failed to open call', error);
+    toast.failure(t('calls.openFailed'));
   }
 }
 
@@ -44,7 +44,7 @@ function ChatLiveCalls() {
   const userId = useUserId();
   const navigate = useNavigate();
   const callCtx = useCallContextOptional();
-  const channelsCtx = useChannelsContext();
+  const directory = useChannelDirectory();
   const channelCalls = useActiveCallsQuery();
   const incomingCalls = useVisibleIncomingCalls();
   const quickCalls = useActiveQuickCallsSource(() => userId());
@@ -55,14 +55,15 @@ function ChatLiveCalls() {
   const calls = (): ChatLiveCall[] => {
     const quick = quickCalls.calls();
     const quickCallIds = new Set(quick.map((call) => call.callId));
-    const channelsById = channelsCtx.channelsById();
     const ringingCallIds = new Set(incomingCalls().map((call) => call.callId));
 
     // A quick call is backed by a channel call; list it once, as the meeting.
     const channelRows = (channelCalls.data ?? []).flatMap(
       (call): ChatLiveCall[] => {
-        const channel = channelsById[call.channelId];
-        if (!channel || quickCallIds.has(call.callId)) return [];
+        if (quickCallIds.has(call.callId)) return [];
+        const lookup = directory.lookup(call.channelId);
+        if (lookup.status !== 'loaded') return [];
+        const channel = lookup.channel;
         return [
           {
             kind: 'channel',

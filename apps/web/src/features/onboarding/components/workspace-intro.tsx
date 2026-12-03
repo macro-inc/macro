@@ -6,9 +6,13 @@ import {
   createUniqueId,
   For,
   type JSX,
+  Match,
   onCleanup,
   onMount,
+  Show,
+  Switch,
 } from 'solid-js';
+import type { Welcome } from '../core/team';
 import {
   WORKSPACE_ACCENTS,
   type WorkspaceAccent,
@@ -17,9 +21,15 @@ import { ContinueButton } from './controls';
 import { MacroMarkIcon } from './macro-mark-icon';
 import './workspace-intro.css';
 
-/** An onboarding-only introduction; the public homepage keeps its own hero. */
+/**
+ * An onboarding-only introduction; the public homepage keeps its own hero.
+ * Someone who already joined a team is welcomed to it instead of being asked
+ * to create a workspace, and has no teammates to invite next. Without a
+ * `welcome`, the step asks the viewer to create their workspace.
+ */
 export function WorkspaceIntro(props: {
   accent: WorkspaceAccent;
+  welcome?: Welcome;
   onSelectAccent: (name: string) => void;
   onContinue: (color: string) => void;
   action?: JSX.Element;
@@ -57,6 +67,10 @@ export function WorkspaceIntro(props: {
     );
   };
   onCleanup(() => burstAnimation?.cancel());
+
+  // The accent swaps in one frame and the burst is the only motion. Easing
+  // `--intro-accent` restyles the slide and repaints the glow, dot grid, icon
+  // and burst on every frame, which made picking a color lag on phones.
   const changeAccent = (color: string) => {
     if (color === accent().name) return;
     props.onSelectAccent(color);
@@ -70,16 +84,25 @@ export function WorkspaceIntro(props: {
     >
       <h1
         tabindex="-1"
-        class="font-[Roboto_Slab_Variable] text-[30px] font-[315] leading-[1.2] tracking-[-.025em] outline-none [text-wrap:balance] sm:text-[36px]"
+        class="w-full font-[Roboto_Slab_Variable] text-[30px] font-[315] leading-[1.2] tracking-[-.025em] outline-none wrap-anywhere [text-wrap:balance] sm:text-[36px]"
       >
-        Create your workspace
+        <Switch fallback="Create your workspace">
+          <Match when={teamName(props.welcome)}>
+            {(name) => `Welcome to ${name()}`}
+          </Match>
+          <Match when={props.welcome?.t === 'unknown'}>Welcome to Macro</Match>
+        </Switch>
       </h1>
       <p class="mt-6 max-w-[460px] font-[Inter_Variable] text-sm leading-6 text-ink-muted sm:text-[15px] [text-wrap:balance]">
-        Choose your workspace color. You’ll connect accounts and invite
-        teammates next.
+        <Show
+          when={props.welcome && props.welcome.t !== 'workspace'}
+          fallback="Choose your workspace color. You’ll connect accounts and invite teammates next."
+        >
+          Choose your accent color. You’ll connect your accounts and tools next.
+        </Show>
       </p>
       <div
-        class="relative mt-8 flex h-40 w-full max-w-[400px] items-center justify-center sm:h-44"
+        class="relative mt-6 flex h-32 w-full max-w-[400px] items-center justify-center sm:mt-8 sm:h-44"
         aria-label={`${accent().name} workspace preview`}
       >
         <div
@@ -193,3 +216,6 @@ export function WorkspaceIntro(props: {
     </div>
   );
 }
+
+const teamName = (welcome: Welcome | undefined) =>
+  welcome?.t === 'team' ? welcome.name : undefined;

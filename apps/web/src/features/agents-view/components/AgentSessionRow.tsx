@@ -16,6 +16,8 @@ export function AgentSessionRow(props: {
   state: ConversationState;
   leading: JSX.Element;
   trailing?: JSX.Element;
+  /** Shown at the row's end on hover, above the row's own button. */
+  hoverAction?: JSX.Element;
   timestamp: string;
   unread?: boolean;
   failed?: boolean;
@@ -28,15 +30,22 @@ export function AgentSessionRow(props: {
   onOpen?: (event: MouseEvent) => void;
 }) {
   const metadata = children(() => props.children);
+  // A closed <Show> resolves to an empty slot, not to no child, so count only
+  // what renders: otherwise a row with nothing under its title is drawn two
+  // lines tall with a blank second line.
+  const hasMetadata = () =>
+    metadata
+      .toArray()
+      .some((node) => node != null && node !== false && node !== '');
+  const hoverAction = children(() => props.hoverAction);
   return (
     <ViewSidebar.Item
       as="div"
       active={props.active}
       class={cn(
-        'relative text-ink',
+        'group/agent-session relative text-ink',
         props.focused && !props.active && 'not-touch:bg-hover',
-        metadata.toArray().length > 0 &&
-          'h-auto min-h-12 items-start py-1.5 touch:h-auto',
+        hasMetadata() && 'h-auto min-h-12 items-start py-1.5 touch:h-auto',
         props.hideLeading && 'pl-3'
       )}
       data-agent-session-row={props.id}
@@ -74,6 +83,11 @@ export function AgentSessionRow(props: {
         </span>
         {metadata()}
       </span>
+      <Show when={hoverAction()}>
+        <span class="relative hidden shrink-0 group-hover/agent-session:flex">
+          {hoverAction()}
+        </span>
+      </Show>
     </ViewSidebar.Item>
   );
 }

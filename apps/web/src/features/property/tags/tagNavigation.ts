@@ -1,3 +1,4 @@
+import { searchTagOperator } from '@app/features/next-soup/core/search-operator-filters';
 import type {
   PropertyFilter,
   Query,
@@ -7,13 +8,18 @@ import type {
   OpenWithSplitOptions,
   SplitContent,
 } from '@components/app/split-layout/layoutManager';
+import {
+  enableSearchOperators,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
 
 export type TagNavigationTarget = {
   optionId: string;
   propertyDefinitionId: string;
+  label: string;
 };
 
-export function tagToPropertyFilter(tag: TagNavigationTarget): PropertyFilter {
+function tagToPropertyFilter(tag: TagNavigationTarget): PropertyFilter {
   return {
     propertyId: tag.propertyDefinitionId,
     type: 'select',
@@ -21,7 +27,7 @@ export function tagToPropertyFilter(tag: TagNavigationTarget): PropertyFilter {
   };
 }
 
-export function buildTaggedItemsQuery(tag: TagNavigationTarget): Query {
+function buildTaggedItemsQuery(tag: TagNavigationTarget): Query {
   const baseline = getViewPreset('search')?.filters ?? {};
   return {
     ...baseline,
@@ -34,19 +40,36 @@ export function buildTaggedItemsQuery(tag: TagNavigationTarget): Query {
   };
 }
 
+/**
+ * Search, opened on the items carrying `tag`. With typed search its query
+ * names the tag, bound to the tag's id so any name reaches it; otherwise its
+ * filter row holds the tag.
+ */
 export function buildTaggedItemsSplitContent(
   tag: TagNavigationTarget
 ): SplitContent {
-  const searchPreset = getViewPreset('search');
+  if (!isFeatureEnabled(enableSearchOperators)) {
+    const searchPreset = getViewPreset('search');
+    return {
+      type: 'component',
+      id: 'search',
+      // Entry state outranks the user's persisted Search filters during Soup
+      // initialization, so this explicit navigation always opens on the tag.
+      state: {
+        'search.filters': buildTaggedItemsQuery(tag),
+        'search.predicates': searchPreset?.clientFilters,
+      },
+    };
+  }
+  const { text, bindings } = searchTagOperator({
+    label: tag.label,
+    propertyId: tag.propertyDefinitionId,
+    optionId: tag.optionId,
+  });
   return {
     type: 'component',
     id: 'search',
-    // Entry state outranks the user's persisted Search filters during Soup
-    // initialization, so this explicit navigation always opens on the tag.
-    state: {
-      'search.filters': buildTaggedItemsQuery(tag),
-      'search.predicates': searchPreset?.clientFilters,
-    },
+    state: { 'search.text': text, 'search.bindings': bindings },
   };
 }
 

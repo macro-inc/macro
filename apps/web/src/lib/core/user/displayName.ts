@@ -3,6 +3,7 @@ import {
   USER_NAME_CACHE_LIMITS,
 } from '@queries/auth/user-name-cache';
 import { userNameCache } from '@queries/auth/user-name-cache-runtime';
+import { AccountStatus } from '@service-auth/generated/schemas/accountStatus';
 import { getOwner, onCleanup } from 'solid-js';
 import { type MacroId, macroIdToEmail } from './macroId';
 import type { UserNameItem, UserNamePreviewFetcher } from './types';
@@ -52,6 +53,7 @@ function getUserNameItem(id: MacroId): UserNameItem {
     firstName: value.name?.first_name ?? undefined,
     lastName: value.name?.last_name ?? undefined,
     isAgent: value.name?.is_agent,
+    status: value.name?.status,
   };
 }
 function display(
@@ -81,6 +83,11 @@ export function getDisplayName(
 /** Agent metadata shares the same bounded, account-scoped name value owner. */
 export function isAgentAccount(id: MacroId | undefined | null): boolean {
   return !!id && getUserNameItem(id).isAgent === true;
+}
+
+/** Whether the account was deactivated, as a removed agent teammate's is. */
+export function isDeactivatedAccount(id: MacroId | undefined | null): boolean {
+  return !!id && getUserNameItem(id).status === AccountStatus.deactivated;
 }
 
 export function getDisplayNameParts(
@@ -122,6 +129,7 @@ function useUserNameItem(id: MacroId) {
           first_name: value.firstName,
           last_name: value.lastName,
           is_agent: value.isAgent,
+          status: value.status,
         });
     },
   };

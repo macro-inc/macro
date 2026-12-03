@@ -517,9 +517,9 @@ async fn creation_retries_repair_reservation_for_both_primary_key_and_thread_con
         }),
         RecordingLifecyclePublisher::new(),
         crate::domain::pending::PendingCommands::new(),
-        PromptMentionsMock::new(),
         NotifierMock::new(),
     )
+    .with_session_funding(admitting_funding())
     .with_external_replies(store.clone());
     let id = AgentSessionId::new();
     let source = macro_uuid::generate_uuid_v7();

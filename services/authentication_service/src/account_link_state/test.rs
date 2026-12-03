@@ -119,7 +119,7 @@ fn expiration_boundary_is_enforced_and_names_the_pending_link() {
     for current_timestamp in [NOW, NOW + 1] {
         assert_eq!(
             verify_signed_state(&token, &key(), current_timestamp),
-            Err(AccountLinkStateError::Expired { link_id: link_id() })
+            Err(AccountLinkStateError::Expired(Box::new(state(None, NOW))))
         );
     }
 }

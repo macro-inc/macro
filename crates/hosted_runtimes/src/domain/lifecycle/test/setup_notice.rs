@@ -7,13 +7,14 @@ fn setting_up() -> ComputerState {
     ComputerState {
         setup: Some(SetupTimeline {
             reserved_at: now() - Duration::minutes(5),
-            provisioned_at: None,
-            paid_at: Some(now() - Duration::minutes(4)),
+            provisioned_at: Some(now() - Duration::minutes(4)),
             booting_at: Some(now() - Duration::minutes(2)),
             connected_at: None,
             waited_for_capacity: false,
+            agent_delivered_at: None,
+            agent_online_at: None,
         }),
-        ..billed(Phase::Booting)
+        ..running_on(Phase::Booting)
     }
 }
 
@@ -35,13 +36,7 @@ fn apply(state: &ComputerState, event: Event, at: DateTime<Utc>) -> (ComputerSta
         next.waiting_for_capacity(),
     );
     if let Some(setup) = next.setup.as_mut() {
-        setup.advance(
-            &phase,
-            connected,
-            waiting,
-            crate::domain::setup::PaymentProgress::Settled,
-            at,
-        );
+        setup.advance(&phase, connected, waiting, at);
     }
     (next, effects)
 }
@@ -209,10 +204,10 @@ fn a_retried_setup_that_fails_again_tells_the_buyer_it_was_released() {
 
 #[test]
 fn a_computer_from_before_setup_timelines_tells_nobody() {
-    let (_, effects) = apply(&billed(Phase::Booting), Event::MacrodConnected, now());
+    let (_, effects) = apply(&running_on(Phase::Booting), Event::MacrodConnected, now());
     assert_eq!(setup_notices(&effects), Vec::<&SetupOutcome>::new());
 
-    let (_, effects) = apply(&billed(Phase::Booting), Event::HostLost, now());
+    let (_, effects) = apply(&running_on(Phase::Booting), Event::HostLost, now());
     assert_eq!(setup_notices(&effects), Vec::<&SetupOutcome>::new());
 }
 

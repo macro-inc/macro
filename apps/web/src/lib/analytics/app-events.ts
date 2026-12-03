@@ -47,19 +47,6 @@ export type AppEvents = {
     reason: AccountDeletionReason | 'not_provided';
     feedback?: string;
   };
-  login_from_onboarding: Record<string, unknown>;
-  mobile_web_welcome_viewed: Record<string, unknown>;
-  mobile_web_signup_sent_viewed: Record<string, unknown>;
-
-  // --- Interactive tutorial (optional; decoupled from acquisition) ---------
-  tutorial_started: { isFirstTime: boolean };
-  tutorial_step: {
-    id: string;
-    index: number;
-    state: 'viewed' | 'completed' | 'skipped';
-  };
-  tutorial_completed: { isFirstTime: boolean };
-  tutorial_skipped: Record<string, unknown>;
 
   // --- Onboarding v4 (the full-screen /onboarding stepper) -----------------
   /** A GTM invite welcome page resolved its link (`/invite?token=`). */
@@ -144,19 +131,35 @@ export type AppEvents = {
    * everything connected along the way.
    */
   onboarding_v4_completed: {
-    plan: 'free' | 'premium' | 'max';
+    plan: 'free' | 'premium' | 'business' | 'max';
     plan_skipped: boolean;
     emails_connected: number;
     connectors_connected: string[];
   };
   /** A @macro.com account used the staff Bypass button; `step` is where. */
   onboarding_v4_bypassed: { step: string };
+  /**
+   * A phone-browser user reached the last screen, "Macro is better on
+   * desktop", and chose how to go on: `viewed`, then `download_app` (store
+   * link) or `continue_in_browser`.
+   */
+  onboarding_v4_desktop_handoff: {
+    action: 'viewed' | 'download_app' | 'continue_in_browser';
+  };
 
   subscription_start: Record<string, unknown>;
   subscription_cancel: Record<string, unknown>;
   subscription_success: Record<string, unknown>;
 
   sidebar_click: Record<string, unknown>;
+  /**
+   * A desktop installer download started. The marketing download page sends
+   * the same event with `source: 'marketing'`.
+   */
+  desktop_download_clicked: {
+    platform: 'macos' | 'macos-intel' | 'linux';
+    source: 'app_settings';
+  };
   notifications_toggled: Record<string, unknown>;
 
   share_menu_open: { blockType: string };
@@ -263,8 +266,8 @@ export type AppEvents = {
   ai_credits_checkout_start: { amountCents: number };
   /** A payer changed their AI usage billing (overage) settings. */
   ai_overage_updated: { enabled: boolean; limitCents: number };
-  /** An existing subscriber moved between Premium and Max. */
-  plan_changed: { plan: 'premium' | 'max'; from?: string };
+  /** An existing subscriber moved between Premium, Business and Max. */
+  plan_changed: { plan: 'premium' | 'business' | 'max'; from?: string };
 
   /**
    * An email the user sent, counted once when the outbox accepts it. Undo
@@ -274,7 +277,8 @@ export type AppEvents = {
   /**
    * How the inbox-link OAuth callback ended. `already_connected` is a plain add
    * whose account chooser returned an inbox the user already had; `connected`
-   * still covers reconnects and calendar upgrades of an existing inbox.
+   * still covers reconnects and calendar upgrades of an existing inbox;
+   * `expired` is a consent whose attempt had expired or been replaced.
    */
   email_link_callback_result: {
     outcome:
@@ -285,13 +289,28 @@ export type AppEvents = {
       | 'payment_required'
       | 'no_gmail_grant'
       | 'inbox_being_removed'
+      | 'identity_conflict'
+      | 'changed'
       | 'gmail_not_granted'
+      | 'expired'
       | 'failed'
       | 'exception'
       | 'missing_link_id';
   };
 
   channel_message_sent: Record<string, unknown>;
+  /**
+   * The iOS app asked StoreKit for the App Store rating prompt. Apple decides
+   * whether it shows and never says, so this counts asks, not prompts seen.
+   * The counts describe this install when it asked.
+   */
+  app_review_requested: {
+    trigger: 'task_completed' | 'channel_message_sent' | 'email_sent';
+    daysSinceFirstSeen: number;
+    activeDays: number;
+    successCount: number;
+    priorRequests: number;
+  };
   channel_messages_load: {
     channelId: string;
     path: 'full';
@@ -319,7 +338,6 @@ export type AppEvents = {
       | 'macro-calendar'
       | 'macro-calls'
       | 'macro-agents'
-      | 'macro-macrod'
       | 'macro-github'
       | 'macro-scheduling'
       | 'macro-whatsapp';
@@ -337,7 +355,10 @@ export type AppEvents = {
       | 'started'
       | 'joined'
       | 'left'
-      | 'screen_share_toggled';
+      | 'screen_share_toggled'
+      | 'recording_consented'
+      | 'recording_declined'
+      | 'recording_consent_asked_again';
     channelId: string;
     callId?: string;
     /** On `left`: seconds since this client joined the call. */

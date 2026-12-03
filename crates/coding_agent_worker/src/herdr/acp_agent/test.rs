@@ -455,6 +455,10 @@ async fn commands_are_advertised_after_successful_new_and_load_responses() {
         .await;
     assert_eq!(output.try_recv().unwrap()["id"], 2);
     assert_eq!(output.try_recv().unwrap(), commands);
+    assert_eq!(
+        output.try_recv().unwrap(),
+        json!({"jsonrpc":"2.0", "method":"_session/credential_stale", "params":{"sessionId":id, "stale":false}})
+    );
     assert!(output.try_recv().is_err());
 
     adapter
@@ -566,7 +570,7 @@ async fn an_agent_waits_for_a_shell_still_loading_its_environment() {
             r#"#!/bin/sh
 cd {}
 case "$1:$2" in
-  tab:create) printf '{{"result":{{"root_pane":{{"tab_id":"w1:t1","pane_id":"w1:p1"}}}}}}\n' ;;
+  workspace:create) printf '{{"result":{{"root_pane":{{"tab_id":"w1:t1","pane_id":"w1:p1"}}}}}}\n' ;;
   agent:start)
     printf x >> starts
     [ "$(wc -c < starts)" -ge 3 ] && exit 0
@@ -1111,5 +1115,321 @@ async fn a_local_turn_without_a_transcript_ending_settles_once_herdr_is_idle() {
             .await
             .is_err()
     );
+    adapter.shutdown.cancel();
+}
+
+/// A herdr whose agent status is the `status` file and never changes on its
+/// own, like Claude Code reporting `working` while a background shell runs.
+/// Esc records the turn as interrupted in the transcript; typing a prompt
+/// records a turn that is already answered. Typing also moves `next-status`
+/// to `status`, and `then-status` to `status` after the next status read.
+fn background_herdr(root: &Path, transcript: &Path, session: &str, status: &str) -> HerdrCli {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::write(root.join("status"), status).unwrap();
+    std::fs::write(
+        root.join("macro-turn"),
+        format!(
+            "{}\n{}\n",
+            json!({"type":"user", "uuid":"macro-user", "message":{"content":"from macro"}}),
+            json!({"type":"assistant", "uuid":"macro-agent", "message":{"content":[{"type":"text", "text":"answered"}], "stop_reason":"end_turn"}}),
+        ),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("interrupted"),
+        format!(
+            "{}\n",
+            json!({"type":"user", "uuid":"interrupted", "message":{"content":"[Request interrupted by user]"}})
+        ),
+    )
+    .unwrap();
+    let script = root.join("herdr");
+    std::fs::write(
+        &script,
+        format!(
+            r#"#!/bin/sh
+cd {root}
+printf '%s\n' "$*" >> calls
+case "$1:$2" in
+  agent:get) printf '{{"result":{{"agent":{{"agent_status":"%s","state_change_seq":1,"agent_session":{{"value":"{session}"}}}}}}}}\n' "$(cat status)"; if [ -f armed ]; then mv armed status; fi ;;
+  agent:read) if [ "$(cat status)" = blocked ]; then cat dialog; fi ;;
+  agent:send-keys) cat interrupted >> {transcript} ;;
+  agent:prompt) cat macro-turn >> {transcript}; if [ -f next-status ]; then cp next-status status; fi; if [ -f then-status ]; then mv then-status armed; fi ;;
+  *) exit 1 ;;
+esac
+"#,
+            root = shell_words::quote(&root.to_string_lossy()),
+            transcript = shell_words::quote(&transcript.to_string_lossy()),
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+    HerdrCli::new(script, None)
+}
+
+fn append_line(path: &Path, line: &Value) {
+    use std::io::Write as _;
+    let mut file = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+    writeln!(file, "{line}").unwrap();
+}
+
+fn herdr_calls(root: &Path) -> String {
+    std::fs::read_to_string(root.join("calls")).unwrap_or_default()
+}
+
+/// A session loaded on [`background_herdr`] with `history` in its
+/// transcript, and the transcript's path.
+struct BackgroundSession {
+    adapter: Arc<Adapter>,
+    session: Arc<Session>,
+    output: mpsc::UnboundedReceiver<Value>,
+    transcript: PathBuf,
+}
+
+async fn background_session(
+    root: &Path,
+    status: &str,
+    history: impl FnOnce(&Path),
+) -> BackgroundSession {
+    let id = uuid::Uuid::new_v4().to_string();
+    let transcript = save_transcript(root, &id);
+    history(&transcript);
+    let (mut adapter, mut output) = test_adapter(root);
+    Arc::get_mut(&mut adapter).unwrap().herdr =
+        Some(background_herdr(root, &transcript, &id, status));
+    adapter
+        .load_session(&json!({"sessionId":id, "cwd":root}))
+        .await
+        .unwrap();
+    while output.try_recv().is_ok() {}
+    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    BackgroundSession {
+        adapter,
+        session,
+        output,
+        transcript,
+    }
+}
+
+/// Claude Code reports `working` after its turn while a background shell
+/// runs. The transcript's turn end frees it, and the Macro prompt's own turn
+/// ends from the transcript although the status never changes.
+#[tokio::test]
+async fn a_prompt_is_typed_at_once_when_only_background_work_keeps_herdr_working() {
+    let root = tempfile::tempdir().unwrap();
+    let BackgroundSession {
+        adapter, session, ..
+    } = background_session(root.path(), "working", |transcript| {
+        append_turn(transcript, "first", "start a dev server in the background");
+    })
+    .await;
+    session.prompt_pending.store(true, Ordering::SeqCst);
+
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(3),
+        adapter.prompt(&session, "from macro"),
+    )
+    .await
+    .expect("the prompt was held behind background work");
+
+    assert_eq!(outcome.unwrap(), "end_turn");
+    let calls = herdr_calls(root.path());
+    assert_eq!(
+        calls
+            .matches(&format!(
+                "agent prompt {} from macro\n",
+                agent_name(&session.id)
+            ))
+            .count(),
+        1
+    );
+    assert!(!calls.contains("send-keys"));
+    adapter.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn a_prompt_waits_for_a_running_turn_until_the_transcript_ends_it() {
+    let root = tempfile::tempdir().unwrap();
+    let BackgroundSession {
+        adapter,
+        session,
+        mut output,
+        transcript,
+    } = background_session(root.path(), "working", |transcript| {
+        append_line(
+            transcript,
+            &json!({"type":"user", "uuid":"local-user", "message":{"content":"typed in herdr"}}),
+        );
+    })
+    .await;
+    session.prompt_pending.store(true, Ordering::SeqCst);
+
+    let prompt = tokio::spawn({
+        let adapter = adapter.clone();
+        let session = session.clone();
+        async move { adapter.prompt(&session, "from macro").await }
+    });
+    // Mid-turn, the prompt waits, however long the status reads `working`.
+    tokio::time::sleep(SETTLED_QUIET).await;
+    assert!(!herdr_calls(root.path()).contains("agent prompt"));
+    append_line(
+        &transcript,
+        &json!({"type":"assistant", "uuid":"local-agent", "message":{"content":[{"type":"text", "text":"local answer"}], "stop_reason":"end_turn"}}),
+    );
+    let outcome = tokio::time::timeout(Duration::from_secs(5), prompt)
+        .await
+        .expect("the prompt was not typed after the transcript ended the turn")
+        .unwrap();
+
+    assert_eq!(outcome.unwrap(), "end_turn");
+    let texts: Vec<_> = std::iter::from_fn(|| output.try_recv().ok())
+        .filter_map(|message| {
+            message["params"]["update"]["content"]["text"]
+                .as_str()
+                .map(str::to_owned)
+        })
+        .collect();
+    assert_eq!(texts, ["local answer", "from macro", "answered"]);
+    adapter.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn a_dialog_holds_a_prompt_even_after_the_transcripts_turn_end() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join("dialog"),
+        "  Do you want to proceed?\n  ❯ 1. Yes\n    2. No\n",
+    )
+    .unwrap();
+    let BackgroundSession {
+        adapter, session, ..
+    } = background_session(root.path(), "blocked", |transcript| {
+        append_turn(transcript, "first", "earlier prompt");
+    })
+    .await;
+    session.prompt_pending.store(true, Ordering::SeqCst);
+
+    let prompt = tokio::spawn({
+        let adapter = adapter.clone();
+        let session = session.clone();
+        async move { adapter.prompt(&session, "from macro").await }
+    });
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!herdr_calls(root.path()).contains("agent prompt"));
+    std::fs::write(root.path().join("status"), "idle").unwrap();
+    let outcome = tokio::time::timeout(Duration::from_secs(10), prompt)
+        .await
+        .expect("the prompt was not typed once the dialog closed")
+        .unwrap();
+
+    assert_eq!(outcome.unwrap(), "end_turn");
+    adapter.shutdown.cancel();
+}
+
+/// Esc at an idle Claude Code prompt opens its rewind menu: once the
+/// transcript records the interruption, no further Esc follows, although
+/// background work keeps the status `working`.
+#[tokio::test]
+async fn a_stop_with_background_work_running_presses_esc_once() {
+    let root = tempfile::tempdir().unwrap();
+    let BackgroundSession {
+        adapter, session, ..
+    } = background_session(root.path(), "working", |transcript| {
+        append_line(
+            transcript,
+            &json!({"type":"user", "uuid":"local-user", "message":{"content":"typed in herdr"}}),
+        );
+    })
+    .await;
+    let herdr = adapter.herdr.clone().unwrap();
+    let mut guard = session.live.lock().await;
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+
+    let stop = adapter
+        .follow(&herdr, &session, guard.as_mut().unwrap(), &cancel, true)
+        .await
+        .unwrap();
+
+    assert_eq!(stop, "cancelled");
+    assert_eq!(herdr_calls(root.path()).matches("send-keys").count(), 1);
+    adapter.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn stopping_an_observed_turn_presses_nothing_once_the_transcript_ended_it() {
+    let root = tempfile::tempdir().unwrap();
+    let BackgroundSession {
+        adapter,
+        session,
+        mut output,
+        transcript,
+    } = background_session(root.path(), "working", |transcript| {
+        append_turn(transcript, "first", "typed in herdr");
+    })
+    .await;
+    let mut next = async || {
+        tokio::time::timeout(Duration::from_secs(5), output.recv())
+            .await
+            .unwrap()
+            .unwrap()
+    };
+
+    adapter.cancel(&json!({"sessionId":session.id}));
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(!herdr_calls(root.path()).contains("send-keys"));
+
+    // A turn still running is interrupted, once, and ends once.
+    append_line(
+        &transcript,
+        &json!({"type":"user", "uuid":"second-user", "message":{"content":"another prompt"}}),
+    );
+    assert_eq!(
+        next().await["params"]["update"]["content"]["text"],
+        "another prompt"
+    );
+    adapter.cancel(&json!({"sessionId":session.id}));
+    let ended = next().await;
+    assert_eq!(ended["method"], "_session/turn_complete");
+    assert_eq!(ended["params"]["outcome"]["kind"], "cancelled");
+    assert_eq!(herdr_calls(root.path()).matches("send-keys").count(), 1);
+    // The observer saw the turn open; it must not settle it again.
+    std::fs::write(root.path().join("status"), "idle").unwrap();
+    assert!(
+        tokio::time::timeout(SETTLED_QUIET + Duration::from_secs(3), output.recv())
+            .await
+            .is_err()
+    );
+    adapter.shutdown.cancel();
+}
+
+/// `/compact` writes no transcript turn; its `working` status alone confirms
+/// it took the prompt, even right after the transcript's last turn end.
+#[tokio::test]
+async fn a_slash_command_without_a_transcript_turn_ends_once_herdr_is_idle() {
+    let root = tempfile::tempdir().unwrap();
+    let BackgroundSession {
+        adapter, session, ..
+    } = background_session(root.path(), "idle", |transcript| {
+        append_turn(transcript, "first", "earlier prompt");
+    })
+    .await;
+    std::fs::write(root.path().join("macro-turn"), "").unwrap();
+    // `/compact` shows only as one `working` read, then idle.
+    std::fs::write(root.path().join("next-status"), "working").unwrap();
+    std::fs::write(root.path().join("then-status"), "idle").unwrap();
+    session.prompt_pending.store(true, Ordering::SeqCst);
+
+    let prompt = tokio::spawn({
+        let adapter = adapter.clone();
+        let session = session.clone();
+        async move { adapter.prompt(&session, "/compact").await }
+    });
+    let outcome = tokio::time::timeout(QUIET_START, prompt)
+        .await
+        .expect("the command's turn did not end once herdr was idle")
+        .unwrap();
+
+    assert_eq!(outcome.unwrap(), "end_turn");
     adapter.shutdown.cancel();
 }

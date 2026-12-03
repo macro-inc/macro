@@ -50,6 +50,11 @@ impl SoupEntityEdges for TestSoupEdges {
     type CrmRecordEdges = TestEmailThreadEdges;
     type InitiativeEdges = TestEmailThreadEdges;
     type AgentSessionEdges = TestAgentSessionEdges;
+    type DocumentEdges = TestEmailThreadEdges;
+
+    fn document_edges(_document_id: uuid::Uuid, _is_task: bool) -> Self::DocumentEdges {
+        TestEmailThreadEdges { available: true }
+    }
 
     fn from_entity(_entity: Entity<'static>) -> Self {
         Self { available: true }
@@ -109,12 +114,44 @@ impl SoupEntityEdges for TestSoupEdges {
         Ok(None)
     }
 
+    async fn resolve_share_provenance(
+        &self,
+        _ctx: &Context<'_>,
+    ) -> async_graphql::Result<Option<graphql_soup::GraphqlShareProvenance>> {
+        Ok(None)
+    }
+
     async fn resolve_activity(
         &self,
         _ctx: &Context<'_>,
         _limit: Option<i32>,
     ) -> async_graphql::Result<Vec<Self::ActivityEvent>> {
         Ok(Vec::new())
+    }
+}
+
+/// A returned row whose field fails for the row numbered 1.
+struct Row(i32);
+
+#[Object]
+impl Row {
+    /// The row number, or an error for row 1.
+    async fn number(&self) -> async_graphql::Result<i32> {
+        if self.0 == 1 {
+            return Err("the row could not be read".into());
+        }
+        Ok(self.0)
+    }
+}
+
+/// A returned row that nests a row whose field can fail.
+struct Outer(i32);
+
+#[Object]
+impl Outer {
+    /// The nested row.
+    async fn inner(&self) -> Row {
+        Row(self.0)
     }
 }
 
@@ -145,24 +182,142 @@ impl QueryRoot {
             effects: vec![EntityMutationEffect::deleted(
                 EntityType::User.with_entity_string("user-1".to_string()),
             )],
+            require_effect_rows: false,
             edges: std::marker::PhantomData,
         }
     }
 
-    /// Return a successful outcome whose effects touch only entities listed outside Soup.
+    /// Return committed outcomes with broken, empty, and partly readable effects.
+    async fn committed_copies(&self) -> Vec<super::GraphqlEntityMutationResult<TestSoupEdges>> {
+        vec![
+            super::GraphqlEntityMutationResult::from_updated_entity(
+                EntityType::Document.with_entity_string("committed-copy".to_string()),
+            ),
+            super::GraphqlEntityMutationResult::Success(super::GraphqlMutationSuccess {
+                effects: Vec::new(),
+                require_effect_rows: true,
+                edges: std::marker::PhantomData,
+            }),
+            super::GraphqlEntityMutationResult::Success(super::GraphqlMutationSuccess {
+                effects: vec![
+                    EntityMutationEffect::updated(
+                        EntityType::User.with_entity_string("missing".into()),
+                    ),
+                    EntityMutationEffect::deleted(
+                        EntityType::Document.with_entity_string("readable-effect".into()),
+                    ),
+                ],
+                require_effect_rows: true,
+                edges: std::marker::PhantomData,
+            }),
+        ]
+    }
+
+    /// Return three rows whose middle one fails to resolve a nested field.
+    async fn partly_readable_nested(&self) -> super::CommittedEffects<Outer> {
+        super::CommittedEffects(vec![Outer(0), Outer(1), Outer(2)])
+    }
+
+    /// Return three rows whose middle one fails to resolve a field.
+    async fn partly_readable_rows(&self) -> super::CommittedEffects<Row> {
+        super::CommittedEffects(vec![Row(0), Row(1), Row(2)])
+    }
+
+    /// Return a successful outcome that trashes a database and a form.
     async fn database_and_form_effects(&self) -> super::GraphqlMutationSuccess<TestSoupEdges> {
         super::GraphqlMutationSuccess {
             effects: vec![
-                EntityMutationEffect::updated(
+                EntityMutationEffect::deleted(
                     EntityType::Database.with_entity_string("database-1".to_string()),
                 ),
                 EntityMutationEffect::deleted(
                     EntityType::Form.with_entity_string("form-1".to_string()),
                 ),
             ],
+            require_effect_rows: true,
             edges: std::marker::PhantomData,
         }
     }
+
+    /// A committed appearance write whose Soup loader is unavailable.
+    async fn appearance_with_unavailable_soup(
+        &self,
+    ) -> super::GraphqlMutationSuccess<TestSoupEdges> {
+        super::GraphqlMutationSuccess::new(vec![EntityMutationEffect::updated(
+            EntityType::Document.with_entity_string("document-1".to_owned()),
+        )])
+    }
+}
+
+#[tokio::test]
+async fn appearance_preserves_a_committed_write_when_soup_hydration_fails() {
+    let schema = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
+        .data(EntityMutationActor {
+            user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
+            organization_id: None,
+        })
+        .finish();
+    let response = schema
+        .execute("{ appearanceWithUnavailableSoup { __typename effects { __typename } } }")
+        .await;
+    assert_eq!(response.errors.len(), 1);
+    assert_eq!(
+        response.errors[0].path.last(),
+        Some(&async_graphql::PathSegment::Field("effects".into()))
+    );
+    assert_eq!(
+        response.data,
+        value!({ "appearanceWithUnavailableSoup": {
+            "__typename": "GraphqlMutationSuccess", "effects": []
+        } })
+    );
+}
+
+#[tokio::test]
+async fn appearance_requires_an_actor_and_preserves_domain_refusals() {
+    const OPERATION: &str = r#"
+        mutation {
+          setEntityAppearance(input: {
+            entity: { type: INITIATIVE, id: "fixture-initiative" }
+            icon: { emoji: "🌿" }
+            color: GREEN
+          }) {
+            effects { __typename }
+          }
+        }
+    "#;
+    let schema = Schema::build(
+        QueryRoot,
+        crate::EntityMutationRoot::<UnavailableEntityMutationService, TestSoupEdges>::new(),
+        EmptySubscription,
+    )
+    .data(Arc::new(UnavailableEntityMutationService))
+    .finish();
+
+    let response = schema.execute(OPERATION).await;
+    assert_eq!(response.errors.len(), 1);
+    assert!(response.errors[0].message.contains("EntityMutationActor"));
+    let response = schema
+        .execute(Request::new(OPERATION).data(EntityMutationActor {
+            user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
+            organization_id: None,
+        }))
+        .await;
+
+    assert_eq!(response.errors.len(), 1);
+    assert_eq!(
+        response.errors[0].message,
+        "Operation is not supported for this entity",
+    );
+    assert_eq!(
+        response.errors[0]
+            .extensions
+            .as_ref()
+            .and_then(|extensions| extensions.get("code")),
+        Some(&async_graphql::resolver_utils::enum_value(
+            super::GraphqlEntityMutationErrorCode::UnsupportedOperation,
+        ))
+    );
 }
 
 #[tokio::test]
@@ -245,20 +400,135 @@ async fn unsupported_soup_deletion_is_a_graphql_error() {
 }
 
 #[tokio::test]
-async fn database_and_form_effects_have_no_soup_patches() {
+async fn an_effect_error_preserves_committed_batch_outcomes() {
+    let actor = EntityMutationActor {
+        user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
+        organization_id: None,
+    };
+    let response = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
+        .finish()
+        .execute(
+            Request::new(
+                "{ committedCopies { __typename ... on GraphqlMutationSuccess { effects { __typename } } } }",
+            )
+            .data(actor),
+        )
+        .await;
+
+    assert_eq!(response.errors.len(), 2);
+    assert_eq!(
+        response.errors[0].path,
+        [
+            async_graphql::PathSegment::Field("committedCopies".into()),
+            async_graphql::PathSegment::Index(0),
+            async_graphql::PathSegment::Field("effects".into()),
+        ],
+    );
+    assert_eq!(
+        response.errors[1].path,
+        [
+            async_graphql::PathSegment::Field("committedCopies".into()),
+            async_graphql::PathSegment::Index(2),
+            async_graphql::PathSegment::Field("effects".into()),
+        ],
+    );
+    assert_eq!(
+        response.data,
+        value!({
+            "committedCopies": [
+                { "__typename": "GraphqlMutationSuccess", "effects": [] },
+                { "__typename": "GraphqlMutationSuccess", "effects": [] },
+                { "__typename": "GraphqlMutationSuccess", "effects": [{"__typename": "GraphqlCacheDeletion"}] },
+            ],
+        }),
+    );
+}
+
+#[tokio::test]
+async fn duplicate_rejects_two_folder_roots_before_dispatched_writes() {
+    let response = Schema::build(
+        QueryRoot,
+        super::EntityMutationRoot::<UnavailableEntityMutationService, TestSoupEdges>::new(),
+        EmptySubscription,
+    )
+    .finish()
+    .execute(
+        r#"mutation {
+            duplicateEntities(inputs: [
+                { entity: { type: PROJECT, id: "a" } }
+                { entity: { type: PROJECT, id: "b" } }
+            ]) { results { __typename } }
+        }"#,
+    )
+    .await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data,
+        value!({"duplicateEntities": {"results": [
+            {"__typename": "GraphqlMutationError"}, {"__typename": "GraphqlMutationError"},
+        ]}})
+    );
+}
+
+#[tokio::test]
+async fn duplicate_caps_folder_roots_across_aliases() {
+    let actor = EntityMutationActor {
+        user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
+        organization_id: None,
+    };
+    let response = Schema::build(
+        QueryRoot,
+        super::EntityMutationRoot::<UnavailableEntityMutationService, TestSoupEdges>::new(),
+        EmptySubscription,
+    )
+    .extension(super::FolderCopyRequestLimit)
+    .data(Arc::new(UnavailableEntityMutationService))
+    .data(actor)
+    .finish()
+    .execute(
+        r#"mutation {
+            a: duplicateEntities(inputs: [{ entity: { type: PROJECT, id: "a" } }])
+                { results { ... on GraphqlMutationError { errorCode } } }
+            b: duplicateEntities(inputs: [{ entity: { type: PROJECT, id: "b" } }])
+                { results { ... on GraphqlMutationError { errorCode } } }
+        }"#,
+    )
+    .await;
+
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
+    assert_eq!(
+        response.data,
+        value!({
+            "a": { "results": [{"errorCode": "UNSUPPORTED_OPERATION"}] },
+            "b": { "results": [{"errorCode": "INVALID_INPUT"}] },
+        }),
+    );
+}
+
+#[tokio::test]
+async fn database_and_form_deletions_are_soup_cache_deletions() {
     let actor = EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
         organization_id: Some(42),
     };
     let response = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
         .finish()
-        .execute(Request::new("{ databaseAndFormEffects { effects { __typename } } }").data(actor))
+        .execute(
+            Request::new(
+                "{ databaseAndFormEffects { effects { ... on GraphqlCacheDeletion { graphqlTypeName entityId } } } }",
+            )
+            .data(actor),
+        )
         .await;
 
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     assert_eq!(
         response.data,
-        value!({ "databaseAndFormEffects": { "effects": [] } })
+        value!({ "databaseAndFormEffects": { "effects": [
+            { "graphqlTypeName": "GraphqlSoupDatabase", "entityId": "database-1" },
+            { "graphqlTypeName": "GraphqlSoupForm", "entityId": "form-1" },
+        ] } })
     );
 }
 
@@ -570,5 +840,57 @@ async fn batch_span_records_per_item_failures() {
     assert_eq!(
         fields.get("entity_mutation.error_code").as_deref(),
         Some("UnsupportedOperation")
+    );
+}
+
+#[tokio::test]
+async fn a_row_that_fails_to_resolve_leaves_its_siblings() {
+    let response = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
+        .finish()
+        .execute(Request::new("{ partlyReadableRows { number } }"))
+        .await;
+
+    assert_eq!(response.errors.len(), 1);
+    assert_eq!(
+        response.errors[0].path,
+        [
+            async_graphql::PathSegment::Field("partlyReadableRows".into()),
+            async_graphql::PathSegment::Index(1),
+            async_graphql::PathSegment::Field("number".into()),
+        ],
+    );
+    assert_eq!(
+        response.data,
+        value!({ "partlyReadableRows": [{ "number": 0 }, { "number": 2 }] }),
+    );
+}
+
+#[tokio::test]
+async fn a_row_with_a_failing_nested_field_is_left_out() {
+    let response = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
+        .finish()
+        .execute(Request::new(
+            "{ partlyReadableNested { inner { number } } }",
+        ))
+        .await;
+
+    assert_eq!(response.errors.len(), 1);
+    assert_eq!(
+        response.errors[0].path,
+        [
+            async_graphql::PathSegment::Field("partlyReadableNested".into()),
+            async_graphql::PathSegment::Index(1),
+            async_graphql::PathSegment::Field("inner".into()),
+            async_graphql::PathSegment::Field("number".into()),
+        ],
+    );
+    assert_eq!(
+        response.data,
+        value!({
+            "partlyReadableNested": [
+                { "inner": { "number": 0 } },
+                { "inner": { "number": 2 } },
+            ],
+        }),
     );
 }

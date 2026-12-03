@@ -14,7 +14,7 @@ import SlidersHorizontalIcon from '@icon/system/regular/sliders-horizontal.svg?c
 import XIcon from '@icon/system/regular/x.svg';
 import { Accordion, useAccordionContext } from '@kobalte/core/accordion';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { Button, cn, inputClasses } from '@ui';
+import { Button, CountBadge, cn, inputClasses } from '@ui';
 import {
   type Accessor,
   children,
@@ -33,7 +33,10 @@ const ScrollContext = createContext<Accessor<HTMLElement | undefined>>();
 type MobileFilterDrawerProps = {
   children: JSX.Element;
   activeCount: number;
+  /** Semantic filtering can be active even when the visible count is zero. */
+  hasActiveFilters?: boolean;
   onClear: () => void;
+  clearLabel?: string;
   triggerLabel?: string;
   label?: string;
   class?: string;
@@ -77,19 +80,12 @@ function Root(props: MobileFilterDrawerProps) {
         as={Button}
         aria-label={props.triggerLabel ?? 'Open filters'}
         variant={props.inline ? 'secondary' : 'ghost'}
-        size="icon-md"
-        class={cn(
-          'pointer-events-auto relative z-10 shrink-0',
-          !props.inline && 'island bg-chrome size-10 rounded-full',
-          props.class
-        )}
+        finish={props.inline ? undefined : 'island'}
+        size={props.activeCount > 0 ? 'md' : 'icon-md'}
+        class={cn('pointer-events-auto relative z-10 shrink-0', props.class)}
       >
         <SlidersHorizontalIcon class="size-6 shrink-0" />
-        <Show when={props.activeCount > 0}>
-          <span class="pointer-events-none absolute -top-0.5 right-0 z-10 flex size-4 translate-x-1/2 items-center justify-center rounded-full bg-accent text-xxs font-medium leading-none text-surface">
-            {props.activeCount}
-          </span>
-        </Show>
+        <CountBadge count={props.activeCount} />
       </MobileDrawer.Trigger>
       <MobileDrawer.Portal>
         <MobileDrawer.Overlay />
@@ -136,7 +132,9 @@ function Root(props: MobileFilterDrawerProps) {
           </div>
           <Footer
             activeCount={props.activeCount}
+            hasActiveFilters={props.hasActiveFilters}
             onClear={props.onClear}
+            clearLabel={props.clearLabel}
             footer={props.footer}
             footerEnd={props.footerEnd}
           />
@@ -149,30 +147,32 @@ function Root(props: MobileFilterDrawerProps) {
 function Footer(
   props: Pick<
     MobileFilterDrawerProps,
-    'activeCount' | 'onClear' | 'footer' | 'footerEnd'
+    | 'activeCount'
+    | 'hasActiveFilters'
+    | 'onClear'
+    | 'clearLabel'
+    | 'footer'
+    | 'footerEnd'
   >
 ) {
+  const active = () => props.hasActiveFilters ?? props.activeCount > 0;
   const footer = children(() => props.footer);
   const end = children(() => props.footerEnd?.());
   return (
     <Show
-      when={
-        props.activeCount > 0 ||
-        footer.toArray().length > 0 ||
-        end.toArray().length > 0
-      }
+      when={active() || footer.toArray().length > 0 || end.toArray().length > 0}
     >
       <div class="shrink-0 px-6 pt-3 pb-2">
         <div class="flex flex-wrap items-center gap-2">
           {footer()}
-          <Show when={props.activeCount > 0}>
+          <Show when={active()}>
             <Button
               variant="ghost"
               size="sm"
               class="min-h-10 px-4 text-failure-ink not-touch:not-disabled:hover:text-failure-ink"
               onClick={() => props.onClear()}
             >
-              Clear all
+              {props.clearLabel ?? 'Clear all'}
             </Button>
           </Show>
           <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -223,11 +223,10 @@ function Section(props: {
         >
           <span class="font-medium">{props.label}</span>
           <div class="flex items-center gap-2">
-            <Show when={props.activeCount > 0}>
-              <span class="group-data-expanded:hidden flex size-4 items-center justify-center rounded-full bg-accent text-xxs font-medium leading-none text-surface">
-                {props.activeCount}
-              </span>
-            </Show>
+            <CountBadge
+              count={props.activeCount}
+              class="group-data-expanded:hidden"
+            />
             <CaretDownIcon class="size-4 text-ink-muted transition-transform duration-200 group-data-expanded:rotate-180" />
           </div>
         </Accordion.Trigger>
@@ -240,13 +239,16 @@ function Section(props: {
 function Option(props: {
   children: JSX.Element;
   icon?: JSX.Element;
+  /** A separate action beside the checkbox, within its selection surface. */
+  action?: JSX.Element;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
   selectionMode?: 'single' | 'multiple';
   class?: string;
 }) {
-  return (
+  const action = children(() => props.action);
+  const item = () => (
     <MobileDrawer.Item
       role={props.selectionMode === 'single' ? 'radio' : 'checkbox'}
       aria-checked={props.checked}
@@ -254,12 +256,14 @@ function Option(props: {
       // rule keyed on `role` restyles every element with a role inserted
       // anywhere, such as each row a scrolling database grid mounts.
       data-checked-checkbox={
-        props.selectionMode !== 'single' && props.checked ? '' : undefined
+        props.selectionMode !== 'single' && props.checked && !action()
+          ? ''
+          : undefined
       }
       disabled={props.disabled}
       class={cn(
         '[&[data-checked-checkbox]:has(+[data-checked-checkbox])]:rounded-b-none [&[data-checked-checkbox]+[data-checked-checkbox]]:rounded-t-none',
-        props.class
+        action() ? 'min-w-0 flex-1 aria-checked:bg-transparent' : props.class
       )}
       onClick={() => props.onChange(!props.checked)}
     >
@@ -280,6 +284,25 @@ function Option(props: {
         </Show>
       </span>
     </MobileDrawer.Item>
+  );
+  return (
+    <Show when={action()} fallback={item()}>
+      {(action) => (
+        <div
+          data-checked-checkbox={
+            props.selectionMode !== 'single' && props.checked ? '' : undefined
+          }
+          class={cn(
+            'flex items-center gap-1 rounded-[20px] [&[data-checked-checkbox]:has(+[data-checked-checkbox])]:rounded-b-none [&[data-checked-checkbox]+[data-checked-checkbox]]:rounded-t-none',
+            props.checked && 'bg-ink/8',
+            props.class
+          )}
+        >
+          {item()}
+          {action()}
+        </div>
+      )}
+    </Show>
   );
 }
 

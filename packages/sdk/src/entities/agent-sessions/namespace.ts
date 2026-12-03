@@ -9,7 +9,6 @@ import {
   AgentSession,
   type AgentSessionUpdates,
   type CreateManagedSessionOptions,
-  type RegisteredWork,
   type SelectableRepository,
 } from './agent-session';
 
@@ -25,8 +24,8 @@ import {
  *
  * Start sessions from ExecuteCode. For coding work, macro.agents.coding() lists the coding personas the user can start right now, built-in ones such as Cursor included; for a chat agent, macro.agents.list() lists the user's configurable agents. Choose by name, description and instructions, preferring an agent the user named, and pass its `agent` handle to macro.agentSessions.createManaged. Never invent an agent or construct one by id. To use Macro's default persona instead, omit `agent`. Read AgentSessionNamespace.createManaged with ReadCodeDocs before the first call.
  *
- * ```javascript
- * export async function main({macro}) {
+ * ```typescript
+ * export async function main({macro}: CodeContext) {
  *   const coding = await macro.agents.coding();
  *   const chosen = coding.find((option) => option.name === 'Cursor');
  *   if (!chosen) return {data: {error: 'Cursor is not connected', available: coding.map((option) => option.name)}};
@@ -70,19 +69,9 @@ export class AgentSessionNamespace {
   }
 
   /**
-   * The sessions the caller registered as its work with
-   * {@link AgentSession.registerAsWork} and can still view, newest first.
-   * Ended registrations and archived sessions are left out.
-   *
-   * @readonly
-   */
-  registeredWork(): Promise<RegisteredWork[]> {
-    return AgentSession.listRegisteredWork(this.client);
-  }
-
-  /**
    * Whether `prompt` needs a chat agent (`'chat'`) or a coding agent
-   * (`'code'`), as the app's Auto mode decides before starting a session.
+   * (`'code'`). The app's Auto mode decides the same way before starting a
+   * session.
    *
    * @write
    */
@@ -91,8 +80,8 @@ export class AgentSessionNamespace {
   }
 
   /**
-   * The GitHub repositories the caller can hand a managed session, with the
-   * branch each one's sessions start on by default.
+   * The GitHub repositories the caller can hand a managed session. Each
+   * comes with the branch its sessions start on by default.
    *
    * @readonly
    * @openworld
@@ -165,7 +154,8 @@ export class AgentSessionNamespace {
   }
 
   /**
-   * Which triggers archive the caller's sessions by default; each is off unless chosen.
+   * Which triggers archive the caller's sessions by default. Each is off
+   * unless chosen.
    *
    * @readonly
    */

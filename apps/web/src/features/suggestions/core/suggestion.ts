@@ -1,3 +1,5 @@
+import type { EntityAppearance } from '../../entity-appearance/core/appearance';
+
 /** An item a suggestion is about or produced, or a part of one such as a message. */
 export type SuggestionTarget = {
   entityType: string;
@@ -9,6 +11,10 @@ export type SuggestionTarget = {
 export type SuggestionRun = {
   sessionId: string;
   startedAt: string;
+  /** Asked to stop and not yet stopped: the row says it is stopping. */
+  stopping: boolean;
+  /** The one line the run wrote saying what it did and what it sent; absent until it writes one. */
+  report?: string;
 };
 
 export type SuggestionCategory =
@@ -66,6 +72,13 @@ export type SuggestionKind =
  */
 export type SuggestionStatus = 'open' | 'running' | 'failed' | 'done';
 
+/** A section of the person's work that suggestions are sorted into, such as Security or Hiring. */
+export type Topic = {
+  /** The same from one generation to the next. */
+  key: string;
+  name: string;
+};
+
 /** One proactive suggestion for the person, as the feed shows it. */
 export type Suggestion = SuggestionKind & {
   id: string;
@@ -83,6 +96,10 @@ export type Suggestion = SuggestionKind & {
   /** When it was last written; accepting sends it back, so a card can't take up text it never showed. */
   updatedAt: string;
   about: SuggestionTarget[];
+  /** The section it is in; absent for one that stands alone. */
+  topic?: Topic;
+  /** The icon and colour its generation picked for what it is about; absent, its kind's are shown. */
+  appearance?: EntityAppearance;
   /** What a finished suggestion left to open; absent until it settled. */
   result?: SuggestionTarget;
 };
@@ -97,6 +114,8 @@ export type FeedCounts = Record<SuggestionStatus, number>;
 export type SuggestionFeed = {
   suggestions: Suggestion[];
   counts: FeedCounts;
+  /** The topics of the suggestions that wait or run. */
+  topics: Topic[];
 };
 
 /**

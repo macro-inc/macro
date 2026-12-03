@@ -35,10 +35,8 @@ import {
   getBackfillProgress,
 } from '@queries/email/backfill';
 import { useRemoveInboxMutation } from '@queries/email/link';
-import {
-  type Link as EmailLink,
-  SyncStatus,
-} from '@service-email/generated/schemas';
+import type { Link as EmailLink } from '@service-email/generated/schemas/link';
+import { SyncStatus } from '@service-email/generated/schemas/syncStatus';
 import { cn, Dialog, Panel, Tooltip } from '@ui';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -356,12 +354,24 @@ async function outlookAvailable(): Promise<boolean> {
   }
 }
 
+function isSyncFailure(status: SyncStatus): boolean {
+  return (
+    status === SyncStatus.ERROR ||
+    status === SyncStatus.NEEDS_REAUTH ||
+    status === SyncStatus.MAILBOX_UNAVAILABLE
+  );
+}
+
 function syncStatusLabel(status: SyncStatus): string {
   return match(status)
     .with(SyncStatus.SYNCING, () => 'Syncing…')
     .with(SyncStatus.UP_TO_DATE, () => 'Up to date')
     .with(SyncStatus.ERROR, () => 'Error — re-sync')
     .with(SyncStatus.NEEDS_REAUTH, () => 'Reconnect to resume sync')
+    .with(
+      SyncStatus.MAILBOX_UNAVAILABLE,
+      () => 'No Outlook mailbox for this account'
+    )
     .with(SyncStatus.INACTIVE, () => 'Disabled')
     .exhaustive(() => 'Unknown sync status');
 }
@@ -503,12 +513,8 @@ function InboxRow(props: {
                   <span
                     class="flex items-center gap-1 text-xs"
                     classList={{
-                      'text-failure':
-                        props.link.sync_status === SyncStatus.ERROR ||
-                        props.link.sync_status === SyncStatus.NEEDS_REAUTH,
-                      'text-ink-muted':
-                        props.link.sync_status !== SyncStatus.ERROR &&
-                        props.link.sync_status !== SyncStatus.NEEDS_REAUTH,
+                      'text-failure': isSyncFailure(props.link.sync_status),
+                      'text-ink-muted': !isSyncFailure(props.link.sync_status),
                     }}
                   >
                     <Show when={props.link.sync_status === SyncStatus.SYNCING}>

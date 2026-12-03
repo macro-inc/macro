@@ -20,6 +20,12 @@ import { createEffect, on } from 'solid-js';
 import { computerKeys } from './keys';
 
 const TRANSITION_POLL_MS = 3_000;
+/**
+ * How often a ready or failed computer is checked again: the server marks it
+ * unhealthy, or recovers it, minutes after any presence change this client
+ * sees.
+ */
+const SETTLED_POLL_MS = 30_000;
 
 const TRANSITIONAL_STATUSES: readonly ComputerStatusKind[] = [
   'purchasing',
@@ -27,16 +33,22 @@ const TRANSITIONAL_STATUSES: readonly ComputerStatusKind[] = [
   'waiting_for_capacity',
   'starting',
   'stopping',
+  'unhealthy',
 ];
 
-/** Polls only while a computer is moving between states. */
-function computersPollInterval(
+const SETTLED_LIVE_STATUSES: readonly ComputerStatusKind[] = [
+  'ready',
+  'failed',
+];
+
+/** Polls fast while a computer is moving between states, slowly while one may change on its own. */
+export function computersPollInterval(
   computers: readonly ComputerStatus[] | undefined
 ): number | false {
-  const moving = computers?.some((computer) =>
-    TRANSITIONAL_STATUSES.includes(computer.status)
-  );
-  return moving ? TRANSITION_POLL_MS : false;
+  const has = (statuses: readonly ComputerStatusKind[]) =>
+    computers?.some((computer) => statuses.includes(computer.status));
+  if (has(TRANSITIONAL_STATUSES)) return TRANSITION_POLL_MS;
+  return has(SETTLED_LIVE_STATUSES) ? SETTLED_POLL_MS : false;
 }
 
 // Cached callbacks outlive the hooks; keep hook scope out of these closures.
@@ -152,7 +164,7 @@ export function useComputersQuery(enabled: () => boolean) {
 }
 
 /** Failures a second request may get past: the server or the network. */
-const RETRYABLE_OFFERS_FAILURES: readonly string[] = [
+const RETRYABLE_OFFER_FAILURES: readonly string[] = [
   'SERVER_ERROR',
   COMPUTERS_UNAVAILABLE,
   BILLING_PROVIDER_FAILED,
@@ -160,15 +172,15 @@ const RETRYABLE_OFFERS_FAILURES: readonly string[] = [
 ];
 
 /**
- * Whether to ask for the sizes again: once after a 5xx or a dropped
+ * Whether to ask for the offer again: once after a 5xx or a dropped
  * connection, never after a refusal the server will repeat (a trial, no paid
  * plan, no rollout, any other 4xx), and never after a timeout, which has
  * already cost the client's whole request deadline; the user gets Retry.
  */
-export function retryComputerOffers(failures: number, error: unknown): boolean {
+export function retryComputerOffer(failures: number, error: unknown): boolean {
   return (
     failures < 1 &&
-    RETRYABLE_OFFERS_FAILURES.some((code) =>
+    RETRYABLE_OFFER_FAILURES.some((code) =>
       thrownResultErrorHasCode(error, code)
     )
   );
@@ -221,12 +233,12 @@ export function useMacroComputersRollout(): () => ComputersRollout {
   });
 }
 
-function computerOffersQueryOptions(enabled: boolean) {
+function computerOfferQueryOptions(enabled: boolean) {
   return queryOptions({
-    queryKey: computerKeys.offers.queryKey,
+    queryKey: computerKeys.offer.queryKey,
     enabled,
-    queryFn: () => throwOnErr(computersClient.offers),
-    retry: retryComputerOffers,
+    queryFn: () => throwOnErr(computersClient.offer),
+    retry: retryComputerOffer,
     // The dialog opens on a query the Runtimes row already ran; a refusal
     // shows at once rather than being asked again on every opening.
     retryOnMount: false,
@@ -234,12 +246,22 @@ function computerOffersQueryOptions(enabled: boolean) {
 }
 
 /**
- * Sizes the team can buy, with their price and availability. The Runtimes
- * row and the Agents entry run it as soon as they show the offer, so the
- * purchase dialog opens with the sizes already loaded.
+ * The computer the team can get, with its specs and availability. The
+ * Runtimes row and the Agents entry run it as soon as they show the offer,
+ * so the purchase dialog opens with it already loaded.
  */
-export function useComputerOffersQuery(enabled: () => boolean) {
-  return useQuery(() => computerOffersQueryOptions(enabled()));
+export function useComputerOfferQuery(enabled: () => boolean) {
+  return useQuery(() => computerOfferQueryOptions(enabled()));
+}
+
+/** Reads the offer again, e.g. after a purchase was refused for room. */
+export async function refetchComputerOffer() {
+  // A read already under way (the one a settled purchase starts) answers
+  // after the refusal too, so it is joined rather than replaced.
+  await queryClient.refetchQueries(
+    { queryKey: computerKeys.offer.queryKey },
+    { cancelRefetch: false }
+  );
 }
 
 function storeComputer(updated: ComputerStatus) {
@@ -265,7 +287,6 @@ async function purchaseComputer(args: PurchaseComputerArgs) {
 }
 
 async function purchaseInSpan(request: PurchaseComputerRequest, span: Span) {
-  span.setAttr('computer.size', request.size);
   try {
     const purchased = await throwOnErr(() => computersClient.purchase(request));
     span.setAttr('computer.id', purchased.computerId);
@@ -282,12 +303,17 @@ export function usePurchaseComputerMutation() {
     gcTime: 0,
     mutationFn: purchaseComputer,
     onSettled: async () => {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
+      // A refusal answers at once; the offer it may have changed reloads
+      // behind it.
+      fireAndForget(
         queryClient.invalidateQueries({
-          queryKey: computerKeys.offers.queryKey,
+          queryKey: computerKeys.offer.queryKey,
         }),
-      ]);
+        'macro-computers'
+      );
+      await queryClient.invalidateQueries({
+        queryKey: computerKeys.list.queryKey,
+      });
     },
   }));
 }
@@ -301,40 +327,12 @@ export function useSetComputerPowerMutation() {
   }));
 }
 
-export function useCancelComputerMutation() {
-  return useMutation(() => ({
-    gcTime: 0,
-    mutationFn: (computerId: string) =>
-      throwOnErr(() => computersClient.cancel(computerId)),
-    onSuccess: storeComputer,
-  }));
-}
-
-export function useUndoCancelComputerMutation() {
-  return useMutation(() => ({
-    gcTime: 0,
-    mutationFn: (computerId: string) =>
-      throwOnErr(() => computersClient.undoCancel(computerId)),
-    onSuccess: storeComputer,
-  }));
-}
-
-/** Sets a failed computer up again; billing is untouched. */
+/** Sets a failed computer up again. */
 export function useRetryComputerMutation() {
   return useMutation(() => ({
     gcTime: 0,
     mutationFn: (computerId: string) =>
       throwOnErr(() => computersClient.retry(computerId)),
-    onSuccess: storeComputer,
-  }));
-}
-
-/** Bills a released computer again while its disk is still retained. */
-export function useRestoreComputerMutation() {
-  return useMutation(() => ({
-    gcTime: 0,
-    mutationFn: (computerId: string) =>
-      throwOnErr(() => computersClient.restore(computerId)),
     onSuccess: storeComputer,
   }));
 }

@@ -8,6 +8,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_EMAIL_SCHEDULED_SEND } from '@core/constant/featureFlags';
 import { PaywallKey, usePaywallState } from '@core/constant/PaywallState';
 import { useEmail, useUserContext, useUserId } from '@core/context/user';
+import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { trackMention } from '@core/signal/mention';
 import { getDisplayName, tryMacroId } from '@core/user';
@@ -79,7 +80,6 @@ import {
   fetchFreshEmailThread,
   useUnscheduleMessageMutation,
 } from '@queries/email/thread';
-import { invalidateSoupEntity, refetchSoupEntity } from '@queries/soup/cache';
 import { confirmDialog } from '@ui';
 import { getOwner } from 'solid-js';
 import { createMessageOperationSource } from '../email-message/queries/message-operation';
@@ -113,20 +113,10 @@ import {
 } from './undo-send';
 import { uploadAttachmentDocuments } from './upload-documents';
 
-async function refreshEmailLists(
-  threadId: string,
-  completingThread: boolean
-): Promise<void> {
-  try {
-    // Keep legacy list observers in step with GraphQL writes without
-    // invalidating the active editor's thread resource.
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: emailKeys.previews._def }),
-      completingThread ? undefined : refetchSoupEntity(threadId, 'emailThread'),
-    ]);
-  } catch (error) {
-    Telemetry.error(error);
-  }
+function refreshEmailLists(): void {
+  // Keep legacy preview observers in step with GraphQL writes without
+  // invalidating the active editor's thread resource.
+  queryClient.invalidateQueries({ queryKey: emailKeys.previews._def });
 }
 
 /** Construct under the composing surface's Solid owner to scope request progress. */
@@ -140,15 +130,13 @@ export function createEmailComposeContext(): EmailComposeContext {
   const paywall = usePaywallState();
   const viewerEmail = useEmail();
   const viewerId = useUserId();
-  const primaryId = () =>
-    accounts.isSuccess
-      ? findPrimaryEmailLinkId(accounts.data?.links ?? [], viewerId())
-      : undefined;
-  const headerId = (id: string | null | undefined) =>
-    nonPrimaryEmailLinkIdHeader(id, primaryId());
   const inboxSource = createEmailInboxSource(viewerEmail, accounts, (email) =>
     getDisplayName(tryMacroId(`macro|${email}`))
   );
+  const primaryId = () =>
+    findPrimaryEmailLinkId(inboxSource.inboxes(), viewerId());
+  const headerId = (id: string | null | undefined) =>
+    nonPrimaryEmailLinkIdHeader(id, primaryId());
   const calendarEvents = useCreateEmailEvent();
   const remove = useDeleteDraftMutation();
   const upload = useUploadDraftAttachmentsMutation();
@@ -355,12 +343,7 @@ export function createEmailComposeContext(): EmailComposeContext {
       forgetLocalDraft: (draftId) => forgetLocalDraft(draftId),
       readDraft: readEmailDraft,
       watchDrafts: watchEmailDrafts,
-      async saveDraft({
-        completingThread,
-        previousThreadId,
-        inboxId,
-        ...input
-      }) {
+      async saveDraft({ inboxId, ...input }) {
         assertEmailDraftQueueAvailable();
         const handles = queueHandles(input);
         if (handles) {
@@ -373,6 +356,9 @@ export function createEmailComposeContext(): EmailComposeContext {
             });
           const local = await readLocalDraft(handles.draftId);
           const senderLinkId = local?.inboxId ?? inboxId ?? primaryId() ?? '';
+          const inbox = inboxSource
+            .inboxes()
+            .find((inbox) => inbox.id === senderLinkId);
           const outcome = await saveEmailDraftQueued({
             args: {
               ...queuedDraftSaveArgs({
@@ -384,23 +370,11 @@ export function createEmailComposeContext(): EmailComposeContext {
                     }
                   : handles,
                 senderLinkId,
-                senderAccount: accounts.isSuccess
-                  ? accounts.data?.links.find(
-                      (link) => link.id === senderLinkId
-                    )
-                  : undefined,
-                senderEmail:
-                  inboxSource
-                    .inboxes()
-                    .find((inbox) => inbox.id === senderLinkId)
-                    ?.email_address ??
-                  viewerEmail() ??
-                  '',
+                senderAccount: inbox,
+                senderEmail: inbox?.email_address ?? viewerEmail() ?? '',
               }),
               localRevision: local?.revision,
             },
-            completingThread,
-            previousThreadId,
           });
           if (outcome.kind === 'rejected') {
             throw new DraftPersistRejected(outcome.code);
@@ -427,23 +401,7 @@ export function createEmailComposeContext(): EmailComposeContext {
         } catch (error) {
           reportError(error);
         }
-        try {
-          const threadId = result.threadId;
-          if (threadId) {
-            fireAndForget(
-              refreshEmailLists(threadId, !!completingThread),
-              'email-compose'
-            );
-          }
-          if (previousThreadId && previousThreadId !== threadId) {
-            invalidateSoupEntity(previousThreadId);
-            void refetchSoupEntity(previousThreadId, 'emailThread').catch(
-              reportError
-            );
-          }
-        } catch (error) {
-          reportError(error);
-        }
+        if (result.threadId) refreshEmailLists();
         return result;
       },
       async deleteDraft({ completingThread, inboxId, ...input }) {
@@ -516,6 +474,7 @@ export function createEmailComposeContext(): EmailComposeContext {
               ]),
               inboxId: draft.senderLinkId,
               delivered: attempt?.status === 'SENT',
+              sendTime: attempt?.sendTime ?? undefined,
               message: {
                 to: contacts(draft.to),
                 cc: contacts(draft.cc),
@@ -546,7 +505,12 @@ export function createEmailComposeContext(): EmailComposeContext {
                 emailSendMatchesDraft(intent, draftId) &&
                 emailSendLocked(intent)
             )),
-      watchSend: watchEmailSendProgress,
+      watchSend: (sendAttemptId, changed) =>
+        watchEmailSendProgress(sendAttemptId, (progress) => {
+          changed(progress);
+          // Delivered, past its undo window: the user now sees "Email sent".
+          if (progress.state === 'sent') noteAppReviewMoment('email_sent');
+        }),
       watchSentThread,
       async sendMessage({ inboxId, ...input }) {
         if (
@@ -582,14 +546,8 @@ export function createEmailComposeContext(): EmailComposeContext {
               draft: input.message,
               handles: { draftId, threadId },
               senderLinkId,
-              senderAccount: accounts.isSuccess
-                ? accounts.data?.links.find((link) => link.id === senderLinkId)
-                : undefined,
-              senderEmail:
-                inboxSource.inboxes().find((inbox) => inbox.id === senderLinkId)
-                  ?.email_address ??
-                viewerEmail() ??
-                '',
+              senderAccount: inbox,
+              senderEmail: inbox.email_address,
             }),
             sendTime: input.sendTime,
           },
@@ -627,7 +585,6 @@ export function createEmailComposeContext(): EmailComposeContext {
         });
         try {
           publishDraftLifecycleChange(draftId, inboxId);
-          invalidateSoupEntity(draftId);
           refreshThread(threadId);
         } catch (error) {
           reportError(error);
@@ -678,11 +635,6 @@ export function createEmailComposeContext(): EmailComposeContext {
           linkId: headerId(input.inboxId),
           onUndone: async () => {
             await input.onUndone();
-            if (input.threadId)
-              fireAndForget(
-                refetchSoupEntity(input.threadId, 'emailThread'),
-                'email-compose'
-              );
           },
         });
       },

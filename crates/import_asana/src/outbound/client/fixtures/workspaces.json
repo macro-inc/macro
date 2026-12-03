@@ -1,0 +1,7 @@
+{
+  "_reference": "https://developers.asana.com/reference/getworkspaces (WorkspaceCompact) and https://developers.asana.com/docs/pagination",
+  "data": [
+    {"gid": "1100", "resource_type": "workspace", "name": "Acme"}
+  ],
+  "next_page": null
+}

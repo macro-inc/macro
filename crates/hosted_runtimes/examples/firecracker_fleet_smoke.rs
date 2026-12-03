@@ -25,10 +25,9 @@ use clap::Parser;
 use hosted_runtimes::domain::enrollment::{DeviceSecret, Enrollment};
 use hosted_runtimes::domain::ids::{ComputerId, HostId, PairingId};
 use hosted_runtimes::domain::image::{GuestImage, GuestImages};
-use hosted_runtimes::domain::lifecycle::{Billing, BillingPolicy, Context, provision};
+use hosted_runtimes::domain::lifecycle::{Context, provision};
 use hosted_runtimes::domain::models::{Computer, ComputerName, ControlPlaneId};
 use hosted_runtimes::domain::ports::{Fleet, FleetError, GuestProcess};
-use hosted_runtimes::domain::size::ComputerSize;
 use hosted_runtimes::outbound::firecracker_fleet::{
     FirecrackerFleet, FirecrackerFleetConfig, FirecrackerFleetError,
 };
@@ -90,9 +89,6 @@ async fn main() -> Result<(), rootcause::Report> {
     let now = Utc::now();
     let host = HostId::new(Uuid::now_v7());
     let (state, _) = provision(
-        Billing::Comped {
-            reason: "fleet smoke test".to_owned(),
-        },
         hosted_runtimes::domain::setup::SetupTimeline::started(now),
         None,
         false,
@@ -101,25 +97,20 @@ async fn main() -> Result<(), rootcause::Report> {
             enrollment_generation: Default::default(),
             now,
             host_has_room: true,
-            policy: BillingPolicy::from_days(14, 7)?,
         },
     );
     let computer = Computer {
         id: ComputerId::new_from_uuid(args.computer_id),
         team_id: Uuid::now_v7(),
         name: ComputerName::try_new("fleet smoke test")?,
-        size: ComputerSize::Standard,
-        resources: hosted_runtimes::domain::size::ComputerResources {
-            vcpus: hosted_runtimes::domain::size::Vcpus::new(2),
-            memory_gib: hosted_runtimes::domain::size::MemoryGib::new(2),
-            disk_gib: hosted_runtimes::domain::size::DiskGib::new(40),
+        resources: hosted_runtimes::domain::spec::ComputerResources {
+            vcpus: hosted_runtimes::domain::spec::Vcpus::new(2),
+            memory_gib: hosted_runtimes::domain::spec::MemoryGib::new(2),
+            disk_gib: hosted_runtimes::domain::spec::DiskGib::new(40),
         },
-        catalog_entry: hosted_runtimes::domain::size::CatalogEntryId::try_new(
+        catalog_entry: hosted_runtimes::domain::spec::CatalogEntryId::try_new(
             "smoke@2026-11".to_owned(),
         )?,
-        funding: hosted_runtimes::domain::models::Funding::Comped {
-            reason: "fleet smoke test".to_owned(),
-        },
         host,
         state,
         harness_id: None,
@@ -128,6 +119,7 @@ async fn main() -> Result<(), rootcause::Report> {
         )?,
         created_at: now,
         enrolled_at: None,
+        hibernated_at: None,
         setup_completed_at: None,
         default_agent_id: None,
         image: None,
@@ -144,6 +136,7 @@ async fn main() -> Result<(), rootcause::Report> {
             document_storage_url: "https://dev-gateway.macro.com/dss".parse()?,
             app_url: "https://dev.macro.com".parse()?,
             egress_url: "https://dev-gateway.macro.com/agent-harness-egress".parse()?,
+            telemetry_url: None,
         },
         traceparent: None,
         role: hosted_runtimes::domain::enrollment::ComputerRole::Person,

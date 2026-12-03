@@ -1,3 +1,4 @@
+import { failedContentReason } from '@core/util/preview-pending';
 import {
   catchToResult,
   type ResultError,
@@ -7,7 +8,9 @@ import {
 } from '@core/util/result';
 import { storageServiceClient } from '@service-storage/client';
 import { DocumentContentState } from '@service-storage/generated/schemas/documentContentState';
+import { useQuery } from '@tanstack/solid-query';
 import { ok, type Result } from 'neverthrow';
+import type { Accessor } from 'solid-js';
 import { queryClient } from '../client';
 import { documentLocationKeys } from './keys';
 
@@ -29,6 +32,8 @@ type WaitForDocumentLocationOptions = {
   initialDelayMs?: number;
   maxDelayMs?: number;
   isReady: (location: DocumentLocation) => boolean;
+  /** Called before each location request, the first and every retry. */
+  onAttempt?: () => void;
 };
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -40,6 +45,14 @@ class DocumentLocationNotReadyError extends Error {
     super('Document location is not ready');
     this.name = 'DocumentLocationNotReadyError';
   }
+}
+
+/**
+ * Whether a document's content can't be prepared from its stored file, such
+ * as a password-protected Word document: waiting for it won't change that.
+ */
+function isDocumentContentFailed(location: DocumentLocation) {
+  return failedContentReason(location.content) !== undefined;
 }
 
 function retryDelay(
@@ -66,6 +79,29 @@ async function requestDocumentLocation(
   return throwOnErr(async () =>
     storageServiceClient.getDocumentLocation(args)
   ).then((result) => result.data);
+}
+
+/** The document's current location, as its last request answered. */
+export function useDocumentLocationQuery(documentId: Accessor<string>) {
+  return useQuery(() =>
+    documentLocationQueryOptions({ documentId: documentId() })
+  );
+}
+
+/**
+ * Keeps a location that won't change for the document's location readers, so
+ * a view that shows it reads it without asking again.
+ */
+function seedSettledLocation(
+  args: DocumentLocationArgs,
+  location: DocumentLocation
+) {
+  for (const versionId of new Set([args.versionId, undefined])) {
+    queryClient.setQueryData(
+      documentLocationKeys.location(args.documentId, versionId).queryKey,
+      location
+    );
+  }
 }
 
 /**
@@ -113,9 +149,13 @@ async function waitForDocumentLocation(
         timeoutMs
       ).queryKey,
       queryFn: async () => {
+        options.onAttempt?.();
         await invalidateDocumentLocation(args);
         const location = await requestDocumentLocation(args);
         lastLocation = location;
+        if (isDocumentContentFailed(location)) {
+          seedSettledLocation(args, location);
+        }
 
         if (!options.isReady(location)) {
           throw new DocumentLocationNotReadyError(location);
@@ -130,7 +170,9 @@ async function waitForDocumentLocation(
         return location;
       },
       retry: (_failureCount, error) =>
-        error instanceof DocumentLocationNotReadyError && Date.now() < deadline,
+        error instanceof DocumentLocationNotReadyError &&
+        !isDocumentContentFailed(error.location) &&
+        Date.now() < deadline,
       retryDelay: (attempt) => retryDelay(attempt, initialDelayMs, maxDelayMs),
       staleTime: 0,
       gcTime: 0,
@@ -199,15 +241,18 @@ export function waitForDocumentPresignedUrlReady(
     timeoutMs?: number;
     initialDelayMs?: number;
     maxDelayMs?: number;
+    onAttempt?: () => void;
   }
 ): Promise<DocumentLocation> {
-  const { timeoutMs, initialDelayMs, maxDelayMs, ...locationArgs } = args;
+  const { timeoutMs, initialDelayMs, maxDelayMs, onAttempt, ...locationArgs } =
+    args;
   return waitForDocumentLocation(locationArgs, {
     target: 'presigned-url-ready',
     fallbackOnRequestError: true,
     timeoutMs,
     initialDelayMs,
     maxDelayMs,
+    onAttempt,
     isReady: (location) =>
       location.content.state === DocumentContentState.ready &&
       location.type === 'presignedUrl',

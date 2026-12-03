@@ -3,6 +3,11 @@ import {
   openChatWithAgent,
 } from '@app/features/chat/ChatWithAgentButton';
 import { toSingleEntityActionListState } from '@app/features/next-soup/actions';
+import {
+  CloneBrainDrawerItem,
+  CloneBrainMenuItem,
+} from '@app/features/settings/components/clone-brain-item';
+import { useDmCloneBrainAgent } from '@app/features/settings/views/team-agent-dm-status';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { SoupEntityActionsDropdown } from '@app/features/soup/SoupEntityActionsDropdown';
 import { SoupEntityActionsSheet } from '@app/features/soup/SoupEntityActionsSheet';
@@ -10,13 +15,15 @@ import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { MenuItem } from '@core/component/ContextMenu';
-import { useChannelName, useChannelType } from '@core/context/channels';
+import { TOKENS } from '@core/hotkey/tokens';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Check from '@icon/system/regular/check.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
+import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import type { TabOption } from '@ui';
 import { type ComponentProps, For, type JSX, Show } from 'solid-js';
 import { CHANNEL_ACTION_VIEW_CONTEXT } from './channel-actions';
+import { useChannelAskMacroEntity } from './channel-ask-macro';
 import { useChannelEntity } from './channel-entity';
 import type { ChannelTabId } from './channel-tabs';
 
@@ -29,29 +36,23 @@ function useChannelTitleActions(channelId: () => string) {
     return resolved && withEntityNotifications(resolved, notificationSource);
   };
   const list = toSingleEntityActionListState(entity);
-  const channelName = useChannelName(channelId());
-  const channelType = useChannelType(channelId());
-
-  // Seed for "Ask Macro": a new chat with this channel @mentioned.
-  const askMacroEntity = () => {
-    const type = channelType();
-    if (!type) return undefined;
-    return {
-      type: 'channel' as const,
-      id: channelId(),
-      name: channelName() ?? channel()?.name ?? 'New Channel',
-      channelType: type,
-    };
-  };
+  const askMacroEntity = useChannelAskMacroEntity(
+    channelId,
+    () => channel()?.name
+  );
   const askMacro = () => {
     const seed = askMacroEntity();
     if (seed) fireAndForget(openChatWithAgent(seed), 'channel-title-menu');
   };
-  return { entity, list, askMacroEntity, askMacro };
+  // In a DM with an agent teammate, its team's admins can clone its brain.
+  const cloneBrainAgent = useDmCloneBrainAgent(channelId);
+  return { entity, list, askMacroEntity, askMacro, cloneBrainAgent };
 }
 
 type ChannelTitleMenuProps = {
   channelId: string;
+  /** Opens find in the channel; the menu offers Find in channel with it. */
+  onFind?: () => void;
   children?: JSX.Element;
   triggerProps?: ComponentProps<
     typeof SoupEntityActionsDropdown
@@ -67,8 +68,7 @@ const DEFAULT_TRIGGER_PROPS = {
  * The conversation's entity actions behind the same ellipsis a document's
  * title menu uses. The actions match the channel's row in the rail, so
  * favoriting, muting or renaming a conversation does not depend on finding
- * that row. It also offers Ask Macro, which would otherwise take a top bar
- * button.
+ * that row. It also offers Ask Macro, as a document's title menu does.
  *
  * Owned by the channel top bar rather than by each of its hosts: the menu
  * resolves the conversation from its id, so a surface that opens a channel
@@ -76,6 +76,9 @@ const DEFAULT_TRIGGER_PROPS = {
  */
 export function ChannelTitleMenu(props: ChannelTitleMenuProps) {
   const actions = useChannelTitleActions(() => props.channelId);
+  // Find waits for the menu to close: the menu hands focus back to its
+  // trigger, which would take it from the find field.
+  let findOnClose = false;
   return (
     <Show when={actions.entity()} fallback={props.children}>
       {(current) => (
@@ -84,14 +87,35 @@ export function ChannelTitleMenu(props: ChannelTitleMenuProps) {
           list={actions.list}
           viewContext={CHANNEL_ACTION_VIEW_CONTEXT}
           triggerProps={props.triggerProps ?? DEFAULT_TRIGGER_PROPS}
+          onCloseAutoFocus={(event) => {
+            if (!findOnClose) return;
+            findOnClose = false;
+            event.preventDefault();
+            props.onFind?.();
+          }}
           extraItems={
-            <Show when={actions.askMacroEntity()}>
-              <MenuItem
-                text={t('entityActions.askMacro')}
-                icon={ChatWithAgentIcon}
-                onClick={actions.askMacro}
-              />
-            </Show>
+            <>
+              <Show when={props.onFind}>
+                <MenuItem
+                  text={t('entityActions.findInChannel')}
+                  icon={MagnifyingGlassIcon}
+                  hotkeyToken={TOKENS.channel.findInChannel}
+                  onClick={() => {
+                    findOnClose = true;
+                  }}
+                />
+              </Show>
+              <Show when={actions.askMacroEntity()}>
+                <MenuItem
+                  text={t('entityActions.askMacro')}
+                  icon={ChatWithAgentIcon}
+                  onClick={actions.askMacro}
+                />
+              </Show>
+              <Show when={actions.cloneBrainAgent()}>
+                {(agent) => <CloneBrainMenuItem agent={agent()} />}
+              </Show>
+            </>
           }
         >
           {props.children ?? <DotsThreeIcon class="size-4 shrink-0" />}
@@ -117,8 +141,18 @@ export function ChannelTitleSheet(
           list={actions.list}
           viewContext={CHANNEL_ACTION_VIEW_CONTEXT}
           triggerProps={props.triggerProps ?? DEFAULT_TRIGGER_PROPS}
-          extraActions={
-            actions.askMacroEntity()
+          extraActions={[
+            ...(props.onFind
+              ? [
+                  {
+                    id: 'find-in-channel',
+                    label: t('entityActions.findInChannel'),
+                    icon: MagnifyingGlassIcon,
+                    onClick: props.onFind,
+                  },
+                ]
+              : []),
+            ...(actions.askMacroEntity()
               ? [
                   {
                     id: 'ask-macro',
@@ -126,12 +160,21 @@ export function ChannelTitleSheet(
                     onClick: actions.askMacro,
                   },
                 ]
-              : []
-          }
+              : []),
+          ]}
           leading={(close) => (
-            <Show when={props.views}>
-              {(views) => <ViewChoices views={views()} onChosen={close} />}
-            </Show>
+            <>
+              <Show when={props.views}>
+                {(views) => <ViewChoices views={views()} onChosen={close} />}
+              </Show>
+              <Show when={actions.cloneBrainAgent()}>
+                {(agent) => (
+                  <MobileDrawer.Section class="mb-3 flex shrink-0 flex-col">
+                    <CloneBrainDrawerItem agent={agent()} />
+                  </MobileDrawer.Section>
+                )}
+              </Show>
+            </>
           )}
         >
           {props.children ?? <DotsThreeIcon class="size-4 shrink-0" />}

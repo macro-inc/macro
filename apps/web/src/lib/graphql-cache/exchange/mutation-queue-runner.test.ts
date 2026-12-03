@@ -1,4 +1,8 @@
-import { SaveEmailDraftDocument } from '@service-storage/graphql/generated/graphql';
+import type { TraceContext } from '@macro-inc/observability';
+import {
+  MoveEntitiesDocument,
+  SaveEmailDraftDocument,
+} from '@service-storage/graphql/generated/graphql';
 import {
   CombinedError,
   createClient,
@@ -7,9 +11,14 @@ import {
   type Operation,
   stringifyDocument,
 } from '@urql/core';
-import { getOperationAST, parse } from 'graphql';
+import { type DocumentNode, getOperationAST, parse } from 'graphql';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { filter, makeSubject, mergeMap, pipe } from 'wonka';
+import {
+  mutationTraceParentOf,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '../../urql-solid/trace-parent-exchange';
+import { CacheSettlementUnwrittenError } from '../host/errors';
 import type { CacheHost } from '../host/types';
 import {
   type ClaimedMutation,
@@ -19,6 +28,7 @@ import {
   type MutationInspection,
   parseCacheRevision,
 } from '../protocol';
+import { cacheSessionGeneration } from '../session-generation';
 import type { MutationQueueOwner } from './mutation-queue-owner';
 import {
   createMutationQueueRunner,
@@ -39,15 +49,20 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-function operation(): Operation {
+function operation(
+  document: DocumentNode = SaveEmailDraftDocument,
+  variables: object = { input: { draftId: 'draft', subject: 'Draft' } }
+): Operation {
   return makeOperation(
     'mutation',
-    createRequest(parse(stringifyDocument(SaveEmailDraftDocument)), {
-      input: { draftId: 'draft', subject: 'Draft' },
-    }),
+    createRequest(parse(stringifyDocument(document)), variables),
     { url: 'http://test', requestPolicy: 'cache-first' }
   );
 }
+const moveOperation = () =>
+  operation(MoveEntitiesDocument, {
+    inputs: [{ entity: { id: 'doc-1', type: 'DOCUMENT' } }],
+  });
 function enqueue(
   op: Operation,
   generation: string,
@@ -83,6 +98,7 @@ const PLAIN_OWNER: MutationQueueOwner = {
   claimOwner: () => 'owner',
   holds: () => true,
   departed: () => undefined,
+  dispose: () => {},
 };
 function fixture(
   options: MutationQueueRunnerDeps['options'] = {},
@@ -114,6 +130,11 @@ function fixture(
     currentRevision: async () => INITIAL_CACHE_REVISION,
     claimNextMutation: async () => undefined,
   } as unknown as CacheHost;
+  const revalidate = vi.fn<MutationQueueRunnerDeps['revalidate']>(
+    async () => {}
+  );
+  const replayExplicitEffects = vi.fn(() => undefined);
+  const deleteReportedRecords = vi.fn(async () => ({ attempted: false }));
   let runner!: MutationQueueRunner;
   runner = createMutationQueueRunner({
     host,
@@ -141,12 +162,154 @@ function fixture(
       operationName: getOperationAST(op.query)?.name?.value,
       variables: op.variables ?? {},
     }),
-    deleteReportedRecords: async () => {},
-    replayExplicitEffects: () => undefined,
-    revalidate: async () => {},
+    deleteReportedRecords,
+    replayExplicitEffects,
+    revalidate,
   });
-  return { runner, forwarded, commit, host };
+  return {
+    runner,
+    forwarded,
+    commit,
+    host,
+    revalidate,
+    replayExplicitEffects,
+    deleteReportedRecords,
+  };
 }
+
+it.each([
+  {
+    saveEmailDraft: {
+      draftId: 'canonical-draft',
+      thread: { id: 'canonical-thread' },
+    },
+  },
+  {
+    moveEntities: {
+      results: [{ __typename: 'GraphqlMutationError', message: 'No access' }],
+    },
+  },
+])(
+  'keeps a stale server outcome and journal data while suppressing cache publication: %j',
+  async (data) => {
+    const journal = vi.fn(async () => {});
+    const { runner, forwarded, commit, revalidate, replayExplicitEffects } =
+      fixture({
+        onMutationAttemptResult: journal,
+      });
+    const op = operation();
+    const revalidations = [
+      {
+        query: 'query PropertyParent { user { id } }',
+        operationName: 'PropertyParent',
+        variablesJson: '{}',
+        onlyOnLinkFailure: true,
+      },
+    ];
+    commit.mockResolvedValue({
+      kind: 'committed',
+      revision: INITIAL_CACHE_REVISION,
+      revisionAdvanced: true,
+      changed: [],
+      affectedOps: [],
+      reset: false,
+      revalidations,
+    });
+    await runner.admit(op, enqueue(op, '1'), runner.epoch());
+    await cacheSessionGeneration.transition(async () => {});
+    const result = {
+      operation: forwarded[0],
+      data,
+      stale: false,
+      hasNext: false,
+    };
+    const settled = await runner.settle(result, queueAttemptOf(forwarded[0])!);
+    expect(journal).toHaveBeenCalledWith(expect.anything(), result, false);
+    expect(commit).toHaveBeenCalledWith(
+      '1',
+      { owner: 'owner', generation: '1' },
+      expect.objectContaining({
+        data,
+        generation: forwarded[0].context.cacheSessionGeneration,
+      })
+    );
+    expect(journal.mock.invocationCallOrder[0]).toBeLessThan(
+      commit.mock.invocationCallOrder[0]
+    );
+    expect(settled.data).toEqual(data);
+    expect(
+      settled.extensions?.normalizedCacheMutationDisposition
+    ).toMatchObject({ kind: 'committed' });
+    expect(replayExplicitEffects).not.toHaveBeenCalled();
+    expect(revalidate).toHaveBeenCalledOnce();
+    expect(revalidate).toHaveBeenCalledWith(
+      revalidations,
+      expect.anything(),
+      [],
+      true
+    );
+  }
+);
+
+it.each([
+  { outcome: { kind: 'committed' as const }, disposition: 'committed' },
+  {
+    outcome: {
+      kind: 'committed-superseded' as const,
+      replacementTransactionId: '2',
+    },
+    disposition: 'superseded',
+  },
+])(
+  'applies nothing from a confirmed response the cache could not write: $disposition',
+  async ({ outcome, disposition }) => {
+    const onCacheError = vi.fn();
+    const {
+      runner,
+      forwarded,
+      commit,
+      revalidate,
+      replayExplicitEffects,
+      deleteReportedRecords,
+    } = fixture({ onCacheError });
+    const op = operation();
+    commit.mockResolvedValue({
+      ...outcome,
+      revision: INITIAL_CACHE_REVISION,
+      revisionAdvanced: true,
+      changed: [],
+      affectedOps: ['draft-query'],
+      reset: false,
+      unwritableResponse: 'unknown field `subject`',
+    });
+    await runner.admit(op, enqueue(op, '1'), runner.epoch());
+    const data = {
+      saveEmailDraft: { draftId: 'canonical-draft', subject: 'Draft' },
+    };
+    const settled = await runner.settle(
+      { operation: forwarded[0], data, stale: false, hasNext: false },
+      queueAttemptOf(forwarded[0])!
+    );
+    // The server applied the write, so it settles as applied, not as failed.
+    expect(
+      settled.extensions?.normalizedCacheMutationDisposition
+    ).toMatchObject({ kind: disposition });
+    expect(onCacheError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'unknown field `subject`' }),
+      expect.anything()
+    );
+    expect(deleteReportedRecords).not.toHaveBeenCalled();
+    expect(replayExplicitEffects).not.toHaveBeenCalled();
+    expect(revalidate).toHaveBeenCalledOnce();
+    expect(revalidate).toHaveBeenCalledWith(
+      [],
+      expect.anything(),
+      ['draft-query'],
+      true
+    );
+  }
+);
+
 it.each([false, true])(
   'ignores an older lease arriving after a newer draft claim, already settled: %s',
   async (settled) => {
@@ -266,37 +429,99 @@ it('preserves a pump claim when its unclaimed enqueue acknowledgement arrives af
 
 function recordingTelemetry() {
   const attempts: Array<{ sent: string[]; finished: unknown[][] }> = [];
-  const run = vi.fn((send: () => unknown) => send());
+  const attemptTrace = { run: <T>(work: () => T) => work() };
+  const run = vi.fn((work: () => unknown, _parent?: TraceContext) => work());
   const telemetry = {
     ...NOOP_MUTATION_QUEUE_TELEMETRY,
     attempt: () => {
       const record = { sent: [] as string[], finished: [] as unknown[][] };
       attempts.push(record);
       return {
-        run: <T>(send: () => T) => run(send) as T,
+        run: <T>(work: () => T, parent?: TraceContext) =>
+          run(work, parent) as T,
         sent: (mode) => {
           record.sent.push(mode);
         },
+        traceContext: () => attemptTrace,
         finish: (...args) => {
           record.finished.push(args);
         },
       } satisfies MutationAttemptTelemetry;
     },
   };
-  return { telemetry, attempts, run };
+  return { telemetry, attempts, run, attemptTrace };
 }
 
 const savedDraft = { saveEmailDraft: { draftId: 'draft', subject: 'Draft' } };
 
-it('ends a live attempt once, as committed', async () => {
+it("ends a live attempt once, as committed, with the commit's engine timing", async () => {
   const { telemetry, attempts } = recordingTelemetry();
-  const { runner, forwarded } = fixture({ mutationQueueTelemetry: telemetry });
+  const { runner, forwarded, commit } = fixture({
+    mutationQueueTelemetry: telemetry,
+  });
+  const engine = { lockWaitMs: 2_250, lockHoldMs: 9 };
+  commit.mockResolvedValueOnce({
+    kind: 'committed',
+    revision: INITIAL_CACHE_REVISION,
+    revisionAdvanced: true,
+    changed: [],
+    affectedOps: [],
+    reset: false,
+    engine,
+  });
   await runner.admit(operation(), enqueue(operation(), '1'), runner.epoch());
   await runner.settle(
     { operation: forwarded[0], data: savedDraft, stale: false, hasNext: false },
     queueAttemptOf(forwarded[0])!
   );
-  expect(attempts).toEqual([{ sent: ['live'], finished: [['committed', {}]] }]);
+  expect(attempts).toEqual([
+    {
+      sent: ['live'],
+      finished: [
+        ['committed', { commitMs: expect.any(Number), commitEngine: engine }],
+      ],
+    },
+  ]);
+});
+
+it('records how long a commit that failed took', async () => {
+  const { telemetry, attempts } = recordingTelemetry();
+  const onCacheError = vi.fn();
+  const { runner, forwarded, commit } = fixture({
+    mutationQueueTelemetry: telemetry,
+    onCacheError,
+  });
+  commit.mockRejectedValueOnce(new Error('native commit lost'));
+  await runner.admit(operation(), enqueue(operation(), '1'), runner.epoch());
+  await runner.settle(
+    { operation: forwarded[0], data: savedDraft, stale: false, hasNext: false },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(attempts[0]?.finished).toEqual([
+    [
+      'ack-lost',
+      { commitMs: expect.any(Number), retryDelayMs: expect.any(Number) },
+    ],
+  ]);
+});
+
+it('tells a settlement a retired host refused from other lost answers', async () => {
+  const { telemetry, attempts } = recordingTelemetry();
+  const { runner, forwarded, commit } = fixture({
+    mutationQueueTelemetry: telemetry,
+  });
+  commit.mockRejectedValueOnce(new CacheSettlementUnwrittenError());
+  await runner.admit(operation(), enqueue(operation(), '1'), runner.epoch());
+  await runner.settle(
+    { operation: forwarded[0], data: savedDraft, stale: false, hasNext: false },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(attempts[0]?.finished).toEqual([
+    [
+      'ack-lost',
+      expect.objectContaining({ errorCode: 'LOCAL_SETTLEMENT_UNWRITTEN' }),
+    ],
+  ]);
 });
 
 it('sends a queued request inside its attempt span', async () => {
@@ -399,6 +624,7 @@ function liveOwner(departure: () => Promise<void>) {
   return {
     claimOwner: () => 'exchange-live:here',
     holds: () => true,
+    dispose: () => {},
     departed: vi.fn((leaseOwner: string) =>
       leaseOwner.startsWith('exchange-live:') ? departure() : undefined
     ),
@@ -637,6 +863,7 @@ it('hands back a claim whose owner the page let go while it waited for admission
     claimOwner: () => 'exchange-live:here:0',
     holds: (claimedAs) => shown || !claimedAs.startsWith('exchange-live:'),
     departed: () => undefined,
+    dispose: () => {},
   };
   const { runner, forwarded, host } = fixture(
     {
@@ -655,4 +882,272 @@ it('hands back a claim whose owner the page let go while it waited for admission
     expect.any(Number),
     'Admission deferred'
   );
+});
+
+it('keeps its owner while a request it sent is unanswered', async () => {
+  const letGo = vi.fn();
+  const { runner, forwarded } = fixture({}, { ...PLAIN_OWNER, dispose: letGo });
+  const op = operation();
+  const admitted = runner.admit(op, enqueue(op, '1'), runner.epoch());
+  await vi.waitFor(() => expect(forwarded).toHaveLength(1));
+  // Retires the attempt, but not the request already on its way.
+  runner.resetStorage();
+  runner.dispose();
+  await admitted;
+  expect(letGo).not.toHaveBeenCalled();
+
+  const sent = forwarded[0]!;
+  await runner.settle(
+    { operation: sent, data: {}, stale: false, hasNext: false },
+    queueAttemptOf(sent)!
+  );
+  expect(letGo).toHaveBeenCalledOnce();
+});
+
+it('leaves no drain behind', async () => {
+  const { runner } = fixture();
+  runner.start();
+  expect(vi.getTimerCount()).toBe(1);
+  runner.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+  runner.wake();
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('lets its owner go at once, and sends nothing more, with no request unanswered', async () => {
+  const letGo = vi.fn();
+  let admit = (_: true) => {};
+  const { runner, forwarded, host } = fixture(
+    {
+      beforeMutationAttempt: () =>
+        new Promise((resolve) => {
+          admit = resolve;
+        }),
+    },
+    { ...PLAIN_OWNER, dispose: letGo }
+  );
+  const op = operation();
+  const admitted = runner.admit(op, enqueue(op, '1'), runner.epoch());
+  await Promise.resolve();
+  runner.dispose();
+  expect(letGo).toHaveBeenCalledOnce();
+
+  admit(true);
+  await admitted;
+  expect(forwarded).toEqual([]);
+  expect(host.deferOptimisticWrite).toHaveBeenCalledOnce();
+});
+
+// A moved row the server could not read back is left out of its effects, and
+// its error sits under it.
+function effectError(path: (string | number)[]) {
+  return new CombinedError({
+    graphQLErrors: [{ message: 'row unavailable', path }],
+  });
+}
+const MOVED = {
+  moveEntities: {
+    results: [{ __typename: 'GraphqlMutationSuccess', effects: [] }],
+  },
+};
+const MOVED_ROW_UNREADABLE = effectError([
+  'moveEntities',
+  'results',
+  0,
+  'effects',
+  0,
+  'item',
+]);
+
+it('settles a write whose only errors are in its returned rows, reading every list again', async () => {
+  const { runner, forwarded, commit, host, revalidate } = fixture();
+  const op = moveOperation();
+  await runner.admit(op, enqueue(op, '1'), runner.epoch());
+  const settled = await runner.settle(
+    {
+      operation: forwarded[0],
+      data: MOVED,
+      error: MOVED_ROW_UNREADABLE,
+      stale: false,
+      hasNext: false,
+    },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(settled.error).toBeUndefined();
+  expect(settled.extensions?.normalizedCacheMutationDisposition).toMatchObject({
+    kind: 'committed',
+  });
+  expect(commit).toHaveBeenCalledOnce();
+  expect(host.rollbackOptimisticWrite).not.toHaveBeenCalled();
+  expect(revalidate).toHaveBeenCalledWith([], expect.anything(), [], true);
+});
+
+it('fails a write with an error outside its returned rows', async () => {
+  const { runner, forwarded, commit, revalidate } = fixture();
+  const op = moveOperation();
+  await runner.admit(op, enqueue(op, '1'), runner.epoch());
+  const settled = await runner.settle(
+    {
+      operation: forwarded[0],
+      // A failure outside the rows nulls the whole non-null payload.
+      data: null,
+      error: new CombinedError({
+        graphQLErrors: [
+          ...MOVED_ROW_UNREADABLE.graphQLErrors,
+          { message: 'No access', path: ['moveEntities'] },
+        ],
+      }),
+      stale: false,
+      hasNext: false,
+    },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(settled.error).toBeDefined();
+  expect(commit).not.toHaveBeenCalled();
+  expect(revalidate).not.toHaveBeenCalledWith(
+    expect.anything(),
+    expect.anything(),
+    expect.anything(),
+    true
+  );
+});
+
+it('keeps the retry for rows missing from an HTTP 5xx reply', async () => {
+  const { runner, forwarded, commit } = fixture({
+    shouldRetryMutation: () => true,
+  });
+  const op = moveOperation();
+  await runner.admit(op, enqueue(op, '1'), runner.epoch());
+  const attempt = queueAttemptOf(forwarded[0])!;
+  attempt.response = new Response(null, { status: 503 });
+  const settled = await runner.settle(
+    {
+      operation: forwarded[0],
+      data: MOVED,
+      error: MOVED_ROW_UNREADABLE,
+      stale: false,
+      hasNext: false,
+    },
+    attempt
+  );
+  expect(commit).not.toHaveBeenCalled();
+  expect(settled.extensions?.normalizedCacheMutationDisposition).toMatchObject({
+    kind: 'queued',
+  });
+});
+
+it.each([
+  { error: MOVED_ROW_UNREADABLE, refetchAll: true },
+  { error: undefined, refetchAll: false },
+])(
+  'reads every list again after a replay commits without its rows: $refetchAll',
+  async ({ error, refetchAll }) => {
+    const { runner, forwarded, host, revalidate } = fixture();
+    const queued = enqueue(moveOperation(), '5');
+    if (queued.initialClaim.kind !== 'claimed')
+      throw new Error('Missing claim');
+    vi.spyOn(host, 'claimNextMutation').mockResolvedValueOnce(
+      queued.initialClaim.mutation
+    );
+    runner.start();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(forwarded).toHaveLength(1);
+    await runner.settle(
+      {
+        // The page's exchange sends a replay under the current cache session.
+        operation: withQueueRequestTimeout(forwarded[0]),
+        data: MOVED,
+        error,
+        stale: false,
+        hasNext: false,
+      },
+      queueAttemptOf(forwarded[0])!
+    );
+    expect(revalidate).toHaveBeenCalledOnce();
+    expect(revalidate.mock.lastCall?.[3]).toBe(refetchAll);
+  }
+);
+
+it("reads every list again in a replayed attempt's trace", async () => {
+  const { telemetry, attemptTrace } = recordingTelemetry();
+  const { runner, forwarded, host, revalidate } = fixture({
+    mutationQueueTelemetry: telemetry,
+  });
+  const queued = enqueue(moveOperation(), '5');
+  if (queued.initialClaim.kind !== 'claimed') throw new Error('Missing claim');
+  vi.spyOn(host, 'claimNextMutation').mockResolvedValueOnce(
+    queued.initialClaim.mutation
+  );
+  runner.start();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(forwarded).toHaveLength(1);
+  // After a reload no caller is left to name a trace.
+  expect(forwarded[0].context[TRACE_PARENT_CONTEXT_KEY]).toBe(attemptTrace);
+  await runner.settle(
+    {
+      operation: withQueueRequestTimeout(forwarded[0]),
+      data: MOVED,
+      error: MOVED_ROW_UNREADABLE,
+      stale: false,
+      hasNext: false,
+    },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(revalidate).toHaveBeenCalledOnce();
+  const [, reread, , refetchAll] = revalidate.mock.lastCall ?? [];
+  expect(refetchAll).toBe(true);
+  expect(reread && mutationTraceParentOf(reread)).toBe(attemptTrace);
+});
+
+it('leaves a live write with nothing to render to its caller', async () => {
+  const { runner, forwarded, revalidate } = fixture();
+  const op = moveOperation();
+  await runner.admit(op, enqueue(op, '1'), runner.epoch());
+  await runner.settle(
+    { operation: forwarded[0], data: MOVED, stale: false, hasNext: false },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(revalidate).toHaveBeenCalledWith([], expect.anything(), [], false);
+});
+
+it('reads every list again when a kept response without its rows commits later', async () => {
+  const { telemetry, run, attemptTrace } = recordingTelemetry();
+  const { runner, forwarded, commit, host, revalidate } = fixture({
+    mutationQueueTelemetry: telemetry,
+  });
+  commit.mockRejectedValueOnce(new Error('native commit lost'));
+  const op = moveOperation();
+  const queued = enqueue(op, '1');
+  await runner.admit(op, queued, runner.epoch());
+  await runner.settle(
+    {
+      operation: forwarded[0],
+      data: MOVED,
+      error: MOVED_ROW_UNREADABLE,
+      stale: false,
+      hasNext: false,
+    },
+    queueAttemptOf(forwarded[0])!
+  );
+  expect(revalidate).not.toHaveBeenCalled();
+  if (queued.initialClaim.kind !== 'claimed') throw new Error('Missing claim');
+  vi.spyOn(host, 'claimNextMutation').mockResolvedValue({
+    ...queued.initialClaim.mutation,
+    leaseGeneration: '2',
+    clientMetadata: {
+      admissionTraceparent:
+        '00-0123456789abcdef0123456789abcdef-0123456789abcdef-01',
+    },
+  });
+  runner.start();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(commit).toHaveBeenCalledTimes(2);
+  expect(forwarded).toHaveLength(1);
+  expect(run).toHaveBeenCalledWith(
+    expect.any(Function),
+    expect.objectContaining({ run: expect.any(Function) })
+  );
+  expect(revalidate).toHaveBeenCalledWith([], expect.anything(), [], true);
+  const [, reread] = revalidate.mock.lastCall ?? [];
+  expect(reread && mutationTraceParentOf(reread)).toBe(attemptTrace);
 });

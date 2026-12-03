@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod test;
 
+use crate::domain::agent_session_settings::AgentSessionNotificationSettings;
+use crate::domain::channel_settings::ChannelNotificationSettings;
 use crate::domain::models::device::DeviceType;
 use crate::domain::models::request::{
     NotificationCategory, NotificationListFilters, NotificationStatus,
@@ -12,7 +14,11 @@ use crate::domain::models::{
     SendNotificationRequestBuilder, TaggedContent, UserNotificationRow,
 };
 use crate::domain::ports::NotificationRepository;
+use crate::domain::section_settings::{ChannelSection, SectionNotificationSettings};
+use crate::outbound::agent_session_settings::settings_for_recipients as agent_session_settings_for_recipients;
+use crate::outbound::channel_settings::settings_for_recipients;
 use crate::outbound::device_registration::DeviceRegistrationDbOps;
+use crate::outbound::section_settings::section_settings_for_recipients;
 use chrono::{DateTime, Utc};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -23,7 +29,7 @@ use rootcause::Report;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use sqlx::{PgPool, Postgres, QueryBuilder};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::str::FromStr;
 use std::sync::Arc;
 use uuid::Uuid;
@@ -349,6 +355,35 @@ pub trait NotificationDbOps: DeviceRegistrationDbOps + Send + Sync + 'static {
         user_ids: &[MacroUserIdStr<'a>],
     ) -> impl std::future::Future<Output = Result<HashSet<MacroUserIdStr<'static>>, Report>> + Send;
 
+    /// Each of these users' own settings for a channel.
+    fn get_channel_notification_settings<'a>(
+        &self,
+        channel_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> impl std::future::Future<
+        Output = Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report>,
+    > + Send;
+
+    /// Each of these users' own settings for an agent session.
+    fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> impl std::future::Future<
+        Output = Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report>,
+    > + Send;
+
+    /// Each of these users' settings for any of their Chat sections.
+    fn get_channel_section_settings<'a>(
+        &self,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> impl std::future::Future<
+        Output = Result<
+            HashMap<MacroUserIdStr<'static>, BTreeMap<ChannelSection, SectionNotificationSettings>>,
+            Report,
+        >,
+    > + Send;
+
     /// Get device endpoints for the given users.
     fn get_device_endpoints<'a>(
         &self,
@@ -594,6 +629,32 @@ impl NotificationDbOps for PgPool {
         Ok(result)
     }
 
+    async fn get_channel_notification_settings<'a>(
+        &self,
+        channel_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report> {
+        settings_for_recipients(self, channel_id, user_ids).await
+    }
+
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report> {
+        agent_session_settings_for_recipients(self, session_id, user_ids).await
+    }
+
+    async fn get_channel_section_settings<'a>(
+        &self,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<
+        HashMap<MacroUserIdStr<'static>, BTreeMap<ChannelSection, SectionNotificationSettings>>,
+        Report,
+    > {
+        section_settings_for_recipients(self, user_ids).await
+    }
+
     async fn get_device_endpoints<'a>(
         &self,
         user_ids: &[MacroUserIdStr<'a>],
@@ -665,16 +726,20 @@ impl NotificationDbOps for PgPool {
             return Ok(None);
         }
 
-        let existing = sqlx::query_scalar!(
-            "SELECT publication_complete FROM notification WHERE id = $1",
+        let existing = sqlx::query!(
+            "SELECT publication_complete, event_item_id FROM notification WHERE id = $1",
             notification_id
         )
         .fetch_optional(tx.as_mut())
         .await?;
-        if let Some(complete) = existing {
-            if complete {
+        if let Some(existing) = existing {
+            if existing.publication_complete {
                 return Ok(None);
             }
+            let entity = request
+                .notification_entity
+                .entity_type
+                .with_entity_string(existing.event_item_id);
             let recipients = sqlx::query!(
                 r#"SELECT user_id, sent, state AS "state: NotificationState",
                     created_at::timestamptz AS "created_at!", seen_at::timestamptz AS viewed_at,
@@ -692,7 +757,7 @@ impl NotificationDbOps for PgPool {
                         owner_id: MacroUserIdStr::try_from(recipient.user_id)?,
                         notification_id,
                         notification_event_type: typename.to_string(),
-                        entity: request.notification_entity.clone().into_owned(),
+                        entity: entity.clone(),
                         sent: recipient.sent,
                         state: recipient.state,
                         created_at: recipient.created_at,
@@ -712,7 +777,10 @@ impl NotificationDbOps for PgPool {
         }
 
         // Insert notification and a pending publication checkpoint together.
-        let result = sqlx::query!(
+        // The stored entity is the one delivered: an insert trigger files a
+        // merged-away company's or contact's notification under the record that
+        // stays.
+        let Some(event_item_id) = sqlx::query_scalar!(
             r#"
             INSERT INTO notification (
                 id,
@@ -729,6 +797,7 @@ impl NotificationDbOps for PgPool {
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, false)
             ON CONFLICT (id) DO NOTHING
+            RETURNING event_item_id
             "#,
             notification_id,
             typename,
@@ -741,13 +810,16 @@ impl NotificationDbOps for PgPool {
             secondary_entity_id,
             secondary_entity_type
         )
-        .execute(&mut *tx)
-        .await?;
-
-        // Return None early if notification already exists (conflict)
-        if result.rows_affected() == 0 {
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            // The notification already exists, or an insert trigger skipped it.
             return Ok(None);
-        }
+        };
+        let entity = request
+            .notification_entity
+            .entity_type
+            .with_entity_string(event_item_id);
 
         // Insert user notifications
         let user_ids: Vec<String> = request
@@ -772,7 +844,7 @@ impl NotificationDbOps for PgPool {
             notification_id,
             &user_ids,
             entity_type,
-            request.notification_entity.entity_id.as_ref(),
+            entity.entity_id.as_ref(),
             typename
         )
         .fetch_one(&mut *tx)
@@ -780,7 +852,6 @@ impl NotificationDbOps for PgPool {
 
         tx.commit().await?;
 
-        let entity = request.notification_entity.clone().into_owned();
         let sender_id = request.sender_id.as_ref().map(|id| id.clone().into_owned());
 
         let n = Arc::new(request.notification.content);
@@ -1583,6 +1654,36 @@ impl<D: NotificationDbOps + Send + Sync> NotificationRepository for DbNotificati
         self.db
             .get_unsubscribed_users(item_id, is_direct_mention, user_ids)
             .await
+    }
+
+    async fn get_channel_notification_settings<'a>(
+        &self,
+        channel_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, ChannelNotificationSettings>, Report> {
+        self.db
+            .get_channel_notification_settings(channel_id, user_ids)
+            .await
+    }
+
+    async fn get_agent_session_notification_settings<'a>(
+        &self,
+        session_id: Uuid,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<HashMap<MacroUserIdStr<'static>, AgentSessionNotificationSettings>, Report> {
+        self.db
+            .get_agent_session_notification_settings(session_id, user_ids)
+            .await
+    }
+
+    async fn get_channel_section_settings<'a>(
+        &self,
+        user_ids: &[MacroUserIdStr<'a>],
+    ) -> Result<
+        HashMap<MacroUserIdStr<'static>, BTreeMap<ChannelSection, SectionNotificationSettings>>,
+        Report,
+    > {
+        self.db.get_channel_section_settings(user_ids).await
     }
 
     async fn get_device_endpoints<'a>(

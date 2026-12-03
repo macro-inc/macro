@@ -2,9 +2,13 @@
 // xtask_workflows' tests.
 
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { describe, test } from 'node:test';
 import {
   browserFindings,
+  type Change,
+  changesLine,
   type Context,
   decide,
   type Entry,
@@ -15,12 +19,15 @@ import {
   jobsLine,
   LOOK_BACK,
   type Names,
+  junitFailures,
   passed,
+  readFindings,
   readStream,
   readMore,
   recoveryMessage,
   rustFindings,
   type StreamRun,
+  suiteFindings,
 } from './email_e2e_alert.ts';
 
 const NAMES: Names = {
@@ -428,6 +435,24 @@ describe('findings', () => {
     assert.deepEqual(failedSpecs(report), ['inbox.spec.ts:20 archives a thread']);
   });
 
+  test('a suite with one report and no coverage check: the specs that failed', () => {
+    const marked = (title: string, line: number, status: string) => ({
+      title,
+      file: 'inbox.spec.ts',
+      line,
+      tests: [{ status, expectedStatus: 'failed' }],
+    });
+    const suites = [...report.suites, { specs: [marked('fixed defect', 40, 'unexpected'), marked('defect', 50, 'expected')] }];
+    assert.deepEqual(suiteFindings({ suites }), {
+      failedTests: [
+        'inbox.spec.ts:20 archives a thread',
+        'inbox.spec.ts:40 fixed defect (marked as a known defect, and now passes)',
+      ],
+      knownBugsPassing: [],
+      otherProblems: [],
+    });
+  });
+
   test('the browser suite: failed tests of the gating runs, once each, and known bugs that pass', () => {
     const findings = browserFindings(
       {
@@ -521,5 +546,88 @@ describe('findings', () => {
       /\nIt had failed since `aaaaaaa`\. \[Run\]/,
     );
     assert.match(recoveryMessage(CONTEXT, null), /\n\[Run\]\(https:\/\/github\.com\/o\/r\/actions\/runs\/1010\)$/);
+  });
+
+  test('a failure lists the commits since the last pass, with their PRs and authors', () => {
+    const changes: Change[] = [
+      { sha: sha('b'), title: 'feat(crm): add a <filter> (#41)', author: 'first-author' },
+      { sha: sha('c'), title: 'fix(crm): keep the filter', author: 'Second Author' },
+    ];
+    const message = failureMessage(CONTEXT, [], null, streamRun(7), { total: 2, commits: changes });
+
+    assert.match(
+      message,
+      new RegExp(
+        [
+          'Commits since \\(2\\):',
+          '- `ccccccc` fix\\(crm\\): keep the filter by Second Author',
+          '- `bbbbbbb` feat\\(crm\\): add a ‹filter› \\(\\[#41\\]\\(https://github\\.com/o/r/pull/41\\)\\) by first-author',
+        ].join('\n'),
+      ),
+    );
+    assert.doesNotMatch(message, /@/);
+    assert.doesNotMatch(failureMessage(CONTEXT, [], null, null, { total: 2, commits: changes }), /Commits since/);
+    const many = Array.from({ length: 11 }, (_, index) => ({ sha: sha('d'), title: `change ${index}`, author: 'a' }));
+    assert.match(changesLine(CONTEXT, many), /- `ddddddd` change 3 by a\nand 3 more$/);
+    // Only the newest page of a longer range: the count is the range's.
+    assert.match(changesLine(CONTEXT, many, 125), /^Commits since \(125\):\n- `ddddddd` change 10 by a\n[^]*and 117 more$/);
+    // A title without the suffix links the pull request GitHub found for it.
+    assert.match(
+      changesLine(CONTEXT, [{ sha: sha('e'), title: 'fix: a custom title', author: 'a', pr: 52 }]),
+      /- `eeeeeee` fix: a custom title \(\[#52\]\(https:\/\/github\.com\/o\/r\/pull\/52\)\) by a$/,
+    );
+  });
+
+  test('a failure links the page the workflow names', () => {
+    assert.match(
+      failureMessage({ ...CONTEXT, whatToDo: 'docs/development/ci.md#main-tests' }, [], null, null),
+      /\[What to do\]\(https:\/\/github\.com\/o\/r\/blob\/main\/docs\/development\/ci\.md#main-tests\)$/,
+    );
+  });
+});
+
+describe('JUnit reports', () => {
+  test('name the test cases that failed or errored', () => {
+    const xml = [
+      '<testsuites><testsuite name="vitest">',
+      '<testcase classname="src/a.test.ts" name="adds &amp; keeps &quot;x&quot;" time="0.1"></testcase>',
+      '<testcase classname="src/a.test.ts" name="fails" time="0.1"><failure message="no">trace</failure></testcase>',
+      '<testcase classname="crm::filters" name="errors"><error message="boom"/></testcase>',
+      '<testcase classname="src/b.test.ts" name="skipped"><skipped/></testcase>',
+      '<testcase classname="src/b.test.ts" name="self closing"/>',
+      '<testcase classname="src/c.test.ts" name="quotes &quot;q&quot;"><failure/></testcase>',
+      '</testsuite></testsuites>',
+    ].join('\n');
+
+    assert.deepEqual(junitFailures(xml), [
+      'src/a.test.ts fails',
+      'crm::filters errors',
+      'src/c.test.ts quotes "q"',
+    ]);
+  });
+
+  test('are read from every artifact directory when there is no coverage report', () => {
+    const dir = mkdtempSync(`${tmpdir()}/alert-`);
+    try {
+      mkdirSync(`${dir}/main-tests-report-web-1`);
+      mkdirSync(`${dir}/main-tests-report-cloud-storage`);
+      writeFileSync(
+        `${dir}/main-tests-report-web-1/vitest.xml`,
+        '<testcase classname="src/a.test.ts" name="fails"><failure/></testcase>',
+      );
+      writeFileSync(
+        `${dir}/main-tests-report-cloud-storage/nextest.xml`,
+        '<testcase classname="crm::filters" name="passes"></testcase>',
+      );
+
+      assert.deepEqual(readFindings(dir), {
+        failedTests: ['src/a.test.ts fails'],
+        knownBugsPassing: [],
+        otherProblems: [],
+      });
+      assert.equal(readFindings(`${dir}/missing`), null);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

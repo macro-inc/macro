@@ -1,4 +1,6 @@
 import { listOwnedSlotName } from '@app/components/list/owned-slots';
+import { useCrmRecordRows } from '@app/features/crm/crm-record-properties';
+import { usePipelineRecordDisplay } from '@app/features/crm/pipeline-record-mention';
 import {
   makeCopyEntityIdAction,
   makeCopyLinkAction,
@@ -6,6 +8,7 @@ import {
 import { TasksCreateAction } from '@app/features/tasks-view/tasks-create-action';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { createSearchParams } from '@app/lib/split-router';
+import { usePending } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
@@ -15,9 +18,11 @@ import {
 import {
   enableEntityAppearance,
   enableGantt,
+  enableTaskStartDate,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { throwOnErr } from '@core/util/result';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
 import { queryClient } from '@queries/client';
 import {
@@ -25,8 +30,10 @@ import {
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
 import { initiativeClient } from '@service-storage/initiative';
+import { applyProjectTemplate } from '@service-storage/project-templates';
 import { Button } from '@ui';
 import {
+  type Accessor,
   createEffect,
   createSignal,
   ErrorBoundary,
@@ -38,11 +45,16 @@ import {
   Suspense,
 } from 'solid-js';
 import { useChangeEntityIcon } from '../entity-appearance/entity-appearance';
+import { projectTemplateApplyInput } from '../project-templates/queries/application';
+import { useProjectTemplates } from '../project-templates/queries/templates';
+import { useProjectSavedViews } from './context/project-saved-views-context';
 import {
+  type ProjectsContext,
   ProjectsProvider,
   useProjectsContext,
 } from './context/projects-context';
-import type { ProjectScope } from './core/project';
+import type { Project, ProjectFilters, ProjectScope } from './core/project';
+import { createProjectReferenceNavigation } from './open-project-reference';
 import {
   createProjectCollection,
   type ProjectListActivation,
@@ -50,19 +62,63 @@ import {
 import { createProjectCollectionPersistence } from './project-collection-persistence';
 import { projectCollectionSearch } from './project-collection-search';
 import { ProjectShareLauncher } from './project-share';
+import { createInitiativeInput } from './queries/create-project';
+import { createProjectReferencesQuery } from './queries/project-references';
 import { createProjectSources } from './queries/project-sources';
 import { ProjectAssignment } from './views/project-assignment';
 import { ProjectsCollection } from './views/projects-collection';
+import { ProjectsList } from './views/projects-list';
 
 /** The production capabilities, for hosts outside the Projects view. */
-export function createProjectsContext() {
+export function createProjectsContext(): ProjectsContext {
   const userId = useUserId();
-  return createProjectSources(
-    initiativeClient,
-    { client: getGraphqlSoupClient, cacheHost: getGraphqlSoupCacheHost },
-    queryClient,
-    userId
-  );
+  const startDates = useFeatureFlag(enableTaskStartDate);
+  const templates = useProjectTemplates();
+  return {
+    ...createProjectSources(
+      initiativeClient,
+      { client: getGraphqlSoupClient, cacheHost: getGraphqlSoupCacheHost },
+      queryClient,
+      userId,
+      undefined,
+      async (input) => {
+        if (!templates.enabled() && !input.templateApplication?.request)
+          return throwOnErr(() =>
+            initiativeClient.create(createInitiativeInput(input))
+          );
+        const request = projectTemplateApplyInput(
+          input,
+          Intl.DateTimeFormat().resolvedOptions().timeZone
+        );
+        if (input.templateApplication)
+          input.templateApplication.request ??= structuredClone(request);
+        const result = await throwOnErr(() => applyProjectTemplate(request));
+        if (result.state !== 'complete')
+          throw new Error(
+            `Created ${result.completedTasks} of ${result.totalTasks} starter tasks. Retry to finish this project; clear the draft to start a different project.`
+          );
+        return throwOnErr(() => initiativeClient.get(result.projectId));
+      }
+    ),
+    startDatesEnabled: () => startDates().enabled,
+    templates,
+    createReferencesSource: (id) => {
+      const query = createProjectReferencesQuery(getGraphqlSoupClient, id);
+      return {
+        references: query.references,
+        failed: query.failed,
+        retry: query.retry,
+        open: createProjectReferenceNavigation(),
+        recordDisplay: (pipelineId, record) =>
+          usePipelineRecordDisplay(
+            pipelineId,
+            () => record().id,
+            () => (record().type === 'company' ? 'COMPANY' : 'CONTACT')
+          ),
+      };
+    },
+    crmRecordRows: useCrmRecordRows(),
+  };
 }
 
 export function Projects(props: ParentProps) {
@@ -115,6 +171,7 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
   const panel = useSplitPanelOrThrow();
   const layout = useSplitLayout();
   const context = useProjectsContext();
+  const savedViews = useProjectSavedViews();
   const ganttFlag = useFeatureFlag(enableGantt);
   const [search, setSearch] = createSearchParams(projectCollectionSearch);
   const activation = withSplitPanelOwner(
@@ -131,24 +188,49 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
   onCleanup(() => {
     if (activation.current === open) activation.current = undefined;
   });
+  const persistence = createProjectCollectionPersistence(panel.handle);
   const collection = withSplitPanelOwner(
     listOwnedSlotName('initiatives:collection'),
     () =>
       createProjectCollection({
-        ...createProjectCollectionPersistence(panel.handle),
+        ...persistence,
+        captureState: (read) =>
+          persistence.captureState(() => {
+            const snapshot = read();
+            if (!savedViews) return snapshot;
+            return {
+              ...snapshot,
+              ...savedViews.persistentSettings(),
+              search: savedViews.selectedId() ? '' : snapshot.search,
+            };
+          }),
         createSource: context.createCollectionSource,
         search: props.search,
-        scope: () => props.scope?.() ?? 'all',
+        settings: savedViews
+          ? { value: savedViews.settings, update: savedViews.updateSettings }
+          : undefined,
+        scope: () => savedViews?.scope() ?? props.scope?.() ?? 'all',
+        enabled: savedViews?.ready,
         userId: context.userId,
         onOpen: (id, metadata) => activation.current?.(id, metadata),
       })
   );
+  usePending('projects.collection', () => {
+    if (savedViews && !savedViews.ready()) return false;
+    return collection.state().kind === 'loading';
+  });
   // URL history restores the entry snapshot, not the latest layout selection.
   const entryLayout = collection.layout();
   createEffect(
     on(
-      () => search.layout,
-      (layout) => collection.setLayout(layout ?? entryLayout)
+      () => [search.layout, savedViews?.selectedId()] as const,
+      ([layout, savedViewId], previous) => {
+        // A saved definition owns its raw layout, including the phone List fallback.
+        if (savedViewId) return;
+        const leavingSavedView = previous?.[1] !== undefined;
+        const fallback = leavingSavedView ? 'list' : entryLayout;
+        collection.setLayout(layout ?? fallback);
+      }
     )
   );
   const displayCollection = {
@@ -159,11 +241,7 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
       return selected;
     },
   };
-  const copyLink = makeCopyLinkAction({ silent: true });
-  const copyId = makeCopyEntityIdAction({ silent: true });
-  const changeIcon = useChangeEntityIcon();
-  const appearanceFlag = useFeatureFlag(enableEntityAppearance);
-  const [sharing, setSharing] = createSignal<string>();
+  const rowMenus = useProjectRowMenuHost();
   return (
     <>
       <ProjectsCollection
@@ -187,25 +265,41 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
         }
         scopeId={panel.splitHotkeyScope}
         isActive={panel.isPanelActive}
-        canOpenInNewSplit={() =>
-          globalSplitManager()?.canAppendSplit() ?? false
-        }
-        onCopyLink={(id) => copyLink.executeByBlock(id, 'initiative')}
-        onCopyId={(id) => copyId.executeById(id)}
-        onShare={(projectId) => setSharing(projectId)}
-        onChangeIcon={
-          appearanceFlag().enabled
-            ? (project) =>
-                changeIcon({
-                  type: 'initiative',
-                  id: project.id,
-                  name: project.name,
-                  ownerId: '',
-                  appearance: project.appearance,
-                })
-            : undefined
-        }
+        canOpenInNewSplit={rowMenus.canOpenInNewSplit}
+        onCopyLink={rowMenus.onCopyLink}
+        onCopyId={rowMenus.onCopyId}
+        onShare={rowMenus.onShare}
+        onChangeIcon={rowMenus.changeIcon()}
       />
+      <rowMenus.ShareLauncher />
+    </>
+  );
+}
+
+/** What the menus of every production project list do in the app. */
+function useProjectRowMenuHost() {
+  const copyLink = makeCopyLinkAction({ silent: true });
+  const copyId = makeCopyEntityIdAction({ silent: true });
+  const changeIcon = useChangeEntityIcon();
+  const appearanceFlag = useFeatureFlag(enableEntityAppearance);
+  const [sharing, setSharing] = createSignal<string>();
+  return {
+    canOpenInNewSplit: () => globalSplitManager()?.canAppendSplit() ?? false,
+    onCopyLink: (id: string) => copyLink.executeByBlock(id, 'initiative'),
+    onCopyId: (id: string) => copyId.executeById(id),
+    onShare: (projectId: string) => setSharing(projectId),
+    changeIcon: () =>
+      appearanceFlag().enabled
+        ? (project: Project) =>
+            changeIcon({
+              type: 'initiative',
+              id: project.id,
+              name: project.name,
+              ownerId: '',
+              appearance: project.appearance,
+            })
+        : undefined,
+    ShareLauncher: () => (
       <Show when={sharing()} keyed>
         {(projectId) => (
           <ProjectShareLauncher
@@ -214,6 +308,73 @@ function ProjectsCollectionHost(props: ProjectsTabProps) {
           />
         )}
       </Show>
+    ),
+  };
+}
+
+type CrmRecordProjectsListProps = {
+  crmRecord: NonNullable<ProjectFilters['crmRecord']>;
+  search: { value: Accessor<string>; onChange: (value: string) => void };
+  onOpen: (id: string, metadata?: ProjectListActivation) => void;
+  /** The focusable list, for a host search field that hands focus back. */
+  ref?: (element: HTMLDivElement) => void;
+  loadingContent: JSX.Element;
+  errorContent: (retry: () => Promise<void>) => JSX.Element;
+  emptyContent: JSX.Element;
+};
+
+/**
+ * The Projects view's rows, menus and keyboard model, limited to the projects
+ * linked to a CRM company or contact, under the host's own header and states.
+ */
+export function CrmRecordProjectsList(props: CrmRecordProjectsListProps) {
+  return (
+    <Projects>
+      <CrmRecordProjectsListHost {...props} />
+    </Projects>
+  );
+}
+
+function CrmRecordProjectsListHost(props: CrmRecordProjectsListProps) {
+  const panel = useSplitPanelOrThrow();
+  const context = useProjectsContext();
+  const commands = context.createCommands();
+  const definitions = context.createPropertyDefinitionsSource();
+  const collection = createProjectCollection({
+    createSource: (filters, enabled) =>
+      context.createCollectionSource(
+        () => ({ ...filters?.(), crmRecord: props.crmRecord }),
+        enabled
+      ),
+    userId: context.userId,
+    search: props.search,
+    onOpen: (id, metadata) => props.onOpen(id, metadata),
+  });
+  usePending(
+    'projects.collection',
+    () => collection.state().kind === 'loading'
+  );
+  const rowMenus = useProjectRowMenuHost();
+  return (
+    <>
+      <ProjectsList
+        collection={collection}
+        commands={commands}
+        definitions={definitions.properties}
+        scopeId={panel.splitHotkeyScope}
+        isActive={panel.isPanelActive}
+        canOpenInNewSplit={rowMenus.canOpenInNewSplit}
+        onOpen={props.onOpen}
+        onCopyLink={rowMenus.onCopyLink}
+        onCopyId={rowMenus.onCopyId}
+        onShare={rowMenus.onShare}
+        onChangeIcon={rowMenus.changeIcon()}
+        ref={props.ref}
+        loadingContent={props.loadingContent}
+        errorContent={props.errorContent(collection.refresh)}
+        emptyContent={props.emptyContent}
+      />
+      <rowMenus.ShareLauncher />
     </>
   );
 }

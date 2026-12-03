@@ -180,6 +180,7 @@ pub struct Stack {
     /// The search cluster, on a stack that searches.
     opensearch_url: Option<String>,
     graphql_url: Option<String>,
+    graphql_socket_origin: Option<String>,
     calendar: Option<CalendarPart>,
     worker_env: BTreeMap<String, String>,
     api_url: String,
@@ -323,6 +324,7 @@ impl Stack {
             focus_stand_ins: None,
             opensearch_url: None,
             graphql_url: None,
+            graphql_socket_origin: None,
             calendar: None,
             worker_env: env,
             api_url,
@@ -423,6 +425,7 @@ impl Stack {
                         RecordingProxy::start(DOCUMENT_STORAGE, &url, self.recorder.clone())
                             .await?;
                     self.graphql_url = Some(format!("{}{GRAPHQL_PATH}", proxy.url()));
+                    self.graphql_socket_origin = Some(url);
                     self.graphql_proxy = Some(proxy);
                     self.document_storage = Some(service);
                     return Ok(());
@@ -556,9 +559,10 @@ impl Stack {
     }
 
     /// Whether `email_focus_worker` is done with the thread and left it
-    /// unclassified because its owner does not have the Focus flag. Nothing
-    /// else the worker does shows that, so the stack has it log the threads
-    /// it leaves at debug.
+    /// unclassified because nobody whose tab shows it is in the rollout: has
+    /// the Focus flag and has used Macro in the last week. Nothing else the
+    /// worker does shows that, so the stack has it log the threads it leaves
+    /// at debug.
     pub fn focus_skipped_without_flag(&self, thread_id: &str) -> bool {
         self.focus_worker_log().lines().any(|line| {
             line.contains(FOCUS_SKIPPED)
@@ -570,6 +574,10 @@ impl Stack {
     /// Where the GraphQL API answers, when the stack serves it.
     pub(crate) fn graphql_url(&self) -> Option<String> {
         self.graphql_url.clone()
+    }
+
+    pub(crate) fn graphql_socket_origin(&self) -> Option<&str> {
+        self.graphql_socket_origin.as_deref()
     }
 
     /// Starts everything that talks to the scenario's database, Redis
@@ -824,7 +832,7 @@ impl Stack {
 
     /// Runs the hourly link maintenance once, as the cron does in
     /// production: the real `email_refresh_handler` enqueues a `HealthCheck`
-    /// on `link-manager` for every Gmail inbox that is due and a `Refresh`
+    /// on `link-maintenance` for every Gmail inbox that is due and a `Refresh`
     /// for those whose hour it is. The handler runs with a health interval
     /// of one hour, so every syncing Gmail inbox is due a health check on
     /// each run; which inboxes are refreshed depends on the hour and the

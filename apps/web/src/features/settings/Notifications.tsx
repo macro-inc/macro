@@ -1,11 +1,18 @@
 import { NotificationSoundSettingsView } from '@app/features/notification-sounds/views/NotificationSoundSettingsView';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { toast } from '@core/component/Toast/Toast';
+import {
+  enableAgentNotifications,
+  enableWhatsappLinked,
+} from '@core/constant/featureFlags';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   EMAIL_DIGEST_NOTIFICATION_TYPE,
+  listedNotificationEvents,
   NOTIFICATION_EVENT_GROUPS,
+  WHATSAPP_MOBILE_NOTIFICATION_TYPE,
 } from '@notifications/notification-event-catalog';
 import { useNotificationSettings } from '@notifications/notification-settings';
 import { notificationsBlockedMessage } from '@notifications/notifications-blocked-message';
@@ -22,6 +29,7 @@ import {
 } from '@queries/notification/unsubscribes';
 import { ToggleSwitch } from '@ui';
 import { createSignal, For, getOwner, Show } from 'solid-js';
+import { ExternalNotificationSettings } from './ExternalNotificationSettings';
 import { MutedItemRow } from './MutedItemRow';
 import {
   SettingsCard,
@@ -37,6 +45,8 @@ export function Notifications() {
   const platformSettings = useNotificationSettings();
   const [pushPending, setPushPending] = createSignal(false);
   const preferencesQuery = useNotificationTypePreferencesQuery();
+  const agentNotifications = useFeatureFlag(enableAgentNotifications);
+  const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
   const setTypeEnabled = useSetNotificationTypeEnabledMutation();
   const mutedEntitiesQuery = useMutedEntitiesQuery({ limit: 100 });
   const unmuteItem = useUnmuteItemMutation();
@@ -165,9 +175,10 @@ export function Notifications() {
           <SettingsSection title={group.label}>
             <SettingsCard>
               <For
-                each={group.events.filter(
-                  (event) => !event.macroComputers || macroComputers().enabled
-                )}
+                each={listedNotificationEvents(group, {
+                  agentNotifications: agentNotifications().enabled,
+                  macroComputers: macroComputers().enabled,
+                })}
               >
                 {(event) => (
                   <SettingsRow
@@ -187,6 +198,16 @@ export function Notifications() {
           </SettingsSection>
         )}
       </For>
+
+      <Show when={whatsappLinked().enabled}>
+        <ExternalNotificationSettings
+          whatsappOnMobile={isTypeEnabled(WHATSAPP_MOBILE_NOTIFICATION_TYPE)}
+          disabled={!prefsReady()}
+          onWhatsappOnMobileChange={(enabled) =>
+            toggleType(WHATSAPP_MOBILE_NOTIFICATION_TYPE, enabled)
+          }
+        />
+      </Show>
 
       <SettingsSection
         title="Snoozed items"

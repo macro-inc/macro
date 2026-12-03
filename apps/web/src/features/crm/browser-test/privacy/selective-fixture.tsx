@@ -7,13 +7,20 @@ import { SettingsPage } from '@app/features/settings/primitives';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { SETTINGS_TAB_GROUPS } from '@core/constant/settingsTabsConfig';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { queryClient } from '@queries/client';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { queryClient, queryPersistence } from '@queries/client';
+import { crmProtectedQueryKey } from '@queries/crm-cache-scope';
 import { previewKeys } from '@queries/preview/keys';
 import { Button } from '@ui';
 import { createSignal, Show, Suspense } from 'solid-js';
+import {
+  MailboxRemovalSettings,
+  TrashRemovalSettings,
+} from '../../mailbox-removal-settings';
 import { CrmEmailPrivacySettings } from '../../views/email-privacy';
 import { finishPolicyRead, policyCalls } from './policy-adapter';
-import { finishPrivacyRead, lastChange } from './preview-adapters';
+import { finishPrivacyRead, lastChange, lastToast } from './preview-adapters';
+import { failReads, releaseRestore, removalCalls } from './removal-adapter';
 
 applyTheme('macro-light');
 for (const [id, type, name] of [
@@ -33,25 +40,65 @@ const groups = SETTINGS_TAB_GROUPS.filter(
 );
 export function SelectiveSettingsFixture() {
   const [open, setOpen] = createSignal(true);
+  const [retired, setRetired] = createSignal(false);
+  const [trashRemoval, setTrashRemoval] = createSignal<string>();
   const params = new URLSearchParams(location.search);
   const content = () => (
     <Suspense fallback={<ListSkeleton.Bar class="m-6 h-4 w-32" />}>
-      <CrmEmailPrivacySettings
-        renderOverview={(body) => (
-          <SettingsPage
-            title="CRM"
-            description="Manage email sharing and shape your team’s deal pipeline."
-          >
-            <Show when={params.has('policy-pending')}>
-              <Button onClick={finishPolicyRead}>Finish policy load</Button>
-            </Show>
-            <Show when={params.has('privacy-pending')}>
-              <Button onClick={finishPrivacyRead}>Finish privacy load</Button>
-            </Show>
-            {body}
-          </SettingsPage>
+      <Show when={params.has('retirement')}>
+        <Button
+          onClick={async () => {
+            setRetired(false);
+            await cacheSessionGeneration.transition(async () => {
+              await queryClient.cancelQueries();
+              await queryPersistence.retire(crmProtectedQueryKey);
+            });
+            await queryClient.refetchQueries({ type: 'active' });
+            setRetired(true);
+          }}
+        >
+          Retire CRM cache
+        </Button>
+      </Show>
+      <Show when={params.has('trash-read-fails')}>
+        <Button onClick={failReads}>Fail CRM reads</Button>
+      </Show>
+      <Show when={params.has('restore-held')}>
+        <Button onClick={releaseRestore}>Finish restore</Button>
+      </Show>
+      <Show
+        when={trashRemoval()}
+        fallback={
+          <CrmEmailPrivacySettings
+            renderOverview={(body) => (
+              <SettingsPage
+                title="CRM"
+                description="Manage email sharing and shape your team’s deal pipeline."
+              >
+                <Show when={params.has('policy-pending')}>
+                  <Button onClick={finishPolicyRead}>Finish policy load</Button>
+                </Show>
+                <Show when={params.has('privacy-pending')}>
+                  <Button onClick={finishPrivacyRead}>
+                    Finish privacy load
+                  </Button>
+                </Show>
+                {body}
+                <Show when={params.has('removals')}>
+                  <MailboxRemovalSettings onViewRemoval={setTrashRemoval} />
+                </Show>
+              </SettingsPage>
+            )}
+          />
+        }
+      >
+        {(removalId) => (
+          <TrashRemovalSettings
+            removalId={removalId()}
+            onBack={() => setTrashRemoval(undefined)}
+          />
         )}
-      />
+      </Show>
     </Suspense>
   );
   return (
@@ -61,6 +108,15 @@ export function SelectiveSettingsFixture() {
       </output>
       <output hidden data-testid="last-change">
         {lastChange()}
+      </output>
+      <output hidden data-testid="toast">
+        {lastToast()}
+      </output>
+      <output hidden data-testid="removal-calls">
+        {JSON.stringify(removalCalls())}
+      </output>
+      <output hidden data-testid="retirement-complete">
+        {String(retired())}
       </output>
       <Show
         when={!isTouchDevice()}

@@ -91,7 +91,7 @@ pub(super) async fn thread_mail_projections_by_ids(
         WITH message_facts AS (
             SELECT m.id, m.thread_id, m.is_draft, m.is_read,
                 draft.macro_draft,
-                ((facts.in_inbox AND NOT facts.in_sent)
+                ((facts.in_inbox AND NOT facts.in_sent AND NOT facts.in_trash AND NOT facts.in_junk)
                     OR (draft.macro_draft AND thread.has_received_mail)) AS inbox_visible,
                 NOT facts.in_trash
                 AND LOWER(SPLIT_PART(c.email_address, '@', 2)) IS DISTINCT FROM $3
@@ -423,6 +423,15 @@ pub(super) async fn update_thread_metadata(
     thread_id: Uuid,
     link_id: Uuid,
 ) -> Result<(), sqlx::Error> {
+    // User writes share the link lock, so two in one thread can run at once.
+    // Taking the thread row first makes the later recompute read what the
+    // earlier one committed, not the snapshot from before it waited.
+    sqlx::query!(
+        "SELECT id FROM email_threads WHERE id = $1 FOR NO KEY UPDATE",
+        thread_id
+    )
+    .fetch_optional(&mut **tx)
+    .await?;
     email_db_client::threads::update::recompute_thread_metadata(tx, thread_id, link_id).await
 }
 

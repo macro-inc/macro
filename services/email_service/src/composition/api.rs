@@ -40,14 +40,12 @@ use tokio_util::task::TaskTracker;
 /// Environment-derived dependencies of the production HTTP context.
 pub(crate) struct ApiDependencies {
     pub read_receipts: crate::composition::ReadReceipts,
+    pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
+    pub agent_mail_arrivals: Arc<crate::composition::agent_mailboxes::MailArrivalsSvc>,
     pub config: crate::config::Config,
     pub db: sqlx::PgPool,
     pub sqs_client: sqs_client::SQS,
-    pub contacts_ingress: Arc<
-        contacts::domain::service::SqsContactsIngress<
-            contacts::outbound::ingress::SqsContactsQueue,
-        >,
-    >,
+    pub contacts_ingress: Arc<crate::composition::ContactsProducer>,
     pub s3_client: s3_client::S3,
     pub gmail_client: gmail_client::GmailClient,
     pub redis_client: crate::util::redis::RedisClient,
@@ -60,12 +58,16 @@ pub(crate) struct ApiDependencies {
     /// Drained at shutdown with the broker's publishes: calendar refreshes
     /// follow a committed write, so they go out on it too.
     pub event_broker_tracker: TaskTracker,
+    /// Set from `enable-outlook-notified-message-reads` by the server.
+    pub notified_message_reads: email::domain::mailbox::watches::NotifiedMessageReads,
 }
 
 /// Wires the services for the production listener.
 pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiContext> {
     let ApiDependencies {
         read_receipts,
+        agent_mailboxes,
+        agent_mail_arrivals,
         config,
         db,
         sqs_client,
@@ -80,6 +82,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         jwt_args,
         macro_event_broker,
         event_broker_tracker,
+        notified_message_reads,
     } = deps;
     let gmail_api_repository = GmailApiClientRepository::new(gmail_client.clone());
 
@@ -143,21 +146,26 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         .get_multiplexed_async_connection()
         .await
         .context("failed to get multiplexed redis connection for gmail token provider")?;
-    let email_api = GmailApi::new(
-        gmail_api_repository,
-        EmailServiceTokenSource::new(
-            db.clone(),
-            redis_conn.clone(),
-            auth_service_client.as_ref().clone(),
-            sqs_client.as_ref().clone(),
-        ),
-        RedisGmailRequestGate::new(
-            redis_client.inner.get_connection_manager().await.context(
-                "failed to get reconnecting redis connection for the gmail request gate",
-            )?,
-            RateBudget::Live,
-        ),
-    );
+    let gate_connection = redis_client
+        .inner
+        .get_connection_manager()
+        .await
+        .context("failed to get reconnecting redis connection for the gmail request gate")?;
+    let gmail_api = |budget: RateBudget| {
+        GmailApi::new(
+            gmail_api_repository.clone(),
+            EmailServiceTokenSource::new(
+                db.clone(),
+                redis_conn.clone(),
+                auth_service_client.as_ref().clone(),
+                sqs_client.as_ref().clone(),
+            ),
+            RedisGmailRequestGate::new(gate_connection.clone(), budget),
+        )
+    };
+    let email_api = gmail_api(RateBudget::Live);
+    // A window of a user's mail is bulk work: it reads in the backfill share.
+    let gmail_window = gmail_api(RateBudget::Backfill);
     let redis_client = Arc::new(redis_client);
     let gmail_token_state = GmailTokenState::new(GmailTokenProviderImpl::new(
         redis_conn.clone(),
@@ -199,22 +207,27 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         )
         .with_outlook_writes_enabled(config.outlook_writes_enabled),
     );
-    let outlook_api: crate::api::context::OutlookApi =
-        email_api_client::domain::service::mailbox::MailboxApiService::new(
-            email_api_client::OutlookApiClientRepository::with_gate(Arc::new(
-                crate::outbound::email_api::RedisMicrosoftRequestGate::new(
-                    redis_conn.clone(),
-                    email_api_client::outbound::microsoft_gate::RequestBudget::Live,
+    let outlook_mailbox_api = |budget| -> anyhow::Result<crate::api::context::OutlookApi> {
+        Ok(
+            email_api_client::domain::service::mailbox::MailboxApiService::new(
+                email_api_client::OutlookApiClientRepository::with_gate(Arc::new(
+                    crate::outbound::email_api::RedisMicrosoftRequestGate::new(
+                        redis_conn.clone(),
+                        budget,
+                    ),
+                ))?,
+                crate::api::context::MicrosoftTokens::new(
+                    email::outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+                    crate::outbound::email_api::MicrosoftCredentialsClient(
+                        auth_service_client.as_ref().clone(),
+                    ),
                 ),
-            ))?,
-            crate::api::context::MicrosoftTokens::new(
-                email::outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
-                crate::outbound::email_api::MicrosoftCredentialsClient(
-                    auth_service_client.as_ref().clone(),
-                ),
+                email_api_client::domain::ports::AlwaysAllowRateLimiter,
             ),
-            email_api_client::domain::ports::AlwaysAllowRateLimiter,
-        );
+        )
+    };
+    let outlook_api =
+        outlook_mailbox_api(email_api_client::outbound::microsoft_gate::RequestBudget::Live)?;
     let transfer_bytes = Arc::new(
         email::domain::mailbox::drafts::content::DraftContentService {
             repository: EmailPgRepo::new(db.clone()),
@@ -277,6 +290,11 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         failure_observer: crate::api::context::InitFailureObserver,
     });
     Ok(ApiContext {
+        agent_mailboxes,
+        agent_mail_arrivals,
+        deadsimple_webhook_secret: agent_mailbox::inbound::webhook::WebhookSecret::new(
+            config.deadsimple_webhook_secret.as_ref().to_owned(),
+        ),
         gmail_push: Arc::new(email::domain::mailbox::gmail_push::GmailPushService {
             authentication: email::domain::mailbox::gmail_push::GooglePushAuthentication {
                 cache: crate::outbound::gmail_push::GooglePushKeyCache(redis_client.clone()),
@@ -368,9 +386,10 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             ),
         ),
         mailbox_notifications: Arc::new(
-            email::domain::mailbox::watches::MailboxWatchNotifications(
+            email::domain::mailbox::watches::MailboxWatchNotifications::new(
                 email::outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
-            ),
+            )
+            .with_message_reads(notified_message_reads),
         ),
         inbox_catalog,
         inbox_health: Arc::new(crate::composition::inbox_health(
@@ -386,6 +405,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             crate::outbound::recent_inbox::PgRecentInboxes(db.clone()),
             crate::outbound::recent_inbox::ProviderRecentInbox {
                 gmail: email_api.clone(),
+                gmail_window,
                 outlook: outlook_api.clone(),
             },
         )),
@@ -399,11 +419,16 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
         }),
         attachment_reads: Arc::new(email::domain::attachment_access::AttachmentReadService {
             repository: EmailPgRepo::new(db.clone()),
+            // Someone is waiting on these reads (an attachment being opened or
+            // downloaded, often many at once by an agent), so a busy mailbox
+            // makes them wait briefly for room instead of refusing them.
             provider: crate::outbound::attachment_access::ProviderAttachmentBytes {
                 s3: s3_client.clone(),
                 bucket: config.attachment_bucket.to_string(),
-                gmail: email_api.clone(),
-                outlook: crate::outbound::email_api::ProviderMailboxGateway(outlook_api),
+                gmail: gmail_api(RateBudget::LiveQueued),
+                outlook: crate::outbound::email_api::ProviderMailboxGateway(outlook_mailbox_api(
+                    email_api_client::outbound::microsoft_gate::RequestBudget::LiveQueued,
+                )?),
             },
             files: crate::outbound::attachment_access::MailAttachmentFiles {
                 db: db.clone(),

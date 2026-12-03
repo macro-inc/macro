@@ -83,6 +83,9 @@ pub struct GroupedSoupCursorParams {
 #[cfg(test)]
 mod tests;
 
+/// Largest page a client may ask for.
+const MAX_PAGE_LIMIT: u16 = 500;
+
 /// Query parameters shared by soup endpoints.
 #[derive(Debug, Default, serde::Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
@@ -183,6 +186,7 @@ impl SoupApiSort {
                 DynamicSort::Property {
                     property_definition_id: property.ok_or(SoupHandlerErr::Expand)?,
                     direction,
+                    whole_days_in: None,
                 },
                 filters,
             )),
@@ -234,6 +238,7 @@ impl GroupedSoupSort {
             return Ok(DynamicSort::Property {
                 property_definition_id: property.ok_or(SoupHandlerErr::Expand)?,
                 direction: direction.map(Into::into).unwrap_or_default(),
+                whole_days_in: None,
             });
         }
         if property.is_some() {
@@ -710,7 +715,7 @@ where
                         Some(true) | None => SoupType::Expanded,
                         Some(false) => SoupType::UnExpanded,
                     },
-                    limit: params.limit.unwrap_or(20),
+                    limit: params.limit.unwrap_or(20).clamp(1, MAX_PAGE_LIMIT),
                     cursor,
                     sort_direction,
                     user: macro_user_id,
@@ -1335,8 +1340,9 @@ pub struct ApiEntityFilterAst {
     pub favorites_only: Option<bool>,
     /// Restrict every entity type to items associated with this CRM record
     /// (wire key `crma`): its Companies or Contacts property names the
-    /// record, or it references the record. A company also matches through
-    /// its contacts. Unknown or inaccessible records answer 404; requests
+    /// record, or it references the record. A task also matches when one of
+    /// its custom entity properties names the record. A company also matches
+    /// through its contacts. Unknown or inaccessible records answer 404; requests
     /// require expanded queries sorted by a timestamp or selected numeric property.
     #[serde(default, rename = "crma", skip_serializing_if = "Option::is_none")]
     pub crm_association: Option<item_filters::ast::crm_association::CrmAssociation>,
@@ -1588,6 +1594,8 @@ impl ApiEntityFilterAst {
             properties_filter,
             initiative_filter,
             database_row_filter: None,
+            database_filter: None,
+            form_filter: None,
         })
     }
 }

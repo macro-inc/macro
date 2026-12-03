@@ -34,6 +34,11 @@ export const crmKeys = createQueryKeys('crm', {
   stageRequirements: (id: string) => [id],
   pipelinePositions: (id: string, viewId: string | undefined) => [id, viewId],
   pipelineRows: (id: string) => [id],
+  // A record's name as one pipeline shows it, never shared with other surfaces.
+  pipelineRecordPreview: (pipelineId: string, recordId: string) => [
+    pipelineId,
+    recordId,
+  ],
   company: (companyId: string) => [companyId],
   // A company's Team list pages; the archive state and search follow the id.
   companyContacts: (companyId: string) => [companyId],
@@ -41,4 +46,14 @@ export const crmKeys = createQueryKeys('crm', {
   contactByEmail: (teamId: string, email: string) => [teamId, email],
   quickAccessContacts: null,
   blockedDomains: null,
+  sharedMailboxes: (teamId: string | undefined) => [teamId],
+  trash: (teamId: string | undefined, userId: string | undefined) => [
+    teamId,
+    userId,
+  ],
+  trashRemoval: (
+    teamId: string | undefined,
+    userId: string | undefined,
+    removalId: string | undefined
+  ) => [teamId, userId, removalId],
 });

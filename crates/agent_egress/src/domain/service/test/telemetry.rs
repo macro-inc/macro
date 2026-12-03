@@ -26,7 +26,7 @@ struct AnsweringTransport(Answer);
 impl ActorMcpTransport for AnsweringTransport {
     async fn exchange(
         &self,
-        _: AgentSessionId,
+        _: McpCaller,
         _: MacroUserIdStr<'static>,
         _: UpstreamCall,
         _: Value,

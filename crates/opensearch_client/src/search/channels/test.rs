@@ -86,7 +86,8 @@ fn test_build_bool_query() -> anyhow::Result<()> {
                         "should": [
                             {"bool": {"minimum_should_match": 1, "should": [
                                 {"match_phrase": {"content": "test"}},
-                                {"match_phrase": {"imported_author": "test"}}
+                                {"match_phrase": {"imported_author": "test"}},
+                                {"match_phrase": {"links": "test"}}
                             ]}}
                         ]
                     }
@@ -139,11 +140,13 @@ fn test_build_bool_query_multi_term_ands_inside_opensearch() -> anyhow::Result<(
                                     "must": [
                                         {"bool": {"minimum_should_match": 1, "should": [
                                             {"match_phrase": {"content": "foo"}},
-                                            {"match_phrase": {"imported_author": "foo"}}
+                                            {"match_phrase": {"imported_author": "foo"}},
+                                            {"match_phrase": {"links": "foo"}}
                                         ]}},
                                         {"bool": {"minimum_should_match": 1, "should": [
                                             {"match_phrase": {"content": "bar baz"}},
-                                            {"match_phrase": {"imported_author": "bar baz"}}
+                                            {"match_phrase": {"imported_author": "bar baz"}},
+                                            {"match_phrase": {"links": "bar baz"}}
                                         ]}}
                                     ]
                                 }
@@ -169,5 +172,131 @@ fn test_build_bool_query_multi_term_ands_inside_opensearch() -> anyhow::Result<(
 
     assert_eq!(result.build().to_json(), expected);
 
+    Ok(())
+}
+
+/// A cursor goes back only to the order that made it: one from the other
+/// order would send the wrong number of sort values, which OpenSearch refuses.
+#[test]
+fn a_cursor_from_the_other_order_starts_the_search_over() -> anyhow::Result<()> {
+    let updated_at = SearchMethodCursor::UpdatedAt {
+        entity_id: uuid::Uuid::from_u128(1),
+        updated_at: chrono::DateTime::from_timestamp_millis(1_763_000_000_000)
+            .ok_or_else(|| anyhow::anyhow!("a valid instant"))?,
+        hit_id: Some(uuid::Uuid::from_u128(2)),
+    };
+    let thread = SearchMethodCursor::Thread {
+        thread_id: uuid::Uuid::from_u128(3),
+        message_id: uuid::Uuid::from_u128(4),
+    };
+    for (cursor, sort_mode, resumes) in [
+        (&updated_at, ChannelSortMode::Message, true),
+        (&updated_at, ChannelSortMode::Thread, false),
+        (&thread, ChannelSortMode::Thread, true),
+        (&thread, ChannelSortMode::Message, false),
+    ] {
+        let request = build_channel_search_request(&ChannelSearchArgs {
+            user_id: "user123".to_string(),
+            page_size: 20,
+            match_type: "partial".to_string(),
+            terms: vec!["budget".to_string()],
+            channel_ids: vec!["channel1".to_string()],
+            cursor: SearchCursorOption::NotDone(Some(cursor.clone())),
+            sort_mode,
+            ..Default::default()
+        })?
+        .to_json();
+
+        match request.get("search_after") {
+            Some(sent) => {
+                assert!(resumes, "{sort_mode:?} sort sent {cursor:?}");
+                assert_eq!(sent, &serde_json::json!(cursor.search_after()));
+                assert_eq!(
+                    sent.as_array().map(Vec::len),
+                    request["sort"].as_array().map(Vec::len),
+                    "as many values as sort keys"
+                );
+            }
+            None => assert!(!resumes, "{sort_mode:?} sort dropped {cursor:?}"),
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn a_channel_search_of_a_sender_alone_lists_their_messages_in_its_channels() -> anyhow::Result<()> {
+    let request = build_channel_search_request(&ChannelSearchArgs {
+        user_id: "user123".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        channel_ids: vec!["channel1".to_string()],
+        sender_ids: vec!["sender1".to_string()],
+        ..Default::default()
+    })?
+    .to_json();
+
+    assert_eq!(
+        request["query"],
+        serde_json::json!({
+            "bool": {
+                "filter": [
+                    {"terms": {"entity_id": ["channel1"]}},
+                    {"term": {"_index": "channels"}},
+                    {"terms": {"sender_id": ["sender1"]}}
+                ]
+            }
+        })
+    );
+    Ok(())
+}
+
+#[test]
+fn senders_alone_are_refused_unless_the_search_lists_them() {
+    let sender = || {
+        ChannelMessageQueryBuilder::new(vec![])
+            .match_type("partial")
+            .user_id("user123")
+            .sender_ids(vec!["sender1".to_string()])
+    };
+    // Unified search builds the channel clause without the opt-in.
+    assert!(sender().build_bool_query().is_err());
+    assert!(sender().lists_senders_alone().build_bool_query().is_ok());
+    let nobody = ChannelMessageQueryBuilder::new(vec![])
+        .match_type("partial")
+        .lists_senders_alone();
+    assert!(nobody.build_bool_query().is_err());
+}
+
+#[test]
+fn a_sender_left_out_drops_their_messages_and_alone_lists_everyone_elses() -> anyhow::Result<()> {
+    let left_out = serde_json::json!([{"terms": {"sender_id": ["macro|ana@example.com"]}}]);
+    let builder = |terms: Vec<String>| {
+        ChannelMessageQueryBuilder::new(terms)
+            .match_type("partial")
+            .user_id("user123")
+            .excluded_sender_ids(vec!["macro|ana@example.com".to_string()])
+    };
+
+    let json = builder(vec!["launch".to_string()])
+        .build_bool_query()?
+        .build()
+        .to_json();
+    assert_eq!(json["bool"]["must_not"], left_out);
+    assert!(
+        json["bool"]["must"].is_array(),
+        "the word still has to match"
+    );
+
+    assert!(
+        builder(vec![]).build_bool_query().is_err(),
+        "with no word, only a search that lists senders alone"
+    );
+    let alone = builder(vec![])
+        .lists_senders_alone()
+        .build_bool_query()?
+        .build()
+        .to_json();
+    assert!(alone["bool"]["must"].is_null(), "no word to match: {alone}");
+    assert_eq!(alone["bool"]["must_not"], left_out);
     Ok(())
 }

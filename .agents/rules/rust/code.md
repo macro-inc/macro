@@ -35,7 +35,10 @@ Type design, idioms, errors and observability, performance, and tests.
 - **CS-21** Wire usage metering on every invocation path — MCP-triggered tool
   calls count too, not just the primary path.
 - **CS-22** When adding `#[tracing::instrument]`, include `err` on `Result`
-  functions and omit it on other return types. Never set `level = "info"` on the
+  functions and omit it on other return types, unless the error's message
+  or any of its causes can quote user content (names, addresses, URLs,
+  labels): then omit `err` and emit `tracing::error!` with a fixed
+  error-kind field instead. Never set `level = "info"` on the
   attribute. Log errors as structured fields (`tracing::error!(error=?e,
   "msg")`); prefer `.inspect_err` over `if let Err(e)` for logging.
 - **CS-40** Repeated literals become named consts.
@@ -80,6 +83,13 @@ Type design, idioms, errors and observability, performance, and tests.
   and never record prompts, tool arguments or tool results as span fields or
   logs — they are content, recorded on the spans under the
   `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` policy and a size budget.
+  Read the policy with `ContentPolicy::current()` when you record, never
+  `from_env()` and never only once into a value built before the work runs, so
+  work run inside `genai_telemetry::withhold_content` records none; a task spawned
+  from it carries the scope with `withhold_content_if(content_withheld(), fut)`.
+  An error made inside the scope that is logged, recorded or returned to a
+  library that logs it says only its kind and what was wanted: a model or
+  serde error's text can quote the content.
 - **CS-73** A function that reaches a service's router or composition root is
   never a non-generic `pub async fn`, even in a private module: rustc compiles
   the body of every such function in every build, so the lib test compiles the

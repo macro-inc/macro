@@ -9,8 +9,12 @@ the due date read from an email thread for Focus.
   domain validation must not re-parse it with regexes. `domain/fallback.rs` owns provider failover policy.
   `domain/search.rs` selects search type before extracting its supported facets.
   Extraction schemas and field names derive from the typed search response models;
-  every model field requires guidance, enforced by tests. Providers share
-  `prompts/extract_search_query_prompt.txt` so filter-only searches have no query.
+  every model field requires guidance, enforced by tests. Providers share the
+  per-type query prompts (`prompts/extract_search_query_prompt.txt`, the
+  unfiltered one, and the document one) so filter-only searches have no query.
+  Person fields return first-person words as the draft writes them (me, my, I),
+  because the Clairic extractor only returns words the draft contains; the web
+  reads them as the viewer.
 - `prompts/` holds classification questions and all extraction instructions, including typed field guidance
   and temporal task/output instructions; see `prompts/README.md` for the file map.
 - `src/outbound.rs` implements the field-extraction port through the shared
@@ -20,12 +24,25 @@ the due date read from an email thread for Focus.
 - `src/inbound/axum_router.rs` owns authenticated HTTP routes. The harness root
   composes providers and mounts the router under `/universal_input`.
 - `domain/temporal/thread_due_date.rs` and `outbound/thread_due_date.rs` read a
-  thread's due date for `email_focus_worker`, which has no model credentials:
-  the model states deadline and closure facts per message; Rust resolves each
+  thread's due date, and the day of the meeting it is about (`event_on`), for
+  `email_focus_worker`, which has no model credentials: the model states
+  deadline, closure and event facts per message in one call; Rust resolves each
   against the day its own message was written and picks the one still standing.
+  An event counts from the latest message stating one. The model says where it
+  lies from that message (`EventTime`: still to come, held, or held on a day the
+  wording puts earlier, as "last Friday" does), and Rust takes the next such day
+  after the message, or the latest on or before it (before it, when held
+  earlier), at most two weeks back, so a month and day with no year or a bare
+  weekday names the day the mail means. The day stands after later mail for two
+  weeks: the caller judges what that mail means, and later mail is about
+  something else.
   Anything uncertain resolves to no date, since a wrong date costs more than a
-  missing one. `/universal_input/thread-due-date` is internal-only and meters
-  against the acting user as `AiFeature::EmailFocus`, which no allowance pays for:
+  missing one, and a wrong event day takes a thread out of Focus early. A
+  deadline or closure citing a message or text the thread lacks makes the
+  whole answer `rejected`: no days, with its usage, and a 200, since the model
+  did answer; only a model that could not answer fails the request.
+  `/universal_input/thread-due-date` is internal-only and meters against the
+  acting user as `AiFeature::EmailFocus`, which no allowance pays for:
   never open it to user credentials, or it becomes a free model proxy. It has no
   OpenAPI entry for the same reason. Mail is untrusted data: it stays in the user
   message, and the fixed system prompt says so. The response carries the read's
@@ -50,12 +67,23 @@ the due date read from an email thread for Focus.
   Task-creation properties and task-search options use supplied catalogs. Search
   type selection receives no task catalog; only Task field extraction receives
   task options, so unrelated metadata cannot influence another type.
+- The fallback model follows answered examples, not examples written into its
+  instructions. Worked document searches in `prompts/search_document_examples.txt`
+  reach it as earlier turns (`search_turns`). Their names, other than
+  first-person words, stay out of the live document cases
+  (`DOCUMENT_SEARCH_CASES`), which the examples test enforces.
 - Keep all public API documented; the crate denies missing documentation.
 
 ## Observability
 
 `src/telemetry.rs` defines bounded failure categories. Provider spans record model,
 token usage, fallback path/reason and build-generated prompt/recipe fingerprints.
+`extraction_failure` returns the `InputError` kind the failover records as
+`input.fallback_reason`: `timeout`, `rate_limited`, `unavailable` (transport or
+other HTTP failures) or `invalid_extraction` (an answer that could not be used);
+the provider span's `input.failure` keeps the finer category. Tests read closed
+span fields through `test_spans` (`src/test_spans.rs`), which installs one global
+subscriber per test binary.
 Never add draft text, extracted values, provider bodies or caller-supplied labels
 to traces. Admission and failover remain domain policy; telemetry does not change
 provider selection. The recipe fingerprint covers production Rust source as well
@@ -67,8 +95,12 @@ See `eval/README.md` for read-only local quality and latency evaluation.
 - `cargo test -p universal_input` from the repository root with `SQLX_OFFLINE`
   unset.
 - `just check`.
-- With model credentials configured, run the opt-in prompt regression with
-  `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`.
+- With model credentials configured, run the opt-in prompt regressions with
+  `cargo test -p universal_input search_query_excludes_consumed_filters -- --ignored`
+  `cargo test -p universal_input document_search_reads_its_author -- --ignored`,
+  `cargo test -p universal_input message_search_reads_who_posted_said_or_messaged -- --ignored`
+  and `cargo test -p universal_input search_type_reads_documents_written_by_a_person -- --ignored`
+  (the last three check the composed extractor and each adapter on its own).
 - `python3 -m unittest discover -s crates/universal_input/eval -p 'test_*.py'`
   checks the baseline comparison logic without calling providers.
 - With model credentials configured, measure the thread due date's quality with

@@ -5,6 +5,7 @@ import type { OptimisticResponse } from '@graphql-cache/exchange/optimistic';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import { createQueryAuthorization } from '@queries/authorization';
+import { registerInitiativeListReader } from '@queries/soup/graphql/initiative-list-revalidation';
 import {
   InitiativeDocument,
   InitiativeIdentityDocument,
@@ -31,12 +32,16 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  onCleanup,
   untrack,
 } from 'solid-js';
 import type { ProjectIdentity } from '../core/project';
 import { toProjectDetail } from './project-model';
 import { projectProperties } from './project-properties';
-import { registerProjectRevalidation } from './project-revalidation';
+import {
+  registerProjectRevalidation,
+  withoutLiveCache,
+} from './project-revalidation';
 
 type InitiativeDetail = ReturnType<typeof mapInitiativeDetail>;
 
@@ -49,6 +54,7 @@ export const projectDetailData = (project: InitiativeDetail) => ({
 export async function seedProjectDetail(
   userId: string | undefined,
   project: InitiativeDetail,
+  generation: string,
   host?: Pick<CacheHost, 'writeQuery' | 'disabled'>
 ) {
   if (!host || host.disabled || !userId) return;
@@ -74,6 +80,7 @@ export async function seedProjectDetail(
         },
       ].map(({ document, operationName }) =>
         host.writeQuery({
+          generation,
           query: stringifyDocument(document),
           operationName,
           variables: { initiativeId: project.id },
@@ -110,8 +117,14 @@ function createAuthorizedProjectQuery<
   userId: Accessor<string | undefined>,
   projectId: Accessor<string>,
   enabled: Accessor<boolean>,
-  requestPolicy: RequestPolicy = 'cache-and-network'
+  options: {
+    requestPolicy?: RequestPolicy;
+    /** Whether activity about this project reads it again now. */
+    revalidates?: () => boolean;
+  } = {}
 ) {
+  const { requestPolicy = 'cache-and-network', revalidates = () => true } =
+    options;
   const operationName = getOperationName(
     createRequest(document, { initiativeId: '' }).query
   );
@@ -167,8 +180,11 @@ function createAuthorizedProjectQuery<
       ...options,
       context: { ...options.context, ...authorization().requestContext() },
     });
-  registerProjectRevalidation(client, active, () =>
-    refetch({ requestPolicy: 'cache-and-network' })
+  registerProjectRevalidation(
+    client,
+    () => active() && revalidates(),
+    () => [scope().projectId],
+    () => refetch({ requestPolicy: 'cache-and-network' })
   );
   let recoveredScope: ReturnType<typeof scope> | undefined;
   createEffect(() => {
@@ -220,6 +236,23 @@ function createAuthorizedProjectQuery<
       'project-identity.missing-confirmation'
     );
   });
+  // A project shared with the viewer after their read said it was missing
+  // arrives as a Soup patch, but the cached null outranks its record: read
+  // the project again from the server. So does one shared while the read is
+  // still out, which can answer from before the share.
+  onCleanup(
+    registerInitiativeListReader(async (patches) => {
+      const current = untrack(scope);
+      const result = untrack(() => query.data);
+      if (
+        !current.active ||
+        !patches.updated.has(current.projectId) ||
+        result?.value.user.visibleInitiative
+      )
+        return;
+      await refetch({ requestPolicy: 'network-only' });
+    })
+  );
   // An errored field is omitted rather than nulled, so a failed read can also
   // lack `visibleInitiative` despite the generated type.
   const data = createMemo(() => {
@@ -293,7 +326,12 @@ export function createProjectDetailQuery(
   );
 }
 
-/** Chips, previews, and labels read only identity and viewer access. */
+/**
+ * Chips, previews, and labels read only identity and viewer access. Soup
+ * patches update every identity field in the normalized cache, so activity
+ * reads it again only while there is no cache to patch, and then only for
+ * this project.
+ */
 export function createProjectIdentityQuery(
   client: () => Client,
   userId: Accessor<string | undefined>,
@@ -319,8 +357,24 @@ export function createProjectIdentityQuery(
     userId,
     projectId,
     enabled,
-    'cache-first'
+    { requestPolicy: 'cache-first', revalidates: withoutLiveCache }
   );
+}
+
+/**
+ * Whether the viewer can open the project: its identity read, answered from
+ * the cache when a label already read it. A hidden or missing project reads
+ * as null, so nothing opens for it.
+ */
+export async function projectIsVisible(projectId: string): Promise<boolean> {
+  const result = await getGraphqlSoupClient()
+    .query(
+      InitiativeIdentityDocument,
+      { initiativeId: projectId },
+      { requestPolicy: 'cache-first' }
+    )
+    .toPromise();
+  return Boolean(result.data?.user.visibleInitiative);
 }
 
 /** Authorizes native project previews without exposing backing document identity. */

@@ -15,6 +15,7 @@ import {
   FROM_TEST,
   type Front,
   type SignedInUser,
+  servesPage,
   startFront,
 } from './front';
 import { LocalStack, localStackAddresses } from './local-stack';
@@ -179,11 +180,13 @@ export const test = base.extend<
         dist: DIST,
         emailUrl: stack.info.emailUrl,
         documentStorageUrl: stack.info.documentStorageUrl,
+        documentStorageSocketOrigin: stack.info.documentStorageSocketOrigin,
         internalApiKey: stack.info.internalApiKey,
         user,
         proxyUrl: local?.proxyUrl,
       });
       evidence.requests(front.requests);
+      servesPage(front, page);
 
       try {
         await page.addInitScript(() => {

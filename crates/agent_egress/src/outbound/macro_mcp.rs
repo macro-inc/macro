@@ -17,6 +17,7 @@
 
 use bot_id::BotId;
 use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
+use connectors::Selection;
 use lru::LruCache;
 use macro_auth::macro_api_token::{EncodeMacroApiTokenArgs, encode_macro_api_token};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -25,7 +26,7 @@ use std::sync::Mutex;
 use url::Url;
 
 use crate::domain::error::EgressError;
-use crate::domain::model::{BearerToken, McpDestination, McpResolution, UpstreamCall};
+use crate::domain::model::{BearerToken, McpCaller, McpDestination, McpResolution, UpstreamCall};
 use crate::domain::ports::McpCredentials;
 
 #[cfg(test)]
@@ -156,19 +157,28 @@ where
     Inner: McpCredentials,
     Tokens: MacroApiTokens,
 {
-    #[tracing::instrument(skip_all, err, fields(%owner, %agent, ?destination))]
+    #[tracing::instrument(skip_all, err, fields(?caller, ?destination))]
     async fn resolve(
         &self,
         owner: &MacroUserIdStr<'static>,
-        agent: BotId,
-        session: uuid::Uuid,
+        caller: McpCaller,
+        selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
+        // Macro's own server is every session's, whatever its agent selected.
         if *destination != McpDestination::Macro {
-            return self.inner.resolve(owner, agent, session, destination).await;
+            return self
+                .inner
+                .resolve(owner, caller, selection, destination)
+                .await;
         }
+        let McpCaller::Session { agent, session } = caller else {
+            return Err(EgressError::Unroutable(
+                "Macro's own MCP server is reached only from an agent session".into(),
+            ));
+        };
 
-        let token = BearerToken::new(self.token(owner, agent, session).await?);
+        let token = BearerToken::new(self.token(owner, agent, session.as_uuid()).await?);
         // Every session has Macro's own server; there is no grant to lack.
         let call = if self.local_cleartext && self.url.scheme() != "https" {
             UpstreamCall::bearer_over_local_cleartext(self.url.clone(), token)

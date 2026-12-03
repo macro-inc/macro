@@ -78,7 +78,7 @@ import {
   useEntityMention,
   useEntityMentionFromList,
 } from './hooks/useEntityMention';
-import { useUsersMention } from './hooks/useUsersMention';
+import { type MentionPeople, useUsersMention } from './hooks/useUsersMention';
 import type { BucketConfig, MentionBucketId } from './MentionsMenuController';
 import { useMentionsMenuController } from './MentionsMenuController';
 import { rankMentions } from './utils/mention-ranking';
@@ -105,7 +105,7 @@ const DEFAULT_DOCUMENT_BUCKETS: EntityBucket[] = [
 type MentionsMenuProps = {
   menu: MenuOperations;
   /** Undefined delegates to personal search; an empty list stays scoped empty. */
-  users?: Accessor<IUser[] | undefined>;
+  users?: Accessor<MentionPeople | undefined>;
   transformUsers?: (users: readonly IUser[]) => IUser[];
   /** pass in custom entity items to replace quickAccess data (e.g. sandbox data for onboarding) */
   entities?: Accessor<EntityItem[]>;
@@ -448,6 +448,11 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       contactMention.isLoading());
   const waitingForPeople = () =>
     sourceEnabled('users') && userMention.waitingForPeople();
+  // A conversation mentions only its own people: a name none of them has
+  // says so, rather than leaving People missing beside, say, that person's
+  // DM in Channels.
+  const peopleNote = () =>
+    userMention.noMemberMatches() ? t('common.onlyParticipants') : undefined;
   const retryPeople = () =>
     fireAndForget(userMention.retryPeople(), 'mentions-menu');
   // People keeps its place while its first answer loads, so the sections
@@ -500,6 +505,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
           holding: waitingForPeople,
           failed: () => sourceEnabled('users') && userMention.peopleFailed(),
           retry: retryPeople,
+          note: () => (sourceEnabled('users') ? peopleNote() : undefined),
           getFullCount: () =>
             (sourceEnabled('bookingLinks') ? bookingLinks().length : 0) +
             (sourceEnabled('users') ? mentionUsers().length : 0) +
@@ -558,6 +564,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
         holding: peopleHolding,
         failed: userMention.peopleFailed,
         retry: retryPeople,
+        note: peopleNote,
       },
       {
         id: 'bookingLinks',
@@ -652,7 +659,8 @@ function MentionsMenuInner(props: MentionsMenuProps) {
         bucket.getFullCount() > 0 ||
         bucket.hasMore?.() ||
         bucket.holding?.() ||
-        bucket.failed?.()
+        bucket.failed?.() ||
+        bucket.note?.() !== undefined
     );
   });
 
@@ -726,7 +734,6 @@ function MentionsMenuInner(props: MentionsMenuProps) {
    */
   const isOffline = (item: MentionItem) =>
     item.kind === 'user' && item.data.offline === true;
-
   const itemAction = async (item: MentionItem) => {
     if (isOffline(item)) return;
     analytics.track('mentions_menu_use', { itemType: item.kind });
@@ -885,7 +892,8 @@ function MentionsMenuInner(props: MentionsMenuProps) {
   const viewAllEmpty = () =>
     controller.combinedItems().length === 0 &&
     !viewAllHolding() &&
-    !viewAllFailed();
+    !viewAllFailed() &&
+    activeViewAllBucket()?.note?.() === undefined;
 
   const visibleBuckets = createMemo(() => {
     const currentBins = controller.bins();
@@ -898,7 +906,8 @@ function MentionsMenuInner(props: MentionsMenuProps) {
           (currentBins[config.id] || 0) > 0 ||
           config.hasMore?.() ||
           controller.loadingRows(config.id) > 0 ||
-          config.failed?.()
+          config.failed?.() ||
+          config.note?.() !== undefined
       )
       .map((config) => {
         const bucketLimit = currentBins[config.id] || 0;
@@ -1021,6 +1030,9 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                               bucket().config.id
                             }
                           >
+                            <Show when={bucket().config.note?.()}>
+                              {(note) => <MentionNote text={note()} />}
+                            </Show>
                             <Key each={bucket().bucketItems} by="id">
                               {(item, i) => (
                                 <MentionsMenuItem
@@ -1044,6 +1056,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                                 <MentionLoadingRows
                                   count={count()}
                                   label={t('common.loadingPeople')}
+                                  blank={!userMention.showsLoading()}
                                 />
                               )}
                             </Show>
@@ -1088,6 +1101,9 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                   </div>
                 </div>
               </Show>
+              <Show when={activeViewAllBucket()?.note?.()}>
+                {(note) => <MentionNote text={note()} />}
+              </Show>
               <Show when={viewAllEmpty()}>
                 <div class="px-2 text-ink-extra-muted">{emptyLabel()}</div>
               </Show>
@@ -1121,6 +1137,7 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                       count={Math.ceil(height() / VIRTUAL_ITEM_HEIGHT)}
                       label={t('common.loading')}
                       rowClass="h-9 sm:h-9"
+                      blank={!userMention.showsLoading()}
                     />
                   </div>
                 )}
@@ -1136,6 +1153,15 @@ function MentionsMenuInner(props: MentionsMenuProps) {
         </div>
       </ScopedPortal>
     </Show>
+  );
+}
+
+/** A line about a category's rows, such as who it can list. */
+function MentionNote(props: { text: string }) {
+  return (
+    <div role="note" class="mx-1.5 p-1.5 text-xs text-ink-muted">
+      {props.text}
+    </div>
   );
 }
 

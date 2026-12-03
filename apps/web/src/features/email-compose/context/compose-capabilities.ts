@@ -76,9 +76,7 @@ export interface DraftClientHandles {
 export interface SaveEmailDraft {
   draft: EmailDraft;
   clientHandles?: DraftClientHandles;
-  previousThreadId?: string;
   inboxId?: string;
-  completingThread?: boolean;
 }
 export interface DeleteEmailDraft {
   draftGeneration?: number;
@@ -224,6 +222,8 @@ export interface OutgoingEmail {
   inboxId: string;
   /** The provider confirmed delivery, so a fresh thread read shows it. */
   delivered: boolean;
+  /** When the server sends it, at the end of its undo window, once it accepted it. */
+  sendTime?: string;
   message: Pick<
     EmailMessage,
     | 'to'
@@ -481,7 +481,7 @@ export interface ComposeNoticeOptions {
   }[];
 }
 export interface EmailComposeHost {
-  focusSibling?: (direction: 'next' | 'prev') => boolean | void;
+  focusSibling?: (direction: 'next' | 'prev') => boolean;
   showThread?: (id: string) => void;
   showDraft?: (id: string) => void;
   /** A From switch moved the draft to a new id and thread; the old ones are gone. */

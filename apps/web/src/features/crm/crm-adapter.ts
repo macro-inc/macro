@@ -1,6 +1,13 @@
+import { propertyValueLabel } from '@app/features/activity/queries/property-value';
+import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
 import { useCreateContext } from '@app/features/command/context/create-context';
-import { useQuickAccessCrmCompaniesQuery } from '@app/features/crm/crm-search';
+import {
+  useCrmCompanyPickerSearch,
+  useQuickAccessCrmCompaniesQuery,
+  useQuickAccessCrmContactsQuery,
+} from '@app/features/crm/crm-search';
 import { composeEmail } from '@app/features/email-view/compose-email';
+import { openAddInboxDialog } from '@app/features/inbox/AddInboxDialog';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
@@ -14,17 +21,15 @@ import { emailToMacroId, getInitialsFromName } from '@core/user';
 import { idToEmail } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazy } from '@core/util/lazy';
+import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import type { EntityData } from '@entity';
+import { useAllProperties } from '@property/editor/hooks/useAllProperties';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { usePrimaryEmailLinkId } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
-import {
-  type SoupAstItemsQuery,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
-import { getSoupEntityById } from '@queries/soup/normalized-cache';
+import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
 import {
   invalidateUserTeams,
   useCurrentTeamQuery,
@@ -32,9 +37,17 @@ import {
 } from '@queries/team/teams';
 import { patchTeamCrmSettings } from '@service-auth/crm';
 import { storageServiceClient } from '@service-storage/client';
+import {
+  crmAccessAuthority,
+  crmAccessState,
+} from '@service-storage/crm-access-authority';
 import { crmEmailPolicyClient } from '@service-storage/crm-email-policy';
 import { crmEmailPrivacyClient } from '@service-storage/crm-email-privacy';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import { crmMailboxRemovalClient } from '@service-storage/crm-mailbox-removal';
+import {
+  getGraphqlSoupClient,
+  hasGraphqlCacheHost,
+} from '@service-storage/graphql-soup';
 import { useNavigate } from '@solidjs/router';
 import { useQueryClient } from '@tanstack/solid-query';
 import { createMemo } from 'solid-js';
@@ -59,6 +72,7 @@ import {
 } from './navigation-adapter';
 import { PipelineDatabaseEditor, PipelineShare } from './pipeline-adapter';
 import { createCrmPipelineEntries } from './pipeline-entries-adapter';
+import { createLastPipeline } from './primitives/last-pipeline';
 import { createCrmPermissions } from './primitives/team-config';
 import { useCrmActivityQuery } from './queries/activity';
 import { crmActivityItemMatches } from './queries/activity-options';
@@ -68,6 +82,7 @@ import {
   useCompanyQuery,
   useCreateCompanyMutation,
   useCreateContactMutation,
+  useEditCompanyDomainMutation,
   useSetCompanyHiddenMutation,
   useSetCompanyNameMutation,
   useSetEmailSyncMutation,
@@ -88,6 +103,9 @@ import { createEmailPolicySource } from './queries/email-policy';
 import { createEmailPrivacySource } from './queries/email-privacy';
 import { fetchCrmExportCompanies } from './queries/export';
 import { useCrmLists } from './queries/lists';
+import { createMailboxRemovalSource } from './queries/mailbox-removal';
+import { createMergeCommands } from './queries/merges';
+import { createPipelineEntriesQuery } from './queries/pipeline-entries';
 import { createPipelineTransfer } from './queries/pipeline-transfer';
 import { createPipelinesSource } from './queries/pipelines';
 import {
@@ -103,7 +121,8 @@ import {
   useResetCrmStagesMutation,
 } from './queries/stages';
 import { useTeamCrmConfig } from './queries/team-config';
-import { useQuickAccessCrmContactsQuery } from './record-adapter';
+import { useCrmContactSearch } from './record-adapter';
+import { ShareCrmRecord } from './share-record-adapter';
 import { createAppDealStages } from './stage-adapter';
 import { crmTaskComposerContext } from './task-composer';
 
@@ -112,8 +131,24 @@ const CrmRecordTasks = lazy(async () => ({
   default: (await import('./record-tasks-adapter')).CrmRecordTasks,
 }));
 
+// Loaded on demand, like the Tasks tab: the Projects list pulls in projects.
+const CrmRecordProjects = lazy(async () => ({
+  default: (await import('./record-projects-adapter')).CrmRecordProjects,
+}));
+
+// Loaded on demand, like the Tasks tab: the activity views pull in soup.
+const CrmRecordActivity = lazy(async () => ({
+  default: (await import('./record-activity-adapter')).CrmRecordActivity,
+}));
+
 const CrmActivityTasks = lazy(async () => ({
   default: (await import('./activity-tasks-adapter')).CrmActivityTasks,
+}));
+
+// Team › Members owns the roster and its CRM access switch.
+const CrmMemberAccess = lazy(async () => ({
+  default: (await import('@app/features/settings/views/crm-member-access'))
+    .CrmMemberAccessSection,
 }));
 
 /**
@@ -121,7 +156,7 @@ const CrmActivityTasks = lazy(async () => ({
  * an accessor bound to the app's notification source, as other lists do.
  */
 function withRowNotifications(
-  source: SoupAstItemsQuery,
+  source: SoupItemsQuery,
   matches?: (entity: EntityData) => boolean
 ): ItemListSource {
   const notificationSource = useGlobalNotificationSource();
@@ -193,11 +228,14 @@ function withReadyGate<T>(query: CrmQuery<T>): CrmQuery<T> {
 }
 
 /** Only this app-facing adapter constructs production capabilities. */
+const LAST_PIPELINE = createUserScopedStorage('macro:crm:last-pipeline');
+
 export function createAppCrmContext(): CrmContext {
   const deps = {
     client: useQueryClient(),
     storage: storageServiceClient,
     feedback: toast,
+    hasLiveCache: hasGraphqlCacheHost,
   };
   const userId = useUserId();
   const layout = useSplitLayout();
@@ -214,6 +252,9 @@ export function createAppCrmContext(): CrmContext {
   };
   const createSettings = () => useTeamCrmConfig(deps);
   return {
+    canAccess: crmAccessAuthority.allowed,
+    accessState: crmAccessState,
+    retryAccess: crmAccessAuthority.refresh,
     createEmailPolicy: () => {
       const team = useCurrentTeamQuery();
       return createEmailPolicySource(
@@ -222,12 +263,22 @@ export function createAppCrmContext(): CrmContext {
         userId
       );
     },
+    createMailboxRemoval: () => {
+      const team = useCurrentTeamQuery();
+      return createMailboxRemovalSource(
+        { ...deps, removals: crmMailboxRemovalClient },
+        () => (team.isSuccess ? team.data?.team.id : undefined),
+        userId
+      );
+    },
+    connectMailbox: () => openAddInboxDialog(),
     createEmailPrivacy: () => {
       const team = useCurrentTeamQuery();
       return createEmailPrivacySource(
         { ...deps, privacy: crmEmailPrivacyClient },
         () => (team.isSuccess ? team.data?.team.id : undefined),
-        userId
+        userId,
+        usePrimaryEmailLinkId()
       );
     },
     registerTaskComposerRecord(source) {
@@ -237,17 +288,27 @@ export function createAppCrmContext(): CrmContext {
       }));
     },
     createPipelines: (teamId) => createPipelinesSource(deps, teamId),
+    createLastPipeline: () => createLastPipeline(userId, LAST_PIPELINE),
     PipelineEditor: PipelineDatabaseEditor,
     PipelineEntries: createCrmPipelineEntries({
       graphql: getGraphqlSoupClient,
       storage: deps.storage,
     }),
+    createPipelineEntriesLoading: (record) => {
+      const entries = createPipelineEntriesQuery(
+        getGraphqlSoupClient,
+        record,
+        'cache-first'
+      );
+      return entries.pending;
+    },
     createAddToPipeline: (record) =>
       createAddToPipelineSource(
         { ...deps, graphql: getGraphqlSoupClient },
         record
       ),
     PipelineSharing: PipelineShare,
+    MemberAccess: CrmMemberAccess,
     createPipelineTransfer: (pipeline) =>
       createPipelineTransfer(deps, pipeline),
     feedback: toast,
@@ -265,36 +326,44 @@ export function createAppCrmContext(): CrmContext {
       const flag = useFeatureFlag(enableCrmLists);
       return () => flag().enabled;
     },
-    createCompanyEmails: (...args) =>
+    createCompanyEmails: (domains, scope, signal, pageSize) =>
       withRowNotifications(
         useCompanyEmailsQuery(
-          useSoupAstItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          useSoupItemsQuery,
+          domains,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
-    createContactEmails: (...args) =>
+    createContactEmails: (emails, scope, signal, pageSize) =>
       withRowNotifications(
         useContactEmailsQuery(
-          useSoupAstItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          useSoupItemsQuery,
+          emails,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
     openCreateItem: (kind) => fireAndForget(openCreateItem(kind), 'crm'),
-    openEmailComposer: (recipient) =>
-      composeEmail(
-        layout.openWithSplit,
-        undefined,
-        recipient ? [recipient] : undefined
-      ),
+    openEmailComposer: (recipient) => {
+      let recipients: string[] | undefined;
+      if (typeof recipient === 'string') recipients = [recipient];
+      else if (recipient) recipients = [...recipient];
+      composeEmail(layout.openWithSplit, undefined, recipients);
+    },
+    ShareRecord: ShareCrmRecord,
+    openRecordChat: (record) => fireAndForget(openChatWithAgent(record), 'crm'),
     createActivity: (tab, options) => {
       const tags = useTagSets();
       const tagsReady = useTagSetsReady();
       const facetContext = createMemo(() => createTagFacetContext(tags()));
       return withRowNotifications(
         useCrmActivityQuery(
-          useSoupAstItemsQuery,
+          useSoupItemsQuery,
           tab,
           userId,
           options,
@@ -324,15 +393,24 @@ export function createAppCrmContext(): CrmContext {
         },
       }),
     createRecordFiles: (scope) =>
-      withRowNotifications(useRecordFilesQuery(useSoupAstItemsQuery, scope)),
+      withRowNotifications(useRecordFilesQuery(useSoupItemsQuery, scope)),
     createRecordCalls: (scope) =>
-      withRowNotifications(useRecordCallsQuery(useSoupAstItemsQuery, scope)),
+      withRowNotifications(useRecordCallsQuery(useSoupItemsQuery, scope)),
     createRecordReferences: (scope) =>
-      withRowNotifications(
-        useRecordReferencesQuery(useSoupAstItemsQuery, scope)
-      ),
+      withRowNotifications(useRecordReferencesQuery(useSoupItemsQuery, scope)),
     RecordTasks: CrmRecordTasks,
+    RecordProjects: CrmRecordProjects,
+    RecordActivity: CrmRecordActivity,
     createPropertyCommands: useBulkSaveEntityPropertiesMutation,
+    createMergeCommands: (recordType) => createMergeCommands(deps, recordType),
+    createPropertyValueLabel: () => {
+      const definitions = useAllProperties();
+      return (propertyId, value) =>
+        propertyValueLabel(
+          value,
+          definitions().find((definition) => definition.id === propertyId)
+        );
+    },
     createSettingsCommands: () =>
       usePatchTeamCrmSettingsMutation({
         ...deps,
@@ -341,17 +419,11 @@ export function createAppCrmContext(): CrmContext {
       }),
     createReplaceStages: () => useReplaceCrmStagesMutation(deps),
     createResetStages: () => useResetCrmStagesMutation(deps),
-    exportCompanies: (...args) =>
-      fetchCrmExportCompanies(deps.storage, ...args),
+    exportCompanies: fetchCrmExportCompanies,
     createCompanySuggestions: useQuickAccessCrmCompaniesQuery,
+    createCompanySearch: useCrmCompanyPickerSearch,
     createContactSuggestions: useQuickAccessCrmContactsQuery,
-    hydrateCompany(company) {
-      if (company.properties) return company;
-      const cached = getSoupEntityById(company.id);
-      return cached?.tag === 'crmCompany'
-        ? { ...company, properties: cached.data.properties }
-        : company;
-    },
+    createContactSearch: useCrmContactSearch,
     createExportDefinitions(enabled) {
       const query = useListPropertiesQuery(
         () => ({
@@ -406,6 +478,7 @@ export function createAppCrmContext(): CrmContext {
     renameContact: (...args) => useSetContactNameMutation(deps, ...args),
     editContactEmail: () => useSetContactEmailMutation(deps),
     editContactCompany: () => useSetContactCompanyMutation(deps),
+    editCompanyDomain: () => useEditCompanyDomainMutation(deps),
     hideCompany: (...args) => useSetCompanyHiddenMutation(deps, ...args),
     hideContact: (...args) => useSetContactHiddenMutation(deps, ...args),
     setEmailSync: (...args) => useSetEmailSyncMutation(deps, ...args),

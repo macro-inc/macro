@@ -168,6 +168,45 @@ async fn grouped_audiences_match_each_entitys_own_users(pool: PgPool) {
             GUEST.to_string()
         ])
     );
+
+    let call_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+        VALUES ($1, 'call', $2, 'user', 'view'),
+               ($1, 'call', $3, 'team', 'view'),
+               ($1, 'call', $4, 'channel', 'view')
+        "#,
+        call_id,
+        OWNER,
+        team_id.to_string(),
+        channel_id.to_string(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    use crate::domain::{ports::EntityAccessService, service::EntityAccessServiceImpl};
+    use crate::outbound::pg_access_repo::PgAccessRepository;
+    let access = EntityAccessServiceImpl::new(PgAccessRepository::new(pool));
+    let channel_call = access
+        .get_call_list_viewers(&call_id, Some(channel_id))
+        .await
+        .unwrap();
+    assert_eq!(
+        channel_call
+            .iter()
+            .map(|viewer| viewer.as_ref())
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([OWNER, TEAM_MEMBER, PARTICIPANT]),
+    );
+    let standalone = access.get_call_list_viewers(&call_id, None).await.unwrap();
+    assert_eq!(
+        standalone
+            .iter()
+            .map(|viewer| viewer.as_ref())
+            .collect::<Vec<_>>(),
+        vec![OWNER]
+    );
 }
 
 const FOLDER_GUEST: &str = "macro|folder-guest@corp.test";
@@ -374,4 +413,79 @@ async fn grouped_audiences_equal_per_entity_users_for_every_grouped_kind(pool: P
             "{entity_type}: entities with the same grants share one audience"
         );
     }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_initiative_team_link_reaches_teammates_without_explicit_grants(pool: PgPool) {
+    for user in [OWNER, TEAM_MEMBER, GUEST] {
+        insert_user(&pool, user).await;
+    }
+    sqlx::raw_sql(
+        r#"
+        INSERT INTO team (id, name, owner_id)
+        VALUES ('00000000-0000-0000-0000-000000000001', 'Team', 'macro|owner@corp.test');
+
+        INSERT INTO team_user (user_id, team_id, team_role)
+        VALUES ('macro|owner@corp.test', '00000000-0000-0000-0000-000000000001', 'member'),
+               ('macro|member@corp.test', '00000000-0000-0000-0000-000000000001', 'member');
+
+        WITH shares AS (
+            INSERT INTO "SharePermission" (id, "linkShare", "createdAt", "updatedAt")
+            VALUES ('initiative-team-link', 'TEAM', now(), now()),
+                   ('initiative-no-link', NULL, now(), now())
+            RETURNING id
+        )
+        INSERT INTO initiative (id, name, owner_user_id, share_permission_id)
+        SELECT CASE id
+            WHEN 'initiative-team-link' THEN '00000000-0000-0000-0000-000000000011'::uuid
+            ELSE '00000000-0000-0000-0000-000000000012'::uuid
+        END, 'Project', 'macro|owner@corp.test', id
+        FROM shares;
+
+        INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+        VALUES ('00000000-0000-0000-0000-000000000011', 'initiative', 'macro|owner@corp.test', 'user', 'owner'),
+               ('00000000-0000-0000-0000-000000000012', 'initiative', 'macro|owner@corp.test', 'user', 'owner');
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let shared = Uuid::from_u128(0x11);
+    let private = Uuid::from_u128(0x12);
+    let audiences = get_entity_audiences(&pool, &[shared, private], EntityType::Initiative)
+        .await
+        .unwrap();
+    let by_id: BTreeMap<_, BTreeSet<_>> = audiences
+        .iter()
+        .flat_map(|audience| {
+            audience.entity_ids.iter().map(|id| {
+                let users = audience.users.iter().map(|user| user.as_ref()).collect();
+                (id.as_str(), users)
+            })
+        })
+        .collect();
+    assert_eq!(
+        by_id[shared.to_string().as_str()],
+        BTreeSet::from([OWNER, TEAM_MEMBER])
+    );
+    assert_eq!(by_id[private.to_string().as_str()], BTreeSet::from([OWNER]));
+
+    use crate::{
+        domain::{ports::EntityAudienceLookup, service::EntityAccessServiceImpl},
+        outbound::pg_access_repo::PgAccessRepository,
+    };
+    let access = EntityAccessServiceImpl::new(PgAccessRepository::new(pool));
+    let single = access
+        .get_entity_audiences(EntityType::Initiative, &[&shared.to_string()])
+        .await
+        .unwrap();
+    assert_eq!(single.len(), 1);
+    assert_eq!(
+        single[0]
+            .users
+            .iter()
+            .map(|user| user.as_ref())
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([OWNER, TEAM_MEMBER])
+    );
 }

@@ -57,6 +57,11 @@ function setup(initial: NativeCallSnapshot | null = first) {
         participantId: 'macro|test@example.com',
         started: false,
         shareToken: null,
+        recordingEnabled: true,
+        consentRequired: false,
+        canStopRecording: false,
+        recordingStopped: false,
+        canResumeRecording: false,
       })),
       startCall: vi.fn(async () => ({
         ...identity(first),
@@ -66,6 +71,11 @@ function setup(initial: NativeCallSnapshot | null = first) {
         participantId: 'macro|test@example.com',
         started: true,
         shareToken: null,
+        recordingEnabled: true,
+        consentRequired: false,
+        canStopRecording: false,
+        recordingStopped: false,
+        canResumeRecording: false,
       })),
       connect: vi.fn(async () => {}),
       disconnect: vi.fn<
@@ -550,6 +560,11 @@ describe('native snapshot events and call ownership', () => {
           participantId: 'macro|test@example.com',
           started: false,
           shareToken: null,
+          recordingEnabled: true,
+          consentRequired: false,
+          canStopRecording: false,
+          recordingStopped: false,
+          canResumeRecording: false,
         };
       });
       ports.connect.mockReturnValueOnce(connection.promise);
@@ -608,6 +623,11 @@ describe('native snapshot events and call ownership', () => {
       participantId: 'macro|test@example.com',
       started: false,
       shareToken: null,
+      recordingEnabled: true,
+      consentRequired: false,
+      canStopRecording: false,
+      recordingStopped: false,
+      canResumeRecording: false,
     });
     native.setSnapshot(first);
     cleanup.resolve();
@@ -684,6 +704,11 @@ describe('native snapshot events and call ownership', () => {
         participantId: 'macro|test@example.com',
         started: false,
         shareToken: null,
+        recordingEnabled: true,
+        consentRequired: false,
+        canStopRecording: false,
+        recordingStopped: false,
+        canResumeRecording: false,
       };
     });
     ports.disconnect.mockImplementationOnce(async (options) => {

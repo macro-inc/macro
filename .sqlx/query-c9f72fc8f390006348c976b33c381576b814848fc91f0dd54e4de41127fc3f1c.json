@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO task_date_firings (task_id, date_kind, date_at, has_time, set_at, wake_at)\n            VALUES ($1, $2, $3, $4, $5, $6)\n            ON CONFLICT (task_id, date_kind, minutes_before) DO UPDATE\n            SET date_at = EXCLUDED.date_at,\n                has_time = EXCLUDED.has_time,\n                set_at = EXCLUDED.set_at,\n                wake_at = EXCLUDED.wake_at,\n                claim_token = NULL,\n                claimed_at = NULL\n            WHERE task_date_firings.set_at < EXCLUDED.set_at\n            RETURNING true AS \"written!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "written!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Bool",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "c9f72fc8f390006348c976b33c381576b814848fc91f0dd54e4de41127fc3f1c"
+}

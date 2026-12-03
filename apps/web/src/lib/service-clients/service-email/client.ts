@@ -23,7 +23,10 @@ import type {
 import type { AvailabilityCalendarBody } from '@service-calendar/generated/schemas/availabilityCalendarBody';
 import type { AvailabilityCalendarsResponse } from '@service-calendar/generated/schemas/availabilityCalendarsResponse';
 import { CalendarMutationErrorCode } from '@service-calendar/generated/schemas/calendarMutationErrorCode';
+import type { SetCalendarColorBody } from '@service-calendar/generated/schemas/setCalendarColorBody';
+import type { SetTimeZoneSettingsBody } from '@service-calendar/generated/schemas/setTimeZoneSettingsBody';
 import type { TeamCalendarSharingBody } from '@service-calendar/generated/schemas/teamCalendarSharingBody';
+import type { TimeZoneSettings } from '@service-calendar/generated/schemas/timeZoneSettings';
 import type { Result } from 'neverthrow';
 import type {
   AddDraftAttachmentRequest,
@@ -32,10 +35,12 @@ import type {
   ApiPaginatedThreadCursor,
   CreateDraftRequest,
   CreateDraftResponse,
+  EmailFilterDeletePushStatus,
   GetAttachmentDocumentIDResponse,
   GetAttachmentResponse,
   GetScheduledResponse,
   GetThreadResponse,
+  InitConflictResponse,
   InitResponse,
   ListBackfillJobsResponse,
   ListContactsResponse,
@@ -50,7 +55,6 @@ import type {
   ResyncResponse,
   SendMessageRequest,
   SendMessageResponse,
-  SharedInboxConflictResponse,
   ThreadReadReceipts,
   TransferDraftRequest,
   TransferDraftResponse,
@@ -175,12 +179,59 @@ export const NO_GMAIL_GRANT_CODE = 'NO_GMAIL_GRANT' as const;
  */
 export const INBOX_BEING_REMOVED_CODE = 'INBOX_BEING_REMOVED' as const;
 
+/**
+ * Error code `init` returns (HTTP 409) when the Microsoft mailbox signed in at
+ * consent is not the one an inbox at that address syncs.
+ */
+export const INBOX_IDENTITY_CONFLICT_CODE = 'INBOX_IDENTITY_CONFLICT' as const;
+
+/**
+ * Error code `init` returns (HTTP 409) when the inbox changed while it was being
+ * connected. Connecting again works.
+ */
+export const INBOX_CHANGED_CODE = 'INBOX_CHANGED' as const;
+
 type InitErrorCode =
   | 'PAYMENT_REQUIRED'
   | typeof SHARED_INBOX_CONFLICT_CODE
   | typeof ALREADY_INITIALIZED_CODE
   | typeof NO_GMAIL_GRANT_CODE
-  | typeof INBOX_BEING_REMOVED_CODE;
+  | typeof INBOX_BEING_REMOVED_CODE
+  | typeof INBOX_IDENTITY_CONFLICT_CODE
+  | typeof INBOX_CHANGED_CODE;
+
+/** A 409 from `init`; a server released before the codes sends a share conflict's fields alone. */
+type InitConflictBody =
+  | InitConflictResponse
+  | { code?: undefined; email_address?: string; existing_owner_email?: string };
+
+/** The error a 409 from `init` stands for, or none for a body it doesn't know. */
+function initConflict(
+  body: InitConflictBody | null
+): { code: InitErrorCode; message: string } | undefined {
+  if (
+    body?.code === INBOX_IDENTITY_CONFLICT_CODE ||
+    body?.code === INBOX_CHANGED_CODE
+  ) {
+    return { code: body.code, message: body.message };
+  }
+  // Only a coded conflict offers to share the inbox. A server released
+  // before the codes sends a real conflict's fields with no code.
+  if (
+    body?.code === SHARED_INBOX_CONFLICT_CODE ||
+    (body && body.code === undefined && body.email_address)
+  ) {
+    return {
+      code: SHARED_INBOX_CONFLICT_CODE,
+      // The caller formats the prompt; the fields it needs ride along as JSON.
+      message: JSON.stringify({
+        emailAddress: body.email_address ?? '',
+        existingOwnerEmail: body.existing_owner_email ?? '',
+      }),
+    };
+  }
+  return undefined;
+}
 
 /**
  * Error code `patchSettings` returns (HTTP 422) when a signature has images that
@@ -248,9 +299,10 @@ export const emailClient = {
 
     return fetchWithToken<InitResponse, InitErrorCode>(`${emailHost}${path}`, {
       method: 'POST',
-      // A custom handler replaces safeFetch's default status mapping. 409 carries
-      // the shared-inbox conflict fields and 400 a machine-readable code; other
-      // statuses fall back to the same HTTP_ERROR shape callers already branch on.
+      // A custom handler replaces safeFetch's default status mapping. 400 and 409
+      // carry a machine-readable code, and a shared-inbox conflict its fields;
+      // other statuses fall back to the same HTTP_ERROR shape callers already
+      // branch on.
       errorResponseHandler: async (response) => {
         if (response.status === 402)
           return {
@@ -259,17 +311,10 @@ export const emailClient = {
               'A professional subscription is required to add another inbox',
           };
         if (response.status === 409) {
-          const body = (await response
-            .json()
-            .catch(() => null)) as SharedInboxConflictResponse | null;
-          return {
-            code: SHARED_INBOX_CONFLICT_CODE,
-            // The caller formats the prompt; the fields it needs ride along as JSON.
-            message: JSON.stringify({
-              emailAddress: body?.email_address ?? '',
-              existingOwnerEmail: body?.existing_owner_email ?? '',
-            }),
-          };
+          const conflict = initConflict(
+            (await response.json().catch(() => null)) as InitConflictBody | null
+          );
+          if (conflict) return conflict;
         }
         if (response.status === 400) {
           const body = (await response.json().catch(() => null)) as {
@@ -375,16 +420,6 @@ export const emailClient = {
     return emailFetch(`/email/drafts/${messageId}/resolve`, {
       method: 'POST',
       body: JSON.stringify(input),
-    });
-  },
-  async updateThreadState(args: {
-    thread_id: string;
-    field: 'read' | 'starred' | 'trashed' | 'junk';
-    value: boolean;
-  }) {
-    return emailFetch(`/email/threads/${args.thread_id}/state`, {
-      method: 'PATCH',
-      body: JSON.stringify({ field: args.field, value: args.value }),
     });
   },
   async updateThreadLabel(
@@ -762,10 +797,13 @@ export const emailClient = {
     ).map((result) => result);
   },
   async deleteEmailFilter(args: { id: string }, linkId?: string) {
-    return emailFetch(`/email/filters/${args.id}`, {
-      method: 'DELETE',
-      headers: emailLinkHeaders(linkId),
-    });
+    return emailFetch<EmailFilterDeletePushStatus>(
+      `/email/filters/${args.id}?include_push_status=true`,
+      {
+        method: 'DELETE',
+        headers: emailLinkHeaders(linkId),
+      }
+    );
   },
   async prepareCalendarReplacement(
     eventId: string,
@@ -828,6 +866,17 @@ export const emailClient = {
     });
   },
 
+  async setCalendarColor(calendarId: string, body: SetCalendarColorBody) {
+    return fetchWithToken<EmptyResponse, CalendarMutationErrorCode>(
+      `${calendarHost}/calendars/${encodeURIComponent(calendarId)}/color`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        errorResponseHandler: calendarMutationErrorHandler,
+      }
+    );
+  },
+
   async getTeamCalendarSharing(signal?: AbortSignal) {
     return fetchWithToken<TeamCalendarSharingBody>(
       `${calendarHost}/team-sharing`,
@@ -840,6 +889,20 @@ export const emailClient = {
       `${calendarHost}/team-sharing`,
       { method: 'PUT', body: JSON.stringify(body) }
     );
+  },
+
+  async getCalendarTimeZone(signal?: AbortSignal) {
+    return fetchWithToken<TimeZoneSettings>(`${calendarHost}/time-zone`, {
+      method: 'GET',
+      signal,
+    });
+  },
+
+  async setCalendarTimeZone(body: SetTimeZoneSettingsBody) {
+    return fetchWithToken<TimeZoneSettings>(`${calendarHost}/time-zone`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    });
   },
 
   async getAvailabilityCalendars(signal?: AbortSignal) {

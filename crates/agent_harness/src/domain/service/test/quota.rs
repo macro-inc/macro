@@ -27,19 +27,81 @@ impl AiAdmissionService for AdmissionMock {
     }
 }
 
+/// Every agent has a usable Anthropic key. The harness only asks for the
+/// provider; decrypting is the in-memory runtime's business.
+struct AnthropicKeys;
+
+#[async_trait::async_trait]
+impl agent_api_keys::domain::AgentKeys for AnthropicKeys {
+    async fn usable_provider(
+        &self,
+        _bot_id: macro_uuid::Uuid,
+        _user: &MacroUserIdStr<'_>,
+    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::ModelProvider>> {
+        Ok(Some(agent_api_keys::domain::ModelProvider::Anthropic))
+    }
+
+    async fn usable_key(
+        &self,
+        _bot_id: macro_uuid::Uuid,
+        _user: &MacroUserIdStr<'_>,
+    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::UsableAgentKey>> {
+        Ok(None)
+    }
+}
+
+/// A key lookup that always fails.
+struct UnreadableKeys;
+
+#[async_trait::async_trait]
+impl agent_api_keys::domain::AgentKeys for UnreadableKeys {
+    async fn usable_provider(
+        &self,
+        _bot_id: macro_uuid::Uuid,
+        _user: &MacroUserIdStr<'_>,
+    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::ModelProvider>> {
+        Err(agent_api_keys::domain::AgentKeyError::Cipher)
+    }
+
+    async fn usable_key(
+        &self,
+        _bot_id: macro_uuid::Uuid,
+        _user: &MacroUserIdStr<'_>,
+    ) -> agent_api_keys::domain::Result<Option<agent_api_keys::domain::UsableAgentKey>> {
+        Err(agent_api_keys::domain::AgentKeyError::Cipher)
+    }
+}
+
 fn denied() -> AiAdmissionError {
     AiAdmissionError::Denied(DenyReason::AllowanceExhausted)
 }
 
+/// Session funding over `admission`, where no agent has a key.
+fn funded(admission: Arc<AdmissionMock>) -> agent_api_keys::domain::SessionFunding {
+    agent_api_keys::domain::SessionFunding::new(
+        Arc::new(agent_api_keys::domain::NoAgentKeys),
+        admission,
+    )
+}
+
 fn bench(
     failure: Option<AiAdmissionError>,
+) -> (TestHarness, InMemoryAgentSessionRepo, Arc<AdmissionMock>) {
+    keyed_bench(failure, Arc::new(agent_api_keys::domain::NoAgentKeys))
+}
+
+fn keyed_bench(
+    failure: Option<AiAdmissionError>,
+    keys: Arc<dyn agent_api_keys::domain::AgentKeys>,
 ) -> (TestHarness, InMemoryAgentSessionRepo, Arc<AdmissionMock>) {
     let repo = InMemoryAgentSessionRepo::new();
     let admission = Arc::new(AdmissionMock {
         failure: Mutex::new(failure),
         ..Default::default()
     });
-    let service = harness_sharing_repo(repo.clone()).with_admission(admission.clone());
+    let service = harness_sharing_repo(repo.clone()).with_session_funding(
+        agent_api_keys::domain::SessionFunding::new(keys, admission.clone()),
+    );
     (service, repo, admission)
 }
 
@@ -347,7 +409,8 @@ async fn retries_of_queued_and_in_flight_actions_do_not_recheck_quota() {
     );
     assert_eq!(repo.list_queued_actions(id).await.unwrap().len(), 1);
     // A fresh replica recognizes a durable queued retry as already admitted.
-    let restarted = harness_sharing_repo(repo.clone()).with_admission(admission.clone());
+    let restarted =
+        harness_sharing_repo(repo.clone()).with_session_funding(funded(admission.clone()));
     assert_eq!(
         restarted
             .execute_here(id, HarnessCommand::Deliver(command.clone()))
@@ -461,7 +524,7 @@ async fn enqueue_then_exhaust_rejects_all_waiting_work_once_even_after_restart()
         let ids = enqueue_waiting(&service, id).await;
         *admission.failure.lock().unwrap() = Some(denied());
         let service = if restart {
-            harness_sharing_repo(repo.clone()).with_admission(admission.clone())
+            harness_sharing_repo(repo.clone()).with_session_funding(funded(admission.clone()))
         } else {
             service
         };
@@ -509,7 +572,8 @@ async fn billing_outage_preserves_fifo_and_retries_only_on_a_new_event() {
         assert!(service.inner.prompt_composer.calls().is_empty());
         assert_no_provisioning(&service);
     }
-    let restarted = harness_sharing_repo(repo.clone()).with_admission(admission.clone());
+    let restarted =
+        harness_sharing_repo(repo.clone()).with_session_funding(funded(admission.clone()));
     assert!(matches!(
         restarted.execute_here(id, turn_ended()).await,
         Err(HarnessError::Admission(AiAdmissionError::Unavailable))
@@ -667,7 +731,8 @@ async fn restored_announced_work_resolves_without_inventing_a_turn() {
     *admission.failure.lock().unwrap() = Some(AiAdmissionError::Unavailable);
     assert!(service.execute_here(id, turn_ended()).await.is_err());
     let announcement = service.inner.announcer.announced_messages()[0];
-    let restarted = harness_sharing_repo(repo.clone()).with_admission(admission.clone());
+    let restarted =
+        harness_sharing_repo(repo.clone()).with_session_funding(funded(admission.clone()));
     *admission.failure.lock().unwrap() = Some(denied());
     assert!(restarted.execute_here(id, turn_ended()).await.is_err());
     assert_eq!(rejected_ids(&restarted), ids);
@@ -784,9 +849,9 @@ async fn rejection_persistence_failure_keeps_work_and_defers_reply_resolution() 
             }),
             RecordingLifecyclePublisher::new(),
             crate::domain::pending::PendingCommands::new(),
-            PromptMentionsMock::new(),
             NotifierMock::new(),
-        );
+        )
+        .with_session_funding(admitting_funding());
         service.inner.queues.enqueue(id, entry.clone()).unwrap();
         service.inner.busy.admit(id);
         for _ in 0..2 {
@@ -816,4 +881,103 @@ fn admission_errors_keep_the_session_error_classification() {
             AgentSessionError::Admission(error) if error == failure)
         );
     }
+}
+
+#[tokio::test]
+async fn an_agent_with_its_own_key_opens_without_spending_the_allowance() {
+    let (service, repo, admission) = keyed_bench(Some(denied()), Arc::new(AnthropicKeys));
+    let mut open = open_command();
+    open.bot_id = BotId::TEST_A;
+    open.runtime.kind = AgentKind::InMemory;
+    open.runtime.harness = "in-memory".into();
+    mention_origin_mut(&mut open).sender = staff_sender();
+    // Admitted, the open creates its row; the runtime then fails so nothing
+    // waits on a handshake.
+    service
+        .inner
+        .containers
+        .fail_next_spawn("no runtime in this test");
+    let id = AgentSessionId::new();
+    let result = service.execute_here(id, HarnessCommand::Open(open)).await;
+    assert!(!matches!(result, Err(HarnessError::Admission(_))));
+    assert!(repo.get(id).await.is_ok());
+    assert!(admission.calls.lock().unwrap().is_empty());
+}
+
+/// A team agent's managed open, as the composer and routines send it.
+fn keyed_agent_open(id: AgentSessionId) -> OpenManagedSession {
+    use agent_session::domain::ports::{ManagedAgentProfile, SelectedManagedPersona};
+    OpenManagedSession {
+        billing: Default::default(),
+        origin: trigger_context::TriggerOrigin::Unknown,
+        id: Some(id),
+        owner: Owner::User(sender()),
+        repo_url: None,
+        repo_branch: None,
+        instructions: None,
+        model: None,
+        prompt: None,
+        profile: Some(SelectedManagedPersona {
+            bot_id: BotId::TEST_A,
+            profile: Some(ManagedAgentProfile {
+                model: "anthropic/claude-opus-5-5".to_owned(),
+                harness: "in-memory".to_owned(),
+                instructions: String::new(),
+                mcp_servers: AgentMcpServers::OwnerConnections,
+            }),
+        }),
+        source: agent_session::domain::model::SessionSource::User,
+        visibility: agent_session::domain::model::SessionVisibility::Listed,
+    }
+}
+
+#[tokio::test]
+async fn an_agent_with_its_own_key_opens_a_managed_session_without_spending_the_allowance() {
+    let (service, repo, admission) = keyed_bench(Some(denied()), Arc::new(AnthropicKeys));
+    let id = AgentSessionId::new();
+    service
+        .open_managed_session(keyed_agent_open(id))
+        .await
+        .unwrap();
+    assert!(repo.get(id).await.is_ok());
+    assert!(admission.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_same_managed_open_without_a_key_spends_the_allowance() {
+    let (service, repo, admission) = bench(Some(denied()));
+    let id = AgentSessionId::new();
+    let result = service.open_managed_session(keyed_agent_open(id)).await;
+    assert!(matches!(result, Err(AgentSessionError::Admission(_))));
+    assert!(repo.get(id).await.is_err());
+    assert_eq!(
+        *admission.calls.lock().unwrap(),
+        [(sender().to_string(), AiFeature::AgentSession)]
+    );
+}
+
+#[tokio::test]
+async fn an_agent_with_its_own_key_takes_turns_without_spending_the_allowance() {
+    let (service, repo, admission) = keyed_bench(Some(denied()), Arc::new(AnthropicKeys));
+    let id = session(&repo, BotId::TEST_A, "in-memory", Owner::User(sender())).await;
+    service.inner.busy.admit(id);
+    let result = service
+        .execute_here(id, HarnessCommand::Deliver(action(AgentAction::Compact)))
+        .await
+        .unwrap();
+    assert_eq!(result, CommandOutcome::Queued);
+    assert!(admission.calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_unreadable_key_is_unavailable_and_never_charged() {
+    let (service, repo, admission) = keyed_bench(None, Arc::new(UnreadableKeys));
+    let id = AgentSessionId::new();
+    let result = service.open_managed_session(keyed_agent_open(id)).await;
+    assert!(matches!(
+        result,
+        Err(AgentSessionError::Admission(AiAdmissionError::Unavailable))
+    ));
+    assert!(repo.get(id).await.is_err());
+    assert!(admission.calls.lock().unwrap().is_empty());
 }

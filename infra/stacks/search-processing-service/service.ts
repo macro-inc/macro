@@ -1,5 +1,7 @@
+import * as path from 'node:path';
 import * as aws from '@pulumi/aws';
 import * as awsx from '@pulumi/awsx';
+import * as command from '@pulumi/command';
 import * as pulumi from '@pulumi/pulumi';
 import {
   DATADOG_API_KEY,
@@ -23,11 +25,10 @@ const gatewayLoadBalancer = getGatewayAlb();
 // NOTE: the BASE_NAME for sps does not match the pulumi project name so do not change
 const BASE_NAME = 'search-processing';
 const REPO_ROOT = '../../..';
-// A deploy sets the desired count: keep production at six tasks, one per
-// partition of the email topic, while its backlog drains, so a deploy or a
-// scale-in does not leave the consumer behind the topic's retention and no
-// task carries two partitions' backlog.
-const MIN_TASKS = stack === 'prod' ? 6 : 1;
+// A deploy sets the desired count: keep production at three tasks, so a deploy
+// or a scale-in does not leave the consumer behind the topics' retention;
+// autoscaling adds tasks on CPU and on backlog age.
+const MIN_TASKS = stack === 'prod' ? 3 : 1;
 // Each task publishes the age of the oldest record it has not processed, per
 // lane, as this metric (services/search_processing_service/src/outbound/
 // cloudwatch_backlog.rs), with the dimensions `Environment` and `Lane`.
@@ -39,6 +40,16 @@ const BACKLOG_METRIC = 'OldestPendingSeconds';
 // minutes a scale-out needs. Email carries mailbox imports, so any email
 // backlog over a minute scales out.
 const BACKLOG_TARGETS = { live: 30, email: 60 } as const;
+// The release that fences every email index write must not run a fenced task
+// beside an old one, which writes without versions. Before its service update
+// a command stops every old task (autoscaling suspended), and after it a
+// second one restores the task count and resumes autoscaling
+// (`email-fence/`). Their trigger is this fixed epoch, not the image, so they
+// run once per stack and later deploys roll as usual. Retire them in a later
+// release by deleting both commands and the scripts; deleting runs nothing.
+const EMAIL_FENCE_EPOCH = 'email-write-fence-1';
+const EMAIL_FENCE_TAG = 'email-write-fence';
+const EMAIL_FENCE_SCRIPTS = path.join(__dirname, 'email-fence');
 
 type Args = {
   clusterName: pulumi.Output<string> | string;
@@ -231,6 +242,21 @@ export class SearchProcessingService extends pulumi.ComponentResource {
       { parent: this }
     );
 
+    const region = aws.config.requireRegion();
+    const stopForEmailFence = new command.local.Command(
+      `${BASE_NAME}-stop-for-email-fence`,
+      {
+        create: `bash ${path.join(EMAIL_FENCE_SCRIPTS, 'stop-old-tasks.sh')}`,
+        environment: {
+          CLUSTER: ecsClusterArn,
+          SERVICE_PREFIX: `${BASE_NAME}-`,
+          AWS_REGION: region,
+        },
+        triggers: [EMAIL_FENCE_EPOCH],
+      },
+      { parent: this }
+    );
+
     // service
     const service = new awsx.ecs.FargateService(
       `${BASE_NAME}`,
@@ -255,6 +281,10 @@ export class SearchProcessingService extends pulumi.ComponentResource {
           },
         ],
         taskDefinitionArgs: {
+          // Marks a task definition whose code fences email writes;
+          // `email-fence/resume-after-fence.sh` raises the task count only
+          // for a service that runs one.
+          tags: { ...tags, [EMAIL_FENCE_TAG]: EMAIL_FENCE_EPOCH },
           taskRole: {
             roleArn: this.role.arn,
           },
@@ -312,16 +342,36 @@ export class SearchProcessingService extends pulumi.ComponentResource {
         // ECS refuses a service whose target group is not yet associated with
         // a load balancer; it is the listener rule that creates that
         // association
-        dependsOn: [gatewayTargetGroup.listener_rule],
+        dependsOn: [gatewayTargetGroup.listener_rule, stopForEmailFence],
       }
     );
 
     this.service = service;
 
-    this.setupAutoScaling({
+    const scalableTarget = this.setupAutoScaling({
       gatewayAlbArnSuffix: gatewayLoadBalancer.albArnSuffix,
       gatewayTargetGroup: gatewayTargetGroup.target_group,
     });
+
+    new command.local.Command(
+      `${BASE_NAME}-resume-after-email-fence`,
+      {
+        create: `bash ${path.join(EMAIL_FENCE_SCRIPTS, 'resume-after-fence.sh')}`,
+        environment: {
+          CLUSTER: ecsClusterArn,
+          SERVICE: service.service.name,
+          MIN_TASKS: `${MIN_TASKS}`,
+          EMAIL_FENCE_TAG,
+          EMAIL_FENCE_EPOCH,
+          AWS_REGION: region,
+        },
+        triggers: [EMAIL_FENCE_EPOCH],
+      },
+      {
+        parent: this,
+        dependsOn: [service, ...(scalableTarget ? [scalableTarget] : [])],
+      }
+    );
 
     this.setupServiceAlarms();
   }
@@ -471,6 +521,8 @@ export class SearchProcessingService extends pulumi.ComponentResource {
       },
       { parent: this }
     );
+
+    return serviceScalableTarget;
   }
 
   setupServiceAlarms() {

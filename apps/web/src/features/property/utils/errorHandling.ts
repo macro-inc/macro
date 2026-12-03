@@ -12,6 +12,7 @@ export const ERROR_MESSAGES = {
   PROPERTY_DELETE: 'Unable to delete property',
   PROPERTY_ADD: 'Unable to add property',
   PROPERTY_CREATE: 'Unable to create property',
+  PROPERTY_NAME_TAKEN: 'A property with that name already exists',
 
   // Option operations
   OPTION_FETCH: 'Unable to load options',
@@ -23,6 +24,11 @@ export const ERROR_MESSAGES = {
   VALIDATION_DUPLICATE: 'Duplicate values not allowed',
   VALIDATION_MIN_OPTIONS: 'At least one option required',
 } as const;
+
+/** Why a property can't be created under a built-in property's name. */
+export function builtInNameMessage(builtInName: string): string {
+  return `${builtInName} is a built-in property, so another property can’t use its name.`;
+}
 
 /**
  * Handles property operation errors consistently

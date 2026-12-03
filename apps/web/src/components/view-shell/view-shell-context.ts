@@ -22,6 +22,8 @@ export type ViewShellLayout = {
     canCollapse: Accessor<boolean>;
     isOverlay: Accessor<boolean>;
     isSheet: Accessor<boolean>;
+    /** Whether a list aside (`asideList`) fills a narrow shell in place of Main. */
+    fillsShell: Accessor<boolean>;
     collapse: () => void;
     expand: () => void;
     toggle: () => void;
@@ -44,6 +46,8 @@ export type ViewShellInternal = ViewShellLayout & {
   root: Accessor<HTMLDivElement | undefined>;
   atLayoutBreakpoint: Accessor<boolean>;
   asideHost: Accessor<'docked' | 'closing' | 'overlay' | 'sheet'>;
+  /** Whether the aside is the view's entity list (`asideList`), at any width. */
+  hasAsideList: Accessor<boolean>;
   /** Which of a list aside and Main fills a narrow shell; undefined otherwise. */
   narrowList: Accessor<'list' | 'main' | undefined>;
   returnToList: () => void;

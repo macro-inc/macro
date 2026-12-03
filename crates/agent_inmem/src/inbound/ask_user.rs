@@ -22,16 +22,17 @@ pub struct AskUserContext {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[schemars(
     title = "AskUser",
-    description = "Ask the user for information or a decision that is required before continuing. Use this only when the answer cannot be inferred safely. Pass options for a single-choice question, or omit them for free text. Never request passwords, API keys, authentication codes, payment details, or other secrets."
+    description = "Ask the user for information or a decision that is required before continuing. Use this only when the answer cannot be inferred safely. Pass options for a single-choice question, or omit them for free text. A question with options always offers the user a box to type their own answer, so never add an \"Other\" or \"I'll type it\" option. Never request passwords, API keys, authentication codes, payment details, or other secrets."
 )]
 pub struct AskUser {
     /// The complete, concise question shown to the user.
     #[schemars(description = "The complete, concise question shown to the user.")]
     pub question: String,
-    /// Allowed answers for a single-choice question. Empty requests free text.
+    /// Suggested answers for a single-choice question; the user may type their
+    /// own instead. Empty requests free text.
     #[serde(default)]
     #[schemars(
-        description = "Allowed answers for a single-choice question. Omit or pass an empty list to request free text."
+        description = "Suggested answers for a single-choice question; the user may type their own instead. Omit or pass an empty list to request free text."
     )]
     pub options: Vec<String>,
 }
@@ -45,8 +46,8 @@ pub enum AskUserResponse {
         /// The selected option or entered text.
         answer: String,
     },
-    /// The user explicitly declined to answer.
-    Declined,
+    /// The user skipped the question (the card's Skip); the turn goes on.
+    Skipped,
     /// The user dismissed the question or stopped the turn.
     Cancelled,
 }
@@ -105,7 +106,7 @@ impl AsyncTool<AskUserContext> for AskUser {
 
         Ok(match answer {
             UserInputOutcome::Answered(answer) => AskUserResponse::Answered { answer },
-            UserInputOutcome::Declined => AskUserResponse::Declined,
+            UserInputOutcome::Declined => AskUserResponse::Skipped,
             UserInputOutcome::Cancelled => AskUserResponse::Cancelled,
         })
     }

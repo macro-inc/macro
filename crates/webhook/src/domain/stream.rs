@@ -15,27 +15,39 @@
 //! after it, so a reconnect, or a stream opened just after the event it was
 //! waiting for, loses nothing. Events older than the retention, or published
 //! while this process was not consuming, are still missed.
+//!
+//! While the broker consumer is making progress it sends a heartbeat through
+//! the feed ([`StreamFeed::heartbeat`]). Every subscriber passes it on in order
+//! after the events queued before it, so a client that stops hearing them
+//! knows its stream is dead even while the connection stays open. A resuming
+//! subscriber that falls too far behind ends its stream, so its client
+//! reconnects and replays from its cursor instead of silently missing events;
+//! one that cannot replay skips them and continues.
 
 #[cfg(test)]
 mod test;
 
 use crate::domain::models::{NormalizedWebhookEvent, WebhookFilters, WebhookScope};
-use crate::domain::ports::{WebhookContactChecker, WebhookWorkspaceResolver};
+use crate::domain::ports::{
+    WebhookContactChecker, WebhookTeamAgentChecker, WebhookWorkspaceResolver,
+};
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::{AccessError, EntityType};
 use entity_access::domain::ports::EntityAccessService;
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use macro_user_id::user_id::MacroUserIdStr;
-use std::collections::VecDeque;
+use opentelemetry::trace::TraceContextExt as _;
+use std::collections::{HashMap, VecDeque};
 use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::sync::broadcast;
+use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use uuid::Uuid;
 
-/// Number of events retained for each active subscriber before it starts
-/// missing events.
+/// Number of events retained for each active subscriber before it falls
+/// behind.
 pub const WEBHOOK_STREAM_CHANNEL_CAPACITY: usize = 1_024;
 
 /// Most events the feed keeps for subscribers resuming from a cursor.
@@ -105,8 +117,15 @@ pub struct StreamFeed {
     inner: Arc<Mutex<FeedInner>>,
 }
 
+/// What the feed broadcasts to live subscribers.
+#[derive(Clone)]
+pub(crate) enum FeedItem {
+    Event(Arc<StreamCandidateEvent>),
+    Heartbeat,
+}
+
 struct FeedInner {
-    sender: broadcast::Sender<Arc<StreamCandidateEvent>>,
+    sender: broadcast::Sender<FeedItem>,
     recent: VecDeque<Retained>,
     replay_capacity: usize,
 }
@@ -152,16 +171,24 @@ impl StreamFeed {
             });
         }
         // Having no active subscribers is expected.
-        let _ = inner.sender.send(candidate);
+        let _ = inner.sender.send(FeedItem::Event(candidate));
+    }
+
+    /// Tell every live subscriber that the feed is alive. Never kept for
+    /// replay. Send only while the broker consumer is making progress: a
+    /// heartbeat says that events published now will arrive.
+    pub fn heartbeat(&self) {
+        // Having no active subscribers is expected.
+        let _ = self.lock().sender.send(FeedItem::Heartbeat);
     }
 
     /// Subscribe to live events, and take the retained ones after `after`.
-    fn subscribe_after(
+    pub(crate) fn subscribe_after(
         &self,
         after: Option<StreamCursor>,
     ) -> (
         VecDeque<Arc<StreamCandidateEvent>>,
-        broadcast::Receiver<Arc<StreamCandidateEvent>>,
+        broadcast::Receiver<FeedItem>,
     ) {
         let inner = self.lock();
         let receiver = inner.sender.subscribe();
@@ -221,9 +248,9 @@ pub enum StreamAudience {
         /// Owning workspace id.
         workspace_id: String,
     },
-    /// The user themself and everyone in their contact graph. Decided per
-    /// subscriber with one exact `(subscriber, user)` lookup, never by listing
-    /// the user's contacts.
+    /// The user themself and everyone who has the user in their directory.
+    /// Decided per subscriber with one exact lookup of the user in the
+    /// subscriber's directory, never by listing the user's contacts.
     ContactsOf {
         /// User whose contacts (and self) may see the event.
         user_id: String,
@@ -241,6 +268,33 @@ pub struct StreamCandidateEvent {
     pub event: NormalizedWebhookEvent,
     /// Whose access decides visibility.
     pub audience: StreamAudience,
+    /// The trace context of the broker record it came from. A delivery to an
+    /// agent teammate continues it (see [`DeliveredEvent`]); persisted
+    /// webhooks never carry it.
+    pub trace_context: Option<opentelemetry::Context>,
+}
+
+/// What a subscriber's stream yields.
+#[derive(Debug, Clone)]
+pub enum StreamItem {
+    /// A matching event the subscriber may see.
+    Event(DeliveredEvent),
+    /// The feed is alive: every event published before it was already
+    /// considered for this subscriber.
+    Heartbeat,
+}
+
+/// One event delivered to one subscriber.
+#[derive(Debug, Clone)]
+pub struct DeliveredEvent {
+    /// The event, shared with the feed.
+    pub candidate: Arc<StreamCandidateEvent>,
+    /// The W3C `traceparent` of this delivery's `webhook.stream.deliver`
+    /// span, a child of the publisher's: only for a subscriber that is an
+    /// agent teammate, so the agent's answer joins the sender's trace. Other
+    /// subscribers, people and third-party listeners, never get the sender's
+    /// trace and span ids.
+    pub traceparent: Option<String>,
 }
 
 /// Webhook event stream error.
@@ -274,42 +328,45 @@ pub trait WebhookEventStreamService: Clone + Send + Sync + 'static {
         scope: WebhookScope,
         filters: WebhookFilters,
         after: Option<StreamCursor>,
-    ) -> impl Future<Output = Result<BoxStream<'static, NormalizedWebhookEvent>, WebhookStreamError>>
-    + Send;
+    ) -> impl Future<Output = Result<BoxStream<'static, StreamItem>, WebhookStreamError>> + Send;
 }
 
 /// Webhook event stream service implementation.
-pub struct WebhookEventStreamServiceImpl<A, R, C> {
+pub struct WebhookEventStreamServiceImpl<A, R, C, T> {
     feed: StreamFeed,
     entity_access_service: Arc<A>,
     workspace_resolver: R,
     contact_checker: C,
+    team_agent_checker: T,
 }
 
-impl<A, R: Clone, C: Clone> Clone for WebhookEventStreamServiceImpl<A, R, C> {
+impl<A, R: Clone, C: Clone, T: Clone> Clone for WebhookEventStreamServiceImpl<A, R, C, T> {
     fn clone(&self) -> Self {
         Self {
             feed: self.feed.clone(),
             entity_access_service: self.entity_access_service.clone(),
             workspace_resolver: self.workspace_resolver.clone(),
             contact_checker: self.contact_checker.clone(),
+            team_agent_checker: self.team_agent_checker.clone(),
         }
     }
 }
 
-impl<A, R, C> WebhookEventStreamServiceImpl<A, R, C> {
+impl<A, R, C, T> WebhookEventStreamServiceImpl<A, R, C, T> {
     /// Create a webhook event stream service.
     pub fn new(
         feed: StreamFeed,
         entity_access_service: Arc<A>,
         workspace_resolver: R,
         contact_checker: C,
+        team_agent_checker: T,
     ) -> Self {
         Self {
             feed,
             entity_access_service,
             workspace_resolver,
             contact_checker,
+            team_agent_checker,
         }
     }
 }
@@ -318,11 +375,17 @@ impl<A, R, C> WebhookEventStreamServiceImpl<A, R, C> {
 struct StreamState<A, R, C> {
     /// Retained events after the subscriber's cursor, delivered first.
     replay: VecDeque<Arc<StreamCandidateEvent>>,
-    receiver: broadcast::Receiver<Arc<StreamCandidateEvent>>,
+    receiver: broadcast::Receiver<FeedItem>,
+    /// Whether falling behind ends the stream: only a subscriber that
+    /// resumed from a cursor can reopen and replay what it missed.
+    ends_when_behind: bool,
     entity_access_service: Arc<A>,
     workspace_resolver: R,
     contact_checker: C,
     subscriber: MacroUserIdStr<'static>,
+    /// Whether the subscriber is an agent teammate, so its deliveries carry
+    /// the publisher's trace.
+    traced: bool,
     scope: WebhookScope,
     filters: WebhookFilters,
 }
@@ -372,8 +435,10 @@ where
                 let Ok(user) = MacroUserIdStr::try_from(user_id.clone()) else {
                     return Ok(false);
                 };
+                // The subscriber sees the event when the user is in the
+                // subscriber's directory, which need not hold the other way.
                 self.contact_checker
-                    .is_contact(user, self.subscriber.clone())
+                    .is_contact(self.subscriber.clone(), user)
                     .await
                     .map_err(|error| {
                         let error: anyhow::Error = error.into();
@@ -428,17 +493,30 @@ where
         }
     }
 
-    /// Await the next event that matches the filters and passes access.
+    /// Await the next heartbeat, or event that matches the filters and passes
+    /// access.
     ///
-    /// Returns `None` when the channel closes or an access check fails.
-    async fn next_delivered(&mut self) -> Option<NormalizedWebhookEvent> {
+    /// Returns `None` when the channel closes, a resuming subscriber fell
+    /// behind, or an access check fails.
+    async fn next_delivered(&mut self) -> Option<StreamItem> {
         loop {
             let next = match self.replay.pop_front() {
-                Some(candidate) => Ok(candidate),
+                Some(candidate) => Ok(FeedItem::Event(candidate)),
                 None => self.receiver.recv().await,
             };
             let candidate = match next {
-                Ok(candidate) => candidate,
+                Ok(FeedItem::Event(candidate)) => candidate,
+                Ok(FeedItem::Heartbeat) => return Some(StreamItem::Heartbeat),
+                // Ending lets a resuming client reconnect from its cursor and
+                // replay what it missed. Any other client could not replay
+                // them, and the SDK listener does not reopen an ended stream.
+                Err(broadcast::error::RecvError::Lagged(skipped)) if self.ends_when_behind => {
+                    tracing::warn!(
+                        skipped,
+                        "webhook event stream subscriber fell behind; ending the stream"
+                    );
+                    return None;
+                }
                 Err(broadcast::error::RecvError::Lagged(skipped)) => {
                     tracing::warn!(skipped, "webhook event stream subscriber missed events");
                     continue;
@@ -454,7 +532,16 @@ where
                 continue;
             }
             match self.subscriber_in_audience(&candidate.audience).await {
-                Ok(true) => return Some(candidate.event.clone()),
+                Ok(true) => {
+                    let traceparent = match &candidate.trace_context {
+                        Some(parent) if self.traced => delivery_traceparent(&candidate, parent),
+                        _ => None,
+                    };
+                    return Some(StreamItem::Event(DeliveredEvent {
+                        candidate,
+                        traceparent,
+                    }));
+                }
                 Ok(false) => continue,
                 Err(error) => {
                     tracing::error!(error = ?error, "webhook event stream access check failed; ending stream");
@@ -478,15 +565,48 @@ fn validate_filters(filters: &WebhookFilters) -> Result<(), WebhookStreamError> 
     })
 }
 
-impl<A, R, C> WebhookEventStreamService for WebhookEventStreamServiceImpl<A, R, C>
+/// Opens this delivery's `webhook.stream.deliver` span as a child of the
+/// publisher's context and returns the span's W3C `traceparent`: the
+/// inject-on-send half of the stream hop. `None` when no tracer records it.
+fn delivery_traceparent(
+    candidate: &StreamCandidateEvent,
+    parent: &opentelemetry::Context,
+) -> Option<String> {
+    let span = tracing::info_span!(
+        "webhook.stream.deliver",
+        otel.kind = "producer",
+        macro.event.id = %candidate.event.event_id,
+        macro.event.type = %candidate.event.event_name,
+        macro.entity.id = %candidate.event.entity_id,
+    );
+    // Before the span is entered or read, or it keeps an empty parent.
+    let _ = span.set_parent(parent.clone());
+    let context = span.context();
+    if !context.span().span_context().is_valid() {
+        return None;
+    }
+
+    let mut carrier = HashMap::new();
+    opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.inject_context(&context, &mut carrier);
+    });
+    carrier.remove("traceparent")
+}
+
+impl<A, R, C, T> WebhookEventStreamService for WebhookEventStreamServiceImpl<A, R, C, T>
 where
     A: EntityAccessService,
     R: WebhookWorkspaceResolver,
     C: WebhookContactChecker,
+    T: WebhookTeamAgentChecker,
 {
     #[tracing::instrument(
         skip(self, filters),
-        fields(filter_count = filters.len(), replayed = tracing::field::Empty)
+        fields(
+            filter_count = filters.len(),
+            replayed = tracing::field::Empty,
+            traced = tracing::field::Empty
+        )
     )]
     async fn open_stream(
         &self,
@@ -494,7 +614,7 @@ where
         scope: WebhookScope,
         filters: WebhookFilters,
         after: Option<StreamCursor>,
-    ) -> Result<BoxStream<'static, NormalizedWebhookEvent>, WebhookStreamError> {
+    ) -> Result<BoxStream<'static, StreamItem>, WebhookStreamError> {
         validate_filters(&filters)?;
 
         if scope == WebhookScope::Team {
@@ -515,20 +635,36 @@ where
             }
         }
 
+        // Decided once: an account doesn't become an agent mid-stream. A
+        // failed lookup sends no trace context, never the sender's ids to
+        // someone who isn't an agent.
+        let traced = self
+            .team_agent_checker
+            .is_team_agent(subscriber.clone())
+            .await
+            .unwrap_or_else(|error| {
+                let error: anyhow::Error = error.into();
+                tracing::warn!(error = ?error, "failed to check whether the subscriber is an agent teammate");
+                false
+            });
+        tracing::Span::current().record("traced", traced);
+
         let (replay, receiver) = self.feed.subscribe_after(after);
         tracing::Span::current().record("replayed", replay.len());
         let state = StreamState {
             replay,
             receiver,
+            ends_when_behind: after.is_some(),
             entity_access_service: self.entity_access_service.clone(),
             workspace_resolver: self.workspace_resolver.clone(),
             contact_checker: self.contact_checker.clone(),
             subscriber,
+            traced,
             scope,
             filters,
         };
         Ok(futures::stream::unfold(state, |mut state| async move {
-            state.next_delivered().await.map(|event| (event, state))
+            state.next_delivered().await.map(|item| (item, state))
         })
         .boxed())
     }

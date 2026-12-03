@@ -144,8 +144,8 @@ async fn backfill_only_sets_missing_kind_flags(pool: Pool<Postgres>) -> anyhow::
     let link_id = Uuid::parse_str(KIND_LINK)?;
 
     assert_eq!(
-        backfill_link_attachment_kind_flags(&pool, link_id).await?,
-        1
+        backfill_link_attachment_kind_flags(&pool, link_id, 10).await?,
+        LinkFlagBackfill::Flagged(1)
     );
     assert_eq!(
         fetch_kind_flags(&pool, KIND_THREAD_ALL_KINDS).await?,
@@ -159,8 +159,127 @@ async fn backfill_only_sets_missing_kind_flags(pool: Pool<Postgres>) -> anyhow::
 
     // A rerun has nothing left to set.
     assert_eq!(
-        backfill_link_attachment_kind_flags(&pool, link_id).await?,
-        0
+        backfill_link_attachment_kind_flags(&pool, link_id, 10).await?,
+        LinkFlagBackfill::Flagged(0)
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("sync_thread_attachment_kind_flags")
+    )
+)]
+async fn backfill_refuses_a_mailbox_over_the_thread_cap(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let link_id = Uuid::parse_str(KIND_LINK)?;
+
+    assert_eq!(
+        backfill_link_attachment_kind_flags(&pool, link_id, 1).await?,
+        LinkFlagBackfill::TooManyThreads
+    );
+    assert_eq!(
+        fetch_kind_flags(&pool, KIND_THREAD_ALL_KINDS).await?,
+        (false, false, false)
+    );
+    Ok(())
+}
+
+async fn flag_all_blocks(pool: &Pool<Postgres>) -> anyhow::Result<AttachmentFlagBatch> {
+    let end = email_attachments_block_count(pool).await?;
+    backfill_attachment_kind_flags_in_blocks(pool, 0, end).await
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("sync_thread_attachment_kind_flags")
+    )
+)]
+async fn block_batch_only_sets_missing_kind_flags(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    assert_eq!(
+        flag_all_blocks(&pool).await?,
+        AttachmentFlagBatch {
+            missing: 1,
+            flagged: 1
+        }
+    );
+    assert_eq!(
+        fetch_kind_flags(&pool, KIND_THREAD_ALL_KINDS).await?,
+        (true, true, true)
+    );
+    // Clearing stale flags belongs to ingest and delete, not the backfill.
+    assert_eq!(
+        fetch_kind_flags(&pool, KIND_THREAD_STALE_NO_ATTACHMENTS).await?,
+        (true, true, true)
+    );
+
+    // A rerun has nothing left to set.
+    assert_eq!(
+        flag_all_blocks(&pool).await?,
+        AttachmentFlagBatch {
+            missing: 0,
+            flagged: 0
+        }
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("sync_thread_attachment_kind_flags")
+    )
+)]
+async fn block_batch_skips_a_thread_another_transaction_holds(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let mut sync = pool.begin().await?;
+    sqlx::query!(
+        "SELECT id FROM email_threads WHERE id = $1 FOR UPDATE",
+        Uuid::parse_str(KIND_THREAD_ALL_KINDS)?
+    )
+    .fetch_one(&mut *sync)
+    .await?;
+
+    assert_eq!(
+        flag_all_blocks(&pool).await?,
+        AttachmentFlagBatch {
+            missing: 1,
+            flagged: 0
+        }
+    );
+
+    sync.rollback().await?;
+    assert_eq!(flag_all_blocks(&pool).await?.flagged, 1);
+    assert_eq!(
+        fetch_kind_flags(&pool, KIND_THREAD_ALL_KINDS).await?,
+        (true, true, true)
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../fixtures",
+        scripts("sync_thread_attachment_kind_flags")
+    )
+)]
+async fn block_batch_past_the_last_block_flags_nothing(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let end = email_attachments_block_count(&pool).await?;
+
+    assert_eq!(
+        backfill_attachment_kind_flags_in_blocks(&pool, end, end + 10).await?,
+        AttachmentFlagBatch {
+            missing: 0,
+            flagged: 0
+        }
     );
     Ok(())
 }
@@ -502,5 +621,76 @@ async fn returned_sent_only_metadata_preserves_visibility_without_rewriting(
         repeated.updated_at, previous,
         "matching effective visibility must not rewrite metadata"
     );
+    Ok(())
+}
+
+// Gmail keeps the INBOX label on a message in Trash, and on one in Spam until
+// its INBOX removal lands, so the folder decides; taking the message back out
+// of the folder puts the thread back in the inbox.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../email/fixtures", scripts("email_thread_labels"))
+)]
+async fn gmail_mail_in_trash_or_spam_is_not_in_the_inbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let link_id = Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")?;
+    let inbox_label = Uuid::parse_str("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")?;
+    for folder in ["TRASH", "SPAM"] {
+        let folder_label = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO email_labels (id, link_id, provider_label_id, name, message_list_visibility, label_list_visibility, type, created_at)
+            VALUES ($1, $2, $3, $4, 'Hide', 'LabelHide', 'System', NOW())",
+            folder_label, link_id, folder, folder,
+        )
+        .execute(&pool)
+        .await?;
+        let (thread_id, message_id) = (Uuid::now_v7(), Uuid::now_v7());
+        sqlx::query!(
+            "INSERT INTO email_threads (id, link_id, provider_id) VALUES ($1, $2, $3)",
+            thread_id,
+            link_id,
+            thread_id.to_string(),
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO email_messages (id, thread_id, link_id, provider_id, internal_date_ts) VALUES ($1, $2, $3, $4, '2025-01-01T10:00:00Z')",
+            message_id, thread_id, link_id, message_id.to_string(),
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO email_message_labels (message_id, label_id) VALUES ($1, $2), ($1, $3)",
+            message_id,
+            inbox_label,
+            folder_label,
+        )
+        .execute(&pool)
+        .await?;
+
+        update_thread_metadata(&mut *pool.acquire().await?, thread_id, link_id).await?;
+        assert!(
+            !fetch_inbox_state(&pool, &thread_id.to_string())
+                .await?
+                .inbox_visible,
+            "mail in {folder} counts as in the inbox"
+        );
+
+        sqlx::query!(
+            "DELETE FROM email_message_labels WHERE message_id = $1 AND label_id = $2",
+            message_id,
+            folder_label,
+        )
+        .execute(&pool)
+        .await?;
+        update_thread_metadata(&mut *pool.acquire().await?, thread_id, link_id).await?;
+        assert!(
+            fetch_inbox_state(&pool, &thread_id.to_string())
+                .await?
+                .inbox_visible,
+            "mail taken out of {folder} did not come back to the inbox"
+        );
+    }
     Ok(())
 }

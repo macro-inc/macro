@@ -63,7 +63,7 @@ worktree that no longer exists. To build without it, `export RUSTC_WRAPPER=`
 (or point it at `sccache`, which CI uses) after entering the shell.
 
 For deployable Lambda artifacts, use `just build_lambdas` or the relevant
-service's build recipe, e.g. `just services/document_text_extractor/build`.
+service's build recipe, e.g. `just services/document_text_extractor_service/build`.
 Use `just --show <recipe>` to check prerequisites; do not assume all Lambdas
 have the same build requirements.
 
@@ -79,6 +79,18 @@ are in, move to the new release with `vendor/chrono-tz/update-tzdata.sh`.
 SQL `AT TIME ZONE` uses the database server's own tz data instead: on RDS it
 changes only with a Postgres minor version upgrade, and in local and CI
 containers with the image's `tzdata` package.
+
+## sqlx-postgres
+
+The workspace patches `sqlx-postgres` to
+[`vendor/sqlx-postgres`](../../vendor/sqlx-postgres/README-MACRO.md), the
+published 0.8.6 with upstream's fix for a transaction begin dropped
+mid-flight, and a hard close that closes the socket without waiting on a TLS
+server. Without the first, the pool hands out a connection still inside a
+transaction; without the second, a connection whose release ping fails over
+TLS keeps its pool slot until the process exits. Drop the copy once the
+workspace is on sqlx 0.9.1 or later and upstream also handles a SAVEPOINT the
+server refuses; the README names the tests that tell.
 
 ## Test the affected packages
 

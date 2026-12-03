@@ -1,75 +1,193 @@
+import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
+import { searchWantsAWord } from '@queries/soup/search-refusal';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import type { Accessor } from 'solid-js';
 import { createMemo } from 'solid-js';
 import { createSearchState, useOptionalSearchContext } from '../../soup/search';
+import { searchFiltersSchema } from '../core/search-filters';
 import {
-  type SearchFiltersState,
-  searchNeedsKeywords,
-} from '../core/search-filters';
+  type SearchOperatorFilters,
+  type SearchOperatorLookup,
+  searchNameMatchIndexes,
+  searchOperatorFilters,
+  searchOperatorKnownNames,
+  searchOperatorQuery,
+  searchOperatorTagFilterTrees,
+  searchResultIndexes,
+  searchServiceText,
+  withSearchOperatorQuery,
+} from '../core/search-operator-filters';
+import {
+  leavesOutName,
+  type SearchOperatorBinding,
+  searchQueryParts,
+} from '../core/search-operators';
 import { compileSearchQuery } from '../core/search-query';
-import { compileToAst, queryStateFrom } from '../filters/filter-store';
+import {
+  bothGraphqlFilterTrees,
+  compileGraphqlFilterTrees,
+  queryStateFrom,
+  soupInputFromTrees,
+} from '../filters/filter-store';
 import { createSearchResultFilter } from '../filters/search-results';
 import { buildSoupSearchRequest } from './search-request';
 
-/** The same global-search requests and filtered browsing, without split-view state. */
+/**
+ * The base query every search starts from, before its operators. Read at each
+ * request: the Search preset follows flags that may load later.
+ */
+export const searchBase = () =>
+  queryStateFrom(compileSearchQuery(searchFiltersSchema.parse({})));
+
+/**
+ * What embedded search browses while it has no word for the search service:
+ * every searchable item, narrowed by the operators typed alone.
+ */
+export function embeddedSearchBrowseInput(
+  operators: SearchOperatorFilters | undefined
+): SoupInitialInput {
+  // As the Search view's feed does, the operators' query joins the base before
+  // compiling: a compiled base shuts every type it names no id for (calendar
+  // events), and joined after compiling, no operator could open them again.
+  const base = searchBase();
+  const trees = operators
+    ? bothGraphqlFilterTrees(
+        compileGraphqlFilterTrees(
+          withSearchOperatorQuery(base, searchOperatorQuery(operators))
+        ),
+        searchOperatorTagFilterTrees(operators)
+      )
+    : compileGraphqlFilterTrees(base);
+  return soupInputFromTrees(trees, {
+    limit: 25,
+    sort: { method: 'UPDATED_AT' },
+  }).initial;
+}
+
+/**
+ * The same global-search requests and filtered browsing as the Search view,
+ * without split-view state: the text, with its bindings, is the whole search.
+ */
 export function createEmbeddedSearchSource(options: {
   text: Accessor<string>;
-  filters: Accessor<SearchFiltersState>;
+  /** What the text's tokens stand for, by id. */
+  bindings: Accessor<readonly SearchOperatorBinding[]>;
   enabled: Accessor<boolean>;
+  /** What typed operator names reach; operators alone list with it. */
+  operatorLookup: Accessor<SearchOperatorLookup>;
 }) {
-  const needsKeywords = () =>
-    searchNeedsKeywords(options.filters(), options.text());
-  const enabled = () => options.enabled() && !needsKeywords();
-  const query = createMemo(() =>
-    queryStateFrom(compileSearchQuery(options.filters()))
+  // Typed operators beside a word go to the search service, which reads
+  // them; operators alone, which it refuses, browse with the filters they set.
+  const parts = createMemo(() =>
+    searchQueryParts(
+      options.text(),
+      options.bindings(),
+      undefined,
+      searchOperatorKnownNames(options.operatorLookup())
+    )
   );
-  const filtered = () =>
-    options.filters().type !== 'all' || options.filters().tags.length > 0;
-  const matches = createMemo(() =>
-    createSearchResultFilter(options.filters().type, query())
+  const operatorFilters = createMemo(() =>
+    parts().read.operators > 0
+      ? searchOperatorFilters(parts().read, options.operatorLookup())
+      : undefined
+  );
+  const serviceText = () =>
+    searchServiceText(parts(), options.operatorLookup());
+  // The feed can't tell messages or calls by sender, so a sender the service
+  // isn't asked about (its operators conflict) waits for a word.
+  const needsKeywords = () =>
+    !serviceText().trim() &&
+    parts().read.groups.some((group) => group.name === 'from');
+  const enabled = () => options.enabled() && !needsKeywords();
+  // A name the operators give is still loading: the list waits for it.
+  const namesPending = () => operatorFilters()?.namesPending === true;
+  // Bound tokens are left out of the service's text and go with the request
+  // as filters by id, which it joins with the operators it reads.
+  const requestQuery = () => {
+    const bound = parts().bound;
+    if (bound.groups.length === 0) return searchBase();
+    return withSearchOperatorQuery(
+      searchBase(),
+      searchOperatorQuery(
+        searchOperatorFilters(bound, options.operatorLookup())
+      )
+    );
+  };
+  const filtered = () => parts().nameText === '';
+  const browsing = () => serviceText().trim().length === 0;
+  // The types `type:` and the other operators leave are alternatives. The
+  // service resolved every name for its results; the lookup's names narrow
+  // only the browsed rows.
+  const indexes = () =>
+    browsing() ? operatorFilters()?.indexes : searchResultIndexes(parts().read);
+  const matchesIn = (
+    kinds: readonly Parameters<typeof createSearchResultFilter>[0][] = []
+  ) => {
+    const base = searchBase();
+    const searchable = createSearchResultFilter('all', base);
+    const inOperatorTypes = kinds.map((kind) =>
+      createSearchResultFilter(kind, base)
+    );
+    const leftOut = parts().leftOutWords;
+    return (entity: EntityData) =>
+      searchable(entity) &&
+      !leavesOutName(entity.name, leftOut) &&
+      (inOperatorTypes.length === 0 ||
+        inOperatorTypes.some((matchesType) => matchesType(entity)));
+  };
+  const matches = createMemo(() => matchesIn(indexes()));
+  // Names matched here meet the file types `type:` names, as the service's
+  // results and the feed's rows already do.
+  const matchesByName = createMemo(() =>
+    matchesIn(searchNameMatchIndexes(parts().read, indexes()))
   );
   const entityPool = useOptionalSearchContext()?.entityPool(
-    () => enabled() && !filtered() && Boolean(options.text().trim())
+    () => enabled() && !filtered() && Boolean(parts().nameText.trim())
   );
   const search = createSearchState({
     surface: () => 'universal-input',
-    text: options.text,
+    text: serviceText,
+    nameText: () => parts().nameText,
     enabled,
     disableLocalSearch: filtered,
     localPool: () =>
-      entityPool?.().filter((entry) => matches()(entry.data)) ?? [],
+      entityPool?.().filter((entry) => matchesByName()(entry.data)) ?? [],
     buildRequest: (search) => {
-      const request = buildSoupSearchRequest(query(), search);
+      const request = buildSoupSearchRequest(requestQuery(), search);
       return { ...request, params: { page_size: 25 } };
     },
   });
-  const browsing = () => options.text().trim().length === 0;
-  const browse = useSoupAstItemsQuery(
+  const browse = useSoupItemsQuery(
+    () => embeddedSearchBrowseInput(operatorFilters()),
     () => ({
-      params: { limit: 25, sort_method: 'updated_at' },
-      body: compileToAst(query()),
-    }),
-    () => ({
-      enabled: enabled() && browsing(),
+      enabled: enabled() && browsing() && !namesPending(),
       keepPreviousData: false,
     })
   );
+  // A service that wants a word for the operators (one from before a sender
+  // could list alone) reads as waiting for one, not as a failed search.
+  const wantsAWord = () => searchWantsAWord(search.searchQuery.error);
   return {
-    needsKeywords,
+    needsKeywords: () => needsKeywords() || wantsAWord(),
     items: () =>
       !enabled()
         ? []
         : browsing()
           ? queryReadyGate(browse) && !browse.isPlaceholderData
-            ? browse.data.entities.filter(matches())
+            ? operatorFilters()?.matchesNothing || namesPending()
+              ? []
+              : browse.data.entities.filter(matches())
             : []
           : search.data().filter(matches()),
     loading: () =>
       enabled() &&
-      (browsing() ? browse.isPending || browse.isFetching : search.isLoading()),
+      (browsing()
+        ? browse.isPending || browse.isFetching || namesPending()
+        : search.isLoading()),
     error: () =>
-      !enabled()
+      !enabled() || wantsAWord()
         ? undefined
         : browsing()
           ? browse.error?.message

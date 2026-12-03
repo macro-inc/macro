@@ -19,6 +19,10 @@ use uuid::Uuid;
 // sync and user writes.
 const CONCURRENT_REQUESTS: u32 = 5;
 const LIVE_RESERVED_REQUESTS: u32 = 2;
+// Queued live reads (an agent converting many attachments) leave the last slot
+// to live work that is refused at once rather than waiting, such as sends and
+// sync, so a burst of them can't hold every slot for its whole wait.
+const QUEUED_RESERVED_REQUESTS: u32 = 1;
 // Gmail's real limit may be lower, and other clients of the mailbox use it
 // too. After that 429, the mailbox's cap drops to three quarters, at most once
 // a second so requests already in flight don't count twice, then rises by one
@@ -45,6 +49,12 @@ const BUSY_RETRY_MS: u32 = 1_000;
 const BACKFILL_WAITERS: u32 = 12;
 // Well inside the backfill queue's 60-second visibility timeout.
 const BACKFILL_WAIT: Duration = Duration::from_secs(20);
+// A request someone is waiting on that would otherwise fail, such as copying an
+// attachment to open it, waits a few seconds in a line of its own: about two
+// seconds of reads for the mailbox's five slots, so a burst of conversions is
+// paced instead of refused, and backfill's waiters never fill its places.
+const LIVE_QUEUED_WAITERS: u32 = 12;
+const LIVE_QUEUED_WAIT: Duration = Duration::from_secs(10);
 // How often a waiting request checks for a free slot. Reads take about 200 ms,
 // and with several waiters polling a freed slot idles a few milliseconds.
 const WAIT_POLL_MS: u32 = 50;
@@ -97,7 +107,10 @@ if learned[1] then
 end
 redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now)
 local in_flight = redis.call('ZCARD', KEYS[1])
-if in_flight >= cap - tonumber(ARGV[14]) then return refuse(tonumber(ARGV[7]), true) end
+local reserved = tonumber(ARGV[14])
+-- Backfill stops at a learned cap of two or less; live work always keeps room for one.
+if ARGV[12] ~= '1' then reserved = math.min(reserved, cap - 1) end
+if in_flight >= cap - reserved then return refuse(tonumber(ARGV[7]), true) end
 local second = tonumber(clock[1])
 local window = tonumber(ARGV[5])
 local limit = tonumber(ARGV[3])
@@ -162,19 +175,24 @@ return 1
 
 /// Selects which share of a mailbox's Gmail allowance a service instance uses.
 ///
-/// `Live` and `Backfill` are two thresholds over one shared Redis state per
-/// mailbox, not two allowances: every request occupies the same in-flight set
-/// and charges the same window, and the budget only decides the limit it is
-/// compared against. Splitting the keys per budget would let live and backfill
+/// The budgets are thresholds over one shared Redis state per mailbox, not
+/// separate allowances: every request occupies the same in-flight set and
+/// charges the same window, and the budget only decides the limit it is
+/// compared against and whether a refused request waits, in which line.
+/// Splitting the in-flight set or window per budget would let the budgets
 /// together exceed Gmail's per-user limits. Don't "fix" the key sharing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RateBudget {
     /// Interactive, incremental, and user-initiated work, which may use the
     /// mailbox's whole allowance.
     Live,
-    /// Mailbox backfills, held below the full allowance so live work keeps
-    /// room while a backfill runs.
+    /// Mailbox backfills and other bulk reads (a window of a user's mail),
+    /// held below the full allowance so live work keeps room while they run.
     Backfill,
+    /// Live work a caller would otherwise have to retry, such as copying an
+    /// attachment to open it: the live window, one slot fewer than live, and a
+    /// refused request waits briefly for room in a waiting line of its own.
+    LiveQueued,
 }
 
 impl RateBudget {
@@ -182,15 +200,27 @@ impl RateBudget {
     fn limits(self) -> (u32, u32) {
         match self {
             Self::Live => (0, UNITS_PER_WINDOW),
+            Self::LiveQueued => (QUEUED_RESERVED_REQUESTS, UNITS_PER_WINDOW),
             Self::Backfill => (LIVE_RESERVED_REQUESTS, BACKFILL_UNITS_PER_WINDOW),
         }
     }
 
-    /// Live callers handle their own retries, so only backfill waits.
+    /// How long a refused request may wait for room. Plain live callers
+    /// handle their own retries, so they don't wait.
     fn wait(self) -> Duration {
         match self {
             Self::Live => Duration::ZERO,
             Self::Backfill => BACKFILL_WAIT,
+            Self::LiveQueued => LIVE_QUEUED_WAIT,
+        }
+    }
+
+    /// How many refused requests may wait for room at once, per mailbox.
+    fn waiters(self) -> u32 {
+        match self {
+            Self::Live => 0,
+            Self::Backfill => BACKFILL_WAITERS,
+            Self::LiveQueued => LIVE_QUEUED_WAITERS,
         }
     }
 }
@@ -227,7 +257,8 @@ impl RedisGmailRequestGate {
     }
 }
 
-fn keys(link_id: Uuid) -> [String; 6] {
+/// Every Redis key of a mailbox's gate state.
+pub(crate) fn keys(link_id: Uuid) -> [String; 7] {
     // Hash tags colocate the Lua keys in Redis Cluster.
     let scope = format!("gmail:{{{link_id}}}");
     [
@@ -237,6 +268,7 @@ fn keys(link_id: Uuid) -> [String; 6] {
         format!("{scope}:waiting"),
         format!("{scope}:backfill_cooldown"),
         format!("{scope}:limit"),
+        format!("{scope}:live_waiting"),
     ]
 }
 
@@ -323,16 +355,17 @@ impl RedisGmailRequestGate {
             inflight,
             window,
             cooldown,
-            waiting,
+            backfill_waiting,
             backfill_cooldown,
             limit,
+            live_waiting,
         ] = keys(link_id);
-        let (reserved_requests, units_per_window) = self.budget.limits();
-        let waiters = if self.wait.is_zero() {
-            0
-        } else {
-            BACKFILL_WAITERS
+        let waiting = match self.budget {
+            RateBudget::LiveQueued => live_waiting,
+            RateBudget::Live | RateBudget::Backfill => backfill_waiting,
         };
+        let (reserved_requests, units_per_window) = self.budget.limits();
+        let waiters = self.budget.waiters();
         let (delay, waits, in_flight, cap): (u64, u8, u32, u32) = redis::Script::new(ACQUIRE)
             .key(inflight)
             .key(window)
@@ -394,7 +427,15 @@ impl RedisGmailRequestGate {
     }
 
     async fn release(&self, link_id: Uuid, permit: Uuid, outcome: Outcome) {
-        let [inflight, _, cooldown_key, _, backfill_cooldown_key, limit] = keys(link_id);
+        let [
+            inflight,
+            _,
+            cooldown_key,
+            _,
+            backfill_cooldown_key,
+            limit,
+            _,
+        ] = keys(link_id);
         let result: redis::RedisResult<i32> = redis::Script::new(FINISH)
             .key(inflight)
             .key(cooldown_key)

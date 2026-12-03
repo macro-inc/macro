@@ -1,27 +1,28 @@
-//! A computer that fails its first start twice is taken back: released, its
-//! purchase refunded, and an agent teammate it was bought for uninvited. One
-//! failure leaves it for the team to retry, with no new charge.
+//! A computer that fails its first start twice is taken back: released, and
+//! an agent teammate it was bought for uninvited. One failure leaves it for
+//! the team to retry.
 
 use super::*;
 use crate::domain::setup::SetupTimeline;
 
-/// A billed computer booting for the first time.
-fn setting_up() -> ComputerState {
+/// A computer booting for the first time.
+pub(super) fn setting_up() -> ComputerState {
     ComputerState {
         setup: Some(SetupTimeline {
             reserved_at: now() - Duration::minutes(5),
-            provisioned_at: None,
-            paid_at: Some(now() - Duration::minutes(4)),
+            provisioned_at: Some(now() - Duration::minutes(4)),
             booting_at: Some(now() - Duration::minutes(2)),
             connected_at: None,
             waited_for_capacity: false,
+            agent_delivered_at: None,
+            agent_online_at: None,
         }),
-        ..billed(Phase::Booting)
+        ..running_on(Phase::Booting)
     }
 }
 
 /// [`setting_up`], bought for an agent teammate that hasn't reported online.
-fn agent_setting_up() -> ComputerState {
+pub(super) fn agent_setting_up() -> ComputerState {
     ComputerState {
         awaiting_agent: true,
         ..setting_up()
@@ -29,7 +30,7 @@ fn agent_setting_up() -> ComputerState {
 }
 
 /// Apply `event` and latch setup milestones as the repository does.
-fn apply(state: &ComputerState, event: Event) -> (ComputerState, Vec<Effect>) {
+pub(super) fn apply(state: &ComputerState, event: Event) -> (ComputerState, Vec<Effect>) {
     let (mut next, effects) = transition(state, &event, context(true)).unwrap();
     let (phase, connected, waiting) = (
         next.phase.clone(),
@@ -37,13 +38,7 @@ fn apply(state: &ComputerState, event: Event) -> (ComputerState, Vec<Effect>) {
         next.waiting_for_capacity(),
     );
     if let Some(setup) = next.setup.as_mut() {
-        setup.advance(
-            &phase,
-            connected,
-            waiting,
-            crate::domain::setup::PaymentProgress::Settled,
-            now(),
-        );
+        setup.advance(&phase, connected, waiting, now());
     }
     (next, effects)
 }
@@ -56,7 +51,7 @@ fn create_refused() -> Event {
 }
 
 #[test]
-fn a_first_start_failure_waits_for_a_retry_and_keeps_the_charge() {
+fn a_first_start_failure_waits_for_a_retry() {
     let (failed, effects) = apply(&setting_up(), create_refused());
 
     assert_eq!(
@@ -67,12 +62,7 @@ fn a_first_start_failure_waits_for_a_retry_and_keeps_the_charge() {
         }
     );
     assert_eq!(failed.first_start_failures, 1);
-    assert_eq!(failed.billing, setting_up().billing);
-    assert!(
-        !effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::RefundPurchase { .. }))
-    );
+    assert!(!effects.contains(&Effect::UndoAgentInvite));
     assert!(effects.contains(&Effect::NotifySetup {
         outcome: SetupOutcome::Failed {
             failure: Failure::Create,
@@ -82,7 +72,7 @@ fn a_first_start_failure_waits_for_a_retry_and_keeps_the_charge() {
 }
 
 #[test]
-fn a_second_first_start_failure_releases_refunds_and_takes_the_agent_back() {
+fn a_second_first_start_failure_releases_and_takes_the_agent_back() {
     let (failed, _) = apply(&setting_up(), create_refused());
     let (retried, _) = apply(&failed, Event::TeamRetry);
     assert_eq!(retried.phase, Phase::Booting);
@@ -90,7 +80,6 @@ fn a_second_first_start_failure_releases_refunds_and_takes_the_agent_back() {
     let (released, effects) = apply(&retried, create_refused());
 
     assert_eq!(released.phase, Phase::Destroying);
-    assert_eq!(released.billing, Billing::EndsAt { at: now() });
     assert_eq!(released.failure, Some(Failure::Create));
     assert_eq!(released.first_start_failures, 2);
     assert_eq!(
@@ -98,9 +87,6 @@ fn a_second_first_start_failure_releases_refunds_and_takes_the_agent_back() {
         vec![
             Effect::Destroy { host: HOST },
             Effect::RevokeHarness,
-            Effect::RefundPurchase {
-                subscription_item: item(),
-            },
             Effect::UndoAgentInvite,
             Effect::NotifySetup {
                 outcome: SetupOutcome::Released {
@@ -113,30 +99,10 @@ fn a_second_first_start_failure_releases_refunds_and_takes_the_agent_back() {
 }
 
 #[test]
-fn a_comped_computer_failing_twice_is_released_with_nothing_to_refund() {
-    let comped = ComputerState {
-        billing: Billing::Comped {
-            reason: "design partner".to_owned(),
-        },
-        first_start_failures: 1,
-        ..setting_up()
-    };
-
-    let (released, effects) = apply(&comped, create_refused());
-
-    assert_eq!(released.phase, Phase::Destroying);
-    assert!(
-        !effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::RefundPurchase { .. }))
-    );
-    assert!(effects.contains(&Effect::UndoAgentInvite));
-}
-
-#[test]
 fn a_lost_host_during_the_first_start_is_no_strike_against_the_computer() {
     let struck_once = ComputerState {
         first_start_failures: 1,
+        agent_handed_over: false,
         ..setting_up()
     };
 
@@ -146,11 +112,6 @@ fn a_lost_host_during_the_first_start_is_no_strike_against_the_computer() {
     assert_eq!(gave_up.failure, Some(Failure::HostLost));
     assert_ne!(gave_up.phase, Phase::Destroying);
     assert!(!effects.contains(&Effect::UndoAgentInvite));
-    assert!(
-        !effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::RefundPurchase { .. }))
-    );
 }
 
 #[test]
@@ -229,19 +190,18 @@ fn an_agent_that_never_reports_online_fails_its_first_start() {
 fn an_agent_that_misses_its_deadline_after_a_retry_is_taken_back() {
     let (connected, _) = apply(&agent_setting_up(), Event::MacrodConnected);
     let (failed, _) = apply(&connected, Event::AgentStartDue);
-    let (retried, _) = apply(&failed, Event::TeamRetry);
-    let (reconnected, effects) = apply(&retried, Event::MacrodConnected);
+    // macrod is still connected, so the retry hands the agent over on that
+    // connection and gives it a new deadline.
+    let (retried, effects) = apply(&failed, Event::TeamRetry);
+    assert_eq!(retried.phase, Phase::Running);
     assert!(effects.contains(&Effect::ScheduleTimer {
         kind: TimerKind::AgentStartDue,
         at: now() + AGENT_START_DEADLINE,
     }));
 
-    let (released, effects) = apply(&reconnected, Event::AgentStartDue);
+    let (released, effects) = apply(&retried, Event::AgentStartDue);
 
     assert_eq!(released.phase, Phase::Destroying);
-    assert!(effects.contains(&Effect::RefundPurchase {
-        subscription_item: item(),
-    }));
     assert!(effects.contains(&Effect::UndoAgentInvite));
     assert!(effects.contains(&Effect::NotifySetup {
         outcome: SetupOutcome::Released {
@@ -252,41 +212,16 @@ fn an_agent_that_misses_its_deadline_after_a_retry_is_taken_back() {
 }
 
 #[test]
-fn a_released_computer_records_its_refund() {
-    let released = ComputerState {
-        phase: Phase::Destroying,
-        billing: Billing::EndsAt { at: now() },
-        ..setting_up()
-    };
-    let refund = PurchaseRefund {
-        credit_note: "cn_1".parse().unwrap(),
-        refund: Some("re_1".parse().unwrap()),
-    };
-
-    let (recorded, effects) = apply(
-        &released,
-        Event::PurchaseRefunded {
-            refund: refund.clone(),
-        },
-    );
-
-    assert_eq!(recorded.refund, Some(refund));
-    assert_eq!(effects, vec![]);
-}
-
-#[test]
 fn a_state_row_written_before_first_start_tracking_still_decodes() {
     let mut row = serde_json::to_value(setting_up()).unwrap();
     let object = row.as_object_mut().unwrap();
     object.remove("awaiting_agent");
     object.remove("first_start_failures");
-    object.remove("refund");
 
     let state: ComputerState = serde_json::from_value(row).unwrap();
 
     assert!(!state.awaiting_agent);
     assert_eq!(state.first_start_failures, 0);
-    assert_eq!(state.refund, None);
 }
 
 /// The hand-off carries no acknowledgement, so it is sent again on a timer

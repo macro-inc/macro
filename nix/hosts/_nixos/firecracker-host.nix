@@ -1,5 +1,5 @@
 # Firecracker host for Macro computers: the host agent
-# (services/firecracker_host) restoring computers from golden snapshots in
+# (services/firecracker_host_service) restoring computers from golden snapshots in
 # jailed Firecracker microVMs, one netns each.
 #
 # This module owns the host around the agent: pinned Firecracker + jailer,
@@ -178,7 +178,7 @@ in
       goldenRootDiskGib = lib.mkOption {
         type = lib.types.ints.positive;
         example = 32;
-        description = "Size a golden's rootfs is grown to before its boot: the root disk computers are sold with (the guest grows its filesystem at boot, not at restore). Must equal ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/size.rs.";
+        description = "Size a golden's rootfs is grown to before its boot: the root disk computers are sold with (the guest grows its filesystem at boot, not at restore). Must equal ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/image.rs (each tier's root_disk_gib in domain/size.rs).";
       };
       arcMaxBytes = lib.mkOption {
         type = lib.types.ints.positive;
@@ -401,6 +401,13 @@ in
         description = "Path of the Datadog API key (root 0400, outside the Nix store).";
       };
     };
+    otlpEndpoint = lib.mkOption {
+      type = lib.types.nullOr lib.types.str;
+      default = if cfg.datadog.enable then "http://127.0.0.1:4317" else null;
+      defaultText = lib.literalExpression ''if datadog.enable then "http://127.0.0.1:4317" else null'';
+      example = "http://10.0.0.5:4317";
+      description = "Where the host agent sends its spans (OTLP gRPC): the local Datadog agent by default, or a collector on a host without one. Null sends none.";
+    };
     alloy = {
       enable = lib.mkOption {
         type = lib.types.bool;
@@ -422,11 +429,11 @@ in
     environment = lib.mkOption {
       type = lib.types.enum [
         "local"
-        "develop"
-        "production"
+        "dev"
+        "prod"
       ];
-      default = "develop";
-      description = "`ENVIRONMENT` of the agent (tracing setup) and the Datadog `env` tag.";
+      default = "dev";
+      description = "`ENVIRONMENT` of the agent (tracing setup; the values `macro_env::Environment` parses) and the Datadog `env` tag, so monitors filtering on `env:prod` or `env:dev` see the host.";
     };
   };
 
@@ -705,10 +712,11 @@ in
           DD_ENV = cfg.environment;
           RUST_LOG = "info";
         }
-        # Spans and metrics go to the local Datadog agent; host.name joins
-        # them to the host's own metrics and to the fleet's host rows.
-        // lib.optionalAttrs cfg.datadog.enable {
-          OTEL_EXPORTER_OTLP_ENDPOINT = "http://127.0.0.1:4317";
+        # Spans and metrics go to the local Datadog agent, or the collector
+        # `otlpEndpoint` names; host.name joins them to the host's own
+        # metrics and to the fleet's host rows.
+        // lib.optionalAttrs (cfg.otlpEndpoint != null) {
+          OTEL_EXPORTER_OTLP_ENDPOINT = cfg.otlpEndpoint;
           OTEL_RESOURCE_ATTRIBUTES = "host.name=${config.networking.hostName}";
         };
         serviceConfig = {

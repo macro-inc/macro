@@ -44,7 +44,7 @@ vi.mock(
     >()),
     useShareRequestTrigger: (props: { open(): void }) => ({
       ref: () => {},
-      count: () => 0,
+      count: () => mocks.pendingRequests,
       open: props.open,
     }),
   })
@@ -69,6 +69,7 @@ const mocks = vi.hoisted(() => ({
   sendToUsers: vi.fn(),
   graphqlShare: vi.fn(),
   mobile: false,
+  touch: false,
   hasTeam: false,
   getAgentPermissions: vi.fn(),
   updateAgentPermissions: vi.fn(),
@@ -99,6 +100,7 @@ const mocks = vi.hoisted(() => ({
   blockEditPermissionEnabled: true,
   inBlock: true,
   blockId: 'launcher-placeholder',
+  pendingRequests: 0,
 }));
 vi.mock('@app/features/crm/sharing-adapter', () => ({
   fetchPipelineSharePermissions: mocks.getPipelinePermissions,
@@ -173,6 +175,9 @@ vi.mock('@core/hotkey/hotkeys', () => ({
   useHotkeyDOMScope: () => [vi.fn(), 'share-scope'],
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => mocks.mobile }));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => mocks.touch,
+}));
 vi.mock('@core/util/channels', () => ({ useSendMessageToPeople: () => mocks }));
 vi.mock('@service-storage/client', () => ({
   dssFetch: mocks.dssFetch,
@@ -320,6 +325,8 @@ vi.mock('@kobalte/core/dialog', () => {
       Content: Container,
       Title: Container,
     }),
+    // Read by `DialogClosesOnNavigation` in the Share dialog's frame.
+    useDialogContext: () => ({ isOpen: () => true, close: () => {} }),
   };
 });
 vi.mock('@components/app/mobile/MobileDrawer', () => {
@@ -334,6 +341,9 @@ vi.mock('@components/app/mobile/MobileDrawer', () => {
 });
 vi.mock('@ui', async () => {
   const { createContext, useContext } = await import('solid-js');
+  const { CountBadge } = await vi.importActual<
+    typeof import('@ui/components/Badge')
+  >('@ui/components/Badge');
   const RadioContext = createContext<{
     label: string;
     onChange?: (value: string) => void;
@@ -342,21 +352,31 @@ vi.mock('@ui', async () => {
   const Button = (props: {
     children?: JSX.Element;
     disabled?: boolean;
-    tooltip?: string;
+    tooltip?: string | { content: JSX.Element };
     'aria-label'?: string;
     onClick?: () => void;
   }) => (
     <button
       disabled={props.disabled}
       onClick={props.onClick}
-      aria-label={props['aria-label'] ?? props.tooltip}
+      aria-label={
+        props['aria-label'] ??
+        (typeof props.tooltip === 'string' ? props.tooltip : undefined)
+      }
     >
       {props.children}
+      {/* Rich tooltip content, readable by tests but not part of the name. */}
+      {typeof props.tooltip === 'object' && (
+        <span hidden data-tooltip>
+          {props.tooltip.content}
+        </span>
+      )}
     </button>
   );
   return {
     Button,
     CopyButton: Button,
+    CountBadge,
     Panel: Object.assign(Container, { Header: Container, Body: Container }),
     // The owner row draws an unknown owner's avatar.
     Avatar: Object.assign(Container, { Fallback: Container }),
@@ -421,12 +441,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.inBlock = true;
   mocks.blockId = 'launcher-placeholder';
+  mocks.pendingRequests = 0;
   mocks.getBatchChannelPreviews.mockResolvedValue(ok({ previews: [] }));
   mocks.getDocumentPermissions.mockResolvedValue(
     ok({ channelSharePermissions: [] })
   );
   mocks.blockEditPermissionEnabled = true;
   mocks.mobile = false;
+  mocks.touch = false;
   mocks.hasTeam = false;
   mocks.graphqlShare.mockResolvedValue(ok(undefined));
   mocks.callRecordShared = true;
@@ -802,6 +824,25 @@ describe('agent session sharing', () => {
       <ShareTrigger onClick={onClick} id="task-1" blockType="task" />
     ));
 
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
+  it('keeps sharing available when a compact header omits the copy shortcut', () => {
+    mocks.inBlock = false;
+    const onClick = vi.fn();
+    render(() => (
+      <ShareTrigger
+        onClick={onClick}
+        id="initiative-1"
+        blockType="initiative"
+        showCopyLink={false}
+      />
+    ));
+
+    expect(
+      screen.queryByRole('button', { name: 'Copy Share Link' })
+    ).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Share' }));
     expect(onClick).toHaveBeenCalledOnce();
   });
@@ -1551,6 +1592,22 @@ describe('native project sharing', () => {
     );
   });
 
+  it('names the pending permission requests its count shows', () => {
+    mocks.inBlock = false;
+    mocks.pendingRequests = 2;
+    render(() => (
+      <ShareTrigger
+        onClick={vi.fn()}
+        id="initiative-1"
+        blockType="initiative"
+      />
+    ));
+    const share = screen.getByRole('button', {
+      name: 'Share, 2 pending permission requests',
+    });
+    expect(share.textContent).toBe('Share2');
+  });
+
   it('copies the project link that pastes as a mention', () => {
     mocks.inBlock = false;
     render(() => (
@@ -1564,6 +1621,34 @@ describe('native project sharing', () => {
     expect(mocks.copyLink).toHaveBeenCalledWith(
       'https://macro.com/app/initiative/initiative-1'
     );
+  });
+
+  it('explains what sending the link does in the copy tooltip on desktop only', () => {
+    mocks.inBlock = false;
+    const tooltip = () =>
+      screen
+        .getByRole('button', { name: 'Copy Share Link' })
+        .querySelector('[data-tooltip]')?.textContent;
+    const view = render(() => (
+      <ShareTrigger onClick={vi.fn()} id="task-1" blockType="task" />
+    ));
+    expect(tooltip()).toContain(
+      'Sending this link in a Macro message will automatically update permissions'
+    );
+    view.unmount();
+
+    // A restricted item's link grants no access, so it makes no such promise.
+    const chat = render(() => (
+      <ShareTrigger onClick={vi.fn()} id="chat-1" blockType="external_chat" />
+    ));
+    expect(tooltip() ?? '').not.toContain('Sending this link');
+    chat.unmount();
+
+    mocks.touch = true;
+    render(() => (
+      <ShareTrigger onClick={vi.fn()} id="task-1" blockType="task" />
+    ));
+    expect(tooltip() ?? '').not.toContain('Sending this link');
   });
 });
 

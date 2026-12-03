@@ -2,12 +2,16 @@ import type {
   EntityActionListState,
   EntityActionViewContext,
 } from '@app/features/next-soup/actions';
+import { openPropertyEditor } from '@app/features/property/editor/state/propertyEditor';
 import { CHANNEL_ACTION_VIEW_CONTEXT } from '@channel/Channel/channel-actions';
 import {
   consumeOpenInNewTabIntent,
   disarmOpenInNewTabIntent,
 } from '@components/app/tab-layout/open-in-tab-intent';
-import type { EntityData } from '@entity';
+import { waitForFrames } from '@core/util/sleep';
+import type { EmailEntity, EntityData } from '@entity';
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import type { DialogCloseReason, DialogHandle } from '@ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSoupEntityActions } from './createSoupEntityActions';
 
@@ -23,6 +27,15 @@ const mocks = vi.hoisted(() => ({
   existingSplit: vi.fn<() => { id: string } | undefined>(() => undefined),
   tabManager: vi.fn<() => object | undefined>(() => undefined),
   openProjectAction: vi.fn(),
+  canMute: false,
+  settingsMenu: vi.fn<() => object | undefined>(() => undefined),
+  snooze: vi.fn(),
+  remind: vi.fn(),
+  discardDraft: vi.fn(),
+  share: vi.fn(),
+  canShare: false,
+  properties: [] as { id: string }[],
+  restoreSoupFocus: vi.fn(async (_entityId?: string) => {}),
 }));
 
 vi.mock('@app/features/next-soup/actions', () => ({
@@ -34,8 +47,16 @@ vi.mock('@app/features/next-soup/actions', () => ({
   makeCopyBranchNameAction: mocks.action,
   makeCopyEntityIdAction: mocks.action,
   makeCopyLinkAction: mocks.action,
-  makeCreateReminderAction: mocks.action,
+  makeCreateReminderAction: () => ({
+    canExecute: (entity: EntityData) => entity.type === 'email',
+    executeWithSoup: mocks.remind,
+  }),
   makeDeleteAction: mocks.action,
+  makeDiscardDraftAction: () => ({
+    canExecute: (entity: EntityData) =>
+      entity.type === 'email' && entity.isDraft,
+    executeWithSoup: mocks.discardDraft,
+  }),
   makeDownloadAction: mocks.action,
   makeFavoriteAction: mocks.action,
   makeGithubLinkAction: mocks.action,
@@ -47,11 +68,31 @@ vi.mock('@app/features/next-soup/actions', () => ({
   makeMarkSenderSignalAction: mocks.action,
   makeMarkUnreadAction: mocks.action,
   makeMoveToProjectAction: mocks.action,
-  makeMuteAction: mocks.action,
+  makeMuteAction: () => ({
+    canExecute: () => mocks.canMute,
+    isMuted: () => false,
+    menu: () => ({ label: 'mute', unmuteLabel: 'unmute' }),
+    executeWithSoup: () => {},
+    snooze: mocks.snooze,
+  }),
   makeRemoveFromProjectAction: mocks.action,
   makeRenameAction: mocks.action,
-  makeShareAction: mocks.action,
+  makeShareAction: () => ({
+    canExecute: () => mocks.canShare,
+    executeWithSoup: mocks.share,
+  }),
+  notificationSettingsMenuFor: mocks.settingsMenu,
 }));
+vi.mock(
+  '@notifications/primitives/create-channel-notification-settings',
+  () => ({ useChannelNotificationSettings: () => ({ enabled: () => false }) })
+);
+vi.mock(
+  '@notifications/primitives/create-agent-session-notification-settings',
+  () => ({
+    createAgentSessionNotificationSettings: () => ({ enabled: () => false }),
+  })
+);
 vi.mock('@app/features/projects/project-entity-actions', () => ({
   openProjectEntityAction: mocks.openProjectAction,
 }));
@@ -61,10 +102,10 @@ vi.mock('@app/features/crm/crm-action-items', () => ({
 vi.mock('@app/features/next-soup/utils', () => ({
   markRowNotificationsSeenOnOpen: vi.fn(),
   openEntityInSplitFromUnifiedList: mocks.open,
-  restoreSoupFocus: vi.fn(),
+  restoreSoupFocus: mocks.restoreSoupFocus,
 }));
 vi.mock('@app/features/property/editor/hooks/useAllProperties', () => ({
-  useAllProperties: () => () => [],
+  useAllProperties: () => () => mocks.properties,
 }));
 vi.mock('@app/features/property/editor/state/propertyEditor', () => ({
   openPropertyEditor: vi.fn(),
@@ -92,7 +133,10 @@ vi.mock('../entity-appearance/queries/access', () => ({
   useAppearanceEditAccess: () => () => false,
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user' }));
-vi.mock('@queries/team/teams', () => ({ useIsTeamAdmin: () => () => false }));
+vi.mock('@queries/team/teams', () => ({
+  useIsTeamAdmin: () => () => false,
+  useIsAdminOfTeammate: () => () => false,
+}));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 
 const channel = {
@@ -117,6 +161,16 @@ beforeEach(() => {
   mocks.existingSplit.mockReset();
   mocks.tabManager.mockReset();
   mocks.openProjectAction.mockReset();
+  mocks.canMute = false;
+  mocks.settingsMenu.mockReset();
+  mocks.snooze.mockReset();
+  mocks.remind.mockReset();
+  mocks.discardDraft.mockReset();
+  mocks.share.mockReset();
+  mocks.canShare = false;
+  mocks.properties = [];
+  vi.mocked(openPropertyEditor).mockClear();
+  mocks.restoreSoupFocus.mockClear();
 });
 
 afterEach(() => disarmOpenInNewTabIntent());
@@ -263,5 +317,178 @@ describe('Project rows', () => {
 
   it('keeps project actions off a selection mixing projects with other items', () => {
     expect(menuItems([project('a', 'user'), channel])).toEqual([]);
+  });
+});
+
+describe('notification actions', () => {
+  const groupOf = (id: string) => {
+    const { buildActionGroups } = createSoupEntityActions();
+    return buildActionGroups({} as EntityActionListState, [channel], {
+      viewContext: CHANNEL_ACTION_VIEW_CONTEXT,
+    }).find((group) => group.items.some((item) => item.id === id));
+  };
+
+  it('groups Mute with Notification Settings, apart from other actions', () => {
+    mocks.canMute = true;
+    mocks.settingsMenu.mockReturnValue({});
+
+    expect(groupOf('mute')?.items.map(({ id }) => id)).toEqual([
+      'mute',
+      'notification-settings',
+    ]);
+  });
+
+  it('leaves Mute with the other actions without Notification Settings', () => {
+    mocks.canMute = true;
+
+    expect(groupOf('mute')?.id).toBe('middle');
+  });
+});
+
+describe('dialogs a row menu opens', () => {
+  const thread = {
+    type: 'email',
+    id: 'thread',
+    name: 'Lunch?',
+  } as unknown as EntityData;
+  const closedAs = (reason: DialogCloseReason): DialogHandle => ({
+    id: 'dialog',
+    isOpen: () => false,
+    close: () => false,
+    closed: Promise.resolve({ id: 'dialog', reason }),
+  });
+  const itemOf = (
+    entity: EntityData,
+    id: string,
+    list: Partial<EntityActionListState> = {}
+  ) => {
+    const { buildActionGroups } = createSoupEntityActions();
+    return buildActionGroups(list as EntityActionListState, [entity], {
+      viewContext: CHANNEL_ACTION_VIEW_CONTEXT,
+    })
+      .flatMap((group) => group.items)
+      .find((item) => item.id === id);
+  };
+
+  it('gives the list the keyboard back once Remind me is dismissed', async () => {
+    const restoreFocus = vi.fn();
+    mocks.remind.mockResolvedValue(closedAs('dismissed'));
+
+    await itemOf(thread, 'create-reminder', { restoreFocus })?.onClick();
+
+    await vi.waitFor(() =>
+      expect(restoreFocus).toHaveBeenCalledExactlyOnceWith('thread')
+    );
+    expect(mocks.restoreSoupFocus).not.toHaveBeenCalled();
+  });
+
+  it('gives the list the keyboard back once a custom mute is dismissed', async () => {
+    const restoreFocus = vi.fn();
+    mocks.canMute = true;
+    mocks.snooze.mockReturnValue(closedAs('dismissed'));
+
+    itemOf(channel, 'mute', { restoreFocus })?.muteMenu?.onSnooze();
+
+    expect(mocks.snooze).toHaveBeenCalledExactlyOnceWith([channel], undefined);
+    await vi.waitFor(() =>
+      expect(restoreFocus).toHaveBeenCalledExactlyOnceWith('channel')
+    );
+  });
+
+  it('gives the list the keyboard back once a Share dialog for one row is dismissed', async () => {
+    const restoreFocus = vi.fn();
+    mocks.canShare = true;
+    mocks.share.mockResolvedValue(closedAs('dismissed'));
+
+    await itemOf(thread, 'share', { restoreFocus })?.onClick();
+
+    await vi.waitFor(() =>
+      expect(restoreFocus).toHaveBeenCalledExactlyOnceWith('thread')
+    );
+  });
+
+  it('gives the list the keyboard back once a task property editor closes', async () => {
+    const restoreFocus = vi.fn();
+    const task = {
+      type: 'document',
+      id: 'task',
+      name: 'Ship it',
+      fileType: 'md',
+      subType: { type: 'task' },
+    } as unknown as EntityData;
+    mocks.properties = [{ id: SYSTEM_PROPERTY_IDS.STATUS }];
+
+    await itemOf(task, `set-${SYSTEM_PROPERTY_IDS.STATUS}`, {
+      restoreFocus,
+    })?.onClick();
+    const [, , , options] = vi.mocked(openPropertyEditor).mock.calls[0];
+    await options?.restoreFocus?.();
+
+    await vi.waitFor(() =>
+      expect(restoreFocus).toHaveBeenCalledExactlyOnceWith('task')
+    );
+    expect(mocks.restoreSoupFocus).not.toHaveBeenCalled();
+  });
+
+  it('finds a Soup view by its split when the list has no focus of its own', async () => {
+    mocks.remind.mockResolvedValue(closedAs('dismissed'));
+
+    await itemOf(thread, 'create-reminder')?.onClick();
+
+    await vi.waitFor(() =>
+      expect(mocks.restoreSoupFocus).toHaveBeenCalledExactlyOnceWith('thread')
+    );
+  });
+
+  it('leaves focus alone when the dialog closed with its host', async () => {
+    const restoreFocus = vi.fn();
+    const dialog = closedAs('host-disposed');
+    mocks.remind.mockResolvedValue(dialog);
+
+    await itemOf(thread, 'create-reminder', { restoreFocus })?.onClick();
+    await dialog.closed;
+    await waitForFrames(3);
+
+    expect(restoreFocus).not.toHaveBeenCalled();
+  });
+});
+
+describe('Discard draft in a row menu', () => {
+  const thread = {
+    type: 'email',
+    id: 'thread',
+    name: 'Lunch?',
+    ownerId: 'user',
+    isRead: true,
+    isDraft: false,
+    isImportant: false,
+    done: false,
+  } satisfies EmailEntity;
+  const groupsFor = (entity: EmailEntity, list: EntityActionListState) =>
+    createSoupEntityActions().buildActionGroups(list, [entity], {
+      viewContext: CHANNEL_ACTION_VIEW_CONTEXT,
+    });
+
+  it('lists Discard draft among the destructive actions of a thread with a draft, acting on that row', async () => {
+    const list = {} as EntityActionListState;
+    const draft = { ...thread, isDraft: true };
+    const deleteGroup = groupsFor(draft, list).find(
+      (group) => group.id === 'delete'
+    );
+    const discard = deleteGroup?.items.find(
+      (item) => item.id === 'discard-draft'
+    );
+
+    expect(discard?.destructive).toBe(true);
+    await discard?.onClick();
+    expect(mocks.discardDraft).toHaveBeenCalledExactlyOnceWith([draft], list);
+  });
+
+  it('leaves it out for a thread without a draft', () => {
+    const items = groupsFor(thread, {} as EntityActionListState).flatMap(
+      (group) => group.items
+    );
+
+    expect(items.map((item) => item.id)).not.toContain('discard-draft');
   });
 });

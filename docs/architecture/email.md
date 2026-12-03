@@ -130,7 +130,10 @@ The projection selects the fields the features consume and copies nested contact
 labels, and attachment records. It preserves absent versus empty body content,
 provider IDs needed for replies, attachment/CID identities, and project navigation
 metadata. Sync headers and unused transport display settings stay out of the models. `email-compose/queries/inbox-source.ts`
-projects linked-account metadata. Actual service-client operations remain in
+projects linked-account metadata. Its same-viewer snapshot retains the inbox owner,
+draft signal setting, and primary selection alongside display fields during a
+pending or failed catalog refresh. Queued saves and sends use that snapshot;
+an account change or a successful empty catalog clears it. Actual service-client operations remain in
 `src/lib/queries/email`, alongside the existing mutations and cache conventions.
 
 Compose controllers receive named `drafts`, `attachmentStorage`, `delivery`,
@@ -635,7 +638,10 @@ the server still holds that message as a draft and refuses a reply to a draft.
 So a reply to a message this device is still delivering waits for it: the
 dispatcher submits the reply's send only once the target is delivered,
 cancelled or failed, and `draft-queue.ts` keeps the reply's latest save off the
-mutation queue until then.
+mutation queue until then. Both then name the target by the draft handle it was
+written under; the server resolves a reply target through the caller-scoped
+draft handle mapping, as it does the draft's own handle, and a sent message
+keeps its binding.
 Cancellation requested before any submission claim stays local; after a claim it
 requires authoritative server cancellation. The exception is a definitive inbox-access
 rejection of the first exclusive submission: the journal records local cancellation

@@ -51,6 +51,7 @@ import {
   type RoutineSurface,
   SURFACE_LABEL_KEYS,
 } from './core/surfaces';
+import { createDialogFocusReturn } from './primitives/dialog-focus-return';
 import { createDiscoverSeen } from './primitives/discover-seen';
 import {
   createSuggestionActions,
@@ -245,6 +246,11 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
     }
   );
   const [open, setOpen] = createSignal(false);
+  const focusReturn = createDialogFocusReturn();
+  const leave = () => {
+    focusReturn.leave();
+    setOpen(false);
+  };
   const [kind, setKind] = createSignal<SuggestionFrom>();
   const label = () => t(SURFACE_LABEL_KEYS[props.surface]);
   const counts = () => {
@@ -260,7 +266,8 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
     if (!forYou || !templates) return 'all';
     return kind() ?? 'for_you';
   };
-  const openDialog = () => {
+  const openDialog = (trigger: HTMLButtonElement) => {
+    focusReturn.opened(trigger);
     analytics.track('routine_suggestions_opened', {
       surface: props.surface,
       suggestions: forSurface()?.length ?? 0,
@@ -354,9 +361,10 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
         }
         generating={source.generating()}
         onSeeAll={() => {
-          setOpen(false);
+          leave();
           openAgentsPage(layout, 'routines');
         }}
+        onCloseAutoFocus={focusReturn.onCloseAutoFocus}
       >
         <TraceFlow
           name="routine_suggestions.list"
@@ -368,7 +376,7 @@ function SidebarCard(props: { surface: RoutineSurface; class?: string }) {
           <SurfaceSuggestions
             surface={props.surface}
             kind={shownKind()}
-            onLeave={() => setOpen(false)}
+            onLeave={leave}
           />
         </TraceFlow>
       </RoutineSuggestionsDialog>
@@ -417,7 +425,10 @@ export function useForYouRoutineSuggestions() {
 }
 
 /** The one row of suggestions above the routines list. */
-function RoutinesSuggestionRow(props: { onOpenDiscover(): void }) {
+function RoutinesSuggestionRow(props: {
+  onOpenDiscover(): void;
+  empty: boolean;
+}) {
   const list = useSuggestionList(
     () => ({ kind: 'routines' }),
     () => {}
@@ -432,6 +443,7 @@ function RoutinesSuggestionRow(props: { onOpenDiscover(): void }) {
           actions={list.actions}
           onOpenDiscover={props.onOpenDiscover}
           onOpenRoutine={list.openRoutine}
+          empty={props.empty}
         />
       )}
     </Show>
@@ -528,12 +540,15 @@ export function useRoutinesDiscover(): Accessor<RoutinesDiscover | undefined> {
       .filter((suggestion) => suggestion.from === 'for_you')
       .map((suggestion) => suggestion.id);
   const discover: RoutinesDiscover = {
-    row: (openDiscover) => (
+    row: (openDiscover, host) => (
       <TraceFlow
         name="routine_suggestions.list"
         attributes={{ 'routine.suggestion.placement': 'routines' }}
       >
-        <RoutinesSuggestionRow onOpenDiscover={openDiscover} />
+        <RoutinesSuggestionRow
+          onOpenDiscover={openDiscover}
+          empty={host.empty}
+        />
       </TraceFlow>
     ),
     page: (search) => (

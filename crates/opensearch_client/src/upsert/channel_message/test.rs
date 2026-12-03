@@ -13,6 +13,7 @@ fn message_args() -> UpsertChannelMessageArgs {
         imported_author: Some("quartzarchivebot".into()),
         mentions: vec![],
         content: "Historical message body".into(),
+        links: vec![],
         created_at_millis: EpochMillis::new(1_600_000_000_123).unwrap(),
         updated_at_millis: EpochMillis::new(1_600_000_000_123).unwrap(),
     }
@@ -30,6 +31,31 @@ fn author_is_text_not_content_or_sender() {
         assert_eq!(value["entity_id"], args.channel_id);
         assert_eq!(value["message_id"], args.message_id);
     }
+}
+
+#[test]
+fn links_are_written_only_when_the_message_shares_some() {
+    let mut args = message_args();
+    assert!(serde_json::to_value(&args).unwrap().get("links").is_none());
+    args.links = vec!["https://app.sketchpad.example/file/0ABC".into()];
+    assert_eq!(
+        serde_json::to_value(&args).unwrap()["links"],
+        json!(["https://app.sketchpad.example/file/0ABC"])
+    );
+}
+
+/// `links` holds each `_` as a character its analyzer splits words at, so
+/// each word of `Solar_System` is a token; the arguments keep the link as
+/// written.
+#[test]
+fn links_hold_underscores_as_a_word_break() {
+    let mut args = message_args();
+    args.links = vec!["https://en.wikipedia.org/wiki/Solar_System".into()];
+    assert_eq!(
+        serde_json::to_value(&args).unwrap()["links"],
+        json!(["https://en.wikipedia.org/wiki/Solar\u{FF3F}System"])
+    );
+    assert_eq!(args.links, ["https://en.wikipedia.org/wiki/Solar_System"]);
 }
 
 /// Repair a legacy copy_to mapping and search both existing and new messages.

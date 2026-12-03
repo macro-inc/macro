@@ -298,6 +298,16 @@ export const thread = {
       viewports: ['desktop'],
     },
     {
+      id: 'AL-913',
+      surface: 'SL-28',
+      fn: ['F-062'],
+      action: 'page the open thread down / up by about a screen',
+      trigger: 'hotkey Space ; Shift+Space',
+      source: [HOTKEYS, NAVIGATION],
+      registered: ['email.pageDown', 'email.pageUp'],
+      viewports: ['desktop'],
+    },
+    {
       id: 'AL-144',
       surface: 'SL-28',
       fn: ['F-073', 'F-074'],
@@ -343,7 +353,6 @@ export const thread = {
       trigger: 'hotkey h',
       source: ['src/features/next-soup/actions/use-block-entity-commands.ts'],
       viewports: ['desktop'],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-147',
@@ -1146,12 +1155,10 @@ export const thread = {
       id: 'STL-092',
       surface: 'SL-39',
       fn: ['F-127'],
-      state: 'toast "Download failed"',
+      state: 'toast "Unable to download file"',
       trigger: 'attachment download fails',
-      source: [ATTACHMENTS],
-      toasts: [
-        'src/features/email-message/attachment-action-adapter.ts#Download failed',
-      ],
+      // The shared file download controller raises it, outside email's code.
+      source: [ATTACHMENTS, 'src/lib/core/util/createFileDownload.ts'],
     },
     {
       id: 'STL-093',
@@ -1254,7 +1261,7 @@ export const thread = {
       trigger:
         'create an event from a thread before the first writable calendar is discovered',
       source: [
-        'src/features/calendar/components/composer/event-form-parts.tsx',
+        'src/features/calendar/components/composer/actions/ComposerSubmit.tsx',
       ],
       viewports: ['desktop'],
       providers: ['gmail'],

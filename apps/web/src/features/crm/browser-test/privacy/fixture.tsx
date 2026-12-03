@@ -1,4 +1,6 @@
 import '../../../../index.css';
+import { EmailLinksContextProvider } from '@core/context/emailLinks';
+import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { authKeys } from '@queries/auth/keys';
@@ -16,8 +18,10 @@ import {
 } from '../../views/email-privacy';
 import { PrivacyNavigationFixture } from './navigation-fixture';
 import {
+  excludedListReads,
   lastChange,
   lastToast,
+  mailboxConnections,
   setStatusUnavailable,
 } from './preview-adapters';
 import { SelectiveSettingsFixture } from './selective-fixture';
@@ -51,7 +55,9 @@ function Fixture() {
   return (
     <main class="min-h-dvh bg-page text-ink">
       <CrmEmailOptInBanner />
+      <output data-testid="excluded-list-reads">{excludedListReads()}</output>
       <output data-testid="toast">{lastToast()}</output>
+      <output data-testid="mailbox-connections">{mailboxConnections()}</output>
       <div class="p-6">
         <Button onClick={() => setOpen(true)}>Email settings</Button>
         <ThreadMenuFixture />
@@ -89,7 +95,11 @@ if (root)
                 {new URLSearchParams(location.search).has(
                   'selective-settings'
                 ) ? (
-                  <SelectiveSettingsFixture />
+                  <UserContextProvider>
+                    <EmailLinksContextProvider>
+                      <SelectiveSettingsFixture />
+                    </EmailLinksContextProvider>
+                  </UserContextProvider>
                 ) : (
                   <Fixture />
                 )}

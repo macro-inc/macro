@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   captureElementScrollAnchor,
+  captureFirstVisibleScrollAnchor,
   captureScrollAnchor,
   holdScrollAnchor,
   keepScrollAnchorOnResize,
@@ -169,6 +170,36 @@ function stubResizeObserver() {
   return { notify, isObserving: () => callbacks.size > 0 };
 }
 
+describe('first visible scroll anchor', () => {
+  it('keeps the first listed element reaching into view in place', () => {
+    const { scroller, blocks, tops } = setup([-250, -150, -50, 50]);
+    scroller.scrollTop = 1000;
+
+    // The block reaching into view is not listed; the next one is.
+    const anchor = captureFirstVisibleScrollAnchor(scroller, [
+      blocks[0]!,
+      blocks[3]!,
+    ]);
+    expect(anchor?.top).toBe(50);
+
+    // Rows land above it.
+    tops[3] = 350;
+    restoreScrollAnchor(scroller, anchor!);
+    expect(scroller.scrollTop).toBe(1300);
+  });
+
+  it('ignores elements that are all above or below the view', () => {
+    const { scroller, blocks } = setup([-250, 600]);
+
+    expect(
+      captureFirstVisibleScrollAnchor(scroller, [blocks[0]!])
+    ).toBeUndefined();
+    expect(
+      captureFirstVisibleScrollAnchor(scroller, [blocks[1]!])
+    ).toBeUndefined();
+  });
+});
+
 describe('element scroll anchor', () => {
   it('measures from the scroll container, so moving the container is not a reflow', () => {
     const { scroller, position, element } = setupScrolledElement(450);
@@ -233,6 +264,56 @@ describe('element scroll anchor', () => {
     Object.defineProperty(scroller, 'scrollHeight', { value: 500 });
 
     expect(captureElementScrollAnchor(element)?.scroller).toBe(scroller);
+  });
+
+  it('holds the nearest ancestor with a box once the element loses its own', () => {
+    vi.useFakeTimers();
+    const resize = stubResizeObserver();
+    const { scroller, element } = setupScrolledElement(450);
+    const content = element.parentElement!;
+    const control = document.createElement('button');
+    element.replaceWith(control);
+    control.append(element);
+    const contentPosition = { top: 400 };
+    vi.spyOn(content, 'getBoundingClientRect').mockImplementation(() =>
+      rect(contentPosition.top, contentPosition.top + 400, 100)
+    );
+    const controlPosition = { top: 440 };
+    vi.spyOn(control, 'getBoundingClientRect').mockImplementation(() =>
+      rect(controlPosition.top, controlPosition.top + 40, 100)
+    );
+    const { anchor } = captureElementScrollAnchor(element)!;
+
+    // The split opens: the label is hidden and the button rewraps lower.
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue(rect(0, 0));
+    controlPosition.top = 700;
+    contentPosition.top = 500;
+    holdScrollAnchor(scroller, anchor);
+    expect(scroller.scrollTop).toBe(1260);
+
+    controlPosition.top = 440;
+    contentPosition.top = 240;
+    resize.notify();
+    expect(scroller.scrollTop).toBe(1260);
+
+    // The button goes too: the wrapper it sat in takes over.
+    vi.spyOn(control, 'getBoundingClientRect').mockReturnValue(rect(0, 0));
+    contentPosition.top = 460;
+    resize.notify();
+    expect(scroller.scrollTop).toBe(1320);
+  });
+
+  it('keeps measuring an element that still has a box at the top edge', () => {
+    const { scroller, position, element } = setupScrolledElement(450);
+    const parent = element.parentElement!;
+    vi.spyOn(parent, 'getBoundingClientRect').mockReturnValue(
+      rect(300, 600, 100)
+    );
+    const { anchor } = captureElementScrollAnchor(element)!;
+
+    position.top = 0;
+    restoreScrollAnchor(scroller, anchor);
+    expect(scroller.scrollTop).toBe(550);
   });
 
   it('holds the element in place through later reflows', () => {

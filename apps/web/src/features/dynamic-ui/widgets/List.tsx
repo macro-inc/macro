@@ -6,14 +6,9 @@ import {
   type LoadableType,
   useReferenceItem,
 } from '@app/features/agent-cards/components/reference-card';
-import {
-  compileToAst,
-  defineQueryFilters,
-  type Query,
-  queryStateFrom,
-} from '@app/features/next-soup/filters/filter-store';
+import type { Query } from '@app/features/next-soup/filters/filter-store';
 import type { FieldFilters } from '@app/features/next-soup/filters/filter-store/types';
-import { soupItemMatchesQuery } from '@app/features/next-soup/filters/query-filters';
+import { entityMatchesQuery } from '@app/features/next-soup/filters/query-filters';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
@@ -26,16 +21,13 @@ import { ListEntity, ListLayoutProvider } from '@entity/composed/ListEntity';
 import { Entity } from '@entity/entity';
 import { type EntityData, isTaskEntity } from '@entity/types/entity';
 import type { WithNotification } from '@entity/types/notification';
-import type { GroupByField, GroupMeta } from '@queries/soup/grouped/types';
-import {
-  type SoupApiItemFilter,
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import type { GroupMeta } from '@queries/soup/grouped/types';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { formatDocumentName } from '@service-storage/util/filename';
 import { cn } from '@ui';
 import { createMemo, For, type JSX, Show, Suspense } from 'solid-js';
 import type { EntityRef, WidgetOf } from '../view';
+import { listSoupInput } from './list-input';
 import { TaskResultRow } from './TaskResultRow';
 
 /**
@@ -49,14 +41,14 @@ import { TaskResultRow } from './TaskResultRow';
  *
  * `ListEntity` takes a full `EntityData` (not a bare `{ id, type }` ref) and the
  * task pills read `entity.properties`. Both come from the soup item query: we
- * compile the widget's source into a soup AST and let `useSoupAstItemsQuery`
+ * compile the widget's source into a Soup input and let `useSoupItemsQuery`
  * return ready-to-render `EntityData[]` (properties pre-attached). The only
  * composition root supplies responsive layout and shared row metadata; leaf
  * rows remain query-free. `Entity.Properties` brings its own
  * `PropertiesProvider`, and the split-panel / soup-view contexts are optional.
  *
- *  - `items` mode: resolve the supplied refs → EntityData via an id-filtered AST.
- *    A ref the query does not return - a kind soup cannot filter by id, like a
+ *  - `items` mode: resolve the supplied refs → EntityData via an id-filtered
+ *    Soup input. A ref the query does not return - a kind soup cannot filter by id, like a
  *    database, or an item it has not indexed yet, deleted, or out of the
  *    viewer's reach - still shows, as a {@link ReferenceRow} loaded by id. An
  *    items list never reads "Nothing matches", and one with no refs is not drawn.
@@ -123,26 +115,10 @@ function refsToQuery(refs: EntityRef[]): Query {
   return { include };
 }
 
-/** Compile a widget `Query` into the soup AST body the items query expects. */
-function compileQuery(query: Query): SoupAstItemsQueryArgs['body'] {
-  // `defineQueryFilters` NIL-fills the entity targets the query doesn't
-  // reference, so soup doesn't fan out and fetch every document/channel/etc.
-  return compileToAst(queryStateFrom(defineQueryFilters(query)));
-}
-
-const GROUP_BY_BY_NAME: Record<
-  NonNullable<ListProps['groupBy']>,
-  GroupByField
-> = {
-  date: { type: 'date' },
-  entity_type: { type: 'entity_type' },
-  project: { type: 'project' },
-};
-
 // Cached query meta outlives the widget; the gate closes over the plain query
 // snapshot only, never the component scope.
-function queryItemFilter(source: Query): SoupApiItemFilter {
-  return (item) => soupItemMatchesQuery(item, source);
+function queryItemFilter(source: Query): SoupEntityFilter {
+  return (entity) => entityMatchesQuery(entity, source);
 }
 
 /** Keep task titles readable while retaining live properties and split navigation. */
@@ -323,17 +299,13 @@ function Rows(props: ListProps) {
   // `groupBy` orders the returned entities by the requested facet (the grouped
   // select flattens groups into `data.entities` in group order).
   const notificationSource = useGlobalNotificationSource();
-  const itemsQuery = useSoupAstItemsQuery(
-    () => ({
-      params: { limit: 200 },
-      body: compileQuery(query()),
-      groupBy: props.groupBy ? GROUP_BY_BY_NAME[props.groupBy] : undefined,
-    }),
+  const itemsQuery = useSoupItemsQuery(
+    () => listSoupInput(query(), props.groupBy),
     () => {
       // Unlike the soup view, this query has no client `itemFilter`, so the
       // normalized cache would prepend ANY optimistically/WS-inserted entity
       // into it (a new task landing in an email-scoped list, etc.). Gate inserts
-      // on the same `Query` that produced the AST so only matching items appear.
+      // on the same `Query` that produced the input so only matching rows appear.
       return { meta: { itemFilter: queryItemFilter(query()) } };
     }
   );

@@ -72,6 +72,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   occurrence projections, not separate events — don't model them as new entities.
 - Imported point (non-recurring) events must survive sync and cache round-trips
   unchanged (#7762) — a regression here silently drops user events.
+- Occurrence reads (`list_occurrences`, team out-of-office) reject a window
+  outside the materialized range (now − 365 to now + 730 days). The streamed
+  sync plans its calendar windows a day inside
+  `OccurrenceRange::historical_sync`, which the document storage service
+  passes to `soup_sync_stream`, so its pages stay inside the range when they
+  run later; change the range there.
 - Normalize imported Google all-day events with matching start/end dates to one
   day in the adapter, including recurring instances and overrides; preserve the
   raw provider payload and keep reversed dates invalid.
@@ -257,8 +263,22 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   the hit instead of resolving to the viewer's copy, so there a snapshot does
   not count as holding the meeting.
 - `ListCalendarEvents` and `ReadCalendarEvent` return `startLocal` and `endLocal`,
-  the times spelled out with their weekdays in the user's primary calendar zone
+  the times spelled out with their weekdays in the user's time zone
   (`local_time_fields`), because models misname the weekday of an ISO date.
+- A person's time zone has one answer: `CalendarOccurrenceService::time_zone`,
+  the default they set (`calendar_time_zone_preferences`, `GET`/`PUT
+  /time-zone` on the calendar service, the SDK's `calendar.setTimeZone`),
+  else their primary calendar's zone, else none
+  (`domain::time_zone::TimeZoneFacts::resolve`). Agents' current time, channel
+  bots, routine runs, these tools, Focus and anything new that asks for "the
+  person's zone" read it there; never read `calendars.time_zone` for that.
+  `time_zone_facts` reads both in one statement and `resolve` alone picks,
+  so a stored name the tz database stops knowing counts as unset. `PUT` with
+  `timeZone: null` forgets the stored zone (`TimeZoneUpdate::Clear`); a
+  missing key keeps it. The stored zone is Macro's own: nothing writes it to
+  Google or Outlook, and a primary calendar's zone change stops mattering
+  once the person picks one. The row's `ask_to_update` is their switch for
+  the web's prompt when the device's zone differs.
 - Google names the calendar an event was made on as its organizer, so an
   event on a secondary calendar has that calendar's id
   (`…@group.calendar.google.com`) as `organizer_email`; Google's
@@ -266,7 +286,15 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   organizer is its address or a calendar it can write
   (`OwnedInbox::organizes`, fed by `owned_inboxes`' `writable_calendar_ids`),
   as Google allows, and the mention preview's `inbox_organizes` and
-  `meeting_copies` apply the same rule in SQL. When such an event also lists
+  `meeting_copies` apply the same rule in SQL. Search's organizer `me`
+  (`type:meeting from:me`) is narrower, since it names a person and not an
+  inbox: `CalendarEventLabelReader::own_organizers` returns `OwnOrganizers`,
+  the requester's own inbox addresses and the Google group calendars
+  (`OwnedInbox::group_calendars`) those inboxes write, and search counts an
+  event on one of those calendars only when its `creator_email` is one of
+  the addresses. A colleague's primary calendar shared with edit rights has
+  the colleague's address as its id and is never the requester's.
+  When such an event also lists
   the inbox's address, Google invites its primary calendar too, and both
   copies share one entity whose canonical copy is that invitation. Changes
   only the organizer may make (details, guests, guest policy, deleting) go
@@ -295,7 +323,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   leaves cached events with the old ones until each changes; ship it with a
   migration that logs an upsert for every event it affects, as
   `20261026184741_log_events_organized_by_a_writable_calendar.sql` does for
-  events a writable calendar organizes. Each connected inbox gets its own copy
+  events a writable calendar organizes. Migrations run before services roll,
+  so a cache that refetches while an older instance answers takes the old
+  read and moves past the entry: merge that migration only after the release
+  carrying the read is live in production, or log once more then, as
+  `20261201001618_log_subscription_calendars_after_release.sql` does for
+  calendars added by URL or subscribed from the web. Each connected inbox gets its own copy
   (entity) of an event, written through that inbox's grant, so the viewer
   organizes or attends a copy only as its inbox: another of their inboxes on the
   same event lends it nothing, and only that inbox's row is `is_self`. Mutations
@@ -411,6 +444,17 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   Outlook discovery refreshes viewers only when a calendar was added, removed
   or changed, and raises the hint for the calendar changes Google's calendar
   list raises it for (`upsert_calendar_tx`).
+- Postgres text and `jsonb` cannot hold U+0000, and the Outlook sync retries
+  the same event first, so a write that fails on every retry holds back its
+  whole calendar. `upsert_event`, which every Google, Outlook and mutation
+  write of an event goes through, therefore first removes NUL characters from
+  the event's text (title, description, location, names, addresses,
+  recurrence lines, attendees, overrides, decline messages) and from every
+  string and key of its raw payload (`src/outbound/pg/nul_characters.rs`, as
+  the mail store's `email_db_client::parse::nul_characters` does). One warning,
+  `removing NUL characters from a calendar event`, names the `fields`, never
+  their values, with `calendar_id` and `provider_event_id`. Identifiers are
+  left alone.
 - The Outlook sync (`src/domain/outlook.rs`) refreshes a page's events one
   at a time, first pending id first, and retries that id after any error, so
   one error blocks the calendar. An event the adapter cannot normalize is not
@@ -434,7 +478,18 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   (`SYSTEM_CALENDAR_SYNC_INTERVAL`), as Google's system calendars do. Sync
   health gives them the same day, so booking does not read them as stale.
   A read-only calendar someone shared keeps two-minute rounds, and so does
-  one subscribed from the web, which Graph lists as shared with no owner. A first import (a calendar never synced, in a scan from
+  one subscribed from the web, which Graph lists as shared with no owner.
+  Discovery marks that one `calendars.web_subscription`
+  (`OutlookCalendar::is_web_subscription`: read-only, not the default, no
+  owner), and logs an `UpsertCalendar` when the mark changes, since calendar
+  caches refetch a calendar only when the log names it.
+  `VisibleCalendar::is_subscription`, which draws the web's subscription icon
+  and the agent's `isSubscription`, reads it for Outlook and the calendar id
+  for Google (`is_google_subscription`: system calendars, and calendars added
+  by URL under `@import.calendar.google.com`, whatever role Google reports).
+  `20261201001618_log_subscription_calendars_after_release.sql` logs both
+  kinds once more for caches that refetched from an older instance during the
+  release that introduced them. The sync's cadence still follows `system_calendar` only. A first import (a calendar never synced, in a scan from
   scratch) lists this month and next first (`OccurrenceRange::near_window`,
   a `calendarView` snapshot on any calendar, with
   `OutlookCalendarLease::near_window` set), then the whole window in a scan of
@@ -469,6 +524,20 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   (reminders and automatic declines anchor all-day dates at UTC, team
   availability reports the zone missing). The warning `ignoring an Outlook
   mailbox time zone Macro cannot map` and the span carry `unmapped_time_zone`.
+- An Outlook calendar counts for team reads once certified
+  (`snapshot_normalization_version`, [team sharing](../../docs/design/calendar-team-sharing.md#outlook-calendars)):
+  `checkpoint_outlook_calendar`'s finish certifies a full scan and keeps a
+  delta round's certificate, unless a listed event has no stored copy
+  (`has_unreadable_events`), and the sync and an edit's echo
+  (`calendar_echo`) store a series missing an occurrence it could not read
+  under no role, even when it compares unchanged (`verify_source_access`
+  withdraws a stored role on a read under none). Discovery keeps an
+  uncertified calendar's coverage and schedules the full scan instead
+  (`rescan_for_verification`): a `canEdit` change restarts
+  the scan, and a calendar holding an unreadable event gets none, or it would
+  be scanned on every discovery. A copy written under another role since the
+  last round reaches discovery only until the next round finishes, so that
+  finish schedules the full scan itself (`holds_stale_role`).
 - A calendar's sync error reaches calendar caches only as an `UpsertCalendar`
   change-log entry, since they read the calendar list once and then follow
   the log. Google and Outlook log one when the shown error
@@ -489,6 +558,18 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   Outlook logged none before November 2026;
   `20261105002046_log_outlook_calendars_for_their_sync_error.sql` logs every
   visible Outlook calendar once so caches that missed a change refetch it.
+- A person's own color for a calendar lives in `calendar_color_preferences`
+  (user, calendar), never in `calendars.color`, which every Google and
+  Outlook sync overwrites; `upsert_calendar_tx` is that column's only writer.
+  Both calendar list readers (`list_visible_calendars` and the change log's
+  `list_calendars_by_ids`) join it for the viewer as `custom_color`, so add a
+  column to both. `set_calendar_color` (`src/outbound/pg/calendar_color.rs`)
+  checks the calendar is the requester's (owned or delegated inbox), writes or
+  deletes the row and, only when it changed, logs `UpsertCalendar` for the
+  calendar's inbox in the same transaction; the domain then nudges the inbox's
+  viewers (`calendar_changed`, no out-of-office hint). Every viewer of the
+  inbox rereads the calendar with their own color, so a delegate's choice is
+  theirs alone. The provider never sees it.
 - Every calendar failure writer stores its `CalendarSyncFailure` in
   `calendars.last_sync_error_kind` beside `last_sync_error`, and each round that
   clears the error clears it; a failure stored without one reads as permanent.
@@ -510,6 +591,12 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   `disabled`, local copy removed), the maintenance Outlook runs on each claim.
   The calendar view names the inbox with a Reconnect prompt even while another
   inbox works, and a new grant re-imports it.
+- Every write that re-arms a `calendar_sync_outbox` row (`published_at = NULL`)
+  also sets `armed_at = now()` and decides `routine`: true for a sync of an
+  already synced account, false for an import someone waits on, unchanged when
+  it only re-delivers the same round (the reaper). The drain publishes by
+  those two columns (`services/calendar_service`'s `AGENTS.md`), so a re-arm
+  that skips them puts its row in the wrong place in the queue.
 - The team out-of-office overlay (`src/outbound/pg_team/ooo.rs`) starts from
   the viewer's teammates and reaches sources through
   `calendar_event_sources_out_of_office_idx` on the source's typed
@@ -540,6 +627,24 @@ reminder dispatch, team availability, and provider/Postgres persistence.
   the sync logs `Outlook calendar sync queue depth` with `due_items` and
   `oldest_due_seconds`, which are the claimable rows waiting and the longest
   wait.
+- Google's per-inbox request gate (the calendar service's sliding window,
+  shared with calendar mutations) refuses with `Deferred` too, naming its
+  window, since a refused call is not counted. A Google account round
+  (`GoogleCalendarBackfillService::backfill`) stops at the first refusal
+  instead of isolating each calendar left, records no failure, skips the
+  calendar-list reconcile, and releases its lease through
+  `defer_google_backfill`, which keeps the job's `started_at`; the calendar
+  service hides the delivery for `retry_after`, at most five minutes, inside
+  the reaper's 15-minute stall threshold. The next delivery's claim hands
+  back that `round_started_at`, and the walk skips every calendar whose
+  `synced_at` is at or after it, so an inbox with more calendars than one
+  window admits reaches all of them over a few deliveries. A rate limit
+  Google itself returns stays a transient failure of that calendar, as
+  Microsoft's do. The `backfill` span records `calendars`,
+  `calendars_reached`, `resumed_from` (calendars earlier deliveries of the
+  round synced), `outcome` (`complete`, `deferred`), `retry_after_s` and
+  `deferred_until`, and each deferral logs `deferring a Google Calendar
+  account round at the inbox's request limit` with the same fields.
 
 ## Related
 

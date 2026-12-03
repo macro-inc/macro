@@ -1,9 +1,13 @@
 pub mod agent_session_search;
 pub mod backfill_control;
+pub mod chat_message_repair;
 #[cfg(feature = "processing")]
 pub mod cloudwatch_backlog;
 pub mod document_email;
 pub mod email_attachment_search;
+pub mod email_index_source;
+pub mod email_search;
+pub mod email_thread_leases;
 pub mod property_search_indexer;
 pub mod publisher;
 pub mod source;

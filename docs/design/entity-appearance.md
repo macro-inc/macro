@@ -30,10 +30,26 @@ writes, and lifecycle.
 Edits require existing edit access; routines remain owner-only. Metadata-only
 writes do not change content timestamps or execution configuration revisions.
 Appearance travels with entity reads, rather than fetching per rendered icon.
+The web editor writes Markdown document, snippet, and initiative appearance
+through `setEntityAppearance`. The editor selects the committed Soup identity
+and appearance from the primary. Mounted lists update from the normalized cache,
+including after offline replay. The editor confirms a queued choice when replay
+commits and restores the prior choice when replay rejects it. If the committed
+appearance row is missing, the mutation keeps the acknowledgement and reports
+an error at its effects field. The uncached exchange and the durable queue
+reread mounted queries after that response. If a direct save received no row
+and the exchange did not complete its rereads, it can read the entity by ID
+from the primary. A worker pause keeps the editor waiting for that host.
 Headers and breadcrumbs use the lightweight preview identity selection, without
 loading document properties.
 Existing duplication/template flows copy appearance; blank creation uses defaults.
+An agent creating or changing a routine may pick its look (`appearance` on the
+configuration), replacing the template's or default look, but never a look the
+owner chose through the appearance endpoint (see `crates/scheduled_action/AGENTS.md`).
 Published routine templates retain snapshot semantics.
+A suggestion's generation session picks its look the same way (`appearance` on
+`suggest` and `rewrite`), from Macro icons only; a routine suggestion shows its
+drafted routine's (see `crates/suggestions/AGENTS.md`).
 
 Generate wire types from the Rust schemas, not hand-written frontend DTOs.
 Unknown wire colors retain the icon and use the type color; unknown icon kinds

@@ -46,5 +46,6 @@ pub fn routine_text(routine: &ActionConfiguration, zone: Tz, now: DateTime<Utc>)
     RoutineText {
         sentence,
         when: routine.trigger.describe(zone, now),
+        appearance: routine.appearance.clone(),
     }
 }

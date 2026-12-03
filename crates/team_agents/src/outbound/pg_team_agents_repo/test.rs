@@ -1,6 +1,10 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 use super::*;
+use crate::domain::models::{
+    AgentName, AgentPicture, AgentPortrait, PortraitBackground, PortraitColour, PurchaseKey,
+};
+use crate::domain::ports::TeamAgentManagers;
 
 const TEAM: Uuid = Uuid::from_u128(0x0193_a1b2_0000_7000_8000_0000_0000_00aa);
 
@@ -42,7 +46,7 @@ fn sam() -> NewAgentAccount {
         created_by: MacroUserIdStr::parse_from_str("macro|admin@example.com")
             .unwrap()
             .into_owned(),
-        name: "Sam Rivera".to_owned(),
+        name: AgentName::try_new("Sam Rivera").unwrap(),
         avatar_url: None,
         persona_seed: PersonaSeed {
             creator_id: Some(
@@ -54,8 +58,9 @@ fn sam() -> NewAgentAccount {
             job_description: "Runs vendor relations.".to_owned(),
             personality: "Dry, direct, kind.".to_owned(),
             voice: None,
+            portrait: None,
         },
-        purchase_key: "invite-1".to_owned(),
+        purchase_key: PurchaseKey::try_new("invite-1".to_owned()).unwrap(),
     }
 }
 
@@ -123,7 +128,7 @@ async fn a_repeated_purchase_key_returns_the_first_agent_and_creates_no_account(
     assert_eq!(repo.get(&sam_again().user_id).await.unwrap(), None);
     // Another invite, with its own key, is another agent.
     let other = NewAgentAccount {
-        purchase_key: "invite-2".to_owned(),
+        purchase_key: PurchaseKey::try_new("invite-2".to_owned()).unwrap(),
         ..sam_again()
     };
     assert_eq!(
@@ -185,6 +190,31 @@ async fn the_first_online_report_is_stamped_and_kept(pool: PgPool) {
     assert_eq!(
         repo.list_for_team(TEAM).await.unwrap()[0].first_online_at,
         Some(first)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_exits_in_the_united_states_until_its_country_is_changed(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool);
+    let account = sam();
+    repo.create_account(&account).await.unwrap();
+    assert_eq!(
+        repo.get(&account.user_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .browser_country,
+        ProxyCountry::US
+    );
+
+    repo.set_browser_country(&account.user_id, ProxyCountry::GB)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        repo.list_for_team(TEAM).await.unwrap()[0].browser_country,
+        ProxyCountry::GB
     );
 }
 
@@ -323,6 +353,8 @@ async fn removing_an_agent_keeps_what_it_owns_and_its_key_stops_working(pool: Pg
     let surviving = sqlx::query!(
         r#"
         SELECT (SELECT count(*) FROM "User" WHERE id = $1) AS "account!",
+               (SELECT count(*) FROM "User"
+                WHERE id = $1 AND "deactivatedAt" IS NOT NULL) AS "deactivated!",
                (SELECT count(*) FROM "Document"
                 WHERE id = '0193a1b2-0000-7000-8000-0000000000d0' AND owner = $1) AS "document!",
                (SELECT count(*) FROM entity_access
@@ -335,7 +367,259 @@ async fn removing_an_agent_keeps_what_it_owns_and_its_key_stops_working(pool: Pg
     .await
     .unwrap();
     assert_eq!(
-        (surviving.account, surviving.document, surviving.team_share),
-        (1, 1, 1)
+        (
+            surviving.account,
+            surviving.deactivated,
+            surviving.document,
+            surviving.team_share
+        ),
+        (1, 1, 1, 1)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_edit_changes_the_seed_and_the_names_and_picture_macro_shows(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    let account = sam();
+    repo.create_account(&account).await.unwrap();
+    let profile = |pool: PgPool, user_id: String| async move {
+        sqlx::query!(
+            r#"
+            SELECT u.name, u."firstName" AS first_name_on_user,
+                   info.first_name, info.profile_picture
+            FROM "User" u
+            JOIN macro_user_info info ON info.macro_user_id = u.macro_user_id
+            WHERE u.id = $1
+            "#,
+            user_id,
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    let renamed = TeamAgentProfileChange {
+        name: Some(AgentName::try_new("Ada Lovelace").unwrap()),
+        picture: Some(AgentPicture {
+            url: Some("https://static.example.com/ada.png".to_owned()),
+            portrait: None,
+        }),
+        job_description: None,
+    };
+    assert!(
+        repo.update_profile(&account.user_id, TEAM, &renamed)
+            .await
+            .unwrap()
+    );
+
+    let seed = repo
+        .get(&account.user_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .persona_seed;
+    assert_eq!(seed.name, "Ada Lovelace");
+    assert_eq!(seed.job_description, "Runs vendor relations.");
+    assert_eq!(seed.creator_id, account.persona_seed.creator_id);
+    let shown = profile(pool.clone(), account.user_id.as_ref().to_owned()).await;
+    assert_eq!(shown.name.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(shown.first_name_on_user.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(shown.first_name.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(
+        shown.profile_picture.as_deref(),
+        Some("https://static.example.com/ada.png")
+    );
+
+    let rejobbed = TeamAgentProfileChange {
+        name: None,
+        picture: Some(AgentPicture {
+            url: None,
+            portrait: None,
+        }),
+        job_description: Some("Runs payroll.".to_owned()),
+    };
+    assert!(
+        repo.update_profile(&account.user_id, TEAM, &rejobbed)
+            .await
+            .unwrap()
+    );
+    let seed = repo
+        .get(&account.user_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .persona_seed;
+    assert_eq!(seed.name, "Ada Lovelace");
+    assert_eq!(seed.job_description, "Runs payroll.");
+    let shown = profile(pool.clone(), account.user_id.as_ref().to_owned()).await;
+    assert_eq!(shown.first_name.as_deref(), Some("Ada Lovelace"));
+    assert_eq!(shown.profile_picture, None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_generated_picture_stores_its_portrait_until_the_picture_changes(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    let account = sam();
+    repo.create_account(&account).await.unwrap();
+    let teal_dunes = AgentPortrait {
+        colour: PortraitColour::Teal,
+        background: PortraitBackground::Dunes,
+    };
+
+    let drawn = TeamAgentProfileChange {
+        name: None,
+        picture: Some(AgentPicture {
+            url: Some("https://static.example.com/drawn.png".to_owned()),
+            portrait: Some(teal_dunes),
+        }),
+        job_description: None,
+    };
+    assert!(
+        repo.update_profile(&account.user_id, TEAM, &drawn)
+            .await
+            .unwrap()
+    );
+    let stored = repo.get(&account.user_id).await.unwrap().unwrap();
+    assert_eq!(stored.persona_seed.portrait, Some(teal_dunes));
+    assert_eq!(stored.persona_seed.name, "Sam Rivera");
+    assert_eq!(repo.list_for_team(TEAM).await.unwrap(), vec![stored]);
+
+    let renamed = TeamAgentProfileChange {
+        name: Some(AgentName::try_new("Ada Lovelace").unwrap()),
+        picture: None,
+        job_description: None,
+    };
+    repo.update_profile(&account.user_id, TEAM, &renamed)
+        .await
+        .unwrap();
+    let seed = repo
+        .get(&account.user_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .persona_seed;
+    assert_eq!(seed.portrait, Some(teal_dunes));
+
+    let uploaded = TeamAgentProfileChange {
+        name: None,
+        picture: Some(AgentPicture {
+            url: Some("https://static.example.com/photo.png".to_owned()),
+            portrait: None,
+        }),
+        job_description: None,
+    };
+    repo.update_profile(&account.user_id, TEAM, &uploaded)
+        .await
+        .unwrap();
+    let seed = repo
+        .get(&account.user_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .persona_seed;
+    assert_eq!(seed.portrait, None);
+    assert_eq!(seed.name, "Ada Lovelace");
+    let stored_keys: serde_json::Value = sqlx::query_scalar!(
+        "SELECT persona_seed FROM team_agents WHERE user_id = $1",
+        account.user_id.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored_keys.get("portrait"), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_invite_seed_keeps_its_portrait(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    let account = NewAgentAccount {
+        avatar_url: Some("https://static.example.com/drawn.png".to_owned()),
+        persona_seed: PersonaSeed {
+            portrait: Some(AgentPortrait {
+                colour: PortraitColour::Magenta,
+                background: PortraitBackground::Orbit,
+            }),
+            ..sam().persona_seed
+        },
+        ..sam()
+    };
+    repo.create_account(&account).await.unwrap();
+
+    let stored = repo.get(&account.user_id).await.unwrap().unwrap();
+    assert_eq!(stored.persona_seed, account.persona_seed);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_edit_of_another_teams_or_a_removed_agent_changes_nothing(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    let account = sam();
+    repo.create_account(&account).await.unwrap();
+    let rename = TeamAgentProfileChange {
+        name: Some(AgentName::try_new("Ada Lovelace").unwrap()),
+        picture: None,
+        job_description: None,
+    };
+
+    assert!(
+        !repo
+            .update_profile(&account.user_id, Uuid::from_u128(7), &rename)
+            .await
+            .unwrap()
+    );
+    repo.remove_seat(&account.user_id).await.unwrap();
+    assert!(
+        !repo
+            .update_profile(&account.user_id, TEAM, &rename)
+            .await
+            .unwrap()
+    );
+
+    let name: Option<String> = sqlx::query_scalar!(
+        r#"SELECT name FROM "User" WHERE id = $1"#,
+        account.user_id.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(name.as_deref(), Some("Sam Rivera"));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_is_managed_by_its_inviter_only_while_they_are_on_its_team(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgTeamAgentsRepo::new(pool.clone());
+    repo.create_account(&sam()).await.unwrap();
+    let admin = MacroUserIdStr::parse_from_str("macro|admin@example.com")
+        .unwrap()
+        .into_owned();
+    sqlx::query!(
+        "INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $2, 'owner')",
+        admin.as_ref(),
+        TEAM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert_eq!(
+        repo.manager(&sam().user_id).await.unwrap(),
+        TeamAgentManager::ManagedBy(admin.clone())
+    );
+    assert_eq!(
+        repo.manager(&admin).await.unwrap(),
+        TeamAgentManager::NotATeammate
+    );
+
+    sqlx::query!("DELETE FROM team_user WHERE user_id = $1", admin.as_ref())
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.manager(&sam().user_id).await.unwrap(),
+        TeamAgentManager::Unmanaged
     );
 }

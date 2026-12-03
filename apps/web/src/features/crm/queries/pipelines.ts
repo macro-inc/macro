@@ -1,15 +1,21 @@
+import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { queryReadyGate } from '@queries/gate';
-import { queryOptions, useQuery } from '@tanstack/solid-query';
+import { storageServiceClient } from '@service-storage/client';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import type { PipelinesSource } from '../context/pipelines';
 import type { Pipeline } from '../core/pipeline';
 import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
 
+type PipelineListDependencies = {
+  storage: Pick<CrmQueryDependencies['storage'], 'listCrmPipelines'>;
+};
+
 function pipelinesQueryOptions(
-  deps: CrmQueryDependencies,
+  deps: PipelineListDependencies,
   teamId: string | undefined
 ) {
   return queryOptions({
@@ -17,6 +23,43 @@ function pipelinesQueryOptions(
     queryFn: () => throwOnErr(() => deps.storage.listCrmPipelines()),
     enabled: !!teamId,
   });
+}
+
+/**
+ * The same list, read again whenever the app regains focus or the network:
+ * nothing tells this client a pipeline was shared with or unshared from the
+ * viewer. A change of CRM access refetches every active query as well.
+ */
+function watchedPipelinesQueryOptions(
+  deps: PipelineListDependencies,
+  teamId: string | undefined
+) {
+  return queryOptions({
+    ...pipelinesQueryOptions(deps, teamId),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** Whether the viewer holds a grant on any of the team's pipelines; read only while a team is given. */
+export function useHasPipelines(
+  teamId: Accessor<string | undefined>
+): Accessor<boolean> {
+  return createHasPipelines(
+    { storage: storageServiceClient, client: useQueryClient() },
+    teamId
+  );
+}
+
+export function createHasPipelines(
+  deps: PipelineListDependencies & Pick<CrmQueryDependencies, 'client'>,
+  teamId: Accessor<string | undefined>
+): Accessor<boolean> {
+  const query = useQuery(
+    () => watchedPipelinesQueryOptions(deps, teamId()),
+    () => deps.client
+  );
+  return () => queryReadyGate(query) && query.data.length > 0;
 }
 
 export function createPipelinesSource(
@@ -53,7 +96,6 @@ export function createPipelinesSource(
             : [pipeline]
         )
     );
-    fireAndForget(refreshAfterSave(), 'crm');
   }
   return {
     pipelines: () => (queryReadyGate(query) ? query.data : []),
@@ -61,23 +103,30 @@ export function createPipelinesSource(
     error: () => query.isError,
     refresh,
     create: async (input) => {
+      const canCache = captureQueryAuthorization();
       const pipeline = await throwOnErr(() =>
         deps.storage.createCrmPipeline(input)
       );
-      deps.client.setQueryData(
-        crmKeys.pipelines(pipeline.teamId).queryKey,
-        (old: (typeof pipeline)[] | undefined) => [...(old ?? []), pipeline]
-      );
+      if (canCache()) {
+        deps.client.setQueryData(
+          crmKeys.pipelines(pipeline.teamId).queryKey,
+          (old: (typeof pipeline)[] | undefined) => [...(old ?? []), pipeline]
+        );
+      }
       fireAndForget(refreshAfterSave(), 'crm');
       return pipeline;
     },
     rename: async (id, name) => {
+      const canCache = captureQueryAuthorization();
       await throwOnErr(() => deps.storage.renameCrmPipeline(id, name));
-      update(id, { name });
+      if (canCache()) update(id, { name });
+      fireAndForget(refreshAfterSave(), 'crm');
     },
     trash: async (id) => {
+      const canCache = captureQueryAuthorization();
       await throwOnErr(() => deps.storage.trashCrmPipeline(id));
-      update(id);
+      if (canCache()) update(id);
+      fireAndForget(refreshAfterSave(), 'crm');
     },
   };
 }

@@ -1,6 +1,7 @@
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { NATIVE_SESSION_SERVICE_URLS } from '../constant/servers';
 import { isTauri } from './platform';
+import { passResponse, prepareResponseObservers } from './response-observers';
 
 const nativeServices = NATIVE_SESSION_SERVICE_URLS.map((url) => new URL(url));
 // tauri-plugin-http's message when a URL is outside the capability's scope.
@@ -16,6 +17,48 @@ const WEBVIEW_FETCH_HOSTS = new Set([
   'cdn.jsdelivr.net',
   'storage.googleapis.com',
 ]);
+
+/**
+ * The largest request body handed to the Tauri HTTP plugin. Its JavaScript
+ * sends a body over IPC as a JSON array with one number per byte, so the
+ * renderer holds about 25 times the body and the native side parses all of
+ * it: a 100 MB upload crashed the desktop app, and from about 134 MB the array
+ * can't be built. Large desktop uploads go from Rust instead
+ * (`uploadNativeStagedFileToPresignedUrl`). Anything else this large (native
+ * builds too old for that, folder zips, files the app can't hand to Rust) gets
+ * this error rather than a crash.
+ */
+export const NATIVE_HTTP_MAX_BODY_BYTES = 64 * 1024 * 1024;
+
+/** A request body too large for the Tauri HTTP plugin; see above. */
+export class NativeRequestTooLargeError extends Error {
+  constructor(readonly bytes: number) {
+    super(
+      'This file is too large to upload from the app. Update Macro, or upload it from your browser.'
+    );
+    this.name = 'NativeRequestTooLargeError';
+  }
+}
+
+/** A body's size in bytes, when it is known without reading it. */
+function knownBodyBytes(body: BodyInit | null | undefined): number | undefined {
+  if (body instanceof Blob) return body.size;
+  if (body instanceof ArrayBuffer) return body.byteLength;
+  if (ArrayBuffer.isView(body)) return body.byteLength;
+  if (typeof body === 'string') return stringBodyBytes(body);
+  return undefined;
+}
+
+/**
+ * A string's UTF-8 size, as far as the limit needs it: each UTF-16 unit
+ * encodes to one to three bytes, so only a string between a third of the
+ * limit and the limit is encoded (one copy) to count.
+ */
+function stringBodyBytes(body: string): number {
+  if (body.length > NATIVE_HTTP_MAX_BODY_BYTES) return body.length;
+  if (body.length * 3 <= NATIVE_HTTP_MAX_BODY_BYTES) return body.length;
+  return new TextEncoder().encode(body).byteLength;
+}
 
 /**
  * Called once by the entry point: routes Tauri's global fetch through
@@ -85,6 +128,10 @@ export function createPlatformFetch(
     ) {
       return webviewFetch(input, init);
     }
+    const bytes = knownBodyBytes(init?.body);
+    if (bytes !== undefined && bytes > NATIVE_HTTP_MAX_BODY_BYTES) {
+      throw new NativeRequestTooLargeError(bytes);
+    }
     const { fetch } = await import('@tauri-apps/plugin-http');
     // The plugin cancels only on `init.signal`, never on a `Request`'s own.
     const signal =
@@ -108,5 +155,41 @@ export function createPlatformFetch(
 }
 
 // Native startup installs the transport explicitly; all callers share it.
-export const platformFetch: typeof fetch = (input, init) =>
-  globalThis.fetch(input, init);
+export const platformFetch: typeof fetch = (input, init) => {
+  try {
+    const request = { ...init };
+    // Fetch reads dictionary members through the prototype too. Snapshot their
+    // values into writable fields so observers can annotate frozen/class inputs.
+    if (init) {
+      for (const key of [
+        'body',
+        'cache',
+        'credentials',
+        'headers',
+        'integrity',
+        'keepalive',
+        'method',
+        'mode',
+        'priority',
+        'redirect',
+        'referrer',
+        'referrerPolicy',
+        'signal',
+        'window',
+      ] as const) {
+        if (!Object.hasOwn(request, key) && key in init)
+          Object.defineProperty(request, key, {
+            value: init[key],
+            configurable: true,
+            enumerable: true,
+            writable: true,
+          });
+      }
+    }
+    const observe = prepareResponseObservers(input, request);
+    const response = globalThis.fetch(input, request);
+    return observe === passResponse ? response : response.then(observe);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+};

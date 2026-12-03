@@ -1,3 +1,4 @@
+import type { SoupItemsInput } from '@queries/soup/items';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -40,23 +41,21 @@ vi.mock('@components/app/GlobalAppState', () => ({
   }),
 }));
 
+/** The input the list last read with. */
+let lastInput: SoupItemsInput | undefined;
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => ({
+  useSoupItemsQuery: (input: () => SoupItemsInput) => ({
+    error: null,
     get data() {
+      lastInput = input();
       const entities = soupRows();
       return entities ? { entities } : undefined;
     },
   }),
 }));
 
-vi.mock('@app/features/next-soup/filters/filter-store', () => ({
-  compileToAst: () => ({}),
-  defineQueryFilters: (query: unknown) => query,
-  queryStateFrom: (query: unknown) => query,
-}));
-
 vi.mock('@app/features/next-soup/filters/query-filters', () => ({
-  soupItemMatchesQuery: () => true,
+  entityMatchesQuery: () => true,
 }));
 
 vi.mock('@app/features/next-soup/utils', () => ({
@@ -233,5 +232,27 @@ describe('an items list', () => {
   it('draws nothing for an items list with no refs', () => {
     render(() => <List source={{ kind: 'items', entities: [] }} />);
     expect(screen.queryByTestId('collection')).toBeNull();
+  });
+});
+
+describe('a grouped query list', () => {
+  it('shows a mailbox view’s rows ungrouped, since grouped GraphQL Soup cannot read one', () => {
+    render(() => (
+      <List
+        source={{ kind: 'query', query: { emailView: 'inbox' } }}
+        groupBy="project"
+      />
+    ));
+    expect(screen.getAllByTestId('list-row')).toHaveLength(1);
+    expect(shownCount()).toBe('1');
+    expect(lastInput && 'groupBy' in lastInput).toBe(false);
+  });
+
+  it('keeps the grouping for a query grouped GraphQL Soup can read', () => {
+    render(() => (
+      <List source={{ kind: 'query', query: {} }} groupBy="project" />
+    ));
+    expect(screen.getAllByTestId('list-row')).toHaveLength(1);
+    expect(lastInput && 'groupBy' in lastInput).toBe(true);
   });
 });

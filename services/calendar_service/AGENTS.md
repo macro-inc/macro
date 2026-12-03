@@ -54,6 +54,12 @@ gateway `/calendar` prefix.
 - A calendar whose sync fails is isolated: the job completes, the calendar
   keeps its error and failure count, and nothing retries it before the next
   push or the five-minute poll, whatever `Retry-After` Google sent.
+- Macro's own per-inbox Google gate (`calendar_ratelimit.rs`, 300 calls per
+  `REDIS_RATE_LIMIT_WINDOW_SECS` window, shared by the sync and calendar
+  mutations) is not a calendar failure: the gate answers `Deferred` naming
+  its window, the account round stops there, and the backfill consumer hides
+  the delivery for that long (`Disposition::Defer`) so the next one resumes
+  the round. `crates/calendar_events`' `AGENTS.md` has the round's rules.
 - The router is mounted at both `/` and `/calendar` (`GATEWAY_PATH_PREFIX` in
   `src/api.rs`) because the gateway forwards the path unchanged.
 - The HTTP API and every background worker share one tokio runtime, on a
@@ -85,6 +91,19 @@ gateway `/calendar` prefix.
   `OUTLOOK_SYNC_ENABLED` or `OUTLOOK_WRITES_ENABLED` is on (inside
   `CALENDAR_SYNC_ENABLED`; `config::OutlookLoops`), and startup logs which
   Outlook loops the task runs.
+- Each sync scheduler round (`calendar.sync_scheduler`, `src/calendar_outbox.rs`)
+  re-arms due Google syncs, then publishes up to `ROUND_LIMIT` outbox rows to
+  the backfill queue in SQS batches. First imports and retried imports
+  (`calendar_sync_outbox.routine` false) go before routine re-syncs, and each
+  group in `armed_at` order, which every insert and re-arm stamps. Ordering by
+  `created_at` let older accounts' routine re-arms fill every round once they
+  came as fast as the drain published, so newer rows, first imports above all,
+  never went out (November 2026). A round that publishes its limit starts the
+  next at once instead of sleeping five seconds, so the limit stays well above
+  what routine re-syncs arm in one interval, or the scheduler and reaper would
+  run back to back. The span's `outbox_depth` and `oldest_armed_seconds` are
+  the rows still waiting after the round and the oldest one's wait, so a
+  backlog shows in traces without a database read.
 - Reauth-required notifications ride the shared `LinkManagerQueue`, consumed by
   `email_service`; don't add a second calendar-specific reconnect notification.
 - Forward `team_ooo_changed` to both inbox and teammate refresh notifications;

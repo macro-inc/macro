@@ -1,8 +1,8 @@
 // Tells the Macro Alerts channel when an email end-to-end workflow turns red
 // on `main`, and when it turns green again. The last job of `email_e2e.yml`,
 // `email_e2e_browser.yml` and `email_e2e_full_stack.yml` runs it after every
-// other job, on a push to `main` and in the daily sweep; never on a run by
-// hand.
+// other job, as does that of `channels_e2e.yml`, on a push to `main` and in
+// the daily sweep; never on a run by hand.
 //
 // A run posts only when its result differs from what the channel was last
 // told about its stream: the workflow's runs on the same branch for the same
@@ -36,13 +36,19 @@
 // A failure names the commit, each failed job with the step it failed at, and
 // what the run's coverage report (downloaded to EMAIL_E2E_REPORTS) says
 // failed: gating tests, tests kept for known bugs that now pass, or the
-// coverage check itself. The step writes the message to
+// coverage check itself. A run with no coverage report but JUnit reports
+// there (`main_tests.yml`) names the test cases that failed in them. When the
+// stream last passed at another commit, it lists the commits since, with
+// their pull requests and authors, so whoever reads it sees who to ask.
+// EMAIL_E2E_ALERT_WHAT_TO_DO, when set, is the page its "What to do" opens.
+// The step writes the message to
 // EMAIL_E2E_ALERT_MESSAGE, `post=true` when there is one, and `shows=failing`
-// or `shows=passing` to its outputs; the next steps post the message and record
+// or `shows=passing`, and on a turn to red `turned_red=true` with
+// `last_green=<sha>`, to its outputs; the next steps post the message and record
 // what the channel then shows. The message, or why there is none, goes to the
 // job summary.
 
-import { appendFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 
 /**
  * Conclusions of a finished job that mean it failed. A cancelled job counts:
@@ -140,7 +146,29 @@ export type Context = {
   /** `https://github.com/<owner>/<repo>`. */
   repoUrl: string;
   runUrl: string;
+  /** The page "What to do" opens, a path in the repository; WHAT_TO_DO by default. */
+  whatToDo?: string;
 };
+
+/** A commit between the last pass and the failing run. */
+export type Change = {
+  sha: string;
+  /** The first line of its message. */
+  title: string;
+  /** Its author's GitHub login, or the name in the commit when it has none. */
+  author: string;
+  /** The pull request that merged it, when its title has no `(#N)`. */
+  pr?: number;
+};
+
+/** The commits since the last pass: how many, and the newest of them. */
+export type Changes = {
+  total: number;
+  /** The newest commits, oldest first. */
+  commits: Change[];
+};
+
+const PR_SUFFIX = /\s*\(#(\d+)\)$/;
 
 function env(name: string): string {
   const value = process.env[name];
@@ -302,7 +330,12 @@ export function readMore(decision: Decision, entries: Entry[], names: Names): bo
   );
 }
 
-type PlaywrightSpec = { title: string; file: string; line: number; tests: { status: string }[] };
+type PlaywrightSpec = {
+  title: string;
+  file: string;
+  line: number;
+  tests: { status: string; expectedStatus?: string }[];
+};
 type PlaywrightSuite = { specs?: PlaywrightSpec[]; suites?: PlaywrightSuite[] };
 
 /** `file:line title` of each spec that failed in a Playwright JSON report. */
@@ -353,8 +386,71 @@ export function browserFindings(
   };
 }
 
+/** What a message says of a spec marked to fail (`test.fail()`) that passed. */
+const MARKED_TO_FAIL = ' (marked as a known defect, and now passes)';
+
+/**
+ * What the one Playwright report of a suite with no coverage check says failed
+ * (the channels suite's `playwright-report.json`). Its tests for known defects
+ * run in every run, marked to fail, so one that passes fails the run: it is
+ * named with the failed tests, and said to be that.
+ */
+export function suiteFindings(report: { suites?: PlaywrightSuite[] }): Findings {
+  const unexpected = (spec: PlaywrightSpec) => spec.tests.filter((test) => test.status === 'unexpected');
+  const walk = (suites: PlaywrightSuite[] = []): string[] =>
+    suites.flatMap((suite) => [
+      ...(suite.specs ?? [])
+        .filter((spec) => unexpected(spec).length > 0)
+        .map((spec) => {
+          const marked = unexpected(spec).some((test) => test.expectedStatus === 'failed');
+          return `${spec.file}:${spec.line} ${spec.title}${marked ? MARKED_TO_FAIL : ''}`;
+        }),
+      ...walk(suite.suites),
+    ]);
+  return { failedTests: walk(report.suites), knownBugsPassing: [], otherProblems: [] };
+}
+
+/** The XML entities a JUnit report escapes names with. */
+function unescapeXml(text: string): string {
+  return text
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+
+/**
+ * The test cases a JUnit report (Vitest's, nextest's) failed: each
+ * `<testcase>` holding a `<failure>` or an `<error>`, as `classname name`.
+ */
+export function junitFailures(xml: string): string[] {
+  const failures: string[] = [];
+  for (const match of xml.matchAll(/<testcase\b([^>]*?)(\/>|>([\s\S]*?)<\/testcase>)/g)) {
+    const body = match[3] ?? '';
+    if (!/<(failure|error)\b/.test(body)) {
+      continue;
+    }
+    const attribute = (name: string) =>
+      unescapeXml(new RegExp(`\\b${name}="([^"]*)"`).exec(match[1])?.[1] ?? '');
+    failures.push([attribute('classname'), attribute('name')].filter(Boolean).join(' '));
+  }
+  return failures;
+}
+
+/** Every `.xml` file under `dir`. */
+function xmlFiles(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const path = `${dir}/${name}`;
+    return statSync(path).isDirectory() ? xmlFiles(path) : name.endsWith('.xml') ? [path] : [];
+  });
+}
+
 /** What the coverage report in `dir` says failed, or null when there is none. */
 export function readFindings(dir: string): Findings | null {
+  if (!existsSync(dir)) {
+    return null;
+  }
   const read = (name: string) => JSON.parse(readFileSync(`${dir}/${name}`, 'utf8'));
   if (existsSync(`${dir}/coverage.json`)) {
     return rustFindings(read('coverage.json'));
@@ -364,6 +460,14 @@ export function readFindings(dir: string): Findings | null {
       .filter((name) => /^playwright-.*\.json$/.test(name))
       .map((name) => ({ name, report: read(name) }));
     return browserFindings(read('ledger.json'), reports);
+  }
+  if (existsSync(`${dir}/playwright-report.json`)) {
+    return suiteFindings(read('playwright-report.json'));
+  }
+  const junit = xmlFiles(dir);
+  if (junit.length > 0) {
+    const failedTests = junit.flatMap((path) => junitFailures(readFileSync(path, 'utf8')));
+    return { failedTests, knownBugsPassing: [], otherProblems: [] };
   }
   return null;
 }
@@ -407,11 +511,36 @@ function which(context: Context): string {
 }
 
 
+/** The pull request a commit's title names, as GitHub's squash merge writes it. */
+function titlePr(title: string): number | undefined {
+  const pr = PR_SUFFIX.exec(title)?.[1];
+  return pr ? Number(pr) : undefined;
+}
+
+/**
+ * The commits since the last pass, newest first, each with its PR and author.
+ * `total` counts the whole range when `changes` holds only its newest commits.
+ */
+export function changesLine(context: Context, changes: Change[], total = changes.length): string {
+  const shown = [...changes]
+    .reverse()
+    .slice(0, NAMED)
+    .map((change) => {
+      const pr = titlePr(change.title) ?? change.pr;
+      const title = plain(change.title.replace(PR_SUFFIX, ''));
+      const link = pr ? ` ([#${pr}](${context.repoUrl}/pull/${pr}))` : '';
+      return `${code(short(change.sha))} ${title}${link} by ${plain(change.author)}`;
+    });
+  const more = total > shown.length ? `\nand ${total - shown.length} more` : '';
+  return `Commits since (${total}):\n${shown.map((line) => `- ${line}`).join('\n')}${more}`;
+}
+
 export function failureMessage(
   context: Context,
   jobs: FailedJob[],
   findings: Findings | null,
   lastGreen: StreamRun | null,
+  changes: Changes = { total: 0, commits: [] },
 ): string {
   const lines = [`🚨 · **${context.workflow} failed on ${context.branch}** · ${which(context)}`];
   lines.push(`Failed jobs: ${jobsLine(context.workflow, jobs)}`);
@@ -441,8 +570,13 @@ export function failureMessage(
     lines.push(
       `Last passed at ${code(short(lastGreen.head_sha))} · [changes since](${context.repoUrl}/compare/${lastGreen.head_sha}...${context.sha})`,
     );
+    if (changes.commits.length > 0) {
+      lines.push(changesLine(context, changes.commits, changes.total));
+    }
   }
-  lines.push(`[Run](${context.runUrl}) · [What to do](${context.repoUrl}/blob/main/${WHAT_TO_DO})`);
+  lines.push(
+    `[Run](${context.runUrl}) · [What to do](${context.repoUrl}/blob/main/${context.whatToDo ?? WHAT_TO_DO})`,
+  );
   return lines.join('\n');
 }
 
@@ -498,6 +632,59 @@ async function github(path: string): Promise<any> {
   }
 }
 
+/** The compare API's page size, and its largest. */
+const COMPARE_PAGE = 100;
+
+/**
+ * The commits after `base` up to `head`: how many, and the newest pages of
+ * them, oldest first (the compare API lists the oldest first, a page at a
+ * time). The shown commits whose title names no pull request get the one
+ * GitHub links them to. Empty when the API cannot say: the message still
+ * links the comparison.
+ */
+async function changesBetween(repo: string, base: string, head: string): Promise<Changes> {
+  const compare = (page: number) =>
+    github(`/repos/${repo}/compare/${base}...${head}?per_page=${COMPARE_PAGE}&page=${page}`);
+  const toChange = (commit: any): Change => ({
+    sha: commit.sha,
+    title: String(commit.commit?.message ?? '').split('\n')[0],
+    author: commit.author?.login ?? commit.commit?.author?.name ?? 'unknown',
+  });
+  try {
+    const first = await compare(1);
+    const total: number = first.total_commits ?? (first.commits ?? []).length;
+    const pages = Math.max(1, Math.ceil(total / COMPARE_PAGE));
+    let raw: any[] = first.commits ?? [];
+    if (pages > 1) {
+      const last = await compare(pages);
+      raw = last.commits ?? [];
+      if (raw.length < NAMED && pages > 2) {
+        raw = [...((await compare(pages - 1)).commits ?? []), ...raw];
+      } else if (raw.length < NAMED) {
+        raw = [...(first.commits ?? []), ...raw];
+      }
+    }
+    const commits = raw.map(toChange);
+    await Promise.all(
+      commits.slice(-NAMED).map(async (change) => {
+        if (titlePr(change.title) !== undefined) {
+          return;
+        }
+        try {
+          const pulls: any[] = await github(`/repos/${repo}/commits/${change.sha}/pulls`);
+          change.pr = pulls.find((pull) => pull.merged_at)?.number ?? pulls[0]?.number;
+        } catch (error) {
+          console.log(`Could not find the pull request of ${short(change.sha)}: ${error}`);
+        }
+      }),
+    );
+    return { total, commits };
+  } catch (error) {
+    console.log(`Could not list the commits since ${short(base)}: ${error}`);
+    return { total: 0, commits: [] };
+  }
+}
+
 async function jobsOf(repo: string, run: number, filter: 'latest' | 'all'): Promise<Job[]> {
   return (await github(`/repos/${repo}/actions/runs/${run}/jobs?filter=${filter}&per_page=100`)).jobs;
 }
@@ -533,16 +720,32 @@ export async function main() {
     title: String(run.head_commit?.message ?? '').split('\n')[0],
     repoUrl: `${env('GITHUB_SERVER_URL')}/${repo}`,
     runUrl: run.html_url,
+    whatToDo: process.env.EMAIL_E2E_ALERT_WHAT_TO_DO || undefined,
   };
+  // A workflow that works out the last pass itself (Main Tests' base job,
+  // which checks that the commit descends from it) names it, so the alert
+  // and the main guard read the range the run tested.
+  const named = process.env.EMAIL_E2E_ALERT_LAST_GREEN;
+  if (decision.post === 'failure' && named !== undefined) {
+    decision.lastGreen = named ? { id: 0, run_number: 0, head_sha: named } : null;
+  }
   const outputs = [`shows=${decision.failing ? 'failing' : 'passing'}`];
+  if (decision.post === 'failure') {
+    outputs.push('turned_red=true', `last_green=${decision.lastGreen?.head_sha ?? ''}`);
+  }
   let summary: string;
   if (decision.post === null) {
     summary = `Nothing posted to Macro Alerts: ${decision.why}.`;
     outputs.push('post=false');
   } else {
+    const lastGreen = decision.post === 'failure' ? decision.lastGreen : null;
+    const changes =
+      lastGreen && lastGreen.head_sha !== context.sha
+        ? await changesBetween(repo, lastGreen.head_sha, context.sha)
+        : { total: 0, commits: [] };
     const message =
       decision.post === 'failure'
-        ? failureMessage(context, failed, readFindings(env('EMAIL_E2E_REPORTS')), decision.lastGreen)
+        ? failureMessage(context, failed, readFindings(env('EMAIL_E2E_REPORTS')), decision.lastGreen, changes)
         : recoveryMessage(context, decision.failingSince);
     writeFileSync(env('EMAIL_E2E_ALERT_MESSAGE'), message);
     outputs.push('post=true');

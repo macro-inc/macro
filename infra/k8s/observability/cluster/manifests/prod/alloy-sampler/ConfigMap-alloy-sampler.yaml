@@ -1,0 +1,6056 @@
+apiVersion: v1
+data:
+  config.alloy: |-
+    // The second tier of trace ingest. Alloy ingest routes every span of a trace
+    // here by its trace id, so one replica sees the whole trace: it counts span
+    // metrics and service graphs from all of it, waits for the trace to settle,
+    // and sends Tempo the traces ./default.nix's policies keep.
+
+    otelcol.receiver.otlp "spans" {
+      grpc {
+        endpoint = "0.0.0.0:4317"
+        max_recv_msg_size = "16MiB"
+      }
+      output { traces = [otelcol.processor.memory_limiter.spans.input] }
+    }
+
+    // Over the limit, ingest is refused and retries; what is held is decided and
+    // released within the wait.
+    otelcol.processor.memory_limiter "spans" {
+      check_interval = "1s"
+      limit = "6GiB"
+      spike_limit = "512MiB"
+      output { traces = [otelcol.processor.transform.root.input] }
+    }
+
+    // The root span carries its service's name, so a trace is charged to it. What a
+    // sender put there is dropped first.
+    otelcol.processor.transform "root" {
+      error_mode = "ignore"
+      trace_statements {
+        context = "resource"
+        statements = [
+          `delete_key(attributes, "macro.sampling.root")`,
+          // Span metrics read a dimension from the resource when the span lacks it.
+          `delete_matching_keys(attributes, "^macro\\.apm\\.")`,
+        ]
+      }
+      trace_statements {
+        context = "span"
+        statements = [
+          `delete_key(attributes, "macro.sampling.root")`,
+          `set(attributes["macro.sampling.root"], "other") where IsRootSpan()`,
+          `set(attributes["macro.sampling.root"], resource.attributes["service.name"]) where IsRootSpan() and IsMatch(resource.attributes["service.name"], "^(agent-harness-service|ai-editing-worker|authentication-service|calendar-service|github-actions|cloud-storage-service|connection-gateway|contacts-service|convert-service|email-focus-worker|email-service|gitai-service|notification-service|search-freshness-probe|search-processing-service|static-file-service|sync-service|web-app|whatsapp-session-service|agent_harness_service|authentication_service|calendar_service|connection_gateway_service|contacts_service|document_storage_service|document_upload_finalizer_local_worker|email_service|image_proxy_service|notification_service|pubsub_workers|search_processing_service|static_file_service|unfurl_service|whatsapp_session_service)$")`,
+        ]
+      }
+      // The span metrics' endpoint, peer and HTTP status (./dimensions.nix).
+      trace_statements {
+        context = "span"
+        statements = [
+          `delete_matching_keys(attributes, "^macro\\.apm\\.")`,
+          `set(attributes["macro.apm.on"], true) where not (IsMatch(resource.attributes["deployment.environment"], "^(ci|local)$") or IsMatch(attributes["deployment.environment"], "^(ci|local)$"))`,
+          `set(attributes["macro.apm.method"], attributes["http.request.method"]) where attributes["macro.apm.on"] == true`,
+          `set(attributes["macro.apm.method"], attributes["http.method"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.method"] == nil`,
+          `set(attributes["macro.apm.method"], "_OTHER") where attributes["macro.apm.on"] == true and attributes["macro.apm.method"] != nil and not IsMatch(attributes["macro.apm.method"], "^(GET|HEAD|POST|PUT|DELETE|CONNECT|OPTIONS|TRACE|PATCH)$")`,
+          `set(attributes["macro.apm.template"], attributes["url.template"]) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_CLIENT`,
+          `replace_pattern(attributes["macro.apm.template"], "[?#].*$", "")`,
+          `replace_pattern(attributes["macro.apm.template"], "/(?:[^/{}]{0}[0-9][^/{}]{5,}|[^/{}]{1}[0-9][^/{}]{4,}|[^/{}]{2}[0-9][^/{}]{3,}|[^/{}]{3}[0-9][^/{}]{2,}|[^/{}]{4}[0-9][^/{}]{1,}|[^/{}]{5,}[0-9])[^/{}]*", "/{id}")`,
+          `set(attributes["macro.apm.url"], true) where attributes["macro.apm.on"] == true and (attributes["http.url"] != nil or attributes["url.full"] != nil or attributes["url.path"] != nil or attributes["http.target"] != nil)`,
+          `set(attributes["macro.apm.operation"], name) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_INTERNAL and not IsMatch(name, "/")`,
+          `set(attributes["macro.apm.endpoint"], Concat([attributes["macro.apm.method"], attributes["http.route"]], " ")) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_SERVER and attributes["http.route"] != nil and attributes["macro.apm.method"] != nil`,
+          `set(attributes["macro.apm.endpoint"], attributes["http.route"]) where attributes["macro.apm.on"] == true and kind == SPAN_KIND_SERVER and attributes["http.route"] != nil and attributes["macro.apm.endpoint"] == nil`,
+          `set(attributes["macro.apm.endpoint"], Concat([attributes["macro.apm.method"], attributes["macro.apm.template"]], " ")) where attributes["macro.apm.on"] == true and attributes["macro.apm.template"] != nil and attributes["macro.apm.method"] != nil`,
+          `set(attributes["macro.apm.endpoint"], attributes["macro.apm.template"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.template"] != nil and attributes["macro.apm.endpoint"] == nil`,
+          `set(attributes["macro.apm.endpoint"], attributes["messaging.destination.name"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["messaging.destination.name"] != nil`,
+          `set(attributes["macro.apm.endpoint"], name) where attributes["macro.apm.on"] == true and kind != SPAN_KIND_INTERNAL and attributes["macro.apm.endpoint"] == nil and attributes["macro.apm.url"] == nil and not IsMatch(name, "/")`,
+          `set(attributes["macro.apm.endpoint"], attributes["macro.apm.method"]) where attributes["macro.apm.on"] == true and kind != SPAN_KIND_INTERNAL and attributes["macro.apm.endpoint"] == nil`,
+          `set(attributes["macro.apm.peer"], attributes["peer.service"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER)`,
+          `set(attributes["macro.apm.peer"], Concat([attributes["db.system"], attributes["db.name"]], " ")) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["db.system"] != nil and attributes["db.name"] != nil`,
+          `set(attributes["macro.apm.peer"], attributes["db.system"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil`,
+          `set(attributes["macro.apm.peer"], attributes["messaging.system"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil`,
+          `set(attributes["macro.apm.host"], attributes["server.address"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil`,
+          `set(attributes["macro.apm.host"], ExtractPatterns(attributes["url.full"], "^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^\\x40/?#]*\\x40)?(?P<host>\\[[^\\]]*\\]|[^/:?#]+)")["host"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["macro.apm.host"] == nil and attributes["url.full"] != nil`,
+          `set(attributes["macro.apm.host"], ExtractPatterns(attributes["http.url"], "^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^\\x40/?#]*\\x40)?(?P<host>\\[[^\\]]*\\]|[^/:?#]+)")["host"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["macro.apm.host"] == nil and attributes["http.url"] != nil`,
+          `replace_pattern(attributes["macro.apm.host"], "\\.$", "")`,
+          `set(attributes["macro.apm.host"], ConvertCase(attributes["macro.apm.host"], "lower")) where attributes["macro.apm.host"] != nil`,
+          `set(attributes["macro.apm.peer"], "{ip}") where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "^[0-9.]+$|:|^\\[")`,
+          `set(attributes["macro.apm.peer"], attributes["macro.apm.host"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "^[a-z][a-z-]*(\\.[a-z][a-z-]*)*\\.macro\\.com$|^localhost$")`,
+          `set(attributes["macro.apm.peer"], "macro.com") where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "(^|\\.)macro\\.com$")`,
+          `set(attributes["macro.apm.peer"], ExtractPatterns(attributes["macro.apm.host"], "(?:^|\\.)(?P<domain>amazonaws\\.com|anthropic\\.com|apple\\.com|cloudflare\\.com|github\\.com|gmail\\.com|google\\.com|googleapis\\.com|live\\.com|microsoft\\.com|microsoftonline\\.com|office\\.com|office365\\.com|openai\\.com|outlook\\.com|posthog\\.com|slack\\.com|stripe\\.com|workers\\.dev)$")["domain"]) where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and IsMatch(attributes["macro.apm.host"], "(?:^|\\.)(?P<domain>amazonaws\\.com|anthropic\\.com|apple\\.com|cloudflare\\.com|github\\.com|gmail\\.com|google\\.com|googleapis\\.com|live\\.com|microsoft\\.com|microsoftonline\\.com|office\\.com|office365\\.com|openai\\.com|outlook\\.com|posthog\\.com|slack\\.com|stripe\\.com|workers\\.dev)$")`,
+          `set(attributes["macro.apm.peer"], "external") where attributes["macro.apm.on"] == true and attributes["macro.apm.peer"] == nil and attributes["macro.apm.host"] != nil`,
+          `set(attributes["macro.apm.peer"], name) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_CLIENT or kind == SPAN_KIND_PRODUCER or kind == SPAN_KIND_CONSUMER) and attributes["macro.apm.peer"] == nil and attributes["macro.apm.url"] == nil and not IsMatch(name, "/")`,
+          `set(attributes["macro.apm.status"], attributes["http.response.status_code"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_SERVER or kind == SPAN_KIND_CLIENT)`,
+          `set(attributes["macro.apm.status"], attributes["http.status_code"]) where attributes["macro.apm.on"] == true and (kind == SPAN_KIND_SERVER or kind == SPAN_KIND_CLIENT) and attributes["macro.apm.status"] == nil`,
+          `replace_pattern(attributes["macro.apm.endpoint"], "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "{id}")`,
+          `replace_pattern(attributes["macro.apm.endpoint"], "[0-9a-fA-F]{12,}", "{id}")`,
+          `replace_pattern(attributes["macro.apm.endpoint"], "[0-9]{4,}", "{id}")`,
+          `replace_pattern(attributes["macro.apm.operation"], "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "{id}")`,
+          `replace_pattern(attributes["macro.apm.operation"], "[0-9a-fA-F]{12,}", "{id}")`,
+          `replace_pattern(attributes["macro.apm.operation"], "[0-9]{4,}", "{id}")`,
+          `replace_pattern(attributes["macro.apm.peer"], "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", "{id}")`,
+          `replace_pattern(attributes["macro.apm.peer"], "[0-9a-fA-F]{12,}", "{id}")`,
+          `replace_pattern(attributes["macro.apm.peer"], "[0-9]{4,}", "{id}")`,
+        ]
+      }
+      output {
+        traces = [
+          otelcol.connector.spanmetrics.all.input,
+          otelcol.processor.filter.operations.input,
+          otelcol.processor.filter.versions.input,
+          otelcol.connector.servicegraph.all.input,
+          otelcol.processor.tail_sampling.traces.input,
+        ]
+      }
+    }
+
+    // The series Tempo's metrics generator wrote, now from every span instead of
+    // the sampled ones, by endpoint, peer and HTTP status (./dimensions.nix).
+    // Latency is a native histogram: one series where fixed buckets took
+    // sixteen, so every endpoint fits Mimir's series limits. Internal spans are
+    // counted here by service only; `operations` has them by name.
+    otelcol.connector.spanmetrics "all" {
+      namespace = "traces.spanmetrics"
+      // Span names can hold ids; `endpoint` is the bounded part.
+      exclude_dimensions = ["span.name"]
+      dimension { name = "deployment.environment" }
+    dimension { name = "macro.apm.endpoint" }
+    dimension { name = "macro.apm.peer" }
+    dimension { name = "macro.apm.status" }
+      // Every instance of a service is one series.
+      resource_metrics_key_attributes = ["service.name"]
+      // Per service and replica. Past it, new combinations count in one series of
+      // the service labelled `otel_metric_overflow`.
+      aggregation_cardinality_limit = 1000
+      metrics_flush_interval = "30s"
+      metrics_expiration = "15m"
+      histogram {
+        unit = "s"
+        exponential { max_size = 160 }
+      }
+      exemplars { enabled = true }
+      output { metrics = [otelcol.processor.transform.series.input] }
+    }
+
+    // Each service's own work, by the names of its internal spans: a family of
+    // its own, so it has its own series limit in Mimir.
+    otelcol.processor.filter "operations" {
+      error_mode = "ignore"
+      traces {
+        span = [`attributes["macro.apm.operation"] == nil`]
+      }
+      output { traces = [otelcol.connector.spanmetrics.operations.input] }
+    }
+
+    otelcol.connector.spanmetrics "operations" {
+      namespace = "traces.operations"
+      exclude_dimensions = ["span.name", "span.kind"]
+      dimension { name = "deployment.environment" }
+    dimension { name = "macro.apm.operation" }
+      resource_metrics_key_attributes = ["service.name"]
+      aggregation_cardinality_limit = 1000
+      metrics_flush_interval = "30s"
+      metrics_expiration = "15m"
+      histogram {
+        unit = "s"
+        exponential { max_size = 160 }
+      }
+      exemplars { enabled = true }
+      output { metrics = [otelcol.processor.transform.series.input] }
+    }
+
+    // Which versions of each service are serving, and their errors: a deploy, a
+    // canary or a rollback, for the services that set `service.version`. Spans
+    // without one, and local and CI stacks, are dropped before they are counted,
+    // so they never take a version's place under the limit.
+    otelcol.processor.filter "versions" {
+      error_mode = "ignore"
+      traces {
+        span = [
+          `resource.attributes["service.version"] == nil`,
+          `IsMatch(resource.attributes["deployment.environment"], "^(ci|local)$")`,
+          `IsMatch(attributes["deployment.environment"], "^(ci|local)$")`,
+          // The connector reads a span's own attribute before its resource's.
+          `attributes["service.version"] != nil`,
+        ]
+      }
+      output { traces = [otelcol.connector.spanmetrics.versions.input] }
+    }
+
+    otelcol.connector.spanmetrics "versions" {
+      namespace = "traces.versions"
+      exclude_dimensions = ["span.name", "span.kind"]
+      dimension { name = "deployment.environment" }
+      dimension { name = "service.version" }
+      // Each version is counted apart and expires 15 minutes after its last
+      // span, so a service that deploys all day keeps counting new versions.
+      // Not the environment: a span may name its own, and two keys must never
+      // write one series.
+      resource_metrics_key_attributes = ["service.name", "service.version"]
+      aggregation_cardinality_limit = 100
+      metrics_flush_interval = "30s"
+      metrics_expiration = "15m"
+      // Counts only; the block is required even when disabled.
+      histogram {
+        disable = true
+        exponential { max_size = 2 }
+      }
+      output { metrics = [otelcol.processor.transform.series.input] }
+    }
+
+    otelcol.connector.servicegraph "all" {
+      dimensions = ["deployment.environment"]
+      virtual_node_peer_attributes = ["peer.service", "db.name", "db.system", "db.system.name"]
+      latency_histogram_buckets = ["100ms", "200ms", "400ms", "800ms", "1600ms", "3200ms", "6400ms", "12800ms"]
+      metrics_flush_interval = "30s"
+      store {
+        max_items = 10000
+        ttl = "10s"
+      }
+      output { metrics = [otelcol.processor.filter.unknown_peers.input] }
+    }
+
+    // A call whose other end sent no span and has no peer attribute would be an
+    // edge to "unknown".
+    otelcol.processor.filter "unknown_peers" {
+      error_mode = "ignore"
+      metrics {
+        datapoint = [`attributes["connection_type"] == "virtual_node" and attributes["server"] == "unknown"`]
+      }
+      output { metrics = [otelcol.processor.transform.series.input] }
+    }
+
+    // The generator's names and labels. Resource attributes would become a `job`
+    // and `instance` the generator's series never had.
+    otelcol.processor.transform "series" {
+      error_mode = "ignore"
+      metric_statements {
+        context = "metric"
+        statements = [
+          `set(unit, "") where name == "traces.spanmetrics.duration" or name == "traces.operations.duration"`,
+          `set(name, "traces.spanmetrics.latency") where name == "traces.spanmetrics.duration"`,
+          `set(name, "traces.operations.latency") where name == "traces.operations.duration"`,
+        ]
+      }
+      metric_statements {
+        context = "datapoint"
+        statements = [
+          `set(attributes["service"], attributes["service.name"]) where attributes["service.name"] != nil`,
+          // An overflow series has no dimensions; it stays its service's.
+          `set(attributes["service"], resource.attributes["service.name"]) where attributes["service"] == nil and resource.attributes["service.name"] != nil`,
+          `delete_key(attributes, "service.name")`,
+          // An edge is the server's environment's. Between two environments it also
+          // names the client's, or both edges would write one series.
+          `set(attributes["deployment.environment"], attributes["client_deployment.environment"]) where attributes["client_deployment.environment"] != nil`,
+          `set(attributes["deployment.environment"], attributes["server_deployment.environment"]) where attributes["server_deployment.environment"] != nil`,
+          `set(attributes["client_environment"], attributes["client_deployment.environment"]) where attributes["client_deployment.environment"] != nil and attributes["server_deployment.environment"] != nil and attributes["client_deployment.environment"] != attributes["server_deployment.environment"]`,
+          `delete_matching_keys(attributes, "^(client|server)_deployment.environment$")`,
+          `set(attributes["endpoint"], attributes["macro.apm.endpoint"]) where attributes["macro.apm.endpoint"] != nil`,
+          `set(attributes["endpoint"], attributes["macro.apm.operation"]) where attributes["macro.apm.operation"] != nil`,
+          `set(attributes["peer"], attributes["macro.apm.peer"]) where attributes["macro.apm.peer"] != nil`,
+          `set(attributes["http.response.status_code"], attributes["macro.apm.status"]) where attributes["macro.apm.status"] != nil`,
+          `delete_matching_keys(attributes, "^macro\\.apm\\.")`,
+        ]
+      }
+      metric_statements {
+        context = "resource"
+        statements = [`delete_matching_keys(attributes, ".*")`]
+      }
+      output { metrics = [otelcol.exporter.prometheus.series.input] }
+    }
+
+    otelcol.exporter.prometheus "series" {
+      include_target_info = false
+      include_scope_info = false
+      include_scope_labels = false
+      forward_to = [prometheus.remote_write.mimir.receiver]
+    }
+
+    // Every replica counts its own share of the traces, so each needs a label of
+    // its own; the StatefulSet's pod name stays across restarts.
+    prometheus.remote_write "mimir" {
+      external_labels = { sampler = constants.hostname }
+      endpoint {
+        url = "http://mimir.observability.svc.cluster.local:8080/api/v1/push"
+        send_native_histograms = true
+      }
+    }
+
+    otelcol.processor.tail_sampling "traces" {
+      decision_wait = "30s"
+      num_traces = 250000
+      // One shard: each has its own rate limiters, so more would multiply every
+      // budget. Late spans follow a trace that was kept. One that was dropped is
+      // forgotten once another is dropped, so its late spans are judged again and
+      // an error after the wait is still kept; a cache of one is what makes the
+      // processor forget it rather than remember it until `num_traces` is reached.
+      decision_cache = {
+        sampled_cache_size = 500000,
+        non_sampled_cache_size = 1,
+      }
+
+    policy {
+      name = "important-agent-harness-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["agent-harness-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-ai-editing-worker"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["ai-editing-worker"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-authentication-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["authentication-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-calendar-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["calendar-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-github-actions"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["github-actions"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-cloud-storage-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["cloud-storage-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 500
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-connection-gateway"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["connection-gateway"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-contacts-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["contacts-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-convert-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["convert-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-email-focus-worker"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["email-focus-worker"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-email-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["email-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 666
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-gitai-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["gitai-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-notification-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["notification-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-search-freshness-probe"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["search-freshness-probe"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-search-processing-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["search-processing-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-static-file-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["static-file-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-sync-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["sync-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-web-app"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["web-app"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-whatsapp-session-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["whatsapp-session-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-agent-harness-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "agent-harness-service" or attributes["service.name"] == "agent-harness-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-ai-editing-worker-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "ai-editing-worker" or attributes["service.name"] == "ai-editing-worker")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-authentication-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "authentication-service" or attributes["service.name"] == "authentication-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-calendar-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "calendar-service" or attributes["service.name"] == "calendar-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-github-actions-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "github-actions" or attributes["service.name"] == "github-actions")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-cloud-storage-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "cloud-storage-service" or attributes["service.name"] == "cloud-storage-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 250
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-connection-gateway-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "connection-gateway" or attributes["service.name"] == "connection-gateway")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-contacts-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "contacts-service" or attributes["service.name"] == "contacts-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-convert-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "convert-service" or attributes["service.name"] == "convert-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-email-focus-worker-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "email-focus-worker" or attributes["service.name"] == "email-focus-worker")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-email-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "email-service" or attributes["service.name"] == "email-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 333
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-gitai-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "gitai-service" or attributes["service.name"] == "gitai-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-notification-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "notification-service" or attributes["service.name"] == "notification-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-search-freshness-probe-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "search-freshness-probe" or attributes["service.name"] == "search-freshness-probe")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-search-processing-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "search-processing-service" or attributes["service.name"] == "search-processing-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-static-file-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "static-file-service" or attributes["service.name"] == "static-file-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-sync-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "sync-service" or attributes["service.name"] == "sync-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-web-app-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "web-app" or attributes["service.name"] == "web-app")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-whatsapp-session-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "whatsapp-session-service" or attributes["service.name"] == "whatsapp-session-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-other"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["agent_harness_service","authentication_service","calendar_service","connection_gateway_service","contacts_service","document_storage_service","document_upload_finalizer_local_worker","email_service","image_proxy_service","notification_service","pubsub_workers","search_processing_service","static_file_service","unfurl_service","whatsapp_session_service","other"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 200
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "important-other-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "none"
+      type = "string_attribute"
+    string_attribute {
+      key = "service.name"
+      values = ["agent-harness-service","ai-editing-worker","authentication-service","calendar-service","github-actions","cloud-storage-service","connection-gateway","contacts-service","convert-service","email-focus-worker","email-service","gitai-service","notification-service","search-freshness-probe","search-processing-service","static-file-service","sync-service","web-app","whatsapp-session-service"]
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$")) and (status.code == STATUS_CODE_ERROR or (kind == SPAN_KIND_SERVER and end_time_unix_nano - start_time_unix_nano >= 1000000000))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 100
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "perf"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`attributes["macro.sampling.class"] == "perf"`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 333
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "outlook"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(name, "^outlook\\.") or attributes["outlook.throttle_origin"] != nil or attributes["outlook.token_cache"] != nil)`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 1000
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-agent-harness-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["agent-harness-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-ai-editing-worker"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["ai-editing-worker"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-authentication-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["authentication-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-calendar-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["calendar-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-github-actions"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["github-actions"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-cloud-storage-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["cloud-storage-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 333
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-connection-gateway"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["connection-gateway"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-contacts-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["contacts-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-convert-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["convert-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-email-focus-worker"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["email-focus-worker"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-email-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["email-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 1000
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-gitai-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["gitai-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-notification-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["notification-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-search-freshness-probe"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["search-freshness-probe"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-search-processing-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["search-processing-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-static-file-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["static-file-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-sync-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["sync-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-web-app"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["web-app"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-whatsapp-session-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["whatsapp-session-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-agent-harness-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "agent-harness-service" or attributes["service.name"] == "agent-harness-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-ai-editing-worker-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "ai-editing-worker" or attributes["service.name"] == "ai-editing-worker")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-authentication-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "authentication-service" or attributes["service.name"] == "authentication-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-calendar-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "calendar-service" or attributes["service.name"] == "calendar-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-github-actions-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "github-actions" or attributes["service.name"] == "github-actions")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-cloud-storage-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "cloud-storage-service" or attributes["service.name"] == "cloud-storage-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-connection-gateway-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "connection-gateway" or attributes["service.name"] == "connection-gateway")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-contacts-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "contacts-service" or attributes["service.name"] == "contacts-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-convert-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "convert-service" or attributes["service.name"] == "convert-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-email-focus-worker-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "email-focus-worker" or attributes["service.name"] == "email-focus-worker")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-email-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "email-service" or attributes["service.name"] == "email-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 500
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-gitai-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "gitai-service" or attributes["service.name"] == "gitai-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-notification-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "notification-service" or attributes["service.name"] == "notification-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-search-freshness-probe-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "search-freshness-probe" or attributes["service.name"] == "search-freshness-probe")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-search-processing-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "search-processing-service" or attributes["service.name"] == "search-processing-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-static-file-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "static-file-service" or attributes["service.name"] == "static-file-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-sync-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "sync-service" or attributes["service.name"] == "sync-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-web-app-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "web-app" or attributes["service.name"] == "web-app")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-whatsapp-session-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "whatsapp-session-service" or attributes["service.name"] == "whatsapp-session-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-other"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["agent_harness_service","authentication_service","calendar_service","connection_gateway_service","contacts_service","document_storage_service","document_upload_finalizer_local_worker","email_service","image_proxy_service","notification_service","pubsub_workers","search_processing_service","static_file_service","unfurl_service","whatsapp_session_service","other"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "tenth-other-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "none"
+      type = "string_attribute"
+    string_attribute {
+      key = "service.name"
+      values = ["agent-harness-service","ai-editing-worker","authentication-service","calendar-service","github-actions","cloud-storage-service","connection-gateway","contacts-service","convert-service","email-focus-worker","email-service","gitai-service","notification-service","search-freshness-probe","search-processing-service","static-file-service","sync-service","web-app","whatsapp-session-service"]
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`not (IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "tenth"
+      type = "probabilistic"
+      probabilistic { sampling_percentage = 10 }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-agent-harness-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["agent-harness-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-ai-editing-worker"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["ai-editing-worker"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-authentication-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["authentication-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-calendar-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["calendar-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-github-actions"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["github-actions"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-cloud-storage-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["cloud-storage-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 666
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-connection-gateway"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["connection-gateway"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 666
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-contacts-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["contacts-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-convert-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["convert-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-email-focus-worker"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["email-focus-worker"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-email-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["email-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-gitai-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["gitai-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-notification-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["notification-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-search-freshness-probe"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["search-freshness-probe"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-search-processing-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["search-processing-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-static-file-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["static-file-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-sync-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["sync-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-web-app"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["web-app"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-whatsapp-session-service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["whatsapp-session-service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-agent_harness_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["agent_harness_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-authentication_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["authentication_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-calendar_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["calendar_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-connection_gateway_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["connection_gateway_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-contacts_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["contacts_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-document_storage_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["document_storage_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-document_upload_finalizer_local_worker"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["document_upload_finalizer_local_worker"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-email_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["email_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-image_proxy_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["image_proxy_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-notification_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["notification_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-pubsub_workers"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["pubsub_workers"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-search_processing_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["search_processing_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-static_file_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["static_file_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-unfurl_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["unfurl_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-whatsapp_session_service"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["whatsapp_session_service"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 66
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-agent-harness-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "agent-harness-service" or attributes["service.name"] == "agent-harness-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-ai-editing-worker-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "ai-editing-worker" or attributes["service.name"] == "ai-editing-worker")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-authentication-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "authentication-service" or attributes["service.name"] == "authentication-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-calendar-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "calendar-service" or attributes["service.name"] == "calendar-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-github-actions-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "github-actions" or attributes["service.name"] == "github-actions")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-cloud-storage-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "cloud-storage-service" or attributes["service.name"] == "cloud-storage-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 333
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-connection-gateway-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "connection-gateway" or attributes["service.name"] == "connection-gateway")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 333
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-contacts-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "contacts-service" or attributes["service.name"] == "contacts-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-convert-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "convert-service" or attributes["service.name"] == "convert-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-email-focus-worker-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "email-focus-worker" or attributes["service.name"] == "email-focus-worker")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-email-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "email-service" or attributes["service.name"] == "email-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-gitai-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "gitai-service" or attributes["service.name"] == "gitai-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-notification-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "notification-service" or attributes["service.name"] == "notification-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-search-freshness-probe-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "search-freshness-probe" or attributes["service.name"] == "search-freshness-probe")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-search-processing-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "search-processing-service" or attributes["service.name"] == "search-processing-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-static-file-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "static-file-service" or attributes["service.name"] == "static-file-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-sync-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "sync-service" or attributes["service.name"] == "sync-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-web-app-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "web-app" or attributes["service.name"] == "web-app")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-whatsapp-session-service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "whatsapp-session-service" or attributes["service.name"] == "whatsapp-session-service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-agent_harness_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "agent_harness_service" or attributes["service.name"] == "agent_harness_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-authentication_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "authentication_service" or attributes["service.name"] == "authentication_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-calendar_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "calendar_service" or attributes["service.name"] == "calendar_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-connection_gateway_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "connection_gateway_service" or attributes["service.name"] == "connection_gateway_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-contacts_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "contacts_service" or attributes["service.name"] == "contacts_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-document_storage_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "document_storage_service" or attributes["service.name"] == "document_storage_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-document_upload_finalizer_local_worker-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "document_upload_finalizer_local_worker" or attributes["service.name"] == "document_upload_finalizer_local_worker")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-email_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "email_service" or attributes["service.name"] == "email_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-image_proxy_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "image_proxy_service" or attributes["service.name"] == "image_proxy_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-notification_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "notification_service" or attributes["service.name"] == "notification_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-pubsub_workers-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "pubsub_workers" or attributes["service.name"] == "pubsub_workers")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-search_processing_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "search_processing_service" or attributes["service.name"] == "search_processing_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-static_file_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "static_file_service" or attributes["service.name"] == "static_file_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-unfurl_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "unfurl_service" or attributes["service.name"] == "unfurl_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-whatsapp_session_service-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "has"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(resource.attributes["service.name"] == "whatsapp_session_service" or attributes["service.name"] == "whatsapp_session_service")`]
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 33
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-other"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "some"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = ["other"]
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 166
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+    policy {
+      name = "nonProd-other-rootless"
+      type = "and"
+      and {
+    and_sub_policy {
+      name = "none"
+      type = "string_attribute"
+    string_attribute {
+      key = "service.name"
+      values = ["agent-harness-service","ai-editing-worker","authentication-service","calendar-service","github-actions","cloud-storage-service","connection-gateway","contacts-service","convert-service","email-focus-worker","email-service","gitai-service","notification-service","search-freshness-probe","search-processing-service","static-file-service","sync-service","web-app","whatsapp-session-service","agent_harness_service","authentication_service","calendar_service","connection_gateway_service","contacts_service","document_storage_service","document_upload_finalizer_local_worker","email_service","image_proxy_service","notification_service","pubsub_workers","search_processing_service","static_file_service","unfurl_service","whatsapp_session_service"]
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "absent"
+      type = "string_attribute"
+    string_attribute {
+      key = "macro.sampling.root"
+      values = [".+"]
+      enabled_regex_matching = true
+      cache_max_size = 100
+      invert_match = true
+    }
+    }
+    and_sub_policy {
+      name = "match"
+      type = "ottl_condition"
+    ottl_condition {
+      error_mode = "ignore"
+      span = [`(IsMatch(resource.attributes["deployment.environment"], "^(dev|development|ci|local)$") or IsMatch(attributes["deployment.environment"], "^(dev|development|ci|local)$"))`]
+    }
+    }
+    and_sub_policy {
+      name = "budget"
+      type = "rate_limiting"
+    rate_limiting {
+      spans_per_second = 83
+      burst_capacity = 20000
+    }
+    }
+
+      }
+    }
+
+      output { traces = [otelcol.processor.transform.unmark.input] }
+    }
+
+    otelcol.processor.transform "unmark" {
+      error_mode = "ignore"
+      trace_statements {
+        context = "span"
+        statements = [
+          `delete_key(attributes, "macro.sampling.root")`,
+          `delete_matching_keys(attributes, "^macro\\.apm\\.")`,
+        ]
+      }
+      output { traces = [otelcol.processor.batch.kept.input] }
+    }
+
+    otelcol.processor.batch "kept" {
+      timeout = "1s"
+      send_batch_size = 512
+      send_batch_max_size = 1024
+      output { traces = [otelcol.exporter.otlp.tempo.input] }
+    }
+
+    otelcol.exporter.otlp "tempo" {
+      client {
+        endpoint = "tempo-distributor.observability.svc.cluster.local:4317"
+        tls { insecure = true }
+      }
+      sending_queue { queue_size = 512 }
+    }
+kind: ConfigMap
+metadata:
+  labels:
+    app.kubernetes.io/component: config
+    app.kubernetes.io/instance: alloy-sampler
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: alloy
+    app.kubernetes.io/part-of: alloy
+    app.kubernetes.io/version: v1.22.0
+    helm.sh/chart: alloy-1.16.0
+  name: alloy-sampler
+  namespace: observability

@@ -1,15 +1,18 @@
 use super::CompaniesRepositoryImpl;
 use crate::domain::{
+    email_policy_api::EmailPolicyActor,
     email_privacy::{
         EmailBlockScope, EmailContributionConsent, EmailContributionMailbox, EmailPrivacyChange,
         EmailPrivacyRepository, EmailPrivacySettings, ExcludedEmailThread, ExcludedEmailThreads,
         mailbox_domains::{self, ConnectedMailboxDomain},
     },
+    email_rules::EmailPolicyAuditAction,
     model::CrmError,
 };
 use chrono::{DateTime, Utc};
 use opentelemetry::trace::TraceContextExt as _;
 use sqlx::PgConnection;
+use tracing::Instrument as _;
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use uuid::Uuid;
 
@@ -92,6 +95,21 @@ impl CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         for domain in domains {
             mailbox_domains::validate(&domain, EmailBlockScope::Team, &mailboxes)?;
+        }
+        Self::restore_mailbox_guard_timeouts(conn, previous).await
+    }
+
+    /// The same guard for domains about to be written as a team exclusion,
+    /// before any of their rows exist.
+    pub(super) async fn guard_team_domain_exclusions(
+        conn: &mut PgConnection,
+        team: Uuid,
+        domains: &[String],
+    ) -> Result<(), CrmError> {
+        let previous = Self::bound_mailbox_guard(conn).await?;
+        let mailboxes = Self::lock_mailbox_domains(conn, team, None, EmailBlockScope::Team).await?;
+        for domain in domains {
+            mailbox_domains::validate(domain, EmailBlockScope::Team, &mailboxes)?;
         }
         Self::restore_mailbox_guard_timeouts(conn, previous).await
     }
@@ -197,13 +215,36 @@ impl CompaniesRepositoryImpl {
         Ok(())
     }
 
-    pub(super) async fn eligible_interactions(
+    /// Whether the mailbox may contribute this address at all: a live primary
+    /// mailbox, current membership, consent (in a queued worker's exact
+    /// generation) and an unblocked domain. It reads no message history.
+    async fn admitted(
         conn: &mut PgConnection,
         team: Uuid,
         link: Uuid,
         email: &str,
-    ) -> Result<Option<EligibleInteractions>, CrmError> {
-        Self::eligible_interactions_with_authority(conn, team, link, email, None).await
+        authority: Option<crate::domain::email_policy_work::EmailHistoryAuthority>,
+    ) -> Result<bool, CrmError> {
+        use crate::domain::email_policy_work::EmailHistoryAuthority;
+        let (incarnation, version) = match authority {
+            Some(EmailHistoryAuthority::Policy(generation)) => (
+                Some(generation.consent_incarnation),
+                Some(generation.policy_version),
+            ),
+            None | Some(EmailHistoryAuthority::Legacy) => (None, None),
+        };
+        sqlx::query_file_scalar!(
+            "src/outbound/companies_repo/email_privacy/admission.sql",
+            team,
+            link,
+            email,
+            authority.is_some(),
+            incarnation,
+            version
+        )
+        .fetch_one(conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))
     }
 
     #[tracing::instrument(
@@ -213,6 +254,7 @@ impl CompaniesRepositoryImpl {
         err
     )]
     pub(super) async fn eligible_interactions_with_authority(
+        &self,
         conn: &mut PgConnection,
         team: Uuid,
         link: Uuid,
@@ -226,17 +268,117 @@ impl CompaniesRepositoryImpl {
             .execute(&mut *conn)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        // Retain lifecycle and membership locks through a population transaction.
-        // The pre-enrichment transaction ends before external work; the writer
-        // repeats admission and the history scan inside its own transaction.
+        // Reject stale work cheaply, without a mailbox row lock. Sync commits
+        // need that row while this potentially long address-history scan runs.
+        if !Self::admitted(conn, team, link, email, authority).await? {
+            return Ok(None);
+        }
+        let row = sqlx::query_file!(
+            "src/outbound/companies_repo/email_privacy/interactions.sql",
+            team,
+            link,
+            email
+        )
+        .fetch_one(&mut *conn)
+        .instrument(tracing::info_span!("crm.email_interaction_scan"))
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let (
+            Some(first_at),
+            Some(last_at),
+            Some(is_sent),
+            Some(first_message),
+            Some(first_thread),
+            Some(first_contact),
+            Some(last_message),
+            Some(last_thread),
+            Some(last_contact),
+            Some(last_is_sent),
+        ) = (
+            row.first_at,
+            row.last_at,
+            row.is_sent,
+            row.first_message_id,
+            row.first_thread_id,
+            row.first_contact_id,
+            row.last_message_id,
+            row.last_thread_id,
+            row.last_contact_id,
+            row.last_is_sent,
+        )
+        else {
+            return Ok(None);
+        };
+
+        #[cfg(test)]
+        if let Some(gate) = &self.after_eligible_scan {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
+        }
+
+        // In READ COMMITTED this recheck sees lifecycle changes committed
+        // during the scan. Writers retain their privacy/contact advisory locks
+        // across both phases, then keep these row locks through the CRM writes.
+        if !Self::lock_population_authority(conn, team, link, email, authority).await? {
+            return Ok(None);
+        }
+        // A provider deletion may have committed during the unlocked scan.
+        // Validate only its two scalar witnesses by primary key. A changed
+        // witness defers the job, so its next scan also runs without this lock.
+        let witnesses_valid = sqlx::query_file_scalar!(
+            "src/outbound/companies_repo/email_privacy/witnesses.sql",
+            link,
+            email,
+            first_message,
+            first_thread,
+            first_at,
+            is_sent,
+            first_contact,
+            last_message,
+            last_thread,
+            last_at,
+            last_is_sent,
+            last_contact
+        )
+        .fetch_one(&mut *conn)
+        .instrument(tracing::info_span!("crm.email_history_witnesses"))
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if !witnesses_valid {
+            return Err(CrmError::Contended);
+        }
+        Ok(Some(EligibleInteractions {
+            first_at,
+            last_at,
+            is_sent,
+        }))
+    }
+
+    #[tracing::instrument(
+        name = "crm.email_authority_recheck",
+        skip_all,
+        fields(team_id = %team, link_id = %link),
+        err
+    )]
+    async fn lock_population_authority(
+        conn: &mut PgConnection,
+        team: Uuid,
+        link: Uuid,
+        email: &str,
+        authority: Option<crate::domain::email_policy_work::EmailHistoryAuthority>,
+    ) -> Result<bool, CrmError> {
+        // Preserve mailbox/member -> consent -> domain/entity lock order.
+        // Lifecycle writers own the mailbox before revoking consent and do
+        // not acquire the team privacy lock.
         let live = sqlx::query_scalar!(
             "SELECT l.id FROM email_links l JOIN team_user tu ON tu.user_id = l.macro_id AND tu.team_id = $1 WHERE l.id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth FOR SHARE OF l FOR KEY SHARE OF tu",
             team, link
         ).fetch_optional(&mut *conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         if live.is_none() {
-            return Ok(None);
+            return Ok(false);
         }
-        // Reject stale/unsolicited work before scanning mailbox history.
+        // Consent can change while waiting for the mailbox guard; use a new
+        // statement snapshot, including the queued worker's exact generation.
         let consented = if let Some(authority) = authority {
             use crate::domain::email_policy_work::EmailHistoryAuthority;
             let (incarnation, version) = match authority {
@@ -276,26 +418,7 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?
         };
-        if !consented {
-            return Ok(None);
-        }
-        let row = sqlx::query_file!(
-            "src/outbound/companies_repo/email_privacy/interactions.sql",
-            team,
-            link,
-            email
-        )
-        .fetch_one(conn)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        Ok(match (row.first_at, row.last_at, row.is_sent) {
-            (Some(first_at), Some(last_at), Some(is_sent)) => Some(EligibleInteractions {
-                first_at,
-                last_at,
-                is_sent,
-            }),
-            _ => None,
-        })
+        Ok(consented)
     }
 }
 
@@ -425,19 +548,16 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         link: Uuid,
         email: &str,
     ) -> Result<bool, CrmError> {
-        let mut tx = self
+        // Admission only. The population transaction scans the address
+        // history once, after skipping a job that would change nothing: one
+        // job is queued per message, so most of a busy contact's jobs are
+        // duplicates that need no history at all.
+        let mut conn = self
             .pool
-            .begin()
+            .acquire()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let eligible =
-            Self::eligible_interactions(&mut tx, team, link, &email.to_ascii_lowercase())
-                .await?
-                .is_some();
-        tx.commit()
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        Ok(eligible)
+        Self::admitted(&mut conn, team, link, &email.to_ascii_lowercase(), None).await
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team), err)]
@@ -458,11 +578,35 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         let consent = Self::read_email_consent(&mut tx, team, user).await?;
         // The company team predicate lets the partial disabled-company index
         // drive this reload, including after an individual thread toggle.
+        // The materialized CTE keeps it in charge: unfenced, fresh statistics
+        // read every team's sync-off companies through the all-teams index,
+        // and joining domains by team let stale statistics loop over the
+        // team's whole domain list for each of them.
         let team_domains = sqlx::query_scalar!(
-            r#"SELECT domain AS "domain!" FROM crm_blocked_domains WHERE team_id = $1
-               UNION SELECT lower(d.domain) FROM crm_domains d JOIN crm_companies c ON c.id = d.company_id
-               WHERE d.team_id = $1 AND c.team_id = $1 AND NOT c.email_sync ORDER BY 1"#, team
+            r#"WITH sync_off AS MATERIALIZED (
+                   SELECT id FROM crm_companies WHERE team_id = $1 AND NOT email_sync
+               )
+               SELECT domain AS "domain!" FROM crm_blocked_domains WHERE team_id = $1
+               UNION SELECT lower(d.domain) FROM sync_off JOIN crm_domains d ON d.company_id = sync_off.id
+               ORDER BY 1"#, team
         ).fetch_all(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        // Removing a team domain is refused while its company is archived,
+        // whatever its sync state, and archiving turns sync off, so these
+        // domains are all on the list above. Keep `NOT email_sync` and
+        // `d.team_id` out: either lets the planner read past the team's
+        // archived companies.
+        let archived_team_domains = sqlx::query!(
+            r#"SELECT lower(d.domain) AS "domain!", c.id AS company_id FROM crm_companies c
+               JOIN crm_domains d ON d.company_id = c.id
+               WHERE c.team_id = $1 AND c.hidden"#,
+            team
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?
+        .into_iter()
+        .map(|row| (row.domain, row.company_id))
+        .collect();
         let personal_domains = sqlx::query_scalar!(
             "SELECT domain FROM crm_personal_email_blocklist WHERE team_id = $1 AND user_id = $2 ORDER BY domain", team, user
         ).fetch_all(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -482,6 +626,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             personal_domains,
             team_domain_warnings,
             personal_domain_warnings,
+            archived_team_domains,
             can_remove_team_domains: false,
         })
     }
@@ -491,6 +636,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         &self,
         team: Uuid,
         user: &str,
+        actor: &EmailPolicyActor,
         change: EmailPrivacyChange,
     ) -> Result<(), CrmError> {
         let mut tx = self
@@ -565,8 +711,36 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             }
             EmailPrivacyChange::SetConsent { enabled: false, .. } => {
                 // Withdrawal is independent of the current connection state.
-                sqlx::query!("UPDATE crm_email_consent SET enabled = FALSE, updated_at = now() WHERE team_id = $1 AND user_id = $2", team, user)
-                    .execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                let before = sqlx::query_scalar!(
+                    "SELECT policy_version FROM crm_email_consent WHERE team_id = $1 AND user_id = $2 FOR NO KEY UPDATE",
+                    team, user
+                ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                let stopped = sqlx::query!(
+                    r#"UPDATE crm_email_consent SET enabled = FALSE, updated_at = now() WHERE team_id = $1 AND user_id = $2
+                       RETURNING link_id, consent_incarnation, policy_version, mode, active_rule_revision"#,
+                    team, user
+                ).fetch_optional(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                // The history entry the policy API's withdrawal writes. The
+                // version moves only when sharing was on, so stopping again
+                // records nothing.
+                if let (Some(before), Some(stopped)) = (before, stopped)
+                    && stopped.policy_version != before
+                {
+                    let action = serde_json::to_value(EmailPolicyAuditAction::Withdrawn)
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    let actor_kind = serde_json::to_value(actor.kind)
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    sqlx::query!(
+                        r#"INSERT INTO crm_email_policy_audit
+                           (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
+                            action, actor_kind, agent_id, agent_session_id, previous_revision, next_revision, details)
+                           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $10, $11, $11, $12)"#,
+                        team, user, Uuid::now_v7(), stopped.link_id, stopped.consent_incarnation,
+                        stopped.policy_version, action, actor_kind, actor.agent_id, actor.session_id,
+                        stopped.active_rule_revision,
+                        serde_json::json!({ "mode": stopped.mode, "enabled": false, "consent_wording_version": 1 }),
+                    ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                }
                 // Do not wait for an outbox publisher holding its row lock
                 // through a network request. It and its consumer recheck consent.
                 backfill_user = false;

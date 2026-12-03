@@ -102,12 +102,15 @@ pub trait SoupRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<TouchedEntity>, Self::Err>> + Send;
 
     /// Every entity whose Companies property names one of `company_ids` or
-    /// whose Contacts property names one of `contact_ids`. Not authorized:
+    /// whose Contacts property names one of `contact_ids`. With
+    /// `custom_task_properties`, also every task whose own custom
+    /// entity-reference property names one of those records. Not authorized:
     /// each entity reaches the caller only through its own source query.
     fn crm_property_edges<'a>(
         &self,
         company_ids: &'a [uuid::Uuid],
         contact_ids: &'a [uuid::Uuid],
+        custom_task_properties: bool,
     ) -> impl Future<Output = Result<Vec<CrmPropertyEdge>, Self::Err>> + Send;
 
     /// Fetch one page of notified-at candidates: entities the user holds a
@@ -285,6 +288,39 @@ pub trait SoupService: Send + Sync + 'static {
                     sort_key: None,
                 })
             })
+        }
+    }
+
+    /// Run a Soup query with authoritative document server facts and the
+    /// touched and notified stamps of a `touched_by_me` or `notified_at` page,
+    /// without frecency.
+    ///
+    /// Implementations without stamps return every item unstamped. The
+    /// production service overrides this method, and a wrapper must forward
+    /// it, or pages lose their stamps.
+    fn get_user_soup_with_stamps_and_projection<T>(
+        &self,
+        req: SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+    ) -> impl Future<
+        Output = Result<SoupOutput<T, SoupProjectionHydration<EnrichedSoupItem>>, SoupErr>,
+    > + Send
+    where
+        SoupRequest<T>: IntoSoupReqAst,
+        T: Clone + Serialize + Send,
+    {
+        async move {
+            self.get_user_soup_with_projection(req, team_receipt)
+                .await
+                .map(|output| {
+                    output.map(|hydration| {
+                        hydration.map(|item| {
+                            EnrichedSoupItem::from(
+                                item.map_extra(|()| SoupPropertiesField::default()),
+                            )
+                        })
+                    })
+                })
         }
     }
 
@@ -504,6 +540,20 @@ where
     {
         (**self)
             .get_user_soup_with_frecency_and_projection(req, team_receipt)
+            .await
+    }
+
+    async fn get_user_soup_with_stamps_and_projection<T>(
+        &self,
+        req: SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+    ) -> Result<SoupOutput<T, SoupProjectionHydration<EnrichedSoupItem>>, SoupErr>
+    where
+        SoupRequest<T>: IntoSoupReqAst,
+        T: Clone + Serialize + Send,
+    {
+        (**self)
+            .get_user_soup_with_stamps_and_projection(req, team_receipt)
             .await
     }
 

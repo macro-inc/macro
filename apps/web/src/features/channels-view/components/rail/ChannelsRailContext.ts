@@ -2,6 +2,7 @@ import type { ListController, ListScrollHandle } from '@app/components/list';
 import type { ChannelPreviewSelection } from '@app/features/next-soup/utils';
 import { createAssertedContextProvider } from '@core/context/createContext';
 import type { ChannelEntity } from '@entity';
+import type { ChannelNotificationSettingsState } from '@notifications/primitives/create-channel-notification-settings';
 import type { ChannelLabel } from '@service-storage/generated/schemas/channelLabel';
 import type { ChannelLabelRule } from '@service-storage/generated/schemas/channelLabelRule';
 import type { ChannelLabelScopeSelection } from '@service-storage/generated/schemas/channelLabelScopeSelection';
@@ -42,11 +43,12 @@ export type ChannelRailRow =
       group: ChannelsGroup;
     }
   | {
-      /** Loading or retry feedback after an open section's available channels. */
+      /** Loading, retry or Load more after an open section's available channels. */
       kind: 'reference-status';
       id: `reference-status:${ChannelSectionKey}`;
+      section: ChannelSectionKey;
       group: 'favorites' | 'team_channels';
-      state: 'loading' | 'error';
+      state: ChannelReferenceStatus;
     }
   | {
       kind: 'favorite';
@@ -128,6 +130,15 @@ export const rowKeyForLabel = (labelId: string) => `label:${labelId}` as const;
 export const domIdForRow = (railId: string, rowId: string) =>
   `${railId}-${rowId}`;
 
+/** Indexes `[start, end)` of a section's rows. */
+export type ChannelSectionRange = { start: number; end: number };
+
+/**
+ * What an open section's members still need: a lookup in progress, a failed
+ * one to retry, or Load more after a run of members no lookup found.
+ */
+export type ChannelReferenceStatus = 'loading' | 'error' | 'more';
+
 export type ChannelRailActivationMetadata = {
   event?: MouseEvent;
   newSplit?: boolean;
@@ -136,6 +147,8 @@ export type ChannelRailActivationMetadata = {
 export type ChannelsRailContext = {
   railId: string;
   list: ListController<ChannelRailRow, ChannelRailActivationMetadata>;
+  /** Gives the list the keyboard back on its focused row. */
+  focusList: () => void;
   sectionsEnabled: Accessor<boolean>;
   tab: Accessor<ChannelsTab>;
   selectTab: (tab: ChannelsTab) => void;
@@ -162,6 +175,26 @@ export type ChannelsRailContext = {
   retryLabels: () => Promise<void>;
   /** Retry unresolved channels referenced by section membership or favorites. */
   retryReferencedChannels: () => Promise<void>;
+  /** Look up more of a section's members after a run of misses paused it. */
+  discoverMoreReferencedChannels: (section: ChannelSectionKey) => void;
+  /**
+   * The rows of a section on screen, as indexes `[start, end)` of its rows
+   * including overscan, or `undefined` while it is collapsed or off screen.
+   * Only these rows' channels are fetched by ID.
+   */
+  reportSectionRange: (
+    section: ChannelSectionKey,
+    range: ChannelSectionRange | undefined
+  ) => void;
+  /**
+   * Whether any of a section, open or collapsed, is on screen. The unread
+   * projection reads its later pages only for sections on screen that list
+   * every unread member.
+   */
+  reportSectionOnScreen: (
+    section: ChannelSectionKey,
+    onScreen: boolean
+  ) => void;
   isLabelOpen: (labelId: string) => boolean;
   toggleLabel: (labelId: string) => void;
   /** The Channels section's rendered rows: label headings and channels. */
@@ -210,6 +243,8 @@ export type ChannelsRailContext = {
   muteSection: (section: ChannelSectionKey, muted: boolean) => Promise<void>;
   snoozeSection: (section: ChannelSectionKey, until?: Date) => Promise<void>;
   sectionNotificationsDisabled: (section: ChannelSectionKey) => boolean;
+  /** The viewer's channel and section notification settings, as ingress applies them. */
+  channelNotifications: ChannelNotificationSettingsState;
   sortBy: (group: ChannelsSortGroup) => ChannelListSort;
   setSortBy: (group: ChannelsSortGroup, sort: ChannelListSort) => void;
   sectionPreferences: (section: ChannelSectionKey) => ChannelSectionPreferences;

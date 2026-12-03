@@ -41,16 +41,15 @@ releases fail on a Projects (classic) error before adding the label.
 - Before requesting another run, remove `run-ci` if it remains on the PR, then
   add it again. The new run cancels any run still going for the same PR.
 - Draft PRs run too.
-- Only PRs into `main` run. A stacked PR, based on another branch, gets no
-  `CI gate` and the label does nothing until its base is `main`. To run
-  one, set its base to `main`
-  (`gh api -X PATCH repos/macro-inc/macro/pulls/<pr> -f base=main`), wait
-  until `gh pr view <pr> --json baseRefName,mergeable` says `main` and
-  `MERGEABLE`, take the label off and add it again, and set the base back
-  when `CI gate` has its result. The run tests the PR merged with `main`,
-  so what `main` has gained since the stack last merged it is part of what
-  runs. While its base is `main` the PR's diff holds its parents' commits:
-  it is not to be merged then.
+- Keep native stack members based on their parent branches and add `run-ci` to
+  each member. Verify each exact head with `gh pr checks --watch`; GitHub rejects
+  base retargeting while a PR belongs to a native stack. If the gate stays
+  unrequested, report the CI blocker instead of unstacking or rewriting history.
+- A non-native stacked PR whose label starts no run can temporarily target `main`
+  (`gh api -X PATCH repos/macro-inc/macro/pulls/<pr> -f base=main`). Wait until
+  its base is `main` and it is `MERGEABLE`, then remove and re-add `run-ci`.
+  Restore its parent base after the gate finishes. Do not merge it while it
+  targets `main`, because that diff includes the parent layer.
 - Other labels never start or cancel CI.
 - The email end-to-end suites are not in `PR CI`. For a PR that changes
   email, calendar or those suites, also run them on the branch by hand:
@@ -65,9 +64,12 @@ releases fail on a Projects (classic) error before adding the label.
 
 ## Wait for it
 
-Use the `babysit-pr` skill's watcher: `pr-wait <pr> --until green`. It exits 1
-with the command to run when CI has not run on the head, and exits 1 when
-`CI gate` fails. Never poll with your own loop.
+Once `CI gate` says `Running on <sha>`, watch it with
+`gh pr checks <pr> --watch --required --fail-fast`. It returns when the
+required checks (`CI gate`, `cla`) finish, and exits nonzero when one fails.
+Don't start it while `CI gate` says `Not run on this commit`: that status
+stays pending until a run starts, so the watch never ends. Never poll with
+your own loop.
 
 To read the state once, look at the `CI gate` row of `gh pr checks <pr>`:
 
@@ -91,16 +93,24 @@ and says why in `CI gate`.
 After every run, inspect `gh pr checks <pr>` and confirm that `CI gate`
 passes on the latest PR commit. Read every failed job's logs with
 `gh run view <run-id> --log-failed` before deciding what to fix. Checks inside
-that run use names such as `Web App / Typecheck` or `Cloud Storage / test`.
+that run use names such as `Web App / Typecheck` or `Cloud Storage / check`.
+The test suites are not in that run: they run on `main` after the merge
+([Main tests](../../../docs/development/ci.md#main-tests)), so run the tests
+your change affects locally before adding the label.
 
 - Fix every real failure caused by the branch, run the affected local checks,
   commit, and push. Request CI again by removing `run-ci` if it remains, then
   adding it again.
-- For an unrelated failure, record the job, error, and evidence in the PR body
-  and `PROGRESS.md`; remove personal data and secrets from error excerpts.
-  Rerun CI once through `run-ci` to check whether the failure is flaky. If the
-  same unrelated failure persists, report the blocker and leave the PR incomplete
-  instead of rerunning indefinitely.
+- For a failure unrelated to the branch, such as a flaky job, record the job,
+  error, and evidence in the PR body, without personal data or secrets. On a PR
+  from this repository, re-run only the failed jobs of the `PR CI` run for the
+  PR's current head (`gh run rerun <run-id> --failed`); fork PRs follow
+  [Fork PRs](#fork-prs). The `CI gate` job depends on every check, so it
+  reruns too and sets the `CI gate` status when it finishes; no new label is
+  needed. Until then the status still shows the previous failure, so wait with
+  `gh run watch <run-id>` rather than acting on it. If the same unrelated
+  failure persists after one rerun, report the blocker and leave the PR
+  incomplete instead of rerunning indefinitely.
 - For branch failures, repeat the fix-and-rerun cycle until the latest commit
   passes. Review later CI failures without waiting for another request. Do not
   declare the PR done until `CI gate` passes on its latest commit.

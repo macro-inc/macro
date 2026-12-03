@@ -13,7 +13,8 @@ import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
-import { ChannelsContextProvider } from '@core/context/channels';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
+import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvider';
 import { UserContextProvider } from '@core/context/user';
@@ -25,6 +26,7 @@ import { EntityProvider } from '@entity';
 import { Popover } from '@kobalte/core/popover';
 import type { NotificationSource } from '@notifications';
 import { authKeys, type UserInfoData } from '@queries/auth/user-info';
+import { staticChannelDirectory } from '@queries/channel/directory';
 import { queryClient } from '@queries/client';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
@@ -39,6 +41,7 @@ import { CallOverlay } from '../../CallOverlay';
 import { ActiveCallHeader } from '../../views/ActiveCallHeader';
 import { ActiveCallPopover } from '../../views/ActiveCallPopover';
 import { CallMiniPlayer } from '../../views/CallMiniPlayer';
+import { RecordingConsentHost } from '../../views/RecordingConsentHost';
 import { CallDiscussionContent } from '../CallDiscussionContent';
 
 function SeedVolume() {
@@ -83,7 +86,9 @@ function Fixture() {
           <EntityProvider>
             <UserContextProvider>
               <EmailLinksContextProvider>
-                <ChannelsContextProvider>
+                <ChannelDirectoryProvider
+                  directory={staticChannelDirectory(() => [])}
+                >
                   <QuickAccessProvider>
                     <GlobalAppStateProvider
                       notificationSource={notifications}
@@ -94,14 +99,18 @@ function Fixture() {
                           activeTab={tab}
                           setActiveTab={setTab}
                         >
-                          <button
-                            class="absolute top-0 left-0 z-50"
-                            onClick={() =>
-                              queryClient.refetchQueries({ type: 'all' })
-                            }
-                          >
-                            Refresh discussion
-                          </button>
+                          {/* `refresh=off` hides it: it sits over the
+                              Recording pill, which a preview taps. */}
+                          <Show when={params.get('refresh') !== 'off'}>
+                            <button
+                              class="absolute top-0 left-0 z-50"
+                              onClick={() =>
+                                queryClient.refetchQueries({ type: 'all' })
+                              }
+                            >
+                              Refresh discussion
+                            </button>
+                          </Show>
                           <Show when={params.has('miniPlayerFocus') && !away()}>
                             <button
                               class="absolute top-0 right-0 z-50"
@@ -116,6 +125,7 @@ function Fixture() {
                             <CallFullscreenProvider
                               callId={() => 'fixture-call'}
                             >
+                              <RecordingConsentHost call={useCallContext()} />
                               <main
                                 class="h-screen bg-page text-ink"
                                 data-call-pin={activePin() ? 'pinned' : 'auto'}
@@ -204,13 +214,14 @@ function Fixture() {
                                   </Switch>
                                 </Suspense>
                               </main>
+                              <ToastRegion />
                             </CallFullscreenProvider>
                           </CallVolumeProvider>
                         </ChannelTabProvider>
                       </DragDropProvider>
                     </GlobalAppStateProvider>
                   </QuickAccessProvider>
-                </ChannelsContextProvider>
+                </ChannelDirectoryProvider>
               </EmailLinksContextProvider>
             </UserContextProvider>
           </EntityProvider>

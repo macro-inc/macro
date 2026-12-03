@@ -16,22 +16,25 @@ mod test;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::AsRefStr, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 pub enum SetupPhase {
-    /// Reservation until payment (or comp) confirmation; a charge runs
-    /// beside [`Self::Create`].
-    Payment,
     /// Provisioning until the guest boots: outbox wait, fleet create, any capacity wait.
     Create,
     /// Guest boot until macrod enrolls, claims its harness and connects.
     Boot,
+    /// An agent teammate's computer: macrod connected until the agent is
+    /// handed over.
+    AgentHandoff,
+    /// The hand-off until the agent reports online.
+    AgentStart,
 }
 
 impl SetupPhase {
     /// Span name for this wait.
     pub fn span_name(self) -> &'static str {
         match self {
-            Self::Payment => "computer.setup.payment",
             Self::Create => "computer.setup.create",
             Self::Boot => "computer.setup.boot",
+            Self::AgentHandoff => "computer.setup.agent_handoff",
+            Self::AgentStart => "computer.setup.agent_start",
         }
     }
 }
@@ -47,13 +50,14 @@ pub struct PhaseTiming {
     pub ended_at: DateTime<Utc>,
 }
 
-/// Whether the purchase's payment is confirmed yet.
+/// Where an agent teammate's computer is in handing its agent over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PaymentProgress {
-    /// Comped, or the charge reached the subscription.
-    Settled,
-    /// The charge is still running beside provisioning.
-    Charging,
+pub struct AgentProgress {
+    /// The agent reported online: this event is its report. Giving up on a
+    /// start also stops the wait, but is no report.
+    pub reported_online: bool,
+    /// macrod took the agent: this event says the hand-off finished.
+    pub delivered: bool,
 }
 
 /// Milestones of one computer's first setup; latched once macrod connects.
@@ -61,12 +65,8 @@ pub enum PaymentProgress {
 pub struct SetupTimeline {
     /// The purchase reserved capacity (the reservation's creation).
     pub reserved_at: DateTime<Utc>,
-    /// Payment or comp confirmed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub paid_at: Option<DateTime<Utc>>,
     /// The computer was created from its reservation and began
-    /// provisioning. Absent in rows written before it existed, which
-    /// provisioned only once paid.
+    /// provisioning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provisioned_at: Option<DateTime<Utc>>,
     /// The guest started booting.
@@ -78,6 +78,12 @@ pub struct SetupTimeline {
     /// The guest waited for host capacity before it could boot.
     #[serde(default)]
     pub waited_for_capacity: bool,
+    /// The agent teammate was first handed to macrod.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_delivered_at: Option<DateTime<Utc>>,
+    /// The agent teammate first reported online.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_online_at: Option<DateTime<Utc>>,
 }
 
 impl SetupTimeline {
@@ -85,11 +91,12 @@ impl SetupTimeline {
     pub fn started(now: DateTime<Utc>) -> Self {
         Self {
             reserved_at: now,
-            paid_at: None,
             provisioned_at: None,
             booting_at: None,
             connected_at: None,
             waited_for_capacity: false,
+            agent_delivered_at: None,
+            agent_online_at: None,
         }
     }
 
@@ -103,33 +110,52 @@ impl SetupTimeline {
         self.connected_at.map(|end| (self.reserved_at, end))
     }
 
-    /// When provisioning began: [`Self::provisioned_at`], or for rows
-    /// written before it, the payment confirmation that started it.
+    /// When provisioning began.
     pub fn provisioning_started_at(&self) -> Option<DateTime<Utc>> {
-        self.provisioned_at.or(self.paid_at)
+        self.provisioned_at
+    }
+
+    /// Record an agent teammate's first hand-off and first online report at
+    /// `now`; returns the waits that ended. Only once macrod has connected,
+    /// and only the first of each: redeliveries and restarts add nothing.
+    pub fn advance_agent(&mut self, agent: AgentProgress, now: DateTime<Utc>) -> Vec<PhaseTiming> {
+        let mut finished = Vec::new();
+        if let Some(connected_at) = self.connected_at
+            && self.agent_delivered_at.is_none()
+            && agent.delivered
+        {
+            self.agent_delivered_at = Some(now);
+            finished.push(PhaseTiming {
+                phase: SetupPhase::AgentHandoff,
+                started_at: connected_at,
+                ended_at: now,
+            });
+        }
+        if let Some(delivered_at) = self.agent_delivered_at
+            && self.agent_online_at.is_none()
+            && agent.reported_online
+        {
+            self.agent_online_at = Some(now);
+            finished.push(PhaseTiming {
+                phase: SetupPhase::AgentStart,
+                started_at: delivered_at,
+                ended_at: now,
+            });
+        }
+        finished
     }
 
     /// Record the milestones the state reached at `now`; returns the waits
     /// that ended, oldest first. Later restarts and reprovisioning add
-    /// nothing, but a charge that settles after setup still ends the
-    /// payment wait.
+    /// nothing.
     pub fn advance(
         &mut self,
         phase: &Phase,
         macrod_connected: bool,
         waiting_for_capacity: bool,
-        payment: PaymentProgress,
         now: DateTime<Utc>,
     ) -> Vec<PhaseTiming> {
         let mut finished = Vec::new();
-        if self.paid_at.is_none() && payment == PaymentProgress::Settled {
-            self.paid_at = Some(now);
-            finished.push(PhaseTiming {
-                phase: SetupPhase::Payment,
-                started_at: self.reserved_at,
-                ended_at: now,
-            });
-        }
         if self.complete() {
             return finished;
         }

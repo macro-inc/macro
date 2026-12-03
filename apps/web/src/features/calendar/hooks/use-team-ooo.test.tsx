@@ -13,12 +13,20 @@ import {
   QueryClientProvider,
   useQueries,
 } from '@tanstack/solid-query';
-import { type Accessor, createSignal, For, Suspense } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createRoot,
+  createSignal,
+  For,
+  Suspense,
+} from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TEAM_OOO_SOURCE_ID } from '../types';
 import {
   teamOooWindows,
   useTeamOooEvents,
+  useTeamOooMemberSelection,
   useUpcomingTeamOoo,
 } from './use-team-ooo';
 
@@ -28,16 +36,44 @@ const requests = vi.hoisted(() => ({
       (range: CalendarOccurrenceQueryRange) => Promise<TeamOutOfOfficeItem[]>
     >(),
 }));
+const waiters: (() => void)[] = [];
 
+function when(predicate: () => boolean) {
+  return new Promise<void>((resolve) => {
+    waiters.push(
+      createRoot((dispose) => {
+        createEffect(() => {
+          if (!predicate()) return;
+          dispose();
+          resolve();
+        });
+        return dispose;
+      })
+    );
+  });
+}
+
+const [viewer, setViewer] = createSignal('user');
+const [team, setTeam] = createSignal<{
+  team: { id: string };
+  members: { user_id: string }[];
+}>();
 vi.mock('@core/context/user', () => ({
-  useUserId: () => () => 'user',
+  useUserId: () => viewer,
 }));
 vi.mock('@core/user', () => ({
   getDisplayName: () => 'Ada',
   tryMacroId: (id: string) => id,
 }));
 vi.mock('@queries/team/teams', () => ({
-  useCurrentTeamQuery: () => ({ isSuccess: false }),
+  useCurrentTeamQuery: () => ({
+    get isSuccess() {
+      return team() !== undefined;
+    },
+    get data() {
+      return team();
+    },
+  }),
 }));
 vi.mock('./use-calendar-ui-flag', () => ({
   useCalendarTeamOooFlag: () => () => true,
@@ -58,7 +94,10 @@ vi.mock('@queries/calendar/team-ooo', () => ({
 
 afterEach(() => {
   cleanup();
+  for (const dispose of waiters.splice(0)) dispose();
   requests.teamOoo.mockReset();
+  setTeam(undefined);
+  setViewer('user');
   vi.useRealTimers();
 });
 
@@ -91,7 +130,190 @@ function TeamOooTitles(props: {
   );
 }
 
+describe('useTeamOooMemberSelection', () => {
+  it('persists explicit choices independently of the team, viewer, and master switch', () => {
+    const firstTeam = {
+      team: { id: 'team-one' },
+      members: ['user', 'g', 'f', 'e', 'd', 'c', 'b', 'a'].map((user_id) => ({
+        user_id,
+      })),
+    };
+    setTeam(firstTeam);
+    let selection!: ReturnType<typeof useTeamOooMemberSelection>;
+    function Probe() {
+      selection = useTeamOooMemberSelection();
+      return null;
+    }
+    const first = render(() => <Probe />);
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+    ]);
+    selection.setMembersVisible(['a'], false);
+    selection.setMembersVisible(['g'], true);
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'b',
+      'c',
+      'd',
+      'e',
+      'g',
+    ]);
+    setTeam({ ...firstTeam, team: { id: 'team-two' } });
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+    ]);
+    setTeam(firstTeam);
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'b',
+      'c',
+      'd',
+      'e',
+      'g',
+    ]);
+    setViewer('another-viewer');
+    expect([...selection.selectedMemberIds()]).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+    ]);
+    setViewer('user');
+    selection.setMembersVisible(['b', 'c', 'd', 'e', 'g'], false);
+    expect(selection.selectedMemberIds().size).toBe(0);
+    const persisted = JSON.parse(
+      localStorage.getItem('macro:pref:calendar:settings') ?? '{}'
+    );
+    expect(
+      persisted.teamOooMemberSelections[JSON.stringify(['user', 'team-one'])]
+    ).toEqual([]);
+    first.unmount();
+    render(() => <Probe />);
+    expect(selection.selectedMemberIds().size).toBe(0);
+    selection.setMembersVisible(['g', 'unknown'], true);
+    expect([...selection.selectedMemberIds()]).toEqual(['g']);
+  });
+});
 describe('useTeamOooEvents', () => {
+  it('filters one member without refetching or hiding other members', async () => {
+    const range = localRange(new Date(), 7);
+    requests.teamOoo.mockResolvedValue([
+      vacation(range),
+      { ...vacation(range), eventId: 'other', ownerId: 'other-member' },
+    ]);
+    const [hidden, setHidden] = createSignal<ReadonlySet<string>>(new Set());
+    let data: ReturnType<typeof useTeamOooEvents> | undefined;
+    function Harness() {
+      data = useTeamOooEvents({
+        range: () => range,
+        isSourceVisible: (id) => !hidden().has(id),
+      });
+      return null;
+    }
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(() => (
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>
+    ));
+    await waitFor(() =>
+      expect(data?.events().map((event) => event.eventId)).toEqual([
+        'other',
+        'vacation',
+      ])
+    );
+    const reads = requests.teamOoo.mock.calls.length;
+    setHidden(new Set(['team-ooo:teammate']));
+    expect(data?.events().map((event) => event.eventId)).toEqual(['other']);
+    setHidden(new Set<string>());
+    expect(data?.events().map((event) => event.eventId)).toEqual([
+      'other',
+      'vacation',
+    ]);
+    expect(requests.teamOoo).toHaveBeenCalledTimes(reads);
+    client.clear();
+  });
+  it('exposes loading and failure only while the overlay is enabled', async () => {
+    let reject!: (error: Error) => void;
+    requests.teamOoo.mockReturnValue(
+      new Promise((_, rejectPromise) => {
+        reject = rejectPromise;
+      })
+    );
+    const [visible, setVisible] = createSignal(true);
+    const range = localRange(new Date(), 7);
+    let data: ReturnType<typeof useTeamOooEvents> | undefined;
+    function Harness() {
+      data = useTeamOooEvents({
+        range: () => range,
+        isSourceVisible: () => visible(),
+      });
+      return null;
+    }
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(() => (
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>
+    ));
+    expect(data?.isPending()).toBe(true);
+    await waitFor(() => expect(requests.teamOoo).toHaveBeenCalled());
+    reject(new Error('Unavailable'));
+    await waitFor(() => expect(data?.isError()).toBe(true));
+    expect(data?.events()).toEqual([]);
+    setVisible(false);
+    expect(data?.isError()).toBe(false);
+    expect(data?.isPending()).toBe(false);
+  });
+
+  it('retains settled windows after a failed refresh but not for an uncached range', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2026, 9, 23, 12));
+    const [range, setRange] = createSignal(
+      localRange(new Date(2026, 11, 27), 3)
+    );
+    requests.teamOoo.mockImplementation(async (window) => [vacation(window)]);
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    let data: ReturnType<typeof useTeamOooEvents> | undefined;
+    function Harness() {
+      data = useTeamOooEvents({ range });
+      return null;
+    }
+    render(() => (
+      <QueryClientProvider client={client}>
+        <Harness />
+      </QueryClientProvider>
+    ));
+    await when(() => data?.events().length === 2);
+    const ids = data?.events().map((event) => event.id);
+
+    requests.teamOoo.mockRejectedValueOnce(new Error('Refresh unavailable'));
+    await client.refetchQueries({ queryKey: ['team-ooo'] });
+    await when(() => data?.isError() === true);
+    expect(data?.events().map((event) => event.id)).toEqual(ids);
+    expect(data?.eventsById().size).toBe(2);
+    expect(data?.isPending()).toBe(false);
+
+    requests.teamOoo.mockRejectedValue(new Error('Range unavailable'));
+    setRange(localRange(new Date(2027, 4, 3), 3));
+    expect(data?.events()).toEqual([]);
+    await when(() => data?.isError() === true);
+    expect(data?.events()).toEqual([]);
+  });
+
   it('drops the overlay and skips the request while team out of office is hidden', async () => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);

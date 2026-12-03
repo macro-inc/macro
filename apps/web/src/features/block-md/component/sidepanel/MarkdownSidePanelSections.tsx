@@ -1,50 +1,42 @@
 import { EntityActivitySectionConditional } from '@app/features/activity/views/entity-activity-section';
+import { CRM_RECORD_PROPERTY_ORDER } from '@app/features/crm/crm-record-properties';
 import {
   EntityPropertiesSection,
   EntityTagsSection,
 } from '@app/features/property/side-panel/properties';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import {
-  GithubPullRequestDetailsRows,
-  SidePanel,
-} from '@components/app/side-panel';
+import { SidePanel } from '@components/app/side-panel';
 import {
   EntityMetadata,
   EntityMetadataRow,
 } from '@components/app/side-panel/EntityMetadata';
 import type { SidePanelSectionLayout } from '@components/app/side-panel/SidePanel';
-import { useSplitLayout } from '@components/app/split-layout/layout';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { Wordcount } from '@core/component/LexicalMarkdown/component/status/Wordcount';
 import { Notifications } from '@core/component/Notifications';
 import { References } from '@core/component/References';
-import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
 import type { Entity } from '@core/types';
 import type { DateValue } from '@core/util/date';
-import { openExternalUrl } from '@core/util/url';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
-import { buildTaskProjectDefaultProperty } from '@entity/extractors-property';
 import { useOpenEntityNotifications } from '@notifications';
 import {
   getBuiltinPropertyIds,
   getDefaultPinnedProperties,
   SYSTEM_PROPERTY_IDS,
 } from '@property/constants';
+import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { queryReadyGate } from '@queries/gate';
 import { useAttachmentReferencesQuery } from '@queries/storage/attachment-references';
 import { useDocumentMetadataQuery } from '@queries/storage/document-metadata';
-import {
-  type GithubPullRequestWithDetails,
-  useDocumentGithubPullRequestsQuery,
-} from '@queries/storage/github-pull-requests';
 import type { EntityType as PropertiesEntityType } from '@service-properties/generated/schemas/entityType';
 import { createCallback } from '@solid-primitives/rootless';
-import { cn } from '@ui';
-import { createMemo, For, Show } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 import { useMarkdownDocument } from '../../context/markdown-document-context';
 import { createPinnedProperties } from '../../primitives/create-pinned-properties';
 import { useMarkdownName } from '../MarkdownNameProvider';
 import { TaskDuplicateMatchesSidePanelSection } from '../TaskDuplicateMatches';
+import { GithubSidePanelSection } from './GithubSidePanelSection';
+import { useMarkdownPanelRows } from './markdown-panel-rows';
 
 /** Registers markdown panel sections and shared metadata. */
 export function MarkdownSidePanelSections() {
@@ -93,7 +85,7 @@ export function MarkdownSidePanelSections() {
         entityType={propertiesEntityType()}
         order={40}
       />
-      <GithubSectionConditional documentId={documentId()} isTask={isTask()} />
+      <GithubSidePanelSection documentId={documentId()} isTask={isTask()} />
       <NotificationsSectionConditional entity={entity()} />
       <ReferencesSectionConditional documentId={documentId()} />
       <Show when={isTask()}>
@@ -180,14 +172,24 @@ function PropertiesSectionContent(props: {
   const mdData = state.editor.md;
 
   const entityType: PropertiesEntityType = props.isTask ? 'TASK' : 'DOCUMENT';
+  const startDateEnabled = useStartDateEnabled();
+  const pairsStartAndDue = () => props.isTask && startDateEnabled();
+  // A task joins a project through its Project property, edited like the others.
+  const panelRows = useMarkdownPanelRows(() => props.isTask, pairsStartAndDue);
+  const propertyOrder = () => {
+    if (!props.isTask) return PINNED_ORDER;
+    return pairsStartAndDue() ? TASK_ORDER_WITH_DATES : TASK_ORDER;
+  };
 
   const defaultTitlePropertyDefinitionIds = () =>
     props.isTask
       ? [...getDefaultPinnedProperties('task'), SYSTEM_PROPERTY_IDS.PROJECT]
       : [];
+  // Start Date pins with the Due Date it begins, as in the title.
   const pins = createPinnedProperties(
     () => mdData.editor,
-    defaultTitlePropertyDefinitionIds
+    defaultTitlePropertyDefinitionIds,
+    pairsStartAndDue
   );
 
   return (
@@ -204,15 +206,13 @@ function PropertiesSectionContent(props: {
       }
       pinnedPropertyIds={pins.ids}
       defaultTitlePropertyDefinitionIds={defaultTitlePropertyDefinitionIds}
-      pinnedPropertyDefinitionOrder={PINNED_ORDER}
+      pinnedPropertyDefinitionOrder={propertyOrder()}
+      pairStartAndDue={pairsStartAndDue}
       onPropertyPinned={mdData.editor ? pins.pin : undefined}
       onPropertyUnpinned={pins.unpin}
       showTags={false}
       renderSection={props.renderSection}
-      // A task joins a project through its Project property, edited like the others.
-      defaultProperties={() =>
-        props.isTask ? [buildTaskProjectDefaultProperty()] : []
-      }
+      {...panelRows}
     />
   );
 }
@@ -225,6 +225,23 @@ const PINNED_ORDER: readonly string[] = [
   SYSTEM_PROPERTY_IDS.PRIORITY,
   SYSTEM_PROPERTY_IDS.ASSIGNEES,
   SYSTEM_PROPERTY_IDS.PROJECT,
+];
+
+// With start dates, Start Date sits right above the Due Date it begins.
+const PINNED_ORDER_WITH_DATES: readonly string[] = [
+  ...PINNED_ORDER,
+  SYSTEM_PROPERTY_IDS.START_DATE,
+  SYSTEM_PROPERTY_IDS.DUE_DATE,
+];
+
+const TASK_ORDER: readonly string[] = [
+  ...PINNED_ORDER,
+  ...CRM_RECORD_PROPERTY_ORDER,
+];
+
+const TASK_ORDER_WITH_DATES: readonly string[] = [
+  ...PINNED_ORDER_WITH_DATES,
+  ...CRM_RECORD_PROPERTY_ORDER,
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -306,84 +323,6 @@ function ReferencesSectionConditional(props: { documentId: string }) {
       >
         <div class="text-xs">
           <References documentId={props.documentId} />
-        </div>
-      </SidePanel.Section>
-    </Show>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// GitHub Section (conditional)
-// ─────────────────────────────────────────────────────────────────────────────
-
-function GithubSectionConditional(props: {
-  documentId: string;
-  isTask: boolean;
-}) {
-  const query = useDocumentGithubPullRequestsQuery(
-    props.documentId,
-    props.isTask
-  );
-  const { openWithSplit } = useSplitLayout();
-
-  const pullRequests = createMemo((): GithubPullRequestWithDetails[] => {
-    if (!props.isTask || query.isLoading || query.isError) return [];
-    return query.data?.pullRequests ?? [];
-  });
-  const count = createMemo(() => pullRequests().length);
-
-  return (
-    <Show when={count() > 0}>
-      <SidePanel.Section
-        id="github"
-        title={<SidePanel.CountTitle label="GitHub" count={count()} />}
-        order={35}
-      >
-        <div class="flex flex-col gap-4">
-          <For each={pullRequests()}>
-            {(pr, index) => {
-              const title = () => pr.name?.trim() || pr.displayName;
-              const openPullRequest = () => {
-                if (USE_MACRO_PR_SUMMARY_BLOCK && pr.foreignEntityId) {
-                  openWithSplit(
-                    {
-                      type: 'pr',
-                      id: pr.foreignEntityId,
-                    },
-                    { referredFrom: null }
-                  );
-                  return;
-                }
-                openExternalUrl(pr.url);
-              };
-
-              return (
-                <div
-                  class={cn(
-                    'flex flex-col',
-                    index() > 0 && 'border-t border-edge-muted pt-4'
-                  )}
-                >
-                  <SidePanel.Grid class="auto-rows-[minmax(1.75rem,auto)]">
-                    <span class="text-ink-muted truncate self-start pt-[0.3125rem]">
-                      PR
-                    </span>
-                    <div class="min-w-0 max-w-full overflow-hidden self-start py-0.5">
-                      <button
-                        type="button"
-                        class="block min-w-0 max-w-full text-left whitespace-normal wrap-break-word leading-snug underline decoration-current/20 decoration-[max(1px,0.1em)] underline-offset-2 hover:decoration-current"
-                        title={title()}
-                        onClick={openPullRequest}
-                      >
-                        {title()}
-                      </button>
-                    </div>
-                    <GithubPullRequestDetailsRows enrichment={pr} />
-                  </SidePanel.Grid>
-                </div>
-              );
-            }}
-          </For>
         </div>
       </SidePanel.Section>
     </Show>

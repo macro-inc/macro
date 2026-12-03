@@ -3,6 +3,7 @@ import { usePending } from '@app/observability/flow';
 import { startUiOperation } from '@app/observability/ui-operation';
 import { deepEqual } from '@core/util/compareUtils';
 import type { ResultError } from '@core/util/result';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { Span } from '@macro-inc/observability';
 import { Result } from 'neverthrow';
 import { type Accessor, onCleanup } from 'solid-js';
@@ -101,10 +102,19 @@ export function createEmailPolicySettings(
     setState(target, errors.map((e) => e.message).join('\n'));
   }
 
+  // The policy the last save replaced, which the view shows until it reads
+  // the saved one again.
+  let replaced: EmailPolicyToken | undefined;
+
   function beginEdit() {
-    if (!current() || state.busy || state.editing) return;
+    if (!current() || state.busy) return;
     const view = policy();
     if (!view) return;
+    // A draft survives moving between the editor and its preview. A saved one
+    // is finished once the view has read past what it replaced: editing again
+    // starts from the current rules and token.
+    if (state.editing && (!state.saved || deepEqual(view.token, replaced)))
+      return;
     setState({
       draft: JSON.stringify(view.rules ?? EMPTY_RULES, null, 2),
       token: view.token ?? undefined,
@@ -200,6 +210,7 @@ export function createEmailPolicySettings(
         setState('conflict', true);
       return false;
     }
+    replaced = token;
     setState({
       saved: true,
       token: result.value.token,
@@ -328,6 +339,7 @@ export function createEmailPolicySettings(
       setState('busy', false);
       return;
     }
+    const generation = cacheSessionGeneration.capture();
     const result = await parent.run(() =>
       source.startPreview({
         if_policy: token,
@@ -338,6 +350,12 @@ export function createEmailPolicySettings(
     if (!current()) return;
     setState('busy', false);
     if (result.isErr()) return failure(result.error, 'previewError');
+    // The POST succeeded; re-read its result after retirement instead of
+    // publishing old response content or replaying the command.
+    if (!cacheSessionGeneration.isCurrent(generation)) {
+      await parent.run(() => inspectPreview());
+      return;
+    }
     setState({ preview: result.value, previewDraft: draft });
   }
 

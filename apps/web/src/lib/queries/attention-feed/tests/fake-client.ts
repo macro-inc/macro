@@ -1,9 +1,13 @@
 import type { CacheHost } from '@graphql-cache/host/types';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import {
   type AnyVariables,
   type Client,
   CombinedError,
+  createRequest,
+  type DocumentInput,
   type GraphQLRequest,
+  makeOperation,
   type Operation,
   type OperationContext,
   type OperationResult,
@@ -22,6 +26,16 @@ export type FakeQuery = {
   variables: Record<string, unknown>;
   context: Partial<OperationContext>;
   resolve(data: unknown): void;
+  /** Answers with an error, as a read that failed. */
+  fail(message: string): void;
+  /** Answers with `data` and an error, as a read some fields failed in. */
+  resolvePartial(data: unknown, message: string): void;
+  /**
+   * Shows `data` the way the normalized cache shows a network read, before
+   * it is stored; the cache keeps the previous page until `store` is called,
+   * or for good after `lose`, as when the write fails.
+   */
+  resolveUnstored(data: unknown): { store(): void; lose(): void };
 };
 
 export type FakeSubscription = {
@@ -36,11 +50,20 @@ export type FakeMutation = {
 };
 
 export type FakeCacheWrite = {
+  generation?: string;
   variables: Record<string, unknown>;
   data: unknown;
 };
 
 const variablesKey = (variables: unknown) => JSON.stringify(variables ?? {});
+
+/** A stand-in for urql's operation key: one number per set of variables. */
+const operationKey = (variables: unknown) => {
+  let hash = 0;
+  for (const char of variablesKey(variables))
+    hash = (hash * 31 + char.charCodeAt(0)) | 0;
+  return hash;
+};
 
 /**
  * A urql client for an attention feed: queries stay pending until answered,
@@ -65,8 +88,12 @@ export function createFakeAttentionFeedClient(
     context: Partial<OperationContext> = {}
   ) => {
     const subject = makeSubject<OperationResult<D, V>>();
-    const operation = { kind: 'query', context } as Operation<D, V>;
     const variables = (request.variables ?? {}) as Record<string, unknown>;
+    const operation = {
+      kind: 'query',
+      context,
+      key: operationKey(variables),
+    } as Operation<D, V>;
     queries.push({
       variables,
       context,
@@ -74,13 +101,58 @@ export function createFakeAttentionFeedClient(
         cached.set(variablesKey(variables), data);
         subject.next({ operation, data } as OperationResult<D, V>);
       },
+      fail: (message) => {
+        subject.next({
+          operation,
+          error: new CombinedError({ graphQLErrors: [message] }),
+        } as OperationResult<D, V>);
+      },
+      resolvePartial: (data, message) => {
+        // The cache stores no partial read.
+        subject.next({
+          operation,
+          data,
+          error: new CombinedError({ graphQLErrors: [message] }),
+        } as OperationResult<D, V>);
+      },
+      resolveUnstored: (data) => {
+        let store = () => {};
+        let lose = () => {};
+        const persistence = new Promise<string | undefined>((resolve) => {
+          store = () => {
+            cached.set(variablesKey(variables), data);
+            resolve('revision');
+          };
+          lose = () => resolve(undefined);
+        });
+        subject.next({
+          operation,
+          data,
+          // The exchange's metadata (`normalizedCacheResultMetadata`).
+          extensions: {
+            __macroNormalizedCache: { source: 'live-network', persistence },
+          },
+        } as unknown as OperationResult<D, V>);
+        return { store, lose };
+      },
     });
     return subject.source;
   };
 
-  const subscription = (query: unknown, variables: Record<string, unknown>) => {
+  const subscription = (
+    query: DocumentInput,
+    variables: Record<string, unknown>
+  ) => {
     const subject = makeSubject<OperationResult>();
-    const operation = { kind: 'subscription' } as Operation;
+    const operation = makeOperation(
+      'subscription',
+      createRequest(query, variables),
+      {
+        url: 'http://test',
+        requestPolicy: 'network-only',
+        cacheSessionGeneration: cacheSessionGeneration.capture(),
+      }
+    );
     subscriptions.push({
       variables,
       next: (data) => subject.next({ operation, data } as OperationResult),
@@ -122,11 +194,12 @@ export function createFakeAttentionFeedClient(
         : { kind: 'miss' as const };
     },
     writeQuery: async (args: {
+      generation?: string;
       variables?: Record<string, unknown>;
       data: unknown;
     }) => {
       const variables = args.variables ?? {};
-      writes.push({ variables, data: args.data });
+      writes.push({ variables, data: args.data, generation: args.generation });
       const key = variablesKey(variables);
       queries
         .filter((query) => variablesKey(query.variables) === key)

@@ -18,9 +18,12 @@ import {
   createPlatformFetch,
   initializePlatformFetch,
   installPlatformFetch,
+  NATIVE_HTTP_MAX_BODY_BYTES,
+  NativeRequestTooLargeError,
   platformFetch,
   webviewFetch,
 } from './platformFetch';
+import { registerResponseObserver } from './response-observers';
 import { safeFetch } from './safeFetch';
 
 beforeEach(() => {
@@ -33,6 +36,95 @@ beforeEach(() => {
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('dispatches an unrelated fetch synchronously and returns its original promise', async () => {
+  const transport = Promise.resolve(new Response('unrelated'));
+  const sent = vi.fn<typeof fetch>().mockReturnValue(transport);
+  vi.stubGlobal('fetch', sent);
+  const stop = registerResponseObserver(() => undefined);
+  try {
+    const result = platformFetch('https://unrelated.example/asset');
+    expect(sent).toHaveBeenCalledOnce();
+    expect(result).toBe(transport);
+    await result;
+  } finally {
+    stop();
+  }
+});
+
+it('sends observer annotations without changing the caller request options', async () => {
+  const headers = new Headers({ 'x-original': 'kept' });
+  const init = Object.freeze({ headers, method: 'POST' });
+  const sent = vi.fn<typeof fetch>().mockResolvedValue(new Response('ok'));
+  vi.stubGlobal('fetch', sent);
+  const stop = registerResponseObserver((_input, request) => {
+    const outgoing = new Headers(request.headers);
+    outgoing.set('x-retirement-signal', '1');
+    request.headers = outgoing;
+  });
+  try {
+    await platformFetch('https://gateway.example/storage', init);
+    const outgoing = new Headers(sent.mock.calls[0][1]?.headers);
+    expect(outgoing.get('x-original')).toBe('kept');
+    expect(outgoing.get('x-retirement-signal')).toBe('1');
+    expect(headers.has('x-retirement-signal')).toBe(false);
+    expect(sent.mock.calls[0][1]).not.toBe(init);
+  } finally {
+    stop();
+  }
+});
+
+it('preserves inherited and non-enumerable fetch options in the observer copy', async () => {
+  const abort = new AbortController();
+  const headers = new Headers({ 'x-original': 'kept' });
+  class Options {
+    get method() {
+      return 'POST';
+    }
+    get body() {
+      return 'payload';
+    }
+    get signal() {
+      return abort.signal;
+    }
+    get headers() {
+      return headers;
+    }
+  }
+  const init = new Options();
+  const referrer = vi.fn(() => 'https://sender.example/');
+  Object.defineProperty(init, 'credentials', { value: 'include' });
+  Object.defineProperty(init, 'referrer', {
+    enumerable: true,
+    get: referrer,
+  });
+  Object.freeze(init);
+  const sent = vi.fn<typeof fetch>().mockResolvedValue(new Response('ok'));
+  vi.stubGlobal('fetch', sent);
+  const stop = registerResponseObserver((_input, request) => {
+    expect(request.method).toBe('POST');
+    const outgoing = new Headers(request.headers);
+    outgoing.set('x-retirement-signal', '1');
+    request.headers = outgoing;
+  });
+  try {
+    await platformFetch('https://gateway.example/storage', init);
+    const outgoing = sent.mock.calls[0][1];
+    expect(outgoing).toMatchObject({
+      method: 'POST',
+      body: 'payload',
+      credentials: 'include',
+      referrer: 'https://sender.example/',
+    });
+    expect(referrer).toHaveBeenCalledOnce();
+    expect(outgoing?.signal).toBe(abort.signal);
+    expect(new Headers(outgoing?.headers).get('x-original')).toBe('kept');
+    expect(headers.has('x-retirement-signal')).toBe(false);
+    expect(sent.mock.calls[0][1]).not.toBe(init);
+  } finally {
+    stop();
+  }
+});
 
 it.each([
   'ipc://localhost/',
@@ -234,4 +326,34 @@ it('keeps a cancelled native request out of network errors', async () => {
   await expect(
     platformFetch('https://sync.example/', { signal: controller.signal })
   ).rejects.toBe('Request canceled');
+});
+
+it('refuses a body too large for the native transport instead of sending it', async () => {
+  const transport = createPlatformFetch(vi.fn<typeof fetch>());
+  // A sparse Blob: its size is known without allocating the bytes.
+  const body = new Blob([new ArrayBuffer(NATIVE_HTTP_MAX_BODY_BYTES + 1)]);
+
+  await expect(
+    transport('https://storage.example/put', { method: 'PUT', body })
+  ).rejects.toBeInstanceOf(NativeRequestTooLargeError);
+  expect(nativeFetch).not.toHaveBeenCalled();
+});
+
+it('sends a body at the native transport limit', async () => {
+  const transport = createPlatformFetch(vi.fn<typeof fetch>());
+  const body = new Uint8Array(NATIVE_HTTP_MAX_BODY_BYTES);
+
+  await transport('https://storage.example/put', { method: 'PUT', body });
+  expect(nativeFetch).toHaveBeenCalledOnce();
+});
+
+it('counts a string body in UTF-8 bytes', async () => {
+  const transport = createPlatformFetch(vi.fn<typeof fetch>());
+  // Three UTF-8 bytes per character: over the limit, though its length isn't.
+  const body = '€'.repeat(Math.floor(NATIVE_HTTP_MAX_BODY_BYTES / 3) + 1);
+
+  await expect(
+    transport('https://storage.example/put', { method: 'PUT', body })
+  ).rejects.toBeInstanceOf(NativeRequestTooLargeError);
+  expect(nativeFetch).not.toHaveBeenCalled();
 });

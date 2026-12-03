@@ -4,7 +4,6 @@ import type { NavDirection } from '../core/thread-window';
 export type ScrollAlign = 'start' | 'end' | 'nearest';
 export {
   isTruncatedMiddleMessage,
-  isUnreadMessage,
   type NavDirection,
   truncatedMiddleCount,
 } from '../core/thread-window';
@@ -16,20 +15,21 @@ export function hiddenMessagesControl(
   return el instanceof HTMLButtonElement ? el : undefined;
 }
 
+/**
+ * The newest message is expanded, and so is one that was the newest while the
+ * thread was open, or that it first showed unread or arriving after it
+ * opened, so new mail never folds the one being read; a reply the reader sends
+ * folds those above it. A message unread now, or with a draft, is expanded too.
+ */
 export function threadMessageIsExpanded(args: {
-  chronologicalIndex: number;
-  listLength: number;
+  shownExpanded: boolean;
   expansionOverride?: boolean;
   isUnread: boolean;
   hasDraft: boolean;
 }): boolean {
   if (args.expansionOverride === false) return false;
   if (args.expansionOverride === true) return true;
-  return (
-    args.chronologicalIndex === args.listLength - 1 ||
-    args.isUnread ||
-    args.hasDraft
-  );
+  return args.shownExpanded || args.isUnread || args.hasDraft;
 }
 
 function scrollportRect(container: HTMLElement) {
@@ -223,6 +223,30 @@ export function pageThenAdvanceDelta(
       if (overflow <= 1) return 0;
       return -Math.min(overflow, page);
     })
+    .exhaustive();
+}
+
+/** Chromium's paging rule: keep up to 40px of the last page, never more than an eighth. */
+const PAGE_MAX_OVERLAP_PX = 40;
+const PAGE_MIN_FRACTION = 0.875;
+
+/**
+ * One Space (next) or Shift+Space (prev) page: the part of the list the
+ * floating chrome leaves visible, less a little overlap so the reader keeps
+ * their place. Clamped to the list's ends; 0 means there is nowhere to go.
+ */
+export function pageDelta(container: HTMLElement, dir: NavDirection): number {
+  const visible =
+    container.clientHeight -
+    scrollPaddingInset(container, 'top') -
+    scrollPaddingInset(container, 'bottom');
+  const page = Math.max(
+    visible * PAGE_MIN_FRACTION,
+    visible - PAGE_MAX_OVERLAP_PX
+  );
+  return match(dir)
+    .with('next', () => Math.min(page, scrollToListEndDelta(container)))
+    .with('prev', () => Math.max(-page, scrollToListStartDelta(container)))
     .exhaustive();
 }
 

@@ -3,6 +3,7 @@ import { useSettingsTabAvailable } from '@core/constant/settingsTabsConfig';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { Show, Suspense } from 'solid-js';
 import { CalendarSettings } from '../calendar/calendar-settings';
+import { CallSettings } from '../call-settings/call-settings';
 import { CrmSettings as Crm } from '../crm/crm-settings';
 import { Usage } from '../usage/usage';
 import { Account } from './Account';
@@ -14,10 +15,10 @@ import { ApiKeys } from './ApiKeys';
 import { Appearance } from './Appearance';
 import { Billing } from './Billing';
 import { Bots } from './Bots';
-import { DesktopApp } from './DesktopApp';
+import { Downloads } from './Downloads';
 import { EmailSettings } from './email-settings';
 import { IntegrationsPage } from './IntegrationsPage';
-import { MobileApp } from './MobileApp';
+import { NativeApp } from './NativeApp';
 import { Notifications } from './Notifications';
 import { Shortcuts } from './Shortcuts';
 import { Tags } from './Tags';
@@ -58,6 +59,9 @@ export function SettingsTabContent(props: {
       <Show when={isCurrentTab('Calendar')}>
         <CalendarSettings />
       </Show>
+      <Show when={isCurrentTab('Calls')}>
+        <CallSettings />
+      </Show>
       <Show when={isCurrentTab('API Keys')}>
         <ApiKeys />
       </Show>
@@ -94,11 +98,11 @@ export function SettingsTabContent(props: {
       <Show when={isCurrentTab('Connected')}>
         <IntegrationsPage />
       </Show>
-      <Show when={isCurrentTab('Desktop App')}>
-        <DesktopApp />
+      <Show when={isCurrentTab('Downloads')}>
+        <Downloads />
       </Show>
-      <Show when={isCurrentTab('Mobile App')}>
-        <MobileApp />
+      <Show when={isCurrentTab('Native App')}>
+        <NativeApp />
       </Show>
       <Show when={isCurrentTab('Agent')}>
         <Agent />

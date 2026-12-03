@@ -7,7 +7,7 @@ Datadog. This stack **adopts** them — it does not recreate them. `import.json`
 lists every one by id. Everything else is declared here first and is created
 on deploy: the prod threshold and anomaly monitors (`monitors/macrodb.ts`,
 `redis.ts`, `queues.ts`, `regressions.ts`, `outlook-sync.ts`,
-`routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts`) and their dashboards, the rollout monitors, the GoAlert webhooks and health check, the Outlook sync, routine suggestions and agent runtime metrics, the Outlook retention filter, one other log-based metric, and one downtime.
+`routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts`) and their dashboards, the rollout monitors, the GoAlert webhooks and health check, the Outlook sync, routine suggestions and agent runtime metrics, the Outlook and dev teammate retention filters, one other log-based metric, and one downtime.
 
 ## Routing
 
@@ -54,7 +54,7 @@ its thresholds many times a day.
 `outlook-sync.ts`, `routine-suggestions.ts`, `harness-runtimes.ts`, `computer-capacity.ts`, `storage-pool.ts` and `search-freshness.ts` declare the prod threshold, forecast and anomaly monitors with `prodMonitor()`. The ones
 on CloudWatch metrics, except those `queues.ts` marks Datadog only, have
 hand-written copies in Grafana
-(`infra/stacks/observability/nixos/prod-alerts.nix`), and Grafana pages on-call for
+(`infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix`), and Grafana pages on-call for
 the critical ones through GoAlert. Their Datadog copies only notify (GoAlert's
 Notify service), so one incident pages once. Keep thresholds and windows in sync by hand. The error-logs
 anomaly monitor reads `macro.logs.errors`, a log-based metric declared in
@@ -118,11 +118,11 @@ The gate is that preview:
   of the channel), and the GraphQL soup volume, websocket upgrade, gateway
   connections and task count monitors their `query` and thresholds (volume
   and websocket upgrades also gain recovery thresholds).
-- **124 resources to create**: 85 monitors (41 prod threshold and anomaly, 19 GraphQL soup, 9
+- **125 resources to create**: 85 monitors (41 prod threshold and anomaly, 19 GraphQL soup, 9
   notification retention, 10 WhatsApp session, 1 native call push, 2 harness
   presence, 3 OAuth), 2 webhooks,
-  16 log-based metrics, 9 span-based metrics and 1 APM retention filter (6, 3
-  and 1 of them for Outlook sync, 8 log-based metrics for routine
+  16 log-based metrics, 9 span-based metrics and 2 APM retention filters (6, 3
+  and 1 of them for Outlook sync, the other filter for dev teammate traces, 8 log-based metrics for routine
   suggestions, 1 log-based and 6 span-based metrics for agent runtimes), the
   GoAlert synthetic test, the nine prod alert dashboards, and the notification retention dashboard. If the paging
   webhooks and GoAlert synthetic are already deployed, expect only the 2
@@ -237,7 +237,7 @@ renotify hourly, and recover when their rolling count falls below the threshold:
 | Native MCP token exchange/provider rejection or Pipedream connection failure | 3 in 1 hour | Provider error, redirect URL, scopes, app configuration and organization permissions. Explicit `access_denied`, `user_cancelled` and `user_canceled` codes are excluded. |
 | OAuth client rejection codes in `error` or `reason` | 1 in 15 minutes | Client ID/secret, app status and allowed grant types for `invalid_client`, `unauthorized_client` or `incorrect_client_credentials`. |
 
-The first two read existing logs from `mcp_client` and `pipedream_mcp`;
+The first two read existing logs from the `connectors` crate's native and Pipedream stacks;
 the third is provider-independent. Log samples are not included in notifications;
 follow the filtered log links for investigation. The linked-token log was
 verified in production during the internal-key failure. Ordinary unlinked or

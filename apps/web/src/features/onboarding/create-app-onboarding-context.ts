@@ -1,5 +1,5 @@
-import { ROUTER_BASE_CONCAT } from '@app/constants/routerBase';
 import { teamInviteLinkUrl } from '@app/features/settings/TeamInviteLinkSection';
+import { confirmJoiningTeam } from '@app/features/team-invitations/confirm-join-team';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { toast } from '@core/component/Toast/Toast';
 import { SERVER_HOSTS } from '@core/constant/servers';
@@ -15,22 +15,20 @@ import {
   useAiBillingPlansQuery,
   useCreateBillingPortalMutation,
   useCreateCheckoutSessionMutation,
-  useGithubLinkStatusQuery,
   useTrialEligibilityQuery,
 } from '@queries/auth';
 import { useCompleteTutorialMutation } from '@queries/auth/tutorial';
 import { type UserInfoData, useUserInfoQuery } from '@queries/auth/user-info';
 import { queryClient } from '@queries/client';
+import { type Connector, useConnectors } from '@queries/connectors';
 import { invalidateEmailLinks, useEmailLinksQuery } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useGithubStarsQuery } from '@queries/github-stars';
 import { useGtmInviteOfferQuery } from '@queries/gtm-invite/links';
-import { useMcpServersQuery } from '@queries/mcp-servers';
 import {
   useCompleteOnboardingMutation,
   useOnboardingQuery,
 } from '@queries/onboarding';
-import { usePipedreamConnectionsQuery } from '@queries/pipedream-connectors';
 import {
   useJoinTeamMutation,
   useUserInvitesQuery,
@@ -43,8 +41,8 @@ import { useSendReferralInvitesMutation } from '@queries/team/referrals';
 import {
   useCreateTeamWithInvitesMutation,
   userTeamsQueryOptions,
-  useUserTeamsQuery,
 } from '@queries/team/teams';
+import { getOwner, runWithOwner } from 'solid-js';
 import { match } from 'ts-pattern';
 import { applyWorkspaceAccent } from './apply-workspace-accent';
 import type {
@@ -53,6 +51,7 @@ import type {
 } from './context/onboarding-context';
 import { onboardingCheckoutRequest } from './core/checkout';
 import {
+  type HeldApp,
   onboardingConnectedTools,
   onboardingToolState,
 } from './queries/connected-tools';
@@ -66,8 +65,18 @@ import {
   useSuggestionGenerationEnabled,
 } from './queries/routine-suggestions';
 import { useTeamContacts } from './queries/team-contacts';
+import { useOnboardingTeams } from './queries/team-membership';
 import { createOnboardingToolCatalog } from './queries/tool-catalog';
 import { createOnboardingToolConnect } from './queries/tool-connect';
+
+/** The apps among the user's connectors, with the server's status. */
+function heldApps(connectors: readonly Connector[]): HeldApp[] {
+  return connectors.flatMap((connector) =>
+    connector.target.type === 'app'
+      ? [{ slug: connector.target.slug, status: connector.status }]
+      : []
+  );
+}
 
 /** How often connected tools re-check while the user is on the tools step. */
 const CONNECTED_TOOLS_POLL_MS = 5_000;
@@ -80,12 +89,12 @@ type UserInfoResult = {
   data: UserInfoData | undefined;
 };
 
-/** Copies `text`, confirming either way; rejects when nothing was copied. */
-async function copyLink(text: string, copied: string, failed: string) {
-  if (await writeClipboardData({ 'text/plain': text })) {
-    toast.success(copied);
-    return;
-  }
+/**
+ * Copies `text`; rejects, reporting why, when nothing was copied. The copy
+ * button confirms success in place.
+ */
+async function copyLink(text: string, failed: string) {
+  if (await writeClipboardData({ 'text/plain': text })) return;
   toast.failure(failed);
   throw new Error(failed);
 }
@@ -175,6 +184,16 @@ export function createAppOnboardingContext(): OnboardingContext {
   // A team created on this step: its optimistic placeholder is in the teams
   // cache until creation settles, so the invite link waits for the real id.
   let createdTeam: Promise<string | undefined> | undefined;
+  // One team list per onboarding entry: the team step shares the flow's, so
+  // it neither reads again nor waits on a second read. It lives as long as
+  // the context, whichever step asks for it first.
+  const owner = getOwner();
+  let entryTeams: ReturnType<typeof useOnboardingTeams> | undefined;
+  const onboardingTeams = () => {
+    entryTeams ??= runWithOwner(owner, useOnboardingTeams);
+    if (!entryTeams) throw new Error('Onboarding could not read its teams');
+    return entryTeams;
+  };
 
   const currentTeamId = async () =>
     (await createdTeam) ??
@@ -243,50 +262,22 @@ export function createAppOnboardingContext(): OnboardingContext {
 
     createToolCatalog: createOnboardingToolCatalog,
     createConnectedTools: ({ poll }) => {
-      const connected = usePipedreamConnectionsQuery({
-        neverSuspend: true,
+      const connectors = useConnectors({
         refetchInterval: poll ? CONNECTED_TOOLS_POLL_MS : undefined,
       });
-      const native = useMcpServersQuery({
-        neverSuspend: true,
-        refetchInterval: poll ? CONNECTED_TOOLS_POLL_MS : undefined,
-      });
-      const github = useGithubLinkStatusQuery({
-        refetchInterval: poll ? CONNECTED_TOOLS_POLL_MS : undefined,
-        refetchOnMount: 'always',
-      });
-      const pdState = () =>
-        connected.isPlaceholderData
-          ? { t: 'loading' as const }
-          : loadableQuery(connected, (data) => data);
-      const nativeState = () =>
-        native.isPlaceholderData
-          ? { t: 'loading' as const }
-          : loadableQuery(native, (data) => data);
+      const apps = () => heldApps(connectors.list());
       return {
-        connected: () =>
-          onboardingConnectedTools(
-            new Set(
-              queryReadyGate(connected)
-                ? connected.data.filter((c) => c.enabled).map((c) => c.app_slug)
-                : []
-            ),
-            queryReadyGate(native) ? native.data : [],
-            queryReadyGate(github) && github.data.status === 'linked'
-          ),
+        connected: () => onboardingConnectedTools(apps()),
         state: (slug) =>
           onboardingToolState(
             slug,
-            pdState(),
-            nativeState(),
-            loadableQuery(github, (data) => data.status)
+            connectors.ready()
+              ? { t: 'ready', value: apps() }
+              : connectors.error()
+                ? { t: 'error' }
+                : { t: 'loading' }
           ),
-        retry: () => {
-          if (connected.isError)
-            fireAndForget(connected.refetch(), 'onboarding');
-          if (native.isError) fireAndForget(native.refetch(), 'onboarding');
-          if (github.isError) fireAndForget(github.refetch(), 'onboarding');
-        },
+        retry: connectors.retry,
       };
     },
     connectTool,
@@ -299,14 +290,11 @@ export function createAppOnboardingContext(): OnboardingContext {
     },
 
     createTeamDirectory: (input) => {
-      const teams = useUserTeamsQuery();
+      const teams = onboardingTeams();
       const invites = useUserInvitesQuery();
       const suggestions = useTeamContacts(input.domain, input.ownEmail);
       return {
-        teams: () =>
-          loadableQuery(teams, (data) =>
-            data.map((team) => ({ name: team.name }))
-          ),
+        teams: teams.teams,
         invites: () =>
           loadableQuery(invites, (data) =>
             (data.invites ?? []).map((invite) => ({
@@ -323,6 +311,7 @@ export function createAppOnboardingContext(): OnboardingContext {
       };
     },
     createTeam: async ({ name, invites, allowDomainJoin, notifyDomain }) => {
+      const adopt = onboardingTeams().adopter();
       const creation = createTeam.mutateAsync({
         name,
         invites: invites.map((email) => ({ email })),
@@ -330,10 +319,14 @@ export function createAppOnboardingContext(): OnboardingContext {
         notifyDomain,
       });
       createdTeam = createdTeamId(creation);
-      await creation;
+      const team = await creation;
+      await adopt({ name: team.name, ownerId: team.owner_id });
     },
     joinTeam: async (inviteId) => {
+      if (!(await confirmJoiningTeam())) return false;
       await joinTeam.mutateAsync({ teamInviteId: inviteId });
+      await onboardingTeams().replace();
+      return true;
     },
     copyTeamInviteLink: async () => {
       const url = linkUrl(teamInviteLinkToken());
@@ -346,10 +339,7 @@ export function createAppOnboardingContext(): OnboardingContext {
           toast.failure("Couldn't get your team's invite link");
         throw error;
       }
-      if (await copied) {
-        toast.success('Invite link copied');
-        return;
-      }
+      if (await copied) return;
       toast.failure('Could not copy invite link');
       throw new Error('Could not copy invite link');
     },
@@ -367,7 +357,6 @@ export function createAppOnboardingContext(): OnboardingContext {
       }
       await copyLink(
         `${getWebOrigin()}/app/signup?referral_code=${code}`,
-        'Referral link copied',
         'Failed to copy link'
       );
     },
@@ -412,13 +401,9 @@ export function createAppOnboardingContext(): OnboardingContext {
         },
       };
     },
-    startCheckout: (tier, terms) =>
+    startCheckout: (tier, terms, interval) =>
       checkout.mutateAsync(
-        onboardingCheckoutRequest(
-          `${window.location.origin}${ROUTER_BASE_CONCAT}onboarding`,
-          tier,
-          terms
-        )
+        onboardingCheckoutRequest(getWebOrigin(), tier, terms, interval)
       ),
     completeOnboarding: async ({ skipped }) => {
       // Finish the row before publishing tutorialComplete, which lets the

@@ -18,7 +18,7 @@ let
     partOf = [ "observability-secrets.service" ];
   };
   relayUrl = "http://127.0.0.1:8090/goalert";
-  # services/bots/goalert-bot: posts alerts to Macro Alerts with thread replies and
+  # services/bots_service/goalert-bot: posts alerts to Macro Alerts with thread replies and
   # mentions. The webhook secret follows this prefix in the escalation step URL.
   goalertBotUrl = "https://goalert-bot.macroverse.workers.dev/goalert/";
   # GoAlert's config.Config, applied with `goalert set-config` before every
@@ -71,7 +71,7 @@ let
     # One object per weekday keeps a rolling week without a lifecycle rule on
     # a bucket whose retention Loki owns.
     ${lib.getExe pkgs.awscli2} s3 cp --only-show-errors "$dump" \
-      "s3://$LOGS_BUCKET/goalert/goalert-$(date +%a).dump"
+      "s3://$BACKUP_BUCKET/goalert/goalert-$(date +%a).dump"
   '';
 in
 {

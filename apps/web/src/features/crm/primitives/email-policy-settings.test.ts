@@ -1,3 +1,4 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { err, ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -150,6 +151,50 @@ describe('email sharing decisions', () => {
     expect(settings.canSave()).toBe(false);
   });
 
+  it('starts a new edit from the current rules after a saved one', async () => {
+    const { settings, setView } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    settings.beginEdit();
+    expect(settings.state.draft).toBe('{"schema_version":1,"include":[]}');
+    expect(await settings.save()).toBe(true);
+    expect(settings.canSave()).toBe(false);
+    const later = {
+      ...INITIAL,
+      include: undefined,
+      rules: {
+        schema_version: 1,
+        include: [{ kind: 'address' as const, address: 'sam@example.com' }],
+      },
+      token: { kind: 'legacy' as const, fingerprint: 'third' },
+    };
+    setView(later);
+    settings.beginEdit();
+    expect(settings.state.draft).toBe(JSON.stringify(later.rules, null, 2));
+    expect(settings.state.saved).toBe(false);
+    expect(settings.stale()).toBe(false);
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(settings.canSave()).toBe(true);
+  });
+
+  it('keeps the saved rules while the view still shows what they replaced', async () => {
+    const { settings, setView } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(await settings.save()).toBe(true);
+    const saved = settings.state.draft;
+    settings.beginEdit();
+    expect(settings.state.draft).toBe(saved);
+    expect(settings.state.token).toEqual({
+      kind: 'legacy',
+      fingerprint: 'second',
+    });
+    setView({ ...INITIAL, token: { kind: 'legacy', fingerprint: 'second' } });
+    settings.beginEdit();
+    expect(settings.state.saved).toBe(false);
+    expect(settings.stale()).toBe(false);
+  });
+
   it('keeps invalid JSON and never sends it as a policy change', async () => {
     const { settings, validate, change } = mount();
     settings.beginEdit();
@@ -292,6 +337,48 @@ describe('email sharing decisions', () => {
       if_preview_id: 'observed',
     });
     expect(settings.stale()).toBe(true);
+    expect(settings.state.draft).toBe(JSON.stringify(RULES, null, 2));
+  });
+
+  it('revalidates a successful preview across retirement without replaying its POST', async () => {
+    const { settings, source } = mount();
+    const pending =
+      Promise.withResolvers<
+        Awaited<ReturnType<EmailPolicySource['startPreview']>>
+      >();
+    const started = Promise.withResolvers<void>();
+    vi.mocked(source.startPreview).mockImplementation(() => {
+      started.resolve();
+      return pending.promise;
+    });
+    settings.beginEdit();
+    await settings.inspectPreview();
+    const attempt = settings.startPreview();
+    await started.promise;
+    await cacheSessionGeneration.transition(async () => {});
+    pending.resolve(
+      ok({
+        preview_id: 'stale',
+        context_id: 'context',
+        status: 'complete',
+        created_at: '2026-01-01T00:00:00Z',
+        expires_at: '2026-01-01T00:05:00Z',
+        scanned_threads: 1,
+        counts: {
+          current: 1,
+          proposed: 1,
+          added: 0,
+          removed: 0,
+          retained: 1,
+          denied: 0,
+        },
+      })
+    );
+    await attempt;
+    expect(source.startPreview).toHaveBeenCalledOnce();
+    expect(source.preview).toHaveBeenCalledTimes(2);
+    expect(settings.state.preview).toBeNull();
+    expect(settings.state.previewDraft).toBeUndefined();
     expect(settings.state.draft).toBe(JSON.stringify(RULES, null, 2));
   });
 });

@@ -1,6 +1,7 @@
 //! Applying lifecycle events under the host and computer locks.
 
 use super::*;
+use crate::domain::lifecycle::Rejected;
 
 impl PgComputerRepo {
     /// Serialize host transitions before locking computer or timer rows.
@@ -67,20 +68,19 @@ impl PgComputerRepo {
 
     /// Run the transition for a computer already locked in `tx`, and store
     /// its state, effects and timers. A rejected request writes nothing.
-    #[tracing::instrument(name = "computer.lifecycle.event", skip_all, fields(%computer_id, event, phase, team_id, size, billing_kind, rejected, otel.status_code), err)]
+    #[tracing::instrument(name = "computer.lifecycle.event", skip_all, fields(%computer_id, event, phase, team_id, catalog_entry, rejected, otel.status_code), err)]
     pub(super) async fn apply_locked(
         tx: &mut Tx<'_>,
         computer_id: ComputerId,
         event: &Event,
         now: DateTime<Utc>,
-        policy: BillingPolicy,
     ) -> Result<Option<Applied>, PgComputerError> {
         Self::lock_host(tx, computer_id).await?;
         let row = sqlx::query_as!(
             ComputerRow,
             r#"
-            SELECT id, team_id, host_id, name, size AS "size: ComputerSize", vcpus, memory_gib, disk_gib, catalog_entry, price_id, comp_reason, state, harness_id, created_by,
-                   created_at, enrolled_at, enrollment_generation, setup_completed_at, default_agent_id, image
+            SELECT id, team_id, host_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state, harness_id, created_by,
+                   created_at, enrolled_at, enrollment_generation, setup_completed_at, default_agent_id, image, hibernated_at
             FROM hosted_runtime
             WHERE id = $1
             FOR UPDATE
@@ -96,8 +96,7 @@ impl PgComputerRepo {
         crate::domain::telemetry::resume(computer.state.provision_traceparent.as_deref());
         let span = tracing::Span::current();
         span.record("team_id", tracing::field::display(computer.team_id));
-        span.record("size", computer.size.as_ref());
-        span.record("billing_kind", computer.funding.kind());
+        span.record("catalog_entry", computer.catalog_entry.as_str());
         // Read only the enum tag; reasons and other event payloads are private.
         if let Some(tag) = serde_json::to_value(event)?
             .get("event")
@@ -106,10 +105,28 @@ impl PgComputerRepo {
             span.record("event", tag);
         }
 
+        // The runtime request takes the same computer lock. Reject explicit
+        // power and release requests before they change the phase required
+        // for image recovery.
+        if matches!(event, Event::PowerOn | Event::PowerOff | Event::ReleaseNow)
+            && Self::runtime_update_pending(tx, computer_id, false).await?
+        {
+            let rejected = Rejected::RuntimeUpdateInProgress;
+            span.record("rejected", tracing::field::debug(rejected));
+            return Ok(Some(Applied::Rejected(rejected)));
+        }
+
         let host = computer.host;
         if matches!(event, Event::PowerOn) {
             // On to the lifecycle already; only its guest sleeps.
             Self::request_wake_in(tx, computer_id, now).await?;
+        }
+        if matches!(
+            event,
+            Event::MacrodConnected | Event::MacrodConnectedWithoutAgentHandOff
+        ) {
+            // An image upgrade under way waits for exactly this.
+            Self::note_upgrade_reconnect(tx, computer_id, now).await?;
         }
         let host_has_room =
             Self::host_has_room(tx, host, computer.id, computer.resources, now).await?;
@@ -121,7 +138,6 @@ impl PgComputerRepo {
                 now,
                 host_has_room,
                 enrollment_generation: computer.enrollment_generation,
-                policy,
             },
         );
         let (mut state, effects) = match transitioned {
@@ -131,6 +147,24 @@ impl PgComputerRepo {
                 return Ok(Some(Applied::Rejected(rejected)));
             }
         };
+        // The setup timeline is part of the state: an event that only
+        // advances it (a finished agent hand-off) is still a change.
+        let agent = crate::domain::setup::AgentProgress {
+            reported_online: matches!(event, Event::AgentOnline),
+            delivered: matches!(event, Event::AgentDelivered),
+        };
+        let waiting_for_capacity = state.waiting_for_capacity();
+        let (phase, connected) = (state.phase.clone(), state.macrod_connected);
+        let finished_setup = state
+            .setup
+            .as_mut()
+            .map(|setup| {
+                let mut finished = setup.advance(&phase, connected, waiting_for_capacity, now);
+                finished.extend(setup.advance_agent(agent, now));
+                finished
+            })
+            .unwrap_or_default();
+
         if state == computer.state && effects.is_empty() {
             return Ok(Some(Applied::Changed(Box::new(computer))));
         }
@@ -151,18 +185,6 @@ impl PgComputerRepo {
             span.record("phase", tag);
         }
 
-        let waiting_for_capacity = state.waiting_for_capacity();
-        let (phase, connected, payment) = (
-            state.phase.clone(),
-            state.macrod_connected,
-            state.payment_progress(),
-        );
-        let finished_setup = state
-            .setup
-            .as_mut()
-            .map(|setup| setup.advance(&phase, connected, waiting_for_capacity, payment, now))
-            .unwrap_or_default();
-
         if !state.is_live() {
             sqlx::query!(
                 "DELETE FROM hosted_runtime_timer WHERE computer_id = $1",
@@ -179,7 +201,7 @@ impl PgComputerRepo {
             WHERE id = $1
             "#,
             computer_id.as_uuid(),
-            serde_json::to_value(&state)?,
+            rollout::stored_state(&state)?,
             state.is_awake(),
             now,
             i64::from(computer.enrollment_generation.get()),
@@ -232,10 +254,9 @@ impl PgComputerRepo {
                 &crate::domain::telemetry::SetupAttributes {
                     computer_id: computer.id.to_string(),
                     team_id: computer.team_id.to_string(),
-                    size: computer.size.as_ref().to_owned(),
+                    catalog_entry: computer.catalog_entry.as_str().to_owned(),
                     host_id: Some(computer.host.to_string()),
                     generation: i64::from(computer.enrollment_generation.get()),
-                    billing_kind: computer.funding.kind(),
                 },
             );
         }

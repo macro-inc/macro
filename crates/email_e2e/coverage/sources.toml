@@ -86,7 +86,8 @@ envelope = "crates/models_email/src/email/service/crm_cleanup.rs::CrmCleanupPubs
 
 [[queue]]
 name = "link-manager"
-consumes = ["LinkManagerQueue"]
+aliases = ["link-maintenance"]
+consumes = ["LinkManagerQueue", "LinkMaintenanceQueue"]
 type = "crates/models_email/src/email/service/pubsub.rs::LinkManagerMessage"
 at = ""
 
@@ -133,10 +134,19 @@ file = "crates/email/src/inbound/toolset.rs"
 
 # kind `lambda`: one row per service directory, keyed by its package name.
 [[lambda]]
-glob = "services/email_*_handler"
+glob = "services/email_refresh_service"
 
 [[lambda]]
-glob = "services/user_link_cleanup_handler"
+glob = "services/email_scheduled_service"
+
+[[lambda]]
+glob = "services/email_sfs_delete_service"
+
+[[lambda]]
+glob = "services/email_suppression_service"
+
+[[lambda]]
+glob = "services/user_link_cleanup_service"
 
 # kind `provider`: the provider API methods the emulators tell apart, by the
 # name their request logs print.
@@ -152,6 +162,10 @@ type = "crates/outlook_emulator/src/fault.rs::Route"
 # of these files. Listed for the report, not counted.
 [[loop]]
 file = "services/email_service/src/mailbox_sync_worker.rs"
+
+# The Outlook sync flags' refresh loop, run by the pubsub workers and the API.
+[[loop]]
+file = "services/email_service/src/outlook_flags.rs"
 
 [[loop]]
 file = "services/email_service/src/backfill_outbox.rs"

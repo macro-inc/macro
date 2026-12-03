@@ -20,7 +20,13 @@ use channels::{
     },
 };
 use connection_gateway_client::ConnectionGatewayClient;
-use contacts::{domain::service::SqsContactsIngress, outbound::ingress::SqsContactsQueue};
+use contacts::{
+    domain::{
+        list_writes::{ContactListWrites, ListWritesGate},
+        service::SqsContactsIngress,
+    },
+    outbound::ingress::SqsContactsQueue,
+};
 use document_storage_service_client::DocumentStorageServiceClient;
 use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
 use entity_registry::{EntityRegistryServiceImpl, PgEntityRegistryRepository};
@@ -365,18 +371,24 @@ async fn run_server() -> anyhow::Result<()> {
                     api_secret: api_secret.to_string(),
                 }
             }),
-        meta: config
-            .meta_pixel_id
-            .value()
-            .zip(config.meta_access_token.value())
-            .map(|(pixel_id, access_token)| {
-                tracing::info!("configuring Meta Conversions API");
-                MetaConfig {
-                    pixel_id: pixel_id.to_string(),
-                    access_token: access_token.to_string(),
-                    test_event_code: config.meta_test_event_code.value().map(str::to_string),
-                }
-            }),
+        meta: match config.environment {
+            Environment::Production => config
+                .meta_pixel_id
+                .value()
+                .zip(config.meta_access_token.value())
+                .map(|(pixel_id, access_token)| {
+                    tracing::info!("configuring Meta Conversions API");
+                    MetaConfig {
+                        pixel_id: pixel_id.to_string(),
+                        access_token: access_token.to_string(),
+                        test_event_code: config.meta_test_event_code.value().map(str::to_string),
+                    }
+                }),
+            Environment::Develop | Environment::Local => {
+                tracing::info!("skipping Meta Conversions API outside production");
+                None
+            }
+        },
         posthog: config.posthog_api_key().map(|api_key| {
             tracing::info!("configuring PostHog");
             PostHogConfig {
@@ -412,22 +424,34 @@ async fn run_server() -> anyhow::Result<()> {
 
     let stripe_prices = api::StripePrices {
         premium: config.stripe_price_id.to_string(),
-        max: config
-            .stripe_max_price_id
+        max: config.stripe_max_price_id.value().map(str::to_owned),
+        max_monthly: config
+            .stripe_max_monthly_price_id
             .value()
-            .filter(|id| !id.trim().is_empty())
+            .map(str::to_owned),
+        max_yearly: config.stripe_max_yearly_price_id.value().map(str::to_owned),
+        business_monthly: config
+            .stripe_business_monthly_price_id
+            .value()
+            .map(str::to_owned),
+        business_yearly: config
+            .stripe_business_yearly_price_id
+            .value()
             .map(str::to_owned),
     };
-    if stripe_prices.max.is_none() {
-        tracing::warn!("STRIPE_MAX_PRICE_ID is not set; the Max plan cannot be sold");
+    let seat_prices = stripe_prices.seat_prices()?;
+    for plan in [
+        teams::domain::model::SeatPlan::Business,
+        teams::domain::model::SeatPlan::Max,
+    ] {
+        if !seat_prices.is_sold(plan) {
+            tracing::warn!(%plan, "no Stripe price is set for this plan; it cannot be sold");
+        }
     }
 
     let teams_repo_impl = TeamRepositoryImpl::new(db.clone());
-    let customer_repo_impl = CustomerRepositoryImpl::new(
-        stripe_client.clone(),
-        stripe_prices.seat_prices()?,
-        db.clone(),
-    );
+    let customer_repo_impl =
+        CustomerRepositoryImpl::new(stripe_client.clone(), seat_prices.clone(), db.clone());
     let favorites_service = favorites::domain::service::FavoritesServiceImpl::new(
         favorites::outbound::pg_favorites_repo::PgFavoritesRepo::new(db.clone()),
     );
@@ -438,11 +462,16 @@ async fn run_server() -> anyhow::Result<()> {
 
     let crm_enqueuer = teams::outbound::crm_enqueuer::SqsCrmEnqueuer::new(sqs_client.clone());
     let sqs_client = Arc::new(sqs_client);
-    let contacts_ingress = Arc::new(SqsContactsIngress {
-        queue: SqsContactsQueue::new(
-            aws_sdk_sqs::Client::new(&aws_config),
-            macro_queues::ContactsQueue::new().to_string(),
-        ),
+    // Channels, team membership and account deletion send list-aware directory
+    // changes, which wait for `contacts-list-writes`; their legacy messages do not.
+    let contacts_ingress = Arc::new(ListWritesGate {
+        inner: SqsContactsIngress {
+            queue: SqsContactsQueue::new(
+                aws_sdk_sqs::Client::new(&aws_config),
+                macro_queues::ContactsQueue::new().to_string(),
+            ),
+        },
+        writes: ContactListWrites::new(config.environment, feature_flags.clone()),
     });
     let contacts_enqueuer = ContactsIngressEnqueuer::new(contacts_ingress.clone());
     let team_analytics = AnalyticsClientTeamAnalytics::new(analytics_client.clone());
@@ -467,7 +496,7 @@ async fn run_server() -> anyhow::Result<()> {
         PgChannelSideEffectContext::new(db.clone()),
         ConnectionGatewayChannelRealtimePublisher::new(connection_gateway_client.clone()),
         NotificationChannelSender::new(notification_ingress_service.clone()),
-        ContactsChannelDispatcher::new(contacts_ingress),
+        ContactsChannelDispatcher::new(contacts_ingress.clone()),
     )
     .with_macro_event_broker(macro_event_broker.clone());
     let channel_event_dispatcher = SpawnedChannelEventDispatcher::new(channel_side_effects);
@@ -508,6 +537,11 @@ async fn run_server() -> anyhow::Result<()> {
         .with_references(
             messages::outbound::entity_access_audience::EntityAccessMessageReferences(
                 (*entity_access_service_impl).clone(),
+            ),
+        )
+        .with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                (*static_file_service_client).clone(),
             ),
         ),
     );
@@ -589,22 +623,17 @@ async fn run_server() -> anyhow::Result<()> {
         None
     };
 
-    let computer_policy = config.computer_billing_policy()?;
-    let plan_customer = CustomerRepositoryImpl::new(
-        stripe_client.clone(),
-        stripe_prices.seat_prices()?,
-        db.clone(),
-    );
+    let plan_customer =
+        CustomerRepositoryImpl::new(stripe_client.clone(), seat_prices.clone(), db.clone());
     let stripe_client = Arc::new(stripe_client);
     let plan_gateway = crate::outbound::subscription_plan::StripePlanGateway::new(
         db.clone(),
         stripe_client.clone(),
-        stripe_prices.seat_prices()?,
+        seat_prices.clone(),
         plan_customer,
         crate::outbound::subscription_billing::StripeBillingReader::new(
             teams_repo_impl.clone(),
-            hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone(), computer_policy),
-            stripe_prices.seat_prices()?,
+            seat_prices.clone(),
         ),
     );
     let subscription_plan = Arc::new(crate::service::subscription_plan::PlanService::new(
@@ -631,7 +660,7 @@ async fn run_server() -> anyhow::Result<()> {
                 db.clone(),
                 stripe_client.clone(),
                 gtm_invite_service.clone(),
-                stripe_prices.seat_prices()?,
+                seat_prices.clone(),
             ),
         ));
     let ai_payment_gateway = ai_billing::outbound::StripePaymentGateway::new(stripe_client.clone());
@@ -679,6 +708,16 @@ async fn run_server() -> anyhow::Result<()> {
     let internal_key = config.service_internal_auth_key.to_string();
     let harness_url = macro_service_urls::AgentHarnessServiceUrl::new()?.to_string();
     let scheduled_action_url = macro_service_urls::ScheduledActionServiceUrl::new()?.to_string();
+    let agent_mailboxes = crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes::new(
+        &macro_service_urls::EmailServiceUrl::new()?,
+        internal_key.clone(),
+    )
+    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    let agent_connections = crate::outbound::agent_connections::CognitionAgentConnections::new(
+        &macro_service_urls::DocumentCognitionServiceUrl::new()?,
+        internal_key.clone(),
+    )
+    .map_err(|error| anyhow::anyhow!("{error:?}"))?;
     let team_owned_entity_cleanup = TeamOwnedEntityCleanupAdapter::new(
         Arc::new(
             passwords::outbound::postgres::PgRepository::new(db.clone())
@@ -692,10 +731,10 @@ async fn run_server() -> anyhow::Result<()> {
             harness_url: harness_url.clone(),
             scheduled_action_url: scheduled_action_url.clone(),
         },
-        // Needs only the repository: the billing-backed computer service is
-        // built after the team service it bills through.
+        // Needs only the repository: the computer service is built after the
+        // team service whose plan it checks.
         Arc::new(hosted_runtimes::domain::service::TeamComputerRelease::new(
-            hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone(), computer_policy),
+            hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone()),
             hosted_runtimes::domain::service::SystemClock,
         )),
     )
@@ -728,17 +767,12 @@ async fn run_server() -> anyhow::Result<()> {
         .map(hosted_runtimes::domain::rollout::ComputerRollout::new)
         .unwrap_or_default()
         .with_allowlist(config.computer_rollout_allowlist()?);
-    let computer_prices = config.computer_prices()?;
-    let computer_repo =
-        hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone(), computer_policy);
+    let computer_repo = hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone());
     let teams_service = Arc::new(teams_service_impl);
     let computer_service = Arc::new(
         hosted_runtimes::domain::service::ComputerService::new(
             computer_repo.clone(),
-            crate::outbound::computer_billing::TeamComputerBilling::new(
-                (*teams_service).clone(),
-                computer_prices.clone(),
-            ),
+            crate::outbound::paid_plan::TeamPaidPlan::new((*teams_service).clone()),
             hosted_runtimes::domain::service::SystemClock,
             computer_repo,
         )
@@ -763,7 +797,7 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers::new(
             computer_service.clone(),
-            hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone(), computer_policy),
+            hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone()),
         ),
         agent_credentials::rollout::PgAgentCreators::new(db.clone()),
         feature_flags.clone(),
@@ -771,12 +805,40 @@ async fn run_server() -> anyhow::Result<()> {
             notification_ingress_service.clone(),
             team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         ),
-        crate::outbound::agent_addresses::AgentAddresses,
+        agent_mailboxes.clone(),
+        agent_connections,
+        team_agents::outbound::agent_addresses::AgentAddresses {
+            environment: config.environment,
+        },
+        crate::outbound::agent_picture_events::BrokerAgentPictureEvents(macro_event_broker.clone()),
+    ));
+    let team_agent_oversight = Arc::new(team_agents::domain::oversight::AgentOversight::new(
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+        feature_flags.clone(),
+        agent_mailboxes.clone(),
+        crate::outbound::agent_model_costs::BillingAgentModelCosts(
+            ai_billing::outbound::PgUsageReader::new(db.clone()),
+        ),
     ));
     let domain_notice_service =
         Arc::new(teams::domain::domain_notice::DomainNoticeServiceImpl::new(
+            // The notice goes to the admin's email correspondents, read from
+            // the legacy graph or the list-aware tables by the admin's
+            // `contacts-list-reads` flag; without a PostHog key, the legacy
+            // graph.
             teams::outbound::colleague_directory::ContactsColleagueDirectory::new(
-                contacts::outbound::repository::DbContactsRepository::new(db.clone()),
+                contacts::domain::list_reads::FlaggedContactReads::new(
+                    Arc::new(contacts::domain::service::ContactsDomainService {
+                        repository: contacts::outbound::repository::DbContactsRepository::new(
+                            db.clone(),
+                        ),
+                        notifier: None::<contacts::outbound::gateway::ConnectionGatewayNotifier>,
+                    }),
+                    Arc::new(contacts::outbound::repository::DbContactsRepository::new(
+                        db.clone(),
+                    )),
+                    contacts::domain::list_reads::ContactListReads::optional(feature_flags.clone()),
+                ),
             ),
             teams::domain::join_announcement::JoinAnnouncementServiceImpl::new(
                 teams::outbound::join_announcement_repo::JoinAnnouncementRepositoryImpl::new(
@@ -803,28 +865,28 @@ async fn run_server() -> anyhow::Result<()> {
         ),
     );
     invite_reminders.close();
-    // Carries out computers' billing effects (removing subscription items)
-    // and settles purchases whose charge is being confirmed. Rows are leased,
-    // so every replica runs it.
-    let computer_billing_stop = CancellationToken::new();
-    let computer_billing = TaskTracker::new();
-    computer_billing.spawn(run_computer_billing_effects(
+    // Turns into computers the reservations whose purchase request stopped
+    // before converting them. Conversion is idempotent, so every replica
+    // runs it.
+    let computer_workers_stop = CancellationToken::new();
+    let computer_workers = TaskTracker::new();
+    computer_workers.spawn(run_computer_reservation_confirm(
         computer_service.clone(),
-        computer_billing_stop.clone(),
+        computer_workers_stop.clone(),
     ));
     // Takes back the agent teammate of a computer released after failing its
     // first start; only where a Firecracker fleet runs.
     if config.computer_agent_effects()? {
         tracing::info!("computers agents worker on");
-        computer_billing.spawn(run_computer_agent_effects(
+        computer_workers.spawn(run_computer_agent_effects(
             computer_service.clone(),
             team_agents_service.clone(),
-            computer_billing_stop.clone(),
+            computer_workers_stop.clone(),
         ));
     } else {
         tracing::info!("computers agents worker off (COMPUTERS_AGENT_EFFECTS unset)");
     }
-    computer_billing.close();
+    computer_workers.close();
     // The Stripe event inbox: the webhook stores events; every replica's
     // worker applies due cursors (leased, so replicas never collide), and
     // one replica a day runs the detect-only audit.
@@ -834,7 +896,7 @@ async fn run_server() -> anyhow::Result<()> {
         STRIPE_INBOX_READS_PER_SECOND,
     ));
     let stripe_consumers = Arc::new(crate::outbound::stripe_consumers::StripeConsumers {
-        prices: stripe_prices.seat_prices()?,
+        prices: seat_prices.clone(),
         identity: crate::outbound::stripe_identity::PgStripeIdentity::new(db.clone()),
         customers: stripe_inbox::domain::customers::StripeCustomers::new(
             stripe_inbox_repo.clone(),
@@ -843,7 +905,6 @@ async fn run_server() -> anyhow::Result<()> {
         roles: Arc::new(user_roles_and_permissions_service.clone()),
         teams: teams_service.clone(),
         billing: ai_billing_service.clone(),
-        computers: computer_service.clone(),
         gtm: gtm_invite_service.clone(),
         analytics: analytics_client.clone(),
         stripe: stripe_client.clone(),
@@ -891,10 +952,12 @@ async fn run_server() -> anyhow::Result<()> {
             document_storage_service_client.clone(),
             teams_service.clone(),
             onboarding::outbound::pg_onboarding_repo::PgOnboardingRepo::new(db.clone()),
+            contacts_ingress,
             stripe_client.clone(),
             internal_key,
             harness_url,
             scheduled_action_url,
+            agent_mailboxes,
         )
         .map_err(|error| anyhow::anyhow!("{error:?}"))?,
     );
@@ -1003,10 +1066,10 @@ async fn run_server() -> anyhow::Result<()> {
             stripe_webhook_secret,
             user_roles_and_permissions_service: Arc::new(user_roles_and_permissions_service),
             teams_service,
-            computer_prices,
             stripe_inbox,
             computer_service,
             team_agents_service,
+            team_agent_oversight,
             domain_notice_service,
             channel_service: Arc::new(channel_service),
             channel_messages,
@@ -1065,15 +1128,15 @@ async fn run_server() -> anyhow::Result<()> {
         );
     }
 
-    // Lets a billing pass in progress finish its Stripe call and record it.
-    computer_billing_stop.cancel();
-    if tokio::time::timeout(COMPUTER_BILLING_DRAIN_TIMEOUT, computer_billing.wait())
+    // Lets a computer worker pass in progress finish and record it.
+    computer_workers_stop.cancel();
+    if tokio::time::timeout(COMPUTER_WORKERS_DRAIN_TIMEOUT, computer_workers.wait())
         .await
         .is_err()
     {
         tracing::warn!(
-            timeout_seconds = COMPUTER_BILLING_DRAIN_TIMEOUT.as_secs(),
-            "timed out waiting for the computer billing pass to finish"
+            timeout_seconds = COMPUTER_WORKERS_DRAIN_TIMEOUT.as_secs(),
+            "timed out waiting for the computer workers to finish"
         );
     }
 
@@ -1108,7 +1171,7 @@ async fn run_server() -> anyhow::Result<()> {
 
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 const INVITE_REMINDER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
-const COMPUTER_BILLING_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
+const COMPUTER_WORKERS_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 const STRIPE_INBOX_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 /// Stripe reads per replica for the inbox: its 20 req/s share of the live
 /// limit, over up to ten replicas.
@@ -1125,15 +1188,15 @@ const IOS_DEVELOPMENT_TEAM_ID: &str = "TY74Q77JBD";
 // SAFETY: this is not a secret value
 const IOS_APP_BUNDLE_ID: &str = "com.macro.app.prod";
 
-/// How often due computer billing effects are carried out.
-const COMPUTER_BILLING_TICK: std::time::Duration = std::time::Duration::from_secs(10);
+/// How often the computer workers (reservation confirm, agent take-back) run.
+const COMPUTER_WORKER_TICK: std::time::Duration = std::time::Duration::from_secs(10);
 
 async fn run_computer_agent_effects(
     service: Arc<crate::api::context::ComputerServiceType>,
     team_agents: Arc<crate::api::context::TeamAgentsServiceType>,
     stop: CancellationToken,
 ) {
-    let mut interval = tokio::time::interval(COMPUTER_BILLING_TICK);
+    let mut interval = tokio::time::interval(COMPUTER_WORKER_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
@@ -1152,25 +1215,25 @@ async fn run_computer_agent_effects(
     }
 }
 
-async fn run_computer_billing_effects(
+async fn run_computer_reservation_confirm(
     service: Arc<crate::api::context::ComputerServiceType>,
     stop: CancellationToken,
 ) {
-    let mut interval = tokio::time::interval(COMPUTER_BILLING_TICK);
+    let mut interval = tokio::time::interval(COMPUTER_WORKER_TICK);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             () = stop.cancelled() => return,
             _ = interval.tick() => {}
         }
-        match service.run_billing_effects().await {
+        match service.confirm_reservations().await {
             Ok(_) => {}
             // A busy pool is not a failure; the next tick tries again.
             Err(error) if error.is_storage_unavailable() => {
-                tracing::warn!("computer storage unavailable; billing effects pass skipped");
+                tracing::warn!("computer storage unavailable; reservation confirm pass skipped");
             }
             Err(error) => {
-                tracing::error!(error = ?error, "computer billing effects pass failed");
+                tracing::error!(error = ?error, "computer reservation confirm pass failed");
             }
         }
     }

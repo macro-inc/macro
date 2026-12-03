@@ -3,8 +3,9 @@
 //! did after the panel that showed it has restarted. Versions, sizes and
 //! outcomes only: never tokens, prompts, or agent output.
 
-use std::io::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+
+use crate::telemetry::operational::{Mode, OperationalLogs, Record};
 
 #[cfg(test)]
 mod test;
@@ -34,7 +35,7 @@ pub enum CheckOutcome {
 }
 
 /// How a new version was put into use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ApplyMethod {
     /// Unix: `execve` into the new binary, handing over the running agent.
@@ -44,10 +45,6 @@ pub enum ApplyMethod {
     FreshAgentFallback,
     /// Windows: installed beside the running version, used from the next
     /// launch.
-    #[cfg_attr(
-        not(windows),
-        expect(dead_code, reason = "only Windows installs for the next launch")
-    )]
     NextLaunch,
 }
 
@@ -119,35 +116,13 @@ impl UpdateLog {
     }
 
     fn append(&self, event: &UpdateEvent) -> std::io::Result<()> {
-        let directory = self.path.parent().unwrap_or(Path::new("."));
-        let mut builder = std::fs::DirBuilder::new();
-        builder.recursive(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::DirBuilderExt as _;
-            builder.mode(0o700);
-        }
-        builder.create(directory)?;
-        if std::fs::metadata(&self.path).is_ok_and(|metadata| metadata.len() >= self.max_bytes) {
-            let mut rotated = self.path.clone().into_os_string();
-            rotated.push(".1");
-            std::fs::rename(&self.path, rotated)?;
-        }
         let mut line = serde_json::to_vec(&Line {
             time: chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
             event,
         })
         .map_err(std::io::Error::other)?;
         line.push(b'\n');
-        let mut options = std::fs::OpenOptions::new();
-        options.create(true).append(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt as _;
-            options.mode(0o600);
-        }
-        // One write per line, so concurrent writers interleave whole lines.
-        options.open(&self.path)?.write_all(&line)
+        crate::log_file::append(&self.path, self.max_bytes, &line)
     }
 }
 
@@ -161,4 +136,25 @@ pub fn record(event: UpdateEvent) {
 /// Where the user's update log is, for the panel to point at.
 pub fn user_log_path() -> Option<PathBuf> {
     UpdateLog::for_user().map(|log| log.path)
+}
+
+/// Record the process startup once a paired daemon can export it.
+pub(crate) fn startup(
+    logs: &OperationalLogs,
+    mode: Mode,
+    from_handoff: bool,
+    updates_enabled: bool,
+    receipt: Option<super::RestartReceipt>,
+) {
+    #[cfg(windows)]
+    let receipt = receipt.or_else(|| super::install::take_restart_marker(logs));
+    if let Some(receipt) = receipt {
+        receipt.confirm(logs, from_handoff, super::VERSION);
+    }
+    logs.record(Record::Startup {
+        mode,
+        release_tag_present: super::ReleaseTag::parse(super::VERSION).is_some(),
+        from_handoff,
+        updates_enabled,
+    });
 }

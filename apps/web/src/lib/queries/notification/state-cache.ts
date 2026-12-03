@@ -1,12 +1,18 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import {
   type NotificationState,
   NotificationStateCacheWriteDocument,
   type NotificationStateCacheWriteSubscription,
 } from '@service-storage/graphql/generated/graphql';
-import { getGraphqlCacheHost } from '@service-storage/graphql-soup';
+import {
+  getGraphqlCacheHost,
+  getGraphqlSoupClient,
+} from '@service-storage/graphql-soup';
 import { stringifyDocument } from '@urql/core';
+import { recoverActiveGraphqlSoupQueries } from '../soup/graphql/recover-queries';
+import { revalidateNotificationReaders } from './revalidation';
 
 const stateWrite = stringifyDocument(NotificationStateCacheWriteDocument);
 
@@ -19,9 +25,11 @@ export async function writeNotificationStates(
   ids: readonly string[],
   state: NotificationState
 ): Promise<void> {
+  const generation = cacheSessionGeneration.capture();
   // The subscription root carries one notification per event.
   for (const id of ids) {
     await host.writeQuery({
+      generation,
       query: stateWrite,
       operationName: 'NotificationStateCacheWrite',
       variables: {},
@@ -47,10 +55,27 @@ export function confirmEntityNotificationsDone(
 ): boolean {
   const host = getGraphqlCacheHost();
   if (!host || ids.length === 0) return false;
-  // The Done overlay retries reconciliation if the rows never read done.
   fireAndForget(
-    writeNotificationStates(host, ids, 'DONE'),
+    writeConfirmedDoneStates(host, ids),
     'notification-state-cache'
   );
   return true;
+}
+
+async function writeConfirmedDoneStates(
+  host: CacheHost,
+  ids: readonly string[]
+) {
+  const generation = cacheSessionGeneration.capture();
+  try {
+    await writeNotificationStates(host, ids, 'DONE');
+  } catch (error) {
+    if (cacheSessionGeneration.isCurrent(generation)) {
+      await Promise.all([
+        recoverActiveGraphqlSoupQueries(),
+        revalidateNotificationReaders(getGraphqlSoupClient()),
+      ]);
+    }
+    throw error;
+  }
 }

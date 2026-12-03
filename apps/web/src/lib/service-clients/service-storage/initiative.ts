@@ -7,6 +7,7 @@ import type {
   DocumentInput,
   OperationResult,
 } from '@urql/core';
+import { mapGraphqlProperties } from '../../queries/soup/graphql/record-fields';
 import {
   CreateInitiativeDocument,
   type CreateInitiativeInput,
@@ -23,7 +24,6 @@ import {
 import {
   getGraphqlSoupClient,
   getGraphqlSoupNetworkClient,
-  mapGraphqlProperties,
 } from './graphql-soup';
 
 type InitiativeAccess = Lowercase<GraphqlEntityAccessLevel>;
@@ -221,7 +221,8 @@ export function createInitiativeClient(
           })
           .toPromise();
         const disposition = optimisticMutationDispositionOf(result);
-        if (disposition?.kind === 'queued') return;
+        if (disposition?.kind === 'queued' || disposition?.kind === 'committed')
+          return;
         if (disposition?.kind === 'permanently-failed')
           operationData({ ...result, error: disposition.error });
         // Detail consumers subscribe to the normalized record. A queued partial

@@ -1,15 +1,22 @@
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, expect, it, vi } from 'vitest';
-import { RecentSessionsSection } from './home-recent-sessions';
+import {
+  RECENT_CHATS_INPUT,
+  RecentSessionsSection,
+} from './home-recent-sessions';
 
+const soup = vi.hoisted(() => ({
+  options: [] as unknown[],
+}));
 const navigation = vi.hoisted(() => ({
   replace: vi.fn(),
   openWithSplit: vi.fn(),
 }));
 
-vi.mock('@app/features/next-soup/filters/query-filters', () => ({
-  QUERY_FILTERS_BASE: {},
-}));
 vi.mock('@app/signal/splitLayout', () => ({
   globalSplitManager: () => ({ openWithSplit: navigation.openWithSplit }),
 }));
@@ -23,27 +30,34 @@ vi.mock('@core/component/EntityIcon', () => ({
   EntityIcon: () => <svg data-entity-type="chat" />,
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupItemsQuery: () => ({
-    data: [
-      {
-        type: 'chat',
-        id: 'gpt-chat',
-        name: 'GPT conversation',
-        model: 'openai/gpt-5.5',
+  QUICK_ACCESS_FEED_OPTIONS: { ignoresNotifications: true },
+  useSoupItemsQuery: (_input: unknown, options?: () => unknown) => {
+    soup.options.push(options?.());
+    return {
+      data: {
+        entities: [
+          {
+            type: 'chat',
+            id: 'gpt-chat',
+            name: 'GPT conversation',
+            model: 'openai/gpt-5.5',
+          },
+          {
+            type: 'chat',
+            id: 'claude-chat',
+            name: 'Claude conversation',
+            model: 'anthropic/claude-sonnet-5',
+          },
+          { type: 'chat', id: 'unknown-chat', name: 'Unknown conversation' },
+        ],
       },
-      {
-        type: 'chat',
-        id: 'claude-chat',
-        name: 'Claude conversation',
-        model: 'anthropic/claude-sonnet-5',
-      },
-      { type: 'chat', id: 'unknown-chat', name: 'Unknown conversation' },
-    ],
-  }),
+    };
+  },
 }));
 
 afterEach(() => {
   cleanup();
+  soup.options.length = 0;
   vi.clearAllMocks();
 });
 
@@ -82,4 +96,15 @@ it('keeps normal clicks in the source split and opens Shift-clicks in a new spli
     { type: 'chat', id: 'gpt-chat' },
     { activate: true, preferNewSplit: true }
   );
+});
+
+it('sends the first page and input key recent chats sent before', () => {
+  expect(firstPageRecord(RECENT_CHATS_INPUT, 'preview')).toEqual(
+    recordedFirstPage('home.recent-chats')
+  );
+});
+
+it('reads recent chats without notifications, which it never shows', () => {
+  render(() => <RecentSessionsSection />);
+  expect(soup.options).toEqual([{ ignoresNotifications: true }]);
 });

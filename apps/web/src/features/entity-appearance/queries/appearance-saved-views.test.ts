@@ -1,3 +1,4 @@
+import { UNKNOWN_CACHE_GENERATION } from '@graphql-cache/generation-mirror';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/index';
 import { QueryClient } from '@tanstack/solid-query';
@@ -34,7 +35,6 @@ vi.mock('@queries/client', () => ({
   },
 }));
 vi.mock('@queries/preview', () => ({ setPreviewAppearance: vi.fn() }));
-vi.mock('@queries/soup/cache', () => ({ getSoupEntityById: () => undefined }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => client,
 }));
@@ -50,8 +50,6 @@ afterEach(() => {
 it('routes saved definitions independently of Soup and unrelated REST readers', () => {
   queryClient = new QueryClient();
   expect(appearanceAdapter(queryClient, 'saved_view', 'view-1')).toEqual({
-    apiType: 'saved_view',
-    graphql: { tag: 'saved_view', typename: 'GraphqlSavedView' },
     readers: [],
   });
 });
@@ -114,7 +112,7 @@ it.each(['success', 'rejected', 'refresh-failure'] as const)(
     expect(source.detail.data()?.appearance).toBeNull();
     const initial = source.detail.data();
     const started = Promise.withResolvers<void>();
-    const response = Promise.withResolvers<Result<unknown, unknown>>();
+    const response = Promise.withResolvers<Result<undefined, unknown>>();
     const save = createSaveEntityAppearance({
       queryClient,
       cacheHost: () => undefined,
@@ -124,7 +122,7 @@ it.each(['success', 'rejected', 'refresh-failure'] as const)(
         if (result.isOk()) saved = appearance;
         return result;
       },
-      refreshUncached: () => refreshSavedViewReaders(client, 'view-1'),
+      refreshSavedView: () => refreshSavedViewReaders(client, 'view-1'),
     });
     const appearance: EntityAppearance = {
       icon: { kind: 'macro', name: 'star' },
@@ -166,7 +164,7 @@ it('patches the saved-view GraphQL identity optimistically and rolls back a reje
     appearance: null as EntityAppearance | null,
   };
   const patched = Promise.withResolvers<void>();
-  const response = Promise.withResolvers<Result<unknown, unknown>>();
+  const response = Promise.withResolvers<Result<undefined, unknown>>();
   const writes: unknown[] = [];
   const host = {
     disabled: false,
@@ -175,6 +173,7 @@ it('patches the saved-view GraphQL identity optimistically and rolls back a reje
       records: [{ recordKey: 'GraphqlSavedView:view-1', record }],
     })),
     writeQuery: vi.fn<CacheHost['writeQuery']>(async (write) => {
+      expect(write.generation).toBe(UNKNOWN_CACHE_GENERATION);
       const result = await execute({
         schema: buildSchema(schemaSdl),
         document: parse(write.query),
@@ -263,7 +262,7 @@ it('does not refresh a new account after delayed GraphQL confirmation', async ()
     queryClient,
     cacheHost: () => host,
     update: async () => ok(undefined),
-    refreshUncached: refresh,
+    refreshSavedView: refresh,
   });
   const pending = save(
     { type: 'saved_view', id: 'view-1', name: 'My view', ownerId: 'viewer' },

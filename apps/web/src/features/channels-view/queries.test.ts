@@ -1,13 +1,12 @@
 import type { ChannelEntity } from '@entity/types/entity';
-import type { ApiChannelWithLatest } from '@service-storage/channel-list-types';
-import { createMemo, createRoot, createSignal } from 'solid-js';
+import { createRoot, createSignal, onCleanup } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
-const useSoupAstItemsQuery = vi.hoisted(() =>
+const useSoupItemsQuery = vi.hoisted(() =>
   vi.fn(
     (
       ..._args: Parameters<
-        typeof import('@queries/soup/items').useSoupAstItemsQuery
+        typeof import('@queries/soup/items').useSoupItemsQuery
       >
     ) => {
       const entities: ChannelEntity[] = [];
@@ -19,11 +18,6 @@ const useSoupAstItemsQuery = vi.hoisted(() =>
     }
   )
 );
-
-const fetchAllChannels = vi.hoisted(() =>
-  vi.fn<(signal?: AbortSignal) => Promise<ApiChannelWithLatest[]>>()
-);
-vi.mock('@queries/channel/channels', () => ({ fetchAllChannels }));
 
 const createChannelDetailQuery = vi.hoisted(() =>
   vi.fn((_channelId: () => string | undefined, enabled: () => boolean) => ({
@@ -39,25 +33,29 @@ const createChannelDetailQuery = vi.hoisted(() =>
   }))
 );
 
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery }));
 vi.mock('@queries/channel/detail', () => ({ createChannelDetailQuery }));
 vi.mock('@entity', () => ({
   isChannelEntity: (entity: { type: string }) => entity.type === 'channel',
   isChannelThreadEntity: (entity: { type: string }) =>
     entity.type === 'channel_thread',
 }));
-vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user-1' }));
+vi.mock('@core/context/user', () => ({
+  useUserId: () => () => 'user-1',
+  useIsAuthenticated: () => () => true,
+}));
+vi.mock('@queries/client', async () => {
+  const { QueryClient } = await import('@tanstack/solid-query');
+  return { queryClient: new QueryClient() };
+});
 
 import { useChannelByIdQuery } from '@channel/Channel/channel-entity';
-import {
-  useCachedChannelsByIds,
-  useChannelsByIdsQuery,
-} from '@queries/channel/by-ids';
-import {
-  fetchChannelGroupIds,
-  resolveReferencedChannels,
-  useChannelsSources,
-} from './queries';
+import { resetQueryAccountSession } from '@queries/auth/account-scope';
+import { authKeys } from '@queries/auth/keys';
+import { useChannelsByIdsQuery } from '@queries/channel/by-ids';
+import { channelIdWindow, useChannelWindow } from '@queries/channel/window';
+import { queryClient } from '@queries/client';
+import { channelGroupIds, useChannelsSources } from './queries';
 
 const channelEntity = (id: string) =>
   ({
@@ -69,81 +67,27 @@ const channelEntity = (id: string) =>
   }) as ChannelEntity;
 
 describe('built-in section notification membership', () => {
-  it('keeps joined channels in their section and excludes custom-section assignments', async () => {
-    fetchAllChannels.mockResolvedValue([
-      {
-        id: 'private',
-        channel_type: 'private',
-        is_participant: true,
-        created_at: '',
-        updated_at: '',
-        owner_id: '',
-        auto_join_team: false,
-        participants: [],
-        latest_message: null,
-      },
-      {
-        id: 'assigned',
-        channel_type: 'private',
-        is_participant: true,
-        created_at: '',
-        updated_at: '',
-        owner_id: '',
-        auto_join_team: false,
-        participants: [],
-        latest_message: null,
-      },
-      {
-        id: 'team',
-        channel_type: 'team',
-        is_participant: true,
-        created_at: '',
-        updated_at: '',
-        owner_id: '',
-        auto_join_team: false,
-        participants: [],
-        latest_message: null,
-      },
-      {
-        id: 'unjoined',
-        channel_type: 'team',
-        is_participant: false,
-        created_at: '',
-        updated_at: '',
-        owner_id: '',
-        auto_join_team: false,
-        participants: [],
-        latest_message: null,
-      },
-      {
-        id: 'dm',
-        channel_type: 'direct_message',
-        is_participant: true,
-        created_at: '',
-        updated_at: '',
-        owner_id: '',
-        auto_join_team: false,
-        participants: [],
-        latest_message: null,
-      },
-    ]);
-    const signal = new AbortController().signal;
+  it('keeps joined channels in their section and excludes custom-section assignments', () => {
+    const channels = [
+      { id: 'private', channelType: 'private', isParticipant: true },
+      { id: 'assigned', channelType: 'private', isParticipant: true },
+      { id: 'team', channelType: 'team', isParticipant: true },
+      { id: 'unjoined', channelType: 'team', isParticipant: false },
+      { id: 'dm', channelType: 'direct_message', isParticipant: true },
+    ] as const;
 
-    expect(
-      await fetchChannelGroupIds('channels', ['assigned'], signal)
-    ).toEqual(['private']);
-    expect(
-      await fetchChannelGroupIds('team_channels', ['assigned'], signal)
-    ).toEqual(['team']);
-    expect(await fetchChannelGroupIds('direct_messages', [], signal)).toEqual([
-      'dm',
+    expect(channelGroupIds('channels', ['assigned'], channels)).toEqual([
+      'private',
     ]);
-    expect(fetchAllChannels).toHaveBeenLastCalledWith(signal);
+    expect(channelGroupIds('team_channels', ['assigned'], channels)).toEqual([
+      'team',
+    ]);
+    expect(channelGroupIds('direct_messages', [], channels)).toEqual(['dm']);
   });
 });
 describe('channel list query selection', () => {
   it('bounds every list', () => {
-    useSoupAstItemsQuery.mockClear();
+    useSoupItemsQuery.mockClear();
     const dispose = createRoot((dispose) => {
       useChannelsSources(
         () => true,
@@ -153,16 +97,16 @@ describe('channel list query selection', () => {
     });
     try {
       // Five channel lists, then the Threads rail's threads and their channels.
-      expect(useSoupAstItemsQuery).toHaveBeenCalledTimes(7);
-      for (const [, options] of useSoupAstItemsQuery.mock.calls.slice(0, 5)) {
+      expect(useSoupItemsQuery).toHaveBeenCalledTimes(7);
+      for (const [, options] of useSoupItemsQuery.mock.calls.slice(0, 5)) {
         expect(options?.().graphqlProjection).toBe('channel-list');
         expect(options?.().staleTime).toBe(30_000);
       }
-      for (const [, options] of useSoupAstItemsQuery.mock.calls.slice(5, 7)) {
+      for (const [, options] of useSoupItemsQuery.mock.calls.slice(5, 7)) {
         expect(options?.().staleTime).toBe(30_000);
       }
       // The Threads rail's channels, fetched by id, are rail rows too.
-      const [, channelsByIdOptions] = useSoupAstItemsQuery.mock.calls[6];
+      const [, channelsByIdOptions] = useSoupItemsQuery.mock.calls[6];
       expect(channelsByIdOptions?.().graphqlProjection).toBe('channel-list');
     } finally {
       dispose();
@@ -170,7 +114,7 @@ describe('channel list query selection', () => {
   });
 
   it('opens a conversation through the unread-only detail query', () => {
-    useSoupAstItemsQuery.mockClear();
+    useSoupItemsQuery.mockClear();
     createChannelDetailQuery.mockClear();
     const { dispose, query } = createRoot((dispose) => ({
       dispose,
@@ -183,7 +127,7 @@ describe('channel list query selection', () => {
       const [channelId, enabled] = createChannelDetailQuery.mock.calls[0];
       expect(channelId()).toBe('channel-id');
       expect(enabled()).toBe(true);
-      expect(useSoupAstItemsQuery).not.toHaveBeenCalled();
+      expect(useSoupItemsQuery).not.toHaveBeenCalled();
       expect(query.isEnabled).toBe(true);
     } finally {
       dispose();
@@ -193,7 +137,7 @@ describe('channel list query selection', () => {
 
 describe('channels resolved by id', () => {
   it('compiles each by-ID batch once until its membership changes', () => {
-    useSoupAstItemsQuery.mockClear();
+    useSoupItemsQuery.mockClear();
     const { dispose, setIds, reads } = createRoot((dispose) => {
       const [ids, setIds] = createSignal(
         Array.from({ length: 500 }, (_, index) => `channel-${index}`)
@@ -203,130 +147,18 @@ describe('channels resolved by id', () => {
       return { dispose, setIds, reads };
     });
     try {
-      const [args] = useSoupAstItemsQuery.mock.calls[0];
+      const [args] = useSoupItemsQuery.mock.calls[0];
       const initial = args();
+      expect(initial?.limit).toBe(500);
       for (let read = 0; read < 20; read += 1) args();
       expect(reads).toHaveBeenCalledTimes(1);
       setIds(['replacement']);
       expect(args()).not.toBe(initial);
-      expect(args().params.limit).toBe(1);
+      expect(args()?.limit).toBe(2);
       expect(reads).toHaveBeenCalledTimes(2);
     } finally {
       dispose();
     }
-  });
-
-  const resolved = [channelEntity('design'), channelEntity('support')];
-  const settled = {
-    isEnabled: true,
-    isPending: false,
-    error: undefined,
-    data: undefined,
-  };
-
-  it('replaces the previous answer, dropping channels the lookup stops returning', () => {
-    expect(
-      resolveReferencedChannels(resolved, {
-        ...settled,
-        data: {
-          entities: [
-            channelEntity('design'),
-            { id: 'note', type: 'document' } as never,
-          ],
-        },
-      })
-    ).toEqual([channelEntity('design')]);
-  });
-
-  it.each(['disabled', 'pending', 'failed'] as const)(
-    'keeps the previous answer without reading %s query data',
-    (state) => {
-      expect(
-        resolveReferencedChannels(resolved, {
-          isEnabled: state !== 'disabled',
-          isPending: state === 'pending',
-          error: state === 'failed' ? new Error('page failed') : undefined,
-          get data(): { entities: ChannelEntity[] } {
-            throw new Error('An unavailable query resource was read');
-          },
-        })
-      ).toBe(resolved);
-    }
-  );
-
-  it('retains resolved rows while a changed lookup is pending and updates when it settles', () => {
-    const { dispose, result, setPending, setEntities } = createRoot(
-      (dispose) => {
-        const [pending, setPending] = createSignal(false);
-        const [entities, setEntities] = createSignal(resolved);
-        const query = {
-          ...settled,
-          get isPending() {
-            return pending();
-          },
-          get data() {
-            if (pending()) throw new Error('A pending query resource was read');
-            return { entities: entities() };
-          },
-        };
-        const result = createMemo<ChannelEntity[]>(
-          (previous) => resolveReferencedChannels(previous, query),
-          []
-        );
-        return { dispose, result, setPending, setEntities };
-      }
-    );
-    try {
-      const previous = result();
-      setPending(true);
-      setEntities([channelEntity('support')]);
-      expect(result()).toBe(previous);
-      setPending(false);
-      expect(result()).toEqual([channelEntity('support')]);
-    } finally {
-      dispose();
-    }
-  });
-
-  it('retains section members during notification refresh without reading pending data', () => {
-    const { dispose, result, setPending, setEntities, setIds } = createRoot(
-      (dispose) => {
-        const [pending, setPending] = createSignal(false);
-        const [entities, setEntities] = createSignal(resolved);
-        const [ids, setIds] = createSignal(['design', 'support']);
-        useSoupAstItemsQuery.mockImplementation(() => ({
-          isEnabled: true,
-          isLoading: false,
-          get isPending() {
-            return pending();
-          },
-          get data() {
-            if (pending()) throw new Error('A pending query resource was read');
-            return { entities: entities() };
-          },
-        }));
-        const result = useCachedChannelsByIds(ids, () => true);
-        return { dispose, result, setPending, setEntities, setIds };
-      }
-    );
-    try {
-      expect(result.channels()).toEqual(resolved);
-      setPending(true);
-      expect(result.channels()).toEqual(resolved);
-      expect([...result.pendingIds()]).toEqual([]);
-      setEntities([channelEntity('support')]);
-      setPending(false);
-      expect(result.channels()).toEqual([channelEntity('support')]);
-      setPending(true);
-      setIds(['another-channel']);
-      expect(result.channels()).toEqual([]);
-    } finally {
-      dispose();
-      useSoupAstItemsQuery.mockReset();
-    }
-  });
-  it('keeps the previous answer when a settled lookup has no data', () => {
-    expect(resolveReferencedChannels(resolved, settled)).toBe(resolved);
   });
 });
 
@@ -351,10 +183,10 @@ describe('Threads rail source', () => {
       updatedAt,
     });
     const threadFilters: string[] = [];
-    useSoupAstItemsQuery.mockImplementation((args) => {
-      const { body } = args();
-      const isThreadQuery = JSON.stringify(body.cthf).includes('Participant');
-      if (isThreadQuery) threadFilters.push(JSON.stringify(body.cthf));
+    useSoupItemsQuery.mockImplementation((args) => {
+      const threadTree = JSON.stringify(args()?.filters?.channelThreadFilter);
+      const isThreadQuery = threadTree.includes('participant');
+      if (isThreadQuery) threadFilters.push(threadTree);
       return {
         isEnabled: true,
         isLoading: false,
@@ -381,18 +213,18 @@ describe('Threads rail source', () => {
       // Distinct channels in the channel sort; `general` holds no threads.
       expect(sources.threads.items().map((c) => c.id)).toEqual(['eng', 'dm']);
       // The server drops the user's unanswered roots, so pages stay full.
-      expect(threadFilters[0]).toContain('HasReplies');
+      expect(threadFilters[0]).toContain('hasReplies');
       return dispose;
     });
     dispose();
-    useSoupAstItemsQuery.mockReset();
+    useSoupItemsQuery.mockReset();
   });
 });
 
 describe('Threads rail paging', () => {
   it('keeps paging on its own while the list may be too short to scroll', () => {
     const fetchNextPage = vi.fn(async () => {});
-    useSoupAstItemsQuery.mockImplementation(
+    useSoupItemsQuery.mockImplementation(
       () =>
         ({
           isEnabled: true,
@@ -413,14 +245,350 @@ describe('Threads rail paging', () => {
     });
     expect(fetchNextPage).toHaveBeenCalled();
     dispose();
-    useSoupAstItemsQuery.mockReset();
+    useSoupItemsQuery.mockReset();
   });
 });
 
+describe('channel sidebar cache hydration', () => {
+  it('renders the shared cached channel list while Soup is still loading', () => {
+    useSoupItemsQuery.mockImplementation(() => ({
+      isEnabled: true,
+      isPending: true,
+      isLoading: true,
+      isFetching: true,
+      get data(): { entities: ChannelEntity[] } {
+        throw new Error('A pending query resource was read');
+      },
+    }));
+    const { sources, dispose } = createRoot((dispose) => ({
+      dispose,
+      sources: useChannelsSources(
+        (scope) => scope === 'team_channels',
+        () => 'updated_at',
+        () => [channelEntity('cached')]
+      ),
+    }));
+    try {
+      expect(
+        sources.team_channels.items().map((channel) => channel.id)
+      ).toEqual(['cached']);
+      expect(sources.team_channels.isLoading()).toBe(false);
+    } finally {
+      dispose();
+      useSoupItemsQuery.mockReset();
+    }
+  });
+  it('hydrates a reload before Soup settles and lets an empty server page replace the seed', () => {
+    const { sources, dispose, restore, settle } = createRoot((dispose) => {
+      const [cached, restore] = createSignal<ChannelEntity[]>([]);
+      const [pending, setPending] = createSignal(true);
+      useSoupItemsQuery.mockImplementation(() => ({
+        isEnabled: true,
+        get isPending() {
+          return pending();
+        },
+        get isLoading() {
+          return pending();
+        },
+        get isFetching() {
+          return pending();
+        },
+        get hasPageData() {
+          return !pending();
+        },
+        get data() {
+          if (pending()) throw new Error('A pending query resource was read');
+          return { entities: [] };
+        },
+      }));
+      const sources = useChannelsSources(
+        (scope) => scope === 'team_channels',
+        () => 'updated_at',
+        cached
+      );
+      return { sources, dispose, restore, settle: () => setPending(false) };
+    });
+    try {
+      expect(sources.team_channels.items()).toEqual([]);
+      expect(sources.team_channels.isLoading()).toBe(true);
+      restore([channelEntity('cached')]);
+      expect(sources.team_channels.items().map(({ id }) => id)).toEqual([
+        'cached',
+      ]);
+      expect(sources.team_channels.isLoading()).toBe(false);
+      settle();
+      expect(sources.team_channels.items()).toEqual([]);
+      expect(sources.team_channels.isLoading()).toBe(false);
+      restore([channelEntity('stale')]);
+      expect(sources.team_channels.items()).toEqual([]);
+    } finally {
+      dispose();
+      useSoupItemsQuery.mockReset();
+    }
+  });
+
+  it('bounds the cached seed and excludes channels outside the viewer membership and section', () => {
+    useSoupItemsQuery.mockImplementation(() => ({
+      isEnabled: true,
+      isPending: true,
+      isLoading: true,
+      data: { entities: [] },
+    }));
+    const { sources, dispose } = createRoot((dispose) => ({
+      dispose,
+      sources: useChannelsSources(
+        (scope) => scope === 'team_channels',
+        () => 'updated_at',
+        () => [
+          { ...channelEntity('left'), isParticipant: false },
+          { ...channelEntity('private'), channelType: 'private' },
+          ...Array.from({ length: 105 }, (_, index) => ({
+            ...channelEntity(`channel-${index}`),
+            updatedAt: new Date(index * 1000).toISOString(),
+          })),
+        ]
+      ),
+    }));
+    try {
+      expect(sources.team_channels.items()).toHaveLength(100);
+      expect(sources.team_channels.items()[0].id).toBe('channel-104');
+      expect(sources.team_channels.items().at(-1)?.id).toBe('channel-5');
+    } finally {
+      dispose();
+      useSoupItemsQuery.mockReset();
+    }
+  });
+  it('retains shared cached rows when an offline partial index has no page', () => {
+    useSoupItemsQuery.mockImplementation(() => ({
+      isEnabled: true,
+      isPending: false,
+      isLoading: false,
+      isFetching: false,
+      hasPageData: false,
+      data: { entities: [] },
+    }));
+    const dispose = createRoot((dispose) => {
+      const sources = useChannelsSources(
+        (scope) => scope === 'team_channels',
+        () => 'updated_at',
+        () => [channelEntity('cached')]
+      );
+      expect(sources.team_channels.items().map(({ id }) => id)).toEqual([
+        'cached',
+      ]);
+      expect(sources.team_channels.isLoading()).toBe(false);
+      return dispose;
+    });
+    dispose();
+    useSoupItemsQuery.mockReset();
+  });
+
+  it('merges partial local rows without shrinking the seed before a page answers', () => {
+    const { sources, dispose, setLocal, setHasPage } = createRoot((dispose) => {
+      const [local, setLocal] = createSignal([channelEntity('local')]);
+      const [hasPage, setHasPage] = createSignal(false);
+      useSoupItemsQuery.mockImplementation(() => ({
+        isEnabled: true,
+        isPending: false,
+        isLoading: false,
+        get hasPageData() {
+          return hasPage();
+        },
+        get data() {
+          return { entities: local() };
+        },
+      }));
+      return {
+        sources: useChannelsSources(
+          (scope) => scope === 'team_channels',
+          () => 'updated_at',
+          () => [channelEntity('local'), channelEntity('cached')]
+        ),
+        dispose,
+        setLocal,
+        setHasPage,
+      };
+    });
+    try {
+      expect(sources.team_channels.items().map(({ id }) => id)).toEqual([
+        'local',
+        'cached',
+      ]);
+      setLocal([]);
+      expect(sources.team_channels.items().map(({ id }) => id)).toEqual([
+        'local',
+        'cached',
+      ]);
+      setHasPage(true);
+      expect(sources.team_channels.items()).toEqual([]);
+    } finally {
+      dispose();
+      useSoupItemsQuery.mockReset();
+    }
+  });
+
+  it('does not mark references unavailable until a page confirms their absence', () => {
+    const { references, dispose, setHasPage } = createRoot((dispose) => {
+      const [hasPage, setHasPage] = createSignal(false);
+      useSoupItemsQuery.mockImplementation(() => ({
+        isEnabled: true,
+        isPending: false,
+        isLoading: false,
+        isFetching: false,
+        get hasPageData() {
+          return hasPage();
+        },
+        data: { entities: [] },
+      }));
+      return {
+        references: useChannelWindow(
+          () => channelIdWindow([{ key: 'references', ids: ['missing'] }]),
+          () => true
+        ),
+        dispose,
+        setHasPage,
+      };
+    });
+    try {
+      expect([...references.unavailableIds()]).toEqual([]);
+      setHasPage(true);
+      expect([...references.unavailableIds()]).toEqual(['missing']);
+    } finally {
+      dispose();
+      useSoupItemsQuery.mockReset();
+    }
+  });
+  it('retires the complete query graph across same-viewer reauthentication', async () => {
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      id: 'user-1',
+      authenticated: true,
+    });
+    let session = 0;
+    const disposedQueries: number[] = [];
+    const refreshes = vi.fn();
+    const {
+      sources,
+      references,
+      dispose,
+      setCached,
+      setOldRows,
+      setFreshPending,
+      setEnabled,
+      setSort,
+    } = createRoot((dispose) => {
+      const [cached, setCached] = createSignal<ChannelEntity[]>([]);
+      const [oldRows, setOldRows] = createSignal([channelEntity('old')]);
+      const [freshPending, setFreshPending] = createSignal(true);
+      const [enabled, setEnabled] = createSignal(true);
+      const [sort, setSort] = createSignal<'updated_at' | 'created_at'>(
+        'updated_at'
+      );
+      useSoupItemsQuery.mockImplementation(() => {
+        const querySession = session;
+        const id = useSoupItemsQuery.mock.calls.length;
+        onCleanup(() => disposedQueries.push(id));
+        return {
+          isEnabled: true,
+          get isPending() {
+            return querySession > 0 && freshPending();
+          },
+          get isLoading() {
+            return querySession > 0 && freshPending();
+          },
+          get isFetching() {
+            return querySession > 0 && freshPending();
+          },
+          get hasPageData() {
+            return querySession === 0 || !freshPending();
+          },
+          refresh: async () => {
+            refreshes(querySession);
+          },
+          get data() {
+            if (querySession === 0) return { entities: oldRows() };
+            if (freshPending())
+              throw new Error('A pending query resource was read');
+            return { entities: [channelEntity('fresh')] };
+          },
+        };
+      });
+      return {
+        sources: useChannelsSources(enabled, sort, cached),
+        references: useChannelWindow(
+          () => channelIdWindow([{ key: 'references', ids: ['old'] }]),
+          () => true
+        ),
+        dispose,
+        setCached,
+        setOldRows,
+        setFreshPending,
+        setEnabled,
+        setSort,
+      };
+    });
+    const confirmLogin = () =>
+      queryClient.fetchQuery({
+        queryKey: authKeys.userInfo.queryKey,
+        queryFn: async () => ({ id: 'user-1', authenticated: true }),
+        staleTime: 0,
+      });
+    const refresh = sources.team_channels.refresh;
+    try {
+      expect(sources.team_channels.items().map(({ id }) => id)).toEqual([
+        'old',
+      ]);
+      expect(references.channels().map(({ id }) => id)).toEqual(['old']);
+      const initialQueries = useSoupItemsQuery.mock.calls.length;
+      await resetQueryAccountSession();
+      expect(
+        Object.values(sources).every((source) => source.items().length === 0)
+      ).toBe(true);
+      expect(references.channels()).toEqual([]);
+      expect(disposedQueries).toHaveLength(initialQueries);
+      await refresh();
+      expect(refreshes).not.toHaveBeenCalled();
+      queryClient.setQueryData(authKeys.userInfo.queryKey, {
+        id: 'user-1',
+        authenticated: true,
+      });
+      expect(useSoupItemsQuery.mock.calls).toHaveLength(initialQueries);
+      session = 1;
+      await confirmLogin();
+      expect(useSoupItemsQuery.mock.calls.length).toBeGreaterThan(
+        initialQueries
+      );
+      const currentQueries = useSoupItemsQuery.mock.calls.length;
+      expect(sources.team_channels.items()).toEqual([]);
+      expect(references.channels()).toEqual([]);
+      setOldRows([channelEntity('late-old')]);
+      expect(sources.team_channels.items()).toEqual([]);
+      setCached([channelEntity('cached-in-new-session')]);
+      expect(sources.team_channels.items().map(({ id }) => id)).toEqual([
+        'cached-in-new-session',
+      ]);
+      setFreshPending(false);
+      expect(sources.team_channels.items().map(({ id }) => id)).toEqual([
+        'fresh',
+      ]);
+      setSort('created_at');
+      setEnabled(false);
+      setEnabled(true);
+      expect(useSoupItemsQuery.mock.calls).toHaveLength(currentQueries);
+      await refresh();
+      expect(refreshes).toHaveBeenCalledExactlyOnceWith(1);
+    } finally {
+      dispose();
+      await confirmLogin();
+      useSoupItemsQuery.mockReset();
+      queryClient.clear();
+    }
+  });
+});
 describe('channel list failures', () => {
-  const failedQuery = (entities: ChannelEntity[]) =>
+  const failedQuery = (entities: ChannelEntity[], hasPageData = false) =>
     ({
       isEnabled: true,
+      hasPageData,
       isPending: false,
       isLoading: false,
       isFetching: false,
@@ -432,7 +600,7 @@ describe('channel list failures', () => {
     }) as never;
 
   it('reports a failed fetch when no conversations are listed', () => {
-    useSoupAstItemsQuery.mockImplementation(() => failedQuery([]));
+    useSoupItemsQuery.mockImplementation(() => failedQuery([]));
     const dispose = createRoot((dispose) => {
       const sources = useChannelsSources(
         (scope) => scope === 'direct_messages',
@@ -443,11 +611,77 @@ describe('channel list failures', () => {
       return dispose;
     });
     dispose();
-    useSoupAstItemsQuery.mockReset();
+    useSoupItemsQuery.mockReset();
+  });
+
+  it('keeps a cached empty page empty, not failed, when its refresh fails', () => {
+    useSoupItemsQuery.mockImplementation(() => failedQuery([], true));
+    const dispose = createRoot((dispose) => {
+      const sources = useChannelsSources(
+        (scope) => scope === 'direct_messages',
+        () => 'updated_at'
+      );
+      expect(sources.direct_messages.items()).toEqual([]);
+      expect(sources.direct_messages.error()).toBeUndefined();
+      return dispose;
+    });
+    dispose();
+    useSoupItemsQuery.mockReset();
+  });
+
+  it('keeps a shared-list seed and offers Retry when the first Soup page fails', () => {
+    useSoupItemsQuery.mockImplementation(() => failedQuery([]));
+    const dispose = createRoot((dispose) => {
+      const sources = useChannelsSources(
+        (scope) => scope === 'team_channels',
+        () => 'updated_at',
+        () => [channelEntity('cached')]
+      );
+      expect(sources.team_channels.items().map(({ id }) => id)).toEqual([
+        'cached',
+      ]);
+      expect(sources.team_channels.error()).toBeInstanceOf(Error);
+      return dispose;
+    });
+    dispose();
+    useSoupItemsQuery.mockReset();
+  });
+
+  it('does not revive a seed after a confirmed empty page subsequently fails to refresh', () => {
+    const { sources, dispose, fail } = createRoot((dispose) => {
+      const [error, fail] = createSignal<Error>();
+      useSoupItemsQuery.mockImplementation(() => ({
+        isEnabled: true,
+        isPending: false,
+        isLoading: false,
+        hasPageData: true,
+        get fetchError() {
+          return error();
+        },
+        data: { entities: [] },
+      }));
+      return {
+        sources: useChannelsSources(
+          (scope) => scope === 'team_channels',
+          () => 'updated_at',
+          () => [channelEntity('cached')]
+        ),
+        dispose,
+        fail,
+      };
+    });
+    try {
+      expect(sources.team_channels.items()).toEqual([]);
+      fail(new Error('offline'));
+      expect(sources.team_channels.items()).toEqual([]);
+    } finally {
+      dispose();
+      useSoupItemsQuery.mockReset();
+    }
   });
 
   it('keeps cached conversations listed through a failed fetch', () => {
-    useSoupAstItemsQuery.mockImplementation(() =>
+    useSoupItemsQuery.mockImplementation(() =>
       failedQuery([channelEntity('eng')])
     );
     const dispose = createRoot((dispose) => {
@@ -460,6 +694,6 @@ describe('channel list failures', () => {
       return dispose;
     });
     dispose();
-    useSoupAstItemsQuery.mockReset();
+    useSoupItemsQuery.mockReset();
   });
 });

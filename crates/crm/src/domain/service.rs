@@ -3,16 +3,20 @@
 #[cfg(test)]
 mod test;
 
+mod create_as;
 mod email_policy_api;
 mod email_policy_preview;
 mod email_policy_work;
 mod email_privacy;
+pub use create_as::ImportContactParent;
 
 use crate::domain::{
     auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
     companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
+    company_domains::{CompanyDomainEditor, CompanyDomainUpdate},
     company_metadata_resolver::{CompanyMetadataResolver, DomainResolution},
     generic_email_domains::{is_generic_email_domain, is_personal_email_domain},
+    import_requests::{ImportRecordKind, ImportRequest, ImportedRecord},
     model::{
         CrmBlockedDomain, CrmCompanyContactsPage, CrmCompanyContactsQuery, CrmCompanyForSoup,
         CrmCompanyWithContacts, CrmContact, CrmContactDetail, CrmError, CrmScopePrecheck,
@@ -161,11 +165,11 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         pairs: &[(uuid::Uuid, String)],
     ) -> impl Future<Output = Result<Vec<(uuid::Uuid, String)>, CrmError>> + Send;
 
-    /// Bulk teardown for one user's email link within one team: drops
-    /// the team's `crm_contact_sources` rows owned by `link_id`, then
-    /// cascades to `crm_contacts` and `crm_companies` for the rows
-    /// orphaned as a result. Companies with `email_sync = false` are
-    /// preserved. See
+    /// Bulk teardown for one user's email link within one team: deletes
+    /// the people and companies only `link_id` added and nobody worked on,
+    /// then drops the link's remaining `crm_contact_sources` rows in the
+    /// team, so the records someone worked on stay without it. Companies
+    /// with `email_sync = false` are preserved. See
     /// [`crate::domain::companies_repo::CompaniesRepository::depopulate_link_in_team`].
     ///
     /// Used by the `DepopulateCrmForUser` backfill step. Unlike
@@ -200,6 +204,17 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         access: &CrmTeamReceipt<MemberTeamRole>,
         name: &str,
         domain: Option<&str>,
+    ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send {
+        self.create_company_with_request_id(access, name, domain, None)
+    }
+
+    /// Create a company, reusing the recorded ID on replay of the same request.
+    fn create_company_with_request_id(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        name: &str,
+        domain: Option<&str>,
+        request_id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Manually creates a named contact under an authorized company. The email
@@ -214,6 +229,17 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         access: &CrmCompanyReceipt<ViewAccessLevel>,
         name: &str,
         email: Option<&str>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_contact_with_request_id(access, name, email, None)
+    }
+
+    /// Create a company contact, reusing the recorded ID on replay of the same request.
+    fn create_contact_with_request_id(
+        &self,
+        access: &CrmCompanyReceipt<ViewAccessLevel>,
+        name: &str,
+        email: Option<&str>,
+        request_id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Legacy company exclusion switch. Any member may block; only an admin
@@ -307,6 +333,35 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         email: &str,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
+    /// Add a further domain the organization uses to the company addressed by
+    /// `access`, so mail and new contacts from it are filed under this company
+    /// instead of a company of its own. Any team member who can see the
+    /// company may add one, as anyone may create a company with a domain. It
+    /// must be a bare company domain, not a personal or generic email
+    /// provider, and must not be tracked by another company of the team:
+    /// [`CrmError::CompanyDomainTaken`] names that company when the caller can
+    /// see it. The company's name and primary domain never change. A domain
+    /// added to a company whose email sync is off is kept out of sync with the
+    /// company's other domains. Ensures a directory entry as company creation
+    /// does. An identical retry is safe.
+    fn add_company_domain(
+        &self,
+        access: &CrmCompanyReceipt<EditAccessLevel>,
+        domain: &str,
+    ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
+
+    /// Remove one of the company's domains. Contacts, their addresses and mail
+    /// stay; later mail from the domain is filed as it was before the domain
+    /// was added. The primary domain stays while the company is named after
+    /// it. Removing a domain from a company whose email sync is off lets its
+    /// mail back in, so it requires an admin or owner
+    /// ([`CrmError::CompanyDomainAdminRequired`]). An identical retry is safe.
+    fn remove_company_domain(
+        &self,
+        access: &CrmCompanyReceipt<EditAccessLevel>,
+        domain: &str,
+    ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
+
     /// Link or switch a personal-email contact's company within its owning team.
     fn set_contact_company(
         &self,
@@ -337,7 +392,7 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     ///
     /// `hidden = Some(true)` requires an admin/owner role on the
     /// receipt; the service returns [`CrmError::AdminRoleRequired`]
-    /// otherwise.
+    /// otherwise. `search` narrows the list by shown name or domain.
     #[allow(clippy::too_many_arguments)]
     fn list_companies_for_soup(
         &self,
@@ -345,6 +400,7 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,
@@ -403,6 +459,16 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         email: &str,
     ) -> impl Future<Output = Result<Option<CrmContact>, CrmError>> + Send;
 
+    /// The caller's team's company for `domain`, read like
+    /// [`CrmService::get_company_for_team`] without its contacts. The domain
+    /// is validated and normalized like a created company's. A member gets
+    /// `None` for a hidden company; admins and owners get it.
+    fn get_company_by_domain(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        domain: &str,
+    ) -> impl Future<Output = Result<Option<CrmCompanyWithContacts>, CrmError>> + Send;
+
     /// Fetch the company addressed by `access`, hydrated with all
     /// domains, the primary domain's directory metadata, and, when
     /// `include_contacts`, the company's full contact list. The receipt's role decides whether a
@@ -449,17 +515,114 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         patch: CrmTeamSettingsPatch,
     ) -> impl Future<Output = Result<CrmTeamSettings, CrmError>> + Send;
 
-    /// Manually creates a contact for the caller's team without a
-    /// company, with a display `name` and an optional `email` of any
-    /// domain. Validates like [`CrmService::create_contact`]. Any team
-    /// member may create one. See
-    /// [`CompaniesRepository::create_contact_for_team`].
+    /// Manually creates a contact for the caller's team with a display
+    /// `name` and an optional `email` of any domain, without naming a
+    /// company. An address at a company's own domain files the contact under
+    /// the team's company for that domain, as email sync does
+    /// ([`CompaniesRepository::create_contact_for_email_domain`]); a personal
+    /// or generic provider address, or none, leaves it without a company
+    /// ([`CompaniesRepository::create_contact_for_team`]). Validates like
+    /// [`CrmService::create_contact`]. Any team member may create one.
     fn create_team_contact(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         name: &str,
         email: Option<&str>,
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
+        self.create_team_contact_with_request_id(access, name, email, None)
+    }
+
+    /// Create a team contact, reusing the recorded ID on replay of the same request.
+    fn create_team_contact_with_request_id(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        name: &str,
+        email: Option<&str>,
+        request_id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Create a company for another CRM's import `request`, or return what
+    /// the request made before (its merge survivor), or
+    /// [`ImportedRecord::Unavailable`] once that was deleted. A caller no
+    /// longer in the request's team is refused.
+    fn import_company(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        name: &str,
+        domain: Option<&str>,
+    ) -> impl Future<Output = Result<ImportedRecord, CrmError>> + Send {
+        let _ = (access, request, name, domain);
+        async { Err(import_unsupported()) }
+    }
+
+    /// Create a contact for another CRM's import `request`, as
+    /// [`Self::import_company`] does. With `completed` false the create stays
+    /// unfinished (its further addresses follow) until
+    /// [`Self::complete_import`]; a repeat returns the contact and whether it
+    /// is finished.
+    fn import_contact(
+        &self,
+        parent: ImportContactParent<'_>,
+        request: ImportRequest,
+        name: &str,
+        email: Option<&str>,
+        completed: bool,
+    ) -> impl Future<Output = Result<ImportedRecord, CrmError>> + Send {
+        let _ = (parent, request, name, email, completed);
+        async { Err(import_unsupported()) }
+    }
+
+    /// What an import `request` made of a company or contact, when it made
+    /// one: the record now (its merge survivor) and whether its create
+    /// finished, or [`ImportedRecord::Unavailable`] once deleted; `None` when
+    /// it made nothing yet.
+    fn imported_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<Option<ImportedRecord>, CrmError>> + Send {
+        let _ = (access, request, kind);
+        async { Err(import_unsupported()) }
+    }
+
+    /// [`Self::imported_record`] without a membership check of its own, for
+    /// a replay within a call whose check already ran: a refusal of that
+    /// call keeps its one classification instead of a second read's.
+    fn replayed_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> impl Future<Output = Result<Option<ImportedRecord>, CrmError>> + Send {
+        let _ = (access, request, kind);
+        async { Err(import_unsupported()) }
+    }
+
+    /// The company or contact `record_id` an import recorded, as it is now
+    /// in the caller's team: itself, else the survivor it was merged into;
+    /// `None` once deleted. The caller's membership is checked; visibility
+    /// is not.
+    fn imported_record_now(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send {
+        let _ = (access, kind, record_id);
+        async { Err(import_unsupported()) }
+    }
+
+    /// Mark an import `request`'s create finished.
+    fn complete_import(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send {
+        let _ = (access, request);
+        async { Err(import_unsupported()) }
+    }
 
     /// The domains the caller's team keeps out of email sync. Any team
     /// member may read.
@@ -481,6 +644,20 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         domain: &str,
         blocked: bool,
     ) -> impl Future<Output = Result<String, CrmError>> + Send;
+}
+
+/// What a CRM service without import support answers an import create.
+fn import_unsupported() -> CrmError {
+    CrmError::InvalidRequest("This CRM does not take imports.".into())
+}
+
+fn manual_create_id(
+    team_id: uuid::Uuid,
+    kind: &str,
+    request_id: Option<uuid::Uuid>,
+) -> Option<uuid::Uuid> {
+    // A caller's retry token must not select an existing record's primary key.
+    request_id.map(|id| uuid::Uuid::new_v5(&team_id, format!("{kind}:{id}").as_bytes()))
 }
 
 /// Maximum accepted length (in chars) for a manually specified display
@@ -568,6 +745,16 @@ fn normalize_contact_email(raw: &str) -> Result<String, CrmError> {
     Ok(format!("{local}@{domain}"))
 }
 
+/// Admins and owners see archived companies and may lift a company's
+/// exclusion; members do neither.
+fn company_domain_editor(access: &CrmCompanyReceipt<EditAccessLevel>) -> CompanyDomainEditor {
+    if access.has_admin_role() {
+        CompanyDomainEditor::Admin
+    } else {
+        CompanyDomainEditor::Member
+    }
+}
+
 /// Validates and normalizes a user-supplied company domain: trims
 /// whitespace and trailing dots, then lowercases. Rejects anything that
 /// isn't a bare domain like "acme.com" (schemes, paths, emails, ports).
@@ -623,7 +810,7 @@ where
     R: CompanyMetadataResolver,
 {
     /// The underlying companies repository
-    companies_repository: CR,
+    pub(super) companies_repository: CR,
     /// Resolver consulted when `crm_domain_directory` has no entry for a
     /// given domain, and for pending entries in
     /// [`CrmServiceImpl::enrich_pending_domains`]. The resolver itself is
@@ -741,7 +928,7 @@ where
     /// Ensures `crm_domain_directory` has an entry for `domain`: resolves
     /// it when the domain has none, storing a pending entry instead when
     /// the resolver is unavailable.
-    async fn ensure_domain_directory_entry(&self, domain: &str) -> Result<(), CrmError> {
+    pub(super) async fn ensure_domain_directory_entry(&self, domain: &str) -> Result<(), CrmError> {
         if self
             .companies_repository
             .lookup_domain_metadata(domain)
@@ -960,57 +1147,39 @@ where
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
-    async fn create_company(
+    async fn create_company_with_request_id(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         name: &str,
         domain: Option<&str>,
+        request_id: Option<uuid::Uuid>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
-        access.check_access(&self.companies_repository).await?;
-        let name = validate_display_name(name)?;
-        let domain = domain.map(normalize_company_domain).transpose()?;
-
-        if let Some(domain) = &domain {
-            if is_generic_email_domain(domain) {
-                return Err(CrmError::InvalidRequest(
-                    "generic email provider domains cannot be added as crm companies; omit the domain to create a company by name".into(),
-                ));
-            }
-            self.ensure_domain_directory_entry(domain).await?;
-        }
-
-        self.companies_repository
-            .create_company_for_team(&access.team_id(), domain.as_deref(), name, Utc::now())
-            .await
+        self.create_company_as(
+            access,
+            name,
+            domain,
+            manual_create_id(access.team_id(), "company", request_id),
+            None,
+        )
+        .await
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
-    async fn create_contact(
+    async fn create_contact_with_request_id(
         &self,
         access: &CrmCompanyReceipt<ViewAccessLevel>,
         name: &str,
         email: Option<&str>,
+        request_id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
-        let name = validate_display_name(name)?;
-        let email = email
-            .map(str::trim)
-            .filter(|email| !email.is_empty())
-            .map(normalize_contact_email)
-            .transpose()?;
-
-        let team_id = access.team_id();
-        let company_id = access.company_id()?;
-        let include_hidden = access.include_hidden();
-        self.companies_repository
-            .create_contact_for_company(
-                &team_id,
-                &company_id,
-                email.as_deref(),
-                name,
-                Utc::now(),
-                include_hidden,
-            )
-            .await
+        self.create_company_contact_as(
+            access,
+            name,
+            email,
+            manual_create_id(access.team_id(), "contact", request_id),
+            None,
+        )
+        .await
     }
 
     #[tracing::instrument(skip(self, access), err)]
@@ -1156,6 +1325,58 @@ where
             .await
     }
 
+    #[tracing::instrument(
+        name = "crm.add_company_domain",
+        skip_all,
+        fields(team_id = %access.team_id()),
+        err
+    )]
+    async fn add_company_domain(
+        &self,
+        access: &CrmCompanyReceipt<EditAccessLevel>,
+        domain: &str,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        let domain = normalize_company_domain(domain)?;
+        if is_generic_email_domain(&domain) {
+            return Err(CrmError::InvalidRequest(
+                "generic email provider domains cannot be added to crm companies".into(),
+            ));
+        }
+        let company_id = access.company_id()?;
+        self.ensure_domain_directory_entry(&domain).await?;
+
+        self.companies_repository
+            .update_company_domains(
+                &access.team_id(),
+                &company_id,
+                &CompanyDomainUpdate::Add(domain),
+                company_domain_editor(access),
+            )
+            .await
+    }
+
+    #[tracing::instrument(
+        name = "crm.remove_company_domain",
+        skip_all,
+        fields(team_id = %access.team_id()),
+        err
+    )]
+    async fn remove_company_domain(
+        &self,
+        access: &CrmCompanyReceipt<EditAccessLevel>,
+        domain: &str,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        let domain = normalize_company_domain(domain)?;
+        self.companies_repository
+            .update_company_domains(
+                &access.team_id(),
+                &access.company_id()?,
+                &CompanyDomainUpdate::Remove(domain),
+                company_domain_editor(access),
+            )
+            .await
+    }
+
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn unlink_contact_company(
         &self,
@@ -1235,7 +1456,7 @@ where
             .await
     }
 
-    #[tracing::instrument(skip(self, access, user_id), err)]
+    #[tracing::instrument(skip(self, access, user_id, search), fields(searching = search.is_some()), err)]
     #[allow(clippy::too_many_arguments)]
     async fn list_companies_for_soup(
         &self,
@@ -1243,6 +1464,7 @@ where
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,
@@ -1256,8 +1478,18 @@ where
             return Err(CrmError::AdminRoleRequired);
         }
         let team_id = access.team_id();
+        let search = search.and_then(super::company_search::company_search_text);
         self.companies_repository
-            .list_companies_for_soup(&team_id, user_id, company_ids, hidden, sort, cursor, limit)
+            .list_companies_for_soup(
+                &team_id,
+                user_id,
+                company_ids,
+                hidden,
+                search.as_deref(),
+                sort,
+                cursor,
+                limit,
+            )
             .await
     }
 
@@ -1350,6 +1582,19 @@ where
             })
     }
 
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
+    async fn get_company_by_domain(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        domain: &str,
+    ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
+        access.check_access(&self.companies_repository).await?;
+        let domain = normalize_company_domain(domain)?;
+        self.companies_repository
+            .get_company_by_domain_for_team(&access.team_id(), &domain, access.include_hidden())
+            .await
+    }
+
     #[tracing::instrument(skip(self, access), err)]
     async fn get_company_for_team(
         &self,
@@ -1429,22 +1674,78 @@ where
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
-    async fn create_team_contact(
+    async fn create_team_contact_with_request_id(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         name: &str,
         email: Option<&str>,
+        request_id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
-        access.check_access(&self.companies_repository).await?;
-        let name = validate_display_name(name)?;
-        let email = email
-            .map(str::trim)
-            .filter(|email| !email.is_empty())
-            .map(normalize_contact_email)
-            .transpose()?;
-        self.companies_repository
-            .create_contact_for_team(&access.team_id(), email.as_deref(), name, Utc::now())
+        self.create_team_contact_as(
+            access,
+            name,
+            email,
+            manual_create_id(access.team_id(), "contact", request_id),
+            None,
+        )
+        .await
+    }
+
+    async fn import_company(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        name: &str,
+        domain: Option<&str>,
+    ) -> Result<ImportedRecord, CrmError> {
+        self.import_company_as(access, request, name, domain).await
+    }
+
+    async fn import_contact(
+        &self,
+        parent: ImportContactParent<'_>,
+        request: ImportRequest,
+        name: &str,
+        email: Option<&str>,
+        completed: bool,
+    ) -> Result<ImportedRecord, CrmError> {
+        self.import_contact_as(parent, request, name, email, completed)
             .await
+    }
+
+    async fn imported_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportedRecord>, CrmError> {
+        self.imported_record_as(access, request, kind).await
+    }
+
+    async fn replayed_record(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportedRecord>, CrmError> {
+        self.replayed_record_as(access, request, kind).await
+    }
+
+    async fn imported_record_now(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        kind: ImportRecordKind,
+        record_id: uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, CrmError> {
+        self.imported_record_now_as(access, kind, record_id).await
+    }
+
+    async fn complete_import(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        request: ImportRequest,
+    ) -> Result<(), CrmError> {
+        self.complete_import_as(access, request).await
     }
 
     #[tracing::instrument(skip(self, access), err)]
@@ -1631,20 +1932,22 @@ impl CrmService for NoOpCrmService {
         unimplemented!("NoOpCrmService.get_team_id_for_user")
     }
 
-    async fn create_company(
+    async fn create_company_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _name: &str,
         _domain: Option<&str>,
+        _id: Option<uuid::Uuid>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!("NoOpCrmService.create_company")
     }
 
-    async fn create_contact(
+    async fn create_contact_with_request_id(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
         _name: &str,
         _email: Option<&str>,
+        _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("NoOpCrmService.create_contact")
     }
@@ -1721,6 +2024,22 @@ impl CrmService for NoOpCrmService {
         Err(CrmError::CrmDisabledForTeam)
     }
 
+    async fn add_company_domain(
+        &self,
+        _access: &CrmCompanyReceipt<EditAccessLevel>,
+        _domain: &str,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        Err(CrmError::CrmDisabledForTeam)
+    }
+
+    async fn remove_company_domain(
+        &self,
+        _access: &CrmCompanyReceipt<EditAccessLevel>,
+        _domain: &str,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        Err(CrmError::CrmDisabledForTeam)
+    }
+
     async fn unlink_contact_company(
         &self,
         _access: &CrmContactReceipt<EditAccessLevel>,
@@ -1744,6 +2063,7 @@ impl CrmService for NoOpCrmService {
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
         _hidden: Option<bool>,
+        _search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,
         _limit: i64,
@@ -1783,6 +2103,14 @@ impl CrmService for NoOpCrmService {
         _limit: u16,
     ) -> Result<Vec<CrmContact>, CrmError> {
         Ok(Vec::new())
+    }
+
+    async fn get_company_by_domain(
+        &self,
+        _access: &CrmTeamReceipt<MemberTeamRole>,
+        _domain: &str,
+    ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
+        Ok(None)
     }
 
     async fn get_contact_by_email(
@@ -1825,11 +2153,12 @@ impl CrmService for NoOpCrmService {
         unimplemented!("NoOpCrmService.update_team_settings")
     }
 
-    async fn create_team_contact(
+    async fn create_team_contact_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _name: &str,
         _email: Option<&str>,
+        _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("NoOpCrmService.create_team_contact")
     }
