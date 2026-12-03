@@ -403,6 +403,8 @@ fn rows_filter(
         agent_session_filter: None,
         initiative_filter: None,
         database_row_filter: Some(Arc::new(rows)),
+        database_filter: None,
+        form_filter: None,
         properties_filter: properties.map(Arc::new),
     }
 }

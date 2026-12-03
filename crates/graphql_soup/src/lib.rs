@@ -37,13 +37,14 @@ pub use mutation_thread::{
     EmailMutationThreadLoader, EmailMutationThreadReader, email_mutation_thread_loader,
 };
 pub use objects::{
-    GraphqlReminderScheduleType, GraphqlSoupAgentSession, GraphqlSoupBin, GraphqlSoupCall,
-    GraphqlSoupChannel, GraphqlSoupChannelMessage, GraphqlSoupChannelMessagePreview,
-    GraphqlSoupChat, GraphqlSoupCrmCompany, GraphqlSoupCrmContact, GraphqlSoupDatabaseRow,
-    GraphqlSoupDocument, GraphqlSoupDocumentSubType, GraphqlSoupEmailThread, GraphqlSoupEntity,
-    GraphqlSoupForeignEntity, GraphqlSoupInitiative, GraphqlSoupProject, GraphqlSoupReminder,
-    GraphqlSoupReminderReference, GroupedSoup, SoupCacheProjection, SoupEntityEdges, SoupPage,
-    SoupPagePrefetch, SoupPatch, SoupUpdated,
+    GraphqlFormAudience, GraphqlFormStatus, GraphqlReminderScheduleType, GraphqlSoupAgentSession,
+    GraphqlSoupBin, GraphqlSoupCall, GraphqlSoupChannel, GraphqlSoupChannelMessage,
+    GraphqlSoupChannelMessagePreview, GraphqlSoupChat, GraphqlSoupCrmCompany,
+    GraphqlSoupCrmContact, GraphqlSoupDatabase, GraphqlSoupDatabaseRow, GraphqlSoupDocument,
+    GraphqlSoupDocumentSubType, GraphqlSoupEmailThread, GraphqlSoupEntity,
+    GraphqlSoupForeignEntity, GraphqlSoupForm, GraphqlSoupInitiative, GraphqlSoupProject,
+    GraphqlSoupReminder, GraphqlSoupReminderReference, GroupedSoup, SoupCacheProjection,
+    SoupEntityEdges, SoupPage, SoupPagePrefetch, SoupPatch, SoupUpdated,
 };
 pub use resolvers::{
     PRIMARY_CHANNEL_READS_REFUSED, PRIMARY_CHANNEL_SOUP_MISSING, PrimaryChannelSoup,

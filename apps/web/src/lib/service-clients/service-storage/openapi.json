@@ -66528,6 +66528,86 @@
         ],
         "description": "A row of a Macro database table in the Soup feed. Its cells are its\nentity properties; access is its database's."
       },
+      "SoupDatabase_SoupPropertiesField": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "Property fields that can be flattened into property-bearing Soup items.",
+            "required": ["properties"],
+            "properties": {
+              "properties": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SoupProperty"
+                },
+                "description": "Properties attached to the entity."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "ownerId",
+              "isHiddenInDrive",
+              "createdAt",
+              "updatedAt"
+            ],
+            "properties": {
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Entity-owned icon and color overrides."
+                  }
+                ]
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Creation timestamp."
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Database identifier."
+              },
+              "isHiddenInDrive": {
+                "type": "boolean",
+                "description": "Whether a form kept out of Drive, such as a channel poll, writes to\nthis database, which then stays out of Drive with it."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name."
+              },
+              "ownerId": {
+                "type": "string",
+                "description": "The database's owner."
+              },
+              "projectId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "The folder the database is filed in."
+              },
+              "trashedAt": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the database was moved to the trash."
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Last modification timestamp."
+              }
+            }
+          }
+        ],
+        "description": "A Macro database in the Soup feed: a collection of tables, shared and\nfiled into folders like a document. Databases have no view history."
+      },
       "SoupDocumentSubType": {
         "oneOf": [
           {
@@ -66897,6 +66977,113 @@
           }
         }
       },
+      "SoupForm_SoupPropertiesField": {
+        "allOf": [
+          {
+            "type": "object",
+            "description": "Property fields that can be flattened into property-bearing Soup items.",
+            "required": ["properties"],
+            "properties": {
+              "properties": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SoupProperty"
+                },
+                "description": "Properties attached to the entity."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "description",
+              "ownerId",
+              "databaseId",
+              "tableId",
+              "status",
+              "audience",
+              "isHiddenInDrive",
+              "createdAt",
+              "updatedAt"
+            ],
+            "properties": {
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Entity-owned icon and color overrides."
+                  }
+                ]
+              },
+              "audience": {
+                "$ref": "#/components/schemas/Audience",
+                "description": "Who may respond."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Creation timestamp."
+              },
+              "databaseId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The database its responses are written to."
+              },
+              "description": {
+                "type": "string",
+                "description": "The form's introduction, shown above its questions."
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Form identifier."
+              },
+              "isHiddenInDrive": {
+                "type": "boolean",
+                "description": "Whether the form was made in passing, such as a channel poll, and\nstays out of Drive."
+              },
+              "name": {
+                "type": "string",
+                "description": "Display name."
+              },
+              "ownerId": {
+                "type": "string",
+                "description": "The form's owner."
+              },
+              "projectId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "The folder the form is filed in."
+              },
+              "status": {
+                "$ref": "#/components/schemas/FormStatus",
+                "description": "Whether the form takes responses, as its owner set it."
+              },
+              "tableId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The table its responses are written to."
+              },
+              "trashedAt": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the form was moved to the trash."
+              },
+              "updatedAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "Last modification timestamp."
+              }
+            }
+          }
+        ],
+        "description": "A Macro form in the Soup feed: a questionnaire whose answers land as rows\nof one database table. Forms have no view history."
+      },
       "SoupHarness": {
         "type": "object",
         "description": "A paired runtime (a macrod machine), listed only by attention feeds: its\naccess requests and removals are notifications filed under it, and it has\nno page of its own, so Settings → Machines opens it.",
@@ -67200,6 +67387,36 @@
               "tag": {
                 "type": "string",
                 "enum": ["databaseRow"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Macro database item.",
+            "required": ["data", "tag"],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/SoupDatabase_SoupPropertiesField",
+                "description": "Macro database item."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["database"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Macro form item.",
+            "required": ["data", "tag"],
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/SoupForm_SoupPropertiesField",
+                "description": "Macro form item."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["form"]
               }
             }
           },
