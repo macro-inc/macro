@@ -119,7 +119,11 @@ fn storage_urn_refuses_other_shapes() {
 
 #[test]
 fn signed_urls_are_https_only_and_never_shown() {
-    let url = SignedUrl::parse("https://bucket.s3.amazonaws.com/o?X-Amz-Signature=secret", &aps()).unwrap();
+    let url = SignedUrl::parse(
+        "https://bucket.s3.amazonaws.com/o?X-Amz-Signature=secret",
+        &aps(),
+    )
+    .unwrap();
     assert_eq!(format!("{url:?}"), "SignedUrl(<redacted>)");
     // Credentials in the authority, joined here so no literal reads as an
     // address.
@@ -233,11 +237,17 @@ fn malformed_answers_are_decode_errors() {
             ..answer("chunked")
         },
         SignedDownloadAnswer {
-            urls: chunks(&[("0-4", "https://s3.example/a"), ("4-9", "https://s3.example/b")]),
+            urls: chunks(&[
+                ("0-4", "https://s3.example/a"),
+                ("4-9", "https://s3.example/b"),
+            ]),
             ..answer("chunked")
         },
         SignedDownloadAnswer {
-            urls: chunks(&[("0-4", "https://s3.example/a"), ("6-9", "https://s3.example/b")]),
+            urls: chunks(&[
+                ("0-4", "https://s3.example/a"),
+                ("6-9", "https://s3.example/b"),
+            ]),
             ..answer("chunked")
         },
         SignedDownloadAnswer {
@@ -260,7 +270,10 @@ fn malformed_answers_are_decode_errors() {
     ];
     for case in cases {
         assert!(
-            matches!(download_parts(&case, 100, &aps()), Err(FusionError::Decode(_))),
+            matches!(
+                download_parts(&case, 100, &aps()),
+                Err(FusionError::Decode(_))
+            ),
             "{case:?}"
         );
     }

@@ -50,7 +50,11 @@ fn inventory() -> Inventory {
         folders: vec![
             hub("a.hub", "Synthetic hub"),
             project("a.project", "a.hub", "Bracket project"),
-            folder("urn:top", NodeId::Project("a.project".into()), "Project Files"),
+            folder(
+                "urn:top",
+                NodeId::Project("a.project".into()),
+                "Project Files",
+            ),
             folder("urn:sub", NodeId::Folder("urn:top".into()), "Exports"),
             folder("urn:empty", NodeId::Folder("urn:top".into()), "Empty"),
         ],
@@ -161,8 +165,16 @@ fn the_plan_mirrors_the_tree_with_folders_before_what_sits_in_them() {
         keys,
         [
             (ImportKind::FusionFolder, "hub:a.hub", None),
-            (ImportKind::FusionFolder, "project:a.project", Some("hub:a.hub")),
-            (ImportKind::FusionFolder, "urn:top", Some("project:a.project")),
+            (
+                ImportKind::FusionFolder,
+                "project:a.project",
+                Some("hub:a.hub")
+            ),
+            (
+                ImportKind::FusionFolder,
+                "urn:top",
+                Some("project:a.project")
+            ),
             (ImportKind::FusionFolder, "urn:sub", Some("urn:top")),
             (ImportKind::FusionFolder, "urn:empty", Some("urn:top")),
             (ImportKind::FusionFile, "urn:design", Some("urn:top")),
@@ -181,7 +193,12 @@ fn the_plan_mirrors_the_tree_with_folders_before_what_sits_in_them() {
     );
     assert_eq!(
         find(&metas, "urn:step").plan.path,
-        ["Synthetic hub", "Bracket project", "Project Files", "Exports"]
+        [
+            "Synthetic hub",
+            "Bracket project",
+            "Project Files",
+            "Exports"
+        ]
     );
     assert_eq!(find(&metas, "urn:step").parent.as_deref(), Some("urn:sub"));
     assert_eq!(find(&metas, "urn:step").title, "Bracket.step");
@@ -256,8 +273,10 @@ fn a_node_read_twice_or_out_of_its_tree_is_planned_once_at_the_top() {
         NodeId::Folder("urn:unread".into()),
         "Orphan",
     ));
-    tree.files.push(file("urn:design", "urn:sub", "Bracket again", Some("f3d")));
-    tree.files.push(file("urn:lost", "urn:unread", "Lost", Some("f3d")));
+    tree.files
+        .push(file("urn:design", "urn:sub", "Bracket again", Some("f3d")));
+    tree.files
+        .push(file("urn:lost", "urn:unread", "Lost", Some("f3d")));
     let rows = rows(&tree, NotionSharing::Personal, false).unwrap();
     let count = |key: &str| rows.iter().filter(|row| row.foreign_id == key).count();
     assert_eq!(count("hub:a.hub"), 1);
@@ -318,13 +337,27 @@ fn a_shared_plan_links_what_a_teammate_already_imported() {
     let mut shared = rows(&inventory(), NotionSharing::Team, true).unwrap();
     link_existing(&mut shared, &copies).unwrap();
     let linked_metas = metas(&shared);
-    let linked = find(&linked_metas, "urn:design").plan.already_imported.clone().unwrap();
+    let linked = find(&linked_metas, "urn:design")
+        .plan
+        .already_imported
+        .clone()
+        .unwrap();
     assert_eq!(linked.by, "macro|teammate@example.com");
     assert_eq!(linked.entity_type, "document");
     // Still being written: the write waits on it instead.
-    assert!(find(&linked_metas, "urn:step").plan.already_imported.is_none());
+    assert!(
+        find(&linked_metas, "urn:step")
+            .plan
+            .already_imported
+            .is_none()
+    );
     // Left out of this plan: nothing to link.
-    assert!(find(&linked_metas, "urn:odd").plan.already_imported.is_none());
+    assert!(
+        find(&linked_metas, "urn:odd")
+            .plan
+            .already_imported
+            .is_none()
+    );
 
     let mut personal = rows(&inventory(), NotionSharing::Personal, true).unwrap();
     link_existing(&mut personal, &copies).unwrap();
@@ -337,11 +370,12 @@ fn a_shared_plan_links_what_a_teammate_already_imported() {
 
 #[test]
 fn a_write_takes_folders_shallowest_first_then_files() {
-    let mut metas: Vec<FusionMeta> = metas(&rows(&inventory(), NotionSharing::Personal, false).unwrap())
-        .into_iter()
-        .map(|(_, meta)| meta)
-        .rev()
-        .collect();
+    let mut metas: Vec<FusionMeta> =
+        metas(&rows(&inventory(), NotionSharing::Personal, false).unwrap())
+            .into_iter()
+            .map(|(_, meta)| meta)
+            .rev()
+            .collect();
     metas.sort_by_key(write_order);
     let order: Vec<(bool, u32)> = metas.iter().map(write_order).collect();
     assert_eq!(

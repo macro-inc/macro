@@ -64,7 +64,12 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(name = "import.fusion.plan", skip_all, fields(folders, files, rows), err)]
+    #[tracing::instrument(
+        name = "import.fusion.plan",
+        skip_all,
+        fields(folders, files, rows),
+        err
+    )]
     pub(super) async fn plan_fusion(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -163,7 +168,12 @@ where
         let mut folders: HashMap<String, Uuid> = rows
             .iter()
             .filter(|row| row.user_id == user.as_ref() && row.status == ImportStatus::Imported)
-            .filter_map(|row| Some((row.foreign_id.clone(), row.entity_id.as_deref()?.parse().ok()?)))
+            .filter_map(|row| {
+                Some((
+                    row.foreign_id.clone(),
+                    row.entity_id.as_deref()?.parse().ok()?,
+                ))
+            })
             .collect();
         let mut todo: Vec<(&ImportEntity, FusionMeta)> = Vec::new();
         for row in rows.iter().filter(|row| {
@@ -183,7 +193,15 @@ where
                 break;
             }
             match self
-                .write_fusion_object(user, row, &meta, team, &mut folders, reader.as_ref(), control)
+                .write_fusion_object(
+                    user,
+                    row,
+                    &meta,
+                    team,
+                    &mut folders,
+                    reader.as_ref(),
+                    control,
+                )
                 .await
             {
                 Ok(Some(id)) => {
@@ -294,9 +312,8 @@ where
                 (id, FOLDER_ENTITY, SharedEntity::Folder(id))
             }
             FusionObject::File(file) => {
-                let file_type = plan::file_verdict(file).map_err(|skipped| {
-                    ImportError::NotReady(skipped.reason())
-                })?;
+                let file_type = plan::file_verdict(file)
+                    .map_err(|skipped| ImportError::NotReady(skipped.reason()))?;
                 let bytes = reader.download(user, file).await?;
                 let id = values::target_id(row.id);
                 let created = self
@@ -311,9 +328,9 @@ where
                         visibility,
                     )
                     .await?;
-                let id = created.parse().map_err(|_| {
-                    ImportError::NotReady("The file document was not created.")
-                })?;
+                let id = created
+                    .parse()
+                    .map_err(|_| ImportError::NotReady("The file document was not created."))?;
                 (id, FUSION_FILE_ENTITY, SharedEntity::Document(id))
             }
         };

@@ -33,8 +33,8 @@ use uuid::Uuid;
 
 mod admission;
 mod attio_workspace;
-mod fusion_workspace;
 mod crm_workspace;
+mod fusion_workspace;
 mod hubspot_workspace;
 pub(crate) mod lifecycle;
 mod notion_workspace;

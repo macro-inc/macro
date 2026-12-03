@@ -34,8 +34,14 @@ fn a_run_failure_keeps_the_kind_of_what_autodesk_answered() {
         (FusionError::Forbidden, RunErrorKind::Forbidden),
         (FusionError::NotFound, RunErrorKind::NotFound),
         (FusionError::RateLimited, RunErrorKind::RateLimited),
-        (FusionError::Unavailable { status: 502 }, RunErrorKind::Unreachable),
-        (FusionError::Upstream { status: 400 }, RunErrorKind::Unreachable),
+        (
+            FusionError::Unavailable { status: 502 },
+            RunErrorKind::Unreachable,
+        ),
+        (
+            FusionError::Upstream { status: 400 },
+            RunErrorKind::Unreachable,
+        ),
         (FusionError::Transport, RunErrorKind::Unreachable),
         (FusionError::Decode("x"), RunErrorKind::Internal),
     ] {
@@ -45,9 +51,18 @@ fn a_run_failure_keeps_the_kind_of_what_autodesk_answered() {
 
 #[test]
 fn telemetry_names_only_the_kind_of_a_failure() {
-    assert_eq!(fusion_error_kind(&FusionError::TooLarge.into()), "too_large");
-    assert_eq!(fusion_error_kind(&FusionError::NoStorage.into()), "no_storage");
-    assert_eq!(fusion_error_kind(&FusionError::Transport.into()), "autodesk");
+    assert_eq!(
+        fusion_error_kind(&FusionError::TooLarge.into()),
+        "too_large"
+    );
+    assert_eq!(
+        fusion_error_kind(&FusionError::NoStorage.into()),
+        "no_storage"
+    );
+    assert_eq!(
+        fusion_error_kind(&FusionError::Transport.into()),
+        "autodesk"
+    );
     assert_eq!(
         fusion_error_kind(&ImportError::NotReady("a reason")),
         "not_ready"

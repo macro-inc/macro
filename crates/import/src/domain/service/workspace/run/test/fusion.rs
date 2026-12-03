@@ -206,7 +206,12 @@ async fn import(
     let tracker = TaskTracker::new();
     let service = fusion_service(pool, writer, account, tracker.clone());
     let planned = service
-        .prepare_workspace_import(owner, ImportSource::Fusion, sharing, Duration::from_secs(60))
+        .prepare_workspace_import(
+            owner,
+            ImportSource::Fusion,
+            sharing,
+            Duration::from_secs(60),
+        )
         .await
         .unwrap();
     assert_eq!(planned.status, Some(RunStatus::Ready), "{planned:?}");
@@ -337,16 +342,15 @@ async fn a_file_whose_download_fails_is_reported_and_the_rest_are_written(pool: 
     failing
         .bytes
         .insert("urn:design".into(), Err(FusionError::TooLarge));
-    failing
-        .bytes
-        .insert("urn:step".into(), Err(FusionError::Unavailable { status: 503 }));
+    failing.bytes.insert(
+        "urn:step".into(),
+        Err(FusionError::Unavailable { status: 503 }),
+    );
     failing
         .inventory
         .files
         .push(file("urn:part", "urn:sub", "Part.iges", "iges"));
-    failing
-        .bytes
-        .insert("urn:part".into(), Ok(b"igs".to_vec()));
+    failing.bytes.insert("urn:part".into(), Ok(b"igs".to_vec()));
     let (_, report) = import(&pool, writer.clone(), Arc::new(failing), &owner, None).await;
 
     let files = writer.files.lock().unwrap().clone();

@@ -347,7 +347,9 @@ pub fn download_parts(
             }
             Ok(parts)
         }
-        _ => Err(FusionError::Decode("a download answer has an unknown status")),
+        _ => Err(FusionError::Decode(
+            "a download answer has an unknown status",
+        )),
     }
 }
 
