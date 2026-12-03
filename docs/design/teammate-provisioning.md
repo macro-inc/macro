@@ -36,7 +36,7 @@ Each step can be repeated safely. But neither an invite nor a removal is recorde
 Two fixes in flight already apply the right idea to one resource each:
 
 - **t58y's removal fix:** `removal_requested_at` on the `team_agents` row, plus a 30-second sweep that finishes due removals.
-- **t56k's eager mailbox:** desired versus actual mailboxes, reconciled every 30 seconds, with typed failure kinds and a status the Mail pane can show.
+- **t56k's eager mailbox (#13254):** desired versus actual mailboxes, reconciled every 30 seconds, with typed failure kinds and a status the Mail pane can show.
 
 This design makes that one system for every resource.
 
@@ -261,7 +261,7 @@ The API returns the aggregate and every condition, read from the rows in one que
 
 Each step moves one area over completely. There is no flag and no legacy path: teammates have no users. Existing rows are backfilled once.
 
-1. **Land now:** t58y's removal fix and t56k's eager mailbox loop, as they are. They fix live bugs, and both map one-to-one onto this design.
+1. **Land now:** t58y's removal fix and t56k's eager mailbox (#13254), as they are. They fix live bugs, and both map one-to-one onto this design.
 2. **Schema and backfill:** create `teammate` and `teammate_resource`, backfilled from today's facts. Nothing reads them yet, apart from a status endpoint used to compare with today's roster.
 3. **Pure core and tests:** the machine, its table and property tests, and the simulation. Not wired in, and reviewable on its own as the pure-machine PR. The code shape follows `crates/agent_harness/src/domain/service/worker.rs` (t5hc's role model).
 4. **Shell, with the mailbox first:** `apply`, a worker and the sweep, driving only `Mailbox`. t56k's `agent_mailbox_provisioning` backoff rows become `teammate_resource` rows, and its loop's "desired = seated" becomes `teammate.desired`. The email-side loop stays only as the adapter.
