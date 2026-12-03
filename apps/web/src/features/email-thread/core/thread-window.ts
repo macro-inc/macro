@@ -25,15 +25,16 @@ export function lastOpenedIndex(
  * How many messages, oldest first, the open thread was laid out with: up to
  * and including the newest message it opened with that is still there. Mail
  * that arrives while it is open, and replies sent from it, come after these
- * and never fold what the reader already sees.
+ * and never fold what the reader already sees. A thread that opened with no
+ * messages is laid out as a fresh open; one whose opened messages are all
+ * gone holds only mail that arrived later.
  */
 export function openedThreadLength(
   messages: readonly { db_id?: string | null }[],
   opened: readonly string[] | undefined
 ): number {
-  if (!opened) return messages.length;
-  const index = lastOpenedIndex(messages, opened);
-  return index < 0 ? messages.length : index + 1;
+  if (!opened?.length) return messages.length;
+  return lastOpenedIndex(messages, opened) + 1;
 }
 
 /**

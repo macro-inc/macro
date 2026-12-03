@@ -196,7 +196,7 @@ export function createEmailThreadState(
     const openedIndex = lastOpenedIndex(thread.filtered, opened);
     const expandedWhenShown = (message: EmailMessage) =>
       message.db_id === newestId ||
-      (openedIndex >= 0 && thread.filtered.indexOf(message) > openedIndex);
+      (opened.length > 0 && thread.filtered.indexOf(message) > openedIndex);
     const expanded = [
       ...(same ? previous.expanded : []),
       ...fresh.filter(expandedWhenShown).map((message) => message.db_id),

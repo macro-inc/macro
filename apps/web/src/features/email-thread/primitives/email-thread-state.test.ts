@@ -431,6 +431,18 @@ describe('what an open thread keeps as mail arrives', () => {
     expect(open.hidden()).toBe(2);
   });
 
+  it('keeps mail that arrived while the thread was open in view after every message it opened with is deleted', () => {
+    const open = openThread(thread(READ));
+    const arrived = ['g', 'h', 'i', 'j'].map((id) => message(id));
+    open.setSnapshot(thread([...READ, ...arrived]));
+    open.setSnapshot(thread(arrived));
+    expect(open.cards()).toEqual(['g', 'h', 'i', 'j']);
+    expect(open.hidden()).toBe(0);
+
+    open.setSnapshot(thread([...arrived, message('k'), message('l')]));
+    expect(open.cards()).toEqual(['g', 'h', 'i', 'j', 'k', 'l']);
+  });
+
   it('keeps a card open that became the newest when mail arrives after it', () => {
     const open = openThread(thread(READ));
     // The newest message is deleted, so the one above it opens.
