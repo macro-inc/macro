@@ -152,13 +152,21 @@ function trashRemovalOptions(
     queryKey: crmKeys.trashRemoval(teamId, userId, removalId).queryKey,
     enabled: !!teamId && !!userId && !!removalId,
     reconcile: 'id',
-    queryFn: async ({ signal }) =>
-      trashRemovalDetail(
-        await throwOnErr(() =>
-          deps.removals.removal(removalId as string, signal)
-        )
-      ),
+    queryFn: ({ signal }) =>
+      readTrashRemoval(deps, removalId as string, signal),
   });
+}
+
+/** `null` once the server says the removal is gone; other failures throw. */
+async function readTrashRemoval(
+  deps: RemovalDependencies,
+  removalId: string,
+  signal: AbortSignal
+): Promise<TrashRemovalDetail | null> {
+  const result = await deps.removals.removal(removalId, signal);
+  if (result.isOk()) return trashRemovalDetail(result.value);
+  if (refusalOf(result.error[0]?.code) === 'unavailable') return null;
+  throw new ThrownResultError(result.error);
 }
 
 /**

@@ -1,6 +1,7 @@
 import { ThrownResultError } from '@core/util/result';
 import { QueryClient } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
+import { createRoot } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { crmKeys } from './keys';
 import { createMailboxRemovalSource } from './mailbox-removal';
@@ -51,6 +52,31 @@ function source(removals: Record<string, unknown> = {}) {
     () => 'macro|me@acme.example'
   );
 }
+
+it('reads a removal the server says is gone as nothing, and keeps other failures errors', async () => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const removal = vi
+    .fn()
+    .mockResolvedValueOnce(
+      err([{ code: 'removal_unavailable', message: 'gone' }])
+    )
+    .mockResolvedValueOnce(err([{ code: 'NETWORK_ERROR', message: 'down' }]));
+  const read = (id: string) =>
+    createRoot((dispose) => ({
+      query: source({ removal }).createTrashRemoval(() => id),
+      dispose,
+    }));
+
+  const gone = read('removal-1');
+  await vi.waitFor(() => expect(gone.query.isPending).toBe(false));
+  expect([gone.query.isSuccess, gone.query.data]).toEqual([true, null]);
+  gone.dispose();
+
+  const failed = read('removal-2');
+  await vi.waitFor(() => expect(failed.query.isPending).toBe(false));
+  expect([failed.query.isError, failed.query.data]).toEqual([true, undefined]);
+  failed.dispose();
+});
 
 const refreshed = () =>
   vi.waitFor(() => expect(effects.contacts).toHaveBeenCalledOnce());

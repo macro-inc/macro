@@ -315,30 +315,63 @@ const viewRemoval = (page: Page, mailbox: string) =>
     })
     .click();
 
-test('the Trash stays on screen when reading it again fails', async ({
+const loadFailed = (page: Page) =>
+  page.getByText('Couldn’t load the Trash.', { exact: true });
+
+test('the Trash list stays on screen when reading it again fails', async ({
+  page,
+}) => {
+  await openSettings(page, 'contributing&trash-read-fails');
+  await removeOwn(page);
+  await expect(
+    page.getByText('From member@example.com', { exact: true })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Fail CRM reads' }).click();
+  await expect(loadFailed(page)).toBeVisible();
+  await expect(
+    page.getByText('From member@example.com', { exact: true })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(loadFailed(page)).toHaveCount(0);
+});
+
+test('a removal stays on screen when reading it again fails', async ({
+  page,
+}) => {
+  await openSettings(page, 'contributing&trash-read-fails');
+  await removeOwn(page);
+  await viewRemoval(page, 'member@example.com');
+  await expect(
+    page.getByText('Northwind Traders', { exact: true })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Fail CRM reads' }).click();
+  await expect(loadFailed(page)).toBeVisible();
+  await expect(
+    page.getByText('Northwind Traders', { exact: true })
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(loadFailed(page)).toHaveCount(0);
+  await expect(
+    page.getByText('Northwind Traders', { exact: true })
+  ).toBeVisible();
+});
+
+test('a removal whose first read fails offers to try again', async ({
   page,
 }) => {
   await openSettings(page, 'contributing&trash-read-fails');
   await removeOwn(page);
   await page.getByRole('button', { name: 'Fail CRM reads' }).click();
-  await expect(
-    page.getByText('Couldn’t load the Trash.', { exact: true })
-  ).toBeVisible();
-  await expect(
-    page.getByText('From member@example.com', { exact: true })
-  ).toBeVisible();
-
   await viewRemoval(page, 'member@example.com');
+  await expect(loadFailed(page)).toBeVisible();
   await expect(
-    page.getByText('Couldn’t load the Trash.', { exact: true })
-  ).toBeVisible();
+    page.getByText('This removal is no longer in the Trash.', { exact: true })
+  ).toHaveCount(0);
   await expect(
     page.getByText('Northwind Traders', { exact: true })
-  ).toBeVisible();
-  await page.getByRole('button', { name: 'Try again', exact: true }).click();
-  await expect(
-    page.getByText('Couldn’t load the Trash.', { exact: true })
   ).toHaveCount(0);
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(loadFailed(page)).toHaveCount(0);
   await expect(
     page.getByText('Northwind Traders', { exact: true })
   ).toBeVisible();

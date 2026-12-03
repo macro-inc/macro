@@ -113,9 +113,10 @@ export type MailboxRemovalSource = {
   createSharedMailboxes(enabled: Accessor<boolean>): CrmQuery<SharedMailbox[]>;
   /** Every removal for an admin, the caller's own for a member. */
   createTrash(enabled: Accessor<boolean>): CrmQuery<TrashRemoval[]>;
+  /** `null` once the removal is gone: restored, deleted, or not the caller's. */
   createTrashRemoval(
     removalId: Accessor<string | undefined>
-  ): CrmQuery<TrashRemovalDetail>;
+  ): CrmQuery<TrashRemovalDetail | null>;
   preview(linkId: string): Promise<RemovalResult<RemovalPreview>>;
   /** Removes what `preview` counted; `requestKey` stays the same for retries. */
   remove(input: {

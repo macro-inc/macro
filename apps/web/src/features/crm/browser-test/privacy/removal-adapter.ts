@@ -1,6 +1,7 @@
-import { type Accessor, createSignal } from 'solid-js';
+import { type Accessor, createMemo, createSignal } from 'solid-js';
 import type { CrmQuery, MailboxRemovalSource } from '../../context/crm-sources';
 import type {
+  RemovalDone,
   RemovalPreview,
   RemovalResult,
   SharedMailbox,
@@ -108,6 +109,8 @@ const [mailboxes, setMailboxes] = createSignal<SharedMailbox[]>(
 const [removals, setRemovals] = createSignal<TrashRemovalDetail[]>([]);
 export const [removalCalls, setRemovalCalls] = createSignal<string[]>([]);
 let staleOnce = params.has('removal-stale');
+/** Each request key's answer, which a retry with that key gets again. */
+const answered = new Map<string, RemovalDone>();
 const [readsFail, setReadsFail] = createSignal(false);
 let finishRestore: () => void = () => {};
 
@@ -132,25 +135,41 @@ function record(call: string) {
   setRemovalCalls((calls) => [...calls, call]);
 }
 
-function query<T>(data: Accessor<T | undefined>): CrmQuery<T> {
+type Read<T> = { status: 'pending' | 'success' | 'error'; data?: T };
+
+/**
+ * A read as TanStack reports it: a failed read keeps the last answer it had,
+ * and one that never answered has no data and is no longer pending.
+ */
+function query<T>(read: Accessor<T | undefined>): CrmQuery<T> {
+  const state = createMemo<Read<T>>(
+    (last) => {
+      if (readsFail()) return { status: 'error', data: last.data };
+      const data = read();
+      return data === undefined
+        ? { status: 'pending' }
+        : { status: 'success', data };
+    },
+    { status: 'pending' }
+  );
   return {
     get data() {
-      return data();
+      return state().data;
     },
     get isSuccess() {
-      return data() !== undefined;
+      return state().status === 'success';
     },
     get isPending() {
-      return data() === undefined;
+      return state().status === 'pending';
     },
     isLoading: false,
     get isError() {
-      return readsFail();
+      return state().status === 'error';
     },
     refetch: async () => {
       setReadsFail(false);
     },
-  } as CrmQuery<T>;
+  };
 }
 
 function preview(linkId: string): RemovalResult<RemovalPreview> {
@@ -179,13 +198,17 @@ export const removalSource: MailboxRemovalSource = {
     query(() => (enabled() ? mailboxes() : undefined)),
   createTrash: () => query(() => removals().map(summary)),
   createTrashRemoval: (removalId) =>
-    query(() => removals().find((entry) => entry.removal.id === removalId())),
+    query(
+      () => removals().find((entry) => entry.removal.id === removalId()) ?? null
+    ),
   preview: async (linkId) => {
     record(`preview ${linkId}`);
     return preview(linkId);
   },
   remove: async ({ preview: shown, requestKey }) => {
     record(`remove ${shown.mailbox.linkId} ${shown.revision}`);
+    const replayed = answered.get(requestKey);
+    if (replayed) return { ok: true, value: replayed };
     if (staleOnce) {
       staleOnce = false;
       ADDED[shown.mailbox.linkId].companies.pop();
@@ -219,7 +242,9 @@ export const removalSource: MailboxRemovalSource = {
       },
       ...entries,
     ]);
-    return { ok: true, value: { removalId: id, ...counts } };
+    const done = { removalId: id, ...counts };
+    answered.set(requestKey, done);
+    return { ok: true, value: done };
   },
   restore: async ({ removalId, records }) => {
     record(

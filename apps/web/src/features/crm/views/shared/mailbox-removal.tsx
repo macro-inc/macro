@@ -300,7 +300,7 @@ function RestoreButton(props: {
  * company restores with its people in the same removal.
  */
 export function TrashRemovalPage(props: {
-  query: CrmQuery<TrashRemovalDetail>;
+  query: CrmQuery<TrashRemovalDetail | null>;
   restore: TrashRestore;
   onBack: () => void;
 }) {
@@ -363,11 +363,21 @@ export function TrashRemovalPage(props: {
             </SettingsCard>
           </SettingsSection>
         </Match>
-        <Match when={props.query.isError && !detail()}>
+        <Match when={detail() === null}>
           <SettingsSection>
             <p role="alert" class="text-sm text-failure">
               {t('crm.trashGone')}
             </p>
+          </SettingsSection>
+        </Match>
+        <Match when={props.query.isError && !detail()}>
+          <SettingsSection>
+            <SettingsCard>
+              <RetryRow
+                message={t('crm.trashLoadFailed')}
+                query={props.query}
+              />
+            </SettingsCard>
           </SettingsSection>
         </Match>
         <Match when={detail()}>
