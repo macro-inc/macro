@@ -81,6 +81,7 @@ import { registerActiveGraphqlSoupQuery } from '../../queries/soup/graphql/activ
 import { soupKeys } from '../../queries/soup/keys';
 import {
   ActivityUpdatesDocument,
+  AiUsageUpdatesDocument,
   NotificationUpdatesDocument,
   SoupUpdatesDocument,
 } from './graphql/generated/graphql';
@@ -292,6 +293,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
       );
       expect(documents).toContain(NotificationUpdatesDocument);
       expect(documents).toContain(ActivityUpdatesDocument);
+      expect(documents).toContain(AiUsageUpdatesDocument);
       expect(documents.includes(SoupUpdatesDocument)).toBe(
         host?.disabled === false
       );
@@ -1152,21 +1154,21 @@ describe('GraphQL Soup subscription lifecycle', () => {
         onCacheGenerationChanged: () => () => {},
       } as never
     );
-    expect(client.subscription).toHaveBeenCalledTimes(3);
+    expect(client.subscription).toHaveBeenCalledTimes(4);
     for (let cycle = 0; cycle < 2; cycle += 1) {
       dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
       for (const unsubscribe of unsubscribes)
         expect(unsubscribe).toHaveBeenCalledOnce();
       dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
-      expect(client.subscription).toHaveBeenCalledTimes((cycle + 1) * 3);
+      expect(client.subscription).toHaveBeenCalledTimes((cycle + 1) * 4);
       dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
       dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-      expect(client.subscription).toHaveBeenCalledTimes((cycle + 2) * 3);
+      expect(client.subscription).toHaveBeenCalledTimes((cycle + 2) * 4);
     }
     dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
     lifecycle.dispose();
     dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-    expect(client.subscription).toHaveBeenCalledTimes(9);
+    expect(client.subscription).toHaveBeenCalledTimes(12);
     for (const unsubscribe of unsubscribes)
       expect(unsubscribe).toHaveBeenCalledOnce();
   });
@@ -1182,7 +1184,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
     lifecycle.replace(client as never);
     dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
     dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-    expect(client.subscription).toHaveBeenCalledTimes(2);
+    expect(client.subscription).toHaveBeenCalledTimes(3);
     expect(unsubscribe).not.toHaveBeenCalled();
     lifecycle.dispose();
   });
@@ -1240,22 +1242,22 @@ describe('GraphQL Soup subscription lifecycle', () => {
     };
     const lifecycle = createGraphqlSoupSubscriptionsLifecycle();
     lifecycle.replace(client as never);
-    expect(client.subscription).toHaveBeenCalledTimes(2);
+    expect(client.subscription).toHaveBeenCalledTimes(3);
 
     // Results that keep the stream open never reattach it.
     receive[0]?.({ hasNext: true });
     setVisibility('visible');
-    expect(client.subscription).toHaveBeenCalledTimes(2);
+    expect(client.subscription).toHaveBeenCalledTimes(3);
 
     // A terminal result waits for an opportunity rather than a timer.
     const failed = receive[0];
     failed?.({ error: new Error('session rejected'), hasNext: false });
     receive[1]?.({ error: new Error('session rejected'), hasNext: false });
-    expect(client.subscription).toHaveBeenCalledTimes(2);
+    expect(client.subscription).toHaveBeenCalledTimes(3);
 
     setVisibility('visible');
-    expect(client.subscription).toHaveBeenCalledTimes(4);
-    for (const unsubscribe of unsubscribes.slice(0, 2))
+    expect(client.subscription).toHaveBeenCalledTimes(6);
+    for (const unsubscribe of unsubscribes.slice(0, 3))
       expect(unsubscribe).toHaveBeenCalledOnce();
 
     // Late results from the replaced set and repeated signals do not
@@ -1263,13 +1265,13 @@ describe('GraphQL Soup subscription lifecycle', () => {
     failed?.({ error: new Error('stale'), hasNext: false });
     setVisibility('visible');
     dispatchEvent(new Event('online'));
-    expect(client.subscription).toHaveBeenCalledTimes(4);
+    expect(client.subscription).toHaveBeenCalledTimes(6);
     expect(telemetryError).toHaveBeenCalledOnce();
 
-    receive[2]?.({ error: new Error('again'), hasNext: false });
+    receive[3]?.({ error: new Error('again'), hasNext: false });
     lifecycle.dispose();
     dispatchEvent(new Event('online'));
-    expect(client.subscription).toHaveBeenCalledTimes(4);
+    expect(client.subscription).toHaveBeenCalledTimes(6);
   });
 
   it('says since when updates reached the cache host without a break', () => {
@@ -1399,7 +1401,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
       // The next foreground signal attaches a new set.
       setVisibility('visible');
-      expect(client.subscription).toHaveBeenCalledTimes(6);
+      expect(client.subscription).toHaveBeenCalledTimes(8);
       expect(lifecycle.updatesLiveSince()).toBeDefined();
     } finally {
       lifecycle.dispose();
@@ -1442,7 +1444,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
       // The next foreground signal attaches a new set.
       vi.setSystemTime(10_000);
       setVisibility('visible');
-      expect(client.subscription).toHaveBeenCalledTimes(6);
+      expect(client.subscription).toHaveBeenCalledTimes(8);
       expect(lifecycle.updatesLiveSince()).toBe(
         10_000 + SUBSCRIBE_REGISTRATION_MS
       );
@@ -1462,7 +1464,7 @@ describe('GraphQL Soup subscription lifecycle', () => {
         20_000 + SUBSCRIBE_REGISTRATION_MS
       );
       setVisibility('visible');
-      expect(client.subscription).toHaveBeenCalledTimes(6);
+      expect(client.subscription).toHaveBeenCalledTimes(8);
     } finally {
       lifecycle.dispose();
     }
@@ -1535,5 +1537,59 @@ describe('GraphQL Soup subscription lifecycle', () => {
 
     expect(telemetryError).toHaveBeenCalledTimes(2);
     lifecycle.dispose();
+  });
+});
+
+describe('AI usage over the Soup websocket', () => {
+  it('hands pushed usage to the summary and reads it again after a break', async () => {
+    const pushes: Array<(result: unknown) => void> = [];
+    const client = {
+      query: vi.fn(),
+      subscription: vi.fn((document: unknown) =>
+        resultSource((next: (result: unknown) => void) => {
+          if (document === AiUsageUpdatesDocument) pushes.push(next);
+          return { unsubscribe: vi.fn() };
+        })
+      ),
+    };
+    const applied = Promise.withResolvers<number>();
+    let resyncs = 0;
+    const lifecycle = createGraphqlSoupSubscriptionsLifecycle({
+      aiUsage: {
+        apply: async (snapshot) => applied.resolve(snapshot.used_cents),
+        resync: async () => {
+          resyncs += 1;
+        },
+      },
+    });
+    try {
+      lifecycle.replace(client as never);
+      expect(pushes).toHaveLength(1);
+      pushes[0]?.({
+        data: {
+          aiUsageUpdates: {
+            snapshot: {
+              tier: 'premium',
+              unlimited: false,
+              payer: 'macro|owner@example.com',
+              period_start: '2026-12-01T00:00:00Z',
+              period_end: '2027-01-01T00:00:00Z',
+              included_cents: 2_000,
+              used_cents: 1_250,
+              remaining_cents: 750,
+            },
+            traceparent: null,
+          },
+        },
+      });
+      expect(await applied.promise).toBe(1_250);
+
+      // A reconnect means pushes were missed: one read of the summary.
+      lifecycle.socketClosed();
+      lifecycle.socketConnected();
+      expect(resyncs).toBe(1);
+    } finally {
+      lifecycle.dispose();
+    }
   });
 });
