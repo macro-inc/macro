@@ -149,15 +149,18 @@ export type CrmContext = {
   listsEnabled(): Accessor<boolean>;
 
   feedback: { success(message: string): void; failure(message: string): void };
+  /** `pageSize` threads a page; a preview asks for only what it shows. */
   createCompanyEmails(
     domains: Accessor<string[]>,
     scope: Accessor<CrmEmailScope>,
-    signal: Accessor<CrmEmailSignal>
+    signal: Accessor<CrmEmailSignal>,
+    pageSize?: number
   ): ItemListSource;
   createContactEmails(
     emails: Accessor<string[]>,
     scope: Accessor<CrmEmailScope>,
-    signal: Accessor<CrmEmailSignal>
+    signal: Accessor<CrmEmailSignal>,
+    pageSize?: number
   ): ItemListSource;
   /** Paged CRM-wide activity, limited to associated records. */
   createActivity(

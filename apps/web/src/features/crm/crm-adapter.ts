@@ -326,20 +326,26 @@ export function createAppCrmContext(): CrmContext {
       const flag = useFeatureFlag(enableCrmLists);
       return () => flag().enabled;
     },
-    createCompanyEmails: (...args) =>
+    createCompanyEmails: (domains, scope, signal, pageSize) =>
       withRowNotifications(
         useCompanyEmailsQuery(
           useSoupItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          domains,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
-    createContactEmails: (...args) =>
+    createContactEmails: (emails, scope, signal, pageSize) =>
       withRowNotifications(
         useContactEmailsQuery(
           useSoupItemsQuery,
-          ...args,
-          usePrimaryEmailLinkId()
+          emails,
+          scope,
+          signal,
+          usePrimaryEmailLinkId(),
+          pageSize
         )
       ),
     openCreateItem: (kind) => fireAndForget(openCreateItem(kind), 'crm'),

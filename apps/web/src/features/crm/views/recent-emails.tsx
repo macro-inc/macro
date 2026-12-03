@@ -71,7 +71,8 @@ export function ContactRecentEmails(props: {
   const source = useContactEmailsQuery(
     emails,
     () => 'team',
-    () => 'all'
+    () => 'all',
+    PREVIEW_COUNT
   );
   return <RecentEmails source={source} onViewAll={props.onViewAll} />;
 }
@@ -89,7 +90,8 @@ export function CompanyRecentEmails(props: {
   const source = useCompanyEmailsQuery(
     domains,
     () => 'team',
-    () => 'all'
+    () => 'all',
+    PREVIEW_COUNT
   );
   return <RecentEmails source={source} onViewAll={props.onViewAll} />;
 }
