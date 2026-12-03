@@ -1067,8 +1067,9 @@ A platform whose build failed or was skipped is left out of that release's
 feed. Its installed apps then report a failed check (the feed has no entry for
 them) and stay on their version until a release includes it; the feed has one
 version for every platform, so an older package can't be carried forward. A
-failed build raises the native-build alert. Rerunning its failed jobs adds the
-platform to that version's feed: publication merges a same-version feed into the
+failed build raises the native-build alert. Rerunning its failed jobs (never
+"Re-run all jobs", which would re-upload installers the feed already signed)
+adds the platform to that version's feed: publication merges a same-version feed into the
 promoted one, adding platforms and refusing to change any listed one. The Linux AppImage, the macOS archives and, when
 it is released, the Windows installer receive updater signatures outside Nix. `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 live in Doppler `macos-release/prd`, read using the existing
@@ -1096,8 +1097,9 @@ stapled Gatekeeper verdict, and launches the app from it on the macOS runner's
 GUI session with the smoke suite of `apps/web/tests/macos/qa.mjs` (window,
 screenshot, soak, crash report, clean quit, app log). A launch that shows no
 window or screenshot is retried once; a crash, crash report, panic or a second
-failed launch fails the job, so the feed and download links keep the previous
-Mac version while the other platforms are promoted, and `Alert native build
+failed launch fails the job, so the Mac apps are left out of the feed (installed
+Mac apps stay on their version) and their download links keep the previous
+installers while the other platforms are promoted, and `Alert native build
 failures` says so in its post. The versioned release still gets the Mac
 installers `publish-macos` attaches, but not their update signatures
 `publish-release` makes, so `Desktop Release Watch` reports those missing 4
