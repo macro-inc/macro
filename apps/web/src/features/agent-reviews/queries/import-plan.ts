@@ -65,6 +65,7 @@ export function decodePlanEntries(
         'attio',
         'asana',
         'clickup',
+        'fusion',
       ].includes(entity.source) ||
       entity.review_id !== reviewId
     )
@@ -108,6 +109,8 @@ export function decodePlanEntries(
           .with('hubspot_company', 'attio_company', () => 'company' as const)
           .with('hubspot_contact', 'attio_person', () => 'contact' as const)
           .with('hubspot_deal', 'attio_deal', () => 'deal' as const)
+          .with('fusion_folder', () => 'folder' as const)
+          .with('fusion_file', () => 'file' as const)
           .with(
             'page',
             'database',
@@ -163,7 +166,12 @@ export function decodeImportProgress(
       : null,
     onTeam: report.onTeam ?? false,
     counts: {
-      pages: source === 'notion' ? report.pages : (report.issues ?? 0),
+      // Notion and Fusion count pages and files in `pages`; trackers count
+      // issues. Fusion folders, like tracker groups, are `projects`.
+      pages:
+        source === 'notion' || source === 'fusion'
+          ? report.pages
+          : (report.issues ?? 0),
       databases:
         source === 'notion' ? report.dataSources : (report.projects ?? 0),
       copy: report.copy,
