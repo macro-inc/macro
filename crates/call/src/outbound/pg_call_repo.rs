@@ -529,7 +529,7 @@ impl CallRepository for PgCallRepo {
         // team and public channels start shared.
         let row = sqlx::query!(
             r#"
-            INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, recording_enabled, participant_notice)
+            INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, recording_enabled, require_consent)
             VALUES (
                 $1, $2, $3, $4, $5,
                 (SELECT c.channel_type NOT IN ('direct_message', 'private') FROM comms_channels c WHERE c.id = $2),
@@ -544,7 +544,7 @@ impl CallRepository for PgCallRepo {
             created_by.as_ref(),
             share_permission_id,
             recording.recording_enabled,
-            recording.participant_notice,
+            recording.require_consent,
         )
         .fetch_optional(tx.as_mut())
         .await?;

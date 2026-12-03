@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT recording_enabled, participant_notice FROM calls WHERE id = $1",
+  "query": "SELECT recording_enabled, require_consent FROM calls WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -10,7 +10,7 @@
       },
       {
         "ordinal": 1,
-        "name": "participant_notice",
+        "name": "require_consent",
         "type_info": "Bool"
       }
     ],
@@ -24,5 +24,5 @@
       false
     ]
   },
-  "hash": "58a21a1a0972783e21980c885e6cd2b54b2ef11efb1e8c50b0f9a55b993aaa7c"
+  "hash": "675d07874868468fdd89a25d5d129c925d38685aed72958fac8e7d86937a5851"
 }

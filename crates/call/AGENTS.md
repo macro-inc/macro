@@ -33,7 +33,9 @@ in-call chat.
 - `src/outbound/ai_call_summarizer.rs`, `src/outbound/s3_recording_storage.rs`:
   call recording/summarization.
 - `src/domain/service/recording.rs`: the owner's recording settings, the gate
-  on the recorder and transcription agent, and who gets the join notice.
+  on the recorder and transcription agent, and what each join response says
+  about the recording (`recording_enabled`, and `consent_required`, which is
+  never set for the owner).
 - Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`.
 
 ## Scope

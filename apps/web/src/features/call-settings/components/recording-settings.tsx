@@ -11,8 +11,9 @@ import {
 
 /**
  * Settings › Calls' recording section: whether calls the person starts or
- * organizes are recorded, and whether people who join are told. The notice
- * only matters while recording is on, so it is disabled otherwise.
+ * organizes are recorded, and whether everyone else who joins is asked to
+ * agree first. Asking only matters while recording is on, so it is disabled
+ * otherwise.
  */
 export function RecordingSettings(props: {
   settings: CallRecordingSettings | undefined;
@@ -64,22 +65,22 @@ export function RecordingSettings(props: {
         <Show when={props.settings}>
           {(settings) => (
             <SettingsRow
-              label={t('calls.settingsParticipantNotice')}
+              label={t('calls.settingsRequireConsent')}
               description={
                 recording()
-                  ? t('calls.settingsParticipantNoticeDescription')
-                  : t('calls.settingsParticipantNoticeNeedsRecording')
+                  ? t('calls.settingsRequireConsentDescription')
+                  : t('calls.settingsRequireConsentNeedsRecording')
               }
               muted={!recording()}
             >
               <ToggleSwitch
                 size="md"
-                label={t('calls.settingsParticipantNotice')}
+                label={t('calls.settingsRequireConsent')}
                 labelClass="sr-only"
-                checked={recording() && settings().participantNotice}
+                checked={recording() && settings().requireConsent}
                 disabled={!recording()}
-                onChange={(participantNotice) =>
-                  props.onChange({ ...settings(), participantNotice })
+                onChange={(requireConsent) =>
+                  props.onChange({ ...settings(), requireConsent })
                 }
               />
             </SettingsRow>

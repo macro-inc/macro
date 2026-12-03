@@ -132,9 +132,13 @@ pub struct CallTokenResponse {
     pub room_name: String,
     /// The RTC server URL for the frontend SDK to connect to.
     pub server_url: String,
-    /// Whether to tell this participant, as they join, that the call is
-    /// recorded. Only when the call's owner asked for it, and never the owner.
-    pub recording_notice: bool,
+    /// Whether the call is recorded and transcribed, so the client can say so
+    /// for as long as the participant is in it.
+    pub recording_enabled: bool,
+    /// Whether this participant must agree to be recorded before their
+    /// microphone, camera or screen is published. Only on a recorded call
+    /// whose owner asked for it, and never for the owner.
+    pub consent_required: bool,
 }
 
 /// A person's recording choices for the calls they own: channel calls they
@@ -147,25 +151,26 @@ pub struct CallRecordingSettings {
     /// Record and transcribe calls. Off starts no recording, transcript or
     /// AI summary.
     pub recording_enabled: bool,
-    /// Tell everyone else who joins that the call is recorded. Has no effect
-    /// while recording is off.
-    pub participant_notice: bool,
+    /// Ask everyone else who joins to agree to be recorded before their
+    /// microphone, camera or screen is published. Has no effect while
+    /// recording is off.
+    pub require_consent: bool,
 }
 
 impl Default for CallRecordingSettings {
-    /// Calls are recorded, with no notice, as they were before the setting.
+    /// Calls are recorded, and nobody is asked, as before the setting.
     fn default() -> Self {
         Self {
             recording_enabled: true,
-            participant_notice: false,
+            require_consent: false,
         }
     }
 }
 
 impl CallRecordingSettings {
-    /// Whether someone other than the owner sees the recording notice on join.
-    pub fn notifies_participants(&self) -> bool {
-        self.recording_enabled && self.participant_notice
+    /// Whether someone other than the owner must agree before publishing.
+    pub fn asks_consent(&self) -> bool {
+        self.recording_enabled && self.require_consent
     }
 }
 

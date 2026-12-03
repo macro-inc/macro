@@ -19,7 +19,8 @@ const token: MeetingCredentials = {
   participantId: 'guest-1',
   started: false,
   shareToken: 'meeting-secret',
-  recordingNotice: false,
+  recordingEnabled: true,
+  consentRequired: false,
 };
 const preferences = { microphoneEnabled: false, cameraEnabled: false };
 

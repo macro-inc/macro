@@ -248,16 +248,18 @@ export default {
   settingsRecordCalls: 'Record calls',
   settingsRecordCallsDescription:
     'Record and transcribe your calls, and write an AI summary when they end. When off, there is no recording, transcript, or summary.',
-  settingsParticipantNotice: 'Tell people they’re being recorded',
-  settingsParticipantNoticeDescription:
-    'Everyone who joins sees a notice that the call is recorded, and can leave.',
-  settingsParticipantNoticeNeedsRecording:
-    'Turn on Record calls to tell people they’re being recorded.',
+  settingsRequireConsent: 'Ask people to agree before they’re recorded',
+  settingsRequireConsentDescription:
+    'Everyone else who joins starts with their microphone and camera off, and is asked to agree before anything they share is recorded. You are never asked.',
+  settingsRequireConsentNeedsRecording:
+    'Turn on Record calls to ask people to agree before they’re recorded.',
   settingsLoadFailed: 'Your call settings couldn’t be loaded.',
   settingsSaveFailed: 'Your call settings couldn’t be saved',
-  recordingNoticeTitle: 'This call is being recorded',
+  recordingNoticeTitle: 'This call is recorded and transcribed',
   recordingNoticeBody:
-    'The call is recorded and transcribed, and an AI summary is written when it ends. Leave now if you don’t want to be recorded.',
-  recordingNoticeContinue: 'Continue',
-  recordingNoticeLeave: 'Leave call',
+    'Your audio and video will be included in the recording and transcript only if you agree.',
+  agree: 'Agree',
+  stayMuted: 'Stay muted',
+  recording: 'Recording',
+  recordingDescription: 'This call is being recorded and transcribed',
 };

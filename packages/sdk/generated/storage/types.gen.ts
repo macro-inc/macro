@@ -3031,15 +3031,16 @@ export type CallRecordTranscriptSegment = {
  */
 export type CallRecordingSettings = {
     /**
-     * Tell everyone else who joins that the call is recorded. Has no effect
-     * while recording is off.
-     */
-    participantNotice: boolean;
-    /**
      * Record and transcribe calls. Off starts no recording, transcript or
      * AI summary.
      */
     recordingEnabled: boolean;
+    /**
+     * Ask everyone else who joins to agree to be recorded before their
+     * microphone, camera or screen is published. Has no effect while
+     * recording is off.
+     */
+    requireConsent: boolean;
 };
 
 /**
@@ -3061,14 +3062,20 @@ export type CallTokenResponse = {
      */
     channelId?: string | null;
     /**
+     * Whether this participant must agree to be recorded before their
+     * microphone, camera or screen is published. Only on a recorded call
+     * whose owner asked for it, and never for the owner.
+     */
+    consentRequired: boolean;
+    /**
      * RTC participant identity.
      */
     participantId: string;
     /**
-     * Whether to tell this participant, as they join, that the call is
-     * recorded. Only when the call's owner asked for it, and never the owner.
+     * Whether the call is recorded and transcribed, so the client can say so
+     * for as long as the participant is in it.
      */
-    recordingNotice: boolean;
+    recordingEnabled: boolean;
     /**
      * The RTC room name.
      */

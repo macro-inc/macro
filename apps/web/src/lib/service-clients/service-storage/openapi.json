@@ -38312,15 +38312,15 @@
       "CallRecordingSettings": {
         "type": "object",
         "description": "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started.",
-        "required": ["recordingEnabled", "participantNotice"],
+        "required": ["recordingEnabled", "requireConsent"],
         "properties": {
-          "participantNotice": {
-            "type": "boolean",
-            "description": "Tell everyone else who joins that the call is recorded. Has no effect\nwhile recording is off."
-          },
           "recordingEnabled": {
             "type": "boolean",
             "description": "Record and transcribe calls. Off starts no recording, transcript or\nAI summary."
+          },
+          "requireConsent": {
+            "type": "boolean",
+            "description": "Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off."
           }
         }
       },
@@ -38339,7 +38339,8 @@
           "token",
           "roomName",
           "serverUrl",
-          "recordingNotice"
+          "recordingEnabled",
+          "consentRequired"
         ],
         "properties": {
           "callId": {
@@ -38352,13 +38353,17 @@
             "format": "uuid",
             "description": "The channel this call is associated with."
           },
+          "consentRequired": {
+            "type": "boolean",
+            "description": "Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner."
+          },
           "participantId": {
             "type": "string",
             "description": "RTC participant identity."
           },
-          "recordingNotice": {
+          "recordingEnabled": {
             "type": "boolean",
-            "description": "Whether to tell this participant, as they join, that the call is\nrecorded. Only when the call's owner asked for it, and never the owner."
+            "description": "Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it."
           },
           "roomName": {
             "type": "string",

@@ -13,7 +13,7 @@ impl PgCallRepo {
     ) -> Result<CallRecordingSettings, sqlx::Error> {
         let row = sqlx::query_as!(
             CallRecordingSettings,
-            "SELECT recording_enabled, participant_notice FROM call_recording_settings WHERE user_id = $1",
+            "SELECT recording_enabled, require_consent FROM call_recording_settings WHERE user_id = $1",
             user_id,
         )
         .fetch_optional(&self.pool)
@@ -29,16 +29,16 @@ impl PgCallRepo {
     ) -> Result<(), sqlx::Error> {
         sqlx::query!(
             r#"
-            INSERT INTO call_recording_settings (user_id, recording_enabled, participant_notice)
+            INSERT INTO call_recording_settings (user_id, recording_enabled, require_consent)
             VALUES ($1, $2, $3)
             ON CONFLICT (user_id) DO UPDATE
             SET recording_enabled = EXCLUDED.recording_enabled,
-                participant_notice = EXCLUDED.participant_notice,
+                require_consent = EXCLUDED.require_consent,
                 updated_at = now()
             "#,
             user_id,
             settings.recording_enabled,
-            settings.participant_notice,
+            settings.require_consent,
         )
         .execute(&self.pool)
         .await?;
@@ -52,7 +52,7 @@ impl PgCallRepo {
     ) -> Result<Option<CallRecordingSettings>, sqlx::Error> {
         sqlx::query_as!(
             CallRecordingSettings,
-            "SELECT recording_enabled, participant_notice FROM calls WHERE id = $1",
+            "SELECT recording_enabled, require_consent FROM calls WHERE id = $1",
             call_id,
         )
         .fetch_optional(&self.pool)

@@ -772,7 +772,7 @@ impl<
         self.owner_recording_settings(actor.as_ref()).await
     }
 
-    #[tracing::instrument(err, skip_all, fields(call.recording_enabled = settings.recording_enabled, call.participant_notice = settings.participant_notice))]
+    #[tracing::instrument(err, skip_all, fields(call.recording_enabled = settings.recording_enabled, call.require_consent = settings.require_consent))]
     async fn set_recording_settings(
         &self,
         actor: MacroUserIdStr<'_>,
@@ -1130,7 +1130,9 @@ impl<
 
         // Read before this join changes anything, so a failed read leaves no
         // half-joined participant.
-        let recording_notice = self.recording_notice_for(&call, user_id.as_ref()).await?;
+        let recording = self
+            .recording_for_participant(&call, user_id.as_ref())
+            .await?;
 
         // A user is active in one call at a time; joining this one switches
         // them out of any other.
@@ -1187,7 +1189,8 @@ impl<
             token,
             room_name: call.room_name,
             server_url: self.server_url.clone(),
-            recording_notice,
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
         })
     }
 
@@ -1331,7 +1334,9 @@ impl<
                 "not a call participant or invitee".to_string(),
             ));
         }
-        let recording_notice = self.recording_notice_for(&call, user_id.as_ref()).await?;
+        let recording = self
+            .recording_for_participant(&call, user_id.as_ref())
+            .await?;
         if let Some((other_id, _)) = self
             .repo
             .find_active_call_for_user(user_id.copied())
@@ -1435,7 +1440,8 @@ impl<
             token,
             room_name: call.room_name,
             server_url: self.server_url.clone(),
-            recording_notice,
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
         })
     }
 
