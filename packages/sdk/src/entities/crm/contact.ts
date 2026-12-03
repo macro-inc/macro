@@ -58,8 +58,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
 
   /**
    * The properties service identifies CRM contacts as `CONTACT`. A contact
-   * takes the team's custom properties, such as a phone number or a LinkedIn
-   * link; Stage, Owner and Revenue are company-only.
+   * takes the team's custom properties, such as a phone number; Stage, Owner
+   * and Revenue are company-only, and the LinkedIn profile is the contact's
+   * own field ({@link linkedinUrl}).
    */
   protected readonly propertyEntityType = 'CONTACT';
 
@@ -86,6 +87,15 @@ export class Contact extends PropertiedEntity<ContactDetail> {
 
   /** The contact's primary email address; absent for a contact added by name alone. */
   readonly email = this.field('email');
+
+  /**
+   * The contact's LinkedIn profile, as `https://www.linkedin.com/in/<slug>`;
+   * absent when nobody set one.
+   */
+  readonly linkedinUrl = this.mappedField(
+    'linkedinUrl',
+    (url) => url ?? undefined,
+  );
 
   /** Every address the contact is known by: the primary first, then the rest oldest first. */
   readonly emails = this.mappedField('emails', (emails) => emails ?? []);
@@ -168,6 +178,38 @@ export class Contact extends PropertiedEntity<ContactDetail> {
       c.storage.setCrmContactName({
         path: { contact_id: this.id },
         body: { name },
+      }),
+    );
+  }
+
+  /**
+   * Set the contact's LinkedIn profile from a profile link such as
+   * `linkedin.com/in/name`; the server stores it as
+   * `https://www.linkedin.com/in/<slug>` and refuses any other link (a company
+   * page, a search result, another site) with a 400.
+   *
+   * @write
+   * @idempotent
+   */
+  async setLinkedinUrl(url: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmContactLinkedin({
+        path: { contact_id: this.id },
+        body: { url },
+      }),
+    );
+  }
+
+  /**
+   * Remove the contact's LinkedIn profile link.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async clearLinkedinUrl(): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.removeCrmContactLinkedin({
+        path: { contact_id: this.id },
       }),
     );
   }

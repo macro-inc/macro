@@ -7919,6 +7919,12 @@ export const createCrmCompanyResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8067,6 +8073,12 @@ export const getCompanyByDomainResponse = zod
                       .datetime({})
                       .describe(
                         'Most recent known interaction with this contact.'
+                      ),
+                    linkedinUrl: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
                       ),
                     name: zod
                       .string()
@@ -8374,6 +8386,12 @@ export const getCompanyResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8506,6 +8524,12 @@ export const listCompanyContactsResponseItem = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -8600,6 +8624,12 @@ export const createCrmContactResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -8709,6 +8739,12 @@ export const listCompanyContactsPageResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8813,6 +8849,12 @@ export const addCrmCompanyDomainResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -8962,6 +9004,12 @@ export const removeCrmCompanyDomainResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -9170,6 +9218,12 @@ export const searchContactsResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -9262,6 +9316,12 @@ export const createCrmTeamContactResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9345,6 +9405,12 @@ export const getContactByEmailResponse = zod
             lastInteraction: zod.iso
               .datetime({})
               .describe('Most recent known interaction with this contact.'),
+            linkedinUrl: zod
+              .string()
+              .nullish()
+              .describe(
+                "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+              ),
             name: zod
               .string()
               .nullish()
@@ -9425,6 +9491,12 @@ export const getContactResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9541,6 +9613,12 @@ export const setCrmContactCompanyResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9614,6 +9692,12 @@ export const unlinkCrmContactCompanyResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9696,6 +9780,12 @@ export const setCrmContactEmailResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9781,6 +9871,12 @@ export const addCrmContactEmailResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9868,6 +9964,12 @@ export const removeCrmContactEmailResponse = zod
     lastInteraction: zod.iso
       .datetime({})
       .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
     name: zod
       .string()
       .nullish()
@@ -9903,6 +10005,173 @@ export const setContactHiddenBody = zod
       ),
   })
   .describe('Request body for `PUT \/contacts\/{contact_id}\/hidden`.');
+
+/**
+ * @summary Set a contact's LinkedIn profile, for anyone who may rename the contact.
+Replaces the profile it had. Idempotent.
+ */
+export const setCrmContactLinkedinParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const setCrmContactLinkedinBody = zod
+  .object({
+    url: zod
+      .string()
+      .describe(
+        'A LinkedIn profile link, such as `linkedin.com\/in\/name`, with or\nwithout `https:\/\/`. It is stored as `https:\/\/www.linkedin.com\/in\/name`;\nanything else is refused (400).'
+      ),
+  })
+  .describe("Set a contact's LinkedIn profile.");
+
+export const setCrmContactLinkedinResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
+
+/**
+ * @summary Remove a contact's LinkedIn profile. Idempotent.
+ */
+export const removeCrmContactLinkedinParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const removeCrmContactLinkedinResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
 
 /**
  * @summary Rename a CRM contact. Access is enforced by
@@ -11705,6 +11974,32 @@ export const previewCrmMergeResponse = zod
       .describe(
         'The domains (or addresses) the record that stays has after the merge,\nits own first.'
       ),
+    linkedinConflict: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            dropped: zod
+              .array(
+                zod
+                  .object({
+                    recordId: zod
+                      .uuid()
+                      .describe('The person merged away who had it.'),
+                    url: zod.string().describe('The profile.'),
+                  })
+                  .describe('One LinkedIn profile a merge drops.')
+              )
+              .describe(
+                'The profiles dropped, with the person each came from.'
+              ),
+            kept: zod.string().describe('The profile kept.'),
+          })
+          .describe(
+            "People merged together whose LinkedIn profiles differ. As with a\n[`FieldConflict`], the profile of the person who stays is kept (else the\nfirst merged person's, by id); the others are dropped and kept in the\nmerge log."
+          ),
+      ])
+      .optional(),
     moves: zod
       .object({
         contacts: zod
