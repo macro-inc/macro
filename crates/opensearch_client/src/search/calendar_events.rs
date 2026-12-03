@@ -38,6 +38,11 @@ const SOURCE_NAMES_KEY: &str = "source_names";
 /// channels arrive as an explicit `ids_only` set instead.
 pub(crate) struct CalendarEventQueryBuilder {
     inner: SearchQueryBuilder<CalendarEventSearchConfig>,
+    /// No words to match: only the filters choose events.
+    no_terms: bool,
+    /// Whether a search of organizers alone, with no words, lists their
+    /// events instead of failing for want of a title to match.
+    lists_organizers_alone: bool,
     link_ids: Vec<String>,
     statuses: Vec<String>,
     organizer_emails: Vec<String>,
@@ -48,6 +53,8 @@ pub(crate) struct CalendarEventQueryBuilder {
 impl CalendarEventQueryBuilder {
     pub fn new(terms: Vec<String>) -> Self {
         Self {
+            no_terms: terms.is_empty(),
+            lists_organizers_alone: false,
             inner: SearchQueryBuilder::new(terms),
             link_ids: Vec::new(),
             statuses: Vec::new(),
@@ -70,13 +77,24 @@ impl CalendarEventQueryBuilder {
         self
     }
 
+    /// Narrows to these organizers, compared lowercased as they are indexed.
     pub fn organizer_emails(mut self, organizer_emails: Vec<String>) -> Self {
-        self.organizer_emails = organizer_emails;
+        self.organizer_emails = organizer_emails
+            .into_iter()
+            .map(|address| address.to_lowercase())
+            .collect();
         self
     }
 
     pub fn attendee_emails(mut self, attendee_emails: Vec<String>) -> Self {
         self.attendee_emails = attendee_emails;
+        self
+    }
+
+    /// Lists the organizers' events when there are no words, as `from:`
+    /// alone lists a sender's channel messages.
+    pub fn lists_organizers_alone(mut self) -> Self {
+        self.lists_organizers_alone = true;
         self
     }
 
@@ -167,11 +185,15 @@ impl CalendarEventQueryBuilder {
 
         // Title match: every term must match the canonical title or one
         // copy's title.
-        let mut titles = BoolQueryBuilder::new();
-        titles.minimum_should_match(1);
-        titles.should(self.inner.build_title_term_query()?);
-        titles.should(self.inner.build_field_term_query(SOURCE_NAMES_KEY)?);
-        bool_query.must(titles.build().into());
+        let organizers_alone =
+            self.lists_organizers_alone && self.no_terms && !self.organizer_emails.is_empty();
+        if !organizers_alone {
+            let mut titles = BoolQueryBuilder::new();
+            titles.minimum_should_match(1);
+            titles.should(self.inner.build_title_term_query()?);
+            titles.should(self.inner.build_field_term_query(SOURCE_NAMES_KEY)?);
+            bool_query.must(titles.build().into());
+        }
 
         // A term a minus left out drops every event whose title or a copy's
         // title it would match.

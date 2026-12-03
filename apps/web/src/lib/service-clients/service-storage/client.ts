@@ -36,6 +36,7 @@ import type { AccessiblePipeline as PipelineResponse } from './generated/schemas
 import type { AccessLevel } from './generated/schemas/accessLevel';
 import type { AccountManagerDecision } from './generated/schemas/accountManagerDecision';
 import type { AccountManagerGrant } from './generated/schemas/accountManagerGrant';
+import type { AccountManagerPair } from './generated/schemas/accountManagerPair';
 import type { AccountManagersList } from './generated/schemas/accountManagersList';
 import type { AddParticipantsRequest } from './generated/schemas/addParticipantsRequest';
 import type { AddPinRequest } from './generated/schemas/addPinRequest';
@@ -955,6 +956,14 @@ export const storageServiceClient = {
         method: 'GET',
       })
     ).map((result) => result.grants);
+  },
+
+  /** The newest grant between the caller and `counterpartyId`, either way round, in any status. */
+  async getAccountManagerPair(args: { counterpartyId: string }) {
+    return await dssFetch<AccountManagerPair>(
+      `/account-managers/with/${encodeURIComponent(args.counterpartyId)}`,
+      { method: 'GET' }
+    );
   },
 
   async getAccountManagerGrant(args: { id: string }) {

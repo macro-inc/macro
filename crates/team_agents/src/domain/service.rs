@@ -19,13 +19,16 @@ use super::models::{
     AGENT_EMAIL_DOMAIN, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
     CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey,
     TeamAgent, TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
+    UpdateTeamAgent,
 };
 use super::ports::{
-    AgentApiKeys, AgentConnections, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers,
-    EnrollmentEnvironment, TeamAgentRepository, TeamAgentService, TeamMembership,
+    AgentApiKeys, AgentConnections, AgentMailboxes, AgentPictureEvents, AgentReadyNotices,
+    AgentRepos, Computers, EnrollmentEnvironment, TeamAgentRepository, TeamAgentService,
+    TeamMembership,
 };
 use super::voice::AgentVoice;
 
+mod profile;
 mod removal;
 #[cfg(test)]
 mod test;
@@ -84,6 +87,8 @@ pub struct TeamAgentServiceImpl<
     /// The agent's connected apps, revoked when the agent is removed.
     connections: Connections,
     environment: Box<dyn EnrollmentEnvironment>,
+    /// Tells other clients an agent's picture changed.
+    picture_events: Box<dyn AgentPictureEvents>,
 }
 
 impl<
@@ -128,6 +133,7 @@ impl<
         mailboxes: Mailboxes,
         connections: Connections,
         environment: impl EnrollmentEnvironment,
+        picture_events: impl AgentPictureEvents,
     ) -> Self {
         Self {
             repository,
@@ -141,6 +147,7 @@ impl<
             mailboxes,
             connections,
             environment: Box::new(environment),
+            picture_events: Box::new(picture_events),
         }
     }
 }
@@ -167,29 +174,34 @@ fn slug(name: &str) -> String {
     }
 }
 
+/// A job description or personality, trimmed. Empty is fine: an agent
+/// invited by name only asks its owner what to take on.
+fn profile_text(text: &str) -> Result<String, TeamAgentError> {
+    let text = text.trim();
+    if text.chars().count() > MAX_PROFILE_CHARS {
+        return Err(TeamAgentError::InvalidProfile);
+    }
+    Ok(text.to_owned())
+}
+
+/// A profile picture, which must be an `https://` URL.
+fn avatar_url(avatar: Option<String>) -> Result<Option<String>, TeamAgentError> {
+    match avatar {
+        Some(avatar) if !avatar.starts_with("https://") => Err(TeamAgentError::InvalidAvatar),
+        avatar => Ok(avatar),
+    }
+}
+
 fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError> {
     let name = AgentName::try_new(&request.name)?;
     let purchase_key = PurchaseKey::try_new(request.purchase_key)
         .map_err(|_| TeamAgentError::InvalidPurchaseKey)?;
-    let job_description = request.job_description.trim().to_owned();
-    let personality = request.personality.trim().to_owned();
-    for profile in [&job_description, &personality] {
-        // Empty is fine: an agent invited by name only asks its owner what to take on.
-        if profile.chars().count() > MAX_PROFILE_CHARS {
-            return Err(TeamAgentError::InvalidProfile);
-        }
-    }
-    if let Some(avatar) = &request.avatar_url
-        && !avatar.starts_with("https://")
-    {
-        return Err(TeamAgentError::InvalidAvatar);
-    }
     Ok(TeamAgentInvite {
         purchase_key,
         name,
-        job_description,
-        personality,
-        avatar_url: request.avatar_url,
+        job_description: profile_text(&request.job_description)?,
+        personality: profile_text(&request.personality)?,
+        avatar_url: avatar_url(request.avatar_url)?,
         voice: request.voice,
     })
 }
@@ -782,6 +794,27 @@ where
             .set_voice(&record.user_id, record.team_id, &voice.model)
             .await?;
         Ok(voice)
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.update",
+        skip_all,
+        fields(
+            team_id = %receipt.entity().entity_id,
+            agent_user_id = %agent_credentials::telemetry_id(agent.as_ref()),
+            rename = request.name.is_some(),
+            picture = request.avatar_url.is_some(),
+            job_description = request.job_description.is_some(),
+        ),
+        err
+    )]
+    async fn update(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        request: UpdateTeamAgent,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        self.change_profile(receipt, agent, request).await
     }
 
     #[tracing::instrument(
