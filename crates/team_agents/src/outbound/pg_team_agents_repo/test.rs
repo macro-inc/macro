@@ -457,7 +457,9 @@ async fn an_edit_of_another_teams_or_a_removed_agent_changes_nothing(pool: PgPoo
     .await
     .unwrap();
     assert_eq!(name.as_deref(), Some("Sam Rivera"));
+}
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_agent_is_managed_by_its_inviter_only_while_they_are_on_its_team(pool: PgPool) {
     insert_team(&pool).await;
     let repo = PgTeamAgentsRepo::new(pool.clone());
