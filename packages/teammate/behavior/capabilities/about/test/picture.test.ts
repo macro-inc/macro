@@ -1,8 +1,15 @@
 import { expect, test } from 'bun:test';
+import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
 import { invoke } from '../../../../test/invoke.ts';
+import { fakeContext } from '../../../../testing/index.ts';
 import packageRoles from '../../../agent/roles.json' with { type: 'json' };
 import { Roles } from '../../../agent/roles.ts';
 import { passthrough } from '../../../agent/trace.ts';
+import { tick } from '../../heartbeat/schedules.ts';
+import { mcpContext } from '../../mcp/context.ts';
+import { screenPorts } from '../../screen/context.ts';
+import { secretsContext } from '../../secrets/context.ts';
+import { aboutPorts } from '../context.ts';
 import { aboutModule } from '../index.ts';
 import { type AboutFacts, type AboutPorts, picture } from '../picture.ts';
 
@@ -75,6 +82,32 @@ test('a teammate with everything set up is told all of it, from its live state',
       'DM your owner (dmOwner) for anything that is theirs to decide: money, anything that cannot be undone, speaking for them to someone new, or who you are.',
     unavailable: [],
   });
+});
+
+test('about schedules show only non-internal entries, regardless of name', async () => {
+  const base = fakeContext();
+  const schedules = scheduler({
+    store: memoryStore(),
+    clock: base.clock,
+    tz: base.config.timeZone,
+  });
+  await schedules.set('private-check', { every: '1h', internal: true });
+  await schedules.set(tick, { every: '2h' });
+  await schedules.set('public-check', { every: '3h', internal: false });
+  const ports = aboutPorts(base, {
+    mailbox: { info: async () => ({ address: '', notice: undefined }) },
+    jobs: { list: async () => ({ digests: [], invalid: [] }) },
+    schedules,
+    mcp: mcpContext(base).decorations.mcp,
+    secrets: secretsContext(base, schedules).decorations.secrets,
+    screen: screenPorts(base),
+    skills: { list: async () => [] },
+    credits: { read: async () => undefined },
+  });
+  expect((await ports.schedules()).map(({ name }) => name).sort()).toEqual([
+    'public-check',
+    tick,
+  ]);
 });
 
 test('what is not there is left out and said to be unavailable, with why, never guessed', async () => {
