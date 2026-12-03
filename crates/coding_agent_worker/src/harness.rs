@@ -9,6 +9,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(unix)]
 use std::time::Duration;
 
@@ -218,6 +219,11 @@ async fn relay(
         .expect("the bridge holds the sender");
     // Owned by the relay: ending it aborts every probe subprocess.
     let mut probe_tasks = JoinSet::new();
+    // Whether a probe has yet to answer. Each probe starts a whole agent,
+    // which on a slow machine takes tens of seconds; several at once would
+    // slow each other past the deadline. Answers carry no request id, so the
+    // probe running when a request arrives answers it too.
+    let probing = Arc::new(AtomicBool::new(false));
     let mut self_knowledge = SelfKnowledge::default();
     loop {
         tokio::select! {
@@ -272,15 +278,21 @@ async fn relay(
                         }
                     }
                     Some(ToRuntimeMessage::ModelProbeRequest) => {
-                        let probes = probes.clone();
-                        let to_service = to_service.clone();
-                        probe_tasks.spawn(async move {
-                            let result = match probes.probe().await {
-                                Ok(config_options) => ModelProbeResult::Available { config_options },
-                                Err(message) => ModelProbeResult::Error { message },
-                            };
-                            let _ = to_service.send(ToServerMessage::ModelProbeResponse { result });
-                        });
+                        if !probing.swap(true, Ordering::SeqCst) {
+                            let probes = probes.clone();
+                            let to_service = to_service.clone();
+                            let probing = Arc::clone(&probing);
+                            probe_tasks.spawn(async move {
+                                let result = match probes.probe().await {
+                                    Ok(config_options) => ModelProbeResult::Available { config_options },
+                                    Err(message) => ModelProbeResult::Error { message },
+                                };
+                                // Cleared before answering: a request after the
+                                // answer starts a fresh probe.
+                                probing.store(false, Ordering::SeqCst);
+                                let _ = to_service.send(ToServerMessage::ModelProbeResponse { result });
+                            });
+                        }
                     }
                     Some(ToRuntimeMessage::AgentsChanged) => agents_changed.notify_one(),
                     Some(ToRuntimeMessage::ApplyAgent { environment, traceparent }) => {

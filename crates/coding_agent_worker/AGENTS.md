@@ -61,8 +61,9 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   heavy agent such as `hermes acp` takes about 9 s to answer on half a server
   core, and longer on a NAS. The service waits longer for the answer
   (`MACROD_MODEL_PROBE_TIMEOUT`, 50 s, in `agent_harness_service`), so a slow
-  agent fails with macrod's own error. A failed probe logs one warning with
-  its elapsed time.
+  agent fails with macrod's own error. One probe runs at a time: a request
+  that arrives while one runs is answered by it (answers carry no request
+  id). A failed probe logs one warning with its elapsed time.
 - Pass `macrod service --ignore-stdin-eof` under system service managers;
   embedded services keep the default shutdown when their parent's stdin closes.
 - `src/self_knowledge.rs`: the `<macrod-runtime>` section the bridge

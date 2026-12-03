@@ -120,6 +120,98 @@ async fn model_probe_process_failures_are_safely_redacted() {
 }
 
 #[tokio::test]
+async fn a_probe_request_while_one_runs_shares_its_answer() {
+    let (runtime, service) = Channel::duplex();
+    let ServerChannel {
+        tx: to_bridge,
+        rx: mut from_bridge,
+    } = service;
+    // Each probe answers `session/new` with what the epoch file held when
+    // it started, so an answer names the probe that gave it.
+    let fixture = tempfile::tempdir().expect("a fixture directory");
+    let epoch = fixture.path().join("epoch");
+    std::fs::write(&epoch, "first").expect("the epoch is written");
+    let agent = Harness {
+        command: "python3".to_owned(),
+        args: vec![
+            "-c".to_owned(),
+            r#"
+import json, os, sys
+epoch = open(os.environ["FIXTURE_EPOCH"]).read()
+for line in sys.stdin:
+    request = json.loads(line)
+    if request["method"] == "initialize":
+        result = {"protocolVersion": 1, "agentCapabilities": {}}
+    else:
+        result = {"sessionId": "probe", "configOptions": [{
+            "id": "model", "name": "Model", "type": "select", "currentValue": epoch,
+            "options": [{"value": epoch, "name": epoch}]
+        }]}
+    print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": result}), flush=True)
+"#
+            .to_owned(),
+        ],
+        env: [(
+            "FIXTURE_EPOCH".to_owned(),
+            epoch.to_string_lossy().into_owned(),
+        )]
+        .into(),
+    };
+    let mut handoffs = Handoffs::channel().0;
+    let turns = ActiveTurns::default();
+    let agents_changed = tokio::sync::Notify::new();
+    let bridge = bridge(
+        &agent,
+        std::path::Path::new("/"),
+        runtime,
+        None,
+        &turns,
+        None,
+        &mut handoffs,
+        None,
+        &agents_changed,
+    );
+    let probes = async {
+        let mut next_answer = async || loop {
+            match from_bridge.recv().await.expect("the bridge is running") {
+                ToServerMessage::ModelProbeResponse {
+                    result: ModelProbeResult::Available { config_options },
+                } => {
+                    let option =
+                        serde_json::to_value(&config_options[0]).expect("a serializable option");
+                    break option["currentValue"].clone();
+                }
+                ToServerMessage::Event { .. } => {}
+                other => panic!("unexpected message {other:?}"),
+            }
+        };
+        // Two requests at once start one agent, and its answer serves both.
+        for _ in 0..2 {
+            to_bridge
+                .send(ToRuntimeMessage::ModelProbeRequest)
+                .expect("the bridge is running");
+        }
+        let shared = next_answer().await;
+        // A request after that answer starts a fresh probe, which reads the
+        // new epoch; a second probe started by the pair would have read
+        // "first" and answer before it.
+        std::fs::write(&epoch, "second").expect("the epoch is written");
+        to_bridge
+            .send(ToRuntimeMessage::ModelProbeRequest)
+            .expect("the bridge is running");
+        (shared, next_answer().await)
+    };
+
+    let (shared, fresh) = tokio::select! {
+        answers = probes => answers,
+        ended = bridge => panic!("the bridge ended early: {ended:?}"),
+    };
+
+    assert_eq!(shared, "first");
+    assert_eq!(fresh, "second");
+}
+
+#[tokio::test]
 async fn relay_teaches_a_new_session_on_its_first_prompt() {
     let (runtime, service) = Channel::duplex();
     let ServerChannel {
