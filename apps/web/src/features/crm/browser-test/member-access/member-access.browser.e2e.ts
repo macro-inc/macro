@@ -300,23 +300,22 @@ test('another list clears the selection made in the one left', async ({
   );
   await openFixture(page, '/');
   await expect(page.getByText('Private record content')).toBeVisible();
-  const navigation =
-    info.project.name === 'phone'
-      ? page.getByRole('navigation', { name: 'CRM views' })
-      : page.locator('aside[data-view-sidebar]');
+  const phone = info.project.name === 'phone';
+  const show = async (view: string) => {
+    const navigation = await crmNavigation(page, phone);
+    await navigation.getByRole('button', { name: view, exact: true }).click();
+    // Choosing a view closes the phone sheet; Escape would also clear the selection.
+    await expect(page.getByRole('dialog', { name: 'Sidebar' })).toBeHidden();
+  };
   const select = page.getByRole('button', { name: 'Select two companies' });
   await select.click();
   await expect(page.getByText('2 selected')).toBeVisible();
-  await navigation
-    .getByRole('button', { name: 'Companies', exact: true })
-    .click();
+  await show('Companies');
   await expect(page.getByText('2 selected')).toBeVisible();
-  await navigation.getByRole('button', { name: 'People', exact: true }).click();
+  await show('People');
   await expect(page.getByText('2 selected')).toHaveCount(0);
   await select.click();
-  await navigation
-    .getByRole('button', { name: 'Companies', exact: true })
-    .click();
+  await show('Companies');
   await expect(page.getByText('2 selected')).toHaveCount(0);
 });
 
