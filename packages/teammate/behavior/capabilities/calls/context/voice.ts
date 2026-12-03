@@ -179,6 +179,17 @@ export const voicePorts = (base: Base, needs: VoiceNeeds): Voice => {
           }),
         guards,
         work: needs.work,
+        toolSpan: (tool) => {
+          const span = Telemetry.span('call.brain.tool', {
+            attributes: { 'gen_ai.tool.name': tool },
+          });
+          return {
+            end: (outcome) => {
+              span.setAttr('agent.tool.outcome', outcome);
+              span.end();
+            },
+          };
+        },
         place: needs.place,
         postChat: needs.api.postChat,
         elapsed: monotonic,
