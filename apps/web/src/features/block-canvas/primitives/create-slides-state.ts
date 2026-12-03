@@ -15,6 +15,8 @@ import {
   isSlideSource,
   SLIDE_SIZES,
   type SlideSize,
+  slideDeckStyle,
+  withDeckStyle,
   withSlideId,
 } from '../core/slide-document';
 
@@ -112,9 +114,8 @@ export function createSlidesState(editor: GraphicsEditor) {
     return { x: scene.x + scene.width + SLIDE_GAP, y: row.y };
   }
 
-  function insert(html: string, after = current()) {
+  function insert(html: string, after = current(), { width, height } = size()) {
     const id = crypto.randomUUID();
-    const { width, height } = size();
     run(insertShapesCommand, [
       {
         item: {
@@ -148,19 +149,16 @@ export function createSlidesState(editor: GraphicsEditor) {
       const next = slides()[index() + delta];
       if (next) setCurrentId(next.id);
     },
-    add: (size?: SlideSize) => {
-      const id = newSlideId();
-      const html = NEW_SLIDE_HTML(id);
-      if (!size || slides().length) return insert(html);
-
+    add: (chosen?: SlideSize) => {
+      const after = current();
+      // A new slide joins the deck of the slide it follows.
+      const html = withDeckStyle(
+        NEW_SLIDE_HTML(newSlideId()),
+        slideDeckStyle(after?.geometry.html ?? '')
+      );
       // The first slide sets the deck's size.
-      const { width, height } = SLIDE_SIZES[size];
-      const inserted = insert(html);
-      run(setArtifactCommand, {
-        id: inserted,
-        content: { designWidth: width, designHeight: height },
-      });
-      return inserted;
+      const first = chosen && !slides().length;
+      return insert(html, after, first ? SLIDE_SIZES[chosen] : size());
     },
     duplicate(id: string) {
       const item = slides().find((slide) => slide.id === id);
@@ -172,7 +170,10 @@ export function createSlidesState(editor: GraphicsEditor) {
       editor.deleteSelection();
       editor.selectMany(selected.filter((other) => other !== id));
     },
-    /** Move a slide to a place in the deck, counted among slides. */
+    /**
+     * Move a slide to a place in the deck, counted among slides. Artifacts that
+     * are not slides keep their places in the presentation.
+     */
     moveTo(id: string, to: number) {
       const ids = slides().map((item) => item.id);
       const from = ids.indexOf(id);
@@ -180,7 +181,14 @@ export function createSlidesState(editor: GraphicsEditor) {
 
       ids.splice(from, 1);
       ids.splice(to, 0, id);
-      run(setPresentationOrderCommand, { ids });
+      // Each place a slide held takes the next slide in the new order.
+      const slideIds = new Set(ids);
+      let next = 0;
+      run(setPresentationOrderCommand, {
+        ids: presentationOrder(editor.document).map((item) =>
+          slideIds.has(item.id) ? (ids[next++] ?? item.id) : item.id
+        ),
+      });
     },
     change(id: string, content: ArtifactContent) {
       run(setArtifactCommand, { id, content });
