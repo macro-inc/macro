@@ -16,12 +16,14 @@ export function MobileEmailCompose(props: {
 
     const replyingTo = context.messages
       .unfiltered()
-      .find((message) => message.db_id === messageId);
-    if (!replyingTo) return;
+      .find((message) =>
+        context.messages.sameMessage(message.db_id, messageId)
+      );
+    if (!replyingTo?.db_id) return;
 
     return {
       replyingTo,
-      draft: context.drafts.getDraftForMessage(messageId),
+      draft: context.drafts.getDraftForMessage(replyingTo.db_id),
     };
   });
 

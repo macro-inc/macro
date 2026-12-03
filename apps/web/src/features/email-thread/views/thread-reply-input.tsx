@@ -31,8 +31,14 @@ interface ThreadReplyInputProps {
 
 /** A reply target owns one editor/form lifetime; changing targets must reset the draft latch. */
 export function ThreadReplyInput(props: ThreadReplyInputProps) {
+  const ctx = useEmailThreadState();
+  // The server's copy of a sent reply is the same target under a new id.
+  const target = () => {
+    const replyingTo = props.replyingTo();
+    return replyingTo ? ctx.messages.cardKey(replyingTo) : undefined;
+  };
   return (
-    <Show when={props.replyingTo()?.db_id ?? props.draft?.db_id ?? 'new'} keyed>
+    <Show when={target() ?? props.draft?.db_id ?? 'new'} keyed>
       {(_identity) => <ThreadReplyInputSession {...props} />}
     </Show>
   );
@@ -142,7 +148,10 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                 },
                 replyRequest: {
                   replyType: () =>
-                    ctx.replyRequest.messageId() === props.replyingTo()?.db_id
+                    ctx.messages.sameMessage(
+                      ctx.replyRequest.messageId(),
+                      props.replyingTo()?.db_id
+                    )
                       ? ctx.replyRequest.replyType()
                       : undefined,
                   clear: ctx.replyRequest.clear,

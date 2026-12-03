@@ -34,7 +34,11 @@ handles and server id together), so mail the reader sent from another client
 or address folds nothing, and mail shown while a reply was being confirmed
 stays open when the server's copy replaces it. A reply box open at
 the bottom stays on the message it answers, keeping its focus and text, and the
-new message gets its own Reply buttons. The messages that were unread when the
+new message gets its own Reply buttons. That holds for a reply on your own sent
+reply when the server's copy takes its place under another id: each card, and
+the reply box under it, is keyed by the first id the thread showed among a
+send's ids (`messages.cardKey`), and reply checks compare through
+`messages.sameMessage`. The messages that were unread when the
 thread opened stay expanded and keep the hidden run open.
 
 Mail that arrives unread while the thread is open is marked read once its card

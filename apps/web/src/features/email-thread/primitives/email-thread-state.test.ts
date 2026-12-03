@@ -639,6 +639,39 @@ describe('a reply opened at the bottom of the thread', () => {
     expect(open.state.messages.bottomReplyOpenOn('c')).toBe(true);
   });
 
+  it("stays open on a sent reply, with its draft, when the server's copy takes its place", () => {
+    const [sent, setSent] = createSignal<readonly (readonly string[])[]>([]);
+    const read = [message('a'), message('b')];
+    const open = openThread(thread(read), sent);
+    setSent([['local']]);
+    open.setSnapshot(thread([...read, message('local')]));
+    open.state.messages.setBottomReplyOpen(true);
+    const card = open.state.messages.cardKey(message('local'));
+
+    // The reply's draft can answer the server's id before its copy shows.
+    setSent([['local', 'server']]);
+    const draft = message('reply-draft', {
+      is_draft: true,
+      replying_to_id: 'server',
+    });
+    open.setSnapshot(thread([...read, message('local'), draft]));
+    expect(open.state.drafts.getDraftForMessage('local')?.db_id).toBe(
+      'reply-draft'
+    );
+
+    open.setSnapshot(thread([...read, message('server'), draft]));
+    expect(open.state.messages.cardKey(message('server'))).toBe(card);
+    expect(open.state.messages.bottomReplyOpen()).toBe(true);
+    // The phone's full-screen reply finds its message the same way.
+    expect(open.state.messages.sameMessage('local', 'server')).toBe(true);
+    expect(open.state.drafts.getDraftForMessage('server')?.db_id).toBe(
+      'reply-draft'
+    );
+
+    open.state.drafts.deleteDraftForMessage('local');
+    expect(open.state.drafts.getDraftForMessage('server')).toBeUndefined();
+  });
+
   it('forgets its replies when closed while another thread loads, so the thread reopens without them', () => {
     const read = [message('a'), message('b')];
     const open = openThread(thread(read));

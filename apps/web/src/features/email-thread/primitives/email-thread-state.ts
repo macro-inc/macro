@@ -60,6 +60,16 @@ export type EmailThreadState = {
   messages: {
     unfiltered: Accessor<EmailMessage[]>;
     list: Accessor<EmailMessage[]>;
+    /** The identity a message's card keeps. A reply sent from here can be
+     *  replaced by the server's copy under another id: it keeps the first of
+     *  its ids the thread showed. */
+    cardKey: (message: OpenTargetMessage) => string | undefined;
+    /** Whether two ids name one message, the server's copy of a sent reply
+     *  and the one shown while it was sent included. */
+    sameMessage: (
+      a: string | null | undefined,
+      b: string | null | undefined
+    ) => boolean;
     /** How many messages of `list`, oldest first, the thread opened with;
      *  later ones arrived while it was open. */
     openedLength: Accessor<number>;
@@ -253,6 +263,33 @@ export function createEmailThreadState(
     ids: readonly string[] | undefined,
     message: OpenTargetMessage
   ) => !!message.db_id && !!ids?.includes(message.db_id);
+  const sendIds = (id: string): readonly string[] =>
+    threadContext.source.sends?.().find((send) => send.includes(id)) ?? [id];
+  const sendKey = (id: string) => {
+    const ids = sendIds(id);
+    if (ids.length === 1) return id;
+    const seen = firstShown()?.seen ?? [];
+    const shown = ids.filter((other) => seen.includes(other));
+    shown.sort((a, b) => seen.indexOf(a) - seen.indexOf(b));
+    return shown[0] ?? id;
+  };
+  const cardKeys = createMemo(() => {
+    const keys = new Map<string, string>();
+    const taken = new Set<string>();
+    for (const message of selected()?.filtered ?? []) {
+      if (!message.db_id) continue;
+      const key = sendKey(message.db_id);
+      // Should both copies of one send show, each keeps a card of its own.
+      const kept = taken.has(key) ? message.db_id : key;
+      taken.add(kept);
+      keys.set(message.db_id, kept);
+    }
+    return keys;
+  });
+  const sameMessage = (
+    a: string | null | undefined,
+    b: string | null | undefined
+  ) => !!a && !!b && (a === b || sendKey(a) === sendKey(b));
   const [isScrollingToMessage, setIsScrollingToMessage] = createSignal(false);
   const [focusedMessageId, setFocusedMessageId] = createSignal<string>();
   const [hiddenChipFocused, setHiddenChipFocused] = createSignal(false);
@@ -269,7 +306,7 @@ export function createEmailThreadState(
     return (
       !!replies &&
       replies.threadId === selected()?.db_id &&
-      replies.messageIds.includes(messageId)
+      replies.messageIds.some((id) => sameMessage(id, messageId))
     );
   };
   const bottomReplyOpen = () => {
@@ -287,7 +324,7 @@ export function createEmailThreadState(
     setBottomReplies((replies) => {
       const kept =
         replies?.threadId === threadId
-          ? replies.messageIds.filter((id) => id !== messageId)
+          ? replies.messageIds.filter((id) => !sameMessage(id, messageId))
           : [];
       return { threadId, messageIds: open ? [...kept, messageId] : kept };
     });
@@ -332,7 +369,22 @@ export function createEmailThreadState(
       : navigationTarget().messageId;
   const hasHandledTarget = () => handledTarget() === navigationTarget();
 
-  const drafts = createThreadDrafts(selected);
+  const threadDrafts = createThreadDrafts(selected);
+  // A reply to a sent message answers the server's id, even while the thread
+  // still shows that message under the id it was sent under.
+  const drafts = {
+    ...threadDrafts,
+    getDraftForMessage: (messageId: string) =>
+      threadDrafts.getDraftForMessage(messageId) ??
+      sendIds(messageId)
+        .filter((id) => id !== messageId)
+        .map((id) => threadDrafts.getDraftForMessage(id))
+        .find((draft) => !!draft),
+    deleteDraftForMessage: (messageId: string) => {
+      for (const id of sendIds(messageId))
+        threadDrafts.deleteDraftForMessage(id);
+    },
+  };
 
   const recipients = createThreadRecipients(
     threadContext.recipients,
@@ -444,6 +496,11 @@ export function createEmailThreadState(
       targetMessageId,
       clearTargetMessage: () => setClearedTarget(navigationTarget()),
       list: createMemo(() => selected()?.filtered ?? []),
+      cardKey: (message) =>
+        message.db_id
+          ? (cardKeys().get(message.db_id) ?? sendKey(message.db_id))
+          : undefined,
+      sameMessage,
       openedLength: createMemo(() =>
         openedThreadLength(selected()?.filtered ?? [], firstShown()?.opened)
       ),
