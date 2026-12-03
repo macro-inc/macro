@@ -88,6 +88,10 @@ struct Repo {
     replay_owner: Option<String>,
     /// The removal fails after sharing stopped.
     fail_remove: bool,
+    /// The owner's latest sharing change is an admin's stop of the mailbox.
+    stopped_by_admin: bool,
+    /// The removal says it started, then waits to be resumed.
+    gate: Option<(tokio::sync::Notify, tokio::sync::Notify)>,
     calls: Mutex<Vec<String>>,
 }
 
@@ -146,6 +150,15 @@ impl MailboxRemovalRepository for Arc<Repo> {
         Ok(true)
     }
 
+    async fn stopped_by_admin(
+        &self,
+        _: Uuid,
+        mailbox: &SharedMailbox,
+    ) -> Result<bool, RemovalError> {
+        self.log(format!("stopped by admin {}", mailbox.user_id));
+        Ok(self.stopped_by_admin)
+    }
+
     async fn remove(
         &self,
         scope: &RemovalScope,
@@ -153,6 +166,10 @@ impl MailboxRemovalRepository for Arc<Repo> {
         _: &RemovalCommand,
     ) -> Result<RemovalCommitted, RemovalError> {
         assert!(!mailbox.sharing, "the removal runs once sharing stopped");
+        if let Some((started, resume)) = &self.gate {
+            started.notify_one();
+            resume.notified().await;
+        }
         self.log(format!("remove as {}", scope.actor));
         if self.fail_remove {
             return Err(RemovalError::Crm(CrmError::AccessDenied));
@@ -412,6 +429,87 @@ async fn a_failed_removal_still_tells_the_owner_their_sharing_stopped() {
     );
     assert_eq!(*notices.0.lock().unwrap(), [MEMBER]);
     assert_eq!(*notices.1.lock().unwrap(), [TrashedCounts::default()]);
+}
+
+#[tokio::test]
+async fn a_retry_after_an_admin_stop_tells_the_owner_what_went_to_the_trash() {
+    for (stopped_by_admin, told) in [(true, vec![MEMBER]), (false, vec![])] {
+        let repo = Arc::new(Repo {
+            mailbox: Some(mailbox(MEMBER, false)),
+            stopped_by_admin,
+            ..Repo::default()
+        });
+        let notices = Arc::new(Notices::default());
+        let service = MailboxRemovalService::new(repo.clone()).with_notices(notices.clone());
+        let outcome = service
+            .remove(&receipt(ADMIN, TeamRole::Admin), &command())
+            .await
+            .unwrap();
+        assert!(!outcome.stopped_sharing);
+        assert_eq!(
+            repo.calls(),
+            [
+                format!("remove as {ADMIN}"),
+                format!("stopped by admin {MEMBER}")
+            ]
+        );
+        assert_eq!(*notices.0.lock().unwrap(), told);
+        if stopped_by_admin {
+            assert_eq!(
+                *notices.1.lock().unwrap(),
+                [TrashedCounts {
+                    companies: 1,
+                    contacts: 2
+                }]
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_dropped_request_still_removes_and_tells_the_owner() {
+    let repo = Arc::new(Repo {
+        mailbox: Some(mailbox(MEMBER, true)),
+        gate: Some(Default::default()),
+        ..Repo::default()
+    });
+    let notices = Arc::new(Notices::default());
+    let service = Arc::new(MailboxRemovalService::new(repo.clone()).with_notices(notices.clone()));
+    let request = tokio::spawn({
+        let service = service.clone();
+        async move {
+            service
+                .remove(&receipt(ADMIN, TeamRole::Admin), &command())
+                .await
+        }
+    });
+    let (started, resume) = repo.gate.as_ref().unwrap();
+    started.notified().await;
+    request.abort();
+    assert!(request.await.unwrap_err().is_cancelled());
+    resume.notify_one();
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        while notices.0.lock().unwrap().is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the owner hears of the stop");
+    assert_eq!(
+        *notices.1.lock().unwrap(),
+        [TrashedCounts {
+            companies: 1,
+            contacts: 2
+        }]
+    );
+    assert_eq!(
+        repo.calls(),
+        [
+            format!("replay as {ADMIN}"),
+            format!("stop {MEMBER}"),
+            format!("remove as {ADMIN}")
+        ]
+    );
 }
 
 #[tokio::test]

@@ -783,7 +783,8 @@ impl GraphqlCrmEmailSharingChangedMetadata {
     }
 
     /// Companies an admin's removal moved to the Trash after stopping the
-    /// sharing; null for other reasons.
+    /// sharing, 0 when it failed; null on notices without counts, which are
+    /// other reasons and stops sent before counts existed.
     async fn trashed_companies(&self) -> Option<i32> {
         self.0
             .trashed_companies

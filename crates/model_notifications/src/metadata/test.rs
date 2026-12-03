@@ -1939,7 +1939,7 @@ fn a_ping_about_a_channel_message_opens_at_the_message() {
 }
 
 #[test]
-fn a_crm_email_sharing_notice_names_no_company_count_or_person() {
+fn a_crm_email_sharing_notice_names_no_company_or_person() {
     let notice = CrmEmailSharingChangedMetadata {
         team_id: uuid::Uuid::nil(),
         reason: CrmEmailSharingChangeReason::CompaniesMerged,

@@ -477,6 +477,31 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         Ok(records)
     }
 
+    #[tracing::instrument(skip_all, fields(team_id = %team_id, link_id = %mailbox.link_id), err)]
+    async fn stopped_by_admin(
+        &self,
+        team_id: Uuid,
+        mailbox: &SharedMailbox,
+    ) -> Result<bool, RemovalError> {
+        // The changes that turn sharing on or off; merges and live target
+        // changes only reshape what an active policy shares.
+        let latest = sqlx::query_scalar!(
+            r#"SELECT action = 'stopped_by_admin' AND link_id = $3 AS "stopped!"
+               FROM crm_email_policy_audit
+               WHERE team_id = $1 AND user_id = $2
+                 AND action IN ('rules_activated', 'all_mail_enabled', 'withdrawn', 'mailbox_revoked', 'stopped_by_admin')
+               ORDER BY event_id DESC
+               LIMIT 1"#,
+            team_id,
+            mailbox.user_id,
+            mailbox.link_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(db)?;
+        Ok(latest.unwrap_or(false))
+    }
+
     #[tracing::instrument(skip_all, fields(team_id = %scope.team_id, link_id = %mailbox.link_id), err)]
     async fn stop_sharing(
         &self,
