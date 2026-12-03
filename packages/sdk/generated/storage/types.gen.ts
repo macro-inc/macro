@@ -6016,7 +6016,7 @@ export type CreateTaskRequest = {
      */
     projectId?: string | null;
     /**
-     * Optional property values to set on the task.
+     * Optional property values. Omitted Status defaults to Not Started even when other values are supplied.
      */
     propertyValues?: Array<PropertyInput> | null;
     /**

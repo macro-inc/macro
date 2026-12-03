@@ -860,3 +860,29 @@ describe('TaskTemplate date defaults', () => {
     expect((await requests[0].json()).configuration.dates).toEqual(dates);
   });
 });
+
+describe('Task.setStatus', () => {
+  test('sends the stable Backlog option through the normal property writer', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      return new Response(null, { status: 204 });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { properties: 'https://properties.example.test' },
+    });
+    await macro.tasks
+      .byId('0198a4cc-e138-7670-a308-a6b766602730')
+      .setStatus('backlog');
+    expect(requests).toHaveLength(1);
+    expect(await requests[0].json()).toEqual({
+      value: {
+        type: 'select_option',
+        option_id: '00000001-0000-0000-0002-000000000006',
+      },
+    });
+  });
+});

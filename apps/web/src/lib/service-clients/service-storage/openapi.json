@@ -42151,7 +42151,7 @@
             "items": {
               "$ref": "#/components/schemas/PropertyInput"
             },
-            "description": "Optional property values to set on the task."
+            "description": "Optional property values. Omitted Status defaults to Not Started even when other values are supplied."
           },
           "shareWithTeam": {
             "type": "boolean",

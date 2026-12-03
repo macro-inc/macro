@@ -371,9 +371,10 @@ the existing gateway prefixes.
   or `initiatives.summaries` (the list response); `name()` per handle loads each
   entity. `initiatives.list(filters)` pages `/initiatives/page` and maps
   the system Status and Priority option ids to names; keep its tables in step
-  with `system_properties`' `StatusOption` and `PriorityOption`. Task create
-  `propertyValues` replace the service defaults (creator assigned, Not
-  started), so `Task.create` spells them out when it sends any.
+  with `system_properties`' `StatusOption` and `PriorityOption`. Task creation
+  keeps explicit values; the backend supplies Not Started when Status is omitted,
+  even alongside other properties. `Task.create` still sends its explicit defaults.
+- Support `Task.setStatus('backlog')` through the existing property writer; let the server enforce Backlog rollout availability.
 - Omit `shareWithTeam` from task requests when unspecified so the backend applies session-aware defaults; preserve explicit true and false.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
 - CRM records and initiatives share `messages/discussion.ts`: their comments are

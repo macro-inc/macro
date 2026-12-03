@@ -1960,9 +1960,9 @@ above.
 
 ## Task status icons
 
-Task rows show the custom circular status icon: empty for Not started, partially
-filled for In progress or In review, checked for Completed, and crossed for
-Canceled. Status group headers, property pills, filters, and pickers use the same
+Task rows show the custom circular status icon: dashed for Backlog, empty for
+Not started, partially filled for In progress or In review, checked for Completed,
+and crossed for Canceled. Status group headers, property pills, filters, and pickers use the same
 `TaskStatusIcon` renderer. Task @mention pills and @mention menu rows use the
 same live status and update when a task changes. Pills show status only in their
 leading icon; the trailing badges carry priority and the first assignee.
@@ -1979,6 +1979,18 @@ choosing the pull request's priority.
 A semantic status search such as `status:done` refines an existing exact Status
 filter rather than replacing it. An explicit status operator such as
 `status:completed` keeps its exact built-in selection behavior.
+
+With `enable-task-backlog`, Backlog is available in status pickers, board moves,
+and `task.setStatus('backlog')` in the SDK. When disabled, existing Backlog tasks
+keep their status, icon, filters, and nonempty board column; new assignments,
+board drops, and creation in that column are unavailable. Empty Backlog columns
+stay hidden. `status:backlog` selects its exact status ID, and `status:open`
+includes Backlog among unresolved tasks. Backlog uses the neutral muted icon color.
+
+New tasks still default to Not started when Status is omitted, including API,
+agent, and import creation with other initial properties. Explicit supported
+statuses take precedence. Imports preserve an explicit source Backlog status;
+if the rollout rejects it, creation fails rather than silently changing its status.
 
 The backend-free browser fixture exercises the real row icon, document
 mention, and mention menu row, including completing and reopening without a reload:
