@@ -53,7 +53,9 @@ invites, and the colleague-joined email.
 
 - A channel invite's `message_content` is message markup. The email shows it
   through `message_text` (lenient parse, `PlainTextFormatter`), as pushes and
-  the digest do, so mention and link tags and reply quotes never print raw.
+  the digest do, so mention and link tags and reply quotes print as the words
+  they show. After a tag that doesn't parse the rest stays as written,
+  escaped.
 
 - The team invite email promises what joining gives (`InviteePlan`). The
   sender, `teams`' `invite_users_to_team`, derives it the way `join_team`

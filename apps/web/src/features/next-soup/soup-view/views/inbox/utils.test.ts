@@ -176,7 +176,11 @@ it('says a channel message sent an attachment only when it did', () => {
   expect(
     sentOnlyAttachments('', { content: QUOTE, hasAttachments: false })
   ).toBe(false);
-  // Without it, only a message with no text at all needed one.
+  // Without it, or from before notifications said, only a message with no
+  // text at all needed one.
+  expect(sentOnlyAttachments('', { content: '', hasAttachments: false })).toBe(
+    true
+  );
   expect(sentOnlyAttachments('', { content: '' })).toBe(true);
   expect(sentOnlyAttachments('', { content: QUOTE })).toBe(false);
   expect(

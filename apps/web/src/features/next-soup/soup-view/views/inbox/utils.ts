@@ -243,13 +243,14 @@ export function notifiedAttachments(
 
 /**
  * Whether a channel card shows "sent an attachment" in place of the words it
- * has none of. The notification says so when it is about the message; without
- * it, only a message with no text at all, not even a quote, needed one.
+ * has none of. The notification about the message says so; one stored before
+ * notifications said reads as none, so a message with no text at all, not
+ * even a quote, still had one.
  */
 export function sentOnlyAttachments(
   shown: string | undefined,
   message: { content: string; hasAttachments?: boolean } | undefined
 ): boolean {
   if (shown?.trim() || !message) return false;
-  return message.hasAttachments ?? !message.content.trim();
+  return !!message.hasAttachments || !message.content.trim();
 }
