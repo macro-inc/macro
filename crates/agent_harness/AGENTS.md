@@ -237,7 +237,7 @@ in-memory agent and Cursor, and a longer `macrod` for a paired machine, which
 must outlast the machine's own `MODEL_PROBE_TIMEOUT` so its error arrives
 first. A paired machine's load is the `agent.models.load_macrod` span
 (`harness`, `reach`, `outcome`: available, unsupported, remembered, timeout,
-failed, disconnected; `probe_ms`), with one warning when a connected
+failed, disconnected, forbidden; `probe_ms`), with one warning when a connected
 machine's probe fails.
 
 `RuntimeRegistry::computer_control` forwards typed computer commands to the

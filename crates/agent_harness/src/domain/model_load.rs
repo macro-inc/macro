@@ -307,7 +307,11 @@ where
             .map_err(LoadAgentModelsError::Probe)?;
         span.record("reach", <&str>::from(reach));
         let probe = match reach {
-            HarnessModelReach::Forbidden => return Err(LoadAgentModelsError::Forbidden),
+            HarnessModelReach::Forbidden => {
+                let error = LoadAgentModelsError::Forbidden;
+                span.record("outcome", <&str>::from(&error));
+                return Err(error);
+            }
             HarnessModelReach::Disconnected => Err(LoadAgentModelsError::Disconnected),
             HarnessModelReach::Connected => {
                 let started = tokio::time::Instant::now();
