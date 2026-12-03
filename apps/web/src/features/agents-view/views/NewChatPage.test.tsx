@@ -1,4 +1,5 @@
 import type { InputAttachmentData } from '@channel/Input/types';
+import { CURSOR_MODELS } from '@core/component/AI/constant/cursor-models.fixture';
 import { Model } from '@core/component/AI/constant/model';
 import {
   preferredSpeed,
@@ -55,6 +56,10 @@ const mocks = vi.hoisted(() => ({
   newerInmemModels: [] as { id: string; name: string }[],
   /** A harness whose model list fails to load. */
   failedHarness: undefined as string | undefined,
+  /** Cursor's real model list in place of the two-model stand-in. */
+  cursorModels: undefined as
+    | { id: string; name: string; group?: string | null }[]
+    | undefined,
   tier: 'max',
   currentEffort: 'low',
   openSettings: vi.fn(),
@@ -206,6 +211,13 @@ vi.mock('@queries/agents/models', () => ({
     get data() {
       if (!enabled()) throw new Error('Pending resource must not be read');
       const harness = target().harness;
+      if (harness === 'cursor' && mocks.cursorModels) {
+        return {
+          status: 'available',
+          currentModel: 'default',
+          models: mocks.cursorModels,
+        };
+      }
       if (harness === 'in-memory' && mocks.freePlan) {
         return {
           status: 'available',
@@ -463,6 +475,7 @@ describe('agent-led new conversation', () => {
     mocks.modelsPending = false;
     mocks.newerInmemModels = [];
     mocks.failedHarness = undefined;
+    mocks.cursorModels = undefined;
     mocks.tier = 'max';
     mocks.currentEffort = 'low';
     mocks.touch = false;
@@ -965,6 +978,121 @@ describe('agent-led new conversation', () => {
       botId: undefined,
       repoUrl: undefined,
       modelOverride: 'chat-default',
+    });
+  });
+  describe('Cursor release channels', () => {
+    const keep = (selection: string) =>
+      localStorage.setItem(
+        'agents-view-kept-model-v2:user',
+        JSON.stringify({ [CURSOR_BOT_ID]: selection })
+      );
+
+    it('sends the Cursor model a kept channel stands for', () => {
+      mocks.cursorModels = CURSOR_MODELS.models;
+      keep('channel:opus');
+      const send = page(true, [], false, [], 'code');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          botId: CURSOR_BOT_ID,
+          modelOverride: 'claude-opus-5',
+          modelChannel: 'opus',
+        })
+      );
+    });
+
+    it('picks a channel from Cursor models and checks only its row', async () => {
+      mocks.cursorModels = CURSOR_MODELS.models;
+      const send = page(true, [], false, [], 'code');
+      const models = await openAgentModels('Cursor');
+      const suggested = within(
+        models.getByRole('group', { name: 'Suggested' })
+      );
+      expect(
+        suggested.getAllByRole('button').map((row) => row.textContent)
+      ).toEqual([
+        'Opus 5',
+        'Sonnet 5',
+        'GPT-5.6 Sol',
+        'Fable 5.1',
+        'Haiku 4.5',
+        'GPT-5.6 Luna',
+      ]);
+      fireEvent.click(suggested.getByRole('button', { name: 'GPT-5.6 Sol' }));
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+      );
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'GPT-5.6 Sol' })
+      );
+      const reopened = within(await screen.findByRole('dialog'));
+      const checked = reopened
+        .getAllByRole('button', { name: 'GPT-5.6 Sol' })
+        .map((row) => Boolean(row.querySelector('.text-accent')));
+      // The channel row in Suggested, not the release under OpenAI.
+      expect(checked).toEqual([true, false]);
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          botId: CURSOR_BOT_ID,
+          modelOverride: 'gpt-5.6-sol',
+          modelChannel: 'sol',
+        })
+      );
+    });
+
+    it('reads a Cursor default that is its channel newest as the channel', async () => {
+      mocks.cursorModels = CURSOR_MODELS.models;
+      render(() => (
+        <NewChatPage
+          mode="code"
+          roster={buildAgentRoster({
+            agents: [],
+            runtimes: [],
+            cursorConnected: true,
+            cursorNeedsConnection: false,
+            cursorDefaultModel: 'claude-opus-5',
+          })}
+          rosterLoading={false}
+          onStart={vi.fn()}
+          onOpenRoster={vi.fn()}
+        />
+      ));
+      await selectAgent(/^Cursor/);
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Opus 5' }));
+      const models = within(await screen.findByRole('dialog'));
+      expect(
+        models
+          .getAllByRole('button', { name: 'Opus 5' })
+          .map((row) => Boolean(row.querySelector('.text-accent')))
+      ).toEqual([true, false]);
+    });
+
+    it('refuses to send a channel when Cursor models fail to load, until it is no longer kept', async () => {
+      mocks.failedHarness = 'cursor';
+      keep('channel:opus');
+      const send = page(true, [], false, [], 'code');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).not.toHaveBeenCalled();
+
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+      );
+      fireEvent.click(
+        await screen.findByRole('button', { name: /^Stop keeping/ })
+      );
+      fireEvent.keyDown(document, { key: 'Escape' });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ botId: CURSOR_BOT_ID })
+      );
+      expect(send.mock.lastCall?.[0]).not.toHaveProperty('modelOverride');
     });
   });
   describe('release channels', () => {
