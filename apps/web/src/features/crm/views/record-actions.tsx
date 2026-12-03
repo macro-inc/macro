@@ -66,7 +66,9 @@ function AskMacroAction(props: { onClick: () => void; disabled?: boolean }) {
       tooltip={t('entityActions.askMacro')}
       disabled={props.disabled}
       onClick={props.onClick}
-      icon={<SparkleIcon class="size-3.5 shrink-0 pointer-events-none" />}
+      icon={
+        <SparkleIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+      }
     />
   );
 }

@@ -1,5 +1,5 @@
 import { propertyValueLabel } from '@app/features/activity/queries/property-value';
-import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
+import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
 import { useCreateContext } from '@app/features/command/context/create-context';
 import {
   useCrmCompanyPickerSearch,
@@ -13,7 +13,6 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
-import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { toast } from '@core/component/Toast/Toast';
 import { enableCrmLists } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
@@ -351,14 +350,7 @@ export function createAppCrmContext(): CrmContext {
       composeEmail(layout.openWithSplit, undefined, recipients);
     },
     ShareRecord: ShareCrmRecord,
-    openRecordChat(record) {
-      const mention = chatAttachmentMentionToMarkdown({
-        documentId: record.id,
-        documentName: record.name,
-        blockName: record.type === 'company' ? 'company' : 'contact',
-      });
-      fireAndForget(openChatWithInput(`${mention} `), 'crm');
-    },
+    openRecordChat: (record) => fireAndForget(openChatWithAgent(record), 'crm'),
     createActivity: (tab, options) => {
       const tags = useTagSets();
       const tagsReady = useTagSetsReady();
