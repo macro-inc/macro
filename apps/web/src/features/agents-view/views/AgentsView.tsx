@@ -1,4 +1,3 @@
-import { globalSplitManager } from '@app/signal/splitLayout';
 import { ViewShell } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
@@ -7,6 +6,7 @@ import { IntegrationsPage } from '@app/features/settings/IntegrationsPage';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { TutorialPill } from '@app/features/video-tutorials';
+import { globalSplitManager } from '@app/signal/splitLayout';
 import {
   useGlobalBlockOrchestrator,
   useGlobalNotificationSource,
