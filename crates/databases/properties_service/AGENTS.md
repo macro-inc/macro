@@ -34,7 +34,9 @@ the routes and domain logic now live entirely in `properties`.
 
 ## Checks
 
-- `cargo test -p properties_service` (`SQLX_OFFLINE` unset).
+- `cargo test -p properties_service` (`SQLX_OFFLINE` unset). The
+  `properties_access` integration target covers CRM contact access and
+  merged contact and company IDs through the HTTP router.
 
 ## Related
 

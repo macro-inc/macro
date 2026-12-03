@@ -68,8 +68,8 @@ events to the `macro.properties` Kafka topic.
   owners only) and skip the owner lookup. Stage, Owner and Revenue are
   company-only (`is_property_applicable_to`); custom definitions are team-wide
   and apply to both.
-  `inbound/axum_router/test/crm_contact_access.rs` exercises the HTTP routes
-  against real CRM access.
+  The `properties_service` integration target `properties_access` exercises
+  the HTTP routes against real CRM access and merged records.
 
 - A user or team definition cannot take a built-in property's name.
   `create_property_definition` answers `PropertiesErr::ReservedName` (HTTP 409,

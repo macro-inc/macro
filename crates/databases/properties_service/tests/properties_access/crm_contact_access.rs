@@ -1,12 +1,39 @@
 //! Contact properties through the real HTTP routes, CRM access checks and storage.
-use super::*;
-use {entity_access_core::service::EntityAccessServiceImpl, entity_access_outbound::PgAccessRepository};
-use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use properties_outbound::{
-    permission_service::PermissionServiceImpl, properties_pg_repo::PropertiesPgRepo,
-};
-use sqlx::PgPool;
+use std::sync::Arc;
 
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
+use entity_access_core::service::EntityAccessServiceImpl;
+use entity_access_outbound::PgAccessRepository;
+use macro_authorization_core::{
+    models::{
+        CredentialOrigin, InternalAuthConfig, MacroAuthorizationError, ValidatedCredential,
+        ValidatedIdentity,
+    },
+    ports::{JwtValidator, NoBotAuthorizer, NoUserApiKeyAuthorizer},
+    service::MacroAuthorizationServiceImpl,
+};
+use macro_authorization_inbound::MacroAuthorizationState;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use notification_core::service::SqsNotificationIngress;
+use notification_outbound::queue::SqsQueue;
+use properties_core::PropertiesServiceImpl;
+use properties_inbound::axum_router::{PropertiesRouterState, router};
+use properties_outbound::{
+    notification_service::NotificationServiceImpl, permission_service::PermissionServiceImpl,
+    properties_pg_repo::PropertiesPgRepo,
+};
+use rootcause::Report;
+use sqlx::PgPool;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use super::{bearer_request, response_body};
+
+const INTERNAL_API_KEY: &str = "test-internal-key";
 const OWNER: &str = "macro|owner@example.com";
 const EDITOR: &str = "macro|editor@example.com";
 const DENIED: &str = "macro|denied@example.com";
@@ -20,9 +47,9 @@ impl JwtValidator for TokenIsUser {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
-        Ok(macro_authorization_core::models::ValidatedCredential {
-            origin: macro_authorization_core::models::CredentialOrigin::Session,
+    ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
+        Ok(ValidatedCredential {
+            origin: CredentialOrigin::Session,
             identity: ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
@@ -76,7 +103,7 @@ pub(super) fn contact_router(pool: &PgPool) -> Router {
     let service = PropertiesServiceImpl::new(
         PropertiesPgRepo::new(pool.clone()),
         Some(PermissionServiceImpl::new(pool.clone(), access.clone())),
-        None::<MockNotificationService>,
+        None::<NotificationServiceImpl<SqsNotificationIngress<SqsQueue>>>,
     );
     let authorization = MacroAuthorizationState::new(Arc::new(MacroAuthorizationServiceImpl::new(
         TokenIsUser,
@@ -84,10 +111,10 @@ pub(super) fn contact_router(pool: &PgPool) -> Router {
             api_key: INTERNAL_API_KEY.to_string(),
             default_user_id: None,
         },
-        macro_authorization_core::ports::NoBotAuthorizer,
-        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+        NoBotAuthorizer,
+        NoUserApiKeyAuthorizer,
     )));
-    super::super::router().with_state(PropertiesRouterState::new(
+    router().with_state(PropertiesRouterState::new(
         Arc::new(service),
         access,
         authorization,
