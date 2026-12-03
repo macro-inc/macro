@@ -39,6 +39,18 @@ export function DriveRedesignTrash() {
   const [selectedIds, setSelectedIds] = createSignal<Set<string>>(new Set());
   const [busy, setBusy] = createSignal(false);
 
+  // One Trash write at a time. A write claims the view only once it is
+  // confirmed, and releases it however it ends.
+  const runTrashWrite = async (write: () => Promise<void>) => {
+    if (busy()) return;
+    setBusy(true);
+    try {
+      await write();
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const foldersById = createMemo(() => {
     const map = new Map<string, string>();
     for (const folder of sidebar.folders()) map.set(folder.id, folder.name);
@@ -72,8 +84,7 @@ export function DriveRedesignTrash() {
   const restore = async (targets: readonly DriveTrashItem[]) => {
     if (targets.length === 0 || busy()) return;
     const captured = currentQueryAccount();
-    setBusy(true);
-    try {
+    await runTrashWrite(async () => {
       const { restored, failed } = await trash.restoreItems(
         targets.map((item) => ({ id: item.id, itemType: item.itemType })),
         captured
@@ -86,9 +97,7 @@ export function DriveRedesignTrash() {
       if (failed > 0) {
         toast.failure(t('drive.toastRestoreFailed'));
       }
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const deleteForever = async (targets: readonly DriveTrashItem[]) => {
@@ -102,8 +111,7 @@ export function DriveRedesignTrash() {
     });
     if (!confirmed || (captured && !isCurrentQueryAccount(captured))) return;
 
-    setBusy(true);
-    try {
+    await runTrashWrite(async () => {
       const { deleted, failed } = await trash.permanentlyDeleteItems(
         targets.map((item) => ({ id: item.id, itemType: item.itemType })),
         captured
@@ -116,9 +124,7 @@ export function DriveRedesignTrash() {
       if (failed > 0) {
         toast.failure(t('drive.toastDeleteForeverFailed'));
       }
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const unfilteredHierarchy = createMemo(() =>
@@ -151,8 +157,7 @@ export function DriveRedesignTrash() {
     });
     if (!confirmed || (captured && !isCurrentQueryAccount(captured))) return;
 
-    setBusy(true);
-    try {
+    await runTrashWrite(async () => {
       const { deleted, failed } = await trash.permanentlyDeleteItems(
         all.map((item) => ({ id: item.id, itemType: item.itemType })),
         captured
@@ -165,9 +170,7 @@ export function DriveRedesignTrash() {
       if (failed > 0) {
         toast.failure(t('drive.toastDeleteForeverFailed'));
       }
-    } finally {
-      setBusy(false);
-    }
+    });
   };
 
   const allSelected = () =>
