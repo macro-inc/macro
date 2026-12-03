@@ -1890,12 +1890,24 @@ impl ToolEntityCreator {
             .map_err(anyhow::Error::msg)?;
         let subtype = documents::domain::create::MarkdownSubtype::Task {
             property_values: status.map(|status| {
-                vec![documents::domain::models::PropertyInput {
-                    property_id: system_properties::SystemPropertyKey::STATUS_UUID.to_string(),
-                    value: models_properties::api::requests::SetPropertyValue::SelectOption {
-                        option_id: status.uuid(),
+                // An explicit Status must not suppress the normal creator assignment.
+                vec![
+                    documents::domain::models::PropertyInput {
+                        property_id: system_properties::SystemPropertyKey::STATUS_UUID.to_string(),
+                        value: models_properties::api::requests::SetPropertyValue::SelectOption {
+                            option_id: status.uuid(),
+                        },
                     },
-                }]
+                    documents::domain::models::PropertyInput {
+                        property_id: system_properties::SystemPropertyKey::ASSIGNEES_UUID.to_string(),
+                        value: models_properties::api::requests::SetPropertyValue::MultiEntityReference {
+                            references: vec![models_properties::EntityReference::new(
+                                user.as_ref(),
+                                models_properties::EntityType::User,
+                            )],
+                        },
+                    },
+                ]
             }),
             pinned_property_definition_ids: None,
             share_with_team: share_with_team && team_id.is_some(),

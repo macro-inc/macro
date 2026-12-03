@@ -1,6 +1,8 @@
 use crate::tool_context::*;
+use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use std::sync::Arc;
+use uuid::Uuid;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
     matchers::{method, path, path_regex},
@@ -170,4 +172,38 @@ pub(super) async fn host_with_status_rollout(
         },
         _http: http,
     }
+}
+
+pub(super) struct Users {
+    pub owner: MacroUserIdStr<'static>,
+    pub teammate: MacroUserIdStr<'static>,
+    pub team: Uuid,
+}
+
+pub(super) async fn users(pool: &PgPool) -> anyhow::Result<Users> {
+    let run = Uuid::now_v7();
+    let owner = MacroUserIdStr::parse_from_str(&format!("macro|import-owner-{run}@example.com"))?
+        .into_owned();
+    let teammate =
+        MacroUserIdStr::parse_from_str(&format!("macro|import-teammate-{run}@example.com"))?
+            .into_owned();
+    for user in [&owner, &teammate] {
+        let id = Uuid::now_v7();
+        sqlx::query!("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)", id, user.as_ref()).execute(pool).await?;
+        sqlx::query!(
+            r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
+            user.as_ref(),
+            id
+        )
+        .execute(pool)
+        .await?;
+    }
+    let team = Uuid::now_v7();
+    sqlx::query!("INSERT INTO team (id, name, owner_id, seat_count, default_link_share) VALUES ($1, 'Import Team', $2, 2, 'TEAM')", team, owner.as_ref()).execute(pool).await?;
+    sqlx::query!("INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $3, 'owner'), ($2, $3, 'member')", owner.as_ref(), teammate.as_ref(), team).execute(pool).await?;
+    Ok(Users {
+        owner,
+        teammate,
+        team,
+    })
 }

@@ -13,39 +13,7 @@ use std::sync::Arc;
 use uuid::Uuid;
 mod host;
 
-struct Users {
-    owner: MacroUserIdStr<'static>,
-    teammate: MacroUserIdStr<'static>,
-    team: Uuid,
-}
-
-async fn users(pool: &PgPool) -> anyhow::Result<Users> {
-    let run = Uuid::now_v7();
-    let owner = MacroUserIdStr::parse_from_str(&format!("macro|import-owner-{run}@example.com"))?
-        .into_owned();
-    let teammate =
-        MacroUserIdStr::parse_from_str(&format!("macro|import-teammate-{run}@example.com"))?
-            .into_owned();
-    for user in [&owner, &teammate] {
-        let id = Uuid::now_v7();
-        sqlx::query!("INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)", id, user.as_ref()).execute(pool).await?;
-        sqlx::query!(
-            r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
-            user.as_ref(),
-            id
-        )
-        .execute(pool)
-        .await?;
-    }
-    let team = Uuid::now_v7();
-    sqlx::query!("INSERT INTO team (id, name, owner_id, seat_count, default_link_share) VALUES ($1, 'Import Team', $2, 2, 'TEAM')", team, owner.as_ref()).execute(pool).await?;
-    sqlx::query!("INSERT INTO team_user (user_id, team_id, team_role) VALUES ($1, $3, 'owner'), ($2, $3, 'member')", owner.as_ref(), teammate.as_ref(), team).execute(pool).await?;
-    Ok(Users {
-        owner,
-        teammate,
-        team,
-    })
-}
+use host::users;
 
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
 async fn personal_imports_deny_teammate_link_access(pool: PgPool) -> anyhow::Result<()> {
@@ -199,13 +167,17 @@ async fn backlog_import_respects_rollout_and_cleans_up_failed_creations(
                     .await
             };
             assert_eq!(result.is_ok(), enabled);
-            let stored = sqlx::query_scalar!(
-                r#"SELECT ep.values AS "values?" FROM "Document" d
+            let stored = sqlx::query!(
+                r#"SELECT ep.values AS "status_value?", assignees.values AS "assignees_value?"
+                   FROM "Document" d
                    LEFT JOIN entity_properties ep ON ep.entity_id = d.id
                        AND ep.entity_type = 'TASK' AND ep.property_definition_id = $2
+                   LEFT JOIN entity_properties assignees ON assignees.entity_id = d.id
+                       AND assignees.entity_type = 'TASK' AND assignees.property_definition_id = $3
                    WHERE d.id = $1 AND d."deletedAt" IS NULL"#,
                 id.to_string(),
                 system_properties::SystemPropertyKey::STATUS_UUID,
+                system_properties::SystemPropertyKey::ASSIGNEES_UUID,
             )
             .fetch_optional(&pool)
             .await?;
@@ -215,7 +187,17 @@ async fn backlog_import_respects_rollout_and_cleans_up_failed_creations(
                     "value": [system_properties::StatusOption::BACKLOG_UUID],
                 }))
             });
-            assert_eq!(stored, expected);
+            assert_eq!(
+                stored.as_ref().map(|row| row.status_value.clone()),
+                expected
+            );
+            if enabled {
+                let assigned = stored
+                    .and_then(|row| row.assignees_value)
+                    .expect("creator assignment on imported task");
+                assert_eq!(assigned["type"], "EntityReference");
+                assert_eq!(assigned["value"][0]["entity_id"], users.owner.as_ref());
+            }
         }
     }
     Ok(())
