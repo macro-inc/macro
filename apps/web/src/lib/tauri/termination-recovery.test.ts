@@ -128,6 +128,32 @@ describe('killedWhileOpening', () => {
     ).toEqual({ route: 'pdf', msBeforeKill: 3_000 });
   });
 
+  it('takes no search write for an opening', () => {
+    const search: Event = {
+      kind: 'navigated',
+      cause: 'search',
+      route: 'channel',
+      from_route: 'channel',
+      entity_type: null,
+    };
+    expect(
+      afterKill([
+        [0, navigated('pdf')],
+        [70_000, search],
+        [75_000, killed],
+      ])
+    ).toBeUndefined();
+    expect(
+      afterKill([
+        [0, navigated('pdf')],
+        [1_000, { kind: 'background' }],
+        [5_000, { kind: 'foreground' }],
+        [6_000, search],
+        [8_000, killed],
+      ])
+    ).toBeUndefined();
+  });
+
   it('leaves a kill long after the last opening alone', () => {
     expect(
       afterKill([

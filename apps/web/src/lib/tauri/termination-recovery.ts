@@ -85,6 +85,8 @@ export function killedWhileOpening(
         leftFront = !visible;
         return false;
       })
+      // A search write opens nothing.
+      .with({ kind: 'navigated', cause: 'search' }, () => false)
       .with({ kind: 'navigated' }, ({ route }) => {
         if (ours) opened = { at: timestampMs, route };
         leftFront = !visible;
