@@ -53,3 +53,147 @@ test.describe('closing a calendar menu from the grid', () => {
     });
   }
 });
+
+/** Probe an area shared by both popup surfaces, not only their CSS z-index. */
+async function expectFrontAtOverlap(page: Page, back: string, front: string) {
+  await expect(page.locator(back)).toBeVisible();
+  await expect(page.locator(front)).toBeVisible();
+  const boxes = await Promise.all([
+    page.locator(back).boundingBox(),
+    page.locator(front).boundingBox(),
+  ]);
+  const [under, over] = boxes;
+  if (!under || !over) throw new Error('menu surfaces not on screen');
+  const left = Math.max(under.x, over.x);
+  const right = Math.min(under.x + under.width, over.x + over.width);
+  const top = Math.max(under.y, over.y);
+  const bottom = Math.min(under.y + under.height, over.y + over.height);
+  expect(
+    right - left,
+    'submenus must actually overlap their parent'
+  ).toBeGreaterThan(8);
+  expect(
+    bottom - top,
+    'submenus must actually overlap their parent'
+  ).toBeGreaterThan(8);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ({ x, y, selector }) =>
+          Boolean(document.elementFromPoint(x, y)?.closest(selector)),
+        { x: (left + right) / 2, y: (top + bottom) / 2, selector: front }
+      )
+    )
+    .toBe(true);
+}
+
+async function openDropdownLevels(page: Page, name: string) {
+  const root = `[data-stack="${name}-root"]`;
+  const first = `[data-stack="${name}-first"]`;
+  const second = `[data-stack="${name}-second"]`;
+  await page.getByRole('button', { name, exact: true }).click();
+  await page
+    .locator(root)
+    .getByRole('menuitem', { name: 'First level' })
+    .hover();
+  await expectFrontAtOverlap(page, root, first);
+  await page
+    .locator(first)
+    .getByRole('menuitem', { name: 'Second level' })
+    .hover();
+  await expectFrontAtOverlap(page, first, second);
+  await expect(
+    page.locator(second).getByRole('menuitem', { name: 'Last level' })
+  ).toBeVisible();
+}
+
+test.describe('calendar menu portal stacking', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await openFixture(page, '/menus.html');
+  });
+
+  test('a high-z-index dropdown remains behind both submenu portals after reopening', async ({
+    page,
+  }) => {
+    await openDropdownLevels(page, 'Stacked calendar menu');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(
+      page.locator('[data-stack="Stacked calendar menu-root"]')
+    ).toBeHidden();
+    await openDropdownLevels(page, 'Stacked calendar menu');
+  });
+
+  test('nested context menu portals paint ahead of their ancestors after reopening', async ({
+    page,
+  }) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await page
+        .getByRole('button', { name: 'Right-click calendar' })
+        .click({ button: 'right' });
+      const root = '.stack-context-root';
+      const first = '.stack-context-first';
+      const second = '.stack-context-second';
+      await page
+        .locator(root)
+        .getByRole('menuitem', { name: 'First level' })
+        .hover();
+      await expectFrontAtOverlap(page, root, first);
+      await page
+        .locator(first)
+        .getByRole('menuitem', { name: 'Second level' })
+        .hover();
+      await expectFrontAtOverlap(page, first, second);
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      await expect(page.locator(root)).toBeHidden();
+    }
+  });
+
+  for (const host of [
+    { trigger: 'Popover menus', name: 'Popover dropdown' },
+    { trigger: 'Dialog menus', name: 'Dialog dropdown' },
+    {
+      trigger: 'Composer-style approximation menus',
+      name: 'Composer-style dropdown',
+    },
+  ]) {
+    test(`dropdown submenus escape ${host.trigger}`, async ({ page }) => {
+      await page.getByRole('button', { name: host.trigger }).click();
+      if (host.trigger === 'Composer-style approximation menus') {
+        await expect(
+          page.locator('[data-composer-style-approximation-surface]')
+        ).toBeVisible();
+      }
+      await openDropdownLevels(page, host.name);
+    });
+  }
+
+  test('calendar people filter submenu paints over its parent without a backend', async ({
+    page,
+  }) => {
+    await page.getByRole('button', { name: 'Filter events' }).click();
+    const root =
+      '[data-calendar-search-filters][role="menu"]:has([role="menuitem"]:text-is("Organizer"))';
+    await page
+      .locator(root)
+      .getByRole('menuitem', { name: 'Organizer' })
+      .hover();
+    const field = page.getByRole('textbox', {
+      name: 'Search organizer contacts',
+    });
+    await expect(field).toBeVisible();
+    const child =
+      '[data-calendar-search-filters]:has(input[aria-label="Search organizer contacts"])';
+    await expectFrontAtOverlap(page, root, child);
+    await field.fill('test@example.invalid');
+    await expect(
+      page
+        .locator(child)
+        .getByRole('menuitem', { name: 'Add test@example.invalid' })
+    ).toBeVisible();
+  });
+});
