@@ -131,11 +131,28 @@ async fn a_sent_message_is_stored_as_sent_and_arrives_in_the_recipients_mailbox(
 
     let sent = client.send_message(&ada, mime, None).await.unwrap();
 
+    // Gmail replaces the Message-ID the sender wrote with one of its own.
+    let stored = client.get_message(&ada, &sent.id).await.unwrap().unwrap();
+    let message_id = stored
+        .payload
+        .headers
+        .iter()
+        .find(|header| header.name.eq_ignore_ascii_case("Message-ID"))
+        .map(|header| header.value.trim_matches(['<', '>']).to_string())
+        .unwrap();
+    assert_ne!(message_id, "lunch-1@macro.test");
     let found = client
-        .find_sent_message(&ada, "lunch-1@macro.test")
+        .find_sent_message(&ada, &message_id)
         .await
         .unwrap();
     assert_eq!(found.unwrap().id, sent.id);
+    assert!(
+        client
+            .find_sent_message(&ada, "lunch-1@macro.test")
+            .await
+            .unwrap()
+            .is_none()
+    );
     assert_eq!(
         client
             .get_message_label_ids(&ada, &sent.id)
