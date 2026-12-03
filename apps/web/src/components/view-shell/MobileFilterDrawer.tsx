@@ -239,13 +239,16 @@ function Section(props: {
 function Option(props: {
   children: JSX.Element;
   icon?: JSX.Element;
+  /** A separate action beside the checkbox, within its selection surface. */
+  action?: JSX.Element;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
   selectionMode?: 'single' | 'multiple';
   class?: string;
 }) {
-  return (
+  const action = children(() => props.action);
+  const item = () => (
     <MobileDrawer.Item
       role={props.selectionMode === 'single' ? 'radio' : 'checkbox'}
       aria-checked={props.checked}
@@ -253,12 +256,14 @@ function Option(props: {
       // rule keyed on `role` restyles every element with a role inserted
       // anywhere, such as each row a scrolling database grid mounts.
       data-checked-checkbox={
-        props.selectionMode !== 'single' && props.checked ? '' : undefined
+        props.selectionMode !== 'single' && props.checked && !action()
+          ? ''
+          : undefined
       }
       disabled={props.disabled}
       class={cn(
         '[&[data-checked-checkbox]:has(+[data-checked-checkbox])]:rounded-b-none [&[data-checked-checkbox]+[data-checked-checkbox]]:rounded-t-none',
-        props.class
+        action() ? 'min-w-0 flex-1 aria-checked:bg-transparent' : props.class
       )}
       onClick={() => props.onChange(!props.checked)}
     >
@@ -279,6 +284,25 @@ function Option(props: {
         </Show>
       </span>
     </MobileDrawer.Item>
+  );
+  return (
+    <Show when={action()} fallback={item()}>
+      {(action) => (
+        <div
+          data-checked-checkbox={
+            props.selectionMode !== 'single' && props.checked ? '' : undefined
+          }
+          class={cn(
+            'flex items-center gap-1 rounded-[20px] [&[data-checked-checkbox]:has(+[data-checked-checkbox])]:rounded-b-none [&[data-checked-checkbox]+[data-checked-checkbox]]:rounded-t-none',
+            props.checked && 'bg-ink/8',
+            props.class
+          )}
+        >
+          {item()}
+          {action()}
+        </div>
+      )}
+    </Show>
   );
 }
 

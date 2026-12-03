@@ -38,34 +38,31 @@ export function InboxFilterDrawer(props: InboxFilterProps) {
       <div class="px-3" role="group" aria-label={t('notificationsInbox.type')}>
         <For each={INBOX_FILTER_GROUPS[0].options}>
           {(option) => (
-            <div class="flex items-center gap-1">
-              <MobileFilterDrawer.Option
-                class="min-w-0 flex-1"
-                checked={props.isSelected(option.id)}
-                onChange={(checked) =>
-                  props.onSelectedChange(option.id, checked)
-                }
-                icon={option.icon?.()}
-              >
-                {option.label}
-              </MobileFilterDrawer.Option>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-label={
-                  props.isOnly(option.id)
-                    ? t('notificationsInbox.selectAll')
-                    : t('notificationsInbox.selectOnly', {
-                        category: option.label,
-                      })
-                }
-                onClick={() => props.onOnly(option.id)}
-              >
-                {props.isOnly(option.id)
-                  ? t('notificationsInbox.statusAll')
-                  : t('notificationsInbox.only')}
-              </Button>
-            </div>
+            <MobileFilterDrawer.Option
+              checked={props.isSelected(option.id)}
+              onChange={(checked) => props.onSelectedChange(option.id, checked)}
+              icon={option.icon?.()}
+              action={
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label={
+                    props.isOnly(option.id)
+                      ? t('notificationsInbox.selectAll')
+                      : t('notificationsInbox.selectOnly', {
+                          category: option.label,
+                        })
+                  }
+                  onClick={() => props.onOnly(option.id)}
+                >
+                  {props.isOnly(option.id)
+                    ? t('notificationsInbox.statusAll')
+                    : t('notificationsInbox.only')}
+                </Button>
+              }
+            >
+              {option.label}
+            </MobileFilterDrawer.Option>
           )}
         </For>
       </div>
