@@ -16463,7 +16463,7 @@ export interface SetEntityProperty {
    */
   boolean_value?: boolean | null;
   /**
-   * For date properties (ISO 8601 date-time).
+   * For date properties (ISO 8601 date-time). A whole day is midnight of that date in the user's time zone, such as 2026-12-05T00:00:00-08:00 for December 5 in Los Angeles.
    */
   date_value?: string | null;
   /**

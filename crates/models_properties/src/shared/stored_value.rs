@@ -49,8 +49,8 @@ pub(crate) enum TaggedValue {
 }
 
 const HAS_TIME_DESCRIPTION: &str = "True when the date is an exact instant, its time of day set. \
-    False or absent, the value is a whole day, shown as the day its instant falls \
-    on in the viewer's time zone.";
+    False or absent, the value is a whole day: at 00:00 UTC it is that date, and \
+    any other instant is the day it falls on in the viewer's time zone.";
 
 /// The OpenAPI schema of a value as it is sent: the tagged forms, with the
 /// optional `has_time` flag beside a date's `type` and `value`. Both

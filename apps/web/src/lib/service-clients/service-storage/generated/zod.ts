@@ -18273,7 +18273,7 @@ export const getCrmPipelineRowsResponse = zod
                           .boolean()
                           .optional()
                           .describe(
-                            "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                            "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                           ),
                         type: zod.enum(['Date']),
                         value: zod.iso
@@ -18688,7 +18688,7 @@ export const queryCrmPipelineRowsResponse = zod
                           .boolean()
                           .optional()
                           .describe(
-                            "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                            "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                           ),
                         type: zod.enum(['Date']),
                         value: zod.iso
@@ -53522,7 +53522,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -53973,7 +53973,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -54281,7 +54281,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -54580,7 +54580,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -55008,7 +55008,7 @@ export const getItemsSoupResponse = zod
                                             .boolean()
                                             .optional()
                                             .describe(
-                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                             ),
                                           type: zod.enum(['Date']),
                                           value: zod.iso
@@ -55806,7 +55806,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -56202,7 +56202,7 @@ export const getItemsSoupResponse = zod
                                             .boolean()
                                             .optional()
                                             .describe(
-                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                             ),
                                           type: zod.enum(['Date']),
                                           value: zod.iso
@@ -56546,7 +56546,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -56894,7 +56894,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -57260,7 +57260,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -57657,7 +57657,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -57964,7 +57964,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -58335,7 +58335,7 @@ export const getItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -59676,7 +59676,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -60127,7 +60127,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -60435,7 +60435,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -60734,7 +60734,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -61162,7 +61162,7 @@ export const postItemsSoupResponse = zod
                                             .boolean()
                                             .optional()
                                             .describe(
-                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                             ),
                                           type: zod.enum(['Date']),
                                           value: zod.iso
@@ -61960,7 +61960,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -62356,7 +62356,7 @@ export const postItemsSoupResponse = zod
                                             .boolean()
                                             .optional()
                                             .describe(
-                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                             ),
                                           type: zod.enum(['Date']),
                                           value: zod.iso
@@ -62700,7 +62700,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -63048,7 +63048,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -63414,7 +63414,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -63811,7 +63811,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -64118,7 +64118,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -64489,7 +64489,7 @@ export const postItemsSoupResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -65156,7 +65156,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -65607,7 +65607,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -65915,7 +65915,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -66214,7 +66214,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -66642,7 +66642,7 @@ export const postItemsSoupAstResponse = zod
                                             .boolean()
                                             .optional()
                                             .describe(
-                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                             ),
                                           type: zod.enum(['Date']),
                                           value: zod.iso
@@ -67442,7 +67442,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -67838,7 +67838,7 @@ export const postItemsSoupAstResponse = zod
                                             .boolean()
                                             .optional()
                                             .describe(
-                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                             ),
                                           type: zod.enum(['Date']),
                                           value: zod.iso
@@ -68182,7 +68182,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -68530,7 +68530,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -68896,7 +68896,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -69293,7 +69293,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -69600,7 +69600,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -69971,7 +69971,7 @@ export const postItemsSoupAstResponse = zod
                                         .boolean()
                                         .optional()
                                         .describe(
-                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                         ),
                                       type: zod.enum(['Date']),
                                       value: zod.iso
@@ -71092,7 +71092,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -71549,7 +71549,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -71859,7 +71859,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -72162,7 +72162,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -72605,7 +72605,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                                   .boolean()
                                                   .optional()
                                                   .describe(
-                                                    "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                    "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                                   ),
                                                 type: zod.enum(['Date']),
                                                 value: zod.iso
@@ -73464,7 +73464,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -73872,7 +73872,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                                   .boolean()
                                                   .optional()
                                                   .describe(
-                                                    "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                    "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                                   ),
                                                 type: zod.enum(['Date']),
                                                 value: zod.iso
@@ -74228,7 +74228,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -74578,7 +74578,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -74962,7 +74962,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -75363,7 +75363,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -75672,7 +75672,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -76047,7 +76047,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -76560,7 +76560,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -77017,7 +77017,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -77327,7 +77327,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -77630,7 +77630,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -78073,7 +78073,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                                   .boolean()
                                                   .optional()
                                                   .describe(
-                                                    "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                    "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                                   ),
                                                 type: zod.enum(['Date']),
                                                 value: zod.iso
@@ -78932,7 +78932,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -79340,7 +79340,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                                   .boolean()
                                                   .optional()
                                                   .describe(
-                                                    "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                    "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                                   ),
                                                 type: zod.enum(['Date']),
                                                 value: zod.iso
@@ -79696,7 +79696,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -80046,7 +80046,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -80430,7 +80430,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -80831,7 +80831,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -81140,7 +81140,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso
@@ -81515,7 +81515,7 @@ export const postItemsSoupAstGroupedResponse = zod
                                               .boolean()
                                               .optional()
                                               .describe(
-                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
                                               ),
                                             type: zod.enum(['Date']),
                                             value: zod.iso

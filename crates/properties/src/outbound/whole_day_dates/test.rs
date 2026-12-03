@@ -55,3 +55,53 @@ async fn a_local_stack_has_whole_days_on_and_a_host_without_flags_has_them_off()
             .await
     );
 }
+
+struct CountedFlags {
+    flags: FakeFeatureFlags,
+    loads: std::sync::atomic::AtomicUsize,
+}
+
+impl CountedFlags {
+    fn new(result: Result<FlagSnapshot, String>) -> Self {
+        Self {
+            flags: flags_for(result),
+            loads: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    fn loads(&self) -> usize {
+        self.loads.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+impl FeatureFlags for CountedFlags {
+    async fn load(&self, user: &MacroUserIdStr<'_>) -> Result<FlagSnapshot, rootcause::Report> {
+        self.loads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.flags.load(user).await
+    }
+}
+
+#[tokio::test]
+async fn each_person_is_asked_once_for_many_dates() {
+    for result in [flag(true), Err("flag service unavailable".to_string())] {
+        let rollout = FlaggedWholeDayDates::new(CountedFlags::new(result.clone()));
+        let first = rollout.enabled_for(&person()).await;
+        for _ in 0..5 {
+            assert_eq!(rollout.enabled_for(&person()).await, first, "{result:?}");
+        }
+        assert_eq!(rollout.flags.loads(), 1, "{result:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_answer_past_its_time_is_asked_again() {
+    let rollout = FlaggedWholeDayDates::with_ttls(
+        CountedFlags::new(flag(true)),
+        Duration::ZERO,
+        Duration::ZERO,
+    );
+
+    assert!(rollout.enabled_for(&person()).await);
+    assert!(rollout.enabled_for(&person()).await);
+    assert_eq!(rollout.flags.loads(), 2);
+}

@@ -63,7 +63,8 @@ the due-date notification after it.
   for every viewer. For an owner with `enable-whole-day-dates`
   (`FiringSweep::with_whole_day_dates`) it fires at 9:00 on that date in
   their zone. For everyone else it fires on the day its instant falls on, as
-  before: a day early west of UTC. `latest_fire` allows such a value 22 hours
+  before: a day early west of UTC. The sweep asks the rollout only when it
+  would move the moment (owners west of UTC). `latest_fire` allows such a value 22 hours
   (9:00 at UTC-12, plus a daylight saving hour) whatever the flag, since the
   sweep re-checks each row exactly.
 - The row is a schedule, not the truth: the sweep compares it with the task's

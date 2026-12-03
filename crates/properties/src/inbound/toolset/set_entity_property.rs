@@ -98,7 +98,7 @@ pub struct SetEntityProperty {
     pub boolean_value: Option<bool>,
 
     #[schemars(
-        description = "For date properties (ISO 8601 date-time). A whole day is that date at midnight UTC, such as 2026-12-05T00:00:00Z for December 5."
+        description = "For date properties (ISO 8601 date-time). A whole day is midnight of that date in the user's time zone, such as 2026-12-05T00:00:00-08:00 for December 5 in Los Angeles."
     )]
     #[serde(default)]
     pub date_value: Option<DateTime<FixedOffset>>,
@@ -164,10 +164,21 @@ pub struct SetEntityProperty {
     pub link_urls: Option<Vec<String>>,
 }
 
+/// A whole day as the rollout stores it: 00:00 UTC of the date as written.
+fn stored_day(value: DateTime<FixedOffset>) -> DateTime<Utc> {
+    value.date_naive().and_time(NaiveTime::MIN).and_utc()
+}
+
 impl SetEntityProperty {
-    /// Whether this call sets a date without a time.
-    pub(super) fn sets_whole_day(&self) -> bool {
-        self.date_value.is_some() && !self.date_has_time.unwrap_or(false)
+    /// Whether the whole-day dates rollout changes what this call stores: a
+    /// date without a time written anywhere but at 00:00 UTC of its date.
+    pub(super) fn whole_day_needs_rollout(&self) -> bool {
+        match self.date_value {
+            Some(v) if !self.date_has_time.unwrap_or(false) => {
+                stored_day(v) != v.with_timezone(&Utc)
+            }
+            _ => false,
+        }
     }
 
     /// The value to set, `None` to clear it, or why the value is invalid.
@@ -183,7 +194,7 @@ impl SetEntityProperty {
         if let Some(v) = self.date_value {
             let has_time = self.date_has_time.unwrap_or(false);
             let value = if whole_days && !has_time {
-                v.date_naive().and_time(NaiveTime::MIN).and_utc()
+                stored_day(v)
             } else {
                 v.with_timezone(&Utc)
             };
@@ -280,7 +291,7 @@ where
         tracing::info!("Set entity property");
 
         let entity_type = model_entity::EntityType::from(self.entity_type);
-        let whole_days = self.sets_whole_day()
+        let whole_days = self.whole_day_needs_rollout()
             && service_context
                 .whole_days
                 .enabled_for(&request_context.user_id)

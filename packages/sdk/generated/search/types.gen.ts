@@ -1900,7 +1900,7 @@ export type PropertyValue = {
     value: string;
 } | {
     /**
-     * True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone.
+     * True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone.
      */
     has_time?: boolean;
     type: 'Date';

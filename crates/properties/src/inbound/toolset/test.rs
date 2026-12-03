@@ -325,7 +325,11 @@ fn with_whole_days_a_date_without_a_time_is_stored_at_midnight_utc_of_the_date_w
         "2026-12-05T12:00:00+13:00",
     ] {
         let tool = input(written, false);
-        assert!(tool.sets_whole_day(), "{written}");
+        assert_eq!(
+            tool.whole_day_needs_rollout(),
+            written != "2026-12-05T00:00:00Z",
+            "{written}"
+        );
         assert_eq!(stored(tool, true), midnight_utc("2026-12-05"), "{written}");
     }
 
@@ -336,7 +340,7 @@ fn with_whole_days_a_date_without_a_time_is_stored_at_midnight_utc_of_the_date_w
     );
     // A time of day keeps its instant either way.
     let timed = input("2026-12-05T15:00:00-08:00", true);
-    assert!(!timed.sets_whole_day());
+    assert!(!timed.whole_day_needs_rollout());
     assert_eq!(
         stored(timed, true),
         ("2026-12-05T23:00:00+00:00".to_string(), true)

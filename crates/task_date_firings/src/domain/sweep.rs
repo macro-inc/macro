@@ -231,10 +231,13 @@ where
         }
 
         let (zone, calendar_days) = match &task.owner {
-            Owner::User(owner) if !date.has_time() => (
-                self.zones.zone(owner).await,
-                date.is_stored_day() && self.whole_days.enabled_for(owner).await,
-            ),
+            Owner::User(owner) if !date.has_time() => {
+                let zone = self.zones.zone(owner).await;
+                // Only owners west of UTC see a stored day as the day before,
+                // so only they need the rollout asked.
+                let differs = date.fires_at(zone, true) != date.fires_at(zone, false);
+                (zone, differs && self.whole_days.enabled_for(owner).await)
+            }
             _ => (None, false),
         };
         let fire_at = date.fires_at(zone, calendar_days)

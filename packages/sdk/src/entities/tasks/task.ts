@@ -410,11 +410,6 @@ export class Task extends Document {
   });
 }
 
-/**
- * Property values for a new task, or `null` to keep the service's defaults
- * (creator assigned, Not started). Sending any value replaces those defaults,
- * so the defaults are spelled out here.
- */
 const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function dateValue(date: Date | string, withTime: boolean | undefined) {
@@ -445,6 +440,11 @@ function dayValue(day: string, withTime: boolean | undefined) {
   return { type: 'date' as const, value };
 }
 
+/**
+ * Property values for a new task, or `null` to keep the service's defaults
+ * (creator assigned, Not started). Sending any value replaces those defaults,
+ * so the defaults are spelled out here.
+ */
 async function initialProperties(
   client: MacroClient,
   opts: Parameters<typeof Task.create>[1],

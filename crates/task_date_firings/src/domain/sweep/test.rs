@@ -439,3 +439,65 @@ async fn with_whole_day_dates_a_due_day_set_that_morning_fires_at_nine_on_that_d
         assert!(fired.len() <= 1);
     }
 }
+
+#[tokio::test]
+async fn the_rollout_is_asked_only_where_it_moves_the_firing() {
+    use crate::domain::models::ScheduledDate;
+    use properties::domain::ports::WholeDayDates;
+    use std::future::{Future, ready};
+    use std::pin::Pin;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct AskedRollout(AtomicUsize);
+
+    impl WholeDayDates for AskedRollout {
+        fn enabled_for<'a>(
+            &'a self,
+            _: &'a MacroUserIdStr<'_>,
+        ) -> Pin<Box<dyn Future<Output = bool> + Send + 'a>> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Box::pin(ready(true))
+        }
+    }
+
+    // A stored 24 November is already 24 November at or east of UTC, and
+    // without a zone it fires at 9:00 UTC either way.
+    let due = TaskDate::new(at("2026-11-24T00:00:00Z"), false);
+    let set_at = at("2026-11-23T00:00:00Z");
+    for (zone, asked) in [
+        (Some("Europe/Berlin"), false),
+        (Some("Pacific/Kiritimati"), false),
+        (None, false),
+        (Some("America/Los_Angeles"), true),
+    ] {
+        let rollout = Arc::new(AskedRollout::default());
+        let mut fixture = fixture(zone);
+        fixture.sweep = fixture.sweep.with_whole_day_dates(rollout.clone());
+        fixture.tasks.set(
+            TASK,
+            CurrentTask {
+                owner: owner(),
+                trashed: false,
+                status: Some(StatusOption::IN_PROGRESS_UUID),
+                date: Some(due),
+            },
+        );
+        DateSchedule::new(fixture.repo.clone(), Default::default())
+            .apply(
+                DateChange::Set(ScheduledDate {
+                    task_id: TASK,
+                    kind: TaskDateKind::Due,
+                    date: due,
+                    set_at,
+                }),
+                set_at,
+            )
+            .await
+            .unwrap();
+
+        fixture.sweep.round(due.wake_at()).await.unwrap();
+        assert_eq!(rollout.0.load(Ordering::SeqCst) > 0, asked, "{zone:?}");
+    }
+}
