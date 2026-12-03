@@ -29,7 +29,7 @@ read it before changing behaviour.
   pin them to the fleet's derivations. Rows bought at the former Large and XL
   sizes keep their saved resources.
 - `src/domain/operator.rs`: the control plane (fleet effects, timers, reconcile,
-  macrod presence); wired in `services/agent_harness_service/src/computers.rs`.
+  macrod presence, an operator's `retry`); wired in `services/agent_harness_service/src/computers.rs`.
 - `src/inbound/axum_router.rs`: `/team/computers*`, mounted by
   authentication_service.
 - `src/outbound/pg/agents.rs`: `ComputerAgents`, also alone as
