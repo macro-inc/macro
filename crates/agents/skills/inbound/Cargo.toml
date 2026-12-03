@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-axum = ["dep:axum", "dep:macro_authorization", "dep:utoipa"]
+axum = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:utoipa"]
 ai_tools = [
   "dep:ai_toolset",
   "dep:async-trait",
@@ -21,8 +21,6 @@ anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 chrono = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 skills_core = { workspace = true, default-features = false }
@@ -30,6 +28,9 @@ system_skills = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["chrono"], optional = true }
 uuid = { workspace = true }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 skills_core = { workspace = true, default-features = false, features = ["test-utils"] }

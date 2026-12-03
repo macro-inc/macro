@@ -4,16 +4,12 @@ use axum::{
     body::Body,
     http::{Request, header},
 };
-use entity_access::domain::models::{
-    AccessError, AccessLevel, AdminTeamRole, BotAccessScope, BotId, CallChannelInfo,
-    EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole, RequiredPermission,
-    TeamRole, UserTeamInfo,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::AdminTeamRole, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use hosted_runtimes::domain::{
     agent::{AgentEnrollment, AgentEnrollmentError},
     enrollment::EnrollmentGeneration,
 };
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use model_user::UserContext;
 use rootcause::Report;
@@ -146,16 +142,16 @@ impl MacroAuthorizationService for FakeAuthorization {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         let context = self.authorize(jwt).await?;
-        let mut credential = macro_authorization::ValidatedCredential::session(context);
+        let mut credential = macro_authorization_core::models::ValidatedCredential::session(context);
         match jwt {
             "agent" => {
-                credential.origin = macro_authorization::CredentialOrigin::MacroApiJwt;
+                credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
                 credential.identity.agent_id = Some(bot_id::MACRO_AI_BOT_ID);
             }
             "routine" => {
-                credential.origin = macro_authorization::CredentialOrigin::MacroApiJwt;
+                credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
                 credential.identity.routine_id = Some(uuid::Uuid::nil());
             }
             _ => {}
@@ -312,7 +308,7 @@ fn create(bearer: &str, code_execution: bool) -> Request<Body> {
         .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
         .header(header::CONTENT_TYPE, "application/json");
     if code_execution {
-        request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+        request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
     }
     request
         .body(Body::from(
@@ -577,7 +573,7 @@ async fn only_an_internal_caller_finishes_a_removal() {
     let as_internal = internal
         .oneshot(
             Request::delete(&path)
-                .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
                 .body(Body::empty())
                 .unwrap(),
         )

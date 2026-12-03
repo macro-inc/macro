@@ -1,5 +1,5 @@
 use super::*;
-use ai_usage::{AiFeature, UsageEvent};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageEvent};
 use serde_json::json;
 use std::sync::Mutex;
 use wiremock::{

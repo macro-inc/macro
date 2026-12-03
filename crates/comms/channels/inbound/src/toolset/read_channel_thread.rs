@@ -1,5 +1,5 @@
 //! Tool for reading a channel message thread.
-use messages::domain::ports::MessageTimelineQuery;
+use messages_core::ports::MessageTimelineQuery;
 
 use super::ChannelToolContext;
 use super::types::{
@@ -291,13 +291,13 @@ where
 }
 
 fn select_replies(
-    replies: Vec<messages::domain::models::Message>,
+    replies: Vec<messages_core::models::Message>,
     window_type: ChannelThreadWindowType,
     reply_id: Option<Uuid>,
     before: Option<u16>,
     after: Option<u16>,
     limit: u16,
-) -> Result<(Vec<messages::domain::models::Message>, usize, usize), ToolCallError> {
+) -> Result<(Vec<messages_core::models::Message>, usize, usize), ToolCallError> {
     let total = replies.len();
     let limit = usize::from(limit);
     match window_type {
@@ -341,7 +341,7 @@ fn select_replies(
 
 fn tool_err(
     description: &'static str,
-) -> impl FnOnce(messages::domain::ports::MessageError) -> ToolCallError {
+) -> impl FnOnce(messages_core::ports::MessageError) -> ToolCallError {
     move |err| ToolCallError {
         description: description.to_string(),
         internal_error: anyhow::Error::new(err),

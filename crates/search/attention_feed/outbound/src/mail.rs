@@ -3,7 +3,7 @@
 use email_thread_id::EmailThreadId;
 use std::sync::Arc;
 
-use email::domain::ports::EmailService;
+use email_core::ports::EmailService;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use uuid::Uuid;

@@ -77,7 +77,6 @@ agent-client-protocol = { workspace = true }
 agent_fold_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
-feature_flags = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
 non_empty = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
@@ -85,3 +84,4 @@ opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 tokio = { workspace = true, features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "time", "test-util"] }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
+feature_flags_outbound = {workspace = true, default-features = false}

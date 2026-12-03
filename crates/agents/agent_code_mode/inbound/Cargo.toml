@@ -13,11 +13,7 @@ anyhow = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
 code_execution_core = { workspace = true }
-cognition = { workspace = true }
-connectors = { workspace = true }
 dynamic_ui = { workspace = true }
-entity_access = { workspace = true, features = ["ports", "inbound"] }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 model_error_response = { workspace = true }
@@ -28,8 +24,13 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
+cognition_core = {workspace = true, default-features = false}
+connectors_inbound = {workspace = true, default-features = false}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 agent_session = { workspace = true, features = ["test-utils", "outbound"] }
-entity_access = { workspace = true, default-features = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

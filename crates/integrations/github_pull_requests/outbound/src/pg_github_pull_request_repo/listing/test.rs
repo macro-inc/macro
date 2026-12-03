@@ -5,13 +5,7 @@ use std::sync::Arc;
 
 use chrono::Utc;
 use filter_ast::Expr;
-use foreign_entity::{
-    domain::{
-        models::{CreateForeignEntity, ForeignEntity, SourceId},
-        ports::{ForeignEntityListQuery, ForeignEntityRepository},
-    },
-    outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
-};
+use {foreign_entity_core::models::CreateForeignEntity, foreign_entity_core::models::ForeignEntity, foreign_entity_core::models::SourceId, foreign_entity_core::ports::ForeignEntityListQuery, foreign_entity_core::ports::ForeignEntityRepository, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
 use item_filters::ast::{
     LiteralTree,
     foreign_entity::ForeignEntityLiteral,

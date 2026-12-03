@@ -1,6 +1,6 @@
 use super::*;
-use ai_usage::financial::{TrustedTokenUsage, UnresolvedReason};
-use ai_usage::{AiFeature, UsageEvent};
+use {ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UnresolvedReason};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageEvent};
 use std::sync::Mutex;
 
 #[derive(Default)]

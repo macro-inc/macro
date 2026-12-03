@@ -4,7 +4,7 @@
 
 pub mod search;
 
-use messages::domain::models::MessageParent;
+use messages_core::models::MessageParent;
 use sqlx::types::Json;
 #[cfg(test)]
 mod test;
@@ -43,14 +43,14 @@ use agent_session_core::sharing::{SessionBotOwnership, originating_channel_acces
 use agent_session_core::turn_state::moves_session_list;
 use agent_session_core::updates::{CodingAgentUpdatesRepo, UpdateCandidate, UpdateTurnState};
 use anyhow::Context;
-use bots::domain::models::BotId;
-use bots::domain::ports::BotRepo;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_core::models::BotId;
+use bots_core::ports::BotRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use chrono::{DateTime, Utc};
 use entity_access_db_utils::{
     EntityAccessSourceType, EntityType, delete_entity_access_rows, insert_entity_access_row,
 };
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 use entity_registry_db_utils::{
     EntityRegistryError, NewEntityRecord, OwnedEntityRegistrar, RegisteredEntityType, WriteOutcome,
     delete_entity, touch_updated,

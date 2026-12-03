@@ -44,7 +44,7 @@ impl AgentResponder for AgentLoopResponder {
         let toolset: Arc<dyn ai_toolset::ToolSet<ToolServiceContext> + Send + Sync> =
             self.toolset.clone();
 
-        let usage_ctx = ai_usage::UsageContext::new(ai_usage::AiFeature::ChannelBot, user_id);
+        let usage_ctx = ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::ChannelBot, user_id);
         // Carry the feature on the context so AI calls made by tools are attributed to it.
         let mut tool_context = (*self.tool_context).clone();
         tool_context.usage_context = usage_ctx.clone();

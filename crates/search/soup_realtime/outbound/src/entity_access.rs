@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use entity_access::domain::ports::EntityAudienceLookup;
+use entity_access_core::ports::EntityAudienceLookup;
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::prelude::{Report, ResultExt as _};

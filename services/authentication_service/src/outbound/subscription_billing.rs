@@ -9,11 +9,11 @@ use crate::service::{
         },
     },
 };
-use ai_billing::domain::SubscriptionScope;
+use ai_billing_core::SubscriptionScope;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
-use teams::domain::{model::TeamRole, team_repo::TeamRepository};
-use teams::outbound::sdk::SeatPrices;
+use {teams_core::model::TeamRole, teams_core::team_repo::TeamRepository};
+use teams_outbound::sdk::SeatPrices;
 
 #[derive(Clone)]
 pub struct StripeBillingReader<Teams> {
@@ -21,7 +21,7 @@ pub struct StripeBillingReader<Teams> {
     seat_prices: SeatPrices,
 }
 
-impl<Teams: TeamRepository<teams::StripeSdk>> StripeBillingReader<Teams> {
+impl<Teams: TeamRepository<stripe_sdk_types::StripeSdk>> StripeBillingReader<Teams> {
     pub fn new(teams: Teams, seat_prices: SeatPrices) -> Self {
         Self { teams, seat_prices }
     }
@@ -68,7 +68,7 @@ impl<Teams: TeamRepository<teams::StripeSdk>> StripeBillingReader<Teams> {
     ) -> Result<Option<SubscriptionBillingFacts>, PlanChangeError> {
         let (access, seats) = self.directory(scope, user).await?;
         let provider_items = if subscription.items.has_more {
-            teams::outbound::customer_repo::list_subscription_items(stripe, &subscription.id)
+            teams_outbound::customer_repo::list_subscription_items(stripe, &subscription.id)
                 .await
                 .map_err(anyhow::Error::from)?
         } else {

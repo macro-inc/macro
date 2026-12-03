@@ -6,7 +6,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Response;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal, UserOrInternalCaller};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::UserOrInternalCaller};
 use std::sync::Arc;
 
 #[derive(serde::Deserialize)]

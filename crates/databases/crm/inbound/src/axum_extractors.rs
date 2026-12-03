@@ -19,16 +19,8 @@ use axum::{
     extract::{FromRef, FromRequestParts, Path},
     http::request::Parts,
 };
-use entity_access::{
-    domain::{
-        models::{EntityType, RequiredPermission},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::ExtractorError,
-};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ExtractorError};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use uuid::Uuid;
 
 use crm_core::auth::{CrmCompanyReceipt, CrmContactReceipt};

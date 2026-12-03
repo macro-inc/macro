@@ -57,8 +57,9 @@ uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]
-feature_flags = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
 proptest = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tracing-subscriber = { workspace = true }
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}

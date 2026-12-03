@@ -1,10 +1,7 @@
 //! Exercise scan/fill against real grouped reminder storage and explicit access decisions.
 use super::*;
-use email::domain::{
-    followup::{EmailFollowupMailbox, FollowupThread, ReminderThreadFilter},
-    models::EmailErr,
-};
-use entity_access::domain::models::ViewAccessLevel;
+use {email_core::followup::EmailFollowupMailbox, email_core::followup::FollowupThread, email_core::followup::ReminderThreadFilter, email_core::models::EmailErr};
+use entity_access_core::models::ViewAccessLevel;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use reminders_core::{
     email_collection::{EmailReminderQuery, EmailReminderViewer, service},
@@ -118,7 +115,7 @@ async fn setup(
                     state: FollowupState::Pending,
                 },
                 user_id: viewer().user_id,
-                baseline: email::domain::followup::ReplyBaseline {
+                baseline: email_core::followup::ReplyBaseline {
                     captured_at: instant(1, 12),
                     message_ids: vec![],
                 },

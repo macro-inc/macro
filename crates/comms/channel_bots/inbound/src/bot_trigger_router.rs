@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use messages::domain::{api::MessageServiceApi, events::MessagePostedMetadata};
+use {messages_core::api::MessageServiceApi, messages_core::events::MessagePostedMetadata};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tracing::Instrument as _;
 
@@ -59,7 +59,7 @@ where
             detector,
             time_zones,
             marks,
-            Arc::new(ai_billing::DisabledAiAdmissionService),
+            Arc::new(ai_billing_core::DisabledAiAdmissionService),
         )
     }
 
@@ -72,7 +72,7 @@ where
         detector: Arc<D>,
         time_zones: Arc<Z>,
         marks: Arc<dyn CommentMarks>,
-        admission: Arc<dyn ai_billing::AiAdmissionService>,
+        admission: Arc<dyn ai_billing_core::AiAdmissionService>,
     ) -> Self {
         Self {
             macro_ai: Arc::new(

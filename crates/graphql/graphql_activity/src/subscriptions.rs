@@ -3,13 +3,10 @@
 #[cfg(test)]
 mod test;
 
-use activity::{ActivitySubscriptionExit, ActivitySubscriptionService, ActivitySubscriptionUpdate};
+use {activity_core::ActivitySubscriptionExit, activity_core::ActivitySubscriptionService, activity_core::ActivitySubscriptionUpdate};
 use async_graphql::{Context, SimpleObject, Subscription, Union};
 use axum::extract::FromRef;
-use entity_access::domain::{
-    models::{AccessError, ViewAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use graphql_common::require_authenticated_user;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{marker::PhantomData, sync::Arc};
@@ -19,9 +16,9 @@ use tokio_stream::Stream;
 pub async fn record_visible<A: EntityAccessService>(
     access: &A,
     viewer: &MacroUserIdStr<'_>,
-    record: &activity::ActivityRecord,
+    record: &activity_core::ActivityRecord,
 ) -> async_graphql::Result<bool> {
-    if !activity::domain::visible_reads::requires_current_visibility(record.entity_type) {
+    if !activity_core::visible_reads::requires_current_visibility(record.entity_type) {
         return Ok(true);
     }
     match access

@@ -2,12 +2,12 @@
 use agent_code_mode::domain::{
     CodeModeError, ExecutionCredentials, ExecutionIdentity, IssuedRun, UserExecutionCredentials,
 };
-use agent_correlation::domain::{CorrelationRepository, SessionScope};
-use agent_egress::outbound::macro_mcp::{MacroApiTokenSigner, SignedCorrelation};
-use agent_inmem::domain::tool_gate::{NativeToolGate, NativeToolVerdict};
+use {agent_correlation_core::CorrelationRepository, agent_correlation_core::SessionScope};
+use {agent_egress_outbound::macro_mcp::MacroApiTokenSigner, agent_egress_outbound::macro_mcp::SignedCorrelation};
+use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
 use async_trait::async_trait;
 use code_execution_core::{Egress, RunEnvironment, SdkEndpoints};
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{collections::BTreeMap, sync::Arc};
 use tokio_util::sync::CancellationToken;
@@ -21,7 +21,7 @@ pub const EGRESS_PROXY_FLAG: &str = "enable-code-execution-egress-proxy";
 /// flag client, or when their flags can't be read, runs go directly, as
 /// before.
 #[derive(Clone)]
-pub struct EgressRollout<Flags = feature_flags::outbound::posthog::PostHogFeatureFlags> {
+pub struct EgressRollout<Flags = feature_flags_outbound::posthog::PostHogFeatureFlags> {
     flags: Option<Flags>,
     /// Each user's answer for a while, so a run doesn't wait on PostHog: a
     /// read for [`EGRESS_FLAG_TTL`], a failed one (direct) for
@@ -101,7 +101,7 @@ impl<Flags: FeatureFlags> EgressRollout<Flags> {
 pub struct RunCredentials {
     pub egress: EgressRollout,
     pub signer: MacroApiTokenSigner,
-    pub correlations: agent_correlation::outbound::PgCorrelationRepository,
+    pub correlations: agent_correlation_outbound::PgCorrelationRepository,
     pub gate: Arc<dyn NativeToolGate>,
     pub endpoints: SdkEndpoints,
     pub scopes: Arc<dyn SessionScopes>,
@@ -121,8 +121,8 @@ pub trait SessionScopes: Send + Sync + 'static {
 /// is still being stopped, or whose delete was given up, keeps the scope. A
 /// background run whose suggestion sends nothing reaches nobody.
 pub struct HarnessScopes {
-    pub generations: Arc<dyn suggestions::domain::ports::GenerationSessions>,
-    pub runs: Arc<dyn suggestions::domain::ports::RunScopes>,
+    pub generations: Arc<dyn suggestions_core::ports::GenerationSessions>,
+    pub runs: Arc<dyn suggestions_core::ports::RunScopes>,
 }
 
 #[async_trait]
@@ -288,7 +288,7 @@ impl ExecutionCredentials for RunCredentials {
 pub struct UserRunCredentials {
     pub egress: EgressRollout,
     pub signer: MacroApiTokenSigner,
-    pub correlations: agent_correlation::outbound::PgCorrelationRepository,
+    pub correlations: agent_correlation_outbound::PgCorrelationRepository,
     pub endpoints: SdkEndpoints,
     pub scopes: Arc<dyn SessionScopes>,
 }

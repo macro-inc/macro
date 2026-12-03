@@ -12,14 +12,10 @@ use databases::domain::sharing::DatabaseSharingService as _;
 use documents::domain::models::DocumentError;
 use documents::domain::notion_markdown::{NotionMarkdown, NotionPageLink, NotionUserLink};
 use documents::domain::ports::DocumentService as _;
-use entity_access::domain::models::{EditAccessLevel, OwnerAccessLevel, ViewAccessLevel};
-use entity_access::domain::ports::EntityAccessService as _;
-use folder::domain::ports::ProjectService as _;
-use import::domain::ports::{
-    CreatedImportDocument, DatabaseWriteFailure, ImportedDocumentProperties, ImportedLinkBody,
-    ImportedTarget, ImportedTaskProperties, NewDatabase, NotionLinkDestination,
-    NotionLinkReference, NotionLinks, SharedEntity, SourceDates, TeamMember,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService as _;
+use folder_core::ports::ProjectService as _;
+use {import_core::ports::CreatedImportDocument, import_core::ports::DatabaseWriteFailure, import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedLinkBody, import_core::ports::ImportedTarget, import_core::ports::ImportedTaskProperties, import_core::ports::NewDatabase, import_core::ports::NotionLinkDestination, import_core::ports::NotionLinkReference, import_core::ports::NotionLinks, import_core::ports::SharedEntity, import_core::ports::SourceDates, import_core::ports::TeamMember};
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use permissions_types::share_permission::access_level::AccessLevel;
@@ -129,9 +125,7 @@ pub(crate) fn notion_markdown(markdown: &str, links: &NotionLinks) -> NotionMark
                     NotionDatabaseFallback as Fallback, NotionDatabaseOccurrence,
                     NotionDatabaseTarget as Target,
                 };
-                use import::domain::ports::{
-                    NotionDatabaseFallback as Reason, NotionDatabaseTarget as Source,
-                };
+                use {import_core::ports::NotionDatabaseFallback as Reason, import_core::ports::NotionDatabaseTarget as Source};
                 let target = match &occurrence.target {
                     Source::Resolved {
                         database_id,
@@ -227,7 +221,7 @@ fn new_database(detail: &DatabaseDetail) -> anyhow::Result<NewDatabase> {
     })
 }
 
-impl import::domain::ports::ImportedTargetReader for ToolEntityCreator {
+impl import_core::ports::ImportedTargetReader for ToolEntityCreator {
     #[tracing::instrument(skip(self), err)]
     async fn target_exists(&self, target: ImportedTarget) -> anyhow::Result<bool> {
         lifecycle::exists(
@@ -241,14 +235,14 @@ impl import::domain::ports::ImportedTargetReader for ToolEntityCreator {
     }
 }
 
-impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
+impl import_core::ports::WorkspaceWriter for ToolEntityCreator {
     async fn create_tracker_project(
         &self,
         user: &MacroUserIdStr<'static>,
         id: Uuid,
         name: &str,
         markdown: &str,
-        visibility: import::domain::ports::ImportVisibility,
+        visibility: import_core::ports::ImportVisibility,
     ) -> anyhow::Result<Uuid> {
         self.create_tracker_project_impl(user, id, name, markdown, visibility)
             .await
@@ -261,8 +255,8 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         markdown: &str,
         properties: &ImportedTaskProperties,
         dates: Option<SourceDates>,
-        visibility: import::domain::ports::ImportVisibility,
-    ) -> anyhow::Result<import::domain::ports::CreatedImportTask> {
+        visibility: import_core::ports::ImportVisibility,
+    ) -> anyhow::Result<import_core::ports::CreatedImportTask> {
         self.create_tracker_task_impl(user, id, name, markdown, properties, dates, visibility)
             .await
     }
@@ -270,7 +264,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         &self,
         user: &MacroUserIdStr<'static>,
         id: Uuid,
-        relations: &import::domain::ports::TrackerTaskRelations,
+        relations: &import_core::ports::TrackerTaskRelations,
     ) -> anyhow::Result<()> {
         self.link_tracker_task_impl(user, id, relations).await
     }
@@ -281,7 +275,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         user: &MacroUserIdStr<'static>,
         name: &str,
         parent: Option<Uuid>,
-        visibility: import::domain::ports::ImportVisibility,
+        visibility: import_core::ports::ImportVisibility,
     ) -> anyhow::Result<Uuid> {
         // Mirrors the CreateProject tool: creating inside a parent requires
         // edit access to it.
@@ -319,7 +313,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         properties: &ImportedDocumentProperties,
         folder: Option<Uuid>,
         dates: Option<SourceDates>,
-        visibility: import::domain::ports::ImportVisibility,
+        visibility: import_core::ports::ImportVisibility,
     ) -> anyhow::Result<CreatedImportDocument> {
         let created = self
             .create_imported_document(
@@ -474,8 +468,8 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         properties: &ImportedTaskProperties,
         folder: Option<Uuid>,
         dates: Option<SourceDates>,
-        visibility: import::domain::ports::ImportVisibility,
-    ) -> anyhow::Result<import::domain::ports::CreatedImportTask> {
+        visibility: import_core::ports::ImportVisibility,
+    ) -> anyhow::Result<import_core::ports::CreatedImportTask> {
         let created = self
             .create_imported_task(
                 user,
@@ -498,7 +492,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
                 let notice = self
                     .apply_task_properties(user, &task, properties, &roster, visibility)
                     .await;
-                Ok(import::domain::ports::CreatedImportTask { id: task, notice })
+                Ok(import_core::ports::CreatedImportTask { id: task, notice })
             }
         }
     }
@@ -509,8 +503,8 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         user: &MacroUserIdStr<'static>,
         id: Uuid,
         email: &str,
-        visibility: import::domain::ports::ImportVisibility,
-    ) -> anyhow::Result<Option<import::domain::ports::TaskImportNoticeReason>> {
+        visibility: import_core::ports::ImportVisibility,
+    ) -> anyhow::Result<Option<import_core::ports::TaskImportNoticeReason>> {
         let access = self
             .entity_access_service
             .generate_entity_access_receipt::<EditAccessLevel>(
@@ -521,7 +515,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
             )
             .await
             .map_err(anyhow::Error::new)?;
-        use teams::domain::team_repo::TeamRepository as _;
+        use teams_core::team_repo::TeamRepository as _;
         // Replay must not clear an omission notice after a failed roster lookup.
         let roster = match self.entity_access_service.get_user_team(user).await? {
             Some(team) => self
@@ -604,7 +598,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
             )
             .await
         {
-            Ok(_) => import::domain::ports::ImportedTargetReader::target_exists(
+            Ok(_) => import_core::ports::ImportedTargetReader::target_exists(
                 self,
                 ImportedTarget::Folder(folder),
             )
@@ -621,7 +615,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         user: &MacroUserIdStr<'static>,
         id: Uuid,
     ) -> anyhow::Result<bool> {
-        use entity_access::domain::models::AccessError;
+        use entity_access_core::models::AccessError;
         match database_receipt::<ViewAccessLevel, _>(
             self.entity_access_service.as_ref(),
             &viewer(user),
@@ -645,7 +639,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         user: &MacroUserIdStr<'static>,
         id: Uuid,
         table: databases_types::TableId,
-    ) -> anyhow::Result<import::domain::ports::ImportedDatabase> {
+    ) -> anyhow::Result<import_core::ports::ImportedDatabase> {
         imported_database(&self.import_database_detail(user, id).await?, table)
     }
 
@@ -663,7 +657,7 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
                 entry.table.id == table && entry.views.iter().any(|view| view.id == id)
             })
         };
-        let result = import::domain::ports::WorkspaceWriter::apply_database_ops(
+        let result = import_core::ports::WorkspaceWriter::apply_database_ops(
             self,
             user,
             database,
@@ -899,15 +893,15 @@ fn database_write_failure(error: DatabaseError) -> DatabaseWriteFailure {
 
 /// A filing failure may affect every source in that folder; always re-check it.
 fn database_folder_access_failure(
-    _: entity_access::domain::models::AccessError,
+    _: entity_access_core::models::AccessError,
 ) -> DatabaseWriteFailure {
     DatabaseWriteFailure::FolderUnavailable
 }
 
 fn database_access_failure(
-    error: entity_access::domain::models::AccessError,
+    error: entity_access_core::models::AccessError,
 ) -> DatabaseWriteFailure {
-    use entity_access::domain::models::AccessError;
+    use entity_access_core::models::AccessError;
     match error {
         AccessError::Unauthorized | AccessError::UnauthorizedWithMessage(_) => {
             DatabaseWriteFailure::PermissionDenied
@@ -922,13 +916,13 @@ fn database_access_failure(
 fn imported_database(
     detail: &DatabaseDetail,
     table: databases_types::TableId,
-) -> anyhow::Result<import::domain::ports::ImportedDatabase> {
+) -> anyhow::Result<import_core::ports::ImportedDatabase> {
     let table = detail
         .tables
         .iter()
         .find(|entry| entry.table.id == table)
-        .ok_or(import::domain::models::SourceStopReason::RecordedTableMissing)?;
-    Ok(import::domain::ports::ImportedDatabase {
+        .ok_or(import_core::models::SourceStopReason::RecordedTableMissing)?;
+    Ok(import_core::ports::ImportedDatabase {
         database_id: detail.database.id.into_uuid(),
         table: table.table.id,
         views: table.views.iter().map(|view| view.id).collect(),

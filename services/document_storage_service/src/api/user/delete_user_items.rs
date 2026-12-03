@@ -4,7 +4,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use shared_types::response::{EmptyResponse, GenericErrorResponse};
 
 #[derive(serde::Deserialize)]

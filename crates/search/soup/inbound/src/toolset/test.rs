@@ -125,7 +125,7 @@ fn test_full_ast_input_deserializes() {
     assert!(ast.foreign_entity_filter.is_some());
     assert_eq!(
         list.email_view().unwrap(),
-        email::domain::models::PreviewView::default()
+        email_core::models::PreviewView::default()
     );
 }
 

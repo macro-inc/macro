@@ -3,7 +3,7 @@
 use super::*;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use external_chat::domain::timeline::view::People;
+use external_chat_core::timeline::view::People;
 use macro_user_id::user_id::MacroUserIdStr;
 use whatsapp_linked_core::people::{ChatNames, ChatRoster, SeenPerson};
 use whatsapp_linked_core::ports::{GroupRepository, StoredChat, VisibleAdoption};

@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use activity::Activity;
+use activity_core::Activity;
 use redis::{ExistenceCheck, SetExpiry, SetOptions};
 use rootcause::Report;
 use uuid::Uuid;

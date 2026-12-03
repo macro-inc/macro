@@ -25,7 +25,7 @@ use futures::{
     sink::SinkExt,
     stream::{SplitSink, StreamExt},
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use messages::handle_websocket_stream;
 use shared_types::user::UserContext;

@@ -11,7 +11,7 @@ use std::{
 };
 
 use agent_code_mode::domain::symbol_reference;
-use agent_egress::outbound::macro_mcp::MacroApiTokenSigner;
+use agent_egress_outbound::macro_mcp::MacroApiTokenSigner;
 use agent_loop::structured_output::{DynamicSchema, dynamic_structured_completion};
 use agent_loop::{Message, PredefinedModel};
 use code_execution_core::{
@@ -25,9 +25,7 @@ use routine_program::{
     CallRecord, CallStatus, CodeIdentity, CodeStep, MAX_OUTPUT_BYTES, RoutineProgram, STEP_CONTEXT,
     SdkFingerprint, code_version,
 };
-use scheduled_action::domain::ports::{
-    CodeOutcome, CodeRun, CodeUnavailable, RoutineCode, StepProblems,
-};
+use {scheduled_action_core::ports::CodeOutcome, scheduled_action_core::ports::CodeRun, scheduled_action_core::ports::CodeUnavailable, scheduled_action_core::ports::RoutineCode, scheduled_action_core::ports::StepProblems};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
@@ -106,14 +104,14 @@ impl RoutineCredentials for MacroApiTokenSigner {
 pub(crate) fn routine_claims(
     acts_as: CodeIdentity,
     dry_run: bool,
-) -> (Option<Uuid>, Option<agent_correlation::scope::SessionScope>) {
+) -> (Option<Uuid>, Option<agent_attribution::scope::SessionScope>) {
     let agent_id = match acts_as {
         CodeIdentity::Agent => Some(bot_id::MACRO_NEW_BOT_ID.as_uuid()),
         CodeIdentity::Owner => None,
     };
     (
         agent_id,
-        dry_run.then_some(agent_correlation::scope::SessionScope::DryRun),
+        dry_run.then_some(agent_attribution::scope::SessionScope::DryRun),
     )
 }
 
@@ -133,7 +131,7 @@ pub struct CalendarTimeZones<Calendars>(pub Arc<Calendars>);
 #[async_trait::async_trait]
 impl<Calendars> OwnerTimeZones for CalendarTimeZones<Calendars>
 where
-    Calendars: calendar_events::domain::ports::CalendarOccurrenceService,
+    Calendars: calendar_events_core::ports::CalendarOccurrenceService,
 {
     async fn time_zone(&self, owner: &MacroUserIdStr<'static>) -> Option<String> {
         self.0
@@ -152,9 +150,9 @@ pub struct SdkRoutineCode<Credentials = MacroApiTokenSigner> {
     checker: Arc<dyn ProgramChecker>,
     credentials: Credentials,
     endpoints: SdkEndpoints,
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
     /// Chooses the SDK entities relevant to a task, as code mode does.
-    cognition: Option<Arc<dyn cognition::domain::Cognition>>,
+    cognition: Option<Arc<dyn cognition_core::Cognition>>,
     time_zones: Arc<dyn OwnerTimeZones>,
     /// One permit per program the executor runs at once: a step waits here,
     /// before its credential is minted, rather than queueing in the executor,
@@ -173,8 +171,8 @@ impl<Credentials> SdkRoutineCode<Credentials> {
         checker: Arc<dyn ProgramChecker>,
         credentials: Credentials,
         endpoints: SdkEndpoints,
-        recorder: Arc<dyn ai_usage::UsageRecorder>,
-        cognition: Option<Arc<dyn cognition::domain::Cognition>>,
+        recorder: Arc<dyn ai_usage_core::UsageRecorder>,
+        cognition: Option<Arc<dyn cognition_core::Cognition>>,
         time_zones: Arc<dyn OwnerTimeZones>,
     ) -> Self {
         Self {
@@ -480,7 +478,7 @@ impl<Credentials> SdkRoutineCode<Credentials> {
                 }),
             },
             self.recorder.as_ref(),
-            ai_usage::UsageContext::new(ai_usage::AiFeature::Automation, owner.clone()),
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::Automation, owner.clone()),
         )
         .await?;
         value

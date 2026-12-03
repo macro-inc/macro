@@ -2,7 +2,7 @@ use super::*;
 use agent_fold::domain::model::TurnId;
 use agent_harness_core::model::{AnnounceOrigin, ReplyOutcome};
 use agent_session::domain::agent_conversation::{AgentConversation, AgentConversationRepo};
-use channels::domain::agent_dm::AgentDmRepo;
+use channels_core::agent_dm::AgentDmRepo;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -42,7 +42,7 @@ async fn completion_before_target_survives_reconnect_and_keeps_the_original_repl
         origin: AnnounceOrigin {
             reuse_origin_message: false,
             reply_placement: Default::default(),
-            parent: messages::domain::models::MessageParent::Channel(channel),
+            parent: messages_core::models::MessageParent::Channel(channel),
             thread_id: action.as_uuid(),
             message_id: action.as_uuid(),
         },
@@ -108,7 +108,7 @@ async fn unfinished_and_failed_replies_do_not_starve_later_recovery(pool: PgPool
         origin: AnnounceOrigin {
             reuse_origin_message: false,
             reply_placement: Default::default(),
-            parent: messages::domain::models::MessageParent::Channel(channel),
+            parent: messages_core::models::MessageParent::Channel(channel),
             thread_id: macro_uuid::generate_uuid_v7(),
             message_id: macro_uuid::generate_uuid_v7(),
         },

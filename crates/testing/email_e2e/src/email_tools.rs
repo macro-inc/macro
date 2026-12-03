@@ -10,23 +10,12 @@
 
 use crate::{Report, Stack, User};
 use ai_toolset::{RequestContext, ToolSet};
-use crm::{
-    domain::service::CrmServiceImpl,
-    outbound::{
-        companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
-    },
-};
-use email::{
-    domain::{ports::NoOpGmailTokenProvider, service::EmailServiceImpl},
-    inbound::toolset::{EmailToolContext, email_toolset},
-    outbound::EmailPgRepo,
-};
-use entity_access::domain::service::EntityAccessServiceImpl;
-use entity_access_management::{
-    domain::service::EntityAccessManagementServiceImpl, outbound::PgRepository,
-};
+use {crm_core::service::CrmServiceImpl, crm_outbound::companies_repo::CompaniesRepositoryImpl, crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver};
+use {email_core::ports::NoOpGmailTokenProvider, email_core::service::EmailServiceImpl, email_inbound::toolset::EmailToolContext, email_inbound::toolset::email_toolset, email_outbound::EmailPgRepo};
+use entity_access_core::service::EntityAccessServiceImpl;
+use {entity_access_management_core::service::EntityAccessManagementServiceImpl, entity_access_management_outbound::PgRepository};
 use entity_access_outbound::PgAccessRepository;
-use frecency::{domain::services::FrecencyQueryServiceImpl, outbound::postgres::FrecencyPgStorage};
+use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::prelude::*;
 use serde_json::Value;
@@ -35,7 +24,7 @@ use std::sync::Arc;
 type Service = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
-    email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
+    email_outbound::sqs_enqueuer::SqsEmailEnqueuer,
     CrmServiceImpl<CompaniesRepositoryImpl, NoOpCompanyMetadataResolver>,
     EntityAccessManagementServiceImpl<PgRepository>,
 >;
@@ -68,7 +57,7 @@ impl Stack {
                 Arc::new(PgAccessRepository::new(pool.clone())),
             ),
             FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool.clone())),
-            email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs),
+            email_outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs),
             CrmServiceImpl::new(
                 CompaniesRepositoryImpl::new(pool.clone()),
                 NoOpCompanyMetadataResolver,

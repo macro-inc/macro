@@ -7,9 +7,7 @@
 use std::time::Duration;
 
 use kafka_util::{InitialOffset, KafkaEventConsumer, Ungrouped};
-use macro_event_broker::{
-    EventBrokerError, KafkaConsumerAdapter, MacroEventCollection, MacroEventConsumerService,
-};
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
 use rdkafka::message::Message as _;
 use rootcause::prelude::{Report, ResultExt as _};
 
@@ -23,7 +21,7 @@ type IndependentKafkaConsumer = KafkaConsumerAdapter<Ungrouped, DeclaredMacroEve
 type ActivityEventConsumer =
     MacroEventConsumerService<DeclaredMacroEvent, IndependentKafkaConsumer>;
 
-macro_event_broker::declare_topics!(DeclaredMacroEvent: ActivityMacroEvent);
+macro_event_broker_core::declare_topics!(DeclaredMacroEvent: ActivityMacroEvent);
 
 /// Independent consumer of activity topic events.
 ///

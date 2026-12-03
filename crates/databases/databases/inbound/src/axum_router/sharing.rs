@@ -2,7 +2,7 @@
 
 use super::*;
 use databases_core::sharing::DatabaseSharingService;
-use entity_access::domain::models::OwnerAccessLevel;
+use entity_access_core::models::OwnerAccessLevel;
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
 
 /// Read recipients and the team share for a database owned by the caller.

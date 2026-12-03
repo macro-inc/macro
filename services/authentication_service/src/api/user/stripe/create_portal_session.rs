@@ -1,5 +1,5 @@
 use axum::{Json, extract::State};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::Deserialize;
 use utoipa::ToSchema;
 

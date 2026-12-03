@@ -6,7 +6,7 @@ use entity_kind::{Entity, EntityType};
 use model_notifications::{
     ChannelMessageSendMetadata, ChannelType, CommonChannelMetadata, NotifEvent,
 };
-use notification::domain::models::request::NotificationStatus;
+use notification_core::models::request::NotificationStatus;
 
 use super::*;
 
@@ -48,8 +48,8 @@ fn notification_row(
         entity,
         sent: true,
         state: match status {
-            NotificationStatus::Done(true) => notification::domain::models::NotificationState::Done,
-            _ => notification::domain::models::NotificationState::Seen,
+            NotificationStatus::Done(true) => notification_core::models::NotificationState::Done,
+            _ => notification_core::models::NotificationState::Seen,
         },
         created_at: now,
         viewed_at: matches!(status, NotificationStatus::Seen).then_some(now),

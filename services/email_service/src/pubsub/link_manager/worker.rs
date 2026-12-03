@@ -22,19 +22,19 @@ use tracing::Instrument;
 mod test;
 
 /// Production composition; concrete adapters stay at the worker boundary.
-pub(crate) type LinkManager = email::domain::mailbox::link_manager::LinkManagerService<
+pub(crate) type LinkManager = email_core::mailbox::link_manager::LinkManagerService<
     crate::outbound::message_labels::gmail_ops::PgGmailOps,
     Arc<crate::composition::InboxHealth>,
     Arc<crate::composition::InboxLifecycle>,
     crate::outbound::link_manager::ReauthNotifier,
     PubSubEventBroker,
-    email::domain::mailbox::link_manager::deletion::LinkDeletionService<
+    email_core::mailbox::link_manager::deletion::LinkDeletionService<
         crate::outbound::link_manager::PgLinkDeletion,
         crate::outbound::link_manager::DeletionGmail,
         crate::outbound::link_manager::DeletionAuth,
         CrmServiceType,
-        email::domain::mailbox::link_manager::purge::LinkPurgeService<
-            email::outbound::mailbox_pg::PgMailboxSync,
+        email_core::mailbox::link_manager::purge::LinkPurgeService<
+            email_outbound::mailbox_pg::PgMailboxSync,
         >,
         crate::outbound::link_manager::DeletionRefresh,
         PubSubEventBroker,
@@ -121,7 +121,7 @@ pub(crate) async fn context(
     ));
     let ctx = LinkManagerContext {
         sqs_worker: worker.clone(),
-        service: Arc::new(email::domain::mailbox::link_manager::LinkManagerService {
+        service: Arc::new(email_core::mailbox::link_manager::LinkManagerService {
             repository: crate::outbound::message_labels::gmail_ops::PgGmailOps(db.clone()),
             health: inbox_health,
             lifecycle: inbox_lifecycle,
@@ -129,9 +129,9 @@ pub(crate) async fn context(
                 notification_ingress_service,
             ),
             broker: macro_event_broker.clone(),
-            deletion: email::domain::mailbox::link_manager::deletion::LinkDeletionService {
-                purge: email::domain::mailbox::link_manager::purge::LinkPurgeService {
-                    repository: email::outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+            deletion: email_core::mailbox::link_manager::deletion::LinkDeletionService {
+                purge: email_core::mailbox::link_manager::purge::LinkPurgeService {
+                    repository: email_outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
                 },
                 repository: crate::outbound::link_manager::PgLinkDeletion(db),
                 gmail: crate::outbound::link_manager::DeletionGmail {

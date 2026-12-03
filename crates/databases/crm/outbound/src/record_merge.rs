@@ -14,8 +14,8 @@ mod test;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use activity::domain::models::{DroppedPropertyValue, MergedRecordName, RecordMerge};
-use activity::{Action, Activity, Actor, DomainActivity};
+use {activity_core::models::DroppedPropertyValue, activity_core::models::MergedRecordName, activity_core::models::RecordMerge};
+use {activity_core::Action, activity_core::Activity, activity_core::Actor, activity_core::DomainActivity};
 use databases::domain::models::{DatabaseId, OpBatch, Viewer};
 use databases::domain::storage::DatabaseStorageTransactions;
 use databases_types::{
@@ -23,13 +23,13 @@ use databases_types::{
     RowId, RowsChange, TableId,
 };
 use entity_kind::EntityType as FavoriteEntityType;
-use properties::outbound::record_merge::{self as property_merge, MergeEntityValue, ValueScope};
+use {properties_outbound::record_merge as property_merge, properties_outbound::record_merge::MergeEntityValue, properties_outbound::record_merge::ValueScope};
 use properties_types::{EntityType as PropertyEntityType, service::property_value::PropertyValue};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
-use messages::outbound::record_merge::MergedParent;
+use messages_outbound::record_merge::MergedParent;
 
 use super::companies_repo::{
     CompaniesRepositoryImpl, MemberRules,
@@ -376,7 +376,7 @@ async fn owned_facts(
             owner: row.owner,
         })
         .collect();
-    let discussion_messages = messages::outbound::record_merge::count_discussion_messages_in(
+    let discussion_messages = messages_outbound::record_merge::count_discussion_messages_in(
         conn,
         discussion_parent(record_type),
         sources,
@@ -1115,7 +1115,7 @@ struct CompanyMerged {
 }
 
 impl DomainActivity for CompanyMerged {
-    const ENTITY_TYPE: activity::EntityType = activity::EntityType::CrmCompany;
+    const ENTITY_TYPE: activity_core::EntityType = activity_core::EntityType::CrmCompany;
 
     fn entity_id(&self) -> &str {
         &self.record_id
@@ -1133,7 +1133,7 @@ struct ContactMerged {
 }
 
 impl DomainActivity for ContactMerged {
-    const ENTITY_TYPE: activity::EntityType = activity::EntityType::CrmContact;
+    const ENTITY_TYPE: activity_core::EntityType = activity_core::EntityType::CrmContact;
 
     fn entity_id(&self) -> &str {
         &self.record_id
@@ -1337,7 +1337,7 @@ where
                 .await?,
         );
 
-        let discussions = messages::outbound::record_merge::merge_discussions_in(
+        let discussions = messages_outbound::record_merge::merge_discussions_in(
             &mut *tx,
             discussion_parent(record_type),
             targets.sources(),
@@ -1371,7 +1371,7 @@ where
         }));
 
         let entity_type = favorite_type(record_type);
-        let favorites = favorites::outbound::merge::retarget_favorites_in(
+        let favorites = favorites_outbound::merge::retarget_favorites_in(
             &mut *tx,
             entity_type,
             &sources,
@@ -1403,7 +1403,7 @@ where
 
         // Notifications filed under a merged record, such as a mention in its
         // Discussion, go with it: the inbox lists only records that exist.
-        let notifications = notification::outbound::merge::refile_notifications_in(
+        let notifications = notification_outbound::merge::refile_notifications_in(
             &mut *tx,
             entity_type,
             &sources,
@@ -1488,7 +1488,7 @@ where
                 committed_at,
             ),
         };
-        activity::outbound::pg_activity_repo::insert_activities(&mut **tx, &[entry])
+        activity_outbound::pg_activity_repo::insert_activities(&mut **tx, &[entry])
             .await
             .map_err(db)?;
 
@@ -1721,7 +1721,7 @@ where
         .fetch_all(&mut **tx)
         .await
         .map_err(db)?;
-        let lists = saved_views::merge::retarget_crm_list_companies_in(
+        let lists = saved_views_outbound::merge::retarget_crm_list_companies_in(
             &mut *tx,
             team,
             &members,
@@ -2164,7 +2164,7 @@ async fn refuse_leftovers(
 pub struct SharingNotices<I>(pub Arc<I>);
 
 #[async_trait::async_trait]
-impl<I: notification::domain::service::NotificationIngress>
+impl<I: notification_core::service::NotificationIngress>
     crm_core::record_merge::service::MergeNotices for SharingNotices<I>
 {
     #[tracing::instrument(name = "crm.merge.sharing_notices", skip_all, fields(team_id = %team_id, merge_id = %merge_id, owners = owners.len(), failed = tracing::field::Empty))]
@@ -2189,7 +2189,7 @@ impl<I: notification::domain::service::NotificationIngress>
                 tracing::warn!("a merge's sharing notice has no valid recipient");
                 continue;
             };
-            let request = notification::domain::models::SendNotificationRequestBuilder {
+            let request = notification_core::models::SendNotificationRequestBuilder {
                 notification_entity: entity_kind::EntityType::Team
                     .with_entity_string(team_id.to_string()),
                 secondary_notification_entity: None,
@@ -2215,7 +2215,7 @@ impl<I: notification::domain::service::NotificationIngress>
 }
 
 #[async_trait::async_trait]
-impl<I: notification::domain::service::NotificationIngress>
+impl<I: notification_core::service::NotificationIngress>
     crm_core::mailbox_removal::service::RemovalNotices for SharingNotices<I>
 {
     #[tracing::instrument(name = "crm.mailbox_removal.sharing_notice", skip_all, fields(team_id = %team_id, companies = trashed.companies, contacts = trashed.contacts))]
@@ -2230,7 +2230,7 @@ impl<I: notification::domain::service::NotificationIngress>
             tracing::warn!("a stopped mailbox's notice has no valid recipient");
             return;
         };
-        let request = notification::domain::models::SendNotificationRequestBuilder {
+        let request = notification_core::models::SendNotificationRequestBuilder {
             notification_entity: entity_kind::EntityType::Team
                 .with_entity_string(team_id.to_string()),
             secondary_notification_entity: None,
@@ -2255,7 +2255,7 @@ impl<I: notification::domain::service::NotificationIngress>
 pub struct PipelineGrants<A>(pub Arc<A>);
 
 #[async_trait::async_trait]
-impl<A: entity_access::domain::ports::AccessiblePipelines>
+impl<A: entity_access_core::ports::AccessiblePipelines>
     crm_core::record_merge::service::MergePipelineAccess for PipelineGrants<A>
 {
     async fn readable(
@@ -2276,18 +2276,18 @@ impl<A: entity_access::domain::ports::AccessiblePipelines>
 /// entity's properties. A failed check counts as no access, so a review
 /// never counts what it couldn't confirm.
 pub struct ReferenceGrants<A>(
-    pub properties::outbound::permission_service::PermissionServiceImpl<A>,
+    pub properties_outbound::permission_service::PermissionServiceImpl<A>,
 );
 
-impl<A: entity_access::domain::ports::EntityAccessService> ReferenceGrants<A> {
+impl<A: entity_access_core::ports::EntityAccessService> ReferenceGrants<A> {
     /// Check access through `access`, reading owners from `pool`.
     pub fn new(pool: PgPool, access: Arc<A>) -> Self {
-        Self(properties::outbound::permission_service::PermissionServiceImpl::new(pool, access))
+        Self(properties_outbound::permission_service::PermissionServiceImpl::new(pool, access))
     }
 }
 
 #[async_trait::async_trait]
-impl<A: entity_access::domain::ports::EntityAccessService>
+impl<A: entity_access_core::ports::EntityAccessService>
     crm_core::record_merge::service::MergeReferenceAccess for ReferenceGrants<A>
 {
     #[tracing::instrument(name = "crm.merge.reference_access", skip_all, fields(entities = entities.len(), readable = tracing::field::Empty))]
@@ -2296,14 +2296,14 @@ impl<A: entity_access::domain::ports::EntityAccessService>
         user: &macro_user_id::user_id::MacroUserIdStr<'static>,
         entities: &[(PropertyEntityType, String)],
     ) -> Result<std::collections::HashSet<(PropertyEntityType, String)>, MergeError> {
-        use properties::domain::ports::PermissionService;
+        use properties_core::ports::PermissionService;
         let mut readable = std::collections::HashSet::new();
         for chunk in entities.chunks(8) {
             let checks = futures::future::join_all(chunk.iter().map(|(entity_type, entity_id)| {
                 self.0.mint_view_receipt(
                     Some(user),
                     entity_id,
-                    properties::domain::model::canonical_entity_type(*entity_type),
+                    properties_core::model::canonical_entity_type(*entity_type),
                 )
             }))
             .await;
@@ -2329,7 +2329,7 @@ impl<F> std::fmt::Debug for FlaggedMerge<F> {
 }
 
 #[async_trait::async_trait]
-impl<F: feature_flags::FeatureFlags + Send + Sync> crm_core::record_merge::service::MergeGate
+impl<F: feature_flags_core::FeatureFlags + Send + Sync> crm_core::record_merge::service::MergeGate
     for FlaggedMerge<F>
 {
     #[tracing::instrument(name = "crm.merge.availability", skip_all, fields(outcome = tracing::field::Empty))]
@@ -2361,10 +2361,10 @@ pub struct PropertyMergeEffects<Broker>(pub Broker);
 
 impl<Broker> crm_core::record_merge::service::MergeEffects for PropertyMergeEffects<Broker>
 where
-    Broker: macro_event_broker::MacroEventBroker + Send + Sync,
+    Broker: macro_event_broker_core::MacroEventBroker + Send + Sync,
 {
     fn properties_changed(&self, changes: &[ChangedEntityProperty]) {
-        use properties::domain::events::{EntityPropertyUpdatedMetadata, PropertyMacroEvent};
+        use {properties_core::events::EntityPropertyUpdatedMetadata, properties_core::events::PropertyMacroEvent};
         for change in changes {
             let event =
                 PropertyMacroEvent::entity_property_updated(EntityPropertyUpdatedMetadata {

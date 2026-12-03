@@ -1,4 +1,4 @@
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 
 use super::*;
 
@@ -34,11 +34,8 @@ mod with_posthog_and_the_database {
 
     use std::time::Duration;
 
-    use email::{
-        domain::focus::{ClassifyOutcome, DueDates, FocusService},
-        outbound::FocusPgRepository,
-    };
-    use feature_flags::outbound::posthog_local::PostHogLocalFeatureFlags;
+    use {email_core::focus::ClassifyOutcome, email_core::focus::DueDates, email_core::focus::FocusService, email_outbound::FocusPgRepository};
+    use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use macro_env::Environment;
     use serde_json::json;

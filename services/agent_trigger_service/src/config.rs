@@ -14,23 +14,23 @@ env_vars! {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
     /// Default-off quota admission and prospective usage counting.
-    #[macro_config_default(ai_usage::AiUsageEnforcement::Disabled)]
-    pub enable_ai_usage_enforcement: ai_usage::AiUsageEnforcement,
+    #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
+    pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,
     /// The free plan's hard monthly AI cap, in cents at provider cost.
     /// Mandatory; set in Doppler.
-    pub ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Business seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_business_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// Markup on paid AI usage past the allowance, as a whole percent of
     /// provider cost. Mandatory; set in Doppler.
-    pub ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent,
+    pub ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent,
     /// MacroDB connection URL.
     pub database_url: DatabaseUrl,
     /// Kafka bootstrap servers.
@@ -42,15 +42,15 @@ pub struct Config {
     /// TypeSafe credential for the Jev classifier that routes unmentioned
     /// thread replies to agents. Optional: while unset, only mentions and
     /// explicit replies reach agents.
-    pub typesafe_api_key: jev_classifier::outbound::TypesafeApiKey,
+    pub typesafe_api_key: jev_classifier_outbound::TypesafeApiKey,
 }
 
 impl Config {
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
-    pub fn ai_pricing(&self) -> ai_billing::AiPricing {
-        ai_billing::AiPricing::new(
-            ai_billing::PlanAllowances {
+    pub fn ai_pricing(&self) -> ai_billing_core::AiPricing {
+        ai_billing_core::AiPricing::new(
+            ai_billing_core::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
                 business: self.ai_usage_business_included_allowance_cents,
@@ -62,7 +62,7 @@ impl Config {
 
     /// Loads configuration from the process environment.
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config = macro_config::ConfigLoader::load::<Self>()
             .context("failed to load agent trigger service config")?;

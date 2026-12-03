@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use async_recursion::async_recursion;
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 use entity_registry_db_utils::{OwnedEntityRegistrar, RegisteredEntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;

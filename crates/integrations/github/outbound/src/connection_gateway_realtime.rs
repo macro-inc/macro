@@ -5,7 +5,7 @@
 
 use connection_gateway_client::ConnectionGatewayClient;
 use entity_kind::EntityType;
-use foreign_entity::domain::models::ForeignEntity;
+use foreign_entity_core::models::ForeignEntity;
 use github_core::{models::GithubError, ports::GithubSyncRealtime};
 use macro_user_id::user_id::MacroUserIdStr;
 

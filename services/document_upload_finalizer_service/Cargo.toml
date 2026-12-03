@@ -9,13 +9,11 @@ anyhow = { workspace = true }
 aws_lambda_events = { workspace = true, features = ["eventbridge"] }
 aws-sdk-s3 = { workspace = true }
 aws-sdk-sqs = { workspace = true }
-bots = { workspace = true, features = ["outbound"] }
 documents = { workspace = true, features = [
   "markdown_init",
   "outbound",
   "ports",
 ] }
-entity_registry = { workspace = true }
 entity_registry_db_utils = { workspace = true }
 lambda_runtime = { workspace = true }
 lexical_client = { workspace = true }
@@ -39,6 +37,8 @@ urlencoding = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 lexical_service_url = { workspace = true }
 sync_service_url = { workspace = true }
+bots_outbound = {workspace = true, features = ["outbound"], default-features = false}
+entity_registry_core = {workspace = true, default-features = false}
 
 [[bin]]
 name = "document_upload_finalizer_local_worker"

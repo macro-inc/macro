@@ -8,8 +8,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
-use codex_connection::domain::{ConnectionError, ConnectionStatus, LoginStatus};
-use macro_authorization::{MacroAuthorizationExtractor, UserOnly};
+use {codex_connection_core::ConnectionError, codex_connection_core::ConnectionStatus, codex_connection_core::LoginStatus};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOnly};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;

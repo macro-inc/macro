@@ -8,10 +8,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use filter_ast::Expr;
-use foreign_entity::domain::{
-    models::{ForeignEntity, SourceId},
-    ports::ForeignEntityListQuery,
-};
+use {foreign_entity_core::models::ForeignEntity, foreign_entity_core::models::SourceId, foreign_entity_core::ports::ForeignEntityListQuery};
 use item_filters::ast::{
     LiteralTree,
     foreign_entity::ForeignEntityLiteral,

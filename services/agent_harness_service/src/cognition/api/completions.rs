@@ -1,6 +1,6 @@
 use crate::cognition::api::context::DcsAuthorizationService;
 use axum::{extract, response::IntoResponse};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_env_var::maybe_env_vars;
 
 #[cfg(test)]

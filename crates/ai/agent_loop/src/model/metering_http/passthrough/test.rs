@@ -1,4 +1,4 @@
-use ai_usage::financial::TrustedTokenUsage;
+use ai_usage_core::financial::TrustedTokenUsage;
 
 use super::*;
 

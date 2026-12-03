@@ -7,7 +7,7 @@ use std::time::Duration;
 use document_cognition_service_url::DocumentCognitionServiceUrl;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use team_agents::domain::{models::TeamAgentError, ports::AgentConnections};
+use {team_agents_core::models::TeamAgentError, team_agents_core::ports::AgentConnections};
 
 use crate::outbound::internal_cleanup::InternalCleanup;
 

@@ -3,7 +3,7 @@ use crate::companies_repo::*;
 use crate::no_op_resolver::NoOpCompanyMetadataResolver;
 use crm_core::companies_repo::*;
 use crm_core::service::{CrmService, CrmServiceImpl};
-use entity_access::domain::models::EditAccessLevel;
+use entity_access_core::models::EditAccessLevel;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;

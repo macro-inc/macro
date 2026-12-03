@@ -7,7 +7,7 @@ use agent_loop::PredefinedModel;
 use agent_session_core::model::{AgentSession, MAX_AGENT_SESSION_NAME_CHARS};
 use agent_session_core::ports::AgentSessionNameGenerator;
 use agent_session_core::retitle::ConversationDigest;
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use std::sync::Arc;
 
 const AGENT_SESSION_RENAME_SYSTEM_PROMPT: &str = r#"You generate short titles for AI coding agent sessions.

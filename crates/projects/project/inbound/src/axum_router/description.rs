@@ -1,10 +1,10 @@
 //! Handler for reading an initiative's description.
 
 use axum::{Json, extract::State};
-use entity_access::domain::models::ViewAccessLevel;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::InitiativeAccessExtractor;
-use macro_authorization::MacroAuthorizationService;
+use entity_access_core::models::ViewAccessLevel;
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::InitiativeAccessExtractor;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use serde::Serialize;
 

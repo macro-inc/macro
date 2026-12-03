@@ -8,23 +8,18 @@
 
 use std::sync::Arc;
 
-use agent_egress::domain::approval::{
-    ApprovalAnswer, ToolApprovalAnswers, ToolApprovalError, ToolApprovalId,
-};
-use agent_egress::domain::model::AgentSessionId;
+use {agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApprovalAnswers, agent_egress_core::approval::ToolApprovalError, agent_egress_core::approval::ToolApprovalId};
+use agent_egress_core::model::AgentSessionId;
 use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
 use axum::Router;
 use axum::extract::{FromRef, Json, Path, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
-use entity_access::domain::models::EditAccessLevel;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::AgentSessionAccessLevelExtractor;
-use macro_authorization::{
-    CredentialAttribution, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, UserOnly, is_program_run,
-};
+use entity_access_core::models::EditAccessLevel;
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor;
+use {macro_authorization_core::models::CredentialAttribution, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly, macro_authorization_inbound::is_program_run};
 use macro_uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

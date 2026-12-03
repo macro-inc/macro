@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use foreign_entity::domain::models::SourceId;
+use foreign_entity_core::models::SourceId;
 
 use super::PgGithubPullRequestRepo;
 use github_pull_requests_core::{

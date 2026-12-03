@@ -10,7 +10,7 @@ use std::marker::PhantomData;
 use async_graphql::{Context, ID, Object};
 use graphql_common::{parse_id, require_authenticated_user};
 use graphql_soup::SoupEntityEdges;
-use time_tracking::domain::models::TimeTrackingError;
+use time_tracking_core::models::TimeTrackingError;
 
 use crate::{
     DeleteTimeEntryInput, DeleteTimeEntryPayload, DiscardTimerPayload, GraphqlTimeEntry,

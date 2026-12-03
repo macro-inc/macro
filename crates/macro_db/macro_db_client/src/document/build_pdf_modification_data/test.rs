@@ -49,8 +49,8 @@ async fn exports_shared_bodies_original_authors_resolution_and_geometry(pool: Pg
 
 #[sqlx::test(fixtures(path = "../../../fixtures", scripts("message_annotations")))]
 async fn deleted_bodies_are_not_exported_but_root_location_survives(pool: PgPool) {
-    use messages::domain::{models::MessageParent, ports::MessageRepository};
-    let repo = messages::outbound::pg_message_repo::PgMessageRepository::new(pool.clone());
+    use {messages_core::models::MessageParent, messages_core::ports::MessageRepository};
+    let repo = messages_outbound::pg_message_repo::PgMessageRepository::new(pool.clone());
     let parent = MessageParent::parse("document", "document-with-comments").unwrap();
     repo.delete(
         &parent,

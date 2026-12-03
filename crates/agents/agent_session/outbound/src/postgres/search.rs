@@ -1,6 +1,6 @@
 //! Bounded-to-allowlist metadata lookup for search.
 
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 
 use crate::postgres::PgAgentSessionRepo;
 use agent_session_core::{

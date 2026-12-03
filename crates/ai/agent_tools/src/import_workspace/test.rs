@@ -3,7 +3,7 @@ use databases::domain::models::{
     Column, ColumnDetail, Database, DatabaseDetail, Table, TableDetail, TableVersion,
 };
 use databases_types::{ColumnId, DatabaseId, TableId};
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::shared::{DataType, PropertyOwner};
@@ -75,7 +75,7 @@ fn a_new_database_is_written_into_its_starter_table_and_title_column() {
 
     assert_eq!(
         created,
-        import::domain::ports::NewDatabase {
+        import_core::ports::NewDatabase {
             database_id,
             table: TableId::from_uuid(table_id),
             title_column: ColumnId::from_uuid(column_id),
@@ -111,8 +111,8 @@ fn a_new_database_without_a_starter_table_is_refused() {
     assert!(matches!(
         new_database(&detail)
             .unwrap_err()
-            .downcast_ref::<import::domain::ports::DatabaseWriteFailure>(),
-        Some(import::domain::ports::DatabaseWriteFailure::MissingStarterTable)
+            .downcast_ref::<import_core::ports::DatabaseWriteFailure>(),
+        Some(import_core::ports::DatabaseWriteFailure::MissingStarterTable)
     ));
 }
 
@@ -151,15 +151,15 @@ fn a_new_database_whose_starter_table_has_no_column_is_refused() {
     assert!(matches!(
         new_database(&detail)
             .unwrap_err()
-            .downcast_ref::<import::domain::ports::DatabaseWriteFailure>(),
-        Some(import::domain::ports::DatabaseWriteFailure::MissingTitleColumn)
+            .downcast_ref::<import_core::ports::DatabaseWriteFailure>(),
+        Some(import_core::ports::DatabaseWriteFailure::MissingTitleColumn)
     ));
 }
 
 #[test]
 fn folder_access_errors_remain_run_wide_but_database_access_is_source_scoped() {
-    use entity_access::domain::models::AccessError;
-    use import::domain::ports::DatabaseWriteFailure;
+    use entity_access_core::models::AccessError;
+    use import_core::ports::DatabaseWriteFailure;
     assert!(matches!(
         super::database_folder_access_failure(AccessError::Unauthorized),
         DatabaseWriteFailure::FolderUnavailable

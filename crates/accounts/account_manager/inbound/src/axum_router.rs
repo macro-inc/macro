@@ -12,10 +12,7 @@ use axum::{
     response::IntoResponse,
     routing::{get, post},
 };
-use macro_authorization::{
-    AccountHolderOrInternal, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, MacroUserAuthentication, is_program_run,
-};
+use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_inbound::is_program_run};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};

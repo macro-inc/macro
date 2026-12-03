@@ -14,19 +14,10 @@ ai_tools = [
 annotations = ["ports", "messages_core/annotations"]
 broker = ["ports", "messages_core/broker"]
 delivery = ["outbound", "messages_core/delivery"]
-inbound = [
-  "dep:axum",
-  "dep:ip_extractor",
-  "dep:rate_limit",
-  "dep:macro_authorization",
-  "entity_access/inbound",
-  "ports",
-  "schema",
-  "messages_core/inbound",
-]
+inbound = ["dep:axum", "dep:ip_extractor", "dep:rate_limit_core", "dep:rate_limit_inbound", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "schema", "messages_core/inbound"]
 json-schema = ["dep:schemars", "messages_core/json-schema"]
 outbound = ["ports", "messages_core/outbound"]
-ports = ["entity_access/ports", "messages_core/ports"]
+ports = ["entity_access_core/ports", "messages_core/ports"]
 schema = ["dep:utoipa", "messages_core/schema"]
 test-utils = ["ports", "messages_core/test-utils"]
 
@@ -37,11 +28,8 @@ async-trait = { workspace = true }
 axum = { workspace = true, optional = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 ip_extractor = { workspace = true, optional = true }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
 messages_core = { workspace = true, default-features = false, features = ["ports"] }
-rate_limit = { workspace = true, features = ["axum"], optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -49,10 +37,15 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+rate_limit_core = {workspace = true, default-features = false, optional = true}
+rate_limit_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 channel_sender = { workspace = true }
-entity_access = { workspace = true }
 macro_user_id = { workspace = true }
 permissions_types = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -3,18 +3,12 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::{Duration, Utc};
-use email::domain::{
-    models::{EmailErr, PreviewView, PreviewViewStandardLabel, UserProvider},
-    ports::EmailService,
-};
+use {email_core::models::EmailErr, email_core::models::PreviewView, email_core::models::PreviewViewStandardLabel, email_core::models::UserProvider, email_core::ports::EmailService};
 use email_thread_id::EmailThreadId;
-use entity_access::domain::models::{BotAccessScope, BotId, EntityAccessReceipt, ViewAccessLevel};
+use {entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel};
 use http_body_util::BodyExt;
 use item_filters::EntityFilters;
-use macro_authorization::{
-    INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER, InternalIdentityClaims,
-    MacroAuthorizationError, MacroAuthorizationService, MacroAuthorizationState,
-};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
 use model_user::UserContext;
 use pagination_types::{
@@ -106,8 +100,8 @@ impl SoupService for MockSoup {
         &self,
         _req: SoupRequest<T>,
         _team_receipt: Option<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::MemberTeamRole,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::MemberTeamRole,
             >,
         >,
     ) -> Result<SoupOutput<T>, SoupErr>
@@ -122,8 +116,8 @@ impl SoupService for MockSoup {
         &self,
         _req: SoupRequest<T>,
         _team_receipt: Option<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::MemberTeamRole,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::MemberTeamRole,
             >,
         >,
     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
@@ -138,8 +132,8 @@ impl SoupService for MockSoup {
         &self,
         _req: SoupRequest<T>,
         _team_receipt: Option<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::MemberTeamRole,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::MemberTeamRole,
             >,
         >,
     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
@@ -154,8 +148,8 @@ impl SoupService for MockSoup {
         &self,
         req: SoupRequest<T>,
         _team_receipt: Option<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::MemberTeamRole,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::MemberTeamRole,
             >,
         >,
     ) -> Result<SoupOutput<T, EnrichedSoupItem>, SoupErr>
@@ -269,7 +263,7 @@ impl EmailService for MockEmail {
     async fn resolve_message_operation(
         &self,
         _actor: macro_user_id::user_id::MacroUserIdStr<'static>,
-        _request: email::domain::models::mailbox_operation::MessageResolutionRequest,
+        _request: email_core::models::mailbox_operation::MessageResolutionRequest,
     ) -> Result<Uuid, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("unused test capability")))
     }
@@ -278,8 +272,8 @@ impl EmailService for MockEmail {
         &self,
         _user: MacroUserIdStr<'static>,
         _link: Option<uuid::Uuid>,
-        _input: email::domain::models::CreateDraftInput,
-    ) -> Result<email::domain::models::CreatedDraft, EmailErr> {
+        _input: email_core::models::CreateDraftInput,
+    ) -> Result<email_core::models::CreatedDraft, EmailErr> {
         Err(EmailErr::SendAsUnavailable)
     }
 
@@ -302,15 +296,15 @@ impl EmailService for MockEmail {
 
     async fn get_email_thread_previews(
         &self,
-        _req: email::domain::models::GetEmailsRequest,
+        _req: email_core::models::GetEmailsRequest,
     ) -> Result<
         pagination_types::PaginatedCursor<
-            email::domain::models::EnrichedEmailThreadPreview,
+            email_core::models::EnrichedEmailThreadPreview,
             uuid::Uuid,
             pagination_types::SimpleSortMethod,
             (),
         >,
-        email::domain::models::EmailErr,
+        email_core::models::EmailErr,
     > {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
@@ -319,8 +313,8 @@ impl EmailService for MockEmail {
         &self,
         _auth_id: &str,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
-    ) -> Result<Option<email::domain::models::Link>, email::domain::models::EmailErr> {
-        Ok(Some(email::domain::models::Link {
+    ) -> Result<Option<email_core::models::Link>, email_core::models::EmailErr> {
+        Ok(Some(email_core::models::Link {
             id: Uuid::new_v4(),
             macro_id: MacroUserIdStr::parse_from_str("macro|example@test.com").unwrap(),
             fusionauth_user_id: String::new(),
@@ -336,15 +330,15 @@ impl EmailService for MockEmail {
     async fn resolve_sending_inbox(
         &self,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
-        _request: email::domain::models::SendingInboxRequest<'_>,
-    ) -> Result<email::domain::models::ResolvedSendingInbox, email::domain::models::EmailErr> {
+        _request: email_core::models::SendingInboxRequest<'_>,
+    ) -> Result<email_core::models::ResolvedSendingInbox, email_core::models::EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn get_inboxes_for_macro_id(
         &self,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
-    ) -> Result<Vec<email::domain::models::Link>, email::domain::models::EmailErr> {
+    ) -> Result<Vec<email_core::models::Link>, email_core::models::EmailErr> {
         Ok(Vec::new())
     }
 
@@ -352,7 +346,7 @@ impl EmailService for MockEmail {
         &self,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
         _thread_id: EmailThreadId,
-    ) -> Result<Option<email::domain::models::Link>, email::domain::models::EmailErr> {
+    ) -> Result<Option<email_core::models::Link>, email_core::models::EmailErr> {
         Ok(None)
     }
 
@@ -361,7 +355,7 @@ impl EmailService for MockEmail {
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
         _offset: i64,
         _limit: i64,
-    ) -> Result<Option<email::domain::models::Thread>, EmailErr> {
+    ) -> Result<Option<email_core::models::Thread>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -370,16 +364,16 @@ impl EmailService for MockEmail {
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
         _offset: i64,
         _limit: i64,
-    ) -> Result<Option<email::domain::models::ParsedThread>, EmailErr> {
+    ) -> Result<Option<email_core::models::ParsedThread>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn create_draft(
         &self,
-        _link: &email::domain::models::Link,
-        _accessible_inboxes: &[email::domain::models::Link],
-        _input: email::domain::models::CreateDraftInput,
-    ) -> Result<email::domain::models::CreatedDraft, EmailErr> {
+        _link: &email_core::models::Link,
+        _accessible_inboxes: &[email_core::models::Link],
+        _input: email_core::models::CreateDraftInput,
+    ) -> Result<email_core::models::CreatedDraft, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -387,8 +381,8 @@ impl EmailService for MockEmail {
         &self,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
         _link_id: Option<uuid::Uuid>,
-        _input: email::domain::models::CreateDraftInput,
-    ) -> Result<email::domain::models::SavedUserDraft, EmailErr> {
+        _input: email_core::models::CreateDraftInput,
+    ) -> Result<email_core::models::SavedUserDraft, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -397,41 +391,41 @@ impl EmailService for MockEmail {
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
         _draft_id: uuid::Uuid,
         _expected_generation: i32,
-    ) -> Result<email::domain::models::DeletedUserDraft, EmailErr> {
+    ) -> Result<email_core::models::DeletedUserDraft, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn send_message(
         &self,
-        _link: &email::domain::models::Link,
-        _accessible_inboxes: &[email::domain::models::Link],
-        _input: email::domain::models::CreateDraftInput,
-    ) -> Result<email::domain::models::CreatedDraft, EmailErr> {
+        _link: &email_core::models::Link,
+        _accessible_inboxes: &[email_core::models::Link],
+        _input: email_core::models::CreateDraftInput,
+    ) -> Result<email_core::models::CreatedDraft, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn list_labels(
         &self,
-        _link: &email::domain::models::Link,
-    ) -> Result<Vec<email::domain::models::LinkLabel>, EmailErr> {
+        _link: &email_core::models::Link,
+    ) -> Result<Vec<email_core::models::LinkLabel>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn update_thread_labels(
         &self,
-        _link: &email::domain::models::Link,
+        _link: &email_core::models::Link,
         _thread_id: EmailThreadId,
         _label_id: uuid::Uuid,
         _add: bool,
-    ) -> Result<email::domain::models::UpdateThreadLabelsResult, EmailErr> {
+    ) -> Result<email_core::models::UpdateThreadLabelsResult, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn update_thread_project(
         &self,
-        _thread_receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        _thread_receipt: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
         _project_receipt: Option<
-            EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+            EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
         >,
     ) -> Result<Option<String>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
@@ -439,9 +433,9 @@ impl EmailService for MockEmail {
 
     async fn upsert_email_filter(
         &self,
-        _link: &email::domain::models::Link,
-        _input: email::domain::models::UpsertEmailFilterInput,
-    ) -> Result<email::domain::models::EmailFilterWrite<email::domain::models::EmailFilter>, EmailErr>
+        _link: &email_core::models::Link,
+        _input: email_core::models::UpsertEmailFilterInput,
+    ) -> Result<email_core::models::EmailFilterWrite<email_core::models::EmailFilter>, EmailErr>
     {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
@@ -449,25 +443,25 @@ impl EmailService for MockEmail {
     async fn set_sender_policy(
         &self,
         _actor: &macro_user_id::user_id::MacroUserIdStr<'_>,
-        _link: &email::domain::models::Link,
+        _link: &email_core::models::Link,
         _sender_email: &str,
-        _policy: email::domain::models::SenderPolicy,
+        _policy: email_core::models::SenderPolicy,
     ) -> Result<(), EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn delete_email_filter(
         &self,
-        _link: &email::domain::models::Link,
+        _link: &email_core::models::Link,
         _filter_id: Uuid,
-    ) -> Result<email::domain::models::EmailFilterWrite<bool>, EmailErr> {
+    ) -> Result<email_core::models::EmailFilterWrite<bool>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn list_email_filters(
         &self,
-        _link: &email::domain::models::Link,
-    ) -> Result<Vec<email::domain::models::EmailFilter>, EmailErr> {
+        _link: &email_core::models::Link,
+    ) -> Result<Vec<email_core::models::EmailFilter>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 }
@@ -475,33 +469,33 @@ impl EmailService for MockEmail {
 #[derive(Clone)]
 struct MockEntityAccess;
 
-impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
+impl entity_access_core::ports::EntityAccessService for MockEntityAccess {
     async fn generate_entity_access_receipt<
-        T: entity_access::domain::models::RequiredPermission,
+        T: entity_access_core::models::RequiredPermission,
     >(
         &self,
         _user_id: &macro_user_id::user_id::MacroUserId<macro_user_id::lowercased::Lowercase<'_>>,
         _user_org_id: Option<i64>,
         _entity_id: &str,
-        _entity_type: entity_access::domain::models::EntityType,
+        _entity_type: entity_access_core::models::EntityType,
     ) -> Result<
-        entity_access::domain::models::EntityAccessReceipt<T>,
-        entity_access::domain::models::AccessError,
+        entity_access_core::models::EntityAccessReceipt<T>,
+        entity_access_core::models::AccessError,
     > {
         unimplemented!()
     }
 
     async fn generate_bot_entity_access_receipt<
-        T: entity_access::domain::models::RequiredPermission,
+        T: entity_access_core::models::RequiredPermission,
     >(
         &self,
         _bot_id: BotId,
         _scope: BotAccessScope,
         _entity_id: &str,
-        _entity_type: entity_access::domain::models::EntityType,
+        _entity_type: entity_access_core::models::EntityType,
     ) -> Result<
-        entity_access::domain::models::EntityAccessReceipt<T>,
-        entity_access::domain::models::AccessError,
+        entity_access_core::models::EntityAccessReceipt<T>,
+        entity_access_core::models::AccessError,
     > {
         unimplemented!()
     }
@@ -512,10 +506,10 @@ impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
             &macro_user_id::user_id::MacroUserId<macro_user_id::lowercased::Lowercase<'_>>,
         >,
         _entity_id: &str,
-        _entity_type: entity_access::domain::models::EntityType,
+        _entity_type: entity_access_core::models::EntityType,
     ) -> Result<
-        Option<entity_access::domain::models::AccessLevel>,
-        entity_access::domain::models::AccessError,
+        Option<entity_access_core::models::AccessLevel>,
+        entity_access_core::models::AccessError,
     > {
         unimplemented!()
     }
@@ -526,11 +520,11 @@ impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
             &macro_user_id::user_id::MacroUserId<macro_user_id::lowercased::Lowercase<'_>>,
         >,
         _entity_id: &str,
-        _entity_type: entity_access::domain::models::EntityType,
-        _required_level: entity_access::domain::models::AccessLevel,
+        _entity_type: entity_access_core::models::EntityType,
+        _required_level: entity_access_core::models::AccessLevel,
     ) -> Result<
-        entity_access::domain::models::AccessLevel,
-        entity_access::domain::models::AccessError,
+        entity_access_core::models::AccessLevel,
+        entity_access_core::models::AccessError,
     > {
         unimplemented!()
     }
@@ -538,11 +532,11 @@ impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
     async fn check_public_access(
         &self,
         _entity_id: &str,
-        _entity_type: entity_access::domain::models::EntityType,
-        _required_level: entity_access::domain::models::AccessLevel,
+        _entity_type: entity_access_core::models::EntityType,
+        _required_level: entity_access_core::models::AccessLevel,
     ) -> Result<
-        entity_access::domain::models::AccessLevel,
-        entity_access::domain::models::AccessError,
+        entity_access_core::models::AccessLevel,
+        entity_access_core::models::AccessError,
     > {
         unimplemented!()
     }
@@ -553,11 +547,11 @@ impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
             &macro_user_id::user_id::MacroUserId<macro_user_id::lowercased::Lowercase<'_>>,
         >,
         _entity_id: &str,
-        _entity_type: entity_access::domain::models::EntityType,
+        _entity_type: entity_access_core::models::EntityType,
         _user_org_id: Option<i64>,
     ) -> Result<
-        entity_access::domain::models::EntityPermission,
-        entity_access::domain::models::AccessError,
+        entity_access_core::models::EntityPermission,
+        entity_access_core::models::AccessError,
     > {
         unimplemented!()
     }
@@ -568,14 +562,14 @@ impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
             &macro_user_id::user_id::MacroUserId<macro_user_id::lowercased::Lowercase<'_>>,
         >,
         _entity_id: &str,
-        _entity_type: entity_access::domain::models::EntityType,
+        _entity_type: entity_access_core::models::EntityType,
     ) -> Result<
         (
-            entity_access::domain::models::EntityPermission,
+            entity_access_core::models::EntityPermission,
             uuid::Uuid,
-            entity_access::domain::models::TeamRole,
+            entity_access_core::models::TeamRole,
         ),
-        entity_access::domain::models::AccessError,
+        entity_access_core::models::AccessError,
     > {
         unimplemented!()
     }
@@ -583,8 +577,8 @@ impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
     async fn get_users_by_entity(
         &self,
         _entity_id: &str,
-        _entity_type: entity_access::domain::models::EntityType,
-    ) -> Result<Vec<MacroUserIdStr<'static>>, entity_access::domain::models::AccessError> {
+        _entity_type: entity_access_core::models::EntityType,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, entity_access_core::models::AccessError> {
         unimplemented!()
     }
 
@@ -592,8 +586,8 @@ impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
         &self,
         _call_id: &Uuid,
     ) -> Result<
-        Option<entity_access::domain::models::CallChannelInfo>,
-        entity_access::domain::models::AccessError,
+        Option<entity_access_core::models::CallChannelInfo>,
+        entity_access_core::models::AccessError,
     > {
         unimplemented!()
     }
@@ -602,8 +596,8 @@ impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
         &self,
         _channel_id: &Uuid,
     ) -> Result<
-        Option<entity_access::domain::models::CallChannelInfo>,
-        entity_access::domain::models::AccessError,
+        Option<entity_access_core::models::CallChannelInfo>,
+        entity_access_core::models::AccessError,
     > {
         unimplemented!()
     }
@@ -612,8 +606,8 @@ impl entity_access::domain::ports::EntityAccessService for MockEntityAccess {
         &self,
         _user_id: &macro_user_id::user_id::MacroUserId<macro_user_id::lowercased::Lowercase<'_>>,
     ) -> Result<
-        Option<entity_access::domain::models::UserTeamInfo>,
-        entity_access::domain::models::AccessError,
+        Option<entity_access_core::models::UserTeamInfo>,
+        entity_access_core::models::AccessError,
     > {
         Ok(None)
     }
@@ -634,10 +628,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
@@ -765,7 +759,7 @@ async fn internal_credentials_use_the_acting_user() {
 
 struct MockEmailLinkResult {
     get_link_result: Arc<
-        dyn Fn() -> Result<Option<email::domain::models::Link>, email::domain::models::EmailErr>
+        dyn Fn() -> Result<Option<email_core::models::Link>, email_core::models::EmailErr>
             + Send
             + Sync,
     >,
@@ -784,7 +778,7 @@ impl EmailService for MockEmailLinkResult {
     async fn resolve_message_operation(
         &self,
         _actor: macro_user_id::user_id::MacroUserIdStr<'static>,
-        _request: email::domain::models::mailbox_operation::MessageResolutionRequest,
+        _request: email_core::models::mailbox_operation::MessageResolutionRequest,
     ) -> Result<Uuid, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("unused test capability")))
     }
@@ -793,8 +787,8 @@ impl EmailService for MockEmailLinkResult {
         &self,
         _user: MacroUserIdStr<'static>,
         _link: Option<uuid::Uuid>,
-        _input: email::domain::models::CreateDraftInput,
-    ) -> Result<email::domain::models::CreatedDraft, EmailErr> {
+        _input: email_core::models::CreateDraftInput,
+    ) -> Result<email_core::models::CreatedDraft, EmailErr> {
         Err(EmailErr::SendAsUnavailable)
     }
 
@@ -817,15 +811,15 @@ impl EmailService for MockEmailLinkResult {
 
     async fn get_email_thread_previews(
         &self,
-        _req: email::domain::models::GetEmailsRequest,
+        _req: email_core::models::GetEmailsRequest,
     ) -> Result<
         pagination_types::PaginatedCursor<
-            email::domain::models::EnrichedEmailThreadPreview,
+            email_core::models::EnrichedEmailThreadPreview,
             uuid::Uuid,
             pagination_types::SimpleSortMethod,
             (),
         >,
-        email::domain::models::EmailErr,
+        email_core::models::EmailErr,
     > {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
@@ -834,22 +828,22 @@ impl EmailService for MockEmailLinkResult {
         &self,
         _auth_id: &str,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
-    ) -> Result<Option<email::domain::models::Link>, email::domain::models::EmailErr> {
+    ) -> Result<Option<email_core::models::Link>, email_core::models::EmailErr> {
         (self.get_link_result)()
     }
 
     async fn resolve_sending_inbox(
         &self,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
-        _request: email::domain::models::SendingInboxRequest<'_>,
-    ) -> Result<email::domain::models::ResolvedSendingInbox, email::domain::models::EmailErr> {
+        _request: email_core::models::SendingInboxRequest<'_>,
+    ) -> Result<email_core::models::ResolvedSendingInbox, email_core::models::EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn get_inboxes_for_macro_id(
         &self,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
-    ) -> Result<Vec<email::domain::models::Link>, email::domain::models::EmailErr> {
+    ) -> Result<Vec<email_core::models::Link>, email_core::models::EmailErr> {
         (self.get_link_result)().map(|opt| opt.into_iter().collect())
     }
 
@@ -857,7 +851,7 @@ impl EmailService for MockEmailLinkResult {
         &self,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
         _thread_id: EmailThreadId,
-    ) -> Result<Option<email::domain::models::Link>, email::domain::models::EmailErr> {
+    ) -> Result<Option<email_core::models::Link>, email_core::models::EmailErr> {
         (self.get_link_result)()
     }
 
@@ -866,7 +860,7 @@ impl EmailService for MockEmailLinkResult {
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
         _offset: i64,
         _limit: i64,
-    ) -> Result<Option<email::domain::models::Thread>, EmailErr> {
+    ) -> Result<Option<email_core::models::Thread>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -875,16 +869,16 @@ impl EmailService for MockEmailLinkResult {
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
         _offset: i64,
         _limit: i64,
-    ) -> Result<Option<email::domain::models::ParsedThread>, EmailErr> {
+    ) -> Result<Option<email_core::models::ParsedThread>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn create_draft(
         &self,
-        _link: &email::domain::models::Link,
-        _accessible_inboxes: &[email::domain::models::Link],
-        _input: email::domain::models::CreateDraftInput,
-    ) -> Result<email::domain::models::CreatedDraft, EmailErr> {
+        _link: &email_core::models::Link,
+        _accessible_inboxes: &[email_core::models::Link],
+        _input: email_core::models::CreateDraftInput,
+    ) -> Result<email_core::models::CreatedDraft, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -892,8 +886,8 @@ impl EmailService for MockEmailLinkResult {
         &self,
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
         _link_id: Option<uuid::Uuid>,
-        _input: email::domain::models::CreateDraftInput,
-    ) -> Result<email::domain::models::SavedUserDraft, EmailErr> {
+        _input: email_core::models::CreateDraftInput,
+    ) -> Result<email_core::models::SavedUserDraft, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
@@ -902,41 +896,41 @@ impl EmailService for MockEmailLinkResult {
         _macro_id: macro_user_id::user_id::MacroUserIdStr<'_>,
         _draft_id: uuid::Uuid,
         _expected_generation: i32,
-    ) -> Result<email::domain::models::DeletedUserDraft, EmailErr> {
+    ) -> Result<email_core::models::DeletedUserDraft, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn send_message(
         &self,
-        _link: &email::domain::models::Link,
-        _accessible_inboxes: &[email::domain::models::Link],
-        _input: email::domain::models::CreateDraftInput,
-    ) -> Result<email::domain::models::CreatedDraft, EmailErr> {
+        _link: &email_core::models::Link,
+        _accessible_inboxes: &[email_core::models::Link],
+        _input: email_core::models::CreateDraftInput,
+    ) -> Result<email_core::models::CreatedDraft, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn list_labels(
         &self,
-        _link: &email::domain::models::Link,
-    ) -> Result<Vec<email::domain::models::LinkLabel>, EmailErr> {
+        _link: &email_core::models::Link,
+    ) -> Result<Vec<email_core::models::LinkLabel>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn update_thread_labels(
         &self,
-        _link: &email::domain::models::Link,
+        _link: &email_core::models::Link,
         _thread_id: EmailThreadId,
         _label_id: uuid::Uuid,
         _add: bool,
-    ) -> Result<email::domain::models::UpdateThreadLabelsResult, EmailErr> {
+    ) -> Result<email_core::models::UpdateThreadLabelsResult, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn update_thread_project(
         &self,
-        _thread_receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        _thread_receipt: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
         _project_receipt: Option<
-            EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+            EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
         >,
     ) -> Result<Option<String>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
@@ -944,9 +938,9 @@ impl EmailService for MockEmailLinkResult {
 
     async fn upsert_email_filter(
         &self,
-        _link: &email::domain::models::Link,
-        _input: email::domain::models::UpsertEmailFilterInput,
-    ) -> Result<email::domain::models::EmailFilterWrite<email::domain::models::EmailFilter>, EmailErr>
+        _link: &email_core::models::Link,
+        _input: email_core::models::UpsertEmailFilterInput,
+    ) -> Result<email_core::models::EmailFilterWrite<email_core::models::EmailFilter>, EmailErr>
     {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
@@ -954,25 +948,25 @@ impl EmailService for MockEmailLinkResult {
     async fn set_sender_policy(
         &self,
         _actor: &macro_user_id::user_id::MacroUserIdStr<'_>,
-        _link: &email::domain::models::Link,
+        _link: &email_core::models::Link,
         _sender_email: &str,
-        _policy: email::domain::models::SenderPolicy,
+        _policy: email_core::models::SenderPolicy,
     ) -> Result<(), EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn delete_email_filter(
         &self,
-        _link: &email::domain::models::Link,
+        _link: &email_core::models::Link,
         _filter_id: Uuid,
-    ) -> Result<email::domain::models::EmailFilterWrite<bool>, EmailErr> {
+    ) -> Result<email_core::models::EmailFilterWrite<bool>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 
     async fn list_email_filters(
         &self,
-        _link: &email::domain::models::Link,
-    ) -> Result<Vec<email::domain::models::EmailFilter>, EmailErr> {
+        _link: &email_core::models::Link,
+    ) -> Result<Vec<email_core::models::EmailFilter>, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("Not implemented")))
     }
 }
@@ -2503,7 +2497,7 @@ async fn invalid_date_buckets_are_rejected_before_the_service_runs() {
 #[tokio::test]
 async fn email_rule_resource_failure_is_not_an_empty_soup_page_or_an_opaque_error() {
     use axum::response::IntoResponse;
-    use crm::domain::email_rule_discovery::{EmailRuleLimitExceeded, EmailRuleWorkLimit};
+    use {crm_core::email_rule_discovery::EmailRuleLimitExceeded, crm_core::email_rule_discovery::EmailRuleWorkLimit};
     let error =
         super::SoupErr::EmailErr(EmailErr::EmailRuleLimitExceeded(EmailRuleLimitExceeded {
             limit: EmailRuleWorkLimit::SourceAddresses,

@@ -1,5 +1,5 @@
 use super::*;
-use email::domain::mailbox::inbox_sync::CrmContactRecipient;
+use email_core::mailbox::inbox_sync::CrmContactRecipient;
 use email_types::service::link::Link;
 
 impl BackfillRepository for PgBackfillWorker {

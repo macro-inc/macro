@@ -4,10 +4,7 @@
 use connectors_core::discovery::{AppDirectory, AppTool, Catalog, CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
 use connectors_outbound::fake::FakeConnectors;
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-    MacroAuthorizationState, ValidatedCredential,
-};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedCredential};
 use macro_user_id::cowlike::CowLike as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;

@@ -3,7 +3,7 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use email::domain::{models::PreviewView, ports::EmailService};
+use {email_core::models::PreviewView, email_core::ports::EmailService};
 use filter_ast::Expr;
 use item_filters::{
     SharedEmailFilter,
@@ -837,7 +837,7 @@ where
         {
             Some(inbox) => {
                 let caller_macro_id = request_context.user_id.to_string();
-                let link = email::inbound::toolset::resolve_inbox_selector(
+                let link = email_inbound::toolset::resolve_inbox_selector(
                     &inboxes,
                     &caller_macro_id,
                     Some(inbox),

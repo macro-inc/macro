@@ -9,17 +9,10 @@ use agent_mailbox::wire::{
     AgentMailboxErrorBody, AgentMailboxErrorCode, ExistingAgentMailboxResponse,
 };
 use email_service_url::EmailServiceUrl;
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::{Report, prelude::ResultExt};
-use team_agents::domain::{
-    models::TeamAgentError,
-    oversight::{
-        AgentMailboxReader, MailList, MailPageRequest, TeamAgentMail, TeamAgentMailDirection,
-        TeamAgentMailbox, TeamAgentMailboxFailure, TeamAgentMailboxSetup,
-    },
-    ports::AgentMailboxes,
-};
+use {team_agents_core::models::TeamAgentError, team_agents_core::oversight::AgentMailboxReader, team_agents_core::oversight::MailList, team_agents_core::oversight::MailPageRequest, team_agents_core::oversight::TeamAgentMail, team_agents_core::oversight::TeamAgentMailDirection, team_agents_core::oversight::TeamAgentMailbox, team_agents_core::oversight::TeamAgentMailboxFailure, team_agents_core::oversight::TeamAgentMailboxSetup, team_agents_core::ports::AgentMailboxes};
 
 use crate::outbound::internal_cleanup::InternalCleanup;
 

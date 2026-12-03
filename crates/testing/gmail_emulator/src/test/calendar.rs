@@ -7,12 +7,9 @@ mod push;
 mod sync;
 mod write;
 
-use calendar_events::domain::models::{
-    CalendarEventDraft, CalendarEventUpsert, CalendarProvider, EventTime, GoogleSyncPlan,
-    OccurrenceRange, ProviderCalendarTarget,
-};
-use calendar_events::domain::ports::GoogleEventSyncContext;
-use calendar_events::outbound::google::GoogleCalendarClient;
+use {calendar_events_core::models::CalendarEventDraft, calendar_events_core::models::CalendarEventUpsert, calendar_events_core::models::CalendarProvider, calendar_events_core::models::EventTime, calendar_events_core::models::GoogleSyncPlan, calendar_events_core::models::OccurrenceRange, calendar_events_core::models::ProviderCalendarTarget};
+use calendar_events_core::ports::GoogleEventSyncContext;
+use calendar_events_outbound::google::GoogleCalendarClient;
 use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use uuid::Uuid;

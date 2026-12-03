@@ -6,10 +6,7 @@ use axum::{
     routing::get,
 };
 use chrono::NaiveDate;
-use macro_authorization::{
-    ActingUser, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-    UserOrInternal,
-};
+use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use memory_core::{
     MemoryError, MemoryService,

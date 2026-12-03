@@ -27,7 +27,7 @@ fn coding_preferences_router() -> Router {
             Arc::new(NoopLifecyclePublisher),
             ReplicaId::mint(),
         ),
-        Arc::new(entity_access::domain::ports::NoOpEntityAccessService),
+        Arc::new(entity_access_core::ports::NoOpEntityAccessService),
         MacroAuthorizationState::new(Arc::new(auth)),
     ))
 }

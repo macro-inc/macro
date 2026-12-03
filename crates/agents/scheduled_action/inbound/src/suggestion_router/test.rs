@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::{Result, bail};
 use axum::Router;
 use axum::http::StatusCode;
-use macro_authorization::MacroAuthorizationState;
+use macro_authorization_inbound::MacroAuthorizationState;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::CreationPrincipal;
@@ -57,7 +57,7 @@ impl RoutineSuggestionApi for Suggestions {
         &self,
         _: &MacroUserIdStr<'static>,
         _: &[Surface],
-        _: suggestions::domain::model::GenerationTrigger,
+        _: suggestions_core::model::GenerationTrigger,
         _: chrono_tz::Tz,
         _: scheduled_action_core::suggestions::ports::BriefPart<'_>,
     ) -> Result<String> {
@@ -77,7 +77,7 @@ impl RoutineSuggestionApi for Suggestions {
         _: &MacroUserIdStr<'static>,
         _: &[Uuid],
         _: chrono_tz::Tz,
-    ) -> Result<Vec<(Uuid, suggestions::domain::model::RoutineText)>> {
+    ) -> Result<Vec<(Uuid, suggestions_core::model::RoutineText)>> {
         unreachable!("routes never word cards")
     }
 

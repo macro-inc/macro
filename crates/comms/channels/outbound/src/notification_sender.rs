@@ -12,15 +12,7 @@ use model_notifications::{
     CommonChannelMetadata, DocumentMentionMetadata, NotificationDocumentSubType,
 };
 use model_owner::Owner;
-use notification_hex::domain::{
-    channel_settings::ChannelNotificationKind,
-    models::{
-        SendNotificationRequestBuilder,
-        request::{NotificationStatus, UpdateNotificationsRequest},
-    },
-    ports::NotificationWithdrawal,
-    service::{NotificationIngress, NotificationReader},
-};
+use {notification_core::channel_settings::ChannelNotificationKind, notification_core::models::SendNotificationRequestBuilder, notification_core::models::request::NotificationStatus, notification_core::models::request::UpdateNotificationsRequest, notification_core::ports::NotificationWithdrawal, notification_core::service::NotificationIngress, notification_core::service::NotificationReader};
 use std::{collections::HashSet, sync::Arc};
 use uuid::Uuid;
 

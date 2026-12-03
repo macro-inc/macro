@@ -288,10 +288,10 @@ async fn admission_facts_read_the_row_the_agent_flag_membership_and_creator(pool
 async fn removing_an_agent_keeps_what_it_owns_and_its_key_stops_working(pool: PgPool) {
     use std::sync::Arc;
 
-    use user_api_key::domain::models::UserApiKey;
-    use user_api_key::domain::ports::{UserApiKeyService, UserApiKeysRepo};
-    use user_api_key::domain::service::UserApiKeyServiceImpl;
-    use user_api_key::outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
+    use user_api_key_core::models::UserApiKey;
+    use {user_api_key_core::ports::UserApiKeyService, user_api_key_core::ports::UserApiKeysRepo};
+    use user_api_key_core::service::UserApiKeyServiceImpl;
+    use user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
 
     use crate::agent_api_keys::UserApiKeys;
     use team_agents_core::ports::AgentApiKeys;

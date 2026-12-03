@@ -24,8 +24,8 @@ impl<S: EmailUserService> GraphqlEmailLink<S> {
             .map_err(|error| {
                 tracing::error!(error = ?error, link_id = %self.link_id, "failed to load email senders");
                 let code = match error {
-                    email::domain::models::EmailErr::SendAsPermissionRequired => "NEEDS_REAUTH",
-                    email::domain::models::EmailErr::InboxNotFound => "INBOX_NOT_FOUND",
+                    email_core::models::EmailErr::SendAsPermissionRequired => "NEEDS_REAUTH",
+                    email_core::models::EmailErr::InboxNotFound => "INBOX_NOT_FOUND",
                     _ => "SEND_AS_UNAVAILABLE",
                 };
                 async_graphql::Error::new("email sender addresses are unavailable")

@@ -14,11 +14,8 @@ use crm_core::{
     },
     service::CrmService,
 };
-use entity_access::{
-    domain::{models::MemberTeamRole, ports::EntityAccessService},
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use macro_authorization::{AnyPrincipal, MacroAuthorizationExtractor, MacroAuthorizationService};
+use {entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
+use {macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 
 /// Select the lightweight mailbox-consent projection for thread controls.
 #[derive(serde::Deserialize, utoipa::IntoParams)]

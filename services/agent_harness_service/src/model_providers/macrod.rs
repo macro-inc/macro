@@ -1,14 +1,14 @@
 //! Model discovery over the existing Redis runtime bus.
 
-use agent_harness::domain::capability_discovery::{CapabilityProbeError, RawCapabilityProbe};
+use {agent_harness_core::capability_discovery::CapabilityProbeError, agent_harness_core::capability_discovery::RawCapabilityProbe};
 use std::sync::Arc;
 
 use std::time::Duration;
 
-use agent_harness::domain::model_load::{MacrodModelProbe, ModelProbeError, RawModelProbe};
-use agent_harness::inbound::runtime_gateway::GatewaySender;
-use agent_harness::outbound::forward::COMMAND_CHANNEL;
-use agent_harness::outbound::runtime_registry::RuntimeRegistry;
+use {agent_harness_core::model_load::MacrodModelProbe, agent_harness_core::model_load::ModelProbeError, agent_harness_core::model_load::RawModelProbe};
+use agent_harness_inbound::runtime_gateway::GatewaySender;
+use agent_harness_outbound::forward::COMMAND_CHANNEL;
+use agent_harness_outbound::runtime_registry::RuntimeRegistry;
 use agent_runtime_protocol::domain::schema::v0::ModelProbeResult;
 use harness_id::HarnessId;
 use redis::AsyncCommands as _;
@@ -125,7 +125,7 @@ impl MacrodModelProbe for MacrodModels {
     }
 }
 
-impl agent_harness::domain::capability_discovery::CapabilityProbe for MacrodModels {
+impl agent_harness_core::capability_discovery::CapabilityProbe for MacrodModels {
     type Target = HarnessId;
     async fn probe(
         &self,

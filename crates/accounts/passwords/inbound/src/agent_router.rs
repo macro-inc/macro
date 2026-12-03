@@ -13,10 +13,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, patch, post, put},
 };
-use macro_authorization::{
-    CredentialOrigin, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, UserOnly,
-};
+use {macro_authorization_core::models::CredentialOrigin, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use passwords_core::{
     agent::{

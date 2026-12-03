@@ -4,7 +4,7 @@ use shared_types::item::{
     Item,
     map_item::{map_chat_item, map_document_item, map_project_item},
 };
-use system_properties::{StatusOption, SystemPropertyKey};
+use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 
 #[cfg(test)]
 mod test;

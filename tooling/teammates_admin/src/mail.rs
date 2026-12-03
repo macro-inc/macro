@@ -13,7 +13,7 @@ use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
 use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
 use agent_mailbox::outbound::rollout::CreatorRollout;
 use clap::Subcommand;
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env_var::env_vars;
 use macro_service_urls::DeadSimpleApiUrl;
 use macro_user_id::cowlike::CowLike;

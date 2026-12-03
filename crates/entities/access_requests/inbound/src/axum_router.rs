@@ -11,10 +11,8 @@ use axum::{
     response::IntoResponse,
     routing::{get, post, put},
 };
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
-};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use std::sync::Arc;
@@ -98,7 +96,7 @@ impl TargetPath {
     /// takes the owner in person: an agent or API token can ask, never decide.
     fn require_decider(
         &self,
-        authorization: &macro_authorization::MacroUserAuthentication,
+        authorization: &macro_authorization_core::models::MacroUserAuthentication,
     ) -> Result<(), RequestError> {
         if self.entity_type == ShareEntityType::Harness && !authorization.is_human_session() {
             return Err(RequestError::Forbidden);

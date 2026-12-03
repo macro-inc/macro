@@ -13,7 +13,7 @@ use databases_types::{
     ViewChange,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use sqlx::PgPool;
 
 use super::apply_ops::service;

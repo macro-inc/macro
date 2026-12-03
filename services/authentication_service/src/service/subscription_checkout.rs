@@ -3,7 +3,7 @@
 use std::{collections::HashMap, future::Future, num::NonZeroU64};
 
 use macro_user_id::user_id::MacroUserIdStr;
-use teams::domain::model::{BillingCadence, SeatPlan};
+use {teams_core::model::BillingCadence, teams_core::model::SeatPlan};
 use thiserror::Error;
 
 #[cfg(test)]

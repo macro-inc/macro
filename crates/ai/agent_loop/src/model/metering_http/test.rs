@@ -5,8 +5,8 @@ mod tracking;
 
 use super::super::metering::ProviderSupport;
 use super::*;
-use ai_usage::financial::*;
-use ai_usage::{AiFeature, FinancialFuture, FinancialUsage, UsageContext};
+use ai_usage_core::financial::*;
+use {ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::FinancialUsage, ai_usage_core::UsageContext};
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -580,7 +580,7 @@ async fn live_nonstream_request_outlives_the_cancelled_drain_budget() {
 async fn rig_invalid_tool_retry_is_two_authorized_executions() {
     use crate::{AgentLoop, StreamPart};
     use ai_toolset::AsyncToolCollection;
-    use ai_usage::NoOpUsageRecorder;
+    use ai_usage_core::NoOpUsageRecorder;
     use rig_core::client::CompletionClient;
     use rig_core::providers::gemini;
 

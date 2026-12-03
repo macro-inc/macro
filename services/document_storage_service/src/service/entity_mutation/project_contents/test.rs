@@ -3,13 +3,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use entity_access::domain::{
-    models::{
-        AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity as AccessEntity,
-        EntityPermission, OwnerAccessLevel, TeamRole, UserTeamInfo,
-    },
-    ports::NoOpEntityAccessService,
-};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity as AccessEntity, entity_access_core::models::EntityPermission, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::ports::NoOpEntityAccessService};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},

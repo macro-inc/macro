@@ -4,13 +4,8 @@ use std::sync::{Arc, Mutex};
 
 use axum::http::header;
 use chrono::{DateTime, TimeZone, Utc};
-use entity_access::domain::models::{
-    AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity as AccessEntity,
-    EntityPermission, RequiredPermission, TeamRole, UserTeamInfo,
-};
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity as AccessEntity, entity_access_core::models::EntityPermission, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use model_user::UserContext;
 use rootcause::Report;
@@ -43,7 +38,7 @@ impl RemindersService for FakeRemindersService {
         unreachable!()
     }
 }
-use entity_access::domain::models::EntityAccessReceipt;
+use entity_access_core::models::EntityAccessReceipt;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -86,10 +81,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(

@@ -1,8 +1,8 @@
 //! Unfiling a trashed folder's databases and forms through their owning crates.
 
 use databases::outbound::pg_databases_repo::PgDatabaseFolders;
-use forms::outbound::pg_forms_repo::PgFormsRepo;
-use projects_hex::domain::ports::FiledItemsUnfiler;
+use forms_outbound::pg_forms_repo::PgFormsRepo;
+use folder_core::ports::FiledItemsUnfiler;
 use sqlx::PgPool;
 
 /// Returns the databases and forms filed in trashed folders to the root.

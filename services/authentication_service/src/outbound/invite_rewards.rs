@@ -2,12 +2,9 @@
 
 use std::sync::Arc;
 
-use ai_billing::domain::{
-    CreditGrantRepo, FreeAllowanceBonusRepo, InviteReward, InviteRewardService,
-    ports::EntitlementSource,
-};
+use {ai_billing_core::CreditGrantRepo, ai_billing_core::FreeAllowanceBonusRepo, ai_billing_core::InviteReward, ai_billing_core::InviteRewardService, ai_billing_core::ports::EntitlementSource};
 use macro_user_id::user_id::MacroUserIdStr;
-use teams::domain::invite_rewards::{InviteRewardEvent, InviteRewardFuture, InviteRewarder};
+use {teams_core::invite_rewards::InviteRewardEvent, teams_core::invite_rewards::InviteRewardFuture, teams_core::invite_rewards::InviteRewarder};
 
 /// Books invite and referral rewards with [`InviteRewardService`].
 pub(crate) struct BillingInviteRewards<E, G, B> {
@@ -77,7 +74,7 @@ where
     }
 }
 
-impl<E, G, B> referral::domain::ports::ReferralRewarder for BillingInviteRewards<E, G, B>
+impl<E, G, B> referral_core::ports::ReferralRewarder for BillingInviteRewards<E, G, B>
 where
     E: EntitlementSource,
     G: CreditGrantRepo,

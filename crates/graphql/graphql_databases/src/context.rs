@@ -2,10 +2,10 @@
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
-use database_sql_runner::view_rows::{ViewRowsPage, ViewRowsRequest, ViewRowsService};
+use {database_sql_runner_core::view_rows::ViewRowsPage, database_sql_runner_core::view_rows::ViewRowsRequest, database_sql_runner_core::view_rows::ViewRowsService};
 use databases::domain::{models::Viewer, receipt::database_receipt};
 use databases_types::DatabaseId;
-use entity_access::domain::{models::ViewAccessLevel, ports::EntityAccessService};
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use graphql_soup::SoupItemDataLoader;
 use macro_user_id::user_id::MacroUserIdStr;
 

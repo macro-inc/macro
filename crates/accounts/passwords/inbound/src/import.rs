@@ -6,7 +6,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOnly};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOnly};
 use passwords_core::models::{Error, ImportBatch, ImportBatchResult, ItemView, MatchNames, TeamId};
 use uuid::Uuid;
 

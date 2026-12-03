@@ -52,7 +52,7 @@ async fn view_router_with_log(log: Vec<agent_session_core::model::AgentSessionLo
             Arc::new(NoopLifecyclePublisher),
             ReplicaId::mint(),
         ),
-        Arc::new(entity_access::domain::ports::NoOpEntityAccessService),
+        Arc::new(entity_access_core::ports::NoOpEntityAccessService),
         MacroAuthorizationState::new(Arc::new(auth)),
     ))
 }
@@ -80,7 +80,7 @@ async fn detached_session_returns_saved_metadata() {
             Request::builder()
                 .uri(format!("/{}", AgentSessionId::TEST_A))
                 .header(
-                    macro_authorization::INTERNAL_API_KEY_HEADER,
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
                     "test-internal-key",
                 )
                 .body(Body::empty())
@@ -106,7 +106,7 @@ async fn folded_log_serves_the_folded_conversation() {
             Request::builder()
                 .uri(format!("/{}/log/folded", AgentSessionId::TEST_A))
                 .header(
-                    macro_authorization::INTERNAL_API_KEY_HEADER,
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
                     "test-internal-key",
                 )
                 .body(Body::empty())

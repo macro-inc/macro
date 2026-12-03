@@ -295,7 +295,7 @@ async fn a_drafted_suggestion_past_the_suggestions_limit_keeps_nothing(pool: PgP
     let a = user(USER_A);
     // One generation already added its most suggestions.
     let full = generation(&pool, USER_A).await;
-    for _ in 0..suggestions::domain::service::NEW_PER_GENERATION {
+    for _ in 0..suggestions_core::service::NEW_PER_GENERATION {
         stored(
             repo.add(&a, Uuid::now_v7(), full, &drafted(), Utc::now())
                 .await
@@ -310,7 +310,7 @@ async fn a_drafted_suggestion_past_the_suggestions_limit_keeps_nothing(pool: PgP
     );
     assert_eq!(
         repo.suggestions(&a).await.unwrap().len(),
-        usize::try_from(suggestions::domain::service::NEW_PER_GENERATION).unwrap()
+        usize::try_from(suggestions_core::service::NEW_PER_GENERATION).unwrap()
     );
 }
 

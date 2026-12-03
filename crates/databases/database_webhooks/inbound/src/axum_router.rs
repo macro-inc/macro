@@ -15,10 +15,10 @@ use axum::routing::{delete, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use databases_types::{DatabaseId, RowId, TableId};
-use entity_access::domain::models::EditAccessLevel;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::DatabaseAccessLevelExtractor;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use entity_access_core::models::EditAccessLevel;
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::DatabaseAccessLevelExtractor;
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use utoipa::OpenApi;
@@ -129,9 +129,9 @@ async fn refuse_programs<Authorization: MacroAuthorizationService>(
 ) -> axum::response::Response {
     use axum::extract::FromRequestParts as _;
     let (mut parts, body) = request.into_parts();
-    let principal = match macro_authorization::OptionalMacroAuthorizationExtractor::<
+    let principal = match macro_authorization_inbound::OptionalMacroAuthorizationExtractor::<
         Authorization,
-        macro_authorization::AnyPrincipal,
+        macro_authorization_inbound::AnyPrincipal,
     >::from_request_parts(&mut parts, &authorization)
     .await
     {
@@ -139,13 +139,13 @@ async fn refuse_programs<Authorization: MacroAuthorizationService>(
         Err(rejection) => return rejection.into_response(),
     };
     let program = match &principal {
-        Some(macro_authorization::MacroAuthorization::User(user)) => {
-            macro_authorization::is_program_run(user.attribution(), &parts.headers)
+        Some(macro_authorization_core::models::MacroAuthorization::User(user)) => {
+            macro_authorization_inbound::is_program_run(user.attribution(), &parts.headers)
         }
-        Some(macro_authorization::MacroAuthorization::Bot(_)) => true,
+        Some(macro_authorization_core::models::MacroAuthorization::Bot(_)) => true,
         _ => parts
             .headers
-            .contains_key(macro_authorization::CODE_EXECUTION_HEADER),
+            .contains_key(macro_authorization_inbound::CODE_EXECUTION_HEADER),
     };
     if program {
         tracing::warn!("refused creating a database webhook to a program");

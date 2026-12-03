@@ -4,12 +4,7 @@ use super::TeamToolContext;
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use entity_access::domain::{
-    models::{
-        AccessError, Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole,
-    },
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use teams_core::{

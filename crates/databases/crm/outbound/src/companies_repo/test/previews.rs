@@ -9,17 +9,10 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, request::Builder},
 };
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use harness_id::HarnessId;
-use macro_authorization::{
-    AuthorizedUserApiKey, CredentialOrigin, HARNESS_TOKEN_HEADER, HarnessAuthentication,
-    HarnessAuthorizationOwner, HarnessAuthorizer, INTERNAL_API_KEY_HEADER,
-    INTERNAL_MACRO_USER_ID_HEADER, InternalAuthConfig, JwtValidator, MacroAuthorizationError,
-    MacroAuthorizationServiceImpl, MacroAuthorizationState, MacroUserAuthentication,
-    NoBotAuthorizer, USER_API_KEY_HEADER, UserApiKeyAuthorizer, ValidatedCredential,
-    ValidatedIdentity,
-};
+use {macro_authorization_core::models::AuthorizedUserApiKey, macro_authorization_core::models::CredentialOrigin, macro_authorization_inbound::HARNESS_TOKEN_HEADER, macro_authorization_core::models::HarnessAuthentication, macro_authorization_core::models::HarnessAuthorizationOwner, macro_authorization_core::ports::HarnessAuthorizer, macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_inbound::USER_API_KEY_HEADER, macro_authorization_core::ports::UserApiKeyAuthorizer, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;

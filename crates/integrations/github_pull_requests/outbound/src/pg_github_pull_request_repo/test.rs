@@ -423,7 +423,7 @@ async fn partial_git_refs_replace_name_and_sha_together(pool: PgPool) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn linked_people_stay_source_scoped_and_resolve_current_links(pool: PgPool) {
-    use foreign_entity::domain::models::SourceId;
+    use foreign_entity_core::models::SourceId;
     use macro_user_id::user_id::MacroUserIdStr;
     use std::collections::BTreeMap;
 

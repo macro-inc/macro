@@ -7,9 +7,7 @@ use crm_core::{
     model::CrmTeamSettingsPatch,
     service::{CrmService, CrmServiceImpl},
 };
-use entity_access::domain::{
-    models::EntityType, ports::EntityAccessService, service::EntityAccessServiceImpl,
-};
+use {entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use macro_user_id::user_id::MacroUserIdStr;
 

@@ -1,5 +1,5 @@
 use super::*;
-use import::domain::ports::{ImportError as LedgerError, Result as LedgerResult};
+use {import_core::ports::ImportError as LedgerError, import_core::ports::Result as LedgerResult};
 use macro_user_id::cowlike::CowLike;
 
 struct Canonical {

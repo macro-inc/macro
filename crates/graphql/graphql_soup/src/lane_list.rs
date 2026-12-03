@@ -17,16 +17,13 @@ use std::{
 };
 
 use async_graphql::Context;
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole};
 use item_filters::ast::EntityFilterAst;
 use pagination_types::{
     CursorVal, Identify, PaginateOn as _, PaginatedOpaqueCursor, SimpleSortMethod, SortOn,
     TypeEraseCursor as _,
 };
-use soup::domain::{
-    models::{SoupErr, SoupProjectionHydration, SoupQuery, SoupRequest, SoupSortDirection},
-    ports::{SoupOutput, SoupService},
-};
+use {soup_core::models::SoupErr, soup_core::models::SoupProjectionHydration, soup_core::models::SoupQuery, soup_core::models::SoupRequest, soup_core::models::SoupSortDirection, soup_core::ports::SoupOutput, soup_core::ports::SoupService};
 use soup_types::item::SoupItem;
 
 use tokio::time::Instant;

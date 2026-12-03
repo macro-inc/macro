@@ -1,5 +1,5 @@
 //! Durable publication of email backfill outbox rows.
-use email::domain::backfill_jobs::outbox::{drain_crm, drain_email_completion, drain_email_init};
+use {email_core::backfill_jobs::outbox::drain_crm, email_core::backfill_jobs::outbox::drain_email_completion, email_core::backfill_jobs::outbox::drain_email_init};
 use sqlx::PgPool;
 use sqs_client::SQS;
 

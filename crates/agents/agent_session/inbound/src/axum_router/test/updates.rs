@@ -70,7 +70,7 @@ async fn updates_list_only_the_callers_stalled_sessions() {
     );
     let state = AgentSessionRouterState::new(
         sessions,
-        Arc::new(entity_access::domain::ports::NoOpEntityAccessService),
+        Arc::new(entity_access_core::ports::NoOpEntityAccessService),
         MacroAuthorizationState::new(Arc::new(auth)),
     );
     let router: Router = crate::axum_router::updates::agent_session_updates_router(state.clone());

@@ -8,19 +8,8 @@ publish = false
 default = ["inbound", "outbound", "agent_session_core/default"]
 ai_tools = ["inbound", "agent_session_core/ai_tools"]
 cli = ["outbound", "agent_session_core/cli"]
-inbound = [
-  "agent_session_core/admission",
-  "macro_authorization/axum",
-  "schema",
-  "agent_session_core/inbound",
-]
-outbound = [
-  "agent_session_core/admission",
-  "bots/outbound",
-  "macro_user_id/sqlx",
-  "macro_authorization/axum",
-  "agent_session_core/outbound",
-]
+inbound = ["agent_session_core/admission", "schema", "agent_session_core/inbound"]
+outbound = ["agent_session_core/admission", "bots_core/outbound", "bots_core/ports", "bots_outbound/outbound", "macro_user_id/sqlx", "agent_session_core/outbound"]
 schema = [
   "agent_runtime_protocol/utoipa",
   "macro_user_id/schema",
@@ -36,23 +25,17 @@ agent_fold = { workspace = true, default-features = true }
 agent_loop = { workspace = true }
 agent_runtime_protocol = { workspace = true, default-features = true }
 agent_session_core = { workspace = true, default-features = false, features = ["admission", "outbound"] }
-ai_usage = { workspace = true }
 anyhow = { workspace = true }
 bot_id = { workspace = true }
-bots = { workspace = true, features = ["outbound"] }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true }
 entity_access_db_utils = { workspace = true }
 entity_kind = { workspace = true }
-entity_registry = { workspace = true }
 entity_registry_db_utils = { workspace = true }
 lazy-regex = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
-macro_event_broker = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true, features = ["sqlx"] }
 macro_uuid = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["ports", "schema"] }
 model_owner = { workspace = true }
 permissions_types = { workspace = true }
 reqwest = { workspace = true }
@@ -64,6 +47,14 @@ sqlx = { workspace = true, features = ["json"] }
 tracing = { workspace = true }
 trigger_context = { workspace = true }
 uuid = { workspace = true }
+ai_usage_core = {workspace = true, default-features = false}
+bots_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+bots_outbound = {workspace = true, features = ["outbound"], default-features = false}
+entity_registry_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["ports", "schema"], default-features = false}
+messages_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
@@ -71,8 +62,7 @@ agent-client-protocol = { workspace = true }
 agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
 agent_session_inbound = { workspace = true, default-features = false }
 bot_id = { workspace = true, features = ["test-utils"] }
-entity_access = { workspace = true, default-features = true }
 entity_access_outbound = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["outbound"] }
 tokio = { workspace = true, features = ["fs", "io-std", "io-util", "macros", "net", "rt-multi-thread", "time", "test-util"] }
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}

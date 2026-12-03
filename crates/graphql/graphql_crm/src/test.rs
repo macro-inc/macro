@@ -2,12 +2,10 @@ use std::sync::{Arc, Mutex};
 
 use async_graphql::{Context, EmptyMutation, EmptySubscription, ID, Object, Request, Schema};
 use chrono::Utc;
-use crm::domain::pipelines::{
-    AccessiblePipeline, Pipeline, PipelineEntry, PipelineRecordType, PipelineSharing,
-};
+use {crm_core::pipelines::AccessiblePipeline, crm_core::pipelines::Pipeline, crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineSharing};
 use databases::domain::models::{Column, ColumnDetail, ColumnId, DatabaseId, RowId, TableId};
 use databases_types::position::key_between;
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use properties_types::{
     DataType,
@@ -40,7 +38,7 @@ impl CrmPipelineApi for FakePipelines {
         records: &'a [Uuid],
     ) -> std::pin::Pin<
         Box<
-            dyn Future<Output = Result<Vec<PipelineEntry>, crm::domain::pipelines::PipelineError>>
+            dyn Future<Output = Result<Vec<PipelineEntry>, crm_core::pipelines::PipelineError>>
                 + Send
                 + 'a,
         >,
@@ -67,8 +65,8 @@ impl CrmPipelineApi for FakePipelines {
         Box<
             dyn Future<
                     Output = Result<
-                        Vec<crm::domain::pipelines::PipelineRowReference>,
-                        crm::domain::pipelines::PipelineError,
+                        Vec<crm_core::pipelines::PipelineRowReference>,
+                        crm_core::pipelines::PipelineError,
                     >,
                 > + Send
                 + 'a,

@@ -1,11 +1,8 @@
 //! Handler for editing projects.
 
 use axum::{Extension, Json, extract::State};
-use entity_access::{
-    domain::{models::EditAccessLevel, ports::EntityAccessService},
-    inbound::axum_extractors::{ProjectAccessLevelExtractor, ProjectBodyAccessLevelExtractorV2},
-};
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ProjectAccessLevelExtractor, entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use shared_types::{
     project::{BasicProject, request::PatchProjectRequestV2},
     response::{GenericSuccessResponse, SuccessResponse},
@@ -48,7 +45,7 @@ where
     let body = body.into_inner();
     // A scoped session shares nothing; this route's path can't say whether
     // its body does.
-    agent_correlation::context::refuse_sharing(body.share_permission.is_some())
+    agent_attribution::context::refuse_sharing(body.share_permission.is_some())
         .map_err(|refused| ProjectError::Forbidden(refused.to_string()))?;
     state
         .service

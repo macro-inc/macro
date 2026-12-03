@@ -80,8 +80,8 @@ pub async fn router(
     // Agent teammates' brains authenticate with their own Macro API key; no
     // one else's user key is accepted here.
     let user_api_keys = Arc::new(agent_keys::AgentUserApiKeys::new(
-        macro_authorization::PgUserApiKeyAuthorizer::new(
-            macro_authorization::PgUserApiKeyAuthorizationRepo::new(db.clone()),
+        macro_authorization_outbound::PgUserApiKeyAuthorizer::new(
+            macro_authorization_outbound::PgUserApiKeyAuthorizationRepo::new(db.clone()),
         ),
         rollout,
     ));
@@ -230,7 +230,7 @@ async fn build_auth_proxy(
         .context("failed to initialize redis client for MCP auth proxy")?;
     let legacy_clients = Arc::new(RedisClientRegistry::new(redis_client.clone()));
     let macro_api_tokens = macro_api_tokens::SignedMacroApiTokens {
-        signer: agent_egress::outbound::macro_mcp::MacroApiTokenSigner::new(
+        signer: agent_egress_outbound::macro_mcp::MacroApiTokenSigner::new(
             db.clone(),
             config.macro_api_token_issuer.as_ref(),
             config.macro_api_token_private_secret_key.as_ref(),

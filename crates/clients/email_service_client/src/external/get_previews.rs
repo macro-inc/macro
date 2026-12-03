@@ -1,6 +1,6 @@
 use super::EmailServiceClientExternal;
 use anyhow::Result;
-use email::inbound::axum::api_types::ApiPaginatedThreadCursor;
+use email_inbound::axum::api_types::ApiPaginatedThreadCursor;
 use email_types::email::service::thread::PreviewView;
 use reqwest::Method;
 use reqwest::Url;

@@ -1,26 +1,8 @@
 //! Cross-domain composition tests: real reservations, onboarding ledger and channel persistence.
 
-use channels::domain::{
-    historical::{HistoricalChannel, HistoricalChannelKind},
-    models::GetChannelsRequest,
-    ports::{ChannelListRepo, HistoricalChannelRepo},
-    service::ChannelServiceImpl,
-};
+use {channels_core::historical::HistoricalChannel, channels_core::historical::HistoricalChannelKind, channels_core::models::GetChannelsRequest, channels_core::ports::ChannelListRepo, channels_core::ports::HistoricalChannelRepo, channels_core::service::ChannelServiceImpl};
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
-use import::{
-    domain::{
-        models::{
-            ImportEntity, ImportKind, ImportSource, ImportStatus, ImportTargetKey,
-            ImportTargetKind, ImportTargetReservation, Initiator, SlackConversationId,
-        },
-        ports::{
-            CanonicalImportRepo, EntityCreator, ImportRepo, ImportedDocumentProperties,
-            ImportedTaskProperties, NotionLinks,
-        },
-        service::{ImportService, ImportServiceImpl},
-    },
-    outbound::pg_import_repo::PgImportRepo,
-};
+use {import_core::models::ImportEntity, import_core::models::ImportKind, import_core::models::ImportSource, import_core::models::ImportStatus, import_core::models::ImportTargetKey, import_core::models::ImportTargetKind, import_core::models::ImportTargetReservation, import_core::models::Initiator, import_core::models::SlackConversationId, import_core::ports::CanonicalImportRepo, import_core::ports::EntityCreator, import_core::ports::ImportRepo, import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedTaskProperties, import_core::ports::NotionLinks, import_core::service::ImportService, import_core::service::ImportServiceImpl, import_outbound::pg_import_repo::PgImportRepo};
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{Query, SimpleSortMethod};
 use std::{
@@ -35,8 +17,8 @@ use uuid::Uuid;
 
 /// Connectors for a user with no connections: deterministic Slack imports
 /// never invoke MCP.
-fn no_connections() -> Arc<connectors::outbound::composition::Connectors> {
-    Arc::new(connectors::fake::FakeConnectors::new().build())
+fn no_connections() -> Arc<connectors_outbound::composition::Connectors> {
+    Arc::new(connectors_outbound::fake::FakeConnectors::new().build())
 }
 
 struct ReservedCreator {
@@ -48,7 +30,7 @@ impl EntityCreator for ReservedCreator {
     async fn can_view(
         &self,
         _: &MacroUserIdStr<'static>,
-        _: import::domain::models::ImportSource,
+        _: import_core::models::ImportSource,
         _: &str,
     ) -> anyhow::Result<bool> {
         Ok(true)
@@ -191,7 +173,7 @@ async fn concurrent_onboarding_and_archive_publish_one_canonical_ledger_target(p
             service: ChannelServiceImpl::new(channels.clone()),
             lose_response: AtomicBool::new(false),
         }),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
     let (run, archived) = tokio::join!(
         service.run_import(user(), vec![row.id], vec![]),
@@ -227,7 +209,7 @@ async fn onboarding_crash_retry_completes_the_original_reserved_channel(pool: sq
             service: ChannelServiceImpl::new(channels.clone()),
             lose_response: AtomicBool::new(true),
         }),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
     service
         .run_import(user(), vec![row.id], vec![])

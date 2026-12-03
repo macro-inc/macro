@@ -10,12 +10,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::Deserialize;
 use shared_types::response::ErrorResponse;
-use task_templates::domain::{
-    CreateTaskTemplateRequest, Error, TaskTemplate, UpdateTaskTemplateRequest,
-};
+use {task_templates_core::CreateTaskTemplateRequest, task_templates_core::Error, task_templates_core::TaskTemplate, task_templates_core::UpdateTaskTemplateRequest};
 use utoipa::ToSchema;
 use uuid::Uuid;
 

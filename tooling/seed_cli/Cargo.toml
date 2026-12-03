@@ -8,14 +8,11 @@ version = "0.1.0"
 anyhow = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 base64 = { workspace = true }
-channels = { workspace = true, default-features = true, features = ["sqlx"] }
 chrono = { workspace = true }
 clap = { workspace = true }
 comms_db_client = { workspace = true }
-email = { workspace = true, features = ["mailbox", "outbound"] }
 email_db_client = { workspace = true }
 email_utils = { workspace = true }
-entity_access = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_access_db_utils = { workspace = true }
 fusionauth = { workspace = true }
@@ -41,18 +38,22 @@ rand = { workspace = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-properties = { workspace = true, features = ["outbound"] }
-roles_and_permissions = { workspace = true }
 sha2 = { workspace = true }
 share_permission_db_utils = { workspace = true }
 sqlx = { workspace = true }
 sync_service_client = { workspace = true }
-system_properties = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+channels_core = {workspace = true, default-features = false}
+email_core = {workspace = true, features = ["mailbox", "outbound", "ports"], default-features = false}
+email_outbound = {workspace = true, features = ["mailbox", "outbound", "ports"], default-features = false}
+entity_access_core = {workspace = true, default-features = false}
+properties_outbound = {workspace = true, default-features = false}
+roles_and_permissions_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 tempfile = { workspace = true }

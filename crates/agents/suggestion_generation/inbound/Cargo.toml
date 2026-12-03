@@ -10,15 +10,16 @@ agent_session = { workspace = true, features = ["admission"] }
 axum = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
-feature_flags = { workspace = true }
-macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
 macro_user_id = { workspace = true }
-scheduled_action = { workspace = true }
 serde = { workspace = true }
 suggestion_generation_core = { workspace = true, default-features = false }
-suggestions = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+feature_flags_core = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+scheduled_action_core = {workspace = true, default-features = false}
+suggestions_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 http-body-util = { workspace = true }

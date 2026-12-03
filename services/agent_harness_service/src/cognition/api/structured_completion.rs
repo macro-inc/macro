@@ -7,13 +7,13 @@ use crate::cognition::service::structured_completion::{ToolFreeCompletionError, 
 use agent_loop::structured_output::{CompletionThinking, DynamicSchema};
 use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
 use agent_loop::{AgentLoop, StreamAccumulator};
-use ai_billing::inbound::admission::admission_status;
+use ai_billing_inbound::admission::admission_status;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use futures::StreamExt;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::sync::Arc;
@@ -23,7 +23,7 @@ mod activity;
 #[cfg(test)]
 mod test;
 pub use activity::StructuredToolActivity;
-use activity::{has_database_changes, tool_activity};
+use {activity::has_database_changes, activity::tool_activity};
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
 pub struct StructuredCompletionRequest {
@@ -104,7 +104,7 @@ pub async fn structured_completion(
 ) -> Result<Json<StructuredCompletionResponse>, StructuredCompletionError> {
     let ctx = Arc::new(state);
     // A caller that has not reloaded since a model retired still names it.
-    let model = ai_chat::domain::models::current_model(&request.model).to_owned();
+    let model = ai_chat_core::models::current_model(&request.model).to_owned();
     if !model_access.has_access(&model) {
         return Err(StructuredCompletionError {
             error: format!("No access to model {model}"),
@@ -131,14 +131,14 @@ pub async fn structured_completion(
     }
     // A generation session's completions are its own work, recorded with it
     // and never counted against the person's allowance.
-    let scope = agent_correlation::context::current_scope();
-    let session = (scope == Some(agent_correlation::scope::SessionScope::Generation))
-        .then(agent_correlation::context::current_session)
+    let scope = agent_attribution::context::current_scope();
+    let session = (scope == Some(agent_attribution::scope::SessionScope::Generation))
+        .then(agent_attribution::context::current_session)
         .flatten();
     let feature = if session.is_some() {
-        ai_usage::AiFeature::NonBillableAgentSession
+        ai_usage_core::AiFeature::NonBillableAgentSession
     } else {
-        ai_usage::AiFeature::DynamicCompletionsApi
+        ai_usage_core::AiFeature::DynamicCompletionsApi
     };
 
     // One admission covers both the agent and final formatting phases.
@@ -214,7 +214,7 @@ pub async fn structured_completion(
 
     let agent_loop = AgentLoop::new(ctx.tool_service_context.recorder.clone()).with_model(&model);
     let usage_ctx =
-        ai_usage::UsageContext::new(ai_usage::AiFeature::DynamicCompletionsApi, user_id.clone());
+        ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::DynamicCompletionsApi, user_id.clone());
     // Carry the feature on the context so AI calls made by tools are attributed to it.
     let mut tool_context = ctx.tool_service_context.clone();
     tool_context.usage_context = usage_ctx.clone();
@@ -284,7 +284,7 @@ pub async fn structured_completion(
         rig_messages,
         request.output_schema,
         ctx.tool_service_context.recorder.as_ref(),
-        ai_usage::UsageContext::new(ai_usage::AiFeature::DynamicCompletionsApi, user_id),
+        ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::DynamicCompletionsApi, user_id),
     )
     .await;
     match result {

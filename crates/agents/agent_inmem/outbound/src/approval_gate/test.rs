@@ -1,9 +1,7 @@
 use std::sync::Mutex;
 
-use agent_egress::domain::approval::{ApprovalAnswer, ToolApproval, ToolApprovalAnswers};
-use agent_egress::outbound::tool_approvals::{
-    InMemoryToolApprovalStore, InProcessToolApprovalSignals,
-};
+use {agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApproval, agent_egress_core::approval::ToolApprovalAnswers};
+use {agent_egress_outbound::tool_approvals::InMemoryToolApprovalStore, agent_egress_outbound::tool_approvals::InProcessToolApprovalSignals};
 use agent_runtime_protocol::domain::action::AgentActionId;
 use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
 use agent_session::domain::model::TurnPrompter;
@@ -288,6 +286,6 @@ async fn abandoning_a_held_call_cancels_its_approval_and_a_later_approval_is_ref
         rig.approvals
             .answer(rig.session, held.id, ApprovalAnswer::Approve, &owner())
             .await,
-        Err(agent_egress::domain::approval::ToolApprovalError::NotPending)
+        Err(agent_egress_core::approval::ToolApprovalError::NotPending)
     ));
 }

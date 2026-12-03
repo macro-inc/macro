@@ -4,20 +4,15 @@
 //! member of its team (the agents' own rule, from `BotService`). Like the
 //! Cursor key, a saved key is never readable again through this API.
 
-use agent_api_keys::domain::{
-    AgentKeyError, AgentKeyStatus, AgentKeyView, AgentOwner, KeyedAgent, ModelProvider,
-};
+use {agent_api_keys_core::AgentKeyError, agent_api_keys_core::AgentKeyStatus, agent_api_keys_core::AgentKeyView, agent_api_keys_core::AgentOwner, agent_api_keys_core::KeyedAgent, agent_api_keys_core::ModelProvider};
 use axum::{
     Json, Router,
     extract::{Path, State},
     routing::get,
 };
 use bot_id::BotId;
-use bots::domain::{
-    models::{Agent, BotOwner},
-    ports::{BotError, BotService},
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOnly};
+use {bots_core::models::Agent, bots_core::models::BotOwner, bots_core::ports::BotError, bots_core::ports::BotService};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOnly};
 use macro_user_id::user_id::MacroUserIdStr;
 use utoipa::ToSchema;
 

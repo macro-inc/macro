@@ -17,10 +17,7 @@ use documents_core::ports::editing::{
 use documents_core::response::{
     CreateDocumentResponseData, DocumentResponse, GetDocumentResponseData, LocationResponseV3,
 };
-use entity_access::domain::models::{
-    AccessError, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt, EntityPermission,
-    MemberTeamRole, OwnerAccessLevel, RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::MemberTeamRole, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
 use entity_kind::Entity;
 use lexical_client::LexicalClient;
 use macro_sync_service_jwt::DocumentPermissionToken;
@@ -30,21 +27,18 @@ use shared_types::{document::DocumentBasic, sync_service::SyncServiceVersionID};
 use sync_service_client::SyncServiceClient;
 use uuid::Uuid;
 
-use ai_billing::domain::{
-    DenyReason,
-    admission::{AdmissionFuture, AiAdmissionError, AiAdmissionService},
-};
+use {ai_billing_core::DenyReason, ai_billing_core::admission::AdmissionFuture, ai_billing_core::admission::AiAdmissionError, ai_billing_core::admission::AiAdmissionService};
 
 struct Refuse(AiAdmissionError);
 impl AiAdmissionService for Refuse {
     fn admit<'a>(
         &'a self,
         user: &'a MacroUserIdStr<'_>,
-        feature: ai_usage::AiFeature,
+        feature: ai_usage_core::AiFeature,
     ) -> AdmissionFuture<'a> {
         Box::pin(async move {
             assert_eq!(user.as_ref(), TEST_USER_ID);
-            assert_eq!(feature, ai_usage::AiFeature::AiEditing);
+            assert_eq!(feature, ai_usage_core::AiFeature::AiEditing);
             Err(self.0)
         })
     }
@@ -135,7 +129,7 @@ impl FakeDocumentService {
 impl DocumentService for FakeDocumentService {
     async fn set_appearance(
         &self,
-        _receipt: entity_access::domain::models::EntityAccessReceipt<
+        _receipt: entity_access_core::models::EntityAccessReceipt<
             permissions_types::share_permission::access_level::EditAccessLevel,
         >,
         appearance: entity_kind::EntityAppearance,
@@ -345,7 +339,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn set_skill_description(
         &self,
-        _entity_access_receipt: entity_access::domain::models::EntityAccessReceipt<
+        _entity_access_receipt: entity_access_core::models::EntityAccessReceipt<
             permissions_types::share_permission::access_level::EditAccessLevel,
         >,
         _description: documents_core::skill_description::SkillDescription,
@@ -470,7 +464,7 @@ impl EntityAccessService for FakeEntityAccessService {
         EntityAccessReceipt::try_new_authenticated_user(
             MacroUserIdStr::try_from(user_id.as_ref().to_string())
                 .expect("test user id should be valid"),
-            entity_access::domain::models::Entity {
+            entity_access_core::models::Entity {
                 entity_id: entity_id.to_string(),
                 entity_type,
             },
@@ -490,7 +484,7 @@ impl EntityAccessService for FakeEntityAccessService {
         EntityAccessReceipt::try_new_bot(
             bot_id.into_storage_id(),
             (&scope).into(),
-            entity_access::domain::models::Entity {
+            entity_access_core::models::Entity {
                 entity_id: entity_id.to_string(),
                 entity_type,
             },

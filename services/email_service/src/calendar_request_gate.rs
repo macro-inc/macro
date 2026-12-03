@@ -1,7 +1,7 @@
 //! Per-inbox Google Calendar request gate for disconnecting an inbox's calendar.
 
-use calendar_events::domain::ports::{CalendarProviderError, CalendarProviderErrorKind};
-use calendar_events::outbound::google::GoogleRequestGate;
+use {calendar_events_core::ports::CalendarProviderError, calendar_events_core::ports::CalendarProviderErrorKind};
+use calendar_events_outbound::google::GoogleRequestGate;
 use uuid::Uuid;
 
 use crate::util::redis::RedisClient;

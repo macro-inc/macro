@@ -1,5 +1,5 @@
 use document_sub_type::DocumentSubType;
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 use entity_registry_db_utils::{NewEntityRecord, OwnedEntityRegistrar, RegisteredEntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;

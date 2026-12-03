@@ -10,9 +10,7 @@
 use std::{future::Future, time::Duration};
 
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection, MacroEventConsumerService,
-};
+use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use rootcause::prelude::{Report, ResultExt as _};
@@ -28,7 +26,7 @@ use bots_core::{
 mod source {
     use super::BotMacroEvent;
 
-    macro_event_broker::declare_topics!(BotSourceEvent: BotMacroEvent);
+    macro_event_broker_core::declare_topics!(BotSourceEvent: BotMacroEvent);
 }
 use source::BotSourceEvent;
 

@@ -11,8 +11,8 @@ mod test;
 
 use std::collections::BTreeMap;
 
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::ports::EntityAccessService;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;

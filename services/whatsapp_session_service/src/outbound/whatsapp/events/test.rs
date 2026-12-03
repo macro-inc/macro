@@ -1,12 +1,8 @@
 use chrono::{DateTime, TimeZone, Utc};
-use external_chat::domain::models::MediaPresentation;
-use external_chat::domain::rich::{
-    Call, CallOutcome, PollVote, RichContent, SystemAction, SystemLine,
-};
+use external_chat_core::models::MediaPresentation;
+use {external_chat_core::rich::Call, external_chat_core::rich::CallOutcome, external_chat_core::rich::PollVote, external_chat_core::rich::RichContent, external_chat_core::rich::SystemAction, external_chat_core::rich::SystemLine};
 use uuid::Uuid;
-use whatsapp_linked::domain::events::{
-    InboundKind, Message as InboundMessage, MessageKind, ReceiptState, Target,
-};
+use {whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::Message as InboundMessage, whatsapp_linked_core::events::MessageKind, whatsapp_linked_core::events::ReceiptState, whatsapp_linked_core::events::Target};
 use whatsmeow::Event;
 use whatsmeow::proto::wa_common::MessageKey;
 use whatsmeow::proto::wa_e2e;
@@ -48,7 +44,7 @@ fn plain_locator(locator: &MediaLocator) -> Option<Vec<u8>> {
     serde_json::to_vec(locator).ok()
 }
 
-fn inbound(mapped: Vec<Mapped>) -> whatsapp_linked::domain::events::InboundEvent {
+fn inbound(mapped: Vec<Mapped>) -> whatsapp_linked_core::events::InboundEvent {
     match <[Mapped; 1]>::try_from(mapped) {
         Ok([Mapped::Inbound(event)]) => *event,
         other => panic!("expected one inbound event, got {other:?}"),
@@ -551,7 +547,7 @@ fn lid_message(id: &str, sender: &str, from_me: bool) -> Event {
     }))
 }
 
-fn sender_of(event: &whatsapp_linked::domain::events::InboundEvent) -> (&str, Option<&str>, bool) {
+fn sender_of(event: &whatsapp_linked_core::events::InboundEvent) -> (&str, Option<&str>, bool) {
     let InboundKind::Message(message) = &event.kind else {
         panic!("expected a message");
     };
@@ -641,7 +637,7 @@ fn a_live_message_moves_its_chat_up_with_the_message_as_anchor() {
     assert_eq!(chat.jid, "120363000000000001@g.us");
     assert_eq!(
         chat.kind,
-        external_chat::domain::models::ExternalChatKind::Group
+        external_chat_core::models::ExternalChatKind::Group
     );
     assert_eq!(chat.name, None, "groups are named by their roster");
     assert!(chat.create);
@@ -664,7 +660,7 @@ fn quoting(stanza: &str) -> Option<Box<wa_e2e::ContextInfo>> {
     }))
 }
 
-fn media_message(event: &Event) -> whatsapp_linked::domain::events::Message {
+fn media_message(event: &Event) -> whatsapp_linked_core::events::Message {
     let InboundKind::Message(message) =
         inbound(map_event(ACCOUNT, event, now(), &plain_locator)).kind
     else {
@@ -816,7 +812,7 @@ fn stickers_gifs_and_voice_notes_say_how_whatsapp_shows_them() {
     assert_eq!(voice.duration_seconds, Some(7));
 }
 
-fn rich_message(id: &str, message: wa_e2e::Message) -> whatsapp_linked::domain::events::Message {
+fn rich_message(id: &str, message: wa_e2e::Message) -> whatsapp_linked_core::events::Message {
     let InboundKind::Message(message) = inbound(map_event(
         ACCOUNT,
         &group_message(id, message),

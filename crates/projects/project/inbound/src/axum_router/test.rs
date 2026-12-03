@@ -2,17 +2,10 @@ use std::sync::{Arc, Mutex};
 
 use axum::http::{StatusCode, header};
 use chrono::{DateTime, TimeZone, Utc};
-use entity_access::domain::models::{
-    AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EditAccessLevel, Entity,
-    EntityAccessReceipt, EntityPermission, EntityType, OwnerAccessLevel, RequiredPermission,
-    TeamRole, UserTeamInfo, ViewAccessLevel,
-};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
 use http_body_util::BodyExt;
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-    MacroAuthorizationState,
-};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::{
     lowercased::Lowercase,
@@ -138,10 +131,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
@@ -359,7 +352,7 @@ impl InitiativeService for FakeInitiativeService {
         &self,
         user_id: &MacroUserIdStr<'_>,
         request: CreateInitiativeRequest,
-        _attribution: ::activity::Attribution,
+        _attribution: ::activity_core::Attribution,
     ) -> Result<InitiativeDetail, InitiativeError> {
         self.create(user_id, request).await
     }
@@ -677,8 +670,8 @@ async fn update_returns_200() {
 /// access (`pg_initiative_repo` tests).
 #[tokio::test]
 async fn a_scoped_session_edits_an_initiative_but_not_its_sharing() {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let service = FakeInitiativeService::default();
     let router = build_router(service.clone(), FakeEntityAccessService::default());
@@ -938,7 +931,7 @@ async fn description_without_access_is_401() {
 #[derive(Clone)]
 struct FakeActivityReads;
 
-impl ::activity::domain::ports::EntityActivityReads for FakeActivityReads {
+impl ::activity_core::ports::EntityActivityReads for FakeActivityReads {
     type Err = std::io::Error;
 
     async fn entity_feed(
@@ -947,25 +940,25 @@ impl ::activity::domain::ports::EntityActivityReads for FakeActivityReads {
         _entity_id: &str,
         cursor: Option<(DateTime<Utc>, Uuid)>,
         _limit: std::num::NonZeroU32,
-    ) -> Result<::activity::ActivityFeedPage, Self::Err> {
+    ) -> Result<::activity_core::ActivityFeedPage, Self::Err> {
         assert_eq!(entity_type, EntityType::Initiative);
         assert_eq!(cursor, None);
-        let record = |id: u128, occurred_at: &str| ::activity::domain::models::ActivityRecord {
+        let record = |id: u128, occurred_at: &str| ::activity_core::models::ActivityRecord {
             agent_correlation_id: None,
             agent_verb: None,
             id: Uuid::from_u128(id),
-            actor: ::activity::domain::models::Actor::new_from_user(user()),
+            actor: ::activity_core::models::Actor::new_from_user(user()),
             subject_id: USER_ID.to_string(),
             entity_type: EntityType::Initiative,
             entity_id: existing_id().to_string(),
-            action: ::activity::domain::models::RecordedAction::Known(
-                ::activity::domain::models::Action::Edited,
+            action: ::activity_core::models::RecordedAction::Known(
+                ::activity_core::models::Action::Edited,
             ),
             occurred_at: DateTime::parse_from_rfc3339(occurred_at)
                 .expect("valid timestamp")
                 .with_timezone(&Utc),
         };
-        Ok(::activity::ActivityFeedPage {
+        Ok(::activity_core::ActivityFeedPage {
             records: vec![
                 record(3, "2026-09-15T11:00:00Z"),
                 record(2, "2026-09-14T11:00:00Z"),

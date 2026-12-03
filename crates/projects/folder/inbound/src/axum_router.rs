@@ -24,9 +24,9 @@ use axum::{
     middleware::{self, Next},
     response::IntoResponse,
 };
-use entity_access::domain::ports::EntityAccessService;
-use entity_registry::NonUserOwners;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use entity_access_core::ports::EntityAccessService;
+use entity_registry_core::NonUserOwners;
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::Deserialize;
 use shared_types::response::GenericErrorResponse;
 

@@ -90,8 +90,8 @@ pub async fn dynamic_structured_completion<M: ToString>(
     system_prompt: &str,
     messages: Vec<Message>,
     schema: DynamicSchema,
-    recorder: &dyn ai_usage::UsageRecorder,
-    ctx: ai_usage::UsageContext,
+    recorder: &dyn ai_usage_core::UsageRecorder,
+    ctx: ai_usage_core::UsageContext,
 ) -> anyhow::Result<serde_json::Value> {
     dynamic_structured_completion_thinking(
         model,
@@ -117,8 +117,8 @@ pub async fn dynamic_structured_completion_thinking<M: ToString>(
     messages: Vec<Message>,
     schema: DynamicSchema,
     thinking: CompletionThinking,
-    recorder: &dyn ai_usage::UsageRecorder,
-    ctx: ai_usage::UsageContext,
+    recorder: &dyn ai_usage_core::UsageRecorder,
+    ctx: ai_usage_core::UsageContext,
 ) -> anyhow::Result<serde_json::Value> {
     let model = model.to_string();
     let validator = validate_schema(&schema)?;

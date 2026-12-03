@@ -1,5 +1,5 @@
 use super::*;
-use calendar_events::domain::outlook::automatic_decline::*;
+use calendar_events_core::outlook::automatic_decline::*;
 
 impl AutomaticDeclineProvider for OutlookApiClientRepository {
     async fn away_occurrence(

@@ -19,7 +19,7 @@ use databases_types::{
     CellValue, CellWrite, ColumnId, ColumnResult, DatabaseId, DatabaseOp, OpResult, OptionId,
     OptionRef, RowChanges, RowId, RowsChange, RowsResult, TableId,
 };
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use properties_types::service::property_value::PropertyValue;
 use properties_types::shared::DataType;
 use uuid::Uuid;

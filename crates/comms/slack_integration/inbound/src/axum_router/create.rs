@@ -1,11 +1,8 @@
 //! Creation accepts full conversation metadata, never a ZIP or file bytes.
 
 use axum::{Json, extract::State};
-use entity_access::{
-    domain::{models::AdminTeamRole, ports::EntityAccessService},
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::AdminTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use serde::Deserialize;
 use utoipa::ToSchema;
 

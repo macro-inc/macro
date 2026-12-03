@@ -18,7 +18,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
-agent_correlation = { workspace = true }
 macro_db_migrator = { workspace = true }
 permissions_types = { workspace = true }
 sqlx = { workspace = true, features = ["postgres", "runtime-tokio-rustls"] }
+agent_attribution = {workspace = true}

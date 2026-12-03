@@ -61,7 +61,7 @@ fn snapshot(owner: &str, revision: chrono::DateTime<Utc>) -> ImportedCall {
 async fn imports_are_private_idempotent_owner_scoped_and_revision_ordered(pool: PgPool) {
     let service = CallImportServiceImpl(
         PgImportedCallRepository::new(pool.clone()),
-        macro_event_broker::NoopMacroEventBroker,
+        macro_event_broker_core::NoopMacroEventBroker,
     );
     let now = Utc::now();
     let id = service.ingest(snapshot("import-a", now)).await.unwrap();
@@ -107,7 +107,7 @@ async fn imports_are_private_idempotent_owner_scoped_and_revision_ordered(pool: 
 async fn imports_require_a_complete_source_identity(pool: PgPool) {
     let service = CallImportServiceImpl(
         PgImportedCallRepository::new(pool),
-        macro_event_broker::NoopMacroEventBroker,
+        macro_event_broker_core::NoopMacroEventBroker,
     );
     let mut call = snapshot("import-a", Utc::now());
     call.source.external_id = ExternalCallId(String::new());
@@ -124,7 +124,7 @@ async fn imports_require_a_complete_source_identity(pool: PgPool) {
 async fn source_records_list_one_providers_calls_for_their_owner_latest_first(pool: PgPool) {
     let service = CallImportServiceImpl(
         PgImportedCallRepository::new(pool),
-        macro_event_broker::NoopMacroEventBroker,
+        macro_event_broker_core::NoopMacroEventBroker,
     );
     let revision = "2026-11-01T12:00:00Z"
         .parse::<chrono::DateTime<Utc>>()

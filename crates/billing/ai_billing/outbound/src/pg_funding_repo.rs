@@ -1,9 +1,9 @@
 //! Durable funding adapter. Policy transitions live in the domain; this adapter
 //! owns locking, immutable replay checks and atomic persistence of their results.
 
-use ai_usage::domain::financial::*;
-use ai_usage::domain::financial_service::validate_final_record;
-use ai_usage::domain::ports::FinancialFuture;
+use ai_usage_core::financial::*;
+use ai_usage_core::financial_service::validate_final_record;
+use ai_usage_core::ports::FinancialFuture;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;

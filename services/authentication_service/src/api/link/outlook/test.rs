@@ -9,7 +9,7 @@ use crate::domain::microsoft::{
     MicrosoftAuthService, MockMicrosoftGrantRepository, MockMicrosoftIdentityProvider,
     OUTLOOK_FLAG, token::MockMicrosoftTokenCipher,
 };
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 use std::sync::Arc;
 
 #[tokio::test]
@@ -131,7 +131,7 @@ async fn flagged_off_user_gets_404_for_a_new_link_but_can_reconnect() {
     let reconnect = uuid::Uuid::now_v7();
     let mut repo = MockMicrosoftGrantRepository::new();
     repo.expect_connection_facts().times(2).returning(|_, id| {
-        Ok(email::domain::inbox_entitlement::InboxConnectionFacts {
+        Ok(email_core::inbox_entitlement::InboxConnectionFacts {
             professional: true,
             accessible_inboxes: 1,
             reconnecting: id.is_some(),

@@ -1,6 +1,6 @@
 //! A user's time zone is their calendar settings' default, else their primary calendar's.
 
-use calendar_events::domain::ports::CalendarOccurrenceService;
+use calendar_events_core::ports::CalendarOccurrenceService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use agent_harness_core::ports::UserTimeZones;

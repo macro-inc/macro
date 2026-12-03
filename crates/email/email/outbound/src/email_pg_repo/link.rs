@@ -1,4 +1,4 @@
-use calendar_events::domain::models::GoogleScopeSet;
+use calendar_events_core::models::GoogleScopeSet;
 use chrono::{DateTime, Utc};
 use email_core::models::{
     EmailBackfillStatus, EmailInboxDetails, Link, UserEmailLinkSettings, UserProvider,

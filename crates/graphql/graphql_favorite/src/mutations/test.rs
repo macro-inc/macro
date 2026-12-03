@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use async_graphql::{Context, EmptySubscription, Object, Schema, SimpleObject, value};
 use entity_kind::EntityType;
 use entity_mutation_core::EntityMutationActor;
-use favorites::domain::models::FavoritesMutationActor;
+use favorites_core::models::FavoritesMutationActor;
 use graphql_soup::SoupEntityEdges;
 use uuid::Uuid;
 

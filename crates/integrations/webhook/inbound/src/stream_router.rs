@@ -37,9 +37,7 @@ use axum::{
     routing::get,
 };
 use futures::{Stream, StreamExt as _};
-use macro_authorization::{
-    ActingUser, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-};
+use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use std::convert::Infallible;
 use std::time::Duration;

@@ -9,43 +9,52 @@ name = "agent_trigger_service"
 path = "src/main.rs"
 
 [dependencies]
-ai_billing = { workspace = true, features = ["pg-admission"] }
-project = { workspace = true, features = ["messages", "postgres"] }
-crm = { workspace = true, features = ["lookup"] }
-call = { workspace = true, features = ["outbound"] }
-agent_correlation = { workspace = true, features = ["postgres"] }
 agent_session = { workspace = true, default-features = true }
-agent_trigger = { workspace = true, features = ["outbound"] }
-jev_classifier = { workspace = true, features = ["outbound"] }
-ai_usage = { workspace = true }
 anyhow = { workspace = true }
-bots = { workspace = true, features = ["outbound", "ports"] }
 channels_outbound = { workspace = true, default-features = true }
 connection_gateway_client = { workspace = true }
 datastore_env_vars = { workspace = true }
 document_storage_service_client = { workspace = true }
-entity_access = { workspace = true, default-features = true }
 entity_access_outbound = { workspace = true, default-features = true }
-entity_registry = { workspace = true }
 entity_registry_db_utils = { workspace = true }
 kafka_util = { workspace = true }
 lexical_client = { workspace = true }
 macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env_var = { workspace = true }
-macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
-messages = { workspace = true, default-features = true, features = ["broker", "delivery", "outbound"] }
-properties = { workspace = true, features = ["outbound"] }
 rdkafka = { workspace = true }
 rootcause = { workspace = true }
-system_properties = { workspace = true }
 sqlx = { workspace = true }
-static_file = { workspace = true, default-features = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-teams = { workspace = true, features = ["ai_billing"] }
 connection_gateway_url = { workspace = true }
 document_storage_service_url = { workspace = true }
 lexical_service_url = { workspace = true }
 static_file_service_url = { workspace = true }
+ai_billing_core = {workspace = true, features = ["pg-admission"], default-features = false}
+ai_billing_outbound = {workspace = true, features = ["pg-admission"], default-features = false}
+project_core = {workspace = true, features = ["ports"], default-features = false}
+project_outbound = {workspace = true, features = ["messages", "postgres"], default-features = false}
+crm_outbound = {workspace = true, features = ["lookup", "ports"], default-features = false}
+call_outbound = {workspace = true, features = ["outbound"], default-features = false}
+agent_correlation_outbound = {workspace = true, default-features = false}
+agent_trigger_core = {workspace = true, features = ["admission", "outbound"], default-features = false}
+agent_trigger_outbound = {workspace = true, features = ["outbound"], default-features = false}
+jev_classifier_core = {workspace = true, features = ["outbound"], default-features = false}
+jev_classifier_outbound = {workspace = true, default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+ai_usage_outbound = {workspace = true, default-features = false}
+bots_outbound = {workspace = true, features = ["outbound"], default-features = false}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
+entity_registry_core = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+messages_core = {workspace = true, features = ["broker", "delivery", "outbound", "ports"], default-features = false}
+messages_outbound = {workspace = true, features = ["broker", "delivery", "outbound", "ports"], default-features = false}
+properties_core = {workspace = true, default-features = false}
+properties_outbound = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
+system_properties_outbound = {workspace = true, default-features = false}
+static_file_outbound = {workspace = true, default-features = false}
+teams_outbound = {workspace = true, features = ["ai_billing", "outbound"], default-features = false}

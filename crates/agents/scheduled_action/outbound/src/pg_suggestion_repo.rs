@@ -284,8 +284,8 @@ impl SuggestionRepo for PgSuggestionRepo {
                     generation,
                     at: now,
                 },
-                suggestions::domain::service::OPEN_LIMIT,
-                suggestions::domain::service::NEW_PER_GENERATION,
+                suggestions_core::service::OPEN_LIMIT,
+                suggestions_core::service::NEW_PER_GENERATION,
             )
             .await?;
             match room {

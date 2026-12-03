@@ -4,10 +4,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use activity::ActivityRecord;
-use agent_correlation::{domain::CorrelationRepository as _, outbound::PgCorrelationRepository};
+use activity_core::ActivityRecord;
+use {agent_correlation_core::CorrelationRepository as _, agent_correlation_outbound::PgCorrelationRepository};
 use agent_session::domain::model::{AgentSessionId, StoredAgentSessionLog};
-use agent_session_realtime::domain::ports::AgentSessionLogSubscriptionService;
+use agent_session_realtime_core::ports::AgentSessionLogSubscriptionService;
 use uuid::Uuid;
 
 /// One resolved correlation, initialized at most once per pod.
@@ -59,7 +59,7 @@ impl AgentSessionActivitySubscriptions {
     pub async fn session_for_correlation(
         &self,
         correlation_id: uuid::Uuid,
-    ) -> Result<Option<uuid::Uuid>, agent_correlation::domain::CorrelationError> {
+    ) -> Result<Option<uuid::Uuid>, agent_correlation_core::CorrelationError> {
         let cell = {
             let mut sessions = self.sessions.lock().await;
             // Correlation IDs are immutable. Bound memory across long-lived pods.
@@ -82,11 +82,11 @@ impl AgentSessionActivitySubscriptions {
 
 /// Build the session activity subscription bridge over the activity consumer.
 pub fn agent_session_activity_subscriptions<C>(
-    service: Arc<activity::ActivityRealtimeConsumerService<C>>,
+    service: Arc<activity_core::ActivityRealtimeConsumerService<C>>,
     pool: sqlx::PgPool,
 ) -> AgentSessionActivitySubscriptions
 where
-    C: activity::ActivityTopicEventConsumer,
+    C: activity_core::ActivityTopicEventConsumer,
 {
     AgentSessionActivitySubscriptions {
         service: Arc::new(move || service.subscribe_session_rows()),

@@ -1,11 +1,8 @@
 use std::sync::Arc;
 
 use async_graphql::{ComplexObject, Enum, ErrorExtensions, ID, SimpleObject};
-use email::domain::models::{
-    EmailSyncStatus, LabelListVisibility, LabelType, LinkLabel, MessageListVisibility,
-    UserEmailLink, UserEmailLinkSettings, UserProvider,
-};
-use email::domain::ports::EmailUserService;
+use {email_core::models::EmailSyncStatus, email_core::models::LabelListVisibility, email_core::models::LabelType, email_core::models::LinkLabel, email_core::models::MessageListVisibility, email_core::models::UserEmailLink, email_core::models::UserEmailLinkSettings, email_core::models::UserProvider};
+use email_core::ports::EmailUserService;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

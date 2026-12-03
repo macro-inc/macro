@@ -8,10 +8,7 @@ use attachment::{
     AttachmentContent, AttachmentError, AttachmentPart, AttachmentService, Attachments,
     ResolutionError,
 };
-use entity_access::domain::{
-    models::{EntityAccessReceipt, ViewAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use entity_kind::{Entity, EntityType};
 use futures::future::join_all;
 use lexical_client::LexicalClient;

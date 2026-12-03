@@ -1,9 +1,6 @@
 use super::*;
-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
-use messages::domain::{
-    api::MockMessageReader,
-    models::{Message, MessageThread, ThreadState},
-};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityPermission};
+use {messages_core::api::MockMessageReader, messages_core::models::Message, messages_core::models::MessageThread, messages_core::models::ThreadState};
 
 struct Authorizer {
     allowed: bool,
@@ -62,7 +59,7 @@ fn root() -> Uuid {
 fn message(id: Uuid, deleted: bool) -> Message {
     let now = chrono::Utc::now();
     Message {
-        kind: messages::domain::models::MessageKind::Message,
+        kind: messages_core::models::MessageKind::Message,
         id,
         parent: parent(),
         thread_id: (id != root()).then_some(root()),

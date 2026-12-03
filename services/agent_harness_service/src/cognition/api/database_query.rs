@@ -3,9 +3,9 @@
 use super::context::{ApiContext, DcsAuthorizationService, DcsChatModelAccess};
 use super::structured_completion::StructuredCompletionError;
 use crate::cognition::service::database_query::{self, DatabaseQueryAnswer, DatabaseQueryRequest};
-use ai_billing::inbound::admission::admission_status;
+use ai_billing_inbound::admission::admission_status;
 use axum::{Json, extract::State, http::StatusCode};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use std::sync::Arc;
 use std::time::Duration;
 use tracing::Instrument;
@@ -38,7 +38,7 @@ pub async fn generate_database_query(
     Json(mut request): Json<DatabaseQueryRequest>,
 ) -> Result<Json<DatabaseQueryAnswer>, StructuredCompletionError> {
     // A caller that has not reloaded since a model retired still names it.
-    request.model = ai_chat::domain::models::current_model(&request.model).to_owned();
+    request.model = ai_chat_core::models::current_model(&request.model).to_owned();
     if !model_access.has_access(&request.model) {
         return Err(StructuredCompletionError {
             error: format!("No access to model {}", request.model),
@@ -49,7 +49,7 @@ pub async fn generate_database_query(
     let user_id = user.authorization.user.macro_user_id.clone();
     state
         .ai_admission
-        .admit(&user_id, ai_usage::AiFeature::DynamicCompletionsApi)
+        .admit(&user_id, ai_usage_core::AiFeature::DynamicCompletionsApi)
         .instrument(tracing::info_span!("database_query.admission"))
         .await
         .map_err(|error| StructuredCompletionError {
@@ -58,7 +58,7 @@ pub async fn generate_database_query(
             code: Some(error.code().to_string()),
         })?;
     // The adapter wires only view-capped database tools; no connector discovery.
-    let reference = database_sql_runner::toolset::SQL_READ_GUIDE.to_owned();
+    let reference = database_sql_runner_inbound::toolset::SQL_READ_GUIDE.to_owned();
     let tools = Arc::new(discovery_tools());
     let result = tokio::time::timeout(
         QUERY_TIMEOUT,
@@ -67,7 +67,7 @@ pub async fn generate_database_query(
             reference,
             tools,
             state.tool_service_context.clone(),
-            ai_usage::UsageContext::new(ai_usage::AiFeature::DynamicCompletionsApi, user_id),
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::DynamicCompletionsApi, user_id),
         ),
     )
     .await;

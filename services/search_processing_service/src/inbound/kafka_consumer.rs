@@ -62,21 +62,19 @@ use std::{
 };
 
 use ::agent_session::domain::events::AgentSessionLifecycleMacroEvent;
-use ::ai_chat::domain::events::ChatMacroEvent;
-use ::call::domain::events::CallMacroEvent;
-use ::email::domain::events::EmailMacroEvent;
-use calendar_events::domain::events::CalendarMacroEvent;
-use channels::domain::broker_events::ChannelMacroEvent;
+use ::ai_chat_core::events::ChatMacroEvent;
+use ::call_core::events::CallMacroEvent;
+use ::email_core::events::EmailMacroEvent;
+use calendar_events_core::events::CalendarMacroEvent;
+use channels_core::broker_events::ChannelMacroEvent;
 use documents::domain::events::DocumentMacroEvent;
-use folder::domain::events::ProjectMacroEvent;
+use folder_core::events::ProjectMacroEvent;
 use kafka_util::{
     GroupName, InitialOffset, KafkaEventConsumer, Prefetch, consumer_span, record_span_error,
 };
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection, MacroEventConsumerService,
-};
-use messages::outbound::broker::MessageMacroEvent;
-use properties::domain::events::PropertyMacroEvent;
+use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
+use messages_outbound::broker::MessageMacroEvent;
+use properties_core::events::PropertyMacroEvent;
 use rdkafka::{
     Offset, TopicPartitionList,
     consumer::CommitMode,
@@ -139,7 +137,7 @@ impl GroupName for SearchProcessingConsumerGroup {
 type LaneConsumer<L> =
     MacroEventConsumerService<L, KafkaConsumerAdapter<SearchProcessingConsumerGroup, L>>;
 
-macro_event_broker::declare_topics!(
+macro_event_broker_core::declare_topics!(
     DeclaredMacroEvent:
         AgentSessionLifecycleMacroEvent,
         CalendarMacroEvent,
@@ -153,9 +151,9 @@ macro_event_broker::declare_topics!(
         PropertyMacroEvent,
 );
 
-macro_event_broker::declare_topics!(EmailLaneEvent: EmailMacroEvent);
+macro_event_broker_core::declare_topics!(EmailLaneEvent: EmailMacroEvent);
 
-macro_event_broker::declare_topics!(
+macro_event_broker_core::declare_topics!(
     LiveLaneEvent:
         AgentSessionLifecycleMacroEvent,
         CalendarMacroEvent,

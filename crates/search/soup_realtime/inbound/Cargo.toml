@@ -6,37 +6,39 @@ version = "0.1.0"
 
 [dependencies]
 agent_session = { workspace = true }
-call = { workspace = true }
-channels = { workspace = true, default-features = true }
-ai_chat = { workspace = true }
 documents = { workspace = true, features = ["service"] }
-email = { workspace = true }
 futures = { workspace = true }
-github_pull_requests = { workspace = true }
-project = { workspace = true }
 kafka_util = { workspace = true }
-macro_event_broker = { workspace = true, features = ["outbound"] }
 macro_user_id = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["broker"] }
 entity_kind = { workspace = true }
 model_owner = { workspace = true }
 properties_types = { workspace = true }
-folder = { workspace = true, features = ["service"] }
-properties = { workspace = true, features = ["ports"] }
 rdkafka = { workspace = true }
 rootcause = { workspace = true }
 soup_realtime_core = { workspace = true }
-system_properties = { workspace = true }
-time_tracking = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
 tokio-retry = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+call_core = {workspace = true, default-features = false}
+channels_core = {workspace = true, default-features = false}
+ai_chat_core = {workspace = true, default-features = false}
+email_core = {workspace = true, default-features = false}
+github_pull_requests_core = {workspace = true, default-features = false}
+project_core = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = false}
+messages_core = {workspace = true, features = ["broker", "ports"], default-features = false}
+messages_outbound = {workspace = true, features = ["broker", "ports"], default-features = false}
+folder_core = {workspace = true, features = ["ports", "service"], default-features = false}
+properties_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
+time_tracking_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 chrono = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
 uuid = { workspace = true }
 soup_realtime_outbound = { workspace = true }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}

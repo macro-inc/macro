@@ -4,11 +4,8 @@ use axum::{
     extract::{Path, State},
 };
 use axum_extra::extract::Cached;
-use email::inbound::axum::{
-    api_types::ApiAttachmentDraft, axum_impls::EmailLinkExtractor,
-    thread_labels_router::UpdateThreadLabelError,
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {email_inbound::axum::api_types::ApiAttachmentDraft, email_inbound::axum::axum_impls::EmailLinkExtractor, email_inbound::axum::thread_labels_router::UpdateThreadLabelError};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -45,7 +42,7 @@ pub async fn handler(
         .draft_transfers
         .transfer(
             authorization.authorization.user.macro_user_id,
-            email::domain::draft_transfer::DraftTransferRequest {
+            email_core::draft_transfer::DraftTransferRequest {
                 draft_generation: request.draft_generation,
                 id: request.operation_id,
                 source_id,

@@ -60,8 +60,8 @@ async fn posts_the_prompt_and_decodes_the_first_inline_image() {
     let image = generator(&server)
         .generate_image(
             &request(Some(ImageAspectRatio::Widescreen)),
-            &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
-            &ai_usage::NoOpUsageRecorder,
+            &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
+            &ai_usage_core::NoOpUsageRecorder,
         )
         .await
         .unwrap();
@@ -135,8 +135,8 @@ async fn posts_ordered_reference_images_with_their_mime_types_and_exact_bytes() 
                     },
                 ],
             },
-            &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
-            &ai_usage::NoOpUsageRecorder,
+            &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
+            &ai_usage_core::NoOpUsageRecorder,
         )
         .await
         .unwrap();
@@ -160,8 +160,8 @@ async fn omits_image_config_without_an_aspect_ratio() {
     generator(&server)
         .generate_image(
             &request(None),
-            &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
-            &ai_usage::NoOpUsageRecorder,
+            &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
+            &ai_usage_core::NoOpUsageRecorder,
         )
         .await
         .unwrap();
@@ -187,8 +187,8 @@ async fn text_only_and_blocked_responses_are_refusals() {
     let error = generator(&server)
         .generate_image(
             &request(None),
-            &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
-            &ai_usage::NoOpUsageRecorder,
+            &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
+            &ai_usage_core::NoOpUsageRecorder,
         )
         .await
         .unwrap_err();
@@ -207,8 +207,8 @@ async fn text_only_and_blocked_responses_are_refusals() {
     let error = generator(&server)
         .generate_image(
             &request(None),
-            &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
-            &ai_usage::NoOpUsageRecorder,
+            &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
+            &ai_usage_core::NoOpUsageRecorder,
         )
         .await
         .unwrap_err();
@@ -227,8 +227,8 @@ async fn text_only_and_blocked_responses_are_refusals() {
     let error = generator(&server)
         .generate_image(
             &request(None),
-            &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
-            &ai_usage::NoOpUsageRecorder,
+            &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
+            &ai_usage_core::NoOpUsageRecorder,
         )
         .await
         .unwrap_err();
@@ -251,8 +251,8 @@ async fn http_errors_surface_the_provider_message() {
     let error = generator(&server)
         .generate_image(
             &request(None),
-            &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
-            &ai_usage::NoOpUsageRecorder,
+            &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
+            &ai_usage_core::NoOpUsageRecorder,
         )
         .await
         .unwrap_err();
@@ -280,8 +280,8 @@ async fn invalid_base64_is_a_provider_error() {
         generator(&server)
             .generate_image(
                 &request(None),
-                &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
-                &ai_usage::NoOpUsageRecorder
+                &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
+                &ai_usage_core::NoOpUsageRecorder
             )
             .await
             .unwrap_err(),
@@ -323,10 +323,10 @@ fn rejects_image_bytes_without_readable_dimensions() {
 }
 
 #[derive(Default)]
-struct RecordingUsage(std::sync::Mutex<Vec<ai_usage::UsageEvent>>);
+struct RecordingUsage(std::sync::Mutex<Vec<ai_usage_core::UsageEvent>>);
 
 impl UsageRecorder for RecordingUsage {
-    fn record(&self, event: ai_usage::UsageEvent) {
+    fn record(&self, event: ai_usage_core::UsageEvent) {
         self.0.lock().unwrap().push(event);
     }
 }
@@ -349,18 +349,18 @@ async fn records_provider_counts_before_image_decoding_or_refusal() {
             "macro|artist@example.com".to_string(),
         )
         .unwrap();
-        let usage = UsageContext::new(ai_usage::AiFeature::ImageGeneration, user.clone());
+        let usage = UsageContext::new(ai_usage_core::AiFeature::ImageGeneration, user.clone());
         let _ = generator(&server)
             .generate_image(&request(None), &usage, &recorder)
             .await;
         let events = recorder.0.lock().unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].user, user);
-        assert_eq!(events[0].feature, ai_usage::AiFeature::ImageGeneration);
+        assert_eq!(events[0].feature, ai_usage_core::AiFeature::ImageGeneration);
         assert_eq!(events[0].model, NANO_BANANA_MODEL);
         assert_eq!(
             events[0].amount,
-            ai_usage::UsageAmount::Tokens {
+            ai_usage_core::UsageAmount::Tokens {
                 input: 8,
                 output: 1290,
                 cache_read: 0,
@@ -385,7 +385,7 @@ async fn blocked_prompt_records_reported_input_without_inventing_output() {
         generator(&server)
             .generate_image(
                 &request(None),
-                &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
+                &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
                 &recorder,
             )
             .await
@@ -395,7 +395,7 @@ async fn blocked_prompt_records_reported_input_without_inventing_output() {
     assert_eq!(events.len(), 1);
     assert_eq!(
         events[0].amount,
-        ai_usage::UsageAmount::Tokens {
+        ai_usage_core::UsageAmount::Tokens {
             input: 12,
             output: 0,
             cache_read: 0,
@@ -427,7 +427,7 @@ async fn absent_metadata_and_http_errors_do_not_fabricate_usage() {
         let result = generator(&server)
             .generate_image(
                 &request(None),
-                &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
+                &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
                 &recorder,
             )
             .await;
@@ -454,7 +454,7 @@ async fn uses_total_minus_prompt_when_candidate_count_is_absent() {
     generator(&server)
         .generate_image(
             &request(None),
-            &UsageContext::system(ai_usage::AiFeature::ImageGeneration),
+            &UsageContext::system(ai_usage_core::AiFeature::ImageGeneration),
             &recorder,
         )
         .await
@@ -463,7 +463,7 @@ async fn uses_total_minus_prompt_when_candidate_count_is_absent() {
     assert_eq!(events.len(), 1);
     assert_eq!(
         events[0].amount,
-        ai_usage::UsageAmount::Tokens {
+        ai_usage_core::UsageAmount::Tokens {
             input: 8,
             output: 1290,
             cache_read: 0,

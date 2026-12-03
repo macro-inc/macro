@@ -24,8 +24,6 @@ push_notification_event_handler = []
 
 [dependencies]
 channels_outbound = { workspace = true, default-features = true }
-attention_feed = { workspace = true, features = ["inbound", "outbound"] }
-agent_correlation = { workspace = true, features = ["http", "postgres"] }
 anyhow = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sesv2 = { workspace = true }
@@ -33,36 +31,26 @@ aws-sdk-sns = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 axum = { workspace = true }
 bot_id = { workspace = true }
-bots = { workspace = true, default-features = false, features = ["outbound"] }
-channel_labels = { workspace = true, features = ["notification_sections"] }
 chrono = { workspace = true }
 datastore_env_vars = { workspace = true }
 email_formatting = { workspace = true }
-entity_access = { workspace = true, default-features = false }
 entity_access_outbound = { workspace = true, default-features = true }
 hmac = { workspace = true }
 http-body-util = { workspace = true }
 itertools = { workspace = true }
-last_online_tracker = { workspace = true }
 macro_auth = { workspace = true }
-macro_authorization = { workspace = true, default-features = true, features = [
-  "postgres",
-] }
 macro_aws_config = { workspace = true }
 macro_config = { workspace = true }
 doppler-config = { workspace = true }
-feature_flags = { workspace = true }
 futures = { workspace = true }
 macro_cors = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
-macro_event_broker = { workspace = true, default-features = true }
 macro_middleware = { workspace = true, default-features = false }
 macro_queues = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["outbound"] }
 shared_types = { workspace = true, default-features = true, features = ["axum"] }
 entity_kind = { workspace = true }
 model_error_response = { workspace = true }
@@ -71,20 +59,8 @@ pagination_types = { workspace = true, features = [
   "axum",
 ] }
 soup_types = { workspace = true }
-notification = { workspace = true }
 notification_db_client = { workspace = true }
-notification_inbox = { workspace = true }
-call = { workspace = true, default-features = false, features = ["outbound", "ports"] }
-channels = { workspace = true, default-features = true }
-crm = { workspace = true, default-features = true }
-email = { workspace = true, features = ["outbound"] }
-entity_access_management = { workspace = true, default-features = true }
-foreign_entity = { workspace = true, default-features = true }
-frecency = { workspace = true, features = ["outbound", "postgres"] }
-github_pull_requests = { workspace = true, default-features = true }
 readonly_pool = { workspace = true }
-soup = { workspace = true, features = ["outbound"] }
-rate_limit = { workspace = true }
 redis = { workspace = true }
 rootcause = { workspace = true }
 secretsmanager_client = { workspace = true }
@@ -107,10 +83,48 @@ workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 
 connection_gateway_url = { workspace = true }
 notification_service_url = { workspace = true }
+attention_feed_core = {workspace = true, features = ["inbound"], default-features = false}
+attention_feed_inbound = {workspace = true, features = ["inbound"], default-features = false}
+attention_feed_outbound = {workspace = true, features = ["inbound"], default-features = false}
+agent_correlation_inbound = {workspace = true, default-features = false}
+agent_correlation_outbound = {workspace = true, default-features = false}
+bots_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+bots_outbound = {workspace = true, features = ["outbound"], default-features = false}
+channel_labels_outbound = {workspace = true, features = ["notification_sections", "postgres"], default-features = false}
+entity_access_core = {workspace = true, default-features = false}
+last_online_tracker_core = {workspace = true, default-features = false}
+last_online_tracker_outbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["axum", "outbound", "postgres"], default-features = true}
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+messages_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+messages_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
+notification_core = {workspace = true, default-features = false}
+notification_inbox_core = {workspace = true, default-features = false}
+call_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+call_outbound = {workspace = true, features = ["outbound"], default-features = false}
+channels_core = {workspace = true, default-features = false}
+crm_core = {workspace = true, features = ["ai_tools", "axum", "call_link", "inbound", "lookup", "outbound", "ports"], default-features = true}
+crm_outbound = {workspace = true, features = ["ai_tools", "axum", "call_link", "inbound", "lookup", "outbound", "ports"], default-features = true}
+email_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+email_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
+entity_access_management_core = {workspace = true, features = ["ports"], default-features = true}
+entity_access_management_outbound = {workspace = true, features = ["outbound"], default-features = true}
+foreign_entity_core = {workspace = true, features = ["outbound", "ports", "service"], default-features = true}
+foreign_entity_outbound = {workspace = true, features = ["outbound", "service"], default-features = true}
+frecency_core = {workspace = true, features = ["ports"]}
+frecency_outbound = {workspace = true, features = ["postgres"]}
+github_pull_requests_core = {workspace = true, features = ["ports", "service"], default-features = true}
+github_pull_requests_outbound = {workspace = true, features = ["outbound", "ports", "service"], default-features = true}
+soup_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+soup_outbound = {workspace = true, features = ["outbound"], default-features = false}
+rate_limit_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-attention_feed = { workspace = true, features = ["outbound", "test-utils"] }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
-rate_limit = { workspace = true, features = ["testing"] }
-work_feed = { workspace = true }
+work_feed_core = {workspace = true, default-features = false}

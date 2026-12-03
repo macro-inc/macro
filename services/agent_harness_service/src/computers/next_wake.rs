@@ -18,9 +18,7 @@ use axum::routing::put;
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
 use hosted_runtimes::domain::service::ComputerError;
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

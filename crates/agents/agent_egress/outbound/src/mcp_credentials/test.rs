@@ -7,7 +7,7 @@ use agent_egress_core::model::{CONNECT_TOOL_NAME, EgressTarget};
 use agent_egress_core::ports::{Forwarder, GithubTokens, SessionAuthority};
 use agent_egress_core::service::{EgressService, EgressServiceImpl};
 use bot_id::BotId;
-use connectors::fake::{FakeConnection, FakeConnectors};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use http::header::AUTHORIZATION;
 use http::{Method, StatusCode};
 use http_body_util::{BodyExt, Empty, Full};
@@ -47,7 +47,7 @@ fn connectors() -> FakeConnectors {
 
 fn credentials(
     fake: &FakeConnectors,
-) -> ConnectorsMcpCredentials<connectors::outbound::composition::Connectors> {
+) -> ConnectorsMcpCredentials<connectors_outbound::composition::Connectors> {
     ConnectorsMcpCredentials::new(Arc::new(fake.build()))
 }
 
@@ -331,7 +331,7 @@ async fn body_json(response: ProxyResponse) -> serde_json::Value {
 
 type Proxy = EgressServiceImpl<
     Granting,
-    ConnectorsMcpCredentials<connectors::outbound::composition::Connectors>,
+    ConnectorsMcpCredentials<connectors_outbound::composition::Connectors>,
     NoGit,
     Recording,
 >;
@@ -349,7 +349,7 @@ fn proxy_over(
 ) -> (
     Proxy,
     Forwarded,
-    Arc<connectors::outbound::composition::Connectors>,
+    Arc<connectors_outbound::composition::Connectors>,
 ) {
     let forwarded = Forwarded::default();
     let services = Arc::new(fake.build());
@@ -445,7 +445,7 @@ async fn an_unconnected_pipedream_app_lists_upstream_and_calls_flow_once_connect
     );
     assert!(forwarded.lock().expect("lock").is_none());
 
-    connectors::ConnectionManagementService::complete_connect(
+    connectors_core::service::ConnectionManagementService::complete_connect(
         services.as_ref(),
         &owner(),
         &ConnectorId::parse("datadog").expect("a valid slug"),
@@ -500,7 +500,7 @@ async fn an_app_only_a_connection_reaches_answers_with_a_connect_prompt() {
     assert!(text.contains(r#""appSlug":"granola""#), "{text}");
     assert!(forwarded.lock().expect("lock").is_none());
 
-    connectors::ConnectionManagementService::complete_connect(
+    connectors_core::service::ConnectionManagementService::complete_connect(
         services.as_ref(),
         &owner(),
         &ConnectorId::parse("granola").expect("a valid slug"),

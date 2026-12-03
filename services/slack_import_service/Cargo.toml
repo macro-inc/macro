@@ -8,28 +8,32 @@ version = "0.1.0"
 aws-sdk-sqs = { workspace = true }
 bot_id = { workspace = true }
 channel_sender = { workspace = true }
-channels = { workspace = true, default-features = true }
-channels_outbound = { workspace = true, default-features = true }
+channels_outbound = {workspace = true, default-features = true}
 chrono = { workspace = true }
 datastore_env_vars = { workspace = true }
-entity_access = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
-import = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_queues = { workspace = true }
 macro_user_id = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["outbound"] }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
-slack_integration = { workspace = true, features = ["postgres", "s3", "sqs", "search", "worker"] }
 sqlx = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 search_processing_service_url = { workspace = true }
+channels_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true, default-features = false}
+import_core = {workspace = true, default-features = false}
+import_outbound = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+messages_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
+slack_integration_core = {workspace = true, features = ["ledger", "outbound", "ports", "postgres", "s3", "search", "sqs", "worker"], default-features = false}
+slack_integration_inbound = {workspace = true, features = ["ledger", "outbound", "postgres", "s3", "search", "sqs", "worker"], default-features = false}
+slack_integration_outbound = {workspace = true, features = ["ledger", "outbound", "postgres", "s3", "search", "sqs", "worker"], default-features = false}
 
 [dev-dependencies]
 aws-sdk-s3 = { workspace = true }

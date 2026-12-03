@@ -2,7 +2,7 @@
 
 use async_graphql::{Enum, ID, InputObject, OneofObject};
 use chrono::{DateTime, Utc};
-use database_sql_runner::view_rows::{VIEW_PAGE_LIMIT, ViewRowsRequest};
+use {database_sql_runner_core::view_rows::VIEW_PAGE_LIMIT, database_sql_runner_core::view_rows::ViewRowsRequest};
 use databases_types::{ColumnId, OptionId, TableId, views as model};
 use graphql_common::parse_id;
 

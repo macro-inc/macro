@@ -9,7 +9,7 @@ use soup_types::{
 use uuid::Uuid;
 
 use super::*;
-use soup::domain::models::SoupDocumentServerFacts;
+use soup_core::models::SoupDocumentServerFacts;
 
 fn owner() -> Owner {
     Owner::from_principal_str("macro|owner@example.com").unwrap()

@@ -33,15 +33,7 @@ ai_tools = [
   "ports",
   "email_core/ai_tools",
 ]
-axum = [
-  "dep:axum",
-  "dep:axum-extra",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:utoipa",
-  "pagination_types/axum",
-  "email_core/axum",
-]
+axum = ["dep:axum", "dep:axum-extra", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:utoipa", "pagination_types/axum", "email_core/axum"]
 gmail_senders = ["gmail_token", "email_core/gmail_senders"]
 gmail_token = ["ports", "email_core/gmail_token"]
 http_client = ["ports", "email_core/http_client"]
@@ -53,7 +45,6 @@ s3 = ["ports", "email_core/s3"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_correlation = { workspace = true }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
@@ -66,12 +57,10 @@ doppleganger = { workspace = true, features = ["chrono", "uuid"] }
 email_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
 email_thread_id = { workspace = true }
 email_validator = { workspace = true, optional = true }
-entity_access = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 frecency_core = { workspace = true, features = ["ports"] }
 futures = { workspace = true }
 lexical_client = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true, optional = true }
 non_empty = { workspace = true, optional = true }
@@ -84,9 +73,14 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+agent_attribution = {workspace = true}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = true}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
-crm = { workspace = true, default-features = true, features = ["outbound"] }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
+crm_core = {workspace = true, features = ["ai_tools", "axum", "call_link", "inbound", "lookup", "outbound", "ports"], default-features = true}

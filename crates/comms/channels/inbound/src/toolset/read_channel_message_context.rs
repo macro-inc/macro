@@ -1,5 +1,5 @@
 //! Tool for reading context around a specific channel message.
-use messages::domain::ports::MessageTimelineQuery;
+use messages_core::ports::MessageTimelineQuery;
 
 use super::ChannelToolContext;
 use super::types::{
@@ -277,7 +277,7 @@ struct ReplyContextArgs<'a> {
 }
 
 fn read_reply_context(
-    replies: Vec<messages::domain::models::Message>,
+    replies: Vec<messages_core::models::Message>,
     args: ReplyContextArgs<'_>,
 ) -> Result<ToolThreadReplyContextWindow, ToolCallError> {
     let before = usize::from(args.before.unwrap_or(10).min(50));
@@ -342,7 +342,7 @@ fn flatten_thread_context(context: &ToolThreadReplyContextWindow) -> Vec<ToolThr
 
 fn tool_err(
     description: &'static str,
-) -> impl FnOnce(messages::domain::ports::MessageError) -> ToolCallError {
+) -> impl FnOnce(messages_core::ports::MessageError) -> ToolCallError {
     move |err| ToolCallError {
         description: description.to_string(),
         internal_error: anyhow::Error::new(err),

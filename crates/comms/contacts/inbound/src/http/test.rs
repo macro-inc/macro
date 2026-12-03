@@ -5,13 +5,8 @@ use axum::{
 };
 use contacts_core::models::messages::ContactsNodes;
 use http_body_util::BodyExt;
-use macro_authorization::{
-    INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER, InternalAuthConfig, JwtValidator,
-    MacroAuthorizationError, MacroAuthorizationServiceImpl, ValidatedIdentity,
-};
-use rate_limit::{
-    RateLimitCheckResult, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitServiceImpl,
-};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::models::ValidatedIdentity};
+use {rate_limit_core::RateLimitCheckResult, rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitServiceImpl};
 use rootcause::Report;
 use std::collections::HashSet;
 use std::sync::{
@@ -145,7 +140,7 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.validation_count.fetch_add(1, Ordering::SeqCst);
 
         let user_id = match jwt {
@@ -155,8 +150,8 @@ impl JwtValidator for FakeJwtValidator {
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };
 
-        Ok(macro_authorization::ValidatedCredential {
-            origin: macro_authorization::CredentialOrigin::Session,
+        Ok(macro_authorization_core::models::ValidatedCredential {
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
@@ -175,7 +170,7 @@ struct MockRateLimitPort {
     should_exceed: bool,
 }
 
-impl rate_limit::RateLimitPort for MockRateLimitPort {
+impl rate_limit_core::RateLimitPort for MockRateLimitPort {
     async fn check(
         &self,
         _key: RateLimitKey,
@@ -211,8 +206,8 @@ fn build_test_router(should_exceed: bool) -> (Router, FakeJwtValidator) {
             api_key: VALID_INTERNAL_KEY.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
-        macro_authorization::NoUserApiKeyAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
     );
     let state = ContactsRouterState {
         contacts_service: Arc::new(MockService),

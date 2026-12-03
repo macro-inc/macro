@@ -1,6 +1,6 @@
 use crate::api::context::{ApiContext, AuthorizationService};
 use axum::{Json, extract::State, http::StatusCode};
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use uuid::Uuid;
 
 #[derive(serde::Deserialize)]

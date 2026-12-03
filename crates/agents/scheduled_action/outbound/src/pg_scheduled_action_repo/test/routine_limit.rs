@@ -1,5 +1,5 @@
 use super::*;
-use ai_billing::PlanTier;
+use ai_billing_core::PlanTier;
 
 const FREE: RoutineLimit = RoutineLimit::for_plan(PlanTier::Free);
 

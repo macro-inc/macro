@@ -3,21 +3,21 @@
 
 use std::collections::HashMap;
 
-use call::domain::models::CallRecord;
+use call_core::models::CallRecord;
 use channel_sender::ChannelSender;
-use channels::domain::models::{ChannelMetadata, ChannelType as ChannelKind};
-use email::domain::models::{ContactInfo, ParsedMessage};
+use {channels_core::models::ChannelMetadata, channels_core::models::ChannelType as ChannelKind};
+use {email_core::models::ContactInfo, email_core::models::ParsedMessage};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::models::{Message, MessageThread};
-use properties::EntityPropertyInfo;
+use {messages_core::models::Message, messages_core::models::MessageThread};
+use properties_core::EntityPropertyInfo;
 use properties_types::service::{
     property_change_source::PropertyChangeSource, property_option::PropertyOptionValue,
     property_value::PropertyValue,
 };
 use rootcause::Report;
 use shared_types::document::DocumentBasic;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use trigger_context::{
     CallSnapshot, CallStartedSnapshot, ChannelType, ContextAttachment, ContextMessage,
     ContextPerson, ContextThread, DiscussionContext, DiscussionSurface, DocumentSnapshot,

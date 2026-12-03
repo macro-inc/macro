@@ -7,23 +7,15 @@ description = "Test support: runs the real email_service and pubsub_workers bina
 
 [dependencies]
 entity_access_outbound = { workspace = true, default-features = true }
-activity = { workspace = true, default-features = false, features = ["outbound"] }
 ai_toolset = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
-crm = { workspace = true, default-features = true }
-email = { workspace = true, features = ["ai_tools", "inbound", "outbound", "sqs"] }
-entity_access = { workspace = true, default-features = true }
-entity_access_management = { workspace = true, default-features = true }
-frecency = { workspace = true, features = ["outbound", "postgres"] }
-calendar_events = { workspace = true, features = ["inbound", "postgres"] }
 chrono = { workspace = true }
 hex = { workspace = true }
 lexical_client = { workspace = true }
 gmail_emulator = { workspace = true }
 macro_auth = { workspace = true, features = ["testing"] }
-macro_authorization = { workspace = true, default-features = true }
 macro_aws_config = { workspace = true, features = ["sqs"] }
 macro_db_migrator = { workspace = true }
 macro_event_topics = { workspace = true }
@@ -46,8 +38,27 @@ tracing = { workspace = true }
 urlencoding = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+activity_core = {workspace = true, features = ["outbound"], default-features = false}
+activity_outbound = {workspace = true, features = ["outbound"], default-features = false}
+crm_core = {workspace = true, features = ["ai_tools", "axum", "call_link", "inbound", "lookup", "outbound", "ports"], default-features = true}
+crm_outbound = {workspace = true, features = ["ai_tools", "axum", "call_link", "inbound", "lookup", "outbound", "ports"], default-features = true}
+email_core = {workspace = true, features = ["ai_tools", "inbound", "outbound", "ports", "sqs"], default-features = false}
+email_inbound = {workspace = true, features = ["ai_tools", "inbound", "outbound", "ports", "sqs"], default-features = false}
+email_outbound = {workspace = true, features = ["ai_tools", "inbound", "outbound", "ports", "sqs"], default-features = false}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
+entity_access_management_core = {workspace = true, features = ["ports"], default-features = true}
+entity_access_management_outbound = {workspace = true, features = ["outbound"], default-features = true}
+frecency_core = {workspace = true, features = ["ports"]}
+frecency_outbound = {workspace = true, features = ["postgres"]}
+calendar_events_core = {workspace = true, features = ["inbound", "postgres", "schema"], default-features = false}
+calendar_events_inbound = {workspace = true, features = ["inbound", "postgres", "schema"], default-features = false}
+calendar_events_outbound = {workspace = true, features = ["inbound", "postgres"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"], default-features = true}
 
 [dev-dependencies]
 chrono = { workspace = true }
-feature_flags = { workspace = true }
 macro_env = { workspace = true }
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}

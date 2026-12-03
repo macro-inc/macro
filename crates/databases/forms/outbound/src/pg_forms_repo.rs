@@ -196,7 +196,7 @@ impl forms_core::ports::FormsRepo for PgFormsRepo {
     async fn set_appearance(
         &self,
         id: FormId,
-        update: activity::AppearanceUpdate,
+        update: activity_core::AppearanceUpdate,
     ) -> Result<Option<entity_kind::EntityAppearance>, Self::Error> {
         let mut transaction = self.pool.begin().await?;
         let row = sqlx::query!(
@@ -222,7 +222,7 @@ impl forms_core::ports::FormsRepo for PgFormsRepo {
         .execute(&mut *transaction)
         .await?;
         if let Some(event) = update.activity(EntityType::Form, id.to_string(), &previous) {
-            activity::outbound::pg_activity_repo::insert_activities(&mut *transaction, &[event])
+            activity_outbound::pg_activity_repo::insert_activities(&mut *transaction, &[event])
                 .await?;
         }
         transaction.commit().await?;

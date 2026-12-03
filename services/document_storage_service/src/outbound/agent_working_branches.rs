@@ -1,7 +1,7 @@
 //! Soup's agent working-branch port, served by the agent changes domain.
 
-use agent_changes::domain::{model::AgentSessionId, ports::SessionBranchReader};
-use soup::domain::ports::{AgentWorkingBranch, AgentWorkingBranches, AgentWorkingBranchesFuture};
+use {agent_changes_core::model::AgentSessionId, agent_changes_core::ports::SessionBranchReader};
+use {soup_core::ports::AgentWorkingBranch, soup_core::ports::AgentWorkingBranches, soup_core::ports::AgentWorkingBranchesFuture};
 use uuid::Uuid;
 
 /// Captured branch facts from the changes store, in Soup's terms.

@@ -7,16 +7,9 @@ use axum::Router;
 use axum::routing::post;
 
 use databases_types::{ColumnKind, OpResult};
-use entity_access::domain::models::{
-    AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EditAccessLevel,
-    EntityAccessReceipt, EntityPermission, EntityType, OwnerAccessLevel, RequiredPermission,
-    TeamRole, UserTeamInfo, ViewAccessLevel,
-};
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{
-    InternalAuthConfig, JwtValidator, MacroAuthorizationError, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, NoBotAuthorizer, NoUserApiKeyAuthorizer, ValidatedIdentity,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::lowercased::Lowercase;
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
@@ -47,16 +40,16 @@ impl JwtValidator for ValidToken {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         let (origin, agent_id) = match jwt {
-            "valid" => (macro_authorization::CredentialOrigin::Session, None),
+            "valid" => (macro_authorization_core::models::CredentialOrigin::Session, None),
             "agent" => (
-                macro_authorization::CredentialOrigin::MacroApiJwt,
+                macro_authorization_core::models::CredentialOrigin::MacroApiJwt,
                 Some(AGENT),
             ),
             _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };
-        Ok(macro_authorization::ValidatedCredential {
+        Ok(macro_authorization_core::models::ValidatedCredential {
             origin,
             identity: ValidatedIdentity {
                 agent_id,
@@ -329,7 +322,7 @@ impl databases_core::ports::DatabasesProjectService for RecordingService {
         &self,
         _: DatabaseId,
         _: CreateDatabase,
-        _: EntityAccessReceipt<entity_access::domain::models::OwnerAccessLevel>,
+        _: EntityAccessReceipt<entity_access_core::models::OwnerAccessLevel>,
     ) -> Result<Database, DatabaseError> {
         unimplemented!("{ONLY_OPS}")
     }

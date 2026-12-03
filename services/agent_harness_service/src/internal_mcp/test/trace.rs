@@ -5,7 +5,7 @@ use agent_code_mode::domain::{
 use agent_session::domain::model::AgentSession;
 use async_trait::async_trait;
 use code_execution_core::ExecuteRequest;
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel};
 use opentelemetry::trace::{SpanContext, TraceContextExt as _};
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
@@ -45,13 +45,13 @@ impl SessionCodeMode for SpanRecordingCodeMode {
 
 struct NoAppEgress;
 
-impl agent_egress::domain::service::EgressService for NoAppEgress {
+impl agent_egress_core::service::EgressService for NoAppEgress {
     async fn proxy(
         &self,
         _: &SessionToken,
-        _: agent_egress::domain::model::EgressTarget,
-        _: agent_egress::domain::model::ProxyRequest,
-    ) -> Result<agent_egress::domain::model::ProxyResponse, agent_egress::domain::error::EgressError>
+        _: agent_egress_core::model::EgressTarget,
+        _: agent_egress_core::model::ProxyRequest,
+    ) -> Result<agent_egress_core::model::ProxyResponse, agent_egress_core::error::EgressError>
     {
         panic!("internal tools must not be routed to a third-party app");
     }
@@ -82,7 +82,7 @@ async fn a_marked_calls_misfit_arguments_come_back_without_their_value() {
             code_mode: Some(Arc::new(SpanRecordingCodeMode::default())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),
-            gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+            gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
         },
     );
@@ -162,13 +162,13 @@ async fn a_withheld_turns_misfit_call_leaves_its_value_in_no_event() {
             code_mode: Some(Arc::new(SpanRecordingCodeMode::default())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),
-            gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+            gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
         },
     );
-    use agent_inmem::domain::mcp::McpToolConnector as _;
-    let connector = agent_inmem::outbound::acp_mcp::AcpMcpConnector::new(
-        agent_inmem::outbound::egress_mcp::EgressMcpClient::new(
+    use agent_inmem_core::mcp::McpToolConnector as _;
+    let connector = agent_inmem_outbound::acp_mcp::AcpMcpConnector::new(
+        agent_inmem_outbound::egress_mcp::EgressMcpClient::new(
             Arc::new(NoAppEgress),
             "http://localhost/agent-harness-egress",
         )
@@ -278,13 +278,13 @@ async fn an_execution_joins_the_trace_of_the_turn_that_called_it() {
             code_mode: Some(Arc::new(code_mode.clone())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),
-            gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+            gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
         },
     );
-    use agent_inmem::domain::mcp::McpToolConnector as _;
-    let connector = agent_inmem::outbound::acp_mcp::AcpMcpConnector::new(
-        agent_inmem::outbound::egress_mcp::EgressMcpClient::new(
+    use agent_inmem_core::mcp::McpToolConnector as _;
+    let connector = agent_inmem_outbound::acp_mcp::AcpMcpConnector::new(
+        agent_inmem_outbound::egress_mcp::EgressMcpClient::new(
             Arc::new(NoAppEgress),
             "http://localhost/agent-harness-egress",
         )

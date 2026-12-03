@@ -13,13 +13,11 @@ use databases::domain::{
     models::{DatabaseId, QueryDefinition, SavedQuery, TableId, TableVersion, Viewer},
     ports::DatabasesService,
 };
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
-use soup::domain::ports::SoupService;
+use soup_core::ports::SoupService;
 
 use database_sql_runner_core::ChartColumns;
 use database_sql_runner_core::DatabasesSql;

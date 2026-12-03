@@ -15,14 +15,14 @@ use suggestions_core::ports::SuggestionRepo as _;
 use suggestions_core::run::{Advanced, RunStateName};
 use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
 
-type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
+type OwnedMessage = macro_event_broker_outbound::KafkaMessage<KafkaOwnedMessage>;
 
 const TOPIC: &str = "macro.agent_session_lifecycle";
 const SESSION: &str = "01900000-0000-7000-8000-0000000000a1";
 const ACTION: &str = "01900000-0000-7000-8000-0000000000b1";
 
 fn record(offset: i64, payload: &Value) -> OwnedMessage {
-    macro_event_broker::KafkaMessage::new(KafkaOwnedMessage::new(
+    macro_event_broker_outbound::KafkaMessage::new(KafkaOwnedMessage::new(
         Some(serde_json::to_vec(payload).unwrap()),
         Some(SESSION.as_bytes().to_vec()),
         TOPIC.to_owned(),

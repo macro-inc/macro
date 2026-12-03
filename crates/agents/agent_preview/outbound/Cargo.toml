@@ -23,7 +23,6 @@ uuid = { workspace = true, features = ["v7", "serde"] }
 agent_preview_core = { workspace = true, features = ["test-utils"] }
 agent_preview_inbound = { workspace = true, default-features = false }
 axum = { workspace = true, features = ["ws", "form"] }
-entity_access = { workspace = true, features = ["ports", "inbound"] }
 futures-util = "0.3"
 http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1"] }
@@ -33,3 +32,4 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}

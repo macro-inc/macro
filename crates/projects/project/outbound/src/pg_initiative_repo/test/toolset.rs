@@ -1,13 +1,10 @@
 use super::*;
 mod reads;
-use activity::outbound::pg_activity_repo::PgActivityRepo;
+use activity_outbound::pg_activity_repo::PgActivityRepo;
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
-use entity_access::domain::{
-    models::{EditAccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, ViewAccessLevel},
-    service::EntityAccessServiceImpl,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
-use macro_event_broker::MacroEvent;
+use macro_event_broker_core::MacroEvent;
 use project_core::{
     events::{InitiativeEventPublisher, InitiativeMacroEvent, InitiativeTopicEvent},
     history::InitiativeHistory,

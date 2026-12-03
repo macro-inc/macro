@@ -3,10 +3,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
-use calendar_events::domain::models::GoogleWatchConfig;
-use calendar_events::domain::ports::{
-    CalendarMutationProvider, CalendarProviderErrorKind, GoogleCalendarProvider,
-};
+use calendar_events_core::models::GoogleWatchConfig;
+use {calendar_events_core::ports::CalendarMutationProvider, calendar_events_core::ports::CalendarProviderErrorKind, calendar_events_core::ports::GoogleCalendarProvider};
 use chrono::Duration;
 use tokio::sync::mpsc;
 use uuid::Uuid;

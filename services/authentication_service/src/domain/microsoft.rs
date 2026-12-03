@@ -1,7 +1,7 @@
 //! Owner-bound Microsoft linking and serialized refresh-token rotation.
 
 use chrono::{DateTime, Duration, Utc};
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{
     collections::HashMap,
@@ -156,7 +156,7 @@ pub trait MicrosoftGrantRepository: Send + Sync {
         &self,
         owner: Uuid,
         reconnect: Option<Uuid>,
-    ) -> Result<email::domain::inbox_entitlement::InboxConnectionFacts, MicrosoftAuthError>;
+    ) -> Result<email_core::inbox_entitlement::InboxConnectionFacts, MicrosoftAuthError>;
     /// Delete only the exact released grant when no active mailbox binds it.
     /// Delayed work cannot revoke a later reconnect or a current custodian.
     async fn revoke_released_grant(

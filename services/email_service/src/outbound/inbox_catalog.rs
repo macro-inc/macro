@@ -1,7 +1,4 @@
-use email::domain::{
-    mailbox::{MailboxError, catalog::*},
-    models::EmailBackfillStatus,
-};
+use {email_core::mailbox::MailboxError, email_core::mailbox::catalog::*, email_core::models::EmailBackfillStatus};
 use email_types::service::backfill::BackfillJobStatus;
 use macro_user_id::user_id::MacroUserIdStr;
 

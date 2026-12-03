@@ -2,8 +2,8 @@
 //! each read about once a minute into a switch the domain reads.
 
 use crate::config::{Config, Environment};
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
-use feature_flags::{ServiceContext, ServiceFeatureFlags};
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 

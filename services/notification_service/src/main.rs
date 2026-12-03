@@ -1,8 +1,8 @@
 #![recursion_limit = "256"]
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::api::user_notification::BLOCKABLE_NOTIFICATIONS;
-use ::notification::domain::models::email_notification_digest::ports::DigestBatch;
-use ::notification::domain::service::NotificationEgressService;
+use ::notification_core::models::email_notification_digest::ports::DigestBatch;
+use ::notification_core::service::NotificationEgressService;
 use ::notification_inbound::notification_events_listener::NotificationEventsListener;
 use ::notification_inbound::worker::NotificationWorker;
 use ::notification_outbound::email::{EmailAdapter, SignedUnsubscribeLinks};
@@ -14,20 +14,17 @@ use ::notification_outbound::mobile::MobilePushAdapter;
 use ::notification_outbound::notification_events::PgNotificationEventsReceiver;
 use ::notification_outbound::rate_limit::RedisRateLimitAdapter;
 use ::notification_outbound::websocket::{ConnectionGatewayClient, WebSocketGatewayAdapter};
-use ::rate_limit::RateLimitServiceImpl;
+use ::rate_limit_core::RateLimitServiceImpl;
 use anyhow::Context;
 use config::Config;
 use connection_gateway_url::ConnectionGatewayUrl;
 use email_formatting::EmailDigestNotification;
 use hmac::{Hmac, Mac};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationState,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
-use macro_event_broker::{GlobalSpawner, KafkaEventPublisher, MacroEventBrokerService};
+use {macro_event_broker_outbound::spawner::GlobalSpawner, macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use secretsmanager_client::SecretManager;
 use sha2::Sha256;
 use sqlx::postgres::PgPoolOptions;
@@ -102,7 +99,7 @@ pub async fn main() -> anyhow::Result<()> {
             .context("failed to get redis connection for push event digest state machine")?;
 
         let digest_failure_sm =
-            ::notification::domain::models::email_notification_digest::StateMachineDriverC {
+            ::notification_core::models::email_notification_digest::StateMachineDriverC {
                 message_receipt_repo:
                     ::notification_outbound::message_receipt_repository::DbMessageReceiptRepository::new(
                         db.clone(),
@@ -115,7 +112,7 @@ pub async fn main() -> anyhow::Result<()> {
                 digest_window: std::time::Duration::from_secs(30 * 60),
             };
 
-        let event_service = ::notification::domain::service::PushNotificationEventService::new(
+        let event_service = ::notification_core::service::PushNotificationEventService::new(
             event_notif_repo,
             event_sns_manager,
             digest_failure_sm,
@@ -146,7 +143,7 @@ pub async fn main() -> anyhow::Result<()> {
             api_key: config.internal_api_key.as_ref().to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     )));
 
@@ -161,7 +158,7 @@ pub async fn main() -> anyhow::Result<()> {
         ::notification_outbound::sns_endpoint::SnsEndpointManagerAdapter::new(
             aws_sdk_sns::Client::new(&aws_config),
         );
-    let platform_config = ::notification::domain::service::PlatformArnConfig {
+    let platform_config = ::notification_core::service::PlatformArnConfig {
         apns_platform_arn: config.sns_apns_platform_arn.as_ref().to_string(),
         fcm_platform_arn: config.sns_fcm_platform_arn.as_ref().to_string(),
         apns_voip_platform_arn: config.sns_apns_voip_platform_arn().to_string(),
@@ -199,7 +196,7 @@ pub async fn main() -> anyhow::Result<()> {
         notification_events_listener.run().await
     });
 
-    let reader_service = ::notification::domain::service::NotificationReaderService {
+    let reader_service = ::notification_core::service::NotificationReaderService {
         repository: notification_repository,
         queue: notification_queue.clone(),
         sns_endpoint: sns_endpoint_manager,
@@ -254,7 +251,7 @@ pub async fn main() -> anyhow::Result<()> {
             redis: redis_client,
         },
     };
-    let ping_entity_access = entity_access::domain::service::EntityAccessServiceImpl::new(
+    let ping_entity_access = entity_access_core::service::EntityAccessServiceImpl::new(
         entity_access_outbound::PgAccessRepository::new(db.clone()),
     );
     // Pings are flag-gated per sender.
@@ -270,22 +267,22 @@ pub async fn main() -> anyhow::Result<()> {
             access: ping::outbound::entity_access::EntityAccessLinks(ping_entity_access.clone()),
             feeds: ping::outbound::feed_visibility::FeedCandidateVisibility {
                 source: wiring::soup_candidates(db.clone()),
-                viewers: attention_feed::inbound::viewers::EntityAccessFeedViewers(Arc::new(
+                viewers: attention_feed_inbound::viewers::EntityAccessFeedViewers(Arc::new(
                     ping_entity_access.clone(),
                 )),
             },
             messages: ping::outbound::channel_messages::ChannelMessageLinks {
                 access: ping_entity_access,
-                messages: messages::domain::service::MessageService::new(
-                    messages::outbound::pg_message_repo::PgMessageRepository::new(db.clone()),
-                    messages::domain::ports::NoMessageEventPublisher,
+                messages: messages_core::service::MessageService::new(
+                    messages_outbound::pg_message_repo::PgMessageRepository::new(db.clone()),
+                    messages_core::ports::NoMessageEventPublisher,
                 ),
             },
             agents: ping::outbound::bots::BotAgentProfiles(
-                bots::outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
+                bots_outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
             ),
             allowance: ping::outbound::allowance::HourlyAllowance(rate_limit_adapter.repo.clone()),
-            ingress: ::notification::domain::service::SqsNotificationIngress {
+            ingress: ::notification_core::service::SqsNotificationIngress {
                 queue: ::notification_outbound::queue::SqsQueue::new(
                     aws_sdk_sqs::Client::new(&aws_config),
                     macro_queues::NotificationIngressQueue::new().to_string(),
@@ -296,7 +293,7 @@ pub async fn main() -> anyhow::Result<()> {
     };
 
     let egress_state_machine =
-        ::notification::domain::models::email_notification_digest::StateMachineDriverB {
+        ::notification_core::models::email_notification_digest::StateMachineDriverB {
             message_receipt_repo:
                 ::notification_outbound::message_receipt_repository::DbMessageReceiptRepository::new(
                     db.clone(),
@@ -355,7 +352,7 @@ pub async fn main() -> anyhow::Result<()> {
         .context("failed to get redis connection for last online checker")?;
 
     let ingress_state_machine =
-        ::notification::domain::models::email_notification_digest::StateMachineDriverA::new_with_defaults(
+        ::notification_core::models::email_notification_digest::StateMachineDriverA::new_with_defaults(
             ::notification_outbound::user_existence_checker::DbUserExistenceChecker::new(
                 db.clone(),
             ),
@@ -363,9 +360,9 @@ pub async fn main() -> anyhow::Result<()> {
                 ::notification_outbound::repository::DbNotificationRepository::new(db.clone()),
             ),
             ::notification_outbound::last_online_checker::LastOnlineCheckerImpl::new(
-                last_online_tracker::domain::services::LastOnlineService::new(
-                    last_online_tracker::outbound::time::DefaultTime,
-                    last_online_tracker::outbound::redis::RedisLastOnlineRepo::new(
+                last_online_tracker_core::services::LastOnlineService::new(
+                    last_online_tracker_outbound::time::DefaultTime,
+                    last_online_tracker_outbound::redis::RedisLastOnlineRepo::new(
                         last_online_redis_conn,
                     ),
                 ),
@@ -380,13 +377,13 @@ pub async fn main() -> anyhow::Result<()> {
         aws_sdk_sqs::Client::new(&aws_config),
         macro_queues::NotificationQueue::new().to_string(),
     );
-    let ingress_service = ::notification::domain::service::NotificationIngressService::new(
+    let ingress_service = ::notification_core::service::NotificationIngressService::new(
         ingress_repository,
         ingress_delivery_queue,
         ingress_state_machine,
     )
     .with_channel_sections(
-        channel_labels::outbound::section_membership::PgChannelSectionMembership(db.clone()),
+        channel_labels_outbound::section_membership::PgChannelSectionMembership(db.clone()),
     );
 
     let ingress_queue = ::notification_outbound::queue::SqsQueue::new(
@@ -403,15 +400,15 @@ pub async fn main() -> anyhow::Result<()> {
 
     api::setup_and_serve(
         ApiContext {
-            correlation: agent_correlation::inbound::CorrelationState::new(
-        agent_correlation::outbound::PgCorrelationRepository(db.clone()), jwt_args),
-            item_preferences: ::notification::domain::item_preferences::ItemNotificationPreferenceService::new(
+            correlation: agent_correlation_inbound::CorrelationState::new(
+        agent_correlation_outbound::PgCorrelationRepository(db.clone()), jwt_args),
+            item_preferences: ::notification_core::item_preferences::ItemNotificationPreferenceService::new(
                 ::notification_outbound::item_preferences::PgItemNotificationPreferenceRepository(db.clone()),
             ),
-            channel_settings: ::notification::domain::channel_settings::ChannelNotificationSettingsService::new(
+            channel_settings: ::notification_core::channel_settings::ChannelNotificationSettingsService::new(
                 ::notification_outbound::channel_settings::PgChannelNotificationSettingsRepository(db.clone()),
             ),
-            section_settings: ::notification::domain::section_settings::SectionNotificationSettingsService::new(
+            section_settings: ::notification_core::section_settings::SectionNotificationSettingsService::new(
                 ::notification_outbound::section_settings::PgSectionNotificationSettingsRepository(db.clone()),
             ),
             internal_api_key: config.internal_api_key.clone(),

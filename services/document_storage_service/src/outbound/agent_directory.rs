@@ -5,14 +5,8 @@
 use agent_credentials::AgentCreators;
 use hosted_runtimes::domain::agent::ComputerAgents;
 use macro_user_id::user_id::MacroUserIdStr;
-use passwords::domain::{
-    agent::{DirectoryAgent, ports::AgentDirectory},
-    models::{Error, TeamId},
-};
-use team_agents::domain::{
-    admission::{AdmissionError, AgentAdmission},
-    ports::AgentAccounts,
-};
+use {passwords_core::agent::DirectoryAgent, passwords_core::agent::ports::AgentDirectory, passwords_core::models::Error, passwords_core::models::TeamId};
+use {team_agents_core::admission::AdmissionError, team_agents_core::admission::AgentAdmission, team_agents_core::ports::AgentAccounts};
 
 #[cfg(test)]
 mod test;

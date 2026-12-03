@@ -1,5 +1,5 @@
 use super::*;
-use ai_usage::{TrackedInvocation, UsageTracking};
+use {ai_usage_core::TrackedInvocation, ai_usage_core::UsageTracking};
 
 #[derive(Default)]
 struct Observations {
@@ -217,8 +217,8 @@ async fn caller_cancellation_does_not_cancel_evidence_delivery() {
 #[tokio::test]
 async fn captured_financial_session_cannot_be_downgraded_by_an_observational_recorder() {
     use rig_core::test_utils::{MockCompletionModel, MockTurn};
-    let recorder = ai_usage::with_tracking(
-        Arc::new(ai_usage::NoOpUsageRecorder),
+    let recorder = ai_usage_core::with_tracking(
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
         Arc::new(Observations::default()),
     );
     let session_usage = UsageContext::system(AiFeature::Chat);
@@ -260,7 +260,7 @@ async fn captured_financial_session_cannot_be_downgraded_by_an_observational_rec
 #[tokio::test]
 async fn legacy_scope_does_not_disable_injected_observation_and_children_can_inherit_it() {
     let journal = Arc::new(Observations::default());
-    let recorder = ai_usage::with_tracking(Arc::new(ai_usage::NoOpUsageRecorder), journal.clone());
+    let recorder = ai_usage_core::with_tracking(Arc::new(ai_usage_core::NoOpUsageRecorder), journal.clone());
     let parent_usage = usage("macro|a@example.com", AiFeature::Chat);
     let child_usage = usage("macro|b@example.com", AiFeature::ChatRename);
     let legacy = MeteringContext::new(
@@ -275,7 +275,7 @@ async fn legacy_scope_does_not_disable_injected_observation_and_children_can_inh
             parent
                 .scope(async {
                     let child =
-                        MeteringContext::for_operation(&ai_usage::NoOpUsageRecorder, &child_usage)
+                        MeteringContext::for_operation(&ai_usage_core::NoOpUsageRecorder, &child_usage)
                             .unwrap();
                     child
                         .scope(async {
@@ -301,7 +301,7 @@ async fn legacy_scope_does_not_disable_injected_observation_and_children_can_inh
 #[tokio::test]
 async fn scope_bridge_preserves_financial_mode_and_rebinds_observational_children() {
     let journal = Arc::new(Observations::default());
-    let recorder = ai_usage::with_tracking(Arc::new(ai_usage::NoOpUsageRecorder), journal.clone());
+    let recorder = ai_usage_core::with_tracking(Arc::new(ai_usage_core::NoOpUsageRecorder), journal.clone());
     let parent_usage = usage("macro|a@example.com", AiFeature::Automation);
     let child_usage = usage("macro|b@example.com", AiFeature::Import);
     let parent = MeteringContext::for_operation(recorder.as_ref(), &parent_usage).unwrap();

@@ -13,8 +13,8 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use agent_egress::domain::approval::{ToolApproval, ToolApprovalAnswers};
-use agent_egress::domain::ports::ToolApprovalAnnouncer;
+use {agent_egress_core::approval::ToolApproval, agent_egress_core::approval::ToolApprovalAnswers};
+use agent_egress_core::ports::ToolApprovalAnnouncer;
 use agent_session::domain::events::AgentSessionLifecycleEvent;
 use agent_session::domain::lifecycle::session_identity;
 use agent_session::domain::ports::AgentSessionLifecyclePublisher;

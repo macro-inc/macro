@@ -1,10 +1,7 @@
 use std::marker::PhantomData;
 
 use async_graphql::{Context, Subscription};
-use attention_feed::domain::{
-    live::{COALESCE_WINDOW, coalesce},
-    models::CandidateKeying,
-};
+use {attention_feed_core::live::COALESCE_WINDOW, attention_feed_core::live::coalesce, attention_feed_core::models::CandidateKeying};
 use futures::{Stream, StreamExt};
 use graphql_common::require_authenticated_user;
 use graphql_soup::SoupEntityEdges;

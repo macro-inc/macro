@@ -1,5 +1,5 @@
 use async_graphql::{ID, Object};
-use favorites::domain::models::Favorite;
+use favorites_core::models::Favorite;
 use graphql_common::GraphqlEntityType;
 
 /// An entity in the authenticated user's ordered favorites collection.

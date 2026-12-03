@@ -6,13 +6,13 @@ use axum::http::StatusCode;
 use databases::domain::models::Viewer;
 use databases::domain::receipt::database_receipt;
 use databases_types::DatabaseId;
-use entity_access::domain::models::{EditAccessLevel, OwnerAccessLevel, ViewAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
 use forms_types::{
     CreateForm, Form, FormCollaboration, FormDetail, FormErrorResponse, FormLayout, FormSource,
     ListedForm, UpdateForm,
 };
-use macro_authorization::MacroAuthorizationService;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use serde::Deserialize;
 
 use super::access::{FormReceipt, SignedIn};

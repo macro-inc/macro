@@ -16,7 +16,7 @@ use std::{
 };
 
 use analytics_client::{AnalyticsClient, BackgroundSender, ProductEventProperties};
-use entity_access::domain::ports::AccessRepository;
+use entity_access_core::ports::AccessRepository;
 use entity_access_outbound::PgAccessRepository;
 use lru::LruCache;
 use macro_env::Environment;

@@ -10,13 +10,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::{
     NotifEvent, RoutineRunFinishedMetadata, RoutineRunOutcome, TaskAssignedMetadata,
 };
-use notification::domain::{
-    models::{NotificationSubscriptionUpdate, UserNotificationRow},
-    ports::{
-        WebSocketNotificationSubscription, WebSocketNotificationSubscriptionExit,
-        WebSocketNotificationSubscriptionService,
-    },
-};
+use {notification_core::models::NotificationSubscriptionUpdate, notification_core::models::UserNotificationRow, notification_core::ports::WebSocketNotificationSubscription, notification_core::ports::WebSocketNotificationSubscriptionExit, notification_core::ports::WebSocketNotificationSubscriptionService};
 
 use super::*;
 
@@ -75,7 +69,7 @@ fn task_assignment(
         notification_event_type: "task_assigned".to_string(),
         entity: EntityType::Document.with_entity_string("task-1".to_string()),
         sent: true,
-        state: notification::domain::models::NotificationState::Unseen,
+        state: notification_core::models::NotificationState::Unseen,
         created_at: Utc::now(),
         viewed_at: None,
         updated_at: Utc::now(),
@@ -170,7 +164,7 @@ async fn routine_run_notifications_stream_as_outside_soup() {
                 notification_event_type: "routine_run_finished".to_string(),
                 entity: EntityType::ScheduledAction.with_entity_string(routine_id.to_string()),
                 sent: true,
-                state: notification::domain::models::NotificationState::Unseen,
+                state: notification_core::models::NotificationState::Unseen,
                 created_at: Utc::now(),
                 viewed_at: None,
                 updated_at: Utc::now(),

@@ -7,7 +7,7 @@ use dcs_types::constants::INSTRUCTIONS_FILE_NAME;
 use documents_hex::domain::create::{NewDocumentMetadata, NewMarkdownTextDocument};
 use documents_hex::domain::models::DocumentError;
 use documents_hex::domain::ports::create::DocumentCreationService as _;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::instructions::create::{
     CreateInstructionsError, insert_instructions_document,
 };

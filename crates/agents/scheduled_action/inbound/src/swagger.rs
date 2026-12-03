@@ -31,7 +31,7 @@ use crate::template_router::{
     __path_activate_template, __path_get_template, __path_share_template, __path_unshare_template,
 };
 
-use ai_billing::{PlanTier, inbound::admission::AiAdmissionErrorBody};
+use {ai_billing_core::PlanTier, ai_billing_inbound::admission::AiAdmissionErrorBody};
 use entity_kind::{AppearanceColor, AppearanceIcon, EntityAppearance};
 use scheduled_action_core::event_trigger::{
     ActionTrigger, EventFilter, EventFilters, EventName, GithubSelectorInput,

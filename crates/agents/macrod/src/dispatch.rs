@@ -258,14 +258,14 @@ impl WorkExecutor for Dispatcher {
                         // `channel_id` as a required UUID, still deserializes
                         // the request. Document parents have no channel id.
                         channel_id: match &parent {
-                            messages::domain::models::MessageParent::Channel(channel_id) => {
+                            messages_core::models::MessageParent::Channel(channel_id) => {
                                 Some(*channel_id)
                             }
-                            messages::domain::models::MessageParent::Document(_)
-                            | messages::domain::models::MessageParent::Call(_)
-                            | messages::domain::models::MessageParent::Initiative(_)
-                            | messages::domain::models::MessageParent::CrmCompany(_)
-                            | messages::domain::models::MessageParent::CrmContact(_) => None,
+                            messages_core::models::MessageParent::Document(_)
+                            | messages_core::models::MessageParent::Call(_)
+                            | messages_core::models::MessageParent::Initiative(_)
+                            | messages_core::models::MessageParent::CrmCompany(_)
+                            | messages_core::models::MessageParent::CrmContact(_) => None,
                         },
                         parent: Some(parent),
                         thread_id: Some(thread_id),

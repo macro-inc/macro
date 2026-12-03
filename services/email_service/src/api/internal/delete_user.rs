@@ -3,7 +3,7 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use shared_types::response::ErrorResponse;
 
 #[tracing::instrument(skip(ctx))]

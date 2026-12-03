@@ -5,9 +5,9 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::message_reads::SummaryReadError;
+use email_core::message_reads::SummaryReadError;
 use email_types::service::message::ThreadHistoryRequest;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use strum_macros::AsRefStr;
 use thiserror::Error;
 

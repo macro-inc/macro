@@ -38,14 +38,14 @@ pub(super) async fn host(pool: &PgPool) -> Host {
     ));
     let properties = build_properties_service(pool.clone(), access.clone());
     let registrar = entity_registry_db_utils::OwnedEntityRegistrar::new(
-        entity_registry::OwnerGrantPolicy::new(bots::outbound::pg_bots_repo::PgBotsRepo::new(
+        entity_registry_core::OwnerGrantPolicy::new(bots_outbound::pg_bots_repo::PgBotsRepo::new(
             pool.clone(),
         )),
     );
     // All event delivery is confined to an unavailable loopback endpoint.
-    let broker = macro_event_broker::MacroEventBrokerService::new(
-        macro_event_broker::KafkaEventPublisher::new("127.0.0.1:1").unwrap(),
-        macro_event_broker::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
+    let broker = macro_event_broker_core::MacroEventBrokerService::new(
+        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new("127.0.0.1:1").unwrap(),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
     );
     let s3_config = aws_sdk_s3::Config::builder()
         .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
@@ -75,10 +75,10 @@ pub(super) async fn host(pool: &PgPool) -> Host {
         build_task_properties_adapter(pool.clone(), properties.clone(), access.clone()),
         NoOpConnectionService,
         ToolEntityAccessManagementService::new(
-            entity_access_management::outbound::PgRepository::new(pool.clone()),
+            entity_access_management_outbound::PgRepository::new(pool.clone()),
         ),
-        foreign_entity::domain::service::ForeignEntityServiceImpl::new(
-            foreign_entity::outbound::pg_foreign_entity_repo::PgForeignEntityRepo::new(
+        foreign_entity_core::service::ForeignEntityServiceImpl::new(
+            foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo::new(
                 pool.clone(),
             ),
         ),
@@ -112,16 +112,16 @@ pub(super) async fn host(pool: &PgPool) -> Host {
         access.clone(),
         broker.clone(),
     );
-    let project_service = Arc::new(folder::domain::service::ProjectServiceImpl::new(
-        folder::outbound::PgProjectRepo::new(pool.clone(), registrar),
-        folder::domain::ports::UnavailableProjectUploadUrlPort,
-        folder::domain::ports::UnavailableBulkUploadRequestPort,
-        folder::domain::ports::UnavailableShaCounterPort,
+    let project_service = Arc::new(folder_core::service::ProjectServiceImpl::new(
+        folder_outbound::PgProjectRepo::new(pool.clone(), registrar),
+        folder_core::ports::UnavailableProjectUploadUrlPort,
+        folder_core::ports::UnavailableBulkUploadRequestPort,
+        folder_core::ports::UnavailableShaCounterPort,
         ToolEntityAccessManagementService::new(
-            entity_access_management::outbound::PgRepository::new(pool.clone()),
+            entity_access_management_outbound::PgRepository::new(pool.clone()),
         ),
-        folder::domain::ports::UnavailableProjectSearchIndexer,
-        folder::domain::ports::UnavailableFiledItemsUnfiler,
+        folder_core::ports::UnavailableProjectSearchIndexer,
+        folder_core::ports::UnavailableFiledItemsUnfiler,
         None,
         broker,
     ));
@@ -148,7 +148,7 @@ pub(super) async fn host(pool: &PgPool) -> Host {
                 access,
             ),
             document_properties:
-                import::outbound::document_properties::DocumentPropertiesApplicator::new(properties),
+                import_outbound::document_properties::DocumentPropertiesApplicator::new(properties),
             team_repository: build_team_repository(pool.clone()),
             initiative_service: initiatives.service,
             project_service,

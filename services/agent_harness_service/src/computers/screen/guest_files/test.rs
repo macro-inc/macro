@@ -3,7 +3,7 @@ use std::pin::Pin;
 use std::sync::Mutex;
 
 use chrono::Utc;
-use computer_screen::domain::models::{Driver, SessionId};
+use {computer_screen_core::models::Driver, computer_screen_core::models::SessionId};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;

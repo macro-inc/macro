@@ -4,7 +4,7 @@
 //! rig fills [`Usage`] with each provider's own counters, and the providers
 //! disagree on whether input includes cache traffic.
 
-use ai_usage::UsageAmount;
+use ai_usage_core::UsageAmount;
 use rig_core::completion::Usage;
 
 use super::metering::WireProtocol;

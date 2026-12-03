@@ -13,7 +13,7 @@ use std::time::Duration;
 use agent_loop::types::{AssistantMessagePart, ChatMessage, ChatMessageContent, Role};
 use agent_loop::{AgentLoop, Message, ReasoningEffort, StreamPart};
 use ai_toolset::AsyncToolCollection;
-use ai_usage::{UsageContext, UsageRecorder};
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use futures::StreamExt as _;
 use tokio::sync::mpsc;
 use tracing::Instrument as _;

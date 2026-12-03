@@ -8,7 +8,7 @@
 //! this service; the wire body is the shared `email_types` serde impl, so it
 //! stays byte-compatible with the messages email_service enqueues.
 
-use calendar_events::domain::ports::CalendarReauthNotifier;
+use calendar_events_core::ports::CalendarReauthNotifier;
 use email_types::email::service::pubsub::LinkManagerMessage;
 use rootcause::Report;
 use uuid::Uuid;

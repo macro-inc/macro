@@ -5,10 +5,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgCrmParentReader;
-use messages::domain::{
-    models::MessageParent,
-    ports::{CrmParentFacts, CrmParentReader},
-};
+use {messages_core::models::MessageParent, messages_core::ports::CrmParentFacts, messages_core::ports::CrmParentReader};
 
 const OWNER: &str = "macro|crm-lookup-owner@example.com";
 

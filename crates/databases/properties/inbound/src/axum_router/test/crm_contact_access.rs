@@ -1,6 +1,6 @@
 //! Contact properties through the real HTTP routes, CRM access checks and storage.
 use super::*;
-use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
+use {entity_access_core::service::EntityAccessServiceImpl, entity_access_outbound::PgAccessRepository};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use properties_outbound::{
     permission_service::PermissionServiceImpl, properties_pg_repo::PropertiesPgRepo,
@@ -20,9 +20,9 @@ impl JwtValidator for TokenIsUser {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
-        Ok(macro_authorization::ValidatedCredential {
-            origin: macro_authorization::CredentialOrigin::Session,
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+        Ok(macro_authorization_core::models::ValidatedCredential {
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
@@ -84,8 +84,8 @@ pub(super) fn contact_router(pool: &PgPool) -> Router {
             api_key: INTERNAL_API_KEY.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
-        macro_authorization::NoUserApiKeyAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
     )));
     super::super::router().with_state(PropertiesRouterState::new(
         Arc::new(service),

@@ -6,7 +6,7 @@ use crm_core::pipelines::{
 use databases::outbound::pg_cell_store::PgCellStore;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use properties::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 
 const OWNER: &str = "macro|pipeline-owner@macro.com";
 

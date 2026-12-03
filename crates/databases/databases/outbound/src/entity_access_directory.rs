@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use entity_access::domain::models::{AccessError, AccessLevel, EntityType};
-use entity_access::domain::ports::{AccessibleDatabases, EntityAccessService};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::EntityType};
+use {entity_access_core::ports::AccessibleDatabases, entity_access_core::ports::EntityAccessService};
 
 use databases_core::models::{DatabaseId, Viewer};
 use databases_core::ports::AccessDirectory;

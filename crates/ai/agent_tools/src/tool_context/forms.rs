@@ -1,21 +1,8 @@
 //! Forms authoring composition shared by interactive and headless tool hosts.
 use super::*;
-use ::forms::{
-    domain::{authoring::workflow::AuthoringWorkflow, ports::FormEventPublisher},
-    outbound::{
-        authoring_access::EntityAuthoringAccess,
-        authoring_booking::SchedulingTargets,
-        gateway_event_publisher::{FormPublishError, GatewayFormEventPublisher},
-    },
-};
-use calendar_scheduling::{
-    domain::service::Service as SchedulingService,
-    outbound::{
-        macro_services::{MacroCalendars, MacroDirectory},
-        postgres::PostgresRepository,
-    },
-};
-use collab_surface::outbound::{PgCollabSurfaceService, pg_collab_surface_service};
+use {::forms_core::authoring::workflow::AuthoringWorkflow, ::forms_core::ports::FormEventPublisher, ::forms_outbound::authoring_access::EntityAuthoringAccess, ::forms_outbound::authoring_booking::SchedulingTargets, ::forms_outbound::gateway_event_publisher::FormPublishError, ::forms_outbound::gateway_event_publisher::GatewayFormEventPublisher};
+use {calendar_scheduling_core::service::Service as SchedulingService, calendar_scheduling_outbound::macro_services::MacroCalendars, calendar_scheduling_outbound::macro_services::MacroDirectory, calendar_scheduling_outbound::postgres::PostgresRepository};
+use {collab_surface_outbound::PgCollabSurfaceService, collab_surface_outbound::pg_collab_surface_service};
 
 type Calendars = MacroCalendars<ToolCalendarReadService, ToolCalendarMutationService>;
 type Directory = MacroDirectory<TeamRepositoryImpl>;
@@ -23,14 +10,14 @@ type Directory = MacroDirectory<TeamRepositoryImpl>;
 pub struct ToolFormEvents(Option<GatewayFormEventPublisher>);
 impl FormEventPublisher for ToolFormEvents {
     type Error = FormPublishError;
-    async fn form_changed(&self, id: ::forms::domain::models::FormId) -> Result<(), Self::Error> {
+    async fn form_changed(&self, id: ::forms_core::models::FormId) -> Result<(), Self::Error> {
         if let Some(events) = &self.0 {
             events.form_changed(id).await?;
         }
         Ok(())
     }
 }
-type Core = ::forms::wiring::PgFormsService<
+type Core = ::forms_outbound::wiring::PgFormsService<
     ToolDatabasesService,
     ToolEntityAccessService,
     ToolFormEvents,
@@ -43,10 +30,10 @@ pub type ToolFormsService = AuthoringWorkflow<
     ToolDatabasesService,
     SchedulingTargets<PostgresRepository, Calendars, Directory>,
     EntityAuthoringAccess<ToolEntityAccessService>,
-    ::forms::outbound::authoring_editor::WorkerFormEditor,
+    ::forms_outbound::authoring_editor::WorkerFormEditor,
 >;
 /// Forms tool context for every AI host.
-pub type ToolFormsToolContext = ::forms::inbound::toolset::FormsToolContext<ToolFormsService>;
+pub type ToolFormsToolContext = ::forms_inbound::toolset::FormsToolContext<ToolFormsService>;
 
 /// Host-configured origins for Forms links and collaborative editing.
 pub struct FormsToolConfig {
@@ -79,7 +66,7 @@ pub fn build_forms_tool_context(
         documents.sync_service_client.as_ref().clone(),
         documents.document_permission_jwt_secret.clone(),
     ));
-    let core = Arc::new(::forms::wiring::build_service(
+    let core = Arc::new(::forms_outbound::wiring::build_service(
         pool.clone(),
         databases.service.clone(),
         databases.entity_access_service.clone(),
@@ -103,7 +90,7 @@ pub fn build_forms_tool_context(
             databases: databases.service.clone(),
             booking: SchedulingTargets(scheduling),
             access: EntityAuthoringAccess(databases.entity_access_service.clone()),
-            editor: ::forms::outbound::authoring_editor::WorkerFormEditor::new(
+            editor: ::forms_outbound::authoring_editor::WorkerFormEditor::new(
                 reqwest::Client::new(),
                 editing_worker_url,
             ),

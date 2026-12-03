@@ -2,71 +2,48 @@ use std::sync::Arc;
 
 use analytics_client::AnalyticsClient;
 use axum::extract::FromRef;
-use channels::domain::{
-    service::ChannelServiceImpl,
-    side_effects::{ChannelSideEffectService, SpawnedChannelEventDispatcher},
-};
+use {channels_core::service::ChannelServiceImpl, channels_core::side_effects::ChannelSideEffectService, channels_core::side_effects::SpawnedChannelEventDispatcher};
 use channels_outbound::{
     connection_gateway_realtime::ConnectionGatewayChannelRealtimePublisher,
     contacts_dispatcher::ContactsChannelDispatcher, notification_sender::NotificationChannelSender,
     pg_channel_reference_share_permissions::PgChannelReferenceSharePermissions,
     pg_channels_repo::PgChannelsRepo, pg_side_effect_context::PgChannelSideEffectContext,
 };
-use contacts::{
-    domain::{list_writes::ListWritesGate, service::SqsContactsIngress},
-    outbound::ingress::SqsContactsQueue,
-};
+use {contacts_core::list_writes::ListWritesGate, contacts_core::service::SqsContactsIngress, contacts_outbound::ingress::SqsContactsQueue};
 
 /// The contacts ingress whose list-aware messages wait for `contacts-list-writes`.
 pub(crate) type GatedContactsIngress = ListWritesGate<
     SqsContactsIngress<SqsContactsQueue>,
-    feature_flags::outbound::posthog::PostHogFeatureFlags,
+    feature_flags_outbound::posthog::PostHogFeatureFlags,
 >;
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use foreign_entity::domain::service::ForeignEntityServiceImpl;
-use foreign_entity::outbound::pg_foreign_entity_repo::PgForeignEntityRepo;
-use github::domain::service::GithubLinkServiceImpl;
-use github::outbound::github_auth_client::GithubAuthImpl;
-use github::outbound::github_oauth_client::GithubOauthImpl;
-use github::outbound::pg_github_repo::PgGithubRepo;
-use github_pull_requests::{
-    domain::service::GithubPullRequestServiceImpl,
-    outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
-};
-use gtm_invite::{
-    domain::service::GtmInviteServiceImpl, outbound::pg_gtm_invite_repo::PgGtmInviteRepo,
-};
+use foreign_entity_core::service::ForeignEntityServiceImpl;
+use foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo;
+use github_core::service::GithubLinkServiceImpl;
+use github_outbound::github_auth_client::GithubAuthImpl;
+use github_outbound::github_oauth_client::GithubOauthImpl;
+use github_outbound::pg_github_repo::PgGithubRepo;
+use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
+use {gtm_invite_core::service::GtmInviteServiceImpl, gtm_invite_outbound::pg_gtm_invite_repo::PgGtmInviteRepo};
 use loops_client::LoopsClient;
 use macro_auth::{InternalApiKey, middleware::decode_jwt::JwtValidationArgs};
-use macro_authorization::{
-    MacroAuthJwtValidator, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-};
+use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
 use macro_cache_client::MacroCache;
 use macro_env::Environment;
 use macro_env_var::env_var;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
-use native_app_service::{domain::service::NativeAppServiceImpl, outbound::DefaultBundleFetcher};
-use notification::domain::service::SqsNotificationIngress;
+use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
+use {native_app_service_core::service::NativeAppServiceImpl, native_app_service_outbound::DefaultBundleFetcher};
+use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::rate_limit::RedisRateLimitAdapter;
-use rate_limit::domain::service::RateLimitServiceImpl;
-use referral::{domain::service::ReferralServiceImpl, outbound::pg_referral_repo::PgReferralRepo};
+use rate_limit_core::service::RateLimitServiceImpl;
+use {referral_core::service::ReferralServiceImpl, referral_outbound::pg_referral_repo::PgReferralRepo};
 use remote_env_var::LocalOrRemoteSecret;
-use roles_and_permissions::{
-    domain::service::UserRolesAndPermissionsServiceImpl, outbound::pgpool::MacroDB,
-};
+use {roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl, roles_and_permissions_outbound::pgpool::MacroDB};
 use sqlx::PgPool;
-use system_status::{
-    domain::service::SystemStatusServiceImpl,
-    outbound::{
-        connection_gateway_broadcaster::ConnectionGatewayStatusBroadcaster,
-        pg_system_status_repo::PgSystemStatusRepo,
-    },
-};
-use user_language::{
-    domain::service::UserLanguageServiceImpl, outbound::pg_user_language_repo::PgUserLanguageRepo,
-};
+use {system_status_core::service::SystemStatusServiceImpl, system_status_outbound::connection_gateway_broadcaster::ConnectionGatewayStatusBroadcaster, system_status_outbound::pg_system_status_repo::PgSystemStatusRepo};
+use {user_language_core::service::UserLanguageServiceImpl, user_language_outbound::pg_user_language_repo::PgUserLanguageRepo};
 
 use crate::account_link_state::AccountLinkStateKey;
 use crate::domain::microsoft::MicrosoftAuth;
@@ -75,7 +52,7 @@ use cursor_api_key::cipher::CursorApiKeyCipher;
 
 pub(crate) type NotificationIngressType = SqsNotificationIngress<SqsQueue>;
 pub(crate) type AuthenticationEventBroker =
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>;
 
 pub(crate) type ChannelServiceType = ChannelServiceImpl<
     PgChannelsRepo,
@@ -93,74 +70,74 @@ pub(crate) type ChannelServiceType = ChannelServiceImpl<
 
 /// The AI billing service: plan allowances, prepaid credits, and overage,
 /// resolved through roles + teams and collected through Stripe.
-pub(crate) type AiBillingServiceType = ai_billing::domain::BillingServiceImpl<
-    ai_billing::outbound::RolesTeamsEntitlementSource<
+pub(crate) type AiBillingServiceType = ai_billing_core::BillingServiceImpl<
+    ai_billing_outbound::RolesTeamsEntitlementSource<
         UserRolesAndPermissionsServiceImpl<MacroDB>,
-        teams::outbound::team_repo::TeamRepositoryImpl,
+        teams_outbound::team_repo::TeamRepositoryImpl,
     >,
-    ai_billing::outbound::PgUsageReader,
-    ai_billing::outbound::PgBillingRepo,
-    ai_billing::outbound::StripePaymentGateway,
+    ai_billing_outbound::PgUsageReader,
+    ai_billing_outbound::PgBillingRepo,
+    ai_billing_outbound::StripePaymentGateway,
 >;
 
 pub(crate) type StripePlanGatewayType = crate::outbound::subscription_plan::StripePlanGateway<
-    teams::outbound::customer_repo::CustomerRepositoryImpl,
-    teams::outbound::team_repo::TeamRepositoryImpl,
+    teams_outbound::customer_repo::CustomerRepositoryImpl,
+    teams_outbound::team_repo::TeamRepositoryImpl,
 >;
 
 pub(crate) type SubscriptionStatusServiceType =
     crate::service::subscription_status::SubscriptionStatusService<
-        ai_billing::outbound::RolesTeamsEntitlementSource<
+        ai_billing_outbound::RolesTeamsEntitlementSource<
             UserRolesAndPermissionsServiceImpl<MacroDB>,
-            teams::outbound::team_repo::TeamRepositoryImpl,
+            teams_outbound::team_repo::TeamRepositoryImpl,
         >,
         StripePlanGatewayType,
     >;
 
-pub(crate) type DomainNoticeServiceType = teams::domain::domain_notice::DomainNoticeServiceImpl<
-    teams::outbound::colleague_directory::ContactsColleagueDirectory<
-        contacts::domain::list_reads::FlaggedContactReads<
-            contacts::domain::service::ContactsDomainService<
-                contacts::outbound::repository::DbContactsRepository,
-                Option<contacts::outbound::gateway::ConnectionGatewayNotifier>,
+pub(crate) type DomainNoticeServiceType = teams_core::domain_notice::DomainNoticeServiceImpl<
+    teams_outbound::colleague_directory::ContactsColleagueDirectory<
+        contacts_core::list_reads::FlaggedContactReads<
+            contacts_core::service::ContactsDomainService<
+                contacts_outbound::repository::DbContactsRepository,
+                Option<contacts_outbound::gateway::ConnectionGatewayNotifier>,
             >,
-            contacts::outbound::repository::DbContactsRepository,
-            feature_flags::outbound::posthog::PostHogFeatureFlags,
+            contacts_outbound::repository::DbContactsRepository,
+            feature_flags_outbound::posthog::PostHogFeatureFlags,
         >,
     >,
-    teams::domain::join_announcement::JoinAnnouncementServiceImpl<
-        teams::outbound::join_announcement_repo::JoinAnnouncementRepositoryImpl,
+    teams_core::join_announcement::JoinAnnouncementServiceImpl<
+        teams_outbound::join_announcement_repo::JoinAnnouncementRepositoryImpl,
         NotificationIngressType,
     >,
 >;
 
-pub(crate) type TeamsServiceType = teams::outbound::sdk::TeamServiceImpl<
-    teams::outbound::team_repo::TeamRepositoryImpl,
-    teams::outbound::customer_repo::CustomerRepositoryImpl,
+pub(crate) type TeamsServiceType = teams_outbound::sdk::TeamServiceImpl<
+    teams_outbound::team_repo::TeamRepositoryImpl,
+    teams_outbound::customer_repo::CustomerRepositoryImpl,
     crate::outbound::team_channels::ChannelServiceTeamChannels<ChannelServiceType>,
     UserRolesAndPermissionsServiceImpl<MacroDB>,
     NotificationIngressType,
-    teams::outbound::crm_enqueuer::SqsCrmEnqueuer,
-    teams::outbound::team_crm_settings_repo::TeamCrmSettingsRepositoryImpl,
-    teams::outbound::team_analytics::AnalyticsClientTeamAnalytics,
-    teams::outbound::contacts_enqueuer::ContactsIngressEnqueuer<GatedContactsIngress>,
+    teams_outbound::crm_enqueuer::SqsCrmEnqueuer,
+    teams_outbound::team_crm_settings_repo::TeamCrmSettingsRepositoryImpl,
+    teams_outbound::team_analytics::AnalyticsClientTeamAnalytics,
+    teams_outbound::contacts_enqueuer::ContactsIngressEnqueuer<GatedContactsIngress>,
     AuthenticationEventBroker,
-    teams::outbound::billing_seats::BillingOpenSeatRelease<AiBillingServiceType>,
+    teams_outbound::billing_seats::BillingOpenSeatRelease<AiBillingServiceType>,
     crate::outbound::team_owned_entity_cleanup::TeamOwnedEntityCleanupAdapter<
-        bots::outbound::pg_bots_repo::PgBotsRepo,
-        entity_registry::EntityRegistryServiceImpl<entity_registry::PgEntityRegistryRepository>,
+        bots_outbound::pg_bots_repo::PgBotsRepo,
+        entity_registry_core::EntityRegistryServiceImpl<entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository>,
     >,
 >;
 
 pub(crate) type RateLimiter = RateLimitServiceImpl<RedisRateLimitAdapter<redis::Client>>;
 
 pub(crate) type InviteRewardsType = crate::outbound::invite_rewards::BillingInviteRewards<
-    ai_billing::outbound::RolesTeamsEntitlementSource<
+    ai_billing_outbound::RolesTeamsEntitlementSource<
         UserRolesAndPermissionsServiceImpl<MacroDB>,
-        teams::outbound::team_repo::TeamRepositoryImpl,
+        teams_outbound::team_repo::TeamRepositoryImpl,
     >,
-    ai_billing::outbound::PgCreditGrantRepo,
-    ai_billing::outbound::PgCreditGrantRepo,
+    ai_billing_outbound::PgCreditGrantRepo,
+    ai_billing_outbound::PgCreditGrantRepo,
 >;
 
 pub(crate) type ReferralServiceType =
@@ -198,28 +175,28 @@ pub(crate) type StripeConsumersType = crate::outbound::stripe_consumers::StripeC
     TeamsServiceType,
     AiBillingServiceType,
     GtmInviteServiceType,
-    stripe_inbox::outbound::pg::PgInbox,
-    stripe_inbox::outbound::stripe_api::StripeApiReader,
+    stripe_inbox_outbound::pg::PgInbox,
+    stripe_inbox_outbound::stripe_api::StripeApiReader,
 >;
 
 /// The Stripe event inbox the webhook stores into.
-pub(crate) type StripeInboxType = stripe_inbox::outbound::sdk::service::InboxService<
-    stripe_inbox::outbound::pg::PgInbox,
-    stripe_inbox::outbound::stripe_api::StripeApiReader,
+pub(crate) type StripeInboxType = stripe_inbox_outbound::sdk::service::InboxService<
+    stripe_inbox_outbound::pg::PgInbox,
+    stripe_inbox_outbound::stripe_api::StripeApiReader,
     StripeConsumersType,
 >;
 
 /// Agent teammates on the team's Macro computers.
-pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentServiceImpl<
-    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
-    team_agents::outbound::team_membership::TeamsMembership<TeamsServiceType>,
-    team_agents::outbound::agent_api_keys::UserApiKeys<
-        user_api_key::domain::service::UserApiKeyServiceImpl<
-            user_api_key::outbound::pg_user_api_keys_repo::PgUserApiKeysRepo,
+pub(crate) type TeamAgentsServiceType = team_agents_core::service::TeamAgentServiceImpl<
+    team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    team_agents_outbound::team_membership::TeamsMembership<TeamsServiceType>,
+    team_agents_outbound::agent_api_keys::UserApiKeys<
+        user_api_key_core::service::UserApiKeyServiceImpl<
+            user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo,
         >,
     >,
-    team_agents::outbound::agent_git_repos::AgentGitRepos,
-    team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers<
+    team_agents_outbound::agent_git_repos::AgentGitRepos,
+    team_agents_outbound::hosted_runtimes_computers::HostedRuntimesComputers<
         hosted_runtimes::outbound::pg::PgComputerRepo,
         crate::outbound::paid_plan::TeamPaidPlan<TeamsServiceType>,
         hosted_runtimes::domain::service::SystemClock,
@@ -227,45 +204,45 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
         hosted_runtimes::outbound::pg::PgComputerRepo,
     >,
     agent_credentials::rollout::PgAgentCreators,
-    feature_flags::outbound::posthog::PostHogFeatureFlags,
-    team_agents::outbound::setup_notices::IngressSetupNotices<
+    feature_flags_outbound::posthog::PostHogFeatureFlags,
+    team_agents_outbound::setup_notices::IngressSetupNotices<
         NotificationIngressType,
-        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+        team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
     >,
     crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
     crate::outbound::agent_connections::CognitionAgentConnections,
 >;
 
 /// What team admins see of an agent teammate: its mail and costs.
-pub(crate) type TeamAgentOversightType = team_agents::domain::oversight::AgentOversight<
-    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
-    feature_flags::outbound::posthog::PostHogFeatureFlags,
+pub(crate) type TeamAgentOversightType = team_agents_core::oversight::AgentOversight<
+    team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    feature_flags_outbound::posthog::PostHogFeatureFlags,
     crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
-    crate::outbound::agent_model_costs::BillingAgentModelCosts<ai_billing::outbound::PgUsageReader>,
+    crate::outbound::agent_model_costs::BillingAgentModelCosts<ai_billing_outbound::PgUsageReader>,
 >;
 
-pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<
-    favorites::outbound::pg_favorites_repo::PgFavoritesRepo,
+pub(crate) type FavoritesServiceType = favorites_core::service::FavoritesServiceImpl<
+    favorites_outbound::pg_favorites_repo::PgFavoritesRepo,
 >;
 
 pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 
-pub(crate) type AgentApiKeysType = agent_api_keys::domain::AgentKeyService<
-    agent_api_keys::outbound::PgAgentKeyRepo,
-    agent_api_keys::outbound::KmsAgentKeyCipher<cursor_api_key::cipher::AwsKmsCiphertexts>,
-    agent_api_keys::outbound::EntitlementKeyPlans<
-        ai_billing::outbound::RolesTeamsEntitlementSource<
+pub(crate) type AgentApiKeysType = agent_api_keys_core::AgentKeyService<
+    agent_api_keys_outbound::PgAgentKeyRepo,
+    agent_api_keys_outbound::KmsAgentKeyCipher<cursor_api_key::cipher::AwsKmsCiphertexts>,
+    agent_api_keys_outbound::EntitlementKeyPlans<
+        ai_billing_outbound::RolesTeamsEntitlementSource<
             UserRolesAndPermissionsServiceImpl<MacroDB>,
-            teams::outbound::team_repo::TeamRepositoryImpl,
+            teams_outbound::team_repo::TeamRepositoryImpl,
         >,
     >,
 >;
 
-pub(crate) type BotsServiceType = bots::domain::service::BotServiceImpl<
-    bots::outbound::pg_bots_repo::PgBotsRepo,
+pub(crate) type BotsServiceType = bots_core::service::BotServiceImpl<
+    bots_outbound::pg_bots_repo::PgBotsRepo,
     AuthenticationEventBroker,
-    harnesses::domain::service::HarnessServiceImpl<
-        harnesses::outbound::pg_harness_repo::PgHarnessRepo,
+    harnesses_core::service::HarnessServiceImpl<
+        harnesses_outbound::pg_harness_repo::PgHarnessRepo,
         hosted_runtimes::outbound::pg::PgComputerAgents,
     >,
 >;
@@ -274,7 +251,7 @@ pub(crate) type BotsServiceType = bots::domain::service::BotServiceImpl<
 pub(crate) struct ApiContext {
     pub db: PgPool,
     pub inbox_connections:
-        Arc<email::domain::inbox_entitlement::InboxConnectionService<email::outbound::EmailPgRepo>>,
+        Arc<email_core::inbox_entitlement::InboxConnectionService<email_outbound::EmailPgRepo>>,
     pub github_link_service: Arc<GithubLinkServiceType>,
     pub auth_client: Arc<fusionauth::FusionAuthClient>,
     pub microsoft_auth: Option<Arc<dyn MicrosoftAuth>>,
@@ -285,7 +262,7 @@ pub(crate) struct ApiContext {
     /// Who may change an agent, for its API key.
     pub bots: Arc<BotsServiceType>,
     /// Owner-bound Codex OAuth lifecycle and cloud target settings.
-    pub codex_connection: Option<Arc<dyn codex_connection::domain::ConnectionService>>,
+    pub codex_connection: Option<Arc<dyn codex_connection_core::ConnectionService>>,
     pub macro_cache_client: Arc<MacroCache>,
     pub stripe_client: Arc<stripe::Client>,
     pub subscription_status: Arc<SubscriptionStatusServiceType>,
@@ -304,11 +281,11 @@ pub(crate) struct ApiContext {
     pub user_deletion: Arc<
         crate::outbound::user_deletion::UserDeletionAdapter<
             TeamsServiceType,
-            onboarding::outbound::pg_onboarding_repo::PgOnboardingRepo,
+            onboarding_outbound::pg_onboarding_repo::PgOnboardingRepo,
             GatedContactsIngress,
         >,
     >,
-    pub email_service_client: Arc<email::outbound::EmailServiceHttpClient>,
+    pub email_service_client: Arc<email_outbound::EmailServiceHttpClient>,
     pub ses_client: Arc<ses_client::Ses>,
     pub notification_ingress_service: Arc<NotificationIngressType>,
     pub sqs_client: Arc<sqs_client::SQS>,
@@ -323,7 +300,7 @@ pub(crate) struct ApiContext {
     pub teams_service: Arc<TeamsServiceType>,
     pub domain_notice_service: Arc<DomainNoticeServiceType>,
     pub channel_service: Arc<ChannelServiceType>,
-    pub channel_messages: Arc<dyn messages::domain::api::MessageCommands>,
+    pub channel_messages: Arc<dyn messages_core::api::MessageCommands>,
     pub favorites_service: Arc<FavoritesServiceType>,
     pub entity_access_service: Arc<EntityAccessServiceType>,
     pub native_app_service: Arc<NativeAppServiceImpl<DefaultBundleFetcher>>,
@@ -348,7 +325,7 @@ pub(crate) struct ApiContext {
     pub team_agent_oversight: Arc<TeamAgentOversightType>,
     /// AI allowances, credits, and overage
     pub ai_billing_service: Arc<AiBillingServiceType>,
-    pub ai_payment_gateway: Arc<ai_billing::outbound::StripePaymentGateway>,
+    pub ai_payment_gateway: Arc<ai_billing_outbound::StripePaymentGateway>,
     /// Whether Gmail link consent requests the Google Calendar scope.
     pub calendar_scope_enabled: bool,
     /// Google's OAuth authorization endpoint, where a Gmail link sends the browser.

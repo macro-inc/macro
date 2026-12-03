@@ -1,14 +1,11 @@
 use super::*;
-use agent_trigger::domain::broker_events::{
-    AgentAssignedToTaskEvent, AgentBotMentionedEvent, AgentMentionedEvent, ChannelEventMetadata,
-    ExistingAgentSessionEvent, NewAgentSessionEvent, ThreadEventMetadata, ThreadMessageKind,
-};
+use {agent_trigger_core::broker_events::AgentAssignedToTaskEvent, agent_trigger_core::broker_events::AgentBotMentionedEvent, agent_trigger_core::broker_events::AgentMentionedEvent, agent_trigger_core::broker_events::ChannelEventMetadata, agent_trigger_core::broker_events::ExistingAgentSessionEvent, agent_trigger_core::broker_events::NewAgentSessionEvent, agent_trigger_core::broker_events::ThreadEventMetadata, agent_trigger_core::broker_events::ThreadMessageKind};
 use channel_sender::ChannelSender;
-use channels::domain::broker_events::ChannelMessagePostedMetadata;
-use channels::domain::models::ChannelType;
+use channels_core::broker_events::ChannelMessagePostedMetadata;
+use channels_core::models::ChannelType;
 use chrono::Utc;
-use messages::domain::events::MessagePostedMetadata;
-use messages::domain::models::MessageParent;
+use messages_core::events::MessagePostedMetadata;
+use messages_core::models::MessageParent;
 use std::sync::Mutex;
 
 #[test]
@@ -179,7 +176,7 @@ fn a_mention_becomes_open_and_prompt_rooting_its_own_thread() {
             reuse_origin_message: false,
             bot: bot_id::BotId::TEST_A,
             sender: sender(),
-            parent: messages::domain::models::MessageParent::Channel(Uuid::from_u128(1)),
+            parent: messages_core::models::MessageParent::Channel(Uuid::from_u128(1)),
             thread_id: Uuid::from_u128(2),
             message_id: Uuid::from_u128(2),
             content: "fix the test".to_owned(),

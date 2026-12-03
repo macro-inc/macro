@@ -38,17 +38,17 @@ mod outbound {
 
 use std::{sync::Arc, time::Duration};
 
-use ::jev_classifier::{domain::JevClassifier, outbound::SystemOneJev};
-use activity::outbound::pg_activity_repo::PgActivityRepo;
+use {::jev_classifier_core::JevClassifier, ::jev_classifier_outbound::SystemOneJev};
+use activity_outbound::pg_activity_repo::PgActivityRepo;
 use agent_harness_service_url::AgentHarnessServiceUrl;
-use calendar_events::domain::service::CalendarService;
-use calendar_events::outbound::pg::PgCalendarRepository;
+use calendar_events_core::service::CalendarService;
+use calendar_events_outbound::pg::PgCalendarRepository;
 use connection_gateway_client::ConnectionGatewayClient;
 use connection_gateway_url::ConnectionGatewayUrl;
-use email::{domain::focus::FocusService, outbound::FocusPgRepository};
-use feature_flags::outbound::posthog_local::PostHogLocalFeatureFlags;
+use {email_core::focus::FocusService, email_outbound::FocusPgRepository};
+use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
-use memory::outbound::pg_memory_repo::PgMemoryRepo;
+use memory_outbound::pg_memory_repo::PgMemoryRepo;
 use rootcause::Report;
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -86,7 +86,7 @@ const MAX_WINDOW_DAYS: u16 = 90;
 async fn main() -> Result<(), Report> {
     let config = Config::from_env()?;
     MacroEntrypoint::new(config.environment).init();
-    let enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()?;
+    let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()?;
 
     // Evaluated locally: PostHog bills each remote flag read, and the worker
     // checks an owner for every email event and each backfill look.
@@ -149,7 +149,7 @@ async fn main() -> Result<(), Report> {
                     provider,
                     Arc::new(SpendingRecorder::new(
                         Arc::new(MeteredRecorder::new(
-                            ai_usage::outbound::composition::pg_recorder_with_enforcement(
+                            ai_usage_outbound::composition::pg_recorder_with_enforcement(
                                 db.clone(),
                                 enforcement,
                             ),

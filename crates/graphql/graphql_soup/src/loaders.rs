@@ -15,14 +15,8 @@ use std::{
 };
 
 use async_graphql::dataloader::{DataLoader, Loader};
-use email::domain::{
-    models::{PreviewView, PreviewViewStandardLabel},
-    ports::EmailThreadPreviewService,
-};
-use entity_access::domain::{
-    models::{AccessError, EntityAccessReceipt, MemberTeamRole},
-    ports::EntityAccessService,
-};
+use {email_core::models::PreviewView, email_core::models::PreviewViewStandardLabel, email_core::ports::EmailThreadPreviewService};
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService};
 use entity_kind::{Entity, EntityType};
 use filter_ast::Expr;
 use futures::{
@@ -53,10 +47,7 @@ use rootcause::{
     Report,
     markers::{Cloneable, Dynamic},
 };
-use soup::domain::{
-    models::{SoupProjectionHydration, SoupQuery, SoupRequest, SoupSortDirection, SoupType},
-    ports::SoupService,
-};
+use {soup_core::models::SoupProjectionHydration, soup_core::models::SoupQuery, soup_core::models::SoupRequest, soup_core::models::SoupSortDirection, soup_core::models::SoupType, soup_core::ports::SoupService};
 use soup_types::{email_thread::SoupEnrichedEmailThreadPreview, item::SoupItem};
 use tracing::Instrument;
 use uuid::Uuid;

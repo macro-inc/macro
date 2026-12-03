@@ -13,14 +13,11 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use entity_access::{
-    domain::{models::ViewAccessLevel, ports::EntityAccessService},
-    inbound::axum_extractors::ForeignEntityAccessLevelExtractor,
-};
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ForeignEntityAccessLevelExtractor};
 pub use git_patch::wire::{
     ChangedFileDto, ChangesetDto, ChangesetSourceDto, FileChangeKindDto, GitRefDto,
 };
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

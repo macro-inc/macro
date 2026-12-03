@@ -12,8 +12,8 @@ mod transaction;
 
 use crate::outbound::email_api::GmailApi;
 use crate::outbound::persistence_error::InboxPersistenceError;
-use email::domain::backfill_jobs::worker::*;
-use email::domain::mailbox::inbox_sync::ThreadReindexQueue;
+use email_core::backfill_jobs::worker::*;
+use email_core::mailbox::inbox_sync::ThreadReindexQueue;
 use email_api_client_core::models::{EmailApiError, MessageWithCalendarParts};
 use email_types::service::backfill::BackfillPubsubMessage;
 use futures::future::BoxFuture;
@@ -44,8 +44,8 @@ pub(crate) struct BackfillWorkerEffects {
     pub connection_gateway_client: connection_gateway_client::client::ConnectionGatewayClient,
     pub dss_client: document_storage_service_client::DocumentStorageServiceClient,
     pub system_properties_service: std::sync::Arc<
-        system_properties::SystemPropertiesServiceImpl<
-            system_properties::PgSystemPropertiesRepository,
+        system_properties_core::service::SystemPropertiesServiceImpl<
+            system_properties_outbound::pgpool::PgSystemPropertiesRepository,
         >,
     >,
     pub macro_event_broker: crate::composition::workers::PubSubEventBroker,

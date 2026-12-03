@@ -16,7 +16,7 @@ use foreign_entity_core::{
     models::{ForeignEntity, SourceId},
     ports::ForeignEntityListQuery,
 };
-use frecency::{domain::models::AggregateFrecency, outbound::mock::MockFrecencyStorage};
+use {frecency_core::models::AggregateFrecency, frecency_outbound::mock::MockFrecencyStorage};
 use frecency_core::models::{FrecencyPageRequest, FrecencyPageResponse};
 use frecency_core::ports::MockFrecencyQueryService;
 use frecency_core::services::FrecencyQueryServiceImpl;

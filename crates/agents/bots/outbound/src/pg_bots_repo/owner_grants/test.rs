@@ -1,6 +1,6 @@
 use super::*;
 use bots_core::ports::BotRepo;
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;

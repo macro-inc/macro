@@ -5,13 +5,13 @@ use hosted_runtimes::domain::models::FleetAttachment;
 #[derive(Clone)]
 struct TestIdentity;
 
-impl macro_authorization::JwtValidator for TestIdentity {
+impl macro_authorization_core::ports::JwtValidator for TestIdentity {
     fn validate_credential(
         &self,
         jwt: &str,
     ) -> Result<
-        macro_authorization::ValidatedCredential,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+        macro_authorization_core::models::ValidatedCredential,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
     > {
         let user_id = match jwt {
             "owner" => "macro|owner@example.com",
@@ -21,13 +21,13 @@ impl macro_authorization::JwtValidator for TestIdentity {
             "resident" => "macro|resident@example.com",
             _ => {
                 return Err(rootcause::Report::new(
-                    macro_authorization::MacroAuthorizationError::InvalidCredentials,
+                    macro_authorization_core::models::MacroAuthorizationError::InvalidCredentials,
                 ));
             }
         };
-        Ok(macro_authorization::ValidatedCredential {
-            origin: macro_authorization::CredentialOrigin::Session,
-            identity: macro_authorization::ValidatedIdentity {
+        Ok(macro_authorization_core::models::ValidatedCredential {
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
+            identity: macro_authorization_core::models::ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
@@ -86,15 +86,8 @@ fn claude_routes(
     Arc<crate::computers::harnessd::fakes::FakeHarnessd>,
     tokio_util::task::TaskTracker,
 ) {
-    use harnesses::domain::{
-        models::{ClaudeMode, Harness, HarnessOwner},
-        ports::{MockComputerTeamAgents, MockHarnessRepo},
-        service::HarnessServiceImpl,
-    };
-    use macro_authorization::{
-        InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-        NoBotAuthorizer, NoUserApiKeyAuthorizer,
-    };
+    use {harnesses_core::models::ClaudeMode, harnesses_core::models::Harness, harnesses_core::models::HarnessOwner, harnesses_core::ports::MockComputerTeamAgents, harnesses_core::ports::MockHarnessRepo, harnesses_core::service::HarnessServiceImpl};
+    use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer};
 
     let mut repo = MockHarnessRepo::new();
     repo.expect_get_harness().returning(|id| {
@@ -126,13 +119,13 @@ fn claude_routes(
         .returning(|harness_id, provider| {
             Box::pin(async move {
                 Ok(Some(
-                    harnesses::domain::account_logins::HarnessAccountLogin {
+                    harnesses_core::account_logins::HarnessAccountLogin {
                         id: uuid::Uuid::from_u128(0x1001),
                         harness_id,
-                        account: harnesses::domain::account_logins::ProviderAccount {
+                        account: harnesses_core::account_logins::ProviderAccount {
                             id: uuid::Uuid::from_u128(0x2001),
                             provider,
-                            identity: harnesses::domain::account_logins::ProviderAccountIdentity {
+                            identity: harnesses_core::account_logins::ProviderAccountIdentity {
                                 external_account_id: "sha256:0123456789abcdef0123456789abcdef"
                                     .to_owned(),
                             },
@@ -153,8 +146,8 @@ fn claude_routes(
     repo.expect_harness_access().returning(|_, caller| {
         Box::pin(async move {
             Ok(match caller.as_ref() {
-                "macro|owner@example.com" => harnesses::domain::models::HarnessAccess::Owner,
-                _ => harnesses::domain::models::HarnessAccess::None,
+                "macro|owner@example.com" => harnesses_core::models::HarnessAccess::Owner,
+                _ => harnesses_core::models::HarnessAccess::None,
             })
         })
     });
@@ -168,13 +161,13 @@ fn claude_routes(
         NoUserApiKeyAuthorizer,
     );
     let tasks = tokio_util::task::TaskTracker::new();
-    let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
     for user in ["macro|owner@example.com", "macro|other@example.com"] {
         flags.set(
             macro_user_id::user_id::MacroUserIdStr::try_from(user.to_owned()).unwrap(),
-            Ok(feature_flags::FlagSnapshot::new([(
+            Ok(feature_flags_core::FlagSnapshot::new([(
                 "enable-macro-computers".into(),
-                feature_flags::FlagValue::Boolean(enabled),
+                feature_flags_core::FlagValue::Boolean(enabled),
             )])),
         );
     }
@@ -488,7 +481,7 @@ async fn sign_in_failures_carry_the_code_that_says_how_to_recover() {
     // A throttled computer is as busy as a held one: retry, not start over.
     assert_eq!(
         status_and_code(super::ComputerRouteError::from(
-            harnesses::domain::ports::HarnessError::Throttled
+            harnesses_core::ports::HarnessError::Throttled
         ))
         .await,
         (StatusCode::CONFLICT, Some("computer_busy".to_owned()))
@@ -518,7 +511,7 @@ async fn a_refusal_says_whether_the_rollout_or_the_callers_rights_stopped_it() {
     );
     assert_eq!(
         status_and_code(super::ComputerRouteError::from(
-            harnesses::domain::ports::HarnessError::Unauthorized
+            harnesses_core::ports::HarnessError::Unauthorized
         ))
         .await,
         (StatusCode::FORBIDDEN, None)
@@ -555,11 +548,11 @@ async fn a_completion_whose_caller_left_still_records_its_signer() {
         harnesses,
         harnessd: harnessd.clone(),
         rollout: hosted_runtimes::domain::rollout::ComputerRollout::new(
-            feature_flags::outbound::fake::FakeFeatureFlags::default(),
+            feature_flags_outbound::fake::FakeFeatureFlags::default(),
         ),
         fleet_attachment: FleetAttachment::Attached,
         cleanup: cleanup.clone(),
-        authorization_state: macro_authorization::MacroAuthorizationState::new(Arc::new(())),
+        authorization_state: macro_authorization_inbound::MacroAuthorizationState::new(Arc::new(())),
     };
     let signer =
         macro_user_id::user_id::MacroUserIdStr::try_from("macro|owner@example.com".to_owned())
@@ -593,9 +586,9 @@ async fn a_completion_whose_caller_left_still_records_its_signer() {
         *changes.lock().unwrap(),
         vec![(
             HarnessId::TEST_A,
-            harnesses::domain::account_logins::AccountLoginChange::SignedIn {
+            harnesses_core::account_logins::AccountLoginChange::SignedIn {
                 provider: AgentProvider::Claude,
-                account: harnesses::domain::account_logins::ProviderAccountIdentity {
+                account: harnesses_core::account_logins::ProviderAccountIdentity {
                     external_account_id: "sha256:0123456789abcdef0123456789abcdef".to_owned(),
                 },
                 expires_at: None,
@@ -640,15 +633,8 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
         http::{Request, StatusCode},
     };
     use harness_id::HarnessId;
-    use harnesses::domain::{
-        models::{ClaudeMode, Harness, HarnessAccess, HarnessOwner},
-        ports::{MockComputerTeamAgents, MockHarnessRepo},
-        service::HarnessServiceImpl,
-    };
-    use macro_authorization::{
-        InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-        NoBotAuthorizer, NoUserApiKeyAuthorizer,
-    };
+    use {harnesses_core::models::ClaudeMode, harnesses_core::models::Harness, harnesses_core::models::HarnessAccess, harnesses_core::models::HarnessOwner, harnesses_core::ports::MockComputerTeamAgents, harnesses_core::ports::MockHarnessRepo, harnesses_core::service::HarnessServiceImpl};
+    use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer};
     use std::sync::Arc;
     use tower::ServiceExt as _;
 
@@ -699,13 +685,13 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
         NoBotAuthorizer,
         NoUserApiKeyAuthorizer,
     );
-    let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
     for user in ["macro|owner@example.com", "macro|other@example.com"] {
         flags.set(
             macro_user_id::user_id::MacroUserIdStr::try_from(user.to_owned()).unwrap(),
-            Ok(feature_flags::FlagSnapshot::new([(
+            Ok(feature_flags_core::FlagSnapshot::new([(
                 "enable-macro-computers".into(),
-                feature_flags::FlagValue::Boolean(true),
+                feature_flags_core::FlagValue::Boolean(true),
             )])),
         );
     }

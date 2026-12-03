@@ -13,17 +13,19 @@ async-trait = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 connection_gateway_client = { workspace = true }
 entity_kind = { workspace = true }
-feature_flags = { workspace = true }
-macro_event_broker = { workspace = true }
 macro_user_id = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
-system_properties = { workspace = true }
 thiserror = { workspace = true }
 time_tracking_core = { workspace = true, default-features = false, features = ["outbound"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
+system_properties_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 entity_access_core = { workspace = true, default-features = false }

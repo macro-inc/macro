@@ -1,7 +1,7 @@
 use super::*;
 use crate::api::search::simple::test_support::UnreachableChannelNames;
 use chrono::{TimeZone, Utc};
-use entity_access::domain::ports::NoOpEntityAccessService;
+use entity_access_core::ports::NoOpEntityAccessService;
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
 use search_service_core::admission::{AdmissionRefusal, draw_search_allowance, take_search_turn};
 use search_service_core::search_lanes::SearchLanes;
@@ -44,7 +44,7 @@ fn channel_name_cursor_round_trips_through_the_unified_cursor() {
     assert_eq!(channel_cursor.as_updated_at(), Some((entity_id, ts(1000))));
 }
 
-fn caller(origin: macro_authorization::CredentialOrigin) -> MacroUserAuthentication {
+fn caller(origin: macro_authorization_core::models::CredentialOrigin) -> MacroUserAuthentication {
     let user_id = "macro|user@example.com";
     MacroUserAuthentication {
         origin,
@@ -89,7 +89,7 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
     };
 
     let span = unified_search_span(
-        &caller(macro_authorization::CredentialOrigin::Internal),
+        &caller(macro_authorization_core::models::CredentialOrigin::Internal),
         &query_params,
         &req,
     );
@@ -169,7 +169,7 @@ fn the_unified_search_span_defaults_the_page_size() {
     };
 
     let _span = unified_search_span(
-        &caller(macro_authorization::CredentialOrigin::Session),
+        &caller(macro_authorization_core::models::CredentialOrigin::Session),
         &query_params,
         &req,
     );
@@ -186,7 +186,7 @@ fn the_unified_search_span_leaves_out_a_missing_fusionauth_id() {
     use crate::api::search::span_capture::SpanFields;
 
     let (fields, _guard) = SpanFields::install();
-    let mut user = caller(macro_authorization::CredentialOrigin::Internal);
+    let mut user = caller(macro_authorization_core::models::CredentialOrigin::Internal);
     user.user_context.fusion_user_id = String::new();
     let req = UnifiedSearchRequest {
         query: "quarterly plan".to_string(),
@@ -321,7 +321,7 @@ async fn the_enrich_and_filter_spans_leave_out_the_user_id() {
 fn agent_of_caller() -> MacroUserAuthentication {
     MacroUserAuthentication {
         agent_id: Some(bot_id::BotId::new_from_uuid(Uuid::from_u128(0xA9E7))),
-        ..caller(macro_authorization::CredentialOrigin::MacroApiJwt)
+        ..caller(macro_authorization_core::models::CredentialOrigin::MacroApiJwt)
     }
 }
 
@@ -385,7 +385,7 @@ impl agent_session::domain::search::AgentSessionSearchMetadataService for NoSess
 
 struct NoLabels;
 
-impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
+impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
     fn event_labels<'a>(
         &'a self,
         _requester_id: &'a str,
@@ -396,7 +396,7 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
                     Output = Result<
                         std::collections::HashMap<
                             Uuid,
-                            calendar_events::domain::labels::EventLabels,
+                            calendar_events_core::labels::EventLabels,
                         >,
                         rootcause::Report,
                     >,
@@ -414,14 +414,14 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
         Box<
             dyn std::future::Future<
                     Output = Result<
-                        calendar_events::domain::models::OwnOrganizers,
+                        calendar_events_core::models::OwnOrganizers,
                         rootcause::Report,
                     >,
                 > + Send
                 + 'a,
         >,
     > {
-        Box::pin(async { Ok(calendar_events::domain::models::OwnOrganizers::default()) })
+        Box::pin(async { Ok(calendar_events_core::models::OwnOrganizers::default()) })
     }
 }
 
@@ -478,17 +478,17 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapter
         channel_names: std::sync::Arc::new(UnreachableChannelNames(Some(acquire_timeout))),
         opensearch_client: index.clone(),
         entity_access_service: std::sync::Arc::new(NoOpEntityAccessService),
-        authorization_state: macro_authorization::MacroAuthorizationState::new(
-            std::sync::Arc::new(macro_authorization::MacroAuthorizationServiceImpl::new(
-                macro_authorization::MacroAuthJwtValidator::new(
+        authorization_state: macro_authorization_inbound::MacroAuthorizationState::new(
+            std::sync::Arc::new(macro_authorization_core::service::MacroAuthorizationServiceImpl::new(
+                macro_authorization_outbound::MacroAuthJwtValidator::new(
                     macro_auth::middleware::decode_jwt::JwtValidationArgs::new_testing(),
                 ),
-                macro_authorization::InternalAuthConfig {
+                macro_authorization_core::models::InternalAuthConfig {
                     api_key: "test-internal-key".to_string(),
                     default_user_id: None,
                 },
-                macro_authorization::NoBotAuthorizer,
-                macro_authorization::NoUserApiKeyAuthorizer,
+                macro_authorization_core::ports::NoBotAuthorizer,
+                macro_authorization_core::ports::NoUserApiKeyAuthorizer,
             )),
         ),
         calendar_search_enabled: false,
@@ -498,7 +498,7 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapter
         ),
         search_lanes: std::sync::Arc::new(lanes),
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
-            rate_limit::TokenBucketResult::Taken { remaining: 200 },
+            rate_limit_core::TokenBucketResult::Taken { remaining: 200 },
         ))),
         adapters: TestSearchAdapters(PgSearchAdapters {
             db: readonly_pool::ReadOnlyPool(pool.clone()),
@@ -689,7 +689,7 @@ async fn a_search_records_its_wait_for_the_callers_turn_on_its_span() {
 /// search tools, or their API key, each of which has a lane of its own.
 #[tokio::test(start_paused = true)]
 async fn a_persons_app_search_never_waits_behind_what_searches_for_them() {
-    use macro_authorization::CredentialOrigin;
+    use macro_authorization_core::models::CredentialOrigin;
 
     let lanes = one_at_a_time();
     let routine = MacroUserAuthentication {
@@ -729,12 +729,12 @@ fn a_refused_search_is_answered_too_many_requests_with_retry_after() {
 /// A bucket that always answers the same, or fails as Redis down would, and
 /// counts how often it was asked.
 struct FixedBucket {
-    answer: Option<rate_limit::TokenBucketResult>,
+    answer: Option<rate_limit_core::TokenBucketResult>,
     takes: std::sync::atomic::AtomicUsize,
 }
 
 impl FixedBucket {
-    fn answering(answer: Option<rate_limit::TokenBucketResult>) -> Self {
+    fn answering(answer: Option<rate_limit_core::TokenBucketResult>) -> Self {
         FixedBucket {
             answer,
             takes: std::sync::atomic::AtomicUsize::new(0),
@@ -742,12 +742,12 @@ impl FixedBucket {
     }
 }
 
-impl rate_limit::TokenBucketPort for FixedBucket {
+impl rate_limit_core::TokenBucketPort for FixedBucket {
     async fn take(
         &self,
-        _key: rate_limit::RateLimitKey,
-        _config: rate_limit::TokenBucketConfig,
-    ) -> Result<rate_limit::TokenBucketResult, rootcause::Report> {
+        _key: rate_limit_core::RateLimitKey,
+        _config: rate_limit_core::TokenBucketConfig,
+    ) -> Result<rate_limit_core::TokenBucketResult, rootcause::Report> {
         self.takes.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         self.answer.ok_or_else(|| {
             rootcause::Report::new(std::io::Error::other("connection refused")).into_dynamic()
@@ -759,11 +759,11 @@ impl rate_limit::TokenBucketPort for FixedBucket {
 /// waiting for its turn, and told when to retry.
 #[tokio::test(start_paused = true)]
 async fn an_api_key_search_past_its_accounts_allowance_is_refused_before_it_waits() {
-    use macro_authorization::CredentialOrigin;
+    use macro_authorization_core::models::CredentialOrigin;
 
     let ctx = SearchHandlerState {
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
-            rate_limit::TokenBucketResult::Empty {
+            rate_limit_core::TokenBucketResult::Empty {
                 retry_after: std::time::Duration::from_millis(300),
             },
         ))),
@@ -803,7 +803,7 @@ async fn an_api_key_search_past_its_accounts_allowance_is_refused_before_it_wait
 /// gets as far as waiting for its turn.
 #[tokio::test(start_paused = true)]
 async fn an_api_key_search_runs_when_its_allowance_cannot_be_read() {
-    use macro_authorization::CredentialOrigin;
+    use macro_authorization_core::models::CredentialOrigin;
 
     let ctx = SearchHandlerState {
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(None)),
@@ -833,10 +833,10 @@ async fn an_api_key_search_runs_when_its_allowance_cannot_be_read() {
 /// services, Macro API tokens and account managers never ask the bucket.
 #[tokio::test(start_paused = true)]
 async fn only_user_api_key_searches_draw_on_the_allowance() {
-    use macro_authorization::{AccountManagerCredential, CredentialOrigin};
+    use {macro_authorization_core::models::AccountManagerCredential, macro_authorization_core::models::CredentialOrigin};
 
     let bucket = std::sync::Arc::new(FixedBucket::answering(Some(
-        rate_limit::TokenBucketResult::Empty {
+        rate_limit_core::TokenBucketResult::Empty {
             retry_after: std::time::Duration::from_secs(1),
         },
     )));
@@ -915,7 +915,7 @@ async fn an_api_key_search_records_its_allowance_on_its_span() {
 
     let allowed = SearchHandlerState {
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
-            rate_limit::TokenBucketResult::Taken { remaining: 199 },
+            rate_limit_core::TokenBucketResult::Taken { remaining: 199 },
         ))),
         ..unreachable_state(one_at_a_time())
     };
@@ -930,7 +930,7 @@ async fn an_api_key_search_records_its_allowance_on_its_span() {
 
     let limited = SearchHandlerState {
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
-            rate_limit::TokenBucketResult::Empty {
+            rate_limit_core::TokenBucketResult::Empty {
                 retry_after: std::time::Duration::from_millis(1500),
             },
         ))),

@@ -8,7 +8,7 @@ use std::time::Duration;
 use agent_session::domain::error::AgentSessionError;
 use agent_session::domain::model::AgentSessionId;
 use agent_session::domain::notifications::PendingNotification;
-use import_notion::domain::model::{ImportScope, NotionId};
+use {import_notion_core::model::ImportScope, import_notion_core::model::NotionId};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -941,7 +941,7 @@ SELECT EXISTS (SELECT 1 FROM owned) AS "owned!"
     async fn database_mapping(
         &self,
         user: &MacroUserIdStr<'static>,
-        source: &import_notion::domain::model::NotionId,
+        source: &import_notion_core::model::NotionId,
         database: Uuid,
         view: Option<&NotionId>,
     ) -> Result<Option<import_core::ports::RecordedDatabaseMapping>> {

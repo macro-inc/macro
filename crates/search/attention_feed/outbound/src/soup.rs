@@ -3,18 +3,12 @@
 use std::sync::Arc;
 
 use cowlike::CowLike;
-use email::domain::ports::EmailService;
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use email_core::ports::EmailService;
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole};
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use soup::domain::{
-    models::{
-        AttentionKeying, AttentionPagePosition, AttentionSoupPage, AttentionSoupRequest, SoupErr,
-        SoupProjectionHydration,
-    },
-    ports::SoupService,
-};
+use {soup_core::models::AttentionKeying, soup_core::models::AttentionPagePosition, soup_core::models::AttentionSoupPage, soup_core::models::AttentionSoupRequest, soup_core::models::SoupErr, soup_core::models::SoupProjectionHydration, soup_core::ports::SoupService};
 use soup_types::item::SoupItem;
 use uuid::Uuid;
 

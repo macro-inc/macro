@@ -1,8 +1,8 @@
 //! Channel type facts from the channels repository.
 
 use agent_session::domain::error::{AgentSessionError, Result};
-use channels::domain::models::ChannelType;
-use channels::domain::ports::ChannelRepo;
+use channels_core::models::ChannelType;
+use channels_core::ports::ChannelRepo;
 use macro_uuid::Uuid;
 
 use agent_trigger_core::processing::ChannelTypeLookup;

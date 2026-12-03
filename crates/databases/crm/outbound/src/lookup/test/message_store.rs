@@ -1,16 +1,7 @@
 //! Message store behavior on CRM parents, exercised through the real reader.
 
-use ::messages::{
-    domain::{
-        models::*,
-        ports::*,
-        service::{MessageService, MessageView, MessageWrite},
-    },
-    outbound::pg_message_repo::PgMessageRepository,
-};
-use entity_access::domain::models::{
-    AccessLevel, Entity, EntityAccessReceipt, EntityPermission, RequiredPermission,
-};
+use {::messages_core::models::*, ::messages_core::ports::*, ::messages_core::service::MessageService, ::messages_core::service::MessageView, ::messages_core::service::MessageWrite, ::messages_outbound::pg_message_repo::PgMessageRepository};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::RequiredPermission};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -224,7 +215,7 @@ async fn crm_discussion_lifecycle_cascades_on_company_deletion(pool: PgPool) {
             && !residual.mentions
     );
     let late = CreateMessage {
-        kind: messages::domain::models::MessageKind::Message,
+        kind: messages_core::models::MessageKind::Message,
         guest_name: None,
         canonical_root_id: None,
         parent: company,

@@ -17,10 +17,7 @@ use std::time::Duration;
 
 use agent_session::domain::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleMacroEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use macro_event_broker::{
-    EventConsumer, KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _,
-    MacroEventConsumerService, MessageWrapper,
-};
+use {macro_event_broker_core::EventConsumer, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService, macro_event_broker_core::MessageWrapper};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use rootcause::Report;
@@ -29,7 +26,7 @@ use tracing::Instrument as _;
 use suggestions_core::ports::{RunEventOutcome, SuggestionRuns};
 use suggestions_core::run::{SessionEvent, SessionNews};
 
-macro_event_broker::declare_topics!(SessionLifecycle: AgentSessionLifecycleMacroEvent);
+macro_event_broker_core::declare_topics!(SessionLifecycle: AgentSessionLifecycleMacroEvent);
 
 struct SuggestionRunsGroup;
 
@@ -57,7 +54,7 @@ trait CommittingConsumer: EventConsumer<SessionLifecycle> {
 impl CommittingConsumer for RunsKafkaAdapter {
     fn commit(
         &self,
-        message: &macro_event_broker::KafkaMessage<BorrowedMessage<'_>>,
+        message: &macro_event_broker_outbound::KafkaMessage<BorrowedMessage<'_>>,
     ) -> Result<(), Report> {
         self.commit_message(message, CommitMode::Sync)
     }

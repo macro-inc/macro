@@ -32,7 +32,7 @@ trigger_context = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 
 [dev-dependencies]
-feature_flags = { workspace = true }
 anyhow = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 model_owner = { workspace = true }
+feature_flags_outbound = {workspace = true, default-features = false}

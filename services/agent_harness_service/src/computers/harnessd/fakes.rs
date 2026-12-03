@@ -7,9 +7,9 @@ use std::sync::Mutex;
 
 use harness_id::HarnessId;
 use harnessd_protocol::{Request, Response};
-use harnesses::domain::account_logins::AccountLoginChange;
-use harnesses::domain::ports::{MockComputerTeamAgents, MockHarnessRepo};
-use harnesses::domain::service::HarnessServiceImpl;
+use harnesses_core::account_logins::AccountLoginChange;
+use {harnesses_core::ports::MockComputerTeamAgents, harnesses_core::ports::MockHarnessRepo};
+use harnesses_core::service::HarnessServiceImpl;
 use hosted_runtimes::domain::ids::ComputerId;
 
 use super::{ComputerLock, ComputerLocks, HarnessdError, HarnessdTransport};

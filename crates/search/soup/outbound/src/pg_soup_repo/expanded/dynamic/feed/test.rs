@@ -33,7 +33,7 @@ use soup_types::item::SoupItem;
 use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use std::sync::Arc;
-use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
+use {system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
 
 const USER: &str = "macro|user-1@example.com";

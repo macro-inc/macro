@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-use feature_flags::{FlagSnapshot, FlagValue};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
 use super::*;
 

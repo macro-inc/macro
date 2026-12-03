@@ -162,7 +162,7 @@ pub(super) fn render_confirm_delete(frame: &mut Frame, app: &App) {
 pub(super) fn render_pairing(
     frame: &mut Frame,
     app: &App,
-    created: &harnesses::domain::models::CreatedPairing,
+    created: &harnesses_core::models::CreatedPairing,
 ) {
     let url = app.config.macro_api.pairing_approval_url(&created.code);
     let available_width = frame.area().width.saturating_sub(2);

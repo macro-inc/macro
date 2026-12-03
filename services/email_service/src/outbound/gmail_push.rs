@@ -2,7 +2,7 @@
 
 use super::persistence_error::InboxPersistenceError;
 use anyhow::Context;
-use email::domain::mailbox::{catalog::InboxAddressLookup, gmail_push::*};
+use {email_core::mailbox::catalog::InboxAddressLookup, email_core::mailbox::gmail_push::*};
 use email_types::{
     gmail::inbox_sync::{
         GmailMessagePayload, GooglePublicKeys, InboxSyncOperation, InboxSyncPubsubMessage,

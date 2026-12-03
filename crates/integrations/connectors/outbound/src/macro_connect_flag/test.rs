@@ -1,5 +1,5 @@
 use super::*;
-use feature_flags::{FlagSnapshot, FlagValue};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 fn user() -> MacroUserIdStr<'static> {

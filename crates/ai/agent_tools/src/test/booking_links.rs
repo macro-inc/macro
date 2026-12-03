@@ -8,19 +8,9 @@ fn owner() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@macro.com").unwrap()
 }
 use ai_toolset::ToolSet;
-use calendar_scheduling::{
-    domain::{models::*, ports::*, service::Service},
-    inbound::{
-        router::{RouterState, router},
-        toolset::{BookingLinkToolContext, booking_link_toolset},
-    },
-    outbound::postgres::PostgresRepository,
-};
+use {calendar_scheduling_core::models::*, calendar_scheduling_core::ports::*, calendar_scheduling_core::service::Service, calendar_scheduling_inbound::router::RouterState, calendar_scheduling_inbound::router::router, calendar_scheduling_inbound::toolset::BookingLinkToolContext, calendar_scheduling_inbound::toolset::booking_link_toolset, calendar_scheduling_outbound::postgres::PostgresRepository};
 use chrono::{DateTime, Duration, Utc};
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-    MacroAuthorizationState,
-};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_user::UserContext;
 use rootcause::Report;
 use uuid::Uuid;
@@ -40,10 +30,10 @@ impl MacroAuthorizationService for NoAuth {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
     async fn authorize_internal(
         &self,
@@ -91,10 +81,10 @@ impl BookingAccounts for FakeCalendar {
     async fn booking_accounts(
         &self,
         _: &str,
-    ) -> Result<Vec<calendar_scheduling::domain::booking_links::BookingAccount>, Error> {
+    ) -> Result<Vec<calendar_scheduling_core::booking_links::BookingAccount>, Error> {
         // The host's connected calendar: a personal page starts only with one.
         Ok(vec![
-            calendar_scheduling::domain::booking_links::BookingAccount {
+            calendar_scheduling_core::booking_links::BookingAccount {
                 email_link_id: Uuid::from_u128(1),
                 email_address: "host@example.test".into(),
                 video_meetings: false,

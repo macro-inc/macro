@@ -1,10 +1,6 @@
 use super::*;
 use anyhow::Context;
-use calendar_events::domain::{
-    models::{AppliedGoogleGrant, CalendarGrantIntent, GoogleScopeSet},
-    ports::CalendarRepository,
-    service::CalendarService,
-};
+use {calendar_events_core::models::AppliedGoogleGrant, calendar_events_core::models::CalendarGrantIntent, calendar_events_core::models::GoogleScopeSet, calendar_events_core::ports::CalendarRepository, calendar_events_core::service::CalendarService};
 use std::sync::Arc;
 
 pub struct GoogleConnectionGrants<R> {

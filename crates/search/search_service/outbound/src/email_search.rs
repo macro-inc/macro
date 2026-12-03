@@ -10,13 +10,13 @@ use entity_access_outbound::{
     get_user_source_ids, project_email_threads, project_shared_email_threads, shared_email_threads,
 };
 use entity_kind::EntityType;
-use favorites::domain::models::FavoriteFilter;
-use favorites::domain::ports::FavoritesRepo;
-use favorites::outbound::pg_favorites_repo::PgFavoritesRepo;
+use favorites_core::models::FavoriteFilter;
+use favorites_core::ports::FavoritesRepo;
+use favorites_outbound::pg_favorites_repo::PgFavoritesRepo;
 use item_filters::ast::email::AttachmentKind;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
-use properties::outbound::property_definition_queries::get_caller_tag_definitions_with_options;
+use properties_outbound::property_definition_queries::get_caller_tag_definitions_with_options;
 use properties_types::service::tag_sets::CallerTagSets;
 use readonly_pool::ReadOnlyPool;
 use rootcause::Report;

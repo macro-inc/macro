@@ -329,7 +329,7 @@ fn service(
     EmailPgRepo,
     UnusedFrecency,
     email_core::ports::NoOpEnqueuer,
-    crm::domain::service::NoOpCrmService,
+    crm_core::service::NoOpCrmService,
     (),
 > {
     email_core::service::EmailServiceImpl::from(email_core::service::EmailServiceParts {
@@ -339,9 +339,9 @@ fn service(
         ),
         frecency_service: UnusedFrecency,
         enqueuer: email_core::ports::NoOpEnqueuer,
-        crm_service: crm::domain::service::NoOpCrmService,
+        crm_service: crm_core::service::NoOpCrmService,
         entity_access_management_service: (),
-        macro_event_broker: macro_event_broker::NoopMacroEventBroker,
+        macro_event_broker: macro_event_broker_core::NoopMacroEventBroker,
         sent_undo_delay_secs: 5,
         sender_provider: std::sync::Arc::new(email_core::senders::UnavailableEmailSenderProvider),
         shared_thread_replies: std::sync::Arc::new(

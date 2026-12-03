@@ -4,14 +4,10 @@ use axum::Extension;
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use entity_access::domain::models::TeamRole;
-use entity_registry::NonUserOwners;
+use entity_access_core::models::TeamRole;
+use entity_registry_core::NonUserOwners;
 use http_body_util::BodyExt;
-use macro_authorization::{
-    BotActingUserClaims, BotAuthentication, BotScope, InternalIdentityClaims,
-    MacroAuthorizationError, MacroAuthorizationService, MacroAuthorizationState,
-    MacroUserAuthentication,
-};
+use {macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
 use rootcause::Report;
@@ -28,11 +24,8 @@ use ai_chat_core::models::{
 };
 use ai_chat_core::ports::ChatService;
 use ai_toolset::tool_object::UserToolResponse;
-use entity_access::domain::models::{
-    AccessError, AccessLevel, BotAccessScope, BotId, EditAccessLevel, EntityAccessReceipt,
-    EntityPermission, EntityType, OwnerAccessLevel, UserTeamInfo, ViewAccessLevel,
-};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
 use macro_user_id::lowercased::Lowercase;
 use macro_user_id::user_id::MacroUserId;
 
@@ -392,27 +385,27 @@ struct MockAccessService;
 
 impl EntityAccessService for MockAccessService {
     async fn generate_entity_access_receipt<
-        T: entity_access::domain::models::RequiredPermission,
+        T: entity_access_core::models::RequiredPermission,
     >(
         &self,
         _user_id: &MacroUserId<Lowercase<'_>>,
         _user_org_id: Option<i64>,
         _entity_id: &str,
         _entity_type: EntityType,
-    ) -> std::result::Result<entity_access::domain::models::EntityAccessReceipt<T>, AccessError>
+    ) -> std::result::Result<entity_access_core::models::EntityAccessReceipt<T>, AccessError>
     {
         unreachable!("not used by ChatAccessLevelExtractor")
     }
 
     async fn generate_bot_entity_access_receipt<
-        T: entity_access::domain::models::RequiredPermission,
+        T: entity_access_core::models::RequiredPermission,
     >(
         &self,
         _bot_id: BotId,
         _scope: BotAccessScope,
         _entity_id: &str,
         _entity_type: EntityType,
-    ) -> std::result::Result<entity_access::domain::models::EntityAccessReceipt<T>, AccessError>
+    ) -> std::result::Result<entity_access_core::models::EntityAccessReceipt<T>, AccessError>
     {
         unreachable!("not used by ChatAccessLevelExtractor")
     }
@@ -477,7 +470,7 @@ impl EntityAccessService for MockAccessService {
     async fn get_call_channel(
         &self,
         _call_id: &sqlx::types::Uuid,
-    ) -> std::result::Result<Option<entity_access::domain::models::CallChannelInfo>, AccessError>
+    ) -> std::result::Result<Option<entity_access_core::models::CallChannelInfo>, AccessError>
     {
         unimplemented!()
     }
@@ -485,7 +478,7 @@ impl EntityAccessService for MockAccessService {
     async fn get_call_channel_by_channel_id(
         &self,
         _channel_id: &sqlx::types::Uuid,
-    ) -> std::result::Result<Option<entity_access::domain::models::CallChannelInfo>, AccessError>
+    ) -> std::result::Result<Option<entity_access_core::models::CallChannelInfo>, AccessError>
     {
         unimplemented!()
     }
@@ -525,12 +518,12 @@ impl MacroAuthorizationService for FakeAuthorizationService {
         &self,
         jwt: &str,
     ) -> std::result::Result<
-        macro_authorization::ValidatedCredential,
+        macro_authorization_core::models::ValidatedCredential,
         Report<MacroAuthorizationError>,
     > {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
@@ -559,7 +552,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
             acting_user: acting_user
                 .and_then(|claims| claims.user_id)
                 .map(|user_id| MacroUserAuthentication {
-                    origin: macro_authorization::CredentialOrigin::Bot,
+                    origin: macro_authorization_core::models::CredentialOrigin::Bot,
                     agent_id: None,
                     agent_via: None,
                     routine_id: None,
@@ -584,15 +577,15 @@ fn authorization_state() -> MacroAuthorizationState<FakeAuthorizationService> {
 #[derive(Clone)]
 struct FakeUserPermissionsService;
 
-impl roles_and_permissions::domain::port::UserRolesAndPermissionsService
+impl roles_and_permissions_core::port::UserRolesAndPermissionsService
     for FakeUserPermissionsService
 {
     async fn get_user_roles(
         &self,
         _user_id: &macro_user_id::user_id::MacroUserIdStr<'_>,
     ) -> std::result::Result<
-        std::collections::HashSet<roles_and_permissions::domain::model::RoleId>,
-        roles_and_permissions::domain::model::UserRolesAndPermissionsError,
+        std::collections::HashSet<roles_and_permissions_core::model::RoleId>,
+        roles_and_permissions_core::model::UserRolesAndPermissionsError,
     > {
         Ok(std::collections::HashSet::new())
     }
@@ -601,8 +594,8 @@ impl roles_and_permissions::domain::port::UserRolesAndPermissionsService
         &self,
         _user_id: &macro_user_id::user_id::MacroUserIdStr<'_>,
     ) -> std::result::Result<
-        std::collections::HashSet<roles_and_permissions::domain::model::PermissionId>,
-        roles_and_permissions::domain::model::UserRolesAndPermissionsError,
+        std::collections::HashSet<roles_and_permissions_core::model::PermissionId>,
+        roles_and_permissions_core::model::UserRolesAndPermissionsError,
     > {
         Ok(std::collections::HashSet::new())
     }
@@ -610,9 +603,9 @@ impl roles_and_permissions::domain::port::UserRolesAndPermissionsService
     async fn update_user_roles_and_permissions_for_subscription(
         &self,
         _user_id: &macro_user_id::user_id::MacroUserIdStr<'_>,
-        _subscription_status: roles_and_permissions::domain::model::SubscriptionStatus,
-        _product_tier: roles_and_permissions::domain::model::ProductTier,
-    ) -> std::result::Result<(), roles_and_permissions::domain::model::UserRolesAndPermissionsError>
+        _subscription_status: roles_and_permissions_core::model::SubscriptionStatus,
+        _product_tier: roles_and_permissions_core::model::ProductTier,
+    ) -> std::result::Result<(), roles_and_permissions_core::model::UserRolesAndPermissionsError>
     {
         unimplemented!("not used by chat handlers")
     }
@@ -620,8 +613,8 @@ impl roles_and_permissions::domain::port::UserRolesAndPermissionsService
     async fn dangerous_upsert_roles_for_user(
         &self,
         _user_id: &macro_user_id::user_id::MacroUserIdStr<'_>,
-        _role_ids: non_empty::NonEmpty<&[roles_and_permissions::domain::model::RoleId]>,
-    ) -> std::result::Result<(), roles_and_permissions::domain::model::UserRolesAndPermissionsError>
+        _role_ids: non_empty::NonEmpty<&[roles_and_permissions_core::model::RoleId]>,
+    ) -> std::result::Result<(), roles_and_permissions_core::model::UserRolesAndPermissionsError>
     {
         unimplemented!("not used by chat handlers")
     }
@@ -629,8 +622,8 @@ impl roles_and_permissions::domain::port::UserRolesAndPermissionsService
     async fn dangerous_remove_roles_from_user(
         &self,
         _user_id: &macro_user_id::user_id::MacroUserIdStr<'_>,
-        _role_ids: &non_empty::NonEmpty<&[roles_and_permissions::domain::model::RoleId]>,
-    ) -> std::result::Result<(), roles_and_permissions::domain::model::UserRolesAndPermissionsError>
+        _role_ids: &non_empty::NonEmpty<&[roles_and_permissions_core::model::RoleId]>,
+    ) -> std::result::Result<(), roles_and_permissions_core::model::UserRolesAndPermissionsError>
     {
         unimplemented!("not used by chat handlers")
     }
@@ -830,8 +823,8 @@ async fn patch_chat_repo_error_returns_500() {
 /// A scoped session renames a chat but never changes who it's shared with.
 #[tokio::test]
 async fn a_scoped_session_patches_a_chat_but_not_its_sharing() {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let service = MockService::default();
     let router = mock_id_router_with(service.clone());
@@ -855,7 +848,7 @@ async fn a_scoped_session_patches_a_chat_but_not_its_sharing() {
     let body = res.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(
         body,
-        agent_correlation::context::SharingRefused::MESSAGE.as_bytes()
+        agent_attribution::context::SharingRefused::MESSAGE.as_bytes()
     );
     let res = scope_attribution(
         no_send,

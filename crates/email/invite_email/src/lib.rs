@@ -22,12 +22,7 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::email::EmailStr;
 use macro_user_id::email::ReadEmailParts;
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::models::{
-    NotifCollapseKey, Notification, NotificationExtEmail, NotificationExtIos, NotificationTitle,
-    RateLimitConfig, RateLimitKey,
-    apple::{APNSPushNotification, AlertDictionary, Aps, PushNotificationData},
-    queue_message::EmailContent,
-};
+use {notification_core::models::NotifCollapseKey, notification_core::models::Notification, notification_core::models::NotificationExtEmail, notification_core::models::NotificationExtIos, notification_core::models::NotificationTitle, notification_core::models::RateLimitConfig, notification_core::models::RateLimitKey, notification_core::models::apple::APNSPushNotification, notification_core::models::apple::AlertDictionary, notification_core::models::apple::Aps, notification_core::models::apple::PushNotificationData, notification_core::models::queue_message::EmailContent};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use url::Url;
@@ -276,7 +271,7 @@ impl NotificationExtIos for ChannelInviteMetadata {
         let mutable_content = self.sender_profile_picture_url.as_ref().map(|_| 1);
         Some(APNSPushNotification {
             aps: Aps {
-                alert: Some(notification::domain::models::apple::Alert::Dictionary(
+                alert: Some(notification_core::models::apple::Alert::Dictionary(
                     AlertDictionary {
                         title: Some(title),
                         body: Some(body),

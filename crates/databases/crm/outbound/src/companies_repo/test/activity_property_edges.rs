@@ -9,7 +9,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use properties_types::EntityType;
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 const STRANGER: &str = "macro|stranger@example.com";

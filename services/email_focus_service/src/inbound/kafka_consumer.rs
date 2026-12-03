@@ -23,17 +23,9 @@
 use std::{future::Future, pin::pin, sync::Arc, time::Duration};
 
 use chrono::Utc;
-use email::domain::{
-    events::{EmailMacroEvent, EmailTopicEvent},
-    focus::{
-        ClassifyOutcome, DueDateExtractor, FocusClassifier, FocusEnrollment, FocusNotifier,
-        FocusService, FocusStore, ProfileSource,
-    },
-};
+use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent, email_core::focus::ClassifyOutcome, email_core::focus::DueDateExtractor, email_core::focus::FocusClassifier, email_core::focus::FocusEnrollment, email_core::focus::FocusNotifier, email_core::focus::FocusService, email_core::focus::FocusStore, email_core::focus::ProfileSource};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, Prefetch};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
-};
+use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
 use rdkafka::{Message as _, Offset, TopicPartitionList, consumer::CommitMode};
 use rootcause::Report;
 use tokio::time::MissedTickBehavior;
@@ -48,7 +40,7 @@ mod classifications;
 #[cfg(test)]
 mod test;
 
-macro_event_broker::declare_topics!(FocusEvent: EmailMacroEvent);
+macro_event_broker_core::declare_topics!(FocusEvent: EmailMacroEvent);
 
 type FocusConsumer =
     MacroEventConsumerService<FocusEvent, KafkaConsumerAdapter<EmailFocusGroup, FocusEvent>>;

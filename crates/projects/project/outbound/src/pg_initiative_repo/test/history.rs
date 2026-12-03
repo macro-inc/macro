@@ -1,10 +1,8 @@
 use super::*;
-use activity::domain::ports::ActivityRepo;
-use activity::outbound::pg_activity_repo::PgActivityRepo;
-use activity::{Action, Activity, Actor, DomainActivity, EntityType, InitiativeTaskChange};
-use entity_access::domain::{
-    models::ViewAccessLevel, ports::EntityAccessService, service::EntityAccessServiceImpl,
-};
+use activity_core::ports::ActivityRepo;
+use activity_outbound::pg_activity_repo::PgActivityRepo;
+use {activity_core::Action, activity_core::Activity, activity_core::Actor, activity_core::DomainActivity, activity_core::EntityType, activity_core::InitiativeTaskChange};
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use project_core::history::InitiativeHistory;
 use std::sync::Arc;

@@ -1,7 +1,7 @@
 #[cfg(test)]
 mod test;
 
-use ai_billing::domain::EntitlementSource;
+use ai_billing_core::EntitlementSource;
 
 use agent_api_keys_core::{AgentKeyError, AgentOwner, KeyPlans, Result};
 

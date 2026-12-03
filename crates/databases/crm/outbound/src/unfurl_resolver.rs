@@ -11,7 +11,7 @@
 //! | `favicon_url`          | `icon_url`           |
 //!
 //! `title` is dropped when it equals the input URL itself —
-//! [`unfurl::domain::models::GetUnfurlResponse::get_title`] falls back
+//! [`unfurl_core::models::GetUnfurlResponse::get_title`] falls back
 //! to the URL when no usable meta-tag exists, and persisting that as a
 //! company name would be worse than persisting `None`.
 //!
@@ -26,7 +26,7 @@ use crm_core::{
     company_metadata_resolver::{CompanyMetadataResolver, DomainResolution},
     model::DomainMetadata,
 };
-use unfurl::domain::ports::UnfurlService;
+use unfurl_core::ports::UnfurlService;
 
 #[cfg(test)]
 mod test;

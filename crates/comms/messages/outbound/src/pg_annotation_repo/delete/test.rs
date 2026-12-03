@@ -102,7 +102,7 @@ async fn delete_document_anchor(
 ) -> std::result::Result<DeleteUnthreadedAnchorResponse, MessageError> {
     messages_core::annotations::AnnotationService::new(
         super::super::PgAnnotationRepository(pool.clone()),
-        entity_access::domain::service::EntityAccessServiceImpl::new(
+        entity_access_core::service::EntityAccessServiceImpl::new(
             entity_access_outbound::PgAccessRepository::new(pool.clone()),
         ),
         events,

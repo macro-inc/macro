@@ -6,7 +6,7 @@ mod list_team_members;
 mod test;
 
 use ai_toolset::AsyncToolCollection;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use list_team_members::ListTeamMembers;
 use std::sync::Arc;
 use teams_core::team_repo::TeamMembersService;

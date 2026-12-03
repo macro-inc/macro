@@ -2,10 +2,7 @@
 use crate::api::context::{ApiContext, AuthorizationService};
 use anyhow::Context;
 use config::{Config, Environment};
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationState, NoopMacroAuthJwtValidator,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::NoopMacroAuthJwtValidator, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
 use process::runner::run_worker;
 use sqlx::postgres::PgPoolOptions;
@@ -84,7 +81,7 @@ async fn main() -> anyhow::Result<()> {
             api_key: config.internal_api_key.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     )));
 

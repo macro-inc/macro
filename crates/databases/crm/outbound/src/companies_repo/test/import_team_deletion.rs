@@ -11,7 +11,7 @@ use crm_core::{
     model::CrmError,
     service::{CrmService, CrmServiceImpl},
 };
-use entity_access::domain::models::MemberTeamRole;
+use entity_access_core::models::MemberTeamRole;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;

@@ -1,6 +1,6 @@
 use crate::activity;
 use anyhow::{Context, Result};
-use channels::domain::models::{ChannelType, ParticipantRole};
+use {channels_core::models::ChannelType, channels_core::models::ParticipantRole};
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 

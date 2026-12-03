@@ -1,30 +1,28 @@
 use crate::config::Config;
 use axum::extract::FromRef;
 use macro_auth::InternalApiKey;
-use macro_authorization::{
-    MacroAuthJwtValidator, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-};
+use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
 use sqlx::PgPool;
 use std::sync::Arc;
 
 pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 pub(crate) type ItemPreferences =
-    notification::domain::item_preferences::ItemNotificationPreferenceService<
+    notification_core::item_preferences::ItemNotificationPreferenceService<
         notification_outbound::item_preferences::PgItemNotificationPreferenceRepository,
     >;
 pub(crate) type SectionSettings =
-    notification::domain::section_settings::SectionNotificationSettingsService<
+    notification_core::section_settings::SectionNotificationSettingsService<
         notification_outbound::section_settings::PgSectionNotificationSettingsRepository,
     >;
 pub(crate) type ChannelSettings =
-    notification::domain::channel_settings::ChannelNotificationSettingsService<
+    notification_core::channel_settings::ChannelNotificationSettingsService<
         notification_outbound::channel_settings::PgChannelNotificationSettingsRepository,
     >;
 
 #[derive(Clone, FromRef)]
 pub struct ApiContext {
     /// Signed invocation validation and propagation.
-    pub correlation: agent_correlation::inbound::CorrelationState,
+    pub correlation: agent_correlation_inbound::CorrelationState,
     pub item_preferences: ItemPreferences,
     pub channel_settings: ChannelSettings,
     pub section_settings: SectionSettings,

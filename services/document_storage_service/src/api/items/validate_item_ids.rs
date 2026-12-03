@@ -2,7 +2,7 @@ use crate::api::MACRO_INTERNAL_USER_ID;
 use crate::api::context::{ApiContext, AuthorizationService};
 use axum::extract::{Json, State};
 use axum::http::StatusCode;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::document_storage_service_internal::{
     ValidateItemIDsRequest, ValidateItemIDsResponse,
 };

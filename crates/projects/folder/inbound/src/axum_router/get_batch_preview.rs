@@ -1,10 +1,8 @@
 //! Handler for batch project previews.
 
 use axum::{Json, extract::State};
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{
-    MacroAuthorizationService, OptionalMacroAuthorizationExtractor, UserOrInternalService,
-};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternalService};
 use shared_types::project::{
     request::GetBatchProjectPreviewRequest, response::GetBatchProjectPreviewResponse,
 };

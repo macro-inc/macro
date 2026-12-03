@@ -4,8 +4,8 @@
 //! queried past the account's budget.
 
 use chrono::{DateTime, Utc};
-use whatsapp_linked::domain::models::PICTURE_QUERIES_PER_DAY;
-use whatsapp_linked::domain::ports::PictureRepository;
+use whatsapp_linked_core::models::PICTURE_QUERIES_PER_DAY;
+use whatsapp_linked_core::ports::PictureRepository;
 
 use super::*;
 

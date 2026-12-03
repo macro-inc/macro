@@ -148,7 +148,7 @@ pub(super) async fn enqueue(
             event_id: macro_uuid::generate_uuid_v7(),
             label_ids,
             message_id: None,
-            automated: agent_correlation::context::by_program(),
+            automated: agent_attribution::context::by_program(),
         });
         let payload = serde_json::json!({"kind":"organization","thread_id":thread_id,"actor":actor.as_ref(),"action":action,"agent_correlation_id":agent_correlation::context::current(),
             "routine_id":agent_correlation::context::current_routine(),"labels_gained":labels_gained,"traceparent":email_core::trace_context::current()});

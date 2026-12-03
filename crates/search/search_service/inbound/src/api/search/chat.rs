@@ -11,7 +11,7 @@ use search_types::chat::{
 use soup_types::SoupProperty;
 use sqlx::types::Uuid;
 use std::collections::HashMap;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 /// Enriches chat search results with metadata
 #[tracing::instrument(skip(ctx, user_id, results), err)]
@@ -48,7 +48,7 @@ pub(in crate::api::search) async fn enrich_chats<Adapters: SearchAdapters>(
     let viewer_user_id =
         MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
     let properties_map: HashMap<String, Vec<SoupProperty>> =
-        properties::outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
+        properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
             &ctx.db,
             &chat_entity_refs,
             SystemPropertyKey::all_system_property_keys(),

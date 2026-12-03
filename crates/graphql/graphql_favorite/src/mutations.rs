@@ -3,10 +3,7 @@ use std::{marker::PhantomData, sync::Arc};
 use async_graphql::{Context, InputObject, Object};
 use entity_kind::Entity;
 use entity_mutation_core::EntityMutationErrorCode;
-use favorites::domain::{
-    models::{Favorite, FavoritesError, FavoritesMutationActor, SetFavoriteResult},
-    ports::FavoritesMutationService,
-};
+use {favorites_core::models::Favorite, favorites_core::models::FavoritesError, favorites_core::models::FavoritesMutationActor, favorites_core::models::SetFavoriteResult, favorites_core::ports::FavoritesMutationService};
 use graphql_common::require_authenticated_user;
 use graphql_entity_mutation::{EntityRefInput, GraphqlEntityMutationResult};
 use graphql_soup::SoupEntityEdges;

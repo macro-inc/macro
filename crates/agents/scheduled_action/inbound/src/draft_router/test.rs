@@ -3,7 +3,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use axum::Router;
 use axum::http::StatusCode;
-use macro_authorization::MacroAuthorizationState;
+use macro_authorization_inbound::MacroAuthorizationState;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 

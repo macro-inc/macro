@@ -24,9 +24,7 @@ use databases_types::position::{Position, PositionError, key_between};
 use uuid::Uuid;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use properties::domain::database_definition_writer::{
-    DatabaseDefinitionWriter, NewDatabaseDefinition,
-};
+use {properties_core::database_definition_writer::DatabaseDefinitionWriter, properties_core::database_definition_writer::NewDatabaseDefinition};
 use properties_types::DataType;
 use sqlx::{PgPool, Postgres, Transaction};
 
@@ -274,7 +272,7 @@ where
     async fn set_appearance(
         &self,
         id: DatabaseId,
-        update: activity::AppearanceUpdate,
+        update: activity_core::AppearanceUpdate,
     ) -> Result<Option<entity_kind::EntityAppearance>, Self::Error> {
         let mut transaction = self.pool.begin().await?;
         let row = sqlx::query!(
@@ -298,7 +296,7 @@ where
         .execute(&mut *transaction)
         .await?;
         if let Some(event) = update.activity(EntityType::Database, id.to_string(), &previous) {
-            activity::outbound::pg_activity_repo::insert_activities(&mut *transaction, &[event])
+            activity_outbound::pg_activity_repo::insert_activities(&mut *transaction, &[event])
                 .await?;
         }
         transaction.commit().await?;

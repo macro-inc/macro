@@ -1,5 +1,5 @@
 use super::*;
-use macro_event_broker::Event;
+use macro_event_broker_core::Event;
 use macro_uuid::Uuid;
 use rdkafka::message::{OwnedMessage as KafkaOwnedMessage, Timestamp};
 use scheduled_action_core::event_trigger::EventRejection;
@@ -8,7 +8,7 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
 
-type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
+type OwnedMessage = macro_event_broker_outbound::KafkaMessage<KafkaOwnedMessage>;
 
 const EVENT_ID: &str = "01900000-0000-7000-8000-000000000003";
 const ENTITY_ID: &str = "01900000-0000-7000-8000-000000000001";
@@ -132,7 +132,7 @@ fn message(
     key: Option<Vec<u8>>,
     offset: i64,
 ) -> OwnedMessage {
-    macro_event_broker::KafkaMessage::new(KafkaOwnedMessage::new(
+    macro_event_broker_outbound::KafkaMessage::new(KafkaOwnedMessage::new(
         payload,
         key,
         topic.to_owned(),
@@ -419,7 +419,7 @@ fn call_conversion_preserves_the_envelope() {
     let EventPayload::Call(payload) = event.payload else {
         panic!("expected call payload");
     };
-    let original: Event<call::domain::events::CallTopicEvent> =
+    let original: Event<call_core::events::CallTopicEvent> =
         serde_json::from_value(archived).unwrap();
     assert_eq!(event.event_id, original.event_id);
     assert_eq!(event.schema_version, original.schema_version);

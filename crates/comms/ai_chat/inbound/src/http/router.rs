@@ -9,15 +9,13 @@ use axum::{
     http::StatusCode,
     routing::{delete, get, post, put},
 };
-use entity_access::domain::models::{
-    AccessError, EditAccessLevel, OwnerAccessLevel, ViewAccessLevel,
-};
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::ChatAccessLevelExtractor;
-use entity_registry::{CreationPrincipalExtractor, NonUserOwners};
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use {entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::ChatAccessLevelExtractor;
+use {entity_registry_inbound::CreationPrincipalExtractor, entity_registry_core::NonUserOwners};
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use permissions_types::share_permission::SharePermissionV2;
-use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
+use roles_and_permissions_core::port::UserRolesAndPermissionsService;
 use serde::{Deserialize, Serialize};
 use shared_types::response::StringIDResponse;
 use utoipa::ToSchema;
@@ -375,9 +373,9 @@ pub async fn patch_chat_handler<
 ) -> Result<StatusCode> {
     // A scoped session shares nothing; this route's path can't say whether
     // its body does.
-    agent_correlation::context::refuse_sharing(req.share_permission.is_some()).map_err(|_| {
+    agent_attribution::context::refuse_sharing(req.share_permission.is_some()).map_err(|_| {
         ChatErr::Access(AccessError::UnauthorizedWithMessage(
-            agent_correlation::context::SharingRefused::MESSAGE,
+            agent_attribution::context::SharingRefused::MESSAGE,
         ))
     })?;
     state

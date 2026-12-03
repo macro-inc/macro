@@ -1,7 +1,7 @@
 //! Translate onboarding's reserved target into the owning channel API.
 
 use crate::ToolChannelMessagesService;
-use import::domain::models::ImportTargetReservation;
+use import_core::models::ImportTargetReservation;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

@@ -6,7 +6,7 @@ use properties_types::EntityReference;
 use properties_types::EntityType;
 use properties_types::service::{entity_property::EntityProperty, property_value::PropertyValue};
 use sqlx::{PgConnection, Pool, Postgres};
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 // ============================================================================

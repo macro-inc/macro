@@ -5,14 +5,7 @@ use ai_toolset::schema::generate_validated_input_schema;
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
 use channel_sender::ChannelSender;
 use chrono::{TimeZone, Utc};
-use entity_access::domain::{
-    models::{
-        AccessError, BotAccessScope, BotId, CallChannelInfo, Entity, EntityAccessAuth,
-        EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission, TeamRole,
-        UserTeamInfo,
-    },
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},

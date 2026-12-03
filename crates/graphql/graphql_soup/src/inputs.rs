@@ -13,9 +13,7 @@ use date_ranges::GraphqlPropertyBucketing;
 use pagination_types::{
     Base64Str, CursorWithValAndFilter, NotifiedAt, SimpleSortMethod, TouchedByMe,
 };
-use soup::domain::models::{
-    DynamicSort, GroupedSortRequest, SoupQuery, SoupRequest, SoupSortDirection, SoupType,
-};
+use {soup_core::models::DynamicSort, soup_core::models::GroupedSortRequest, soup_core::models::SoupQuery, soup_core::models::SoupRequest, soup_core::models::SoupSortDirection, soup_core::models::SoupType};
 use uuid::Uuid;
 
 /// Input for `Query.soup`.
@@ -495,7 +493,7 @@ fn preview_view_str(view: GraphqlEmailView) -> &'static str {
 /// Convert the optional GraphQL email view into the domain representation.
 fn email_preview_view(
     email_view: Option<GraphqlEmailView>,
-) -> async_graphql::Result<email::domain::models::PreviewView> {
+) -> async_graphql::Result<email_core::models::PreviewView> {
     email_view
         .map(preview_view_str)
         .unwrap_or("inbox")

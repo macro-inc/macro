@@ -6,22 +6,22 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 use agent_credentials::AgentCreators;
 use agent_credentials::rollout::PgAgentCreators;
-use ai_billing::{AiAdmissionService, DenyReason};
-use ai_usage::AiFeature;
+use {ai_billing_core::AiAdmissionService, ai_billing_core::DenyReason};
+use ai_usage_core::AiFeature;
 use axum::http::{
     HeaderMap, HeaderValue, StatusCode,
     header::{HeaderName, RETRY_AFTER},
 };
 use axum::response::Response;
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
-use brain_gateway::domain::rejection::{REFUSAL_HEADER, RefusalCode};
-use computer_screen::domain::service::Hold;
-use feature_flags::FeatureFlags;
+use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
+use computer_screen_core::service::Hold;
+use feature_flags_core::FeatureFlags;
 
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
-use user_api_key::domain::{models::UserApiKey, ports::UserApiKeysRepo};
-use user_api_key::outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
+use {user_api_key_core::models::UserApiKey, user_api_key_core::ports::UserApiKeysRepo};
+use user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
 use uuid::Uuid;
 
 /// An authenticated agent teammate.

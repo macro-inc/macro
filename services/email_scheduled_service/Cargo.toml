@@ -9,7 +9,6 @@ anyhow = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 macro_aws_config = { workspace = true }
 aws_lambda_events = { workspace = true, features = ["eventbridge"] }
-email = { workspace = true, features = ["ports"] }
 futures = { workspace = true }
 lambda_runtime = { workspace = true }
 macro_entrypoint = { workspace = true }
@@ -22,6 +21,7 @@ sqs_client = { workspace = true, default-features = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+email_core = {workspace = true, features = ["ports"], default-features = false}
 
 [package.metadata.cargo-machete]
 ignored = []

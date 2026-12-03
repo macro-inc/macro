@@ -17,9 +17,9 @@ use crate::cognition::service::get_chat::get_chat;
 use crate::cognition::service::notification::notify;
 use agent_loop::types::{AssistantMessagePart, ChatMessage, ChatMessageContent};
 use agent_loop::{AgentLoop, ModelSpeed, StreamAccumulator};
-use ai_billing::inbound::admission::admission_status;
-use ai_chat::domain::events::{ChatCreatedMetadata, ChatMacroEvent};
-use ai_chat::domain::ports::MessageService;
+use ai_billing_inbound::admission::admission_status;
+use {ai_chat_core::events::ChatCreatedMetadata, ai_chat_core::events::ChatMacroEvent};
+use ai_chat_core::ports::MessageService;
 use async_stream::stream;
 use attachment::FormattedParts;
 use axum::Json;
@@ -31,11 +31,11 @@ use chat_id::ChatId;
 use entity_kind::{Entity, EntityType};
 use futures::StreamExt;
 use macro_auth::headers::AccessTokenExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::dcs::create_chat;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
-use memory::domain::MemoryService;
+use memory_core::MemoryService;
 use permissions_types::share_permission::SharePermissionV2;
 use permissions_types::share_permission::access_level::AccessLevel;
 use serde::{Deserialize, Serialize};
@@ -189,7 +189,7 @@ async fn send_chat_message_inner(
     // model retired still sends the old id, which runs on its replacement.
     // Enforce the user's entitlement here: free users get the free model;
     // professional users get everything.
-    let model = ai_chat::domain::models::current_model(&request.model).to_owned();
+    let model = ai_chat_core::models::current_model(&request.model).to_owned();
     if !model_access.has_access(&model) {
         return Err(ChatMessageError {
             error: format!("No access to model {model}"),
@@ -262,7 +262,7 @@ async fn send_chat_message_inner(
     };
 
     ctx.ai_admission
-        .admit(&user_id, ai_usage::AiFeature::Chat)
+        .admit(&user_id, ai_usage_core::AiFeature::Chat)
         .await
         .map_err(|error| ChatMessageError {
             error: error.to_string(),
@@ -604,7 +604,7 @@ fn stream_and_save_message(
 
 
         let rig_messages = agent_loop::to_rig_messages(&request);
-        let usage_ctx = ai_usage::UsageContext::new(ai_usage::AiFeature::Chat, user_id.clone())
+        let usage_ctx = ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::Chat, user_id.clone())
             .with_entity(macro_uuid::string_to_uuid(&chat_id).ok());
         // Carry the feature on the context so AI calls made by tools are attributed to it.
         let mut tool_context = tool_context;

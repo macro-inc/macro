@@ -13,13 +13,13 @@ mod transaction;
 use crate::outbound::email_api::GmailApi;
 use crate::outbound::message_labels::gmail_ops::PgGmailOps;
 use crate::outbound::persistence_error::InboxPersistenceError;
-use email::domain::mailbox::inbox_sync::*;
+use email_core::mailbox::inbox_sync::*;
 use email_api_client_core::models::EmailApiError;
 use email_types::api::refresh::RefreshEmailEvent;
 use email_types::gmail::inbox_sync::InboxSyncPubsubMessage;
 use email_types::service::link::Link;
 use futures::future::BoxFuture;
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -35,8 +35,8 @@ pub(crate) struct GmailInboxSync(pub GmailApi);
 pub(crate) struct InboxSyncSqs(pub sqs_client::SQS);
 #[derive(Clone)]
 pub(crate) struct InboxSyncEffects {
-    pub gmail_history: email::domain::mailbox::gmail_history::GmailHistoryService<
-        email::outbound::mailbox_pg::PgMailboxSync,
+    pub gmail_history: email_core::mailbox::gmail_history::GmailHistoryService<
+        email_outbound::mailbox_pg::PgMailboxSync,
     >,
     pub invitation_extractor: crate::composition::workers::EmailInvitationExtractor,
     pub db: PgPool,
@@ -48,8 +48,8 @@ pub(crate) struct InboxSyncEffects {
     pub connection_gateway_client: connection_gateway_client::client::ConnectionGatewayClient,
     pub dss_client: document_storage_service_client::DocumentStorageServiceClient,
     pub system_properties_service: std::sync::Arc<
-        system_properties::SystemPropertiesServiceImpl<
-            system_properties::PgSystemPropertiesRepository,
+        system_properties_core::service::SystemPropertiesServiceImpl<
+            system_properties_outbound::pgpool::PgSystemPropertiesRepository,
         >,
     >,
     pub macro_event_broker: crate::composition::workers::PubSubEventBroker,

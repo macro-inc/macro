@@ -4,18 +4,18 @@
 use std::sync::Arc;
 
 use agent_loop::structured_output::{CompletionThinking, DynamicSchema};
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
-use crm::domain::auth::CrmMemberAccess;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
+use crm_core::auth::CrmMemberAccess;
 use email_service_client::EmailServiceClient;
 use email_service_client::get_recent_inbox_messages::{InboxWindow, RecentMailFolder};
 use email_types::email::service::message::RecentInboxMessage;
-use entity_access::domain::ports::AccessRepository;
+use entity_access_core::ports::AccessRepository;
 use macro_user_id::user_id::MacroUserIdStr;
-use scheduled_action::domain::suggestions::ports::{InboxMessage, SuggestionSources, WorkModel};
+use {scheduled_action_core::suggestions::ports::InboxMessage, scheduled_action_core::suggestions::ports::SuggestionSources, scheduled_action_core::suggestions::ports::WorkModel};
 use uuid::Uuid;
 
 use crate::routine_sessions::RoutineConnectedApps;
-use connectors::{ConnectionManagementService, McpConnectionsService};
+use {connectors_core::service::ConnectionManagementService, connectors_core::service::McpConnectionsService};
 
 /// Snippet length suggestions read: past the provider's preview, from the
 /// body.

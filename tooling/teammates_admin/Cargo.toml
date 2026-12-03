@@ -13,8 +13,6 @@ agent_credentials = { workspace = true, features = ["postgres"] }
 agent_mailbox = { workspace = true, features = ["outbound"] }
 chrono = { workspace = true }
 clap = { workspace = true }
-feature_flags = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_env_var = { workspace = true }
 macro_service_urls = { workspace = true }
 macro_tower_layers = { workspace = true }
@@ -23,11 +21,14 @@ reqwest = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 sqlx = { workspace = true }
-team_agents = { workspace = true, features = ["inbound"] }
 tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 zeroize = { workspace = true }
+feature_flags_outbound = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+team_agents_core = {workspace = true, features = ["inbound"], default-features = false}
+team_agents_inbound = {workspace = true, features = ["inbound"], default-features = false}
 
 [package.metadata.cargo-shear]
 # `macro_env_var` macros expand to `#[tracing::instrument]`.

@@ -11,9 +11,9 @@ use crate::tool_context::{
 use ai_editing_worker_url::AiEditingWorkerUrl;
 use anyhow::Context;
 use app_service_url::AppServiceUrl;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use calendar_service_url::CalendarServiceUrl;
-use channels::domain::list_service::ChannelListServiceImpl;
+use channels_core::list_service::ChannelListServiceImpl;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use connection_gateway_client::ConnectionGatewayClient;
 use connection_gateway_url::ConnectionGatewayUrl;
@@ -23,40 +23,34 @@ use documents::inbound::toolset::DocumentToolContext;
 use documents::outbound::editing_worker_client::ReqwestEditingWorkerClient;
 use documents::outbound::pg_document_repo::PgDocumentRepo;
 use documents::outbound::s3_upload_url::S3UploadUrlAdapter;
-use email::domain::ports::ReadonlyEmailPreviewAdapter;
-use email::domain::service::EmailServiceImpl;
-use email::outbound::EmailPgRepo;
+use email_core::ports::ReadonlyEmailPreviewAdapter;
+use email_core::service::EmailServiceImpl;
+use email_outbound::EmailPgRepo;
 use email_service_client::EmailServiceClientExternal;
 use email_service_url::EmailServiceUrl;
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use foreign_entity::{
-    domain::service::ForeignEntityServiceImpl,
-    outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
-};
-use frecency::domain::services::FrecencyQueryServiceImpl;
-use frecency::outbound::postgres::FrecencyPgStorage;
-use github_pull_requests::{
-    domain::service::GithubPullRequestServiceImpl,
-    outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
-};
-use image_generation::domain::ports::{ImageGenerator, UnconfiguredImageGenerator};
-use image_generation::outbound::gemini::GeminiImageGenerator;
+use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
+use frecency_core::services::FrecencyQueryServiceImpl;
+use frecency_outbound::postgres::FrecencyPgStorage;
+use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
+use {image_generation_core::ports::ImageGenerator, image_generation_core::ports::UnconfiguredImageGenerator};
+use image_generation_outbound::gemini::GeminiImageGenerator;
 use lexical_client::LexicalClient;
 use lexical_service_url::LexicalServiceUrl;
 use macro_env::Environment;
 use macro_env_var::{env_var, maybe_env_var};
-use notification::domain::service::{NotificationReaderService, PlatformArnConfig};
+use {notification_core::service::NotificationReaderService, notification_core::service::PlatformArnConfig};
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::repository::DbNotificationRepository;
 use readonly_pool::ReadOnlyPool;
 use rootcause::compat::anyhow1::IntoAnyhow;
 use search_service_client::SearchServiceClient;
 use secretsmanager_client::{SecretManager, SecretsManager};
-use soup::domain::service::SoupImpl;
-use soup::outbound::pg_soup_repo::PgSoupRepo;
+use soup_core::service::SoupImpl;
+use soup_outbound::pg_soup_repo::PgSoupRepo;
 use std::sync::Arc;
 use sync_service_client::SyncServiceClient;
 use sync_service_url::SyncServiceUrl;
@@ -99,11 +93,11 @@ pub fn service_feature_flags(
     posthog_api_key: Option<&str>,
     posthog_host: Option<&str>,
     environment: Environment,
-) -> anyhow::Result<Option<feature_flags::outbound::posthog::PostHogFeatureFlags>> {
+) -> anyhow::Result<Option<feature_flags_outbound::posthog::PostHogFeatureFlags>> {
     let Some(key) = posthog_api_key.filter(|key| !key.trim().is_empty()) else {
         return Ok(None);
     };
-    feature_flags::outbound::posthog::PostHogFeatureFlags::new(
+    feature_flags_outbound::posthog::PostHogFeatureFlags::new(
         posthog_host.unwrap_or(DEFAULT_POSTHOG_HOST),
         key.to_owned(),
         std::time::Duration::from_secs(3),
@@ -134,10 +128,10 @@ pub fn build_image_generator_from_env() -> Arc<dyn ImageGenerator> {
 /// Compose shared AI generation and decisions using existing service credentials.
 /// The cognition service owns admission, model access, and usage recording.
 pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionToolContext> {
-    let client = cognition::outbound::CognitionClient::new(
+    let client = cognition_outbound::CognitionClient::new(
         document_cognition_service_url::DocumentCognitionServiceUrl::new()?.as_ref(),
         &macro_auth::InternalApiKey::new()?,
-        ai_chat::domain::models::FREE_MODEL,
+        ai_chat_core::models::FREE_MODEL,
     )
     .map_err(rootcause::Report::into_anyhow)?;
     Ok(crate::ToolCognitionToolContext {
@@ -190,8 +184,8 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 /// `recorder` is the host's configured usage recorder, shared by every tool in
 /// the context that calls a model. The host composes it so that one process
 /// records, counts, and requests settlement for usage one way: through
-/// [`ai_billing::outbound::composition::pg_settling_recorder`] where its usage is
-/// chargeable, or [`ai_usage::outbound::composition::pg_recorder_with_enforcement`] where it is not.
+/// [`ai_billing_outbound::composition::pg_settling_recorder`] where its usage is
+/// chargeable, or [`ai_usage_outbound::composition::pg_recorder_with_enforcement`] where it is not.
 ///
 /// `event_task_tracker` tracks event publishes started by the context. Callers
 /// must retain the original tracker, pass a clone here, and close and drain the
@@ -207,7 +201,7 @@ pub fn build_cognition_tool_context() -> anyhow::Result<crate::ToolCognitionTool
 ///
 /// `sender_provider` lists an inbox's verified send-as aliases, so the email
 /// tools' `from` can name one; hosts without Gmail access pass
-/// [`email::domain::senders::UnavailableEmailSenderProvider`].
+/// [`email_core::senders::UnavailableEmailSenderProvider`].
 #[tracing::instrument(
     skip(
         pool,
@@ -227,11 +221,11 @@ pub async fn build_tool_service_context_from_env(
     pool: sqlx::PgPool,
     event_task_tracker: TaskTracker,
     import_jobs: crate::ImportJobs,
-    enforcement: ai_usage::AiUsageEnforcement,
-    pricing: ai_billing::AiPricing,
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
-    connectors: Option<&connectors::composition::Composed>,
-    sender_provider: impl email::domain::senders::EmailSenderProvider,
+    enforcement: ai_usage_core::AiUsageEnforcement,
+    pricing: ai_billing_core::AiPricing,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
+    connectors: Option<&connectors_outbound::composition::Composed>,
+    sender_provider: impl email_core::senders::EmailSenderProvider,
 ) -> anyhow::Result<ToolServiceContext> {
     let env = ToolContextEnvVars::new()?;
     let maybe_env = ToolContextMaybeEnvVars::new();
@@ -318,9 +312,9 @@ pub async fn build_tool_service_context_from_env(
 
     let frecency_storage = FrecencyPgStorage::new(pool.clone());
     let frecency_service = FrecencyQueryServiceImpl::new(frecency_storage.clone());
-    let crm_service = crm::domain::service::CrmServiceImpl::new(
-        crm::outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
-        crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+    let crm_service = crm_core::service::CrmServiceImpl::new(
+        crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
+        crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
     );
     let email_service = EmailServiceImpl::new(
         EmailPgRepo::new(
@@ -330,13 +324,13 @@ pub async fn build_tool_service_context_from_env(
             )),
         )
         .with_rule_discovery(Arc::new(
-            crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
+            crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
         )),
         frecency_service.clone(),
-        email::domain::ports::NoOpEnqueuer,
+        email_core::ports::NoOpEnqueuer,
         crm_service.clone(),
-        entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-            entity_access_management::outbound::PgRepository::new(pool.clone()),
+        entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+            entity_access_management_outbound::PgRepository::new(pool.clone()),
         ),
         0,
     );
@@ -358,15 +352,15 @@ pub async fn build_tool_service_context_from_env(
             frecency_service,
             ReadonlyEmailPreviewAdapter(email_service),
             channels_service,
-            call::domain::service::CallRecordQueryServiceImpl::new(
-                call::outbound::pg_call_repo::PgCallRepo::new(
+            call_core::service::CallRecordQueryServiceImpl::new(
+                call_outbound::pg_call_repo::PgCallRepo::new(
                     pool.clone(),
                     std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
                         pool.clone(),
                     )),
                 ),
             ),
-            crm::domain::service::NoOpCrmService,
+            crm_core::service::NoOpCrmService,
             github_pull_request_service,
         )
         .with_favorites(favorites_service.clone()),
@@ -402,10 +396,10 @@ pub async fn build_tool_service_context_from_env(
         pool.clone(),
     )));
     let session_update_tracker = event_task_tracker.clone();
-    let macro_event_broker = macro_event_broker::MacroEventBrokerService::new(
-        macro_event_broker::KafkaEventPublisher::new(env.kafka_brokers.as_ref())
+    let macro_event_broker = macro_event_broker_core::MacroEventBrokerService::new(
+        macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(env.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        macro_event_broker::TrackedSpawner::new(event_task_tracker),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(event_task_tracker),
     );
     let properties_service = crate::tool_context::build_properties_service_with_broker(
         pool.clone(),
@@ -463,8 +457,8 @@ pub async fn build_tool_service_context_from_env(
         task_properties_service,
         connection_service: NoOpConnectionService,
         entity_access_management_service:
-            entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-                entity_access_management::outbound::PgRepository::new(pool.clone()),
+            entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+                entity_access_management_outbound::PgRepository::new(pool.clone()),
             ),
         foreign_entity_service: ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(
             pool.clone(),
@@ -514,22 +508,22 @@ pub async fn build_tool_service_context_from_env(
                 )),
             )
             .with_rule_discovery(Arc::new(
-                crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
+                crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
             )),
             FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(pool.clone())),
-            email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client),
+            email_outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client),
             crm_service.clone(),
-            entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-                entity_access_management::outbound::PgRepository::new(pool.clone()),
+            entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+                entity_access_management_outbound::PgRepository::new(pool.clone()),
             ),
             0,
         )
         .with_sender_provider(sender_provider)
         .with_macro_event_broker(macro_event_broker.clone()),
     );
-    let email_tool_context = email::inbound::toolset::EmailToolContext::new(
+    let email_tool_context = email_inbound::toolset::EmailToolContext::new(
         user_email_service.clone(),
-        Arc::new(email::domain::ports::NoOpGmailTokenProvider),
+        Arc::new(email_core::ports::NoOpGmailTokenProvider),
         Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
             pool.clone(),
         ))),
@@ -549,8 +543,8 @@ pub async fn build_tool_service_context_from_env(
         .await,
     );
 
-    let call_service = call::domain::service::CallServiceImpl::new(
-        call::outbound::pg_call_repo::PgCallRepo::new(
+    let call_service = call_core::service::CallServiceImpl::new(
+        call_outbound::pg_call_repo::PgCallRepo::new(
             pool.clone(),
             std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
                 pool.clone(),
@@ -560,10 +554,10 @@ pub async fn build_tool_service_context_from_env(
         NoOpConnectionService,
         (*entity_access_service).clone(),
         NoOpNotificationIngress,
-        None::<call::outbound::s3_recording_storage::S3RecordingStorage>,
+        None::<call_outbound::s3_recording_storage::S3RecordingStorage>,
         String::new(),
     );
-    let call_tool_context = call::inbound::toolset::CallToolContext::new(
+    let call_tool_context = call_inbound::toolset::CallToolContext::new(
         call_service,
         (*entity_access_service).clone(),
     );
@@ -592,22 +586,22 @@ pub async fn build_tool_service_context_from_env(
             fcm_platform_arn: String::new(),
             apns_voip_platform_arn: String::new(),
         },
-        realtime: notification::domain::ports::NoopNotificationRealtimePublisher,
+        realtime: notification_core::ports::NoopNotificationRealtimePublisher,
     };
     let notification_tool_context =
         notification_inbound::ai_tool::NotificationToolContext::new(notification_reader_service);
 
     let chat_repo =
-        ai_chat::outbound::postgres::PgChatRepo::new(pool.clone(), owned_entity_registrar);
-    let chat_service = ai_chat::domain::service::ChatServiceImpl::new(
+        ai_chat_outbound::postgres::PgChatRepo::new(pool.clone(), owned_entity_registrar);
+    let chat_service = ai_chat_core::service::ChatServiceImpl::new(
         chat_repo,
         Arc::new(ai_toolset::AsyncToolCollection::new()),
         (),
-        entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-            entity_access_management::outbound::PgRepository::new(pool.clone()),
+        entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+            entity_access_management_outbound::PgRepository::new(pool.clone()),
         ),
     );
-    let chat_tool_context = ai_chat::inbound::toolset::ChatToolContext::new(
+    let chat_tool_context = ai_chat_inbound::toolset::ChatToolContext::new(
         chat_service,
         (*entity_access_service).clone(),
     );
@@ -673,7 +667,7 @@ pub async fn build_tool_service_context_from_env(
         crate::tool_context::MaybeToolEventBroker::Real(macro_event_broker.clone()),
         merge_notice_queue.map(|queue| {
             crate::tool_context::merge_sharing_notices(Arc::new(
-                notification::domain::service::SqsNotificationIngress { queue },
+                notification_core::service::SqsNotificationIngress { queue },
             ))
         }),
     );
@@ -700,9 +694,9 @@ pub async fn build_tool_service_context_from_env(
         },
     );
 
-    let admission = ai_billing::outbound::composition::pg_admission_service(
+    let admission = ai_billing_outbound::composition::pg_admission_service(
         pool.clone(),
-        teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+        teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         enforcement,
         pricing,
     );
@@ -722,7 +716,7 @@ pub async fn build_tool_service_context_from_env(
                 .task_properties_service
                 .clone(),
             document_properties:
-                import::outbound::document_properties::DocumentPropertiesApplicator::new(
+                import_outbound::document_properties::DocumentPropertiesApplicator::new(
                     properties_service.clone(),
                 ),
             team_repository: crate::tool_context::build_team_repository(pool.clone()),
@@ -732,14 +726,14 @@ pub async fn build_tool_service_context_from_env(
             document_service: document_tool_context.service.clone(),
         });
         let import_service = Arc::new(
-            import::domain::service::ImportServiceImpl::new(
+            import_core::service::ImportServiceImpl::new(
                 crate::tool_context::build_import_repo(pool.clone()),
                 Arc::clone(&connections),
                 entity_creator.clone(),
                 recorder.clone(),
             )
             .with_slack_source(Arc::new(
-                import::outbound::mcp_slack_source::McpSlackSource::new(Arc::clone(&connections)),
+                import_outbound::mcp_slack_source::McpSlackSource::new(Arc::clone(&connections)),
             ))
             .with_tracker_connections(
                 Arc::new(import_linear::client::LinearConnections::new(Arc::clone(
@@ -757,12 +751,12 @@ pub async fn build_tool_service_context_from_env(
             )))
             .with_import_rollout(import_rollout(side_effect_clients.feature_flags.clone()))
             .with_notion_connections(Arc::new(
-                import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
+                import_notion_outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
             ))
-            .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+            .with_hubspot(Arc::new(import_hubspot_outbound::client::HubspotApi::new(
                 Arc::clone(&connections),
             )))
-            .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
+            .with_attio(Arc::new(import_attio_outbound::client::AttioApi::new(
                 connections,
             )))
             .with_crm_writer(Arc::new(crate::CrmRecordWriter::new(
@@ -771,7 +765,7 @@ pub async fn build_tool_service_context_from_env(
                 entity_creator,
             )))
             .with_admission(admission.clone())
-            .with_notifier(import::outbound::gateway_notifier::gateway_import_notify(
+            .with_notifier(import_outbound::gateway_notifier::gateway_import_notify(
                 side_effect_clients.connection_gateway.clone(),
             ))
             .with_job_shutdown(import_jobs.shutdown, import_jobs.tracker),
@@ -866,24 +860,24 @@ pub async fn build_tool_service_context_from_env(
         web_search_provider: build_web_search_provider_from_env(),
         admission,
         recorder,
-        usage_context: ai_usage::UsageContext::system(ai_usage::AiFeature::Chat),
+        usage_context: ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::Chat),
     })
 }
 
 /// Which users may plan an import still being rolled out: its flag where the
 /// host has a flag client, off where it has none.
 pub fn import_rollout(
-    flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
-) -> Arc<dyn import::domain::ports::ImportRollout> {
+    flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+) -> Arc<dyn import_core::ports::ImportRollout> {
     match flags {
-        Some(flags) => Arc::new(import::outbound::import_rollout::FlaggedImports(flags)),
-        None => Arc::new(import::domain::ports::ImportsOff),
+        Some(flags) => Arc::new(import_outbound::import_rollout::FlaggedImports(flags)),
+        None => Arc::new(import_core::ports::ImportsOff),
     }
 }
 
 /// The vendor behind `WebSearch` and `WebFetch`: Tavily, keyed by
 /// `TAVILY_API_KEY`. Without the key the host still boots, logs an error, and
 /// every web call fails with a "not configured" error.
-pub fn build_web_search_provider_from_env() -> Arc<dyn web_search::domain::ports::SearchProvider> {
-    Arc::new(web_search::outbound::tavily::TavilyClient::from_env())
+pub fn build_web_search_provider_from_env() -> Arc<dyn web_search_core::ports::SearchProvider> {
+    Arc::new(web_search_outbound::tavily::TavilyClient::from_env())
 }

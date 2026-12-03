@@ -1,7 +1,7 @@
 //! The inboxes an owner receives mail in, as the email domain lists them: the
 //! links they own and those delegated to them.
 
-use email::domain::ports::EmailRepo;
+use email_core::ports::EmailRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use rootcause::Report;

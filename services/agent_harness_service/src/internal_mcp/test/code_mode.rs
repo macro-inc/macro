@@ -24,13 +24,13 @@ impl agent_code_mode::domain::ModelImages for NoImages {
 
 struct NoAppEgress;
 
-impl agent_egress::domain::service::EgressService for NoAppEgress {
+impl agent_egress_core::service::EgressService for NoAppEgress {
     async fn proxy(
         &self,
         _: &SessionToken,
-        _: agent_egress::domain::model::EgressTarget,
-        _: agent_egress::domain::model::ProxyRequest,
-    ) -> Result<agent_egress::domain::model::ProxyResponse, agent_egress::domain::error::EgressError>
+        _: agent_egress_core::model::EgressTarget,
+        _: agent_egress_core::model::ProxyRequest,
+    ) -> Result<agent_egress_core::model::ProxyResponse, agent_egress_core::error::EgressError>
     {
         panic!("internal tools must not be routed to a third-party app");
     }
@@ -93,8 +93,8 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
             agent_session::outbound::postgres::PgAgentSessionRepo::new(
                 pool.clone(),
                 entity_registry_db_utils::OwnedEntityRegistrar::new(
-                    entity_registry::OwnerGrantPolicy::new(
-                        bots::outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
+                    entity_registry_core::OwnerGrantPolicy::new(
+                        bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
                     ),
                 ),
             ),
@@ -122,7 +122,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
             code_mode: Some(code_mode.clone()),
             cognition: None,
             reviews: Arc::new(std::sync::OnceLock::new()),
-            gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+            gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
         },
     );
@@ -223,9 +223,9 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     );
     // The default agent uses an in-process MCP client, not the HTTP listener.
     // Exercise its real connector and authenticated router as well as the wire.
-    use agent_inmem::domain::mcp::McpToolConnector as _;
-    let connector = agent_inmem::outbound::acp_mcp::AcpMcpConnector::new(
-        agent_inmem::outbound::egress_mcp::EgressMcpClient::new(
+    use agent_inmem_core::mcp::McpToolConnector as _;
+    let connector = agent_inmem_outbound::acp_mcp::AcpMcpConnector::new(
+        agent_inmem_outbound::egress_mcp::EgressMcpClient::new(
             Arc::new(NoAppEgress),
             "http://localhost/agent-harness-egress",
         )

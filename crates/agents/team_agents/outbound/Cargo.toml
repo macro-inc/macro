@@ -5,12 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = [
-  "hosted_runtimes/schema",
-  "entity_access/axum",
-  "entity_access/inbound",
-  "team_agents_core/inbound",
-]
+inbound = ["hosted_runtimes/schema", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "team_agents_core/inbound"]
 outbound = ["agent_git/client", "team_agents_core/outbound"]
 
 [dependencies]
@@ -28,7 +23,6 @@ chrono = { workspace = true, features = ["serde"] }
 connection_gateway_websocket_url = { workspace = true }
 document_cognition_service_url = { workspace = true }
 document_storage_service_url = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 entity_kind = { workspace = true }
 hosted_runtimes = { workspace = true, features = ["ports"] }
 macro_env = { workspace = true }
@@ -37,7 +31,6 @@ macro_user_id = { workspace = true }
 mcp_service_url = { workspace = true }
 model_notifications = { workspace = true }
 nom = { workspace = true }
-notification = { workspace = true }
 reqwest = { workspace = true, features = ["socks"] }
 rootcause = { workspace = true }
 scheduled_action_service_url = { workspace = true }
@@ -46,16 +39,21 @@ service_url = { workspace = true }
 sqlx = { workspace = true }
 strum = { workspace = true }
 team_agents_core = { workspace = true, default-features = false, features = ["outbound"] }
-teams = { workspace = true, features = ["ports"] }
 telemetry_intake_url = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 url = { workspace = true }
-user_api_key = { workspace = true, features = ["ports"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+notification_core = {workspace = true, default-features = false}
+stripe_sdk_types = {workspace = true}
+teams_core = {workspace = true, features = ["ports"], default-features = false}
+user_api_key_core = {workspace = true, features = ["ports"], default-features = false}
+user_api_key_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }
@@ -65,4 +63,3 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
-user_api_key = { workspace = true, features = ["postgres"] }

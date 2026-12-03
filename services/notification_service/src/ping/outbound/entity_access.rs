@@ -3,8 +3,8 @@
 #[cfg(test)]
 mod test;
 
-use entity_access::domain::models::AccessError;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::models::AccessError;
+use entity_access_core::ports::EntityAccessService;
 use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
 

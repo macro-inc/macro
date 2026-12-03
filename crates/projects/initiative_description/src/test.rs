@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use collab_surface::domain::models::{CollabSurface, SurfaceState};
+use {collab_surface_core::models::CollabSurface, collab_surface_core::models::SurfaceState};
 use entity_kind::Entity;
 use uuid::Uuid;
 
@@ -54,7 +54,7 @@ impl OwnedSurfaceService for FakeSurfaces {
         &self,
         _parent: Entity<'static>,
         _id: Uuid,
-    ) -> Result<collab_surface::domain::models::SurfaceSnapshot, CollabSurfaceError> {
+    ) -> Result<collab_surface_core::models::SurfaceSnapshot, CollabSurfaceError> {
         unreachable!("initiative descriptions are read as markdown")
     }
 
@@ -64,7 +64,7 @@ impl OwnedSurfaceService for FakeSurfaces {
         _id: Uuid,
         _expected_revision: Vec<u8>,
         _update: Vec<u8>,
-    ) -> Result<collab_surface::domain::models::SurfaceUpdate, CollabSurfaceError> {
+    ) -> Result<collab_surface_core::models::SurfaceUpdate, CollabSurfaceError> {
         unreachable!("initiative descriptions are edited through sync-service sessions")
     }
 

@@ -16,10 +16,7 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use macro_authorization::{
-    AccountHolderOrInternal, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState,
-};
+use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 
 /// A teammate route's failure, answered as an [`ErrorResponse`].

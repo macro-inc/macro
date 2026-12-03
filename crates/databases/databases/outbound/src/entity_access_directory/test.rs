@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
@@ -14,7 +14,7 @@ use uuid::Uuid;
 use super::*;
 use databases_core::models::{CreateDatabase, Database, FirstTable};
 use databases_core::ports::DatabasesRepo;
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 
 use crate::pg_databases_repo::PgDatabasesRepo;
 

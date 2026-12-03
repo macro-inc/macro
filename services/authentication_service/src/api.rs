@@ -4,7 +4,7 @@ use axum::Router;
 use axum::http::HeaderName;
 use macro_auth::constant::MACRO_REFRESH_TOKEN_HEADER;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
-use native_app_service::inbound::RouterState;
+use native_app_service_inbound::RouterState;
 use std::net::SocketAddr;
 use std::time::Duration;
 use tower_http::compression::CompressionLayer;
@@ -67,8 +67,8 @@ pub(crate) async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::R
     ]);
 
     let env = state.environment;
-    let correlation = agent_correlation::inbound::CorrelationState::new(
-        agent_correlation::outbound::PgCorrelationRepository(state.db.clone()),
+    let correlation = agent_correlation_inbound::CorrelationState::new(
+        agent_correlation_outbound::PgCorrelationRepository(state.db.clone()),
         state.jwt_args.clone(),
     );
 
@@ -76,7 +76,7 @@ pub(crate) async fn setup_and_serve(state: ApiContext, port: usize) -> anyhow::R
         .with_state(state)
         .layer(axum::middleware::from_fn_with_state(
             correlation,
-            agent_correlation::inbound::propagate,
+            agent_correlation_inbound::propagate,
         ))
         .layer(MacroRequestIdAndTracingLayer::new(Duration::from_millis(200)).into_inner())
         // The health router is attached here so we don't attach the logging middleware to it
@@ -138,15 +138,15 @@ fn computer_router_state(
 
 fn api_router(state: ApiContext) -> Router<ApiContext> {
     Router::new()
-        .merge(native_app_service::inbound::native_app_router(
+        .merge(native_app_service_inbound::native_app_router(
             RouterState {
                 inner: state.native_app_service.clone(),
             },
         ))
         .nest(
             "/internal",
-            internal::router().merge(team_agents::inbound::axum_router::agent_enrollment_router(
-                team_agents::inbound::axum_router::AgentEnrollmentRouterState {
+            internal::router().merge(team_agents_inbound::axum_router::agent_enrollment_router(
+                team_agents_inbound::axum_router::AgentEnrollmentRouterState {
                     service: state.team_agents_service.clone(),
                     authorization_state: state.authorization_state.clone(),
                 },
@@ -160,8 +160,8 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .nest(
             "/user",
             user::router(state.clone()).merge(
-                user_language::inbound::axum_router::user_language_router(
-                    user_language::inbound::axum_router::UserLanguageRouterState::new(
+                user_language_inbound::axum_router::user_language_router(
+                    user_language_inbound::axum_router::UserLanguageRouterState::new(
                         state.user_language_service.clone(),
                         state.authorization_state.clone(),
                     ),
@@ -175,8 +175,8 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         .nest("/github_pull_requests", github_pull_requests::router())
         .nest(
             "/team",
-            teams::inbound::axum_router::teams_router(
-                teams::inbound::axum_router::TeamRouterState {
+            teams_inbound::axum_router::teams_router(
+                teams_inbound::axum_router::TeamRouterState {
                     service: state.teams_service.clone(),
                     entity_access_service: state.entity_access_service.clone(),
                     authorization_state: state.authorization_state.clone(),
@@ -188,16 +188,16 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         ))
         .nest(
             "/team_agents",
-            team_agents::inbound::axum_router::team_agents_router(
-                team_agents::inbound::axum_router::TeamAgentsRouterState {
+            team_agents_inbound::axum_router::team_agents_router(
+                team_agents_inbound::axum_router::TeamAgentsRouterState {
                     service: state.team_agents_service.clone(),
                     entity_access_service: state.entity_access_service.clone(),
                     authorization_state: state.authorization_state.clone(),
                 },
             )
             .merge(
-                team_agents::inbound::oversight_router::team_agent_oversight_router(
-                    team_agents::inbound::oversight_router::TeamAgentOversightRouterState {
+                team_agents_inbound::oversight_router::team_agent_oversight_router(
+                    team_agents_inbound::oversight_router::TeamAgentOversightRouterState {
                         service: state.team_agent_oversight.clone(),
                         entity_access_service: state.entity_access_service.clone(),
                         authorization_state: state.authorization_state.clone(),
@@ -206,8 +206,8 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
             ),
         )
         .merge(
-            teams::inbound::axum_router::domain_notice::domain_notice_router(
-                teams::inbound::axum_router::domain_notice::DomainNoticeRouterState {
+            teams_inbound::axum_router::domain_notice::domain_notice_router(
+                teams_inbound::axum_router::domain_notice::DomainNoticeRouterState {
                     service: state.domain_notice_service.clone(),
                     entity_access_service: state.entity_access_service.clone(),
                     authorization_state: state.authorization_state.clone(),
@@ -216,8 +216,8 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         )
         .nest(
             "/referral",
-            referral::inbound::axum_router::referral_router(
-                referral::inbound::axum_router::ReferralRouterState {
+            referral_inbound::axum_router::referral_router(
+                referral_inbound::axum_router::ReferralRouterState {
                     service: state.referral_service.clone(),
                     rate_limiter: state.rate_limit_service.clone(),
                     authorization_state: state.authorization_state.clone(),
@@ -226,8 +226,8 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         )
         .nest(
             "/gtm-invite",
-            gtm_invite::inbound::axum_router::gtm_invite_router(
-                gtm_invite::inbound::axum_router::GtmInviteRouterState {
+            gtm_invite_inbound::axum_router::gtm_invite_router(
+                gtm_invite_inbound::axum_router::GtmInviteRouterState {
                     service: state.gtm_invite_service.clone(),
                     rate_limiter: state.rate_limit_service.clone(),
                     authorization_state: state.authorization_state.clone(),
@@ -236,8 +236,8 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         )
         .nest(
             "/system-status",
-            system_status::inbound::axum_router::system_status_router(
-                system_status::inbound::axum_router::SystemStatusRouterState {
+            system_status_inbound::axum_router::system_status_router(
+                system_status_inbound::axum_router::SystemStatusRouterState {
                     service: state.system_status_service.clone(),
                     authorization_state: state.authorization_state.clone(),
                 },
@@ -245,8 +245,8 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
         )
         .nest("/jwt", jwt::router())
         .nest("/session", session::router())
-        .merge(ai_billing::inbound::ai_billing_router(
-            ai_billing::inbound::AiBillingRouterState {
+        .merge(ai_billing_inbound::ai_billing_router(
+            ai_billing_inbound::AiBillingRouterState {
                 service: state.ai_billing_service.clone(),
                 payments: state.ai_payment_gateway.clone(),
                 pricing: state.ai_billing_service.pricing(),

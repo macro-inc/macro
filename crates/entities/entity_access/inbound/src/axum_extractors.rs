@@ -57,7 +57,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use entity_access_core::models::AccessError;
-use macro_authorization::MacroAuthorizationRejection;
+use macro_authorization_inbound::MacroAuthorizationRejection;
 use model_error_response::ErrorResponse;
 
 pub use entity_access_core::models::RequiredPermission;

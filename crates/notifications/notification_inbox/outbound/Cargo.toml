@@ -14,5 +14,5 @@ serde_json = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-attention_feed = { workspace = true, features = ["test-utils"] }
 uuid = { workspace = true }
+attention_feed_core = {workspace = true, features = ["test-utils"], default-features = false}

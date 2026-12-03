@@ -18,14 +18,8 @@ use crm_core::{
     model::CrmError,
     service::CrmService,
 };
-use entity_access::{
-    domain::{models::MemberTeamRole, ports::EntityAccessService},
-    inbound::axum_extractors::user_team_receipt,
-};
-use macro_authorization::{
-    MacroAuthorization, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, MacroUserAuthentication, UserOnly,
-};
+use {entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::user_team_receipt};
+use {macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_inbound::UserOnly};
 use std::{marker::PhantomData, sync::Arc};
 use uuid::Uuid;
 
@@ -80,8 +74,8 @@ fn user_actor(user: &MacroUserAuthentication) -> EmailPolicyActor {
     EmailPolicyActor {
         kind,
         agent_id: user.agent_id.map(|id| id.as_uuid()),
-        session_id: agent_correlation::context::current_session(),
-        may_share: agent_correlation::context::may_share(),
+        session_id: agent_attribution::context::current_session(),
+        may_share: agent_attribution::context::may_share(),
     }
 }
 
@@ -95,8 +89,8 @@ pub(super) fn principal_actor(authorization: &MacroAuthorization) -> EmailPolicy
         | MacroAuthorization::Internal(_) => EmailPolicyActor {
             kind: EmailPolicyActorKind::Api,
             agent_id: None,
-            session_id: agent_correlation::context::current_session(),
-            may_share: agent_correlation::context::may_share(),
+            session_id: agent_attribution::context::current_session(),
+            may_share: agent_attribution::context::may_share(),
         },
     }
 }
@@ -139,7 +133,7 @@ pub async fn update_handler<
         .change_email_policy(&access.access, access.actor, command)
         .await;
     if matches!(result, Err(CrmError::EmailPolicySharingRefused)) {
-        let _ = agent_correlation::context::refuse_sharing(true);
+        let _ = agent_attribution::context::refuse_sharing(true);
     }
     Ok(Json(result?))
 }

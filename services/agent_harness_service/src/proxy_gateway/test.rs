@@ -36,9 +36,9 @@ fn a_run_idle_for_an_hour_is_forgotten() {
 mod handler {
     use std::sync::Arc;
 
-    use ai_billing::DisabledAiAdmissionService;
+    use ai_billing_core::DisabledAiAdmissionService;
     use axum::{Router, body::Body, http::Request};
-    use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
     use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
     use tower::ServiceExt;
     use uuid::Uuid;

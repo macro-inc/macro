@@ -1,7 +1,7 @@
 //! Acknowledgement boundaries retain the original spans around domain-selected outcomes.
 
 use crate::pubsub::gmail_ops::worker::GmailOpsContext;
-use email::domain::message_labels::gmail_ops::{GmailOpsFailureLog, record_retryable_error};
+use {email_core::message_labels::gmail_ops::GmailOpsFailureLog, email_core::message_labels::gmail_ops::record_retryable_error};
 use email_types::gmail::gmail_ops::GmailOpsPubsubMessage;
 use email_types::service::pubsub::DetailedError;
 use sqs_worker::cleanup_message;

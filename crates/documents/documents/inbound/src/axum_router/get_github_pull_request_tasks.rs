@@ -3,8 +3,8 @@
 use crate::axum_router::DocumentRejection;
 use axum::{Json, extract::State};
 use documents_core::adapters::DocumentAdapters;
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{ActingUser, MacroAuthorizationExtractor, MacroAuthorizationService};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 
 use super::DocumentRouterState;
 use documents_core::models::{

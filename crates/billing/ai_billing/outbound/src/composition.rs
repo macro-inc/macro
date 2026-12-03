@@ -11,9 +11,9 @@ use ai_billing_core::{
     AiAdmissionService, AiPricing, AiUsageBilling, BillingAdmissionService, BillingServiceImpl,
     ports::NoOpSettlementTrigger,
 };
-use ai_usage::{AiUsageEnforcement, UsageRecorder};
+use {ai_usage_core::AiUsageEnforcement, ai_usage_core::UsageRecorder};
 use authentication_service_client::AuthServiceClient;
-use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
+use roles_and_permissions_core::port::UserRolesAndPermissionsService;
 use sqlx::PgPool;
 use std::sync::Arc;
 
@@ -81,14 +81,14 @@ pub fn pg_admission_service<T: TeamSeats>(
 
 /// The Postgres roles service the `pg_*` compositions read plans from.
 #[cfg(feature = "pg-admission")]
-pub type PgRoles = roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl<
-    roles_and_permissions::outbound::pgpool::MacroDB,
+pub type PgRoles = roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl<
+    roles_and_permissions_outbound::pgpool::MacroDB,
 >;
 
 #[cfg(feature = "pg-admission")]
 fn pg_roles(pool: &PgPool) -> PgRoles {
-    roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(
-        roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone()),
+    roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl::new(
+        roles_and_permissions_outbound::pgpool::MacroDB::new(pool.clone()),
     )
 }
 
@@ -233,7 +233,7 @@ where
     T: TeamSeats,
 {
     let usage = Arc::new(
-        ai_usage::domain::service::UsageServiceImpl::new(ai_usage::outbound::PgUsageRepo::new(
+        ai_usage_core::service::UsageServiceImpl::new(ai_usage_outbound::PgUsageRepo::new(
             pool.clone(),
         ))
         .with_enforcement(enforcement),
@@ -271,8 +271,8 @@ where
             AiUsageBilling::Enabled,
         )),
     };
-    ai_usage::with_tracking(
+    ai_usage_core::with_tracking(
         analytics,
-        ai_usage::outbound::composition::pg_tracking(pool),
+        ai_usage_outbound::composition::pg_tracking(pool),
     )
 }

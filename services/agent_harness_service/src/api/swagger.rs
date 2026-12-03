@@ -1,25 +1,13 @@
 //! OpenAPI document for the agent harness service's session routes.
 
-use agent_changes::inbound::axum_router::{
-    self as changes_router, AgentSessionChangesPatchResponse, AgentSessionChangesResponse,
-    CaptureAttemptDto, CaptureOutcomeDto, ChangedFileDto, ChangesetDto, ChangesetSourceDto,
-    FileChangeKindDto, GitRefDto,
-};
-use agent_harness::domain::mode_choice::AgentMode;
-use agent_harness::inbound::app_connections::{self, AppConnectedRequest};
-use agent_harness::inbound::capability_discovery;
-use agent_harness::inbound::mode_choice::{self, AgentModeChoiceRequest, AgentModeChoiceResponse};
-use agent_harness::inbound::model_load::{
-    self, AgentModelDto, AgentModelsStatusDto, CredentialRejectedResponse, LoadAgentModelsRequest,
-    LoadAgentModelsResponse, ModelHarnessDto,
-};
-use agent_harness::inbound::repositories::{
-    self, AgentRepositoriesResponse, AgentRepositoryBranchesResponse, AgentRepositoryDto,
-};
-use agent_harness::inbound::tool_approvals::{
-    self, AnswerToolApprovalRequest, AnswerToolApprovalResponse, ToolApprovalAnswerDto,
-    ToolApprovalStatusDto,
-};
+use {agent_changes_inbound::axum_router as changes_router, agent_changes_inbound::axum_router::AgentSessionChangesPatchResponse, agent_changes_inbound::axum_router::AgentSessionChangesResponse, agent_changes_inbound::axum_router::CaptureAttemptDto, agent_changes_inbound::axum_router::CaptureOutcomeDto, agent_changes_inbound::axum_router::ChangedFileDto, agent_changes_inbound::axum_router::ChangesetDto, agent_changes_inbound::axum_router::ChangesetSourceDto, agent_changes_inbound::axum_router::FileChangeKindDto, agent_changes_inbound::axum_router::GitRefDto};
+use agent_harness_core::mode_choice::AgentMode;
+use {agent_harness_inbound::app_connections, agent_harness_inbound::app_connections::AppConnectedRequest};
+use agent_harness_inbound::capability_discovery;
+use {agent_harness_inbound::mode_choice, agent_harness_inbound::mode_choice::AgentModeChoiceRequest, agent_harness_inbound::mode_choice::AgentModeChoiceResponse};
+use {agent_harness_inbound::model_load, agent_harness_inbound::model_load::AgentModelDto, agent_harness_inbound::model_load::AgentModelsStatusDto, agent_harness_inbound::model_load::CredentialRejectedResponse, agent_harness_inbound::model_load::LoadAgentModelsRequest, agent_harness_inbound::model_load::LoadAgentModelsResponse, agent_harness_inbound::model_load::ModelHarnessDto};
+use {agent_harness_inbound::repositories, agent_harness_inbound::repositories::AgentRepositoriesResponse, agent_harness_inbound::repositories::AgentRepositoryBranchesResponse, agent_harness_inbound::repositories::AgentRepositoryDto};
+use {agent_harness_inbound::tool_approvals, agent_harness_inbound::tool_approvals::AnswerToolApprovalRequest, agent_harness_inbound::tool_approvals::AnswerToolApprovalResponse, agent_harness_inbound::tool_approvals::ToolApprovalAnswerDto, agent_harness_inbound::tool_approvals::ToolApprovalStatusDto};
 use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId, PromptAttachment};
 use agent_session::domain::coding_agents::CodingAgent;
 use agent_session::domain::model::{ArchiveCause, SandboxSize, SessionBot};
@@ -71,12 +59,12 @@ impl Modify for SecurityAddon {
     paths(
         crate::voice_gateway::catalog,
         crate::voice_gateway::sample,
-        team_agents::inbound::browser_network_router::own_browser_network_handler,
-        team_agents::inbound::browser_network_router::renew_browser_proxy_lease_handler,
-        team_agents::inbound::browser_network_router::report_browser_proxy_failed_handler,
-        team_agents::inbound::browser_network_router::browser_network_events_handler,
-        universal_input::inbound::axum_router::classify,
-        universal_input::inbound::axum_router::extract,
+        team_agents_inbound::browser_network_router::own_browser_network_handler,
+        team_agents_inbound::browser_network_router::renew_browser_proxy_lease_handler,
+        team_agents_inbound::browser_network_router::report_browser_proxy_failed_handler,
+        team_agents_inbound::browser_network_router::browser_network_events_handler,
+        universal_input_inbound::axum_router::classify,
+        universal_input_inbound::axum_router::extract,
         agent_code_mode::inbound::axum_router::get_code_execution,
         agent_session::inbound::axum_router::activity::get_agent_session_activity,
         agent_code_mode::inbound::axum_router::create_review,
@@ -132,9 +120,9 @@ impl Modify for SecurityAddon {
         axum_router::work_registration::list_own_work,
         model_load::load_agent_models_handler,
         capability_discovery::discover_agent_capabilities_handler,
-        agent_harness::inbound::conversations::list_agent_conversations,
-        agent_harness::inbound::conversations::retry_agent_conversation_turn,
-        agent_harness::inbound::conversations::start_fresh_agent_conversation,
+        agent_harness_inbound::conversations::list_agent_conversations,
+        agent_harness_inbound::conversations::retry_agent_conversation_turn,
+        agent_harness_inbound::conversations::start_fresh_agent_conversation,
         repositories::list_agent_repositories_handler,
         coding_agents::list_coding_agents_handler,
         repositories::list_agent_repository_branches_handler,
@@ -152,21 +140,21 @@ impl Modify for SecurityAddon {
         crate::computers::screen::ticket_handler,
     ),
     components(schemas(
-        team_agents::domain::voice::Voice,
-        team_agents::domain::browser_network::AgentBrowserNetwork,
-        team_agents::domain::browser_network::DirectReason,
-        team_agents::domain::browser_network::LeaseRenewal,
-        team_agents::domain::browser_network::RenewLease,
-        team_agents::domain::browser_network::LeaseRenewed,
-        team_agents::domain::browser_network::ProxyFailed,
-        team_agents::domain::browser_network::ProxyCountry,
-        team_agents::domain::browser_network::ProxyScheme,
-        team_agents::domain::browser_network::ProxyUpstream,
-        team_agents::domain::browser_proxies::BrowserNetworkEvents,
-        team_agents::domain::browser_proxies::BrowserNetworkEvent,
-        team_agents::domain::browser_proxies::BrowserNetworkEventKind,
-        team_agents::domain::browser_proxies::BrowserNetworkEventReason,
-        team_agents::domain::browser_proxies::EventCursor,
+        team_agents_core::voice::Voice,
+        team_agents_core::browser_network::AgentBrowserNetwork,
+        team_agents_core::browser_network::DirectReason,
+        team_agents_core::browser_network::LeaseRenewal,
+        team_agents_core::browser_network::RenewLease,
+        team_agents_core::browser_network::LeaseRenewed,
+        team_agents_core::browser_network::ProxyFailed,
+        team_agents_core::browser_network::ProxyCountry,
+        team_agents_core::browser_network::ProxyScheme,
+        team_agents_core::browser_network::ProxyUpstream,
+        team_agents_core::browser_proxies::BrowserNetworkEvents,
+        team_agents_core::browser_proxies::BrowserNetworkEvent,
+        team_agents_core::browser_proxies::BrowserNetworkEventKind,
+        team_agents_core::browser_proxies::BrowserNetworkEventReason,
+        team_agents_core::browser_proxies::EventCursor,
         CodingAgent,
         CodingAgentsResponse,
         CreateAgentSessionRequest,

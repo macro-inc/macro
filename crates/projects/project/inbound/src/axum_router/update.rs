@@ -1,10 +1,10 @@
 //! Handler for updating an initiative.
 
 use axum::{Json, extract::State};
-use entity_access::domain::models::EditAccessLevel;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::InitiativeAccessExtractor;
-use macro_authorization::MacroAuthorizationService;
+use entity_access_core::models::EditAccessLevel;
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::InitiativeAccessExtractor;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 
 use super::{InitiativeIdParams, InitiativeRouterState};
@@ -45,7 +45,7 @@ where
     // A scoped session shares nothing; this route's path can't say whether
     // its body does. The link share is a column the grant writers never see;
     // member changes are checked where their grants are written.
-    agent_correlation::context::refuse_sharing(request.share_permission.is_some())
+    agent_attribution::context::refuse_sharing(request.share_permission.is_some())
         .map_err(|refused| InitiativeError::Forbidden(refused.to_string()))?;
     let detail = state
         .service

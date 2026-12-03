@@ -9,40 +9,34 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use attention_feed::domain::models::FeedViewer;
-use attention_feed::inbound::viewers::EntityAccessFeedViewers;
-use attention_feed::outbound::notifications::ReaderFeedNotifications;
-use attention_feed::test_support::{FakeMail, FakeSignals};
+use attention_feed_core::models::FeedViewer;
+use attention_feed_inbound::viewers::EntityAccessFeedViewers;
+use attention_feed_outbound::notifications::ReaderFeedNotifications;
+use {attention_feed_core::test_support::FakeMail, attention_feed_core::test_support::FakeSignals};
 use chrono::Utc;
 use entity_kind::{Entity, EntityType};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::ports::NoMessageEventPublisher;
-use messages::domain::service::MessageService;
-use messages::outbound::pg_message_repo::PgMessageRepository;
+use messages_core::ports::NoMessageEventPublisher;
+use messages_core::service::MessageService;
+use messages_outbound::pg_message_repo::PgMessageRepository;
 use model_notifications::NotifEvent;
-use notification::domain::models::UserNotificationRow;
-use notification::domain::models::email_notification_digest::{
-    BulkDigestStateMachine, StateMachineDecisionA,
-};
-use notification::domain::models::queue_message::{QueueMessage, RawQueueMessage};
-use notification::domain::ports::{
-    NoopNotificationRealtimePublisher, NotificationQueue, SnsEndpointManager,
-};
-use notification::domain::service::{
-    NotificationIngressService, NotificationReaderService, PlatformArnConfig,
-};
-use notification_inbox::domain::models::{ClearAction, InboxQuery, InboxScope};
-use notification_inbox::domain::ports::ClearUpdates;
-use notification_inbox::domain::service::{NotificationInboxService, NotificationInboxServiceImpl};
+use notification_core::models::UserNotificationRow;
+use {notification_core::models::email_notification_digest::BulkDigestStateMachine, notification_core::models::email_notification_digest::StateMachineDecisionA};
+use {notification_core::models::queue_message::QueueMessage, notification_core::models::queue_message::RawQueueMessage};
+use {notification_core::ports::NoopNotificationRealtimePublisher, notification_core::ports::NotificationQueue, notification_core::ports::SnsEndpointManager};
+use {notification_core::service::NotificationIngressService, notification_core::service::NotificationReaderService, notification_core::service::PlatformArnConfig};
+use {notification_inbox_core::models::ClearAction, notification_inbox_core::models::InboxQuery, notification_inbox_core::models::InboxScope};
+use notification_inbox_core::ports::ClearUpdates;
+use {notification_inbox_core::service::NotificationInboxService, notification_inbox_core::service::NotificationInboxServiceImpl};
 use notification_outbound::bulk_action::PgBulkActions;
 use notification_outbound::repository::DbNotificationRepository;
 use rootcause::Report;
 use serde::Serialize;
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{Pool, Postgres};
-use work_feed::domain::models::{WorkFeedMode, WorkFeedQuery, WorkFeedScope};
-use work_feed::domain::service::{WorkFeedService, WorkFeedServiceImpl};
+use {work_feed_core::models::WorkFeedMode, work_feed_core::models::WorkFeedQuery, work_feed_core::models::WorkFeedScope};
+use {work_feed_core::service::WorkFeedService, work_feed_core::service::WorkFeedServiceImpl};
 
 use super::super::outbound::channel_messages::ChannelMessageLinks;
 use super::super::outbound::entity_access::EntityAccessLinks;
@@ -180,7 +174,7 @@ fn draft(recipient: Option<&str>, link: Entity<'static>) -> PingDraft {
     }
 }
 
-type Access = entity_access::domain::service::EntityAccessServiceImpl<
+type Access = entity_access_core::service::EntityAccessServiceImpl<
     entity_access_outbound::PgAccessRepository,
 >;
 
@@ -196,7 +190,7 @@ type Notifications = Pings<
 
 /// The service as `main.rs` wires it, with a database ingress in place of SQS.
 fn notifications(pool: &Pool<Postgres>) -> Notifications {
-    let access = entity_access::domain::service::EntityAccessServiceImpl::new(
+    let access = entity_access_core::service::EntityAccessServiceImpl::new(
         entity_access_outbound::PgAccessRepository::new(pool.clone()),
     );
     Pings {

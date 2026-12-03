@@ -8,9 +8,7 @@ publish = false
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 async-trait = { workspace = true }
 chrono = { workspace = true }
-email = { workspace = true, features = ["outbound"] }
 email_utils = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 entity_kind = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
@@ -21,6 +19,9 @@ suggestions_core = { workspace = true, default-features = false }
 suggestions_db_utils = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+email_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+email_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 entity_access_outbound = { workspace = true, default-features = true }

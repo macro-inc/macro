@@ -1,11 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use axum::extract::FromRef;
-use macro_authorization::{
-    BotActingUserClaims, BotAuthentication, BotScope, InternalIdentityClaims,
-    MacroAuthorizationError, MacroAuthorizationService, MacroAuthorizationState,
-    MacroUserAuthentication,
-};
+use {macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::{
     cowlike::CowLike,
     lowercased::Lowercase,
@@ -244,10 +240,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_bot(
@@ -290,7 +286,7 @@ pub(super) fn user_scoped_bot_authentication() -> BotAuthentication {
         bot_scope: BotScope::User,
         team_id: None,
         acting_user: Some(MacroUserAuthentication {
-            origin: macro_authorization::CredentialOrigin::Bot,
+            origin: macro_authorization_core::models::CredentialOrigin::Bot,
             agent_id: None,
             agent_via: None,
             routine_id: None,

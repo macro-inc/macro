@@ -5,8 +5,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use entity_kind::EntityType;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use notification::domain::item_preferences::ItemNotificationPreferenceError;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
+use notification_core::item_preferences::ItemNotificationPreferenceError;
 use serde::{Deserialize, Serialize};
 use shared_types::response::{EmptyResponse, ErrorResponse};
 use utoipa::{IntoParams, ToSchema};

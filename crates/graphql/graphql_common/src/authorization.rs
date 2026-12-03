@@ -4,10 +4,7 @@ mod test;
 use async_graphql::Context;
 use axum::extract::FromRef;
 use axum_extra::extract::Cached;
-use macro_authorization::{
-    MacroAuthorizationService, MacroAuthorizationState, OptionalMacroAuthorizationExtractor,
-    UserOrInternalService, UserOrInternalServiceAuthorization,
-};
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternalService, macro_authorization_inbound::UserOrInternalServiceAuthorization};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::extract_part;

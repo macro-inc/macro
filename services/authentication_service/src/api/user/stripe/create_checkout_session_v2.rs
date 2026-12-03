@@ -1,14 +1,14 @@
 use crate::service::subscription_checkout::CheckoutRequest;
 use crate::service::subscription_status::billing::BillingInterval;
 use axum::{Json, extract::State};
-use entity_access::domain::models::OwnerTeamRole;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::OptionalMacroUserTeamExtractorV2;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use entity_access_core::models::OwnerTeamRole;
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use std::num::NonZeroU64;
-use teams::domain::model::BillingCadence;
-use teams::domain::team_repo::TeamService;
+use teams_core::model::BillingCadence;
+use teams_core::team_repo::TeamService;
 use utoipa::ToSchema;
 
 use super::{PaidPlan, StripeOperationError, refuse_team_member_purchase};

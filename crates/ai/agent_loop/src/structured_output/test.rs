@@ -93,8 +93,8 @@ async fn invalid_schema_fails_before_model_routing_or_paid_work() {
         "system",
         vec![Message::user("hello")],
         schema(json!({"type": "not-a-json-type"})),
-        &ai_usage::NoOpUsageRecorder,
-        ai_usage::UsageContext::system(ai_usage::AiFeature::DynamicCompletionsApi),
+        &ai_usage_core::NoOpUsageRecorder,
+        ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::DynamicCompletionsApi),
     )
     .await
     .unwrap_err();

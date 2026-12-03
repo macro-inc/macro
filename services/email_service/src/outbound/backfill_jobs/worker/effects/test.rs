@@ -79,12 +79,12 @@ async fn effects(
             "test".to_string(),
             unused_url.to_string(),
         ),
-        system_properties_service: Arc::new(system_properties::SystemPropertiesServiceImpl::new(
-            system_properties::PgSystemPropertiesRepository::new(db.clone()),
+        system_properties_service: Arc::new(system_properties_core::service::SystemPropertiesServiceImpl::new(
+            system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(db.clone()),
         )),
-        macro_event_broker: macro_event_broker::MacroEventBrokerService::new(
-            macro_event_broker::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
-            macro_event_broker::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
+        macro_event_broker: macro_event_broker_core::MacroEventBrokerService::new(
+            macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
+            macro_event_broker_outbound::spawner::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
         ),
         db,
     }

@@ -1,6 +1,6 @@
 use super::clairic::{ClairicFieldExtractor, CloudflareAccountId, CloudflareApiToken};
 use super::*;
-use ai_usage::{AiFeature, NoOpUsageRecorder};
+use {ai_usage_core::AiFeature, ai_usage_core::NoOpUsageRecorder};
 
 fn live_extractor() -> impl FieldExtractor {
     let recorder: Arc<dyn UsageRecorder> = Arc::new(NoOpUsageRecorder);

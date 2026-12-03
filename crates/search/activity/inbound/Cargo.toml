@@ -6,22 +6,9 @@ version = "0.1.0"
 
 [features]
 schema = ["dep:utoipa", "activity_core/schema"]
-axum = [
-  "activity_core/reads",
-  "schema",
-  "dep:axum",
-  "dep:macro_authorization",
-  "activity_core/axum",
-]
+axum = ["activity_core/reads", "schema", "dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "activity_core/axum"]
 json_schema = ["activity_core/reads", "activity_core/json_schema"]
-consumer = [
-  "dep:kafka_util",
-  "dep:rdkafka",
-  "dep:rootcause",
-  "dep:tokio",
-  "macro_event_broker/outbound",
-  "activity_core/consumer",
-]
+consumer = ["dep:kafka_util", "dep:rdkafka", "dep:rootcause", "dep:tokio", "macro_event_broker_outbound/outbound", "activity_core/consumer"]
 default = [
   "consumer",
   "activity_core/outbound",
@@ -33,18 +20,20 @@ realtime = ["dep:rootcause", "dep:tokio", "activity_core/realtime"]
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 activity_core = { workspace = true, default-features = false }
-agent_correlation = { workspace = true }
 axum = { workspace = true, optional = true }
 chrono = { workspace = true }
 kafka_util = { workspace = true, optional = true }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
-macro_event_broker = { workspace = true }
 rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true, optional = true }
 serde = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"], optional = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
+agent_attribution = {workspace = true}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

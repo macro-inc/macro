@@ -1,4 +1,4 @@
-use import_tracker::domain::model::ObjectId;
+use import_tracker_core::model::ObjectId;
 use serde::Deserialize;
 
 #[derive(Deserialize)]

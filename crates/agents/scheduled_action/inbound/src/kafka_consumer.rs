@@ -7,18 +7,15 @@ mod test;
 use std::future::Future;
 use std::time::Duration;
 
-use call::domain::events::CallMacroEvent;
-use channels::domain::broker_events::ChannelMacroEvent;
+use call_core::events::CallMacroEvent;
+use channels_core::broker_events::ChannelMacroEvent;
 use documents::domain::events::DocumentMacroEvent;
-use email::domain::events::EmailMacroEvent;
-use github::broker::GithubWebhookMacroEvent;
+use email_core::events::EmailMacroEvent;
+use github_core::broker::GithubWebhookMacroEvent;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use macro_event_broker::{
-    EventBrokerError, EventConsumer, KafkaConsumerAdapter, MacroEvent as _,
-    MacroEventCollection as _, MacroEventConsumerService, MessageWrapper,
-};
-use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
-use properties::domain::events::PropertyMacroEvent;
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::EventConsumer, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService, macro_event_broker_core::MessageWrapper};
+use {messages_outbound::broker::MessageMacroEvent, messages_outbound::broker::MessageTopicEvent};
+use properties_core::events::PropertyMacroEvent;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use rootcause::Report;
@@ -27,7 +24,7 @@ use tracing::Instrument as _;
 use scheduled_action_core::event_runs::{EventIngestion, EventIngestionResult};
 use scheduled_action_core::event_trigger::{EventPayload, IncomingEvent, MessageFact};
 
-macro_event_broker::declare_topics!(
+macro_event_broker_core::declare_topics!(
     DeclaredMacroEvent: DocumentMacroEvent,
     ChannelMacroEvent,
     MessageMacroEvent,
@@ -63,7 +60,7 @@ trait CommittingConsumer: EventConsumer<DeclaredMacroEvent> {
 impl CommittingConsumer for ScheduledActionKafkaAdapter {
     fn commit(
         &self,
-        message: &macro_event_broker::KafkaMessage<BorrowedMessage<'_>>,
+        message: &macro_event_broker_outbound::KafkaMessage<BorrowedMessage<'_>>,
     ) -> Result<(), Report> {
         // Async commits only report enqueueing, not broker acknowledgment. Stop
         // on a synchronous commit failure and let a fresh consumer redeliver.

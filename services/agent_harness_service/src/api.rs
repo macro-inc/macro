@@ -5,16 +5,14 @@
 
 use std::time::Duration;
 
-use agent_changes::domain::service::AgentChanges;
-use agent_changes::inbound::axum_router::{AgentChangesRouterState, agent_changes_router};
-use agent_egress::domain::service::EgressService;
-use agent_egress::inbound::axum_router::{EgressRouterState, egress_router};
-use agent_harness::domain::model_load::AgentModelsService;
-use agent_harness::inbound::model_load::{AgentModelsRouterState, agent_models_router};
-use agent_harness::inbound::repositories::{
-    AgentRepositoriesRouterState, agent_repositories_router,
-};
-use agent_harness::inbound::runtime_gateway::{RuntimeGatewayState, runtime_gateway_router};
+use agent_changes_core::service::AgentChanges;
+use {agent_changes_inbound::axum_router::AgentChangesRouterState, agent_changes_inbound::axum_router::agent_changes_router};
+use agent_egress_core::service::EgressService;
+use {agent_egress_inbound::axum_router::EgressRouterState, agent_egress_inbound::axum_router::egress_router};
+use agent_harness_core::model_load::AgentModelsService;
+use {agent_harness_inbound::model_load::AgentModelsRouterState, agent_harness_inbound::model_load::agent_models_router};
+use {agent_harness_inbound::repositories::AgentRepositoriesRouterState, agent_harness_inbound::repositories::agent_repositories_router};
+use {agent_harness_inbound::runtime_gateway::RuntimeGatewayState, agent_harness_inbound::runtime_gateway::runtime_gateway_router};
 use agent_session::domain::ports::{
     AgentSessionNotificationRecipient, BotDirectory, ExternalSessionRequester, SessionOpener,
 };
@@ -29,8 +27,8 @@ use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::MacroAuthorizationService;
+use entity_access_core::ports::EntityAccessService;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use tower_http::{CompressionLevel, compression::CompressionLayer};
 use utoipa::OpenApi;
@@ -70,7 +68,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     models: AgentModelsRouterState<Models, Auth>,
     repositories: AgentRepositoriesRouterState<Auth>,
     public_mcp: Router,
-    correlation: Option<agent_correlation::inbound::CorrelationState>,
+    correlation: Option<agent_correlation_inbound::CorrelationState>,
     listening: Option<tokio::sync::watch::Sender<bool>>,
     cognition: Router,
     universal_input: Router,
@@ -107,7 +105,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Validate and propagate signed invocation attribution across every mounted API.
     pub fn with_agent_correlation(
         mut self,
-        state: agent_correlation::inbound::CorrelationState,
+        state: agent_correlation_inbound::CorrelationState,
     ) -> Self {
         self.correlation = Some(state);
         self
@@ -427,7 +425,7 @@ where
 
     let app = app.layer(axum::middleware::from_fn_with_state(
         correlation,
-        agent_correlation::inbound::propagate,
+        agent_correlation_inbound::propagate,
     ));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))

@@ -4,7 +4,7 @@ use agent_loop::{
     MeteringContext,
     structured_output::{CompletionThinking, DynamicSchema},
 };
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use async_trait::async_trait;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;

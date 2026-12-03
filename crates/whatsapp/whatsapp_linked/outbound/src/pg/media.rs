@@ -4,7 +4,7 @@
 //! an attachment lets go of is queued in `external_chat_file_deletion` by a trigger.
 
 use super::*;
-use external_chat::outbound::pg::fail_attachment_in;
+use external_chat_outbound::pg::fail_attachment_in;
 use sha2::{Digest, Sha256};
 use whatsapp_linked_core::events::*;
 
@@ -121,7 +121,7 @@ impl PgWhatsAppRepository {
         .execute(&mut *tx)
         .await
         .map_err(failure)?;
-        notify(&mut tx, external_chat::signals::MEDIA_READY, row.blob_id).await?;
+        notify(&mut tx, external_chat_outbound::signals::MEDIA_READY, row.blob_id).await?;
         tx.commit().await.map_err(failure)
     }
 

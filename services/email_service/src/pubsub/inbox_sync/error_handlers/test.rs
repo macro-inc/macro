@@ -96,7 +96,7 @@ impl sqlx::error::DatabaseError for LockTimeout {
 
 #[tokio::test]
 async fn a_database_failure_keeps_its_chain_and_records_its_sqlstate_on_the_span() {
-    use email::domain::mailbox::{DatabaseFailure, MailboxError};
+    use {email_core::mailbox::DatabaseFailure, email_core::mailbox::MailboxError};
 
     let data = InboxSyncPubsubMessage {
         link_id: uuid::Uuid::from_u128(1),

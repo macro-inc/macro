@@ -15,12 +15,12 @@ use crate::pubsub::gmail_ops::worker::GmailOpsContext;
 use crate::pubsub::inbox_sync::worker::InboxSyncContext;
 use axum::Router;
 use axum::response::IntoResponse;
-use email::domain::service::EmailServiceImpl;
-use email::outbound::EmailPgRepo;
+use email_core::service::EmailServiceImpl;
+use email_outbound::EmailPgRepo;
 use email_types::email::service::cache::TokenCacheKey;
-use frecency::domain::services::FrecencyQueryServiceImpl;
-use frecency::outbound::postgres::FrecencyPgStorage;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+use frecency_core::services::FrecencyQueryServiceImpl;
+use frecency_outbound::postgres::FrecencyPgStorage;
+use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use std::collections::{BTreeMap, BTreeSet};
@@ -59,15 +59,15 @@ const LABELS: [(&str, &str, &str); 7] = [
 pub type EmailSvc = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
-    email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
-    crm::domain::service::CrmServiceImpl<
-        crm::outbound::companies_repo::CompaniesRepositoryImpl,
-        crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+    email_outbound::sqs_enqueuer::SqsEmailEnqueuer,
+    crm_core::service::CrmServiceImpl<
+        crm_outbound::companies_repo::CompaniesRepositoryImpl,
+        crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
     >,
-    entity_access_management::domain::service::EntityAccessManagementServiceImpl<
-        entity_access_management::outbound::PgRepository,
+    entity_access_management_core::service::EntityAccessManagementServiceImpl<
+        entity_access_management_outbound::PgRepository,
     >,
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>,
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>,
 >;
 
 pub struct Queues {
@@ -251,12 +251,12 @@ impl World {
         };
         let broker = MacroEventBrokerService::new(
             KafkaEventPublisher::new("127.0.0.1:9092").expect("kafka publisher"),
-            macro_event_broker::TrackedSpawner::new(TaskTracker::new()),
+            macro_event_broker_outbound::spawner::TrackedSpawner::new(TaskTracker::new()),
         );
-        let crm_service = crm::domain::service::CrmServiceImpl::new(
-            crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
-            CrmMetadataResolver::new(Arc::new(unfurl::domain::service::UnfurlServiceImpl::new(
-                unfurl::outbound::ReqwestUnfurlFetcher::new().expect("unfurl fetcher"),
+        let crm_service = crm_core::service::CrmServiceImpl::new(
+            crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+            CrmMetadataResolver::new(Arc::new(unfurl_core::service::UnfurlServiceImpl::new(
+                unfurl_outbound::ReqwestUnfurlFetcher::new().expect("unfurl fetcher"),
             ))),
         );
         let sync_context = |retry_worker: bool, queue: &str| {
@@ -273,7 +273,7 @@ impl World {
                 )),
                 email_api.clone(),
                 wiring::redis_client(redis_client.clone()),
-                Arc::new(notification::domain::service::SqsNotificationIngress {
+                Arc::new(notification_core::service::SqsNotificationIngress {
                     queue: notification_outbound::queue::SqsQueue::new(
                         sqs_sdk.clone(),
                         format!("{services_url}/queue/notifications"),
@@ -291,8 +291,8 @@ impl World {
                     "key".to_string(),
                     services_url.to_string(),
                 ),
-                Arc::new(system_properties::SystemPropertiesServiceImpl::new(
-                    system_properties::PgSystemPropertiesRepository::new(db.clone()),
+                Arc::new(system_properties_core::service::SystemPropertiesServiceImpl::new(
+                    system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(db.clone()),
                 )),
                 crm_service.clone(),
                 broker.clone(),
@@ -306,13 +306,13 @@ impl World {
                 std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
             FrecencyQueryServiceImpl::new(FrecencyPgStorage::new(db.clone())),
-            email::outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.clone()),
-            crm::domain::service::CrmServiceImpl::new(
-                crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
-                crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+            email_outbound::sqs_enqueuer::SqsEmailEnqueuer(sqs_client.clone()),
+            crm_core::service::CrmServiceImpl::new(
+                crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+                crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
             ),
-            entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-                entity_access_management::outbound::PgRepository::new(db.clone()),
+            entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+                entity_access_management_outbound::PgRepository::new(db.clone()),
             ),
             0,
         )
@@ -336,7 +336,7 @@ impl World {
                 )),
                 email_api.clone(),
                 wiring::redis_client(redis_client.clone()),
-                Arc::new(notification::domain::service::SqsNotificationIngress {
+                Arc::new(notification_core::service::SqsNotificationIngress {
                     queue: notification_outbound::queue::SqsQueue::new(
                         sqs_sdk.clone(),
                         format!("{services_url}/queue/notifications"),
@@ -354,8 +354,8 @@ impl World {
                     "key".to_string(),
                     services_url.to_string(),
                 ),
-                Arc::new(system_properties::SystemPropertiesServiceImpl::new(
-                    system_properties::PgSystemPropertiesRepository::new(db.clone()),
+                Arc::new(system_properties_core::service::SystemPropertiesServiceImpl::new(
+                    system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(db.clone()),
                 )),
                 crm_service.clone(),
                 broker.clone(),

@@ -2,9 +2,9 @@ use crate::api::context::{ApiContext, AuthorizationService};
 use crate::api::email::backfill::get::job_error_response;
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Json, Response};
-use email::domain::backfill_jobs::BackfillJobAccess;
+use email_core::backfill_jobs::BackfillJobAccess;
 use email_types::email::service::backfill::BackfillJob;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use sqlx::types::Uuid;
 use utoipa::ToSchema;
 

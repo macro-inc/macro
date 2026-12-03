@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use async_graphql::{EmptyMutation, EmptySubscription, Object, Schema};
 use chrono::Utc;
-use notification::domain::models::NotificationState;
+use notification_core::models::NotificationState;
 use uuid::Uuid;
 
 fn test_user() -> MacroUserIdStr<'static> {

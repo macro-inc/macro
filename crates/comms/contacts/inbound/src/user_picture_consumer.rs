@@ -19,9 +19,7 @@ use contacts_core::{
     service::picture_fanout::{UserPictureFanout, coalesce_users},
 };
 use kafka_util::{GroupName, KafkaEventConsumer};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
-};
+use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
 use macro_user_id::user_id::MacroUserIdStr;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
@@ -42,7 +40,7 @@ type UserPictureKafkaAdapter = KafkaConsumerAdapter<UserPictureConsumerGroup, De
 type UserPictureKafkaConsumer =
     MacroEventConsumerService<DeclaredMacroEvent, UserPictureKafkaAdapter>;
 
-macro_event_broker::declare_topics!(DeclaredMacroEvent: UserMacroEvent);
+macro_event_broker_core::declare_topics!(DeclaredMacroEvent: UserMacroEvent);
 
 /// How long a batch keeps collecting records after its first one.
 const BATCH_WINDOW: Duration = Duration::from_millis(250);

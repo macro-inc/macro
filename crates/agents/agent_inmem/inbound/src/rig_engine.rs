@@ -35,9 +35,9 @@ use ai_toolset::{AsyncToolCollection, ToolSet as AiToolSet};
 use axum::extract::FromRef;
 use futures::{FutureExt as _, StreamExt as _};
 use macro_user_id::user_id::MacroUserIdStr;
-use memory::domain::MemoryService as _;
-use memory::domain::service::MemoryServiceImpl;
-use memory::outbound::pg_memory_repo::PgMemoryRepo;
+use memory_core::MemoryService as _;
+use memory_core::service::MemoryServiceImpl;
+use memory_outbound::pg_memory_repo::PgMemoryRepo;
 use model_owner::Owner;
 use sqlx::PgPool;
 use tokio::sync::mpsc;
@@ -212,7 +212,7 @@ where
                 // takes no account and waits for nobody, but still asks the
                 // gate: a scoped session's gate refuses it.
                 let spends_owner_access =
-                    agent_egress::domain::approval::spends_owner_access("macro", tool_name);
+                    agent_egress_core::approval::spends_owner_access("macro", tool_name);
                 let _waiting = spends_owner_access.then(|| self.awaiting.begin());
                 let verdict = if spends_owner_access
                     && self.reviewed_tools.iter().any(|name| name == tool_name)
@@ -322,7 +322,7 @@ async fn check_unless_cancelled(
 fn add_native_actor_schema(name: &str, schema: &mut schemars::Schema) {
     if !UNGATED_NATIVE_TOOLS.contains(&name)
         && !name.starts_with(mcp_toolset::MANGLED_PREFIX)
-        && agent_egress::domain::approval::spends_owner_access("macro", name)
+        && agent_egress_core::approval::spends_owner_access("macro", name)
         && let Some(schema) = schema.as_object_mut()
     {
         ai_toolset::actor::add_actor_schema(schema);
@@ -585,11 +585,11 @@ struct TurnRouting<'a> {
 fn select_skills<'a>(
     context: &'a ToolServiceContext,
     owner: &'a MacroUserIdStr<'static>,
-    request: cognition::domain::RoutingRequest<'a>,
+    request: cognition_core::RoutingRequest<'a>,
     already_loaded: &'a [uuid::Uuid],
     cancel: &'a CancellationToken,
-) -> Pin<Box<dyn Future<Output = skills::domain::selection::SkillSelection> + Send + 'a>> {
-    Box::pin(skills::domain::selection::select_skills(
+) -> Pin<Box<dyn Future<Output = skills_core::selection::SkillSelection> + Send + 'a>> {
+    Box::pin(skills_core::selection::select_skills(
         context.skill_tool_context.service.as_ref(),
         context.cognition_tool_context.service.as_ref(),
         owner,
@@ -689,7 +689,7 @@ async fn drive_turn(
 
     // Started before anything else so its line is out before the turn's
     // model has a first token.
-    let usage_ctx = ai_usage::UsageContext::new(feature, owner.clone())
+    let usage_ctx = ai_usage_core::UsageContext::new(feature, owner.clone())
         .with_agent_session(Some(session_id.as_uuid()));
     let agent = identity.as_ref().map_or_else(
         || "Macro".to_owned(),
@@ -749,7 +749,7 @@ async fn drive_turn(
         let requested = user_messages.last().cloned().unwrap_or_default();
         // Docs and skills route on the same request, so a follow-up keeps what
         // the conversation is using.
-        let request = cognition::domain::RoutingRequest {
+        let request = cognition_core::RoutingRequest {
             latest: &requested,
             previous: user_messages.iter().rev().nth(1).map(String::as_str),
         };
@@ -840,7 +840,7 @@ async fn drive_turn(
     let mut tool_context = base_context.clone();
     tool_context.usage_context = usage_ctx.clone();
     tool_context.recorder =
-        ai_usage::for_agent_session(base_context.recorder.clone(), session_id.as_uuid());
+        ai_usage_core::for_agent_session(base_context.recorder.clone(), session_id.as_uuid());
     // The tools act as the session's bot, delegated for the owner: its writes
     // are attributed to it and presented under its name, not Macro's.
     if let Some(identity) = &identity {

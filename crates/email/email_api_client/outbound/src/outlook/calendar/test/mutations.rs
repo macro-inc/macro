@@ -1,12 +1,9 @@
 use super::*;
-use calendar_events::{
-    domain::{mutations::CalendarMutationServiceImpl, service::CalendarService},
-    outbound::pg::PgCalendarRepository,
-};
+use {calendar_events_core::mutations::CalendarMutationServiceImpl, calendar_events_core::service::CalendarService, calendar_events_outbound::pg::PgCalendarRepository};
 use chrono::{Days, Duration};
 use chrono_tz::America::Los_Angeles;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 use sqlx::PgPool;
 use std::sync::{Arc, Mutex};
 use wiremock::{Request, Respond, matchers::path_regex};

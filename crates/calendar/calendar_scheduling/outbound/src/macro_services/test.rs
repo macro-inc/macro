@@ -1,17 +1,5 @@
 use super::*;
-use calendar_events::domain::{
-    ics::CalendarEventIcs,
-    join_requests::CalendarJoinRequest,
-    models::{
-        AttendeeResponseStatus, CalendarAttendee, CalendarCapabilities, CalendarEventPatch,
-        CalendarEventSourceContent, CalendarFreshness, CalendarMentionPreview,
-        CalendarMentionRequestItem, CalendarOccurrence, CalendarOccurrenceCursor, CalendarProvider,
-        CalendarSyncFailure, CalendarSyncHealth, CalendarSyncStatus, EventReminders, EventStatus,
-        EventType, EventVisibility, GuestPolicy, MeetingCopy, OccurrenceException,
-        OccurrenceListing, TeamOutOfOffice, ViewerCapabilities, VisibleCalendar,
-    },
-    ports::{CalendarMutationError, CalendarRsvpScope, CalendarUpdateScope},
-};
+use {calendar_events_core::ics::CalendarEventIcs, calendar_events_core::join_requests::CalendarJoinRequest, calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarAttendee, calendar_events_core::models::CalendarCapabilities, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::CalendarEventSourceContent, calendar_events_core::models::CalendarFreshness, calendar_events_core::models::CalendarMentionPreview, calendar_events_core::models::CalendarMentionRequestItem, calendar_events_core::models::CalendarOccurrence, calendar_events_core::models::CalendarOccurrenceCursor, calendar_events_core::models::CalendarProvider, calendar_events_core::models::CalendarSyncFailure, calendar_events_core::models::CalendarSyncHealth, calendar_events_core::models::CalendarSyncStatus, calendar_events_core::models::EventReminders, calendar_events_core::models::EventStatus, calendar_events_core::models::EventType, calendar_events_core::models::EventVisibility, calendar_events_core::models::GuestPolicy, calendar_events_core::models::MeetingCopy, calendar_events_core::models::OccurrenceException, calendar_events_core::models::OccurrenceListing, calendar_events_core::models::TeamOutOfOffice, calendar_events_core::models::ViewerCapabilities, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarMutationError, calendar_events_core::ports::CalendarRsvpScope, calendar_events_core::ports::CalendarUpdateScope};
 use calendar_scheduling_core::ports::AttachmentReadiness;
 use chrono::TimeZone;
 use rootcause::Report;
@@ -229,7 +217,7 @@ impl CalendarOccurrenceService for FakeOccurrences {
     async fn time_zone(
         &self,
         _requester_id: &str,
-    ) -> Result<Option<calendar_events::domain::time_zone::ResolvedTimeZone>, Report> {
+    ) -> Result<Option<calendar_events_core::time_zone::ResolvedTimeZone>, Report> {
         unreachable!("busy time needs no zone")
     }
 
@@ -255,7 +243,7 @@ impl CalendarOccurrenceService for FakeOccurrences {
 /// fails a test that does.
 struct FakeMutations(Option<Vec<VisibleCalendar>>);
 
-impl calendar_events::domain::ports::CalendarMutationService for FakeMutations {
+impl calendar_events_core::ports::CalendarMutationService for FakeMutations {
     async fn create_event(
         &self,
         _requester_id: &str,
@@ -280,7 +268,7 @@ impl calendar_events::domain::ports::CalendarMutationService for FakeMutations {
         &self,
         _requester_id: &str,
         _calendar_id: Uuid,
-        _color: Option<calendar_events::domain::calendar_color::CalendarColor>,
+        _color: Option<calendar_events_core::calendar_color::CalendarColor>,
     ) -> Result<(), CalendarMutationError> {
         unreachable!("calendar colors are not exercised here")
     }

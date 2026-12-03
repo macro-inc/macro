@@ -24,11 +24,11 @@ async fn standalone_highlight_remains_unthreaded_until_a_message_attaches_it(poo
     assert!(anchor.root_id.is_none());
     assert_eq!(anchor.highlight_rects.len(), 1);
     assert_eq!((anchor.page, anchor.red, anchor.alpha), (3, 1, 0.5));
-    use messages::domain::{models::*, ports::*};
-    let repo = messages::outbound::pg_message_repo::PgMessageRepository::new(pool.clone());
+    use {messages_core::models::*, messages_core::ports::*};
+    let repo = messages_outbound::pg_message_repo::PgMessageRepository::new(pool.clone());
     let root = repo
         .create(CreateMessage {
-            kind: messages::domain::models::MessageKind::Message,
+            kind: messages_core::models::MessageKind::Message,
             guest_name: None,
             canonical_root_id: None,
             parent: MessageParent::parse("document", "document-with-comments").unwrap(),

@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::str::FromStr;
 
-use properties::outbound::entity_properties_get_query::{self, EntityIdsWithPropertiesFilter};
+use {properties_outbound::entity_properties_get_query, properties_outbound::entity_properties_get_query::EntityIdsWithPropertiesFilter};
 use properties_types::EntityType;
 use shared_types::document::FileType;
 use sqlx::PgPool;

@@ -1,11 +1,7 @@
 use super::thread_unread::service;
 use super::*;
 use email_core::followup::{EmailFollowupMailbox, ReminderAttachmentKind, ReminderThreadFilter};
-use entity_access::domain::{
-    models::{EntityAccessReceipt, ViewAccessLevel},
-    ports::EntityAccessService,
-    service::EntityAccessServiceImpl,
-};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 
 async fn receipts(

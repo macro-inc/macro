@@ -1,6 +1,6 @@
 use crate::api::search::simple::SearchError;
-use calendar_events::domain::ics::content_without_macro_call;
-use calendar_events::domain::labels::{EventLabels, EventRole};
+use calendar_events_core::ics::content_without_macro_call;
+use {calendar_events_core::labels::EventLabels, calendar_events_core::labels::EventRole};
 use indexmap::IndexMap;
 use macro_db_client::calendar_event::get_events_for_search::{
     CalendarEventSearchInfo, get_calendar_events_for_search,
@@ -16,7 +16,7 @@ use search_types::calendar_event::{
 use soup_types::SoupProperty;
 use sqlx::types::Uuid;
 use std::collections::HashMap;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 use crate::api::context::SearchHandlerState;
 
@@ -71,7 +71,7 @@ pub(in crate::api::search) async fn enrich_calendar_events<Adapters: SearchAdapt
     let viewer_user_id =
         MacroUserIdStr::parse_from_str(user_id).map_err(|_| SearchError::InvalidUserId)?;
     let properties_map: HashMap<String, Vec<SoupProperty>> =
-        properties::outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
+        properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
             &ctx.db,
             &entity_refs,
             SystemPropertyKey::all_system_property_keys(),

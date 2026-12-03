@@ -160,10 +160,10 @@ fn the_schema_fits_what_the_examples_in_the_prompt_answer() {
 }
 
 #[derive(Default)]
-struct Journal(Mutex<Vec<ai_usage::UsageEvent>>);
+struct Journal(Mutex<Vec<ai_usage_core::UsageEvent>>);
 
 impl UsageRecorder for Journal {
-    fn record(&self, event: ai_usage::UsageEvent) {
+    fn record(&self, event: ai_usage_core::UsageEvent) {
         self.0.lock().unwrap().push(event);
     }
 }
@@ -178,7 +178,7 @@ fn a_read_reports_the_tokens_it_records_and_still_records_them() {
     let owner = macro_user_id::user_id::MacroUserIdStr::try_from_email("owner@macro.com").unwrap();
     for (input, output) in [(2_000, 10), (500, 1)] {
         recorder.record(
-            UsageContext::new(ai_usage::AiFeature::EmailFocus, owner.clone()).into_event(
+            UsageContext::new(ai_usage_core::AiFeature::EmailFocus, owner.clone()).into_event(
                 "fireworks/nemotron".to_owned(),
                 UsageAmount::Tokens {
                     input,

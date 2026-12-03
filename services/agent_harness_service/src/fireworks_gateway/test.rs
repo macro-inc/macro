@@ -1,10 +1,10 @@
 use std::sync::Mutex;
 
-use ai_billing::DisabledAiAdmissionService;
-use ai_usage::financial::{FinalizeInvocation, ProviderOutcome, WriteDisposition};
-use ai_usage::{FinancialFuture, TrackedInvocation, UsageAmount, UsageEvent, UsageTracking};
+use ai_billing_core::DisabledAiAdmissionService;
+use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::ProviderOutcome, ai_usage_core::financial::WriteDisposition};
+use {ai_usage_core::FinancialFuture, ai_usage_core::TrackedInvocation, ai_usage_core::UsageAmount, ai_usage_core::UsageEvent, ai_usage_core::UsageTracking};
 use axum::{extract::Request, http::Request as HttpRequest};
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::json;
@@ -639,7 +639,7 @@ async fn two_calls_of_a_run_may_run_at_once(pool: PgPool) {
 #[tokio::test]
 async fn a_payer_out_of_credits_is_refused_with_the_code() {
     let response = IntoResponse::into_response(Rejection::refused(BrainRefusal::OutOfAiCredits(
-        ai_billing::DenyReason::AllowanceExhausted,
+        ai_billing_core::DenyReason::AllowanceExhausted,
     )));
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");

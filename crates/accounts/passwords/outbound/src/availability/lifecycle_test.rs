@@ -5,11 +5,11 @@ use std::sync::{Arc, atomic::Ordering};
 
 // A maintenance call must never need either an actor or a service flag identity.
 struct NoFlagEvaluation;
-impl feature_flags::FeatureFlags for NoFlagEvaluation {
+impl feature_flags_core::FeatureFlags for NoFlagEvaluation {
     async fn load(
         &self,
         _: &MacroUserIdStr<'_>,
-    ) -> Result<feature_flags::FlagSnapshot, rootcause::Report> {
+    ) -> Result<feature_flags_core::FlagSnapshot, rootcause::Report> {
         panic!("maintenance must not evaluate rollout flags")
     }
 }

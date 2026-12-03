@@ -2,7 +2,7 @@
 //! newest message through the email domain's repository, or a channel message
 //! with its sender's name.
 
-use email::domain::ports::EmailRepo;
+use email_core::ports::EmailRepo;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;

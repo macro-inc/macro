@@ -1,7 +1,7 @@
 //! Which Outlook reads and writes say a thread gained a category.
 
 use super::*;
-use agent_correlation::context::{Attribution, as_program, scope_attribution};
+use {agent_attribution::context::Attribution, agent_attribution::context::as_program, agent_attribution::context::scope_attribution};
 use email_core::mailbox::commands::MailboxCommandRepository;
 use email_core::models::label::LabelsGained;
 use email_core::models::mailbox_action::MailboxAction;

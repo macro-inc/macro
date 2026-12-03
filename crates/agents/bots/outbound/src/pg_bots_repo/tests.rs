@@ -10,12 +10,9 @@ use bots_core::{
     service::BotServiceImpl,
     testing::TeamAgentHarnesses,
 };
-use entity_access::domain::models::{
-    Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberParticipantRole,
-    ParticipantRole,
-};
+use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberParticipantRole, entity_access_core::models::ParticipantRole};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker, NoopMacroEventBroker};
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker, macro_event_broker_core::NoopMacroEventBroker};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use std::sync::{Arc, Mutex};

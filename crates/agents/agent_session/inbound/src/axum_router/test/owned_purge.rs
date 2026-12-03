@@ -104,7 +104,7 @@ async fn purge(recipient: &Arc<OwnedSessions>, uri: &str, headers: &[(&str, &str
     .with_harness_authorizer(SelfHarnessAuthorizer);
     let router: Router = agent_session_control_router(AgentSessionControlState::new(
         Arc::clone(recipient),
-        Arc::new(entity_access::domain::ports::NoOpEntityAccessService),
+        Arc::new(entity_access_core::ports::NoOpEntityAccessService),
         MacroAuthorizationState::new(Arc::new(auth)),
     ));
     let mut request = Request::builder().method("DELETE").uri(uri);
@@ -122,7 +122,7 @@ async fn purge_internally(recipient: &Arc<OwnedSessions>, uri: &str) -> StatusCo
     purge(
         recipient,
         uri,
-        &[(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)],
+        &[(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)],
     )
     .await
 }
@@ -182,7 +182,7 @@ async fn only_the_internal_key_may_purge() {
         vec![("authorization", bearer.as_str())],
         vec![(BOT_TOKEN_HEADER, BOT_TOKEN), (BOT_SCOPE_HEADER, "user")],
         vec![(HARNESS_TOKEN_HEADER, HARNESS_TOKEN)],
-        vec![(macro_authorization::INTERNAL_API_KEY_HEADER, "bad-key")],
+        vec![(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, "bad-key")],
     ] {
         let status = purge(&recipient, &team_purge_uri(), &headers).await;
         assert!(status.is_client_error(), "{headers:?} answered {status}");

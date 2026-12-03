@@ -8,7 +8,7 @@ use hosted_runtimes::domain::{
     enrollment::EnrollmentGeneration,
     ids::ComputerId,
 };
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use reqwest::{StatusCode, header::HeaderValue};
 
 #[cfg(test)]

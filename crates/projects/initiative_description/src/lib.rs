@@ -5,11 +5,11 @@
 
 use std::sync::Arc;
 
-use collab_surface::domain::models::CollabSurfaceError;
-use collab_surface::domain::ports::OwnedSurfaceService;
+use collab_surface_core::models::CollabSurfaceError;
+use collab_surface_core::ports::OwnedSurfaceService;
 use entity_kind::EntityType;
-use project::domain::models::{InitiativeError, InitiativeId};
-use project::domain::ports::InitiativeDescriptionSurfaces;
+use {project_core::models::InitiativeError, project_core::models::InitiativeId};
+use project_core::ports::InitiativeDescriptionSurfaces;
 
 #[cfg(test)]
 mod test;

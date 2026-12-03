@@ -5,7 +5,7 @@
 use crate::outbound::email_api::{
     EmailServiceTokenSource, GmailApi, RateBudget, RedisGmailRequestGate, gmail_gate_keys,
 };
-use email::domain::ports::EmailService;
+use email_core::ports::EmailService;
 use email_api_client_outbound::GmailApiClientRepository;
 use email_types::gmail::gmail_ops::{GmailOpsOperation, GmailOpsPubsubMessage};
 use macro_user_id::user_id::MacroUserIdStr;

@@ -1,7 +1,7 @@
 //! The model configuration each paired runtime last reported, in Postgres.
 
 use agent_client_protocol::schema::v1::SessionConfigOption;
-use agent_harness::domain::model_load::{KnownMacrodModels, KnownModels};
+use {agent_harness_core::model_load::KnownMacrodModels, agent_harness_core::model_load::KnownModels};
 use harness_id::HarnessId;
 use sqlx::PgPool;
 use sqlx::types::Json;

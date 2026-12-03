@@ -5,16 +5,11 @@
 
 use std::sync::Mutex;
 
-use external_chat::domain::effects::EffectsService;
-use external_chat::domain::models::MediaPresentation;
-use external_chat::domain::ports::{ChatEffect, ChatPublisher};
-use external_chat::domain::rich::{
-    Call, CallOutcome, ContactCard, Contacts, Event, Location, SystemAction,
-};
-use external_chat::domain::timeline::{
-    ExternalChatMention, ExternalChatMessage, ExternalChatMessageKind, ExternalChatPersonRef,
-    ExternalChatPoll, ExternalChatPollOption, ExternalChatRichContent, ExternalChatSystemLine,
-};
+use external_chat_core::effects::EffectsService;
+use external_chat_core::models::MediaPresentation;
+use {external_chat_core::ports::ChatEffect, external_chat_core::ports::ChatPublisher};
+use {external_chat_core::rich::Call, external_chat_core::rich::CallOutcome, external_chat_core::rich::ContactCard, external_chat_core::rich::Contacts, external_chat_core::rich::Event, external_chat_core::rich::Location, external_chat_core::rich::SystemAction};
+use {external_chat_core::timeline::ExternalChatMention, external_chat_core::timeline::ExternalChatMessage, external_chat_core::timeline::ExternalChatMessageKind, external_chat_core::timeline::ExternalChatPersonRef, external_chat_core::timeline::ExternalChatPoll, external_chat_core::timeline::ExternalChatPollOption, external_chat_core::timeline::ExternalChatRichContent, external_chat_core::timeline::ExternalChatSystemLine};
 use whatsapp_fake_server::GroupChange;
 use whatsmeow::download::MediaType;
 use whatsmeow::proto::wa_common::MessageKey;

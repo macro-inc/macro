@@ -1,4 +1,4 @@
-use ai_billing::domain::{BillingError, Entitlement, EntitlementSource, PlanTier, UserPlan};
+use {ai_billing_core::BillingError, ai_billing_core::Entitlement, ai_billing_core::EntitlementSource, ai_billing_core::PlanTier, ai_billing_core::UserPlan};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 
@@ -13,25 +13,25 @@ impl EntitlementSource for FixedPlan {
     async fn entitlement(
         &self,
         _user: &MacroUserIdStr<'_>,
-    ) -> ai_billing::domain::Result<Entitlement> {
+    ) -> ai_billing_core::Result<Entitlement> {
         panic!("routine plan lookup must use user_plan, not the full team-roster entitlement read");
     }
 
-    async fn user_plan(&self, _user: &MacroUserIdStr<'_>) -> ai_billing::domain::Result<UserPlan> {
+    async fn user_plan(&self, _user: &MacroUserIdStr<'_>) -> ai_billing_core::Result<UserPlan> {
         Ok(self.plan)
     }
 
     async fn stripe_customer_id(
         &self,
         _user: &MacroUserIdStr<'_>,
-    ) -> ai_billing::domain::Result<Option<String>> {
+    ) -> ai_billing_core::Result<Option<String>> {
         Ok(None)
     }
 
     async fn team_payer(
         &self,
         _team_id: Uuid,
-    ) -> ai_billing::domain::Result<Option<MacroUserIdStr<'static>>> {
+    ) -> ai_billing_core::Result<Option<MacroUserIdStr<'static>>> {
         Ok(None)
     }
 }
@@ -42,25 +42,25 @@ impl EntitlementSource for FailingPlans {
     async fn entitlement(
         &self,
         _user: &MacroUserIdStr<'_>,
-    ) -> ai_billing::domain::Result<Entitlement> {
+    ) -> ai_billing_core::Result<Entitlement> {
         Err(BillingError::Entitlement(anyhow::anyhow!("db unavailable")))
     }
 
-    async fn user_plan(&self, _user: &MacroUserIdStr<'_>) -> ai_billing::domain::Result<UserPlan> {
+    async fn user_plan(&self, _user: &MacroUserIdStr<'_>) -> ai_billing_core::Result<UserPlan> {
         Err(BillingError::Entitlement(anyhow::anyhow!("db unavailable")))
     }
 
     async fn stripe_customer_id(
         &self,
         _user: &MacroUserIdStr<'_>,
-    ) -> ai_billing::domain::Result<Option<String>> {
+    ) -> ai_billing_core::Result<Option<String>> {
         Ok(None)
     }
 
     async fn team_payer(
         &self,
         _team_id: Uuid,
-    ) -> ai_billing::domain::Result<Option<MacroUserIdStr<'static>>> {
+    ) -> ai_billing_core::Result<Option<MacroUserIdStr<'static>>> {
         Ok(None)
     }
 }

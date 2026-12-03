@@ -5,12 +5,10 @@ use documents_core::adapters::DocumentAdapters;
 use std::str::FromStr;
 
 use axum::{Json, extract::State};
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
-use entity_registry::CreationPrincipalExtractor;
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal, UserOrInternalCaller,
-};
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
+use entity_registry_inbound::CreationPrincipalExtractor;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::UserOrInternalCaller};
 use model_owner::CreationPrincipal;
 use permissions_types::share_permission::access_level::EditAccessLevel;
 use shared_types::document::response::CreateDocumentRequest;

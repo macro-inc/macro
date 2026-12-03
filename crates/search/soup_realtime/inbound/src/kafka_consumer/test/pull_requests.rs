@@ -18,7 +18,7 @@ impl PullRequestSessions for LinkedSessions {
 
 fn pr_updated_event(foreign_entity_ids: Vec<Uuid>) -> DeclaredMacroEvent {
     DeclaredMacroEvent::GithubPullRequestMacroEvent(GithubPullRequestMacroEvent::updated(
-        github_pull_requests::domain::events::GithubPullRequestUpdated {
+        github_pull_requests_core::events::GithubPullRequestUpdated {
             github_key: "macro/app/pull/7".into(),
             foreign_entity_ids,
         },

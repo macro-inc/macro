@@ -7,13 +7,14 @@ version = "0.1.0"
 [dependencies]
 async-graphql = { workspace = true }
 async-stream = { workspace = true }
-attention_feed = { workspace = true, features = ["inbound"] }
 futures = { workspace = true }
 graphql_common = { workspace = true }
 graphql_notification = { workspace = true }
 graphql_soup = { workspace = true }
 macro_user_id = { workspace = true }
-soup = { workspace = true, features = ["ports"] }
 tracing = { workspace = true }
-work_feed = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+attention_feed_core = {workspace = true, features = ["inbound"], default-features = false}
+attention_feed_inbound = {workspace = true, features = ["inbound"], default-features = false}
+soup_core = {workspace = true, features = ["ports"], default-features = false}
+work_feed_core = {workspace = true, default-features = false}

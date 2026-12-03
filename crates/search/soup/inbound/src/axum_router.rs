@@ -7,20 +7,8 @@ use axum::{
 };
 use axum_extra::either::Either5;
 use cowlike::CowLike;
-use email::{
-    domain::{
-        models::{EmailErr, PreviewView},
-        ports::EmailService,
-    },
-    inbound::axum::previews_router::EmailRouterState,
-};
-use entity_access::{
-    domain::{
-        models::{EntityAccessReceipt, MemberTeamRole},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::OptionalMacroUserTeamExtractorV2,
-};
+use {email_core::models::EmailErr, email_core::models::PreviewView, email_core::ports::EmailService, email_inbound::axum::previews_router::EmailRouterState};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2};
 use entity_kind::Entity;
 use filter_ast::{Expr, ExprFrame};
 use grouping_types::{GroupByField, GroupingConfig};
@@ -44,9 +32,7 @@ use item_filters::{
         properties::{PropertiesLiteral, PropertyEntityType},
     },
 };
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use non_empty::IsEmpty;

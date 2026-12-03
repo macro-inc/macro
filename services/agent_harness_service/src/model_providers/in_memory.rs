@@ -1,13 +1,13 @@
 //! In-memory model discovery adapter.
 
-use agent_harness::domain::capability_discovery::{CapabilityProbeError, RawCapabilityProbe};
-use agent_inmem::domain::model_access::InMemModelAccess;
+use {agent_harness_core::capability_discovery::CapabilityProbeError, agent_harness_core::capability_discovery::RawCapabilityProbe};
+use agent_inmem_core::model_access::InMemModelAccess;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
 use std::sync::Arc;
 
-use agent_harness::domain::model_load::{InMemoryModelProbe, ModelProbeError, RawModelProbe};
-use agent_inmem::domain::engine::TurnEngine;
+use {agent_harness_core::model_load::InMemoryModelProbe, agent_harness_core::model_load::ModelProbeError, agent_harness_core::model_load::RawModelProbe};
+use agent_inmem_core::engine::TurnEngine;
 
 /// In-memory catalog adapter over the same engine used for turns.
 pub struct InMemoryModels {
@@ -45,7 +45,7 @@ impl InMemoryModelProbe for InMemoryModels {
             .await
             .map_err(|error| ModelProbeError::Failed(error.to_string()))?;
         Ok(RawModelProbe::Options(
-            agent_inmem::domain::model_options::model_config_options(
+            agent_inmem_core::model_options::model_config_options(
                 access.default_model(&self.current),
                 &access.models(engine.supported_models()),
             ),
@@ -53,7 +53,7 @@ impl InMemoryModelProbe for InMemoryModels {
     }
 }
 
-impl agent_harness::domain::capability_discovery::CapabilityProbe for InMemoryModels {
+impl agent_harness_core::capability_discovery::CapabilityProbe for InMemoryModels {
     type Target = MacroUserIdStr<'static>;
     async fn probe(
         &self,
@@ -73,7 +73,7 @@ impl agent_harness::domain::capability_discovery::CapabilityProbe for InMemoryMo
             return Err(CapabilityProbeError::Failed("unsupported model".to_owned()));
         }
         Ok(RawCapabilityProbe::Options(
-            agent_inmem::domain::model_options::model_config_options(
+            agent_inmem_core::model_options::model_config_options(
                 current,
                 &access.models(engine.supported_models()),
             ),

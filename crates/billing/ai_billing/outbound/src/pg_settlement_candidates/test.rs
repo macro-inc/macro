@@ -1,6 +1,6 @@
 use super::*;
-use ai_usage::outbound::PgUsageRepo;
-use ai_usage::{AiFeature, CompletionUsage, ModelPricing, Price, Usage, UsageAmount, UsageRepo};
+use ai_usage_outbound::PgUsageRepo;
+use {ai_usage_core::AiFeature, ai_usage_core::CompletionUsage, ai_usage_core::ModelPricing, ai_usage_core::Price, ai_usage_core::Usage, ai_usage_core::UsageAmount, ai_usage_core::UsageRepo};
 use chrono::Duration;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 

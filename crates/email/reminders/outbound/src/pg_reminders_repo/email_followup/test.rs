@@ -1,9 +1,6 @@
 use super::*;
 use chrono::{DateTime, Duration, Utc};
-use email::domain::{
-    followup::{EmailFollowupMailbox, FollowupMessage, FollowupThread},
-    models::EmailErr,
-};
+use {email_core::followup::EmailFollowupMailbox, email_core::followup::FollowupMessage, email_core::followup::FollowupThread, email_core::models::EmailErr};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use reminders_core::email_followup::{EmailReminderCondition, service::EmailFollowupService};
 use reminders_core::ports::Clock;
@@ -80,11 +77,11 @@ impl EmailFollowupMailbox for Mailbox {
         &self,
         _user: MacroUserIdStr<'static>,
         _receipts: Vec<
-            entity_access::domain::models::EntityAccessReceipt<
-                entity_access::domain::models::ViewAccessLevel,
+            entity_access_core::models::EntityAccessReceipt<
+                entity_access_core::models::ViewAccessLevel,
             >,
         >,
-        _filters: &email::domain::followup::ReminderThreadFilter,
+        _filters: &email_core::followup::ReminderThreadFilter,
     ) -> Result<Vec<Uuid>, EmailErr> {
         unreachable!("lifecycle tests do not read email collections")
     }

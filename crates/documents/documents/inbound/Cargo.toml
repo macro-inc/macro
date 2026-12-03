@@ -10,21 +10,7 @@ purge = [
   "outbound",
   "documents_core/purge",
 ]
-ai_tools = [
-  "dep:ai_billing",
-  "dep:base64",
-  "dep:ai_toolset",
-  "dep:ai_usage",
-  "dep:async-trait",
-  "dep:messages",
-  "dep:model_file_type",
-  "dep:pptx_engine",
-  "dep:schemars",
-  "document_create_adapters",
-  "outbound",
-  "documents_core/ports",
-  "documents_core/ai_tools",
-]
+ai_tools = ["dep:ai_billing_core", "dep:ai_billing_inbound", "dep:base64", "dep:ai_toolset", "dep:ai_usage_core", "dep:async-trait", "dep:messages_core", "dep:messages_inbound", "dep:model_file_type", "dep:pptx_engine", "dep:schemars", "document_create_adapters", "outbound", "documents_core/ports", "documents_core/ai_tools"]
 attachment = [
   "dep:ai_toolset",
   "dep:attachment",
@@ -32,21 +18,7 @@ attachment = [
   "documents_core/ports",
   "documents_core/attachment",
 ]
-axum = [
-  "dep:axum",
-  "dep:axum-extra",
-  "dep:base64",
-  "dep:entity_registry",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:task_dedup",
-  "dep:utoipa",
-  "entity_access/axum",
-  "entity_registry/axum",
-  "messages?/inbound",
-  "schema",
-  "documents_core/axum",
-]
+axum = ["dep:axum", "dep:axum-extra", "dep:base64", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:task_dedup", "dep:utoipa", "entity_registry_core/axum", "entity_registry_inbound/axum", "messages_core?/inbound", "messages_core?/ports", "messages_core?/schema", "messages_inbound?/inbound", "messages_inbound?/ports", "messages_inbound?/schema", "schema", "documents_core/axum"]
 backfill_binary = [
   "outbound",
   "documents_core/ports",
@@ -77,14 +49,7 @@ inbound = [
   "documents_core/ports",
   "documents_core/inbound",
 ]
-outbound = [
-  "activity/outbound",
-  "dep:base64",
-  "dep:entity_registry",
-  "dep:sqlx",
-  "documents_core/ports",
-  "documents_core/outbound",
-]
+outbound = ["activity_core/outbound", "dep:base64", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:sqlx", "documents_core/ports", "documents_core/outbound"]
 schema = [
   "dep:utoipa",
   "macro_user_id/schema",
@@ -98,11 +63,7 @@ service = [
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true }
-agent_correlation = { workspace = true }
-ai_billing = { workspace = true, optional = true }
 ai_toolset = { workspace = true, optional = true }
-ai_usage = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
 attachment = { workspace = true, optional = true }
@@ -113,16 +74,12 @@ bot_id = { workspace = true }
 document_id = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 documents_core = { workspace = true, default-features = false, features = ["ports"] }
-entity_access = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
-entity_registry = { workspace = true, optional = true }
 futures = { workspace = true }
 lexical_client = { workspace = true }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages = { workspace = true, optional = true, features = ["ports"] }
 model_error_response = { workspace = true, optional = true }
 model_file_type = { workspace = true, optional = true }
 model_owner = { workspace = true }
@@ -143,6 +100,19 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+activity_core = {workspace = true, default-features = false}
+agent_attribution = {workspace = true}
+ai_billing_core = {workspace = true, default-features = false, optional = true}
+ai_billing_inbound = {workspace = true, default-features = false, optional = true}
+ai_usage_core = {workspace = true, default-features = false, optional = true}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = true}
+entity_registry_core = {workspace = true, default-features = false, optional = true}
+entity_registry_inbound = {workspace = true, default-features = false, optional = true}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+messages_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+messages_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 documents_outbound = { workspace = true, default-features = false, features = ["ai_tools", "axum"] }
@@ -152,7 +122,6 @@ chrono = { workspace = true }
 embedding = { workspace = true }
 http-body-util = { workspace = true }
 macro_sync_service_jwt = { workspace = true }
-messages = { workspace = true, features = ["ports", "test-utils"] }
 model_user = { workspace = true }
 properties_types = { workspace = true }
 rootcause = { workspace = true }

@@ -8,7 +8,6 @@ version = "0.1.0"
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 account_manager_core = { workspace = true, default-features = false, features = ["inbound"] }
 axum = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }
@@ -16,6 +15,8 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true }

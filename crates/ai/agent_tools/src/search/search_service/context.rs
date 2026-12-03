@@ -1,5 +1,5 @@
 use crate::tool_context::{ToolEmailService, ToolPropertiesService, ToolServiceContext};
-use ai_usage::AiFeature;
+use ai_usage_core::AiFeature;
 use axum::extract::FromRef;
 use search_service_client::SearchServiceClient;
 use std::sync::Arc;

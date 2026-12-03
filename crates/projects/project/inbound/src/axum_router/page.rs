@@ -4,8 +4,8 @@ use axum::{
     Json,
     extract::{Query, State},
 };
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
 
 use super::InitiativeRouterState;

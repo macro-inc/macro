@@ -5,11 +5,9 @@ use axum::{
     extract::{Path, Query, State},
 };
 use axum_extra::extract::Cached;
-use email::inbound::axum::api_types::DraftEditPrecondition;
-use email::{
-    domain::draft_attachments::DraftAttachmentUpload, inbound::axum::axum_impls::EmailLinkExtractor,
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use email_inbound::axum::api_types::DraftEditPrecondition;
+use {email_core::draft_attachments::DraftAttachmentUpload, email_inbound::axum::axum_impls::EmailLinkExtractor};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use utoipa::IntoParams;
 use utoipa::ToSchema;

@@ -3,7 +3,7 @@ use chrono::Timelike;
 use document_sub_type::DocumentSubType;
 use entity_kind::Entity;
 use filter_ast::Expr;
-use foreign_entity::domain::models::SourceId;
+use foreign_entity_core::models::SourceId;
 use item_filters::ast::{EntityFilterAst, document::DocumentLiteral};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;

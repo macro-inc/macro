@@ -1,14 +1,12 @@
 use std::sync::Arc;
 
-use entity_access::domain::models::EntityType as AccessEntityType;
-use entity_access::domain::models::{
-    Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole, TeamRole,
-};
+use entity_access_core::models::EntityType as AccessEntityType;
+use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::TeamRole};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use properties::domain::model::TaskAssignedNotification;
-use properties::domain::model::{EditReceipt, ViewReceipt};
-use properties::{NotificationService, PermissionService, PropertiesPgRepo, PropertiesServiceImpl};
+use properties_core::model::TaskAssignedNotification;
+use {properties_core::model::EditReceipt, properties_core::model::ViewReceipt};
+use {properties_core::NotificationService, properties_core::PermissionService, properties_outbound::properties_pg_repo::PropertiesPgRepo, properties_core::PropertiesServiceImpl};
 use sqlx::PgPool;
 use uuid::Uuid;
 

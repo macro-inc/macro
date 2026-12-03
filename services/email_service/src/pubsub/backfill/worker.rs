@@ -8,7 +8,7 @@ use document_storage_service_client::DocumentStorageServiceClient;
 use futures::StreamExt;
 use static_file_service_client::StaticFileServiceClient;
 use std::sync::Arc;
-use system_properties::{PgSystemPropertiesRepository, SystemPropertiesServiceImpl};
+use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
 use tokio_util::sync::CancellationToken;
 
 /// Listener capabilities, assembled once from the existing worker inputs.
@@ -96,7 +96,7 @@ pub(crate) fn context(
     };
     BackfillContext {
         sqs_worker: worker.clone(),
-        service: Arc::new(email::domain::backfill_jobs::worker::BackfillService {
+        service: Arc::new(email_core::backfill_jobs::worker::BackfillService {
             repository: PgBackfillWorker {
                 jobs: crate::outbound::backfill_jobs::PgBackfillJobs(db),
             },

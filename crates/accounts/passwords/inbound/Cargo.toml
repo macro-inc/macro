@@ -8,7 +8,6 @@ publish = false
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_wake = { workspace = true }
 axum = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true }
 password_import = { workspace = true }
 passwords_core = { workspace = true, default-features = false }
@@ -18,12 +17,13 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 passwords_core = { workspace = true, default-features = false, features = ["test-utils"] }
 async-trait = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-feature_flags = { workspace = true }
 macro_db_migrator = { workspace = true }
 model_user = { workspace = true }
 passwords_outbound = { workspace = true, default-features = false }
@@ -31,3 +31,5 @@ rootcause = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tower = { workspace = true }
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}

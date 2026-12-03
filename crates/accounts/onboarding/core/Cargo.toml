@@ -19,5 +19,5 @@ tracing = { workspace = true }
 utoipa = { workspace = true }
 
 [dev-dependencies]
-connectors = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true }
+connectors_outbound = {workspace = true, features = ["macro_env_var", "providers", "test-fakes"], default-features = true}

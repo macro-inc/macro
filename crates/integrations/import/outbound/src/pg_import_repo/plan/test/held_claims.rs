@@ -27,7 +27,7 @@ async fn writing_as(
     .await
     .unwrap();
     let job = NotionJob::Plan {
-        scope: import_notion::domain::model::ImportScope::Everything,
+        scope: import_notion_core::model::ImportScope::Everything,
         sharing: import_core::models::NotionSharing::Team,
     };
     repo.take_run(user, worker, lease, &job)

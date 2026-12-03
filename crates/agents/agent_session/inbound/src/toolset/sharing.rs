@@ -6,10 +6,7 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
-use entity_access::domain::{
-    models::{EntityType, OwnerAccessLevel, ViewAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use permissions_types::share_permission::{
     LinkShare, UpdateSharePermissionRequestV2,
     access_level::AccessLevel,

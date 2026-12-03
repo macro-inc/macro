@@ -7,19 +7,19 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use entity_access::domain::models::{TeamRole, UserTeamInfo};
-use roles_and_permissions::domain::model::UserRolesAndPermissionsError;
+use {entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+use roles_and_permissions_core::model::UserRolesAndPermissionsError;
 use serde::Serialize;
 use shared_types::response::ErrorResponse;
 use stripe::{ParseIdError, StripeError};
-use teams::domain::model::{CustomerError, SetTeamMemberPlanError};
-use teams::outbound::sdk::{PlanPrices, SeatPrices};
+use {teams_core::model::CustomerError, teams_core::model::SetTeamMemberPlanError};
+use {teams_outbound::sdk::PlanPrices, teams_outbound::sdk::SeatPrices};
 use thiserror::Error;
 use utoipa::ToSchema;
 
 /// The paid plans a customer can subscribe to. One seat's plan; a team may
 /// mix them.
-pub use teams::domain::model::SeatPlan as PaidPlan;
+pub use teams_core::model::SeatPlan as PaidPlan;
 
 /// Nobody on a team pays for a plan of their own: on a team, only its owner
 /// buys or changes a plan, and that plan is the team's.
@@ -122,7 +122,7 @@ pub enum StripeOperationError {
     #[error("You already have a subscription. Open Manage in Settings → Billing to update it.")]
     AlreadySubscribed,
     #[error("Teams service error")]
-    TeamsErr(#[from] teams::domain::model::TeamError),
+    TeamsErr(#[from] teams_core::model::TeamError),
     #[error("Roles and permissions error")]
     RolesErr(#[from] UserRolesAndPermissionsError),
     #[error("This plan is not available yet")]

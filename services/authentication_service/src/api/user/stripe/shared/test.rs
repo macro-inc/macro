@@ -1,6 +1,6 @@
 use super::{PaidPlan, StripeOperationError, StripePrices, refuse_team_member_purchase};
-use entity_access::domain::models::{TeamRole, UserTeamInfo};
-use teams::domain::model::{BillingCadence, CustomerError};
+use {entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+use {teams_core::model::BillingCadence, teams_core::model::CustomerError};
 
 fn prices() -> StripePrices {
     StripePrices {

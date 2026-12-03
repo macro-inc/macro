@@ -1,14 +1,6 @@
-use calendar_events::domain::models::{
-    CalendarAttendeeInput, CalendarEventPatch, ConferenceChange, ConferenceProvider, EventStart,
-    EventTime,
-};
-use calendar_events::domain::ports::{
-    CalendarMutationProvider, CalendarProviderErrorKind, ProviderInstanceUpdateOutcome,
-    ProviderSeriesMutationOutcome,
-};
-use calendar_events::domain::replacement::{
-    CalendarReplacement, CalendarReplacementProvider, ReplacementWriteOutcome,
-};
+use {calendar_events_core::models::CalendarAttendeeInput, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::ConferenceChange, calendar_events_core::models::ConferenceProvider, calendar_events_core::models::EventStart, calendar_events_core::models::EventTime};
+use {calendar_events_core::ports::CalendarMutationProvider, calendar_events_core::ports::CalendarProviderErrorKind, calendar_events_core::ports::ProviderInstanceUpdateOutcome, calendar_events_core::ports::ProviderSeriesMutationOutcome};
+use {calendar_events_core::replacement::CalendarReplacement, calendar_events_core::replacement::CalendarReplacementProvider, calendar_events_core::replacement::ReplacementWriteOutcome};
 use serde_json::json;
 use uuid::Uuid;
 

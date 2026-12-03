@@ -34,7 +34,7 @@
 //! drops candidates their hydration legs reject and refills from the next
 //! page; a short page here still means the feed is exhausted.
 
-use activity::{Action, Actor};
+use {activity_core::Action, activity_core::Actor};
 use cowlike::CowLike;
 use entity_kind::EntityType;
 use item_filters::ast::properties::properties_filter_matches_propertyless;

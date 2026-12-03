@@ -10,12 +10,10 @@ use databases_types::{
     CellValue, CellWrite, ColumnChange, ColumnKind, ColumnResult, DatabaseOp, NewColumn, NewOption,
     OpResult, OptionRef, RowChange, RowChanges, RowsChange, RowsResult, TableChange,
 };
-use entity_access::domain::models::{
-    AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
-};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use properties_types::service::property_option::PropertyOptionValue;
 use properties_types::service::property_value::PropertyValue;
 use properties_types::shared::{DataType, EntityReference, EntityType as PropertyEntityType};
@@ -748,7 +746,7 @@ async fn an_option_is_relabelled_and_recoloured_in_place(pool: PgPool) {
                 change: ColumnChange::UpdateOption {
                     option: OptionId::from_uuid(going),
                     label: Some("Attending".into()),
-                    color: Some(Some(properties::TagColor::Pink.hex().into())),
+                    color: Some(Some(properties_core::TagColor::Pink.hex().into())),
                 },
             }]
             .into(),
@@ -895,8 +893,8 @@ async fn a_removed_option_leaves_its_cells_empty_and_the_others_alone(pool: PgPo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_shared_property_is_editable_by_its_owner_alone(pool: PgPool) {
-    use properties::domain::model::PropertyDefinitionOwner;
-    use properties::domain::ports::PropertiesRepo;
+    use properties_core::model::PropertyDefinitionOwner;
+    use properties_core::ports::PropertiesRepo;
 
     insert_user(&pool).await;
     insert_named_user(&pool, "macro|someone-else@macro.com").await;
@@ -1028,7 +1026,7 @@ async fn appended_options_follow_the_existing_ones_in_place_and_colour(pool: PgP
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_text_column_converts_into_a_new_number_column_and_keeps_its_rows(pool: PgPool) {
-    use entity_access::domain::models::ViewAccessLevel;
+    use entity_access_core::models::ViewAccessLevel;
 
     use databases_core::models::{ColumnConversion, ConvertedCell};
 

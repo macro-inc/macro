@@ -6,10 +6,8 @@ mod test;
 
 use std::sync::Arc;
 
-use entity_access::domain::models::{
-    AccessError, EditAccessLevel, EntityAccessReceipt, EntityType,
-};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType};
+use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use databases_core::models::DatabaseId;

@@ -7,7 +7,7 @@ use documents::domain::models::DocumentError;
 use documents::domain::upload_finalize::{RepoUploadFinalizePort, UploadFinalizeDocumentPort};
 use documents::outbound::pg_document_repo::PgDocumentRepo;
 use documents::outbound::s3_utf8_object_reader::S3Utf8ObjectReader;
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 use model_owner::Owner;
 use s3_key::{
     UpgradedOfficeFormat, build_cloud_storage_bucket_document_key,

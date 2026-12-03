@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use calendar_events::domain::ports::CalendarOccurrenceService;
+use calendar_events_core::ports::CalendarOccurrenceService;
 
 use channel_bots_core::ports::UserTimeZones;
 

@@ -3,15 +3,8 @@ use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
-use harnesses::domain::{
-    models::{Harness, HarnessOwner},
-    ports::MockHarnessRepo,
-};
-use macro_authorization::{
-    CredentialOrigin, HarnessAuthentication, HarnessAuthorizationOwner, HarnessAuthorizer,
-    InternalAuthConfig, MacroAuthorizationError, MacroAuthorizationServiceImpl,
-    MacroUserAuthentication, NoBotAuthorizer, NoUserApiKeyAuthorizer, NoopMacroAuthJwtValidator,
-};
+use {harnesses_core::models::Harness, harnesses_core::models::HarnessOwner, harnesses_core::ports::MockHarnessRepo};
+use {macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::HarnessAuthentication, macro_authorization_core::models::HarnessAuthorizationOwner, macro_authorization_core::ports::HarnessAuthorizer, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_outbound::NoopMacroAuthJwtValidator};
 use macro_user_id::user_id::MacroUserIdStr;
 use tower::ServiceExt as _;
 
@@ -335,8 +328,8 @@ async fn signing_failures_log_only_the_error_class() {
 #[tokio::test]
 #[ignore = "local replay fixture with a generated key on stdin and a seeded PostgreSQL database"]
 async fn serve_local_replay_issuer() {
-    use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
-    use macro_authorization::{PgHarnessAuthorizationRepo, PgHarnessAuthorizer};
+    use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
+    use {macro_authorization_outbound::PgHarnessAuthorizationRepo, macro_authorization_outbound::PgHarnessAuthorizer};
 
     let database = datastore_env_vars::DatabaseUrl::new().unwrap().to_string();
     let url = macro_service_urls::Url::parse(&database).unwrap();

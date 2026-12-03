@@ -12,10 +12,7 @@ use documents_core::{
     ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
     response::LocationResponseV3,
 };
-use entity_access::domain::{
-    models::{EntityAccessReceipt, EntityType, ViewAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use model_file_type::{FileAssociation, FileType};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

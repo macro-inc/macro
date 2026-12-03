@@ -6,22 +6,13 @@ version = "0.1.0"
 
 [features]
 ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars", "folder_core/ports"]
-axum = [
-  "dep:agent_correlation",
-  "dep:axum",
-  "dep:entity_registry",
-  "dep:macro_authorization",
-  "dep:utoipa",
-  "entity_access/axum",
-  "entity_registry/axum",
-]
+axum = ["dep:agent_attribution", "dep:axum", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:utoipa", "entity_registry_core/axum", "entity_registry_inbound/axum"]
 default = ["inbound", "service", "folder_core/default"]
 inbound = ["axum", "folder_core/ports"]
 service = ["folder_core/service"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_correlation = { workspace = true, optional = true }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
@@ -29,12 +20,9 @@ axum = { workspace = true, optional = true }
 bot_id = { workspace = true }
 bulk_upload_types = { workspace = true }
 chrono = { workspace = true }
-entity_access = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 entity_mutation_core = { workspace = true }
-entity_registry = { workspace = true, optional = true }
 folder_core = { workspace = true, default-features = false, features = ["ports"] }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
 macro_user_id = { workspace = true }
 model_owner = { workspace = true }
 permissions_types = { workspace = true }
@@ -46,12 +34,25 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+agent_attribution = {workspace = true, optional = true}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = true}
+entity_registry_core = {workspace = true, default-features = false, optional = true}
+entity_registry_inbound = {workspace = true, default-features = false, optional = true}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
 http-body-util = { workspace = true }
 model_user = { workspace = true }
 rootcause = { workspace = true }
-serde_json = { workspace = true }
+serde_json = {workspace = true}
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tower = { workspace = true }
+kafka_util = {workspace = true}
+macro_env_var = {workspace = true}
+macro_event_broker_core = {workspace = true}
+macro_event_broker_outbound = {workspace = true}
+rdkafka = {workspace = true, features = ["cmake-build", "libz-static", "ssl-vendored", "tokio"]}
+tracing-subscriber = {workspace = true, features = ["env-filter", "json"]}

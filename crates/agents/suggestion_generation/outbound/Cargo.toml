@@ -13,12 +13,12 @@ chrono = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 rootcause = { workspace = true }
-scheduled_action = { workspace = true }
 sqlx = { workspace = true }
 strum = { workspace = true }
 suggestion_generation_core = { workspace = true, default-features = false }
-suggestions = { workspace = true }
 thiserror = { workspace = true }
+scheduled_action_core = {workspace = true, default-features = false}
+suggestions_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }

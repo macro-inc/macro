@@ -20,8 +20,8 @@ use std::time::Duration;
 
 use harness_id::HarnessId;
 use harnessd_protocol::{AgentProvider, ClaudeAccount, Request, Response};
-use harnesses::domain::account_logins::{AccountLoginChange, ProviderAccountIdentity};
-use harnesses::domain::ports::{HarnessError, HarnessService};
+use {harnesses_core::account_logins::AccountLoginChange, harnesses_core::account_logins::ProviderAccountIdentity};
+use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
 use hosted_runtimes::domain::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
 

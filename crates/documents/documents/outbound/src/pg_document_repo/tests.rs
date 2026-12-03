@@ -1,5 +1,5 @@
 use entity_kind::EntityType;
-use entity_registry::{BotFacts, EntityRegistryResult, OwnerGrantPolicy};
+use {entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult, entity_registry_core::OwnerGrantPolicy};
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
@@ -3612,7 +3612,7 @@ async fn test_get_github_pull_request_task_links_returns_requested_keys_oldest_f
     fixtures(path = "../../../fixtures", scripts("documents_test_data"))
 )]
 async fn appearance_persists_copies_and_preserves_content_dates(pool: Pool<Postgres>) {
-    use activity::domain::ports::EntityActivityReads;
+    use activity_core::ports::EntityActivityReads;
     let repo = test_repo(pool.clone());
     let original = repo
         .create_document(
@@ -3627,7 +3627,7 @@ async fn appearance_persists_copies_and_preserves_content_dates(pool: Pool<Postg
         }),
         color: Some(entity_kind::AppearanceColor::Green),
     };
-    let update = activity::AppearanceUpdate {
+    let update = activity_core::AppearanceUpdate {
         appearance: appearance.clone(),
         attribution: None,
         event_id: uuid::Uuid::now_v7(),
@@ -3645,7 +3645,7 @@ async fn appearance_persists_copies_and_preserves_content_dates(pool: Pool<Postg
             .unwrap(),
         None
     );
-    let history = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
+    let history = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
     assert!(
         history
             .entity_feed(
@@ -3681,7 +3681,7 @@ async fn appearance_persists_copies_and_preserves_content_dates(pool: Pool<Postg
     );
     repo.set_appearance(
         &original.document_id,
-        &activity::AppearanceUpdate {
+        &activity_core::AppearanceUpdate {
             appearance: entity_kind::EntityAppearance::default(),
             ..update
         },
@@ -3703,7 +3703,7 @@ async fn appearance_persists_copies_and_preserves_content_dates(pool: Pool<Postg
     fixtures(path = "../../../fixtures", scripts("documents_test_data"))
 )]
 async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(pool: Pool<Postgres>) {
-    use activity::domain::ports::EntityActivityReads;
+    use activity_core::ports::EntityActivityReads;
     let repo = test_repo(pool.clone());
     let original = repo
         .create_document(
@@ -3716,10 +3716,10 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(pool: Poo
         icon: None,
         color: Some(entity_kind::AppearanceColor::Blue),
     };
-    let update = activity::AppearanceUpdate {
+    let update = activity_core::AppearanceUpdate {
         appearance: appearance.clone(),
-        attribution: Some(activity::Attribution::new(
-            activity::Actor::new_from_user(user_id(TEST_DOCUMENT_OWNER_ID)),
+        attribution: Some(activity_core::Attribution::new(
+            activity_core::Actor::new_from_user(user_id(TEST_DOCUMENT_OWNER_ID)),
             None,
         )),
         event_id: uuid::Uuid::now_v7(),
@@ -3740,7 +3740,7 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(pool: Poo
             .unwrap_or_default()
             .is_default()
     );
-    let history = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
+    let history = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
     assert!(
         history
             .entity_feed(
@@ -3770,7 +3770,7 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(pool: Poo
             .unwrap(),
         None
     );
-    let page = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool)
+    let page = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool)
         .entity_feed(
             EntityType::Document,
             &original.document_id,
@@ -3782,7 +3782,7 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(pool: Poo
     assert_eq!(page.records.len(), 1);
     assert_eq!(
         page.records[0].id,
-        activity::activity_id(update.event_id, 0)
+        activity_core::activity_id(update.event_id, 0)
     );
     assert_eq!(
         page.records[0].occurred_at.timestamp_micros(),
@@ -3830,7 +3830,7 @@ const SHARED_PROJECT_ID: &str = "d0000000-0000-0000-0000-100000000001";
 fn assert_refused<T: std::fmt::Debug, E: std::fmt::Debug>(outcome: Result<T, E>) {
     let error = format!("{:?}", outcome.expect_err("a sharing refusal"));
     assert!(
-        error.contains(agent_correlation::context::SharingRefused::MESSAGE),
+        error.contains(agent_attribution::context::SharingRefused::MESSAGE),
         "expected a sharing refusal, got {error}"
     );
 }
@@ -3851,8 +3851,8 @@ async fn document_count(pool: &Pool<Postgres>) -> i64 {
     fixtures(path = "../../../fixtures", scripts("documents_test_data"))
 )]
 async fn a_scoped_session_cant_share_a_document_through_creation_or_a_folder(pool: Pool<Postgres>) {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let project = uuid::Uuid::parse_str(SHARED_PROJECT_ID).unwrap();
     sqlx::query!(
@@ -3953,8 +3953,8 @@ fn move_args(document_id: &str, project_id: &str) -> EditDocumentRepoArgs {
 async fn a_scoped_session_cant_file_an_unregistered_document_in_a_shared_folder(
     pool: Pool<Postgres>,
 ) {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let project = uuid::Uuid::parse_str(SHARED_PROJECT_ID).unwrap();
     sqlx::query!(

@@ -22,7 +22,7 @@ use std::sync::Arc;
 use ai_toolset::{AsyncToolCollection, ToolCallError};
 use bot_id::BotId;
 use databases::domain::models::{DatabaseError, Viewer};
-use entity_access::domain::models::{AccessError, AccessLevel};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

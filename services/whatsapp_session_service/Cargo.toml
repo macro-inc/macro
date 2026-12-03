@@ -40,10 +40,12 @@ uuid = { workspace = true }
 whatsapp_store_pg = { workspace = true }
 whatsmeow = { workspace = true }
 whatsmeow_signal = { workspace = true }
-whatsapp_linked = { workspace = true, features = ["outbound"] }
-external_chat = { workspace = true, features = ["outbound"] }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 service_url = { workspace = true }
+whatsapp_linked_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+whatsapp_linked_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
+external_chat_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+external_chat_outbound = {workspace = true, features = ["outbound"], default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

@@ -12,7 +12,7 @@ use crate::Session;
 use crate::error::AgentError;
 use crate::stream::{ChatCompletionStream, StreamPart, ToolCall, ToolResponse};
 use ai_toolset::{AsyncTool, AsyncToolCollection, ToolAnnotated, ToolSet as AiToolSet};
-use ai_usage::{AiFeature, UsageContext, UsageEvent, UsageRecorder};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
 use rig_core::completion::{CompletionModel, GetTokenUsage};

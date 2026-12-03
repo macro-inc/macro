@@ -14,10 +14,10 @@ use crate::{
         entity_mutation::{EntityLifecycleService, LifecycleError, ThreadChannelShare},
     },
 };
-use channels::domain::models::ChannelType;
+use channels_core::models::ChannelType;
 use entity_kind::{Entity, EntityType};
 use entity_mutation_core::EntityMutationActor;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_sha_count_client::Redis;
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;

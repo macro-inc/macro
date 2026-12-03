@@ -8,7 +8,7 @@ use std::{
 };
 
 use connection_gateway_client::ConnectionGatewayClient;
-use entity_access::domain::models::EntityType;
+use entity_access_core::models::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 

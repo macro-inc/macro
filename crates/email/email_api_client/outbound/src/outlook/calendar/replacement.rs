@@ -1,6 +1,6 @@
 //! Microsoft event-copy I/O. The calendar domain owns confirmation and step ordering.
 use super::*;
-use calendar_events::domain::replacement::*;
+use calendar_events_core::replacement::*;
 use chrono::{DateTime, Duration, NaiveDate};
 use std::collections::{HashMap, HashSet};
 

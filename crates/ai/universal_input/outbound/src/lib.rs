@@ -9,7 +9,7 @@ pub mod temporal;
 mod test;
 pub mod thread_due_date;
 use agent_loop::{Message, complete_with_history_and_params};
-use ai_usage::{UsageContext, UsageRecorder};
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use universal_input_core::{

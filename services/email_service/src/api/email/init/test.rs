@@ -1,11 +1,11 @@
 use super::*;
 use crate::outbound::inbox_connection::grants::has_unrecorded_google_grant;
-use email::domain::mailbox::connection::{CompletedGoogleGrant, GoogleConnectionAttempt};
+use {email_core::mailbox::connection::CompletedGoogleGrant, email_core::mailbox::connection::GoogleConnectionAttempt};
 
 mod ports;
 
 fn classify_provider_init_error(error: EmailApiError) -> ConnectionError {
-    email::domain::mailbox::connection::classify_provider_init_error(error)
+    email_core::mailbox::connection::classify_provider_init_error(error)
 }
 
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -159,7 +159,7 @@ async fn provider_diagnostics_are_not_returned_to_clients() {
 
 #[test]
 fn only_shared_inbox_conflict_keeps_the_in_progress_link() {
-    use email::domain::mailbox::connection::ConnectionError as InitError;
+    use email_core::mailbox::connection::ConnectionError as InitError;
     let should_clean_up_in_progress_link = |error: &InitError| error.should_cleanup_attempt();
     // SharedInboxConflict is held open for the force_share retry, so its row must be kept;
     // every other terminal failure must clean up the row so it stops counting toward the
@@ -193,8 +193,8 @@ fn only_shared_inbox_conflict_keeps_the_in_progress_link() {
 /// the request asked for decides.
 #[test]
 fn calendar_intent_follows_the_consent_request_not_the_grant() {
-    use calendar_events::domain::models::CalendarGrantIntent;
-    let calendar_scopes = calendar_events::domain::models::GOOGLE_CALENDAR_SCOPES
+    use calendar_events_core::models::CalendarGrantIntent;
+    let calendar_scopes = calendar_events_core::models::GOOGLE_CALENDAR_SCOPES
         .map(str::to_owned)
         .to_vec();
     let gmail_scope = "https://www.googleapis.com/auth/gmail.modify".to_owned();

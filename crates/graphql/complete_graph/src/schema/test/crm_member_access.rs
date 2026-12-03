@@ -1,10 +1,6 @@
 //! Current CRM visibility across an open subscription and retained session activity.
 use super::*;
-use activity::{
-    ActivityRecord, ActivitySubscription, ActivitySubscriptionExit, ActivitySubscriptionService,
-    ActivitySubscriptionUpdate,
-    domain::ports::{ActivityFeedPage, AgentActivityReads},
-};
+use {activity_core::ActivityRecord, activity_core::ActivitySubscription, activity_core::ActivitySubscriptionExit, activity_core::ActivitySubscriptionService, activity_core::ActivitySubscriptionUpdate, activity_core::ports::ActivityFeedPage, activity_core::ports::AgentActivityReads};
 use async_graphql::{EmptyMutation, Object, Schema, futures_util::StreamExt};
 use std::num::NonZeroU32;
 
@@ -18,13 +14,13 @@ fn crm_records() -> Vec<ActivityRecord> {
     .enumerate()
     .map(|(index, entity_type)| ActivityRecord {
         id: Uuid::from_u128(index as u128 + 1),
-        actor: activity::Actor::new_from_user(
+        actor: activity_core::Actor::new_from_user(
             MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
         ),
         subject_id: VALID_USER_ID.into(),
         entity_type,
         entity_id: Uuid::from_u128(index as u128 + 11).to_string(),
-        action: activity::RecordedAction::Known(activity::Action::Edited),
+        action: activity_core::RecordedAction::Known(activity_core::Action::Edited),
         occurred_at: chrono::Utc::now(),
         agent_correlation_id: None,
         agent_verb: None,
@@ -116,7 +112,7 @@ async fn open_graphql_subscription_rechecks_crm_access_after_revocation_and_regr
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn open_session_subscription_rechecks_queued_crm_events(pool: sqlx::PgPool) {
-    use activity::{ActivityTopicEvent, ActivityTopicEventConsumer, ActivityWireRow};
+    use {activity_core::ActivityTopicEvent, activity_core::ActivityTopicEventConsumer, activity_core::ActivityWireRow};
 
     struct Consumer(tokio::sync::Mutex<tokio::sync::mpsc::Receiver<ActivityTopicEvent>>);
     impl ActivityTopicEventConsumer for Consumer {
@@ -145,7 +141,7 @@ async fn open_session_subscription_rechecks_queued_crm_events(pool: sqlx::PgPool
     .await
     .unwrap();
     let (sender, receiver) = tokio::sync::mpsc::channel(4);
-    let consumer = Arc::new(activity::ActivityRealtimeConsumerService::new(Consumer(
+    let consumer = Arc::new(activity_core::ActivityRealtimeConsumerService::new(Consumer(
         tokio::sync::Mutex::new(receiver),
     )));
     let subscriptions = crate::agent_session_activity_subscriptions(consumer.clone(), pool);
@@ -223,7 +219,7 @@ async fn session_activity_requires_current_crm_access_but_keeps_an_individual_pi
     let access = CountingEntityAccessService::default();
     let receipt = EntityAccessReceipt::try_new_authenticated_user(
         MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
-        entity_access::domain::models::Entity {
+        entity_access_core::models::Entity {
             entity_id: Uuid::from_u128(100).to_string(),
             entity_type: EntityType::AgentSession,
         },

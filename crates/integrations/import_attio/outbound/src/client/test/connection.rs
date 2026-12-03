@@ -2,7 +2,7 @@
 //! mid-read.
 
 use super::*;
-use import_tracker::domain::model::UpstreamReason;
+use import_tracker_core::model::UpstreamReason;
 
 #[tokio::test(start_paused = true)]
 async fn an_inactive_token_must_be_reconnected() {
@@ -292,7 +292,7 @@ async fn a_user_without_attio_is_not_connected() {
 /// Read the stand-in while `change` alters the user's Attio connection once
 /// the last records query (deals) has been answered.
 async fn read_while_connection_changes(
-    change: impl Fn(&connectors::fake::FakeAccounts) + Send + Sync + 'static,
+    change: impl Fn(&connectors_outbound::fake::FakeAccounts) + Send + Sync + 'static,
 ) -> Result<Inventory, AttioError> {
     let standin = AttioStandin::new();
     let fake = FakeConnectors::new().with_catalog_app(ATTIO_APP);

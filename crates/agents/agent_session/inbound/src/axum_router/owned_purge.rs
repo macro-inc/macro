@@ -5,8 +5,8 @@ use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
 };
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 use macro_uuid::Uuid;
 use model_owner::Owner;
 use serde::Deserialize;

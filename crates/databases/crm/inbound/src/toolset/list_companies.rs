@@ -4,14 +4,11 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use entity_access::domain::{
-    models::{EntityType, TeamRole},
-    ports::EntityAccessService,
-};
-use properties::{PropertiesService, PropertyTargetKey};
+use {entity_access_core::models::EntityType, entity_access_core::models::TeamRole, entity_access_core::ports::EntityAccessService};
+use {properties_core::PropertiesService, properties_core::PropertyTargetKey};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 use crm_core::{

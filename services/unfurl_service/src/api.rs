@@ -1,8 +1,5 @@
 use crate::api::context::ApiContext;
-use ::unfurl::{
-    domain::{ports::UnfurlFetcher, service::UnfurlServiceImpl},
-    inbound::axum_router::UnfurlRouterState,
-};
+use {::unfurl_core::ports::UnfurlFetcher, ::unfurl_core::service::UnfurlServiceImpl, ::unfurl_inbound::axum_router::UnfurlRouterState};
 use anyhow::Context;
 use axum::Router;
 use utoipa::OpenApi;
@@ -77,7 +74,7 @@ mod tests {
     use super::*;
     use crate::http_safety::SsrfSafeHttpClient;
     use crate::unfurl::{GetUnfurlResponse, GetUnfurlResponseList};
-    use ::unfurl::outbound::ReqwestUnfurlFetcher;
+    use ::unfurl_outbound::ReqwestUnfurlFetcher;
     use axum::{
         body::Body,
         http::{Request, StatusCode},

@@ -4,8 +4,8 @@ use axum::{
     extract::{Path, State},
 };
 use chrono::{DateTime, Utc};
-use entity_access::domain::{models::ViewAccessLevel, ports::EntityAccessService};
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use serde::Serialize;
 use utoipa::ToSchema;

@@ -1,7 +1,7 @@
 use super::*;
 use agent_preview_core::testing::*;
 use axum::http::Request;
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use futures_util::StreamExt;
 use http_body_util::BodyExt;
 use tower::ServiceExt;

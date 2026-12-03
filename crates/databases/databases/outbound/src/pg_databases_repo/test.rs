@@ -1,8 +1,8 @@
-use activity::domain::ports::EntityActivityReads;
+use activity_core::ports::EntityActivityReads;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use sqlx::PgPool;
 
 use super::*;
@@ -555,10 +555,10 @@ async fn appearance_persists_without_changing_content_dates(pool: PgPool) {
         }),
         color: None,
     };
-    let update = activity::AppearanceUpdate {
+    let update = activity_core::AppearanceUpdate {
         appearance: appearance.clone(),
-        attribution: Some(activity::Attribution::direct(
-            activity::Actor::new_from_user(MacroUserIdStr::parse_from_str(USER).unwrap()),
+        attribution: Some(activity_core::Attribution::direct(
+            activity_core::Actor::new_from_user(MacroUserIdStr::parse_from_str(USER).unwrap()),
         )),
         event_id: Uuid::now_v7(),
         occurred_at: chrono::Utc::now(),
@@ -582,7 +582,7 @@ async fn appearance_persists_without_changing_content_dates(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(before, after);
-    let history = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
+    let history = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
     let records = history
         .entity_feed(
             EntityType::Database,
@@ -595,11 +595,11 @@ async fn appearance_persists_without_changing_content_dates(pool: PgPool) {
     assert_eq!(records.records.len(), 1);
     assert!(matches!(
         records.records[0].action,
-        activity::RecordedAction::Known(activity::Action::AppearanceChanged(_))
+        activity_core::RecordedAction::Known(activity_core::Action::AppearanceChanged(_))
     ));
     repo.set_appearance(
         id,
-        activity::AppearanceUpdate {
+        activity_core::AppearanceUpdate {
             appearance: entity_kind::EntityAppearance::default(),
             event_id: Uuid::now_v7(),
             ..update
@@ -629,13 +629,13 @@ async fn history_failure_rolls_back_appearance(pool: PgPool) {
     assert!(
         repo.set_appearance(
             id,
-            activity::AppearanceUpdate {
+            activity_core::AppearanceUpdate {
                 appearance: entity_kind::EntityAppearance {
                     icon: None,
                     color: Some(entity_kind::AppearanceColor::Blue),
                 },
-                attribution: Some(activity::Attribution::direct(
-                    activity::Actor::new_from_user(MacroUserIdStr::parse_from_str(USER).unwrap())
+                attribution: Some(activity_core::Attribution::direct(
+                    activity_core::Actor::new_from_user(MacroUserIdStr::parse_from_str(USER).unwrap())
                 )),
                 event_id: Uuid::now_v7(),
                 occurred_at: chrono::Utc::now(),

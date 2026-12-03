@@ -6,13 +6,11 @@ publish = false
 
 [dependencies]
 async-graphql = { workspace = true, features = ["dataloader"] }
-entity_access = { workspace = true, features = ["ports"] }
 futures = { workspace = true }
 graphql_common = { workspace = true }
 graphql_permission = { workspace = true }
 graphql_properties = { workspace = true }
 graphql_soup = { workspace = true }
-project = { workspace = true, features = ["ports"] }
 macro_user_id = { workspace = true }
 permissions_types = { workspace = true }
 entity_kind = { workspace = true }
@@ -20,9 +18,10 @@ tokio = { workspace = true, features = ["sync"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+project_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
-soup = { workspace = true, features = ["ports"] }
 soup_types = { workspace = true }
 pagination_types = { workspace = true }
 properties_types = { workspace = true }
@@ -32,3 +31,4 @@ chrono = { workspace = true }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 tracing-subscriber = { workspace = true }
+soup_core = {workspace = true, features = ["ports"], default-features = false}

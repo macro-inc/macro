@@ -1,7 +1,7 @@
 use super::*;
-use connectors::ApiResponse;
-use connectors::fake::{FakeConnection, FakeConnectors};
-use connectors::outbound::composition::Connectors;
+use connectors_core::models::ApiResponse;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use connectors_outbound::composition::Connectors;
 use http::{HeaderMap, StatusCode};
 use std::sync::Mutex;
 use strum::IntoEnumIterator;
@@ -443,7 +443,7 @@ fn bodies_never_reach_errors() {
         HubspotRead::Objects(ObjectType::Contact),
         TrackerError::Upstream {
             status: 400,
-            reason: import_tracker::domain::model::UpstreamReason::Other,
+            reason: import_tracker_core::model::UpstreamReason::Other,
         },
     );
     match error {

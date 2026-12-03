@@ -14,15 +14,12 @@ use axum::{
     routing::{get, post},
 };
 use axum_extra::extract::Cached;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use complete_graph::{GraphqlRequestParts, MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use graphql_soup::email_mutation_thread_loader;
-use macro_authorization::{
-    MacroUserAuthentication, OptionalMacroAuthorizationExtractor, UserOrInternalService,
-    UserOrInternalServiceAuthorization,
-};
+use {macro_authorization_core::models::MacroUserAuthentication, macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternalService, macro_authorization_inbound::UserOrInternalServiceAuthorization};
 use macro_user_id::user_id::MacroUserIdStr;
 use soup_sync_stream::PageBudget;
 use uuid::Uuid;
@@ -204,7 +201,7 @@ fn insert_graphql_context_data(
     stream_page: Option<PageBudget>,
 ) {
     data.insert(state.clone());
-    let saved_views: std::sync::Arc<dyn saved_views::domain::SavedViewApi> =
+    let saved_views: std::sync::Arc<dyn saved_views_core::SavedViewApi> =
         state.saved_views.clone();
     data.insert(saved_views);
 
@@ -228,7 +225,7 @@ fn insert_graphql_context_data(
         state.entity_access_service.clone(),
         macro_user_id.clone(),
     )
-    .with_managed_team_definitions(properties::ManagedTeamDefinitions::new(
+    .with_managed_team_definitions(properties_core::managed::ManagedTeamDefinitions::new(
         crate::api::context::managed_team_property_definitions(),
     ));
     let email_content_reader = complete_graph::EmailServiceEmailContentReader::new(
@@ -241,7 +238,7 @@ fn insert_graphql_context_data(
         user_id: macro_user_id.clone(),
         organization_id,
     });
-    data.insert(favorites::domain::models::FavoritesMutationActor {
+    data.insert(favorites_core::models::FavoritesMutationActor {
         user_id: macro_user_id.clone(),
         organization_id,
     });

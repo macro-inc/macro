@@ -1,7 +1,7 @@
 //! Creates channel call thread roots through the message service.
 use std::sync::{Arc, OnceLock};
 
-use messages::domain::api::CallRootPoster;
+use messages_core::api::CallRootPoster;
 use uuid::Uuid;
 
 use call_core::ports::ChannelThreads;

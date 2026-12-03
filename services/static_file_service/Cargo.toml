@@ -18,12 +18,11 @@ path = "src/doppler_config.rs"
 
 [features]
 dynamodb_client_test = []
-local_auth = ["macro_authorization/local_auth"]
+local_auth = []
 tree_trace = []
 
 [dependencies]
 # The session scope a code-mode credential signs, checked before handlers.
-agent_correlation = { workspace = true, features = ["http"] }
 anyhow = { workspace = true }
 aws-sdk-dynamodb = { workspace = true }
 aws-sdk-s3 = { workspace = true }
@@ -33,7 +32,6 @@ axum = { workspace = true, features = ["tower-log", "ws"] }
 chrono = { workspace = true }
 doppler-config = { workspace = true }
 macro_auth = { workspace = true }
-macro_authorization = { workspace = true, default-features = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_config = { workspace = true }
 macro_cors = { workspace = true }
@@ -59,6 +57,10 @@ uuid.workspace = true
 
 static_file_public_url = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+agent_correlation_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"], default-features = true}
 
 [dev-dependencies]
 macro_auth = { workspace = true, features = ["testing"] }

@@ -33,23 +33,10 @@ use axum::{
     response::IntoResponse,
     routing::{get, patch, post},
 };
-use entity_access::{
-    domain::{
-        models::{EditAccessLevel, MemberParticipantRole, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::{
-        CallAccessLevelExtractor, CallWithChannelIdAccessLevelExtractor,
-        ChannelAccessLevelExtractor,
-    },
-};
-use macro_authorization::{
-    AnyPrincipal, CODE_EXECUTION_HEADER, CredentialAttribution, CredentialOrigin,
-    MacroAuthorization, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, OptionalMacroAuthorizationExtractor, UserOrInternal, is_program_run,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::MemberParticipantRole, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::CallAccessLevelExtractor, entity_access_inbound::axum_extractors::CallWithChannelIdAccessLevelExtractor, entity_access_inbound::axum_extractors::ChannelAccessLevelExtractor};
+use {macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::CODE_EXECUTION_HEADER, macro_authorization_core::models::CredentialAttribution, macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::is_program_run};
 use model_error_response::ErrorResponse;
-use rate_limit::{RateLimitConfig, RateLimitKey, RateLimitService};
+use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitService};
 use uuid::Uuid;
 
 use call_core::models::{
@@ -308,7 +295,7 @@ impl<S: CallService> WebhookRouterState<S> {
 pub fn webhook_router<S, R, T>(state: WebhookRouterState<S>, rate_limiter: R) -> Router<T>
 where
     S: CallService,
-    R: rate_limit::RateLimitService + Clone + Send + Sync + 'static,
+    R: rate_limit_core::RateLimitService + Clone + Send + Sync + 'static,
     T: Send + Sync,
 {
     let preview = Router::new()
@@ -526,9 +513,9 @@ async fn refuse_program_link<Auth: MacroAuthorizationService>(
 ) -> axum::response::Response {
     use axum::extract::FromRequestParts as _;
     let (mut parts, body) = request.into_parts();
-    let principal = match macro_authorization::OptionalMacroAuthorizationExtractor::<
+    let principal = match macro_authorization_inbound::OptionalMacroAuthorizationExtractor::<
         Auth,
-        macro_authorization::AnyPrincipal,
+        macro_authorization_inbound::AnyPrincipal,
     >::from_request_parts(&mut parts, &authorization)
     .await
     {
@@ -536,10 +523,10 @@ async fn refuse_program_link<Auth: MacroAuthorizationService>(
         Err(rejection) => return rejection.into_response(),
     };
     let program = match &principal {
-        Some(macro_authorization::MacroAuthorization::User(user)) => {
-            macro_authorization::is_program_run(user.attribution(), &parts.headers)
+        Some(macro_authorization_core::models::MacroAuthorization::User(user)) => {
+            macro_authorization_inbound::is_program_run(user.attribution(), &parts.headers)
         }
-        Some(macro_authorization::MacroAuthorization::Bot(_)) => true,
+        Some(macro_authorization_core::models::MacroAuthorization::Bot(_)) => true,
         _ => parts.headers.contains_key(CODE_EXECUTION_HEADER),
     };
     if program {
@@ -979,7 +966,7 @@ pub async fn edit_call_record_handler<
 ) -> Result<StatusCode, CallHttpError> {
     // A scoped session shares nothing; this route's path can't say whether
     // its body does.
-    agent_correlation::context::refuse_sharing(
+    agent_attribution::context::refuse_sharing(
         request.share_permission.is_some() || request.share_with_team.is_some(),
     )
     .map_err(|refused| CallError::Forbidden(refused.to_string()))?;

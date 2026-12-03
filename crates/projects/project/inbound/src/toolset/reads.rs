@@ -4,7 +4,7 @@ use super::*;
 use ai_toolset::{AsyncTool, ServiceContext, ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::ViewAccessLevel;
+use entity_access_core::models::ViewAccessLevel;
 use project_core::{
     history::{
         InitiativeActivityCursor, InitiativeActivityPage, InitiativeActivityRange,

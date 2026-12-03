@@ -11,10 +11,7 @@ use documents_core::adapters::DocumentAdapters;
 use documents_core::ports::{
     DocumentService, create::DocumentCreationService, editing::EditingWorkerService,
 };
-use entity_access::domain::{
-    models::{EntityType, ViewAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

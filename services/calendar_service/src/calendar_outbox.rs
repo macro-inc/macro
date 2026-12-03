@@ -4,11 +4,7 @@
 mod test;
 
 use crate::backfill_queue::{CalendarBackfillMessage, CalendarBackfillQueueClient, MAX_BATCH};
-use calendar_events::domain::{
-    changes::{CalendarChangeLogPruner, CalendarChangeLogRetention},
-    ports::GoogleCalendarSyncRepository,
-    service::GoogleCalendarSyncScheduler,
-};
+use {calendar_events_core::changes::CalendarChangeLogPruner, calendar_events_core::changes::CalendarChangeLogRetention, calendar_events_core::ports::GoogleCalendarSyncRepository, calendar_events_core::service::GoogleCalendarSyncScheduler};
 use chrono::Utc;
 use sqlx::PgPool;
 use uuid::Uuid;

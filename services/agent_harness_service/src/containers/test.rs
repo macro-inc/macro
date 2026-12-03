@@ -1,13 +1,13 @@
 use super::*;
 use agent_fold::domain::service::FoldedMessageService;
-use agent_harness::domain::model::SandboxEgress;
-use agent_harness::outbound::daytona::AnthropicApiKey;
-use agent_harness::outbound::local::{LocalContainerManager, LocalSettings};
-use agent_harness::testing::helpers::egress::test_egress;
-use agent_inmem::domain::engine::{TurnEngine, TurnRequest};
-use agent_inmem::domain::mcp::NoMcpServers;
-use agent_inmem::domain::model_access::{InMemModelAccess, ModelAccess, ModelAccessError};
-use agent_inmem::outbound::log_frames::LogFrameSource;
+use agent_harness_core::model::SandboxEgress;
+use agent_harness_outbound::daytona::AnthropicApiKey;
+use {agent_harness_outbound::local::LocalContainerManager, agent_harness_outbound::local::LocalSettings};
+use agent_harness_core::testing::helpers::egress::test_egress;
+use {agent_inmem_core::engine::TurnEngine, agent_inmem_core::engine::TurnRequest};
+use agent_inmem_core::mcp::NoMcpServers;
+use {agent_inmem_core::model_access::InMemModelAccess, agent_inmem_core::model_access::ModelAccess, agent_inmem_core::model_access::ModelAccessError};
+use agent_inmem_outbound::log_frames::LogFrameSource;
 use agent_session::domain::model::{ClaimOutcome, ReplicaId};
 use agent_session::domain::ports::{AgentSessionRepo, NoOpRealtime, SessionOwnership};
 use agent_session::domain::ports::{
@@ -284,12 +284,12 @@ async fn resuming_a_session_a_live_peer_manages_is_refused_without_rotating() {
 #[test]
 fn the_in_process_runtime_and_the_harness_agree_on_macros_server_names() {
     assert_eq!(
-        agent_inmem::domain::mcp::MACRO_MCP_NAME,
-        agent_harness::domain::model::MACRO_MCP_NAME
+        agent_inmem_core::mcp::MACRO_MCP_NAME,
+        agent_harness_core::model::MACRO_MCP_NAME
     );
     assert_eq!(
-        agent_inmem::domain::mcp::MACRO_INTERNAL_MCP_NAME,
-        agent_harness::domain::model::INTERNAL_MCP_NAME
+        agent_inmem_core::mcp::MACRO_INTERNAL_MCP_NAME,
+        agent_harness_core::model::INTERNAL_MCP_NAME
     );
 }
 

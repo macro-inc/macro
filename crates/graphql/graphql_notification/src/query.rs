@@ -1,7 +1,7 @@
 //! GraphQL arguments for an existing notification edge.
 
 use async_graphql::InputObject;
-use notification::domain::models::entity_query::EntityNotificationQuery;
+use notification_core::models::entity_query::EntityNotificationQuery;
 use notification_state::graphql::GraphqlNotificationState;
 
 /// Filters applied before the per-entity notification limit.

@@ -1,6 +1,6 @@
 use super::*;
 use agent_session_core::testing::InMemoryAgentSessionRepo;
-use entity_access::domain::ports::NoOpEntityAccessService;
+use entity_access_core::ports::NoOpEntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 #[tokio::test]

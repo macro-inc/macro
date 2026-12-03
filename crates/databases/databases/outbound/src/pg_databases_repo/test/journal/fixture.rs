@@ -6,11 +6,9 @@ use databases_types::{
     CellValue, CellWrite, ColumnChange, ColumnKind, DatabaseOp, NewColumn, NewOption, OpResult,
     OptionId, OptionRef, RowChange, RowChanges, RowsChange, RowsResult,
 };
-use entity_access::domain::models::{
-    AccessLevel, EditAccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
-};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use sqlx::PgPool;
 
 use super::{insert_named_user, service};

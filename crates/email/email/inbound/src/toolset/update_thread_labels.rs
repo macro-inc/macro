@@ -8,7 +8,7 @@ use email_core::models::{
 };
 use email_core::ports::{EmailService, GmailTokenProvider};
 use email_thread_id::EmailThreadId;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -267,7 +267,7 @@ where
             label_id,
             self.add,
         );
-        let result = agent_correlation::context::as_program(write)
+        let result = agent_attribution::context::as_program(write)
             .await
             .map_err(|e| ToolCallError {
                 description: format!("Failed to update thread labels: {e}"),

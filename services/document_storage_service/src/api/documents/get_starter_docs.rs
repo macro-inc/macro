@@ -1,7 +1,7 @@
 use crate::api::context::AuthorizationService;
 use crate::api::documents::initialize_starter_docs::{HOW_TO_GUIDE_NAME, starter_doc_id};
 use axum::Json;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::GenericErrorResponse;
 use utoipa::ToSchema;
 

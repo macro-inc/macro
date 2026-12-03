@@ -2,7 +2,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::Utc;
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 
 use super::BrokerInitiativeEventPublisher;
 use project_core::events::{

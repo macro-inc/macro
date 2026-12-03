@@ -1,8 +1,8 @@
 //! Receipt minting and error mapping shared by the entity lifecycle tools.
 
 use ai_toolset::{RequestContext, ToolCallError};
-use entity_access::domain::models::{AccessError, EntityAccessReceipt, RequiredPermission};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission};
+use entity_access_core::ports::EntityAccessService;
 use entity_kind::{Entity, EntityType};
 use entity_mutation_core::{EntityMutationEffect, EntityMutationErrorCode};
 

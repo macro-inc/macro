@@ -6,25 +6,8 @@ version = "0.1.0"
 
 [features]
 ai_billing = ["outbound", "teams_core/ai_billing"]
-ai_tools = [
-  "dep:ai_toolset",
-  "dep:async-trait",
-  "dep:schemars",
-  "entity_access/ports",
-  "ports",
-  "teams_core/ai_tools",
-]
-axum = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:stripe_provider",
-  "dep:utoipa",
-  "entity_access/axum",
-  "entity_access/inbound",
-  "entity_access/ports",
-  "teams_core/axum",
-]
+ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars", "entity_access_core/ports", "ports", "teams_core/ai_tools"]
+axum = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:stripe_provider", "dep:utoipa", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "teams_core/axum"]
 default = [
   "ai_tools",
   "axum",
@@ -45,8 +28,6 @@ ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
-entity_access = { workspace = true, features = ["ports"] }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true, optional = true }
 non_empty = { workspace = true }
@@ -59,13 +40,17 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 bot_id = { workspace = true }
 model_user = { workspace = true }
-roles_and_permissions = { workspace = true, features = ["outbound"] }
 serde_json = { workspace = true }
 shared_entity_registry = { workspace = true }
 team_id = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
+roles_and_permissions_core = {workspace = true, features = ["outbound", "ports"], default-features = false}

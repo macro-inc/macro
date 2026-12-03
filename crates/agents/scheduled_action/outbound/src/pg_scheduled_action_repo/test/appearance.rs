@@ -1,6 +1,6 @@
 use super::*;
-use activity::domain::ports::{ActivityReads, EntityActivityReads};
-use activity::{Action, Actor, Attribution, RecordedAction};
+use {activity_core::ports::ActivityReads, activity_core::ports::EntityActivityReads};
+use {activity_core::Action, activity_core::Actor, activity_core::Attribution, activity_core::RecordedAction};
 use entity_kind::{AppearanceColor, EntityAppearance};
 use scheduled_action_core::appearance::{AppearanceChooser, AppearanceSet, ChangeAppearance};
 use std::num::NonZeroU32;
@@ -56,7 +56,7 @@ async fn appearance_and_history_commit_without_changing_scheduling(pool: PgPool)
     assert_eq!(after.claimed, before.claimed);
     assert_eq!(after.event_activated_at, before.event_activated_at);
     assert_eq!(after.enabled, before.enabled);
-    let history = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool);
+    let history = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool);
     let records = history
         .entity_feed(
             entity_kind::EntityType::ScheduledAction,
@@ -237,7 +237,7 @@ async fn choosing_the_current_look_still_keeps_it(pool: PgPool) {
         repo.get_action(&id).await.unwrap().unwrap().appearance,
         EntityAppearance::default()
     );
-    let history = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool);
+    let history = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool);
     assert!(
         history
             .entity_feed(
@@ -406,7 +406,7 @@ async fn chosen_on_an_older_replica(pool: &PgPool, id: Uuid, look: &EntityAppear
     .execute(&mut *tx)
     .await
     .unwrap();
-    activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[activity])
+    activity_outbound::pg_activity_repo::insert_activities(&mut *tx, &[activity])
         .await
         .unwrap();
     tx.commit().await.unwrap();

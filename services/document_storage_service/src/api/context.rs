@@ -1,45 +1,17 @@
-use contacts::domain::list_writes::ListWritesGate;
-use contacts::domain::service::SqsContactsIngress;
-use contacts::outbound::ingress::SqsContactsQueue;
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
+use contacts_core::list_writes::ListWritesGate;
+use contacts_core::service::SqsContactsIngress;
+use contacts_outbound::ingress::SqsContactsQueue;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 
 use crate::{config::Config, service::s3::S3};
-use account_manager::{
-    domain::service::AccountManagerServiceImpl,
-    inbound::axum_router::AccountManagerRouterState,
-    outbound::{
-        dm_delivery::DmAccountManagerDelivery, pg_account_manager_repo::PgAccountManagerRepo,
-    },
-};
+use {account_manager_core::service::AccountManagerServiceImpl, account_manager_inbound::axum_router::AccountManagerRouterState, account_manager_outbound::dm_delivery::DmAccountManagerDelivery, account_manager_outbound::pg_account_manager_repo::PgAccountManagerRepo};
 use axum::extract::FromRef;
-use bots::{
-    domain::service::BotServiceImpl,
-    inbound::{axum_router::BotsRouterState, channel_webhook_router::ChannelBotWebhookRouterState},
-    outbound::pg_bots_repo::PgBotsRepo,
-};
-use calcom_webhooks::{
-    domain::service::CalWebhookServiceImpl, inbound::cal_webhook_router::CalWebhookRouterState,
-    outbound::analytics_client::AnalyticsClientSink,
-};
-use calendar_events::{
-    domain::{ports::CalendarEventLabelReader, service::CalendarService},
-    inbound::axum_router::CalendarRouterState,
-    outbound::pg::PgCalendarRepository,
-};
-use call::{
-    domain::service::CallServiceImpl,
-    inbound::axum_router::{CallRouterState, InternalCallRouterState, WebhookRouterState},
-    outbound::{livekit_rtc_client::LivekitRtcClient, pg_call_repo::PgCallRepo},
-};
-use channel_labels::{
-    domain::service::ChannelLabelsServiceImpl, inbound::axum_router::ChannelLabelsRouterState,
-    outbound::pg_channel_labels_repo::PgChannelLabelsRepo,
-};
-use channels::domain::{
-    list_service::ChannelListServiceImpl,
-    service::ChannelServiceImpl,
-    side_effects::{ChannelSideEffectService, SpawnedChannelEventDispatcher},
-};
+use {bots_core::service::BotServiceImpl, bots_inbound::axum_router::BotsRouterState, bots_inbound::channel_webhook_router::ChannelBotWebhookRouterState, bots_outbound::pg_bots_repo::PgBotsRepo};
+use {calcom_webhooks_core::service::CalWebhookServiceImpl, calcom_webhooks_inbound::cal_webhook_router::CalWebhookRouterState, calcom_webhooks_outbound::analytics_client::AnalyticsClientSink};
+use {calendar_events_core::ports::CalendarEventLabelReader, calendar_events_core::service::CalendarService, calendar_events_inbound::axum_router::CalendarRouterState, calendar_events_outbound::pg::PgCalendarRepository};
+use {call_core::service::CallServiceImpl, call_inbound::axum_router::CallRouterState, call_inbound::axum_router::InternalCallRouterState, call_inbound::axum_router::WebhookRouterState, call_outbound::livekit_rtc_client::LivekitRtcClient, call_outbound::pg_call_repo::PgCallRepo};
+use {channel_labels_core::service::ChannelLabelsServiceImpl, channel_labels_inbound::axum_router::ChannelLabelsRouterState, channel_labels_outbound::pg_channel_labels_repo::PgChannelLabelsRepo};
+use {channels_core::list_service::ChannelListServiceImpl, channels_core::service::ChannelServiceImpl, channels_core::side_effects::ChannelSideEffectService, channels_core::side_effects::SpawnedChannelEventDispatcher};
 use channels_inbound::{axum_router::ChannelsRouterState, list_router::ChannelListRouterState};
 use channels_outbound::{
     connection_gateway_realtime::ConnectionGatewayChannelRealtimePublisher,
@@ -49,10 +21,7 @@ use channels_outbound::{
     pg_channels_repo::PgChannelsRepo,
     pg_side_effect_context::PgChannelSideEffectContext,
 };
-use connection::{
-    domain::service::ConnectionServiceImpl,
-    outbound::connection_gateway_client::ConnectionGatewayImpl,
-};
+use {connection_core::service::ConnectionServiceImpl, connection_outbound::connection_gateway_client::ConnectionGatewayImpl};
 use connection_gateway_client::client::ConnectionGatewayClient;
 use documents_hex::domain::ports::{
     TaskPropertiesPort, credited_task_edit_receipt, task_property_edit_receipt,
@@ -66,131 +35,71 @@ use documents_hex::outbound::document_purge::{
 use documents_hex::outbound::pg_document_repo::PgDocumentRepo;
 use documents_hex::outbound::s3_upload_url::S3UploadUrlAdapter;
 use dynamodb_client::DynamodbClient;
-use email::{
-    domain::{ports::ReadonlyEmailPreviewAdapter, service::EmailServiceImpl},
-    outbound::EmailPgRepo,
-};
-use entity_access::domain::{
-    models::{EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, ViewAccessLevel},
-    service::EntityAccessServiceImpl,
-};
+use {email_core::ports::ReadonlyEmailPreviewAdapter, email_core::service::EmailServiceImpl, email_outbound::EmailPgRepo};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
-use favorites::{
-    domain::{mutation_service::FavoritesMutationServiceImpl, service::FavoritesServiceImpl},
-    inbound::axum_router::FavoritesRouterState,
-    outbound::pg_favorites_repo::PgFavoritesRepo,
-};
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
-use user_api_key::{
-    domain::service::UserApiKeyServiceImpl, inbound::axum_router::UserApiKeyRouterState,
-    outbound::pg_user_api_keys_repo::PgUserApiKeysRepo,
-};
+use {favorites_core::mutation_service::FavoritesMutationServiceImpl, favorites_core::service::FavoritesServiceImpl, favorites_inbound::axum_router::FavoritesRouterState, favorites_outbound::pg_favorites_repo::PgFavoritesRepo};
+use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
+use {user_api_key_core::service::UserApiKeyServiceImpl, user_api_key_inbound::axum_router::UserApiKeyRouterState, user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo};
 
 use agent_session::{
     domain::search::{AgentSessionSearchMetadataService, AgentSessionSearchMetadataServiceImpl},
     outbound::postgres::PgAgentSessionRepo,
 };
-use channels::domain::channel_names::ChannelNames;
+use channels_core::channel_names::ChannelNames;
 use channels_outbound::channel_name::PgChannelNames;
-use collab_surface::inbound::axum_router::CollabSurfaceRouterState;
+use collab_surface_inbound::axum_router::CollabSurfaceRouterState;
 use databases::{
     inbound::axum_router::DatabasesRouterState,
     outbound::gateway_event_publisher::GatewayTableEventPublisher, wiring::PgDatabasesService,
 };
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use foreign_entity::{
-    domain::service::ForeignEntityServiceImpl, inbound::axum_router::ForeignEntityRouterState,
-    outbound::pg_foreign_entity_repo::PgForeignEntityRepo,
-};
-use frecency::{domain::services::FrecencyQueryServiceImpl, outbound::postgres::FrecencyPgStorage};
-use github::domain::service::{GithubSyncServiceImpl, PullRequestIndexService};
-use github::inbound::pull_request_index_router::PullRequestIndexRouterState;
-use github::outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
-use github::outbound::github_sync_client::GithubSyncClientImpl;
-use github::outbound::pg_github_sync_repo::PgGithubSyncRepo;
-use github::outbound::pull_request_diff::GithubPullRequestDiffClient;
-use github_pull_requests::{
-    domain::service::{
-        GithubPullRequestChangesServiceImpl, GithubPullRequestChangesetStore,
-        GithubPullRequestServiceImpl,
-    },
-    inbound::{
-        axum_router::GithubPullRequestRouterState,
-        changes_router::GithubPullRequestChangesRouterState,
-    },
-    outbound::{
-        pg_github_pull_request_repo::PgGithubPullRequestRepo,
-        s3_patch_store::S3GithubPullRequestPatchStore,
-    },
-};
+use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_inbound::axum_router::ForeignEntityRouterState, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
+use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
+use {github_core::service::GithubSyncServiceImpl, github_core::service::PullRequestIndexService};
+use github_inbound::pull_request_index_router::PullRequestIndexRouterState;
+use github_outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
+use github_outbound::github_sync_client::GithubSyncClientImpl;
+use github_outbound::pg_github_sync_repo::PgGithubSyncRepo;
+use github_outbound::pull_request_diff::GithubPullRequestDiffClient;
+use {github_pull_requests_core::service::GithubPullRequestChangesServiceImpl, github_pull_requests_core::service::GithubPullRequestChangesetStore, github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_inbound::axum_router::GithubPullRequestRouterState, github_pull_requests_inbound::changes_router::GithubPullRequestChangesRouterState, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo, github_pull_requests_outbound::s3_patch_store::S3GithubPullRequestPatchStore};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use macro_authorization::{
-    MacroAuthJwtValidator, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-};
+use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
 use macro_env_var::env_var;
 use macro_sha_count_client::Redis;
-use notification::domain::service::SqsNotificationIngress;
+use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 use opensearch_client::OpensearchClient;
-use project::{
-    domain::service::InitiativeServiceImpl, inbound::axum_router::InitiativeRouterState,
-    outbound::PgInitiativeRepo,
-};
-use projects_hex::{
-    domain::service::ProjectServiceImpl,
-    inbound::axum_router::ProjectRouterState,
-    outbound::{
-        DynamoBulkUploadAdapter, PgProjectRepo, S3ProjectUploadAdapter, ShaCountAdapter,
-        SqsProjectSearchIndexer,
-    },
-};
-use properties::{
-    NotificationServiceImpl, PermissionServiceImpl, PropertiesPgRepo, PropertiesServiceImpl,
-};
+use {project_core::service::InitiativeServiceImpl, project_inbound::axum_router::InitiativeRouterState, project_outbound::PgInitiativeRepo};
+use {folder_core::service::ProjectServiceImpl, folder_inbound::axum_router::ProjectRouterState, folder_outbound::DynamoBulkUploadAdapter, folder_outbound::PgProjectRepo, folder_outbound::S3ProjectUploadAdapter, folder_outbound::ShaCountAdapter, folder_outbound::SqsProjectSearchIndexer};
+use {properties_outbound::notification_service::NotificationServiceImpl, properties_outbound::permission_service::PermissionServiceImpl, properties_outbound::properties_pg_repo::PropertiesPgRepo, properties_core::PropertiesServiceImpl};
 use properties_inbound::axum_router::PropertiesRouterState;
 use properties_types::service::property_change_source::PropertyChangeSource;
 use properties_types::service::property_value::PropertyValue;
 use readonly_pool::ReadOnlyPool;
-use reminders::{
-    inbound::axum_router::RemindersRouterState, outbound::pg_reminders_repo::PgRemindersRepo,
-};
+use {reminders_inbound::axum_router::RemindersRouterState, reminders_outbound::pg_reminders_repo::PgRemindersRepo};
 use search_service::SearchHandlerState;
 use search_service::outbound::adapters::PgSearchAdapters;
-use soup::{
-    domain::service::SoupImpl, inbound::axum_router::SoupRouterState,
-    outbound::pg_soup_repo::PgSoupRepo,
-};
+use {soup_core::service::SoupImpl, soup_inbound::axum_router::SoupRouterState, soup_outbound::pg_soup_repo::PgSoupRepo};
 use soup_realtime_core::service::SoupRealtimeConsumerService;
 use soup_realtime_outbound::soup_consumer::SoupTopicConsumer;
 use sqlx::PgPool;
 use std::sync::Arc;
 use sync_service_client::SyncServiceClient;
-use system_properties::{
-    PgSystemPropertiesRepository, StatusOption, SystemPropertiesService as _,
-    SystemPropertiesServiceImpl, SystemPropertyKey,
-};
-use webhook::{
-    domain::service::WebhookServiceImpl,
-    domain::stream::WebhookEventStreamServiceImpl,
-    inbound::axum_router::WebhookRouterState as MacroWebhookRouterState,
-    inbound::stream_router::WebhookStreamRouterState,
-    outbound::{
-        http_validator::ReqwestWebhookValidationClient,
-        pg_repository::PgRepository as PgWebhookRepo,
-    },
-};
+use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::model::StatusOption, system_properties_core::service::SystemPropertiesService as _, system_properties_core::service::SystemPropertiesServiceImpl, system_properties_core::model::SystemPropertyKey};
+use {webhook_core::service::WebhookServiceImpl, webhook_core::stream::WebhookEventStreamServiceImpl, webhook_inbound::axum_router::WebhookRouterState as MacroWebhookRouterState, webhook_inbound::stream_router::WebhookStreamRouterState, webhook_outbound::http_validator::ReqwestWebhookValidationClient, webhook_outbound::pg_repository::PgRepository as PgWebhookRepo};
 
 /// Event broker shared by DSS services.
 pub(crate) type DssEventBroker =
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>;
 
 /// The notification service behind the GraphQL mutations that change a
 /// notification's state. Unlike [`agent_tools::ToolNotificationService`], it
 /// publishes each change, so the viewer's other sessions and the server's
 /// own live feeds and unread counts hear a read or a done made here.
 pub(crate) type GraphqlNotificationWriter =
-    notification::domain::service::NotificationReaderService<
+    notification_core::service::NotificationReaderService<
         notification_outbound::repository::DbNotificationRepository<sqlx::PgPool>,
         agent_tools::ToolNotificationQueue,
         agent_tools::NoOpSnsEndpointManager,
@@ -200,67 +109,67 @@ pub(crate) type GraphqlNotificationWriter =
     >;
 
 /// CRM service for DSS — no-op resolver since DSS doesn't populate.
-pub(crate) type DssCrmService = crm::domain::service::CrmServiceImpl<
-    crm::outbound::companies_repo::CompaniesRepositoryImpl,
-    crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+pub(crate) type DssCrmService = crm_core::service::CrmServiceImpl<
+    crm_outbound::companies_repo::CompaniesRepositoryImpl,
+    crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
 >;
 
 pub(crate) type DssEmailService = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
-    email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
+    email_outbound::sqs_enqueuer::SqsEmailEnqueuer,
     DssCrmService,
     EntityAccessManagementService,
     DssEventBroker,
 >;
 
 /// CRM router state.
-pub(crate) type DssCrmStageService = crm::domain::stages::CrmStageServiceImpl<
-    crm::outbound::companies_repo::CompaniesRepositoryImpl,
-    crm::outbound::stage_definitions::PropertiesStageDefinitionStore<PropertiesService>,
+pub(crate) type DssCrmStageService = crm_core::stages::CrmStageServiceImpl<
+    crm_outbound::companies_repo::CompaniesRepositoryImpl,
+    crm_outbound::stage_definitions::PropertiesStageDefinitionStore<PropertiesService>,
 >;
 
-pub(crate) type DssPipelineService = crm::domain::pipelines::PipelineServiceImpl<
-    crm::outbound::pipelines::PgPipelineRepo<
+pub(crate) type DssPipelineService = crm_core::pipelines::PipelineServiceImpl<
+    crm_outbound::pipelines::PgPipelineRepo<
         databases::outbound::pg_cell_store::PgCellStore<PropertiesPgRepo>,
     >,
     DatabasesServiceType,
     EntityAccessService,
-    crm::outbound::stage_definitions::PropertiesStageDefinitionStore<PropertiesService>,
+    crm_outbound::stage_definitions::PropertiesStageDefinitionStore<PropertiesService>,
 >;
-pub(crate) type DssPipelineState = crm::inbound::pipelines::PipelineRouterState<
+pub(crate) type DssPipelineState = crm_inbound::pipelines::PipelineRouterState<
     DssPipelineService,
     EntityAccessService,
     AuthorizationService,
 >;
 
 pub(crate) type DssPipelineWorkflowState =
-    crm::inbound::pipeline_workflows::PipelineWorkflowRouterState<
+    crm_inbound::pipeline_workflows::PipelineWorkflowRouterState<
         agent_tools::ToolPipelineWorkflows,
         agent_tools::ToolCrmTransferService,
         AuthorizationService,
     >;
 
 /// Merging duplicate CRM records, across every owner of rows that name them.
-pub(crate) type DssMergeService = crm::domain::record_merge::service::RecordMergeService<
-    crm::outbound::record_merge::PgRecordMergeRepository<DatabasesServiceType>,
+pub(crate) type DssMergeService = crm_core::record_merge::service::RecordMergeService<
+    crm_outbound::record_merge::PgRecordMergeRepository<DatabasesServiceType>,
 >;
-pub(crate) type DssMergeState = crm::inbound::record_merge::MergeRouterState<
+pub(crate) type DssMergeState = crm_inbound::record_merge::MergeRouterState<
     DssMergeService,
     EntityAccessService,
     AuthorizationService,
 >;
 
-pub(crate) type DssRemovalService = crm::domain::mailbox_removal::service::MailboxRemovalService<
-    crm::outbound::companies_repo::CompaniesRepositoryImpl,
+pub(crate) type DssRemovalService = crm_core::mailbox_removal::service::MailboxRemovalService<
+    crm_outbound::companies_repo::CompaniesRepositoryImpl,
 >;
-pub(crate) type DssRemovalState = crm::inbound::mailbox_removal::RemovalRouterState<
+pub(crate) type DssRemovalState = crm_inbound::mailbox_removal::RemovalRouterState<
     DssRemovalService,
     EntityAccessService,
     AuthorizationService,
 >;
 
-pub(crate) type DssCrmState = crm::inbound::axum_router::CrmRouterState<
+pub(crate) type DssCrmState = crm_inbound::axum_router::CrmRouterState<
     DssCrmService,
     DssCrmStageService,
     EntityAccessService,
@@ -275,7 +184,7 @@ pub(crate) type DssSoupService = SoupImpl<
         ReadonlyEmailPreviewAdapter<DssEmailService>,
     >,
     ChannelListServiceImpl<PgChannelsRepo, PgChannelsRepo, FrecencyPgStorage>,
-    call::domain::service::CallRecordQueryServiceImpl<call::outbound::pg_call_repo::PgCallRepo>,
+    call_core::service::CallRecordQueryServiceImpl<call_outbound::pg_call_repo::PgCallRepo>,
     DssCrmService,
     GithubPullRequestServiceType,
 >;
@@ -288,7 +197,7 @@ pub(crate) type DssSoupRealtimeService = SoupRealtimeConsumerService<SoupTopicCo
 
 /// Realtime notification consumer service used by GraphQL subscriptions.
 pub(crate) type DssNotificationRealtimeService =
-    notification::domain::service::WebSocketNotificationConsumerService<
+    notification_core::service::WebSocketNotificationConsumerService<
         notification_outbound::notification_consumer::NotificationTopicConsumer<
             model_notifications::NotifEvent,
         >,
@@ -297,7 +206,7 @@ pub(crate) type DssNotificationRealtimeService =
 
 /// Realtime activity consumer service used by GraphQL subscriptions.
 pub(crate) type DssActivityRealtimeService =
-    activity::ActivityRealtimeConsumerService<activity::ActivityTopicConsumer>;
+    activity_core::ActivityRealtimeConsumerService<activity_outbound::activity_topic_consumer::ActivityTopicConsumer>;
 
 /// GraphQL Soup schema wired to the DSS services; the `ApiContext` state
 /// parameter lets GraphQL resolvers run the same axum extractors as the REST
@@ -326,9 +235,9 @@ pub(crate) type DssGraphqlSoupSchema = complete_graph::SharedSoupSchema<
 
 /// GraphQL activity reader over the Postgres activity log (readonly pool).
 pub(crate) type DssActivityReader = complete_graph::ActivityPortReader<
-    activity::domain::visible_reads::VisibleActivityReads<
-        activity::outbound::pg_activity_repo::PgActivityRepo,
-        activity::outbound::entity_access_audience::EntityAccessActivityAudience<
+    activity_core::visible_reads::VisibleActivityReads<
+        activity_outbound::pg_activity_repo::PgActivityRepo,
+        activity_outbound::entity_access_audience::EntityAccessActivityAudience<
             EntityAccessService,
         >,
     >,
@@ -358,17 +267,17 @@ pub(crate) type DssCalendarState = CalendarRouterState<DssCalendarService, Autho
 
 /// Service for asking to join calendar events shared with a channel.
 pub(crate) type DssCalendarJoinRequestService =
-    calendar_events::domain::join_requests::CalendarJoinRequestServiceImpl<
+    calendar_events_core::join_requests::CalendarJoinRequestServiceImpl<
         PgCalendarRepository,
-        calendar_events::outbound::notification_notifier::NotificationCalendarJoinRequestNotifier<
+        calendar_events_outbound::notification_notifier::NotificationCalendarJoinRequestNotifier<
             NotificationIngressType,
         >,
-        calendar_events::outbound::gateway_refresh::GatewayCalendarRefresh,
+        calendar_events_outbound::gateway_refresh::GatewayCalendarRefresh,
     >;
 
 /// Calendar join-request router state.
 pub(crate) type DssCalendarJoinRequestState =
-    calendar_events::inbound::join_request_router::CalendarJoinRequestRouterState<
+    calendar_events_inbound::join_request_router::CalendarJoinRequestRouterState<
         DssCalendarJoinRequestService,
         AuthorizationService,
     >;
@@ -405,7 +314,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         source: Option<&PropertyChangeSource>,
         status: &str,
     ) -> anyhow::Result<()> {
-        use properties::PropertiesService as _;
+        use properties_core::PropertiesService as _;
 
         let status_option = StatusOption::try_from(status).map_err(|e| anyhow::anyhow!(e))?;
         let current = self
@@ -450,7 +359,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         property_definition_id: uuid::Uuid,
         value: Option<properties_types::api::requests::SetPropertyValue>,
     ) -> anyhow::Result<()> {
-        use properties::PropertiesService as _;
+        use properties_core::PropertiesService as _;
 
         let entity_access_receipt =
             task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
@@ -467,7 +376,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         from_task_id: &str,
         to_task_id: &str,
     ) -> anyhow::Result<()> {
-        use system_properties::SystemPropertiesService as _;
+        use system_properties_core::service::SystemPropertiesService as _;
 
         self.system_properties
             .copy_task_properties(from_task_id, to_task_id)
@@ -477,8 +386,8 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
 }
 
 pub(crate) type EntityAccessManagementService =
-    entity_access_management::domain::service::EntityAccessManagementServiceImpl<
-        entity_access_management::outbound::PgRepository,
+    entity_access_management_core::service::EntityAccessManagementServiceImpl<
+        entity_access_management_outbound::PgRepository,
     >;
 
 pub(crate) type DocumentService = DocumentServiceImpl<
@@ -504,10 +413,10 @@ pub(crate) type DssDocumentPurger = DocumentPurger<
 pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 
 pub(crate) type AccessRequestsState =
-    access_requests::inbound::axum_router::AccessRequestsRouterState<
-        access_requests::outbound::postgres::PgRequestRepository,
+    access_requests_inbound::axum_router::AccessRequestsRouterState<
+        access_requests_outbound::postgres::PgRequestRepository,
         EntityAccessService,
-        access_requests::domain::ports::SystemClock,
+        access_requests_core::ports::SystemClock,
         AuthorizationService,
     >;
 
@@ -576,7 +485,7 @@ pub(crate) type DssBotService = BotServiceImpl<
     PgBotsRepo,
     DssEventBroker,
     DssHarnessService,
-    agent_tools::ConnectorsAppCatalog<connectors::outbound::composition::Connectors>,
+    agent_tools::ConnectorsAppCatalog<connectors_outbound::composition::Connectors>,
 >;
 
 /// Type alias for the bots router state.
@@ -584,14 +493,14 @@ pub(crate) type DssBotsState =
     BotsRouterState<DssBotService, EntityAccessService, AuthorizationService>;
 
 /// Type alias for the harnesses service wired into DSS.
-pub(crate) type DssHarnessService = harnesses::domain::service::HarnessServiceImpl<
-    harnesses::outbound::pg_harness_repo::PgHarnessRepo,
+pub(crate) type DssHarnessService = harnesses_core::service::HarnessServiceImpl<
+    harnesses_outbound::pg_harness_repo::PgHarnessRepo,
     hosted_runtimes::outbound::pg::PgComputerAgents,
 >;
 
 /// Type alias for the harnesses router state.
 pub(crate) type DssHarnessesState =
-    harnesses::inbound::axum_router::HarnessesRouterState<DssHarnessService, AuthorizationService>;
+    harnesses_inbound::axum_router::HarnessesRouterState<DssHarnessService, AuthorizationService>;
 
 /// Type alias for the channel bot webhook router state.
 pub(crate) type DssChannelBotWebhookState =
@@ -599,23 +508,23 @@ pub(crate) type DssChannelBotWebhookState =
 
 /// Shared messages use the same parent access and authentication services as DSS.
 pub(crate) type DssMessagesState =
-    messages::inbound::axum_router::MessagesRouterState<EntityAccessService, AuthorizationService>;
+    messages_inbound::axum_router::MessagesRouterState<EntityAccessService, AuthorizationService>;
 
 /// Document discussion delivery shared by the message service and PDF annotation edits.
-pub(crate) type DssDiscussionDelivery = messages::domain::delivery::DiscussionDelivery<
-    messages::outbound::pg_discussion_context::ParentDiscussionContext<
-        project::outbound::InitiativeMessageParentReader<project::outbound::PgInitiativeRepo>,
+pub(crate) type DssDiscussionDelivery = messages_core::delivery::DiscussionDelivery<
+    messages_outbound::pg_discussion_context::ParentDiscussionContext<
+        project_outbound::InitiativeMessageParentReader<project_outbound::PgInitiativeRepo>,
         PropertiesService,
     >,
-    messages::outbound::entity_access_audience::EntityAccessMessageAudience<EntityAccessService>,
-    messages::outbound::connection_gateway::ConnectionGatewayMessages,
-    messages::outbound::notification_sender::MessageNotificationSender<NotificationIngressType>,
-    messages::outbound::pg_discussion_context::PgDiscussionContext,
+    messages_outbound::entity_access_audience::EntityAccessMessageAudience<EntityAccessService>,
+    messages_outbound::connection_gateway::ConnectionGatewayMessages,
+    messages_outbound::notification_sender::MessageNotificationSender<NotificationIngressType>,
+    messages_outbound::pg_discussion_context::PgDiscussionContext,
 >;
 
 /// PDF annotation geometry edits and deletes authorized through document access.
-pub(crate) type DssAnnotationService = messages::domain::annotations::AnnotationService<
-    messages::outbound::pg_annotation_repo::PgAnnotationRepository,
+pub(crate) type DssAnnotationService = messages_core::annotations::AnnotationService<
+    messages_outbound::pg_annotation_repo::PgAnnotationRepository,
     EntityAccessService,
     DssDiscussionDelivery,
 >;
@@ -626,7 +535,7 @@ pub(crate) type CallConnectionService =
 
 /// Type alias for the VoIP push sender (optional at runtime via `Option`).
 pub(crate) type DssVoipPushSender = Option<
-    notification::domain::service::VoipPushServiceImpl<
+    notification_core::service::VoipPushServiceImpl<
         notification_outbound::repository::DbNotificationRepository<sqlx::PgPool>,
         notification_outbound::mobile::MobilePushAdapter<aws_sdk_sns::Client>,
     >,
@@ -639,10 +548,10 @@ pub(crate) type DssCallService = CallServiceImpl<
     CallConnectionService,
     EntityAccessService,
     NotificationIngressType,
-    Option<call::outbound::s3_recording_storage::S3RecordingStorage>,
-    call::outbound::ai_call_summarizer::AiCallSummarizer,
+    Option<call_outbound::s3_recording_storage::S3RecordingStorage>,
+    call_outbound::ai_call_summarizer::AiCallSummarizer,
     DssVoipPushSender,
-    call::outbound::pg_voice_repo::PgVoiceRepo,
+    call_outbound::pg_voice_repo::PgVoiceRepo,
     DssEventBroker,
 >;
 
@@ -657,8 +566,8 @@ pub(crate) type DssCallWebhookState = WebhookRouterState<DssCallService>;
 pub(crate) type DssCallInternalState = InternalCallRouterState<DssCallService>;
 
 /// Chat service used by the unified entity mutation adapter.
-pub(crate) type DssChatMutationService = ai_chat::domain::service::ChatServiceImpl<
-    ai_chat::outbound::postgres::PgChatRepo<PgBotsRepo>,
+pub(crate) type DssChatMutationService = ai_chat_core::service::ChatServiceImpl<
+    ai_chat_outbound::postgres::PgChatRepo<PgBotsRepo>,
     (),
     EntityAccessManagementService,
 >;
@@ -666,8 +575,8 @@ pub(crate) type DssChatMutationService = ai_chat::domain::service::ChatServiceIm
 /// Chat service for owner-checked permanent deletes. Unlike
 /// [`DssChatMutationService`] it publishes chat events, which is how search
 /// and activity learn a chat is gone.
-pub(crate) type DssChatPurgeService = ai_chat::domain::service::ChatServiceImpl<
-    ai_chat::outbound::postgres::PgChatRepo<PgBotsRepo>,
+pub(crate) type DssChatPurgeService = ai_chat_core::service::ChatServiceImpl<
+    ai_chat_outbound::postgres::PgChatRepo<PgBotsRepo>,
     (),
     EntityAccessManagementService,
     DssEventBroker,
@@ -708,15 +617,15 @@ pub(crate) type DssChannelLabelsState =
     ChannelLabelsRouterState<ChannelLabelsServiceType, EntityAccessService, AuthorizationService>;
 
 /// Type alias for the time tracking service.
-pub(crate) type TimeTrackingServiceType = time_tracking::domain::service::TimeTrackingServiceImpl<
-    time_tracking::outbound::pg_time_repo::PgTimeTrackingRepository,
+pub(crate) type TimeTrackingServiceType = time_tracking_core::service::TimeTrackingServiceImpl<
+    time_tracking_outbound::pg_time_repo::PgTimeTrackingRepository,
     EntityAccessService,
-    time_tracking::outbound::kafka_events::BrokerTimeEntryEventPublisher<DssEventBroker>,
-    time_tracking::outbound::gateway_updates::GatewayTimeTrackingUpdates,
+    time_tracking_outbound::kafka_events::BrokerTimeEntryEventPublisher<DssEventBroker>,
+    time_tracking_outbound::gateway_updates::GatewayTimeTrackingUpdates,
 >;
 
 /// Type alias for the time tracking router state.
-pub(crate) type DssTimeTrackingState = time_tracking::inbound::axum_router::TimeTrackingRouterState<
+pub(crate) type DssTimeTrackingState = time_tracking_inbound::axum_router::TimeTrackingRouterState<
     TimeTrackingServiceType,
     EntityAccessService,
     AuthorizationService,
@@ -724,18 +633,18 @@ pub(crate) type DssTimeTrackingState = time_tracking::inbound::axum_router::Time
 
 /// Type alias for the time report service.
 pub(crate) type TimeReportServiceType =
-    time_tracking::domain::report_service::TimeReportServiceImpl<
-        time_tracking::outbound::pg_report_repo::PgTimeReportRepository,
+    time_tracking_core::report_service::TimeReportServiceImpl<
+        time_tracking_outbound::pg_report_repo::PgTimeReportRepository,
         EntityAccessService,
-        time_tracking::outbound::project_tasks::SystemPropertyProjectTasks<
-            system_properties::SystemPropertiesServiceImpl<
-                system_properties::PgSystemPropertiesRepository,
+        time_tracking_outbound::project_tasks::SystemPropertyProjectTasks<
+            system_properties_core::service::SystemPropertiesServiceImpl<
+                system_properties_outbound::pgpool::PgSystemPropertiesRepository,
             >,
         >,
     >;
 
 /// Type alias for the time report router state.
-pub(crate) type DssTimeReportState = time_tracking::inbound::report_router::TimeReportRouterState<
+pub(crate) type DssTimeReportState = time_tracking_inbound::report_router::TimeReportRouterState<
     TimeReportServiceType,
     EntityAccessService,
     AuthorizationService,
@@ -767,7 +676,7 @@ pub(crate) type DatabasesServiceType =
     PgDatabasesService<GatewayTableEventPublisher, DssEventBroker, EntityAccessService>;
 
 /// HTTP SQL queries over the same database, access and Soup services.
-pub(crate) type DssSqlState = database_sql_runner::inbound::axum_router::SqlRouterState<
+pub(crate) type DssSqlState = database_sql_runner_inbound::axum_router::SqlRouterState<
     DatabasesServiceType,
     EntityAccessService,
     DssSoupService,
@@ -777,13 +686,13 @@ pub(crate) type DssSqlState = database_sql_runner::inbound::axum_router::SqlRout
 
 /// Contact reads that follow each viewer's `contacts-list-reads` flag between
 /// the legacy graph and the list-aware tables.
-pub(crate) type DssContactReads = contacts::domain::list_reads::FlaggedContactReads<
-    contacts::domain::service::ContactsDomainService<
-        contacts::outbound::repository::DbContactsRepository,
-        Option<contacts::outbound::gateway::ConnectionGatewayNotifier>,
+pub(crate) type DssContactReads = contacts_core::list_reads::FlaggedContactReads<
+    contacts_core::service::ContactsDomainService<
+        contacts_outbound::repository::DbContactsRepository,
+        Option<contacts_outbound::gateway::ConnectionGatewayNotifier>,
     >,
-    contacts::outbound::repository::DbContactsRepository,
-    feature_flags::outbound::posthog::PostHogFeatureFlags,
+    contacts_outbound::repository::DbContactsRepository,
+    feature_flags_outbound::posthog::PostHogFeatureFlags,
 >;
 
 /// Type alias for the databases router state.
@@ -792,27 +701,27 @@ pub(crate) type DssDatabasesState =
 
 /// Webhooks insert rows through the databases domain service, so they keep its validation and events.
 pub(crate) type DatabaseWebhooksServiceType =
-    database_webhooks::wiring::PgDatabaseWebhooksService<DatabasesServiceType, EntityAccessService>;
+    database_webhooks_outbound::wiring::PgDatabaseWebhooksService<DatabasesServiceType, EntityAccessService>;
 
 /// Webhooks use the same authentication and entity-access services as databases.
 pub(crate) type DssDatabaseWebhooksState =
-    database_webhooks::inbound::axum_router::DatabaseWebhooksRouterState<
+    database_webhooks_inbound::axum_router::DatabaseWebhooksRouterState<
         DatabaseWebhooksServiceType,
         EntityAccessService,
         AuthorizationService,
     >;
 
 /// Forms compose the databases domain service, so row writes retain its validation and events.
-pub(crate) type FormsServiceType = forms::wiring::PgFormsService<
+pub(crate) type FormsServiceType = forms_outbound::wiring::PgFormsService<
     DatabasesServiceType,
     EntityAccessService,
-    forms::outbound::gateway_event_publisher::GatewayFormEventPublisher,
+    forms_outbound::gateway_event_publisher::GatewayFormEventPublisher,
     DssEventBroker,
     CollabSurfaceServiceType,
 >;
 
 /// Forms use the same authentication and entity-access services as databases.
-pub(crate) type DssFormsState = forms::inbound::axum_router::FormsRouterState<
+pub(crate) type DssFormsState = forms_inbound::axum_router::FormsRouterState<
     FormsServiceType,
     EntityAccessService,
     AuthorizationService,
@@ -823,7 +732,7 @@ pub(crate) type DssDatabaseStarterState =
     databases::inbound::starter_router::DatabaseStarterRouterState<
         databases::domain::starter::DatabaseStarterServiceImpl<
             databases::outbound::pg_starter::PgDatabaseStarterRepo<
-                properties::outbound::properties_pg_repo::PropertiesPgRepo,
+                properties_outbound::properties_pg_repo::PropertiesPgRepo,
             >,
             DssEventBroker,
         >,
@@ -837,33 +746,30 @@ pub(crate) struct SlackAdminAuthorizer(
     pub entity_access_outbound::PgAccessRepository,
 );
 
-impl slack_integration::domain::ports::ImportProgressAccess for SlackAdminAuthorizer {
+impl slack_integration_core::ports::ImportProgressAccess for SlackAdminAuthorizer {
     async fn participating_targets(
         &self,
         viewer: &macro_user_id::user_id::MacroUserIdStr<'_>,
         targets: &[uuid::Uuid],
-    ) -> slack_integration::domain::ports::PortResult<Vec<uuid::Uuid>> {
-        use entity_access::domain::ports::AccessRepository as _;
+    ) -> slack_integration_core::ports::PortResult<Vec<uuid::Uuid>> {
+        use entity_access_core::ports::AccessRepository as _;
         self.1
             .check_user_channel_membership(Some(&viewer.0), targets)
             .await
             .map_err(|error| {
                 rootcause::Report::new(error)
-                    .context(slack_integration::domain::models::ImportError::Retryable)
+                    .context(slack_integration_core::models::ImportError::Retryable)
             })
     }
 }
 
-impl slack_integration::domain::ports::ImportAuthorizer for SlackAdminAuthorizer {
+impl slack_integration_core::ports::ImportAuthorizer for SlackAdminAuthorizer {
     async fn require_admin(
         &self,
-        team: slack_integration::domain::models::TeamId,
+        team: slack_integration_core::models::TeamId,
         user: &macro_user_id::user_id::MacroUserIdStr<'_>,
-    ) -> slack_integration::domain::ports::PortResult<()> {
-        use entity_access::domain::{
-            models::{AdminTeamRole, EntityType},
-            ports::EntityAccessService as _,
-        };
+    ) -> slack_integration_core::ports::PortResult<()> {
+        use {entity_access_core::models::AdminTeamRole, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService as _};
         self.0
             .generate_entity_access_receipt::<AdminTeamRole>(
                 &user.0,
@@ -872,33 +778,33 @@ impl slack_integration::domain::ports::ImportAuthorizer for SlackAdminAuthorizer
                 EntityType::Team,
             )
             .await
-            .map_err(|_| slack_integration::domain::models::ImportError::AdminRequired)?;
+            .map_err(|_| slack_integration_core::models::ImportError::AdminRequired)?;
         Ok(())
     }
 
     async fn require_target(
         &self,
-        _: slack_integration::domain::models::TeamId,
+        _: slack_integration_core::models::TeamId,
         _: &macro_user_id::user_id::MacroUserIdStr<'_>,
-        _: &slack_integration::domain::models::ConversationMetadata,
+        _: &slack_integration_core::models::ConversationMetadata,
         _: uuid::Uuid,
-    ) -> slack_integration::domain::ports::PortResult<()> {
-        Err(slack_integration::domain::models::ImportError::Unavailable.into())
+    ) -> slack_integration_core::ports::PortResult<()> {
+        Err(slack_integration_core::models::ImportError::Unavailable.into())
     }
 }
 
-pub(crate) type SlackService = slack_integration::domain::service::SlackImportService<
-    slack_integration::outbound::pg_slack_import_repo::PgSlackImportRepo,
-    slack_integration::outbound::s3_storage::S3ImportStorage,
-    slack_integration::outbound::import_ledger::CanonicalImportLedger<
-        import::outbound::pg_import_repo::PgImportRepo,
+pub(crate) type SlackService = slack_integration_core::service::SlackImportService<
+    slack_integration_outbound::pg_slack_import_repo::PgSlackImportRepo,
+    slack_integration_outbound::s3_storage::S3ImportStorage,
+    slack_integration_outbound::import_ledger::CanonicalImportLedger<
+        import_outbound::pg_import_repo::PgImportRepo,
     >,
-    slack_integration::outbound::gateway_notifier::GatewayImportNotifier,
+    slack_integration_outbound::gateway_notifier::GatewayImportNotifier,
     SlackAdminAuthorizer,
-    Box<dyn Fn(slack_integration::domain::models::TeamId) -> bool + Send + Sync>,
+    Box<dyn Fn(slack_integration_core::models::TeamId) -> bool + Send + Sync>,
 >;
 
-pub(crate) type DssSlackState = slack_integration::inbound::axum_router::SlackRouterState<
+pub(crate) type DssSlackState = slack_integration_inbound::axum_router::SlackRouterState<
     SlackService,
     EntityAccessService,
     AuthorizationService,
@@ -906,10 +812,10 @@ pub(crate) type DssSlackState = slack_integration::inbound::axum_router::SlackRo
 
 /// Type alias for the reminders service.
 pub(crate) type RemindersServiceType =
-    reminders::domain::email_followup::reminder_service::EmailRemindersService<
+    reminders_core::email_followup::reminder_service::EmailRemindersService<
         PgRemindersRepo,
         DssEmailService,
-        reminders::domain::ports::SystemClock,
+        reminders_core::ports::SystemClock,
         EntityAccessService,
     >;
 
@@ -931,16 +837,16 @@ pub(crate) type DssInitiativeState =
 
 /// Type alias for the initiative history router state.
 pub(crate) type DssInitiativeActivityState =
-    project::inbound::axum_router::InitiativeActivityRouterState<
-        activity::outbound::pg_activity_repo::PgActivityRepo,
+    project_inbound::axum_router::InitiativeActivityRouterState<
+        activity_outbound::pg_activity_repo::PgActivityRepo,
         EntityAccessService,
         AuthorizationService,
     >;
 
 /// Type alias for the collab-surface service.
-pub(crate) type CollabSurfaceServiceType = collab_surface::outbound::PgCollabSurfaceService<
-    forms::outbound::collaborative_layout::RepositoryFormIds<
-        forms::outbound::pg_forms_repo::PgFormsRepo,
+pub(crate) type CollabSurfaceServiceType = collab_surface_outbound::PgCollabSurfaceService<
+    forms_outbound::collaborative_layout::RepositoryFormIds<
+        forms_outbound::pg_forms_repo::PgFormsRepo,
     >,
 >;
 
@@ -1013,7 +919,7 @@ pub(crate) type DssWebhookService =
 
 /// Type alias for the product webhook rate limiter.
 pub(crate) type DssWebhookRateLimiter =
-    rate_limit::RateLimitServiceImpl<rate_limit::RedisRateLimitAdapter<redis::Client>>;
+    rate_limit_core::RateLimitServiceImpl<rate_limit_outbound::redis::RedisRateLimitAdapter<redis::Client>>;
 
 /// Type alias for the product webhook router state.
 pub(crate) type DssWebhookState =
@@ -1025,7 +931,7 @@ pub(crate) type DssSseStreamService = WebhookEventStreamServiceImpl<
     PgWebhookRepo,
     crate::outbound::stream_contacts::ContactsStreamChecker<DssContactReads>,
     crate::outbound::stream_team_agents::TeamAgentStreamChecker<
-        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+        team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
     >,
 >;
 
@@ -1034,10 +940,10 @@ pub(crate) type DssSseStreamState =
     WebhookStreamRouterState<DssSseStreamService, AuthorizationService>;
 
 /// Type alias for the dictation router state; shares the webhook Redis limiter.
-pub(crate) type DssDictationState = dictation::inbound::axum_router::DictationRouterState<
-    dictation::domain::DictationServiceImpl<
-        dictation::outbound::WhisperTranscriber,
-        dictation::outbound::SymphoniaRecordingInspector,
+pub(crate) type DssDictationState = dictation_inbound::axum_router::DictationRouterState<
+    dictation_core::DictationServiceImpl<
+        dictation_outbound::WhisperTranscriber,
+        dictation_outbound::SymphoniaRecordingInspector,
     >,
     DssWebhookRateLimiter,
     AuthorizationService,
@@ -1053,9 +959,9 @@ pub(crate) struct ApiContext {
     /// The people a name typed after a search operator names, by the same
     /// per-viewer directory reads as `contactsNamedBy`.
     pub search_people_names: Arc<dyn search_service::SearchPeopleNames>,
-    pub passwords_state: passwords::inbound::router::PasswordRouterState<AuthorizationService>,
+    pub passwords_state: passwords_inbound::router::PasswordRouterState<AuthorizationService>,
     pub passwords_agent_state:
-        passwords::inbound::agent_router::AgentRouterState<AuthorizationService>,
+        passwords_inbound::agent_router::AgentRouterState<AuthorizationService>,
     pub dictation_state: DssDictationState,
     pub db: PgPool,
     pub readonly_db: ReadOnlyPool,
@@ -1094,7 +1000,7 @@ pub(crate) struct ApiContext {
     pub initiative_service: Arc<InitiativeServiceType>,
     /// Shared ledger and bounded, separate guard pool for template application.
     pub project_template_applications:
-        Arc<project_templates::outbound::application::PgProjectApplications>,
+        Arc<project_templates_outbound::application::PgProjectApplications>,
     pub initiative_activity_state: DssInitiativeActivityState,
     pub graphql_crm_context: graphql_crm::CrmGraphqlContext,
     pub graphql_crm_mutation_context: graphql_crm::CrmMutationContext,
@@ -1146,8 +1052,8 @@ pub(crate) struct ApiContext {
     /// the legacy `/saved_views` routes.
     pub saved_views: Arc<crate::service::saved_views::DssSavedViewService>,
     pub sync_service_client: Arc<SyncServiceClient>,
-    pub sync_sessions: document_sync_router::session::SyncSessionFactory<
-        document_sync_router::outbound::do_downstream::DoDialer,
+    pub sync_sessions: document_sync_router_inbound::session::SyncSessionFactory<
+        document_sync_router_outbound::do_downstream::DoDialer,
     >,
     pub system_properties_service: Arc<SystemPropertiesService>,
     pub properties_service: Arc<PropertiesService>,
@@ -1167,7 +1073,7 @@ pub(crate) struct ApiContext {
     pub projects_state: ProjectsState,
     pub channels_state: DssChannelsState,
     pub messages_state: DssMessagesState,
-    pub guest_chat_service: Arc<dyn messages::domain::service::guest_chat::GuestChatApi>,
+    pub guest_chat_service: Arc<dyn messages_core::service::guest_chat::GuestChatApi>,
     pub annotation_service: Arc<DssAnnotationService>,
     /// Shared channel service, for calling channel domain operations outside
     /// the channels router (starter-doc seeding records mention backlinks).
@@ -1180,7 +1086,7 @@ pub(crate) struct ApiContext {
     pub call_public_rate_limiter: DssWebhookRateLimiter,
     /// Redis counters behind each user's streamed sync budget, over one
     /// shared connection: every stream page charges it.
-    pub sync_stream_budget: rate_limit::RedisRateLimitAdapter<redis::aio::ConnectionManager>,
+    pub sync_stream_budget: rate_limit_outbound::redis::RedisRateLimitAdapter<redis::aio::ConnectionManager>,
     /// The operator's switch that turns the streamed sync off.
     pub sync_stream_switch: std::sync::Arc<
         crate::api::graphql_soup::stream::switch::SyncStreamSwitch<PostHogFeatureFlags>,
@@ -1217,7 +1123,7 @@ impl From<&ApiContext> for PropertiesHandlerState {
 /// Team property definitions another feature manages from its own settings,
 /// which the generic property writes (REST and GraphQL) refuse.
 pub(crate) fn managed_team_property_definitions() -> [String; 1] {
-    [crm::domain::stages::CRM_TEAM_STAGE_DEFINITION_NAME.to_string()]
+    [crm_core::stages::CRM_TEAM_STAGE_DEFINITION_NAME.to_string()]
 }
 
 impl FromRef<ApiContext> for PropertiesHandlerState {
@@ -1279,14 +1185,14 @@ impl FromRef<ApiContext> for SearchHandlerState<PgSearchAdapters> {
 /// router state out of the nested soup router state for email-link extractors
 /// that key off `EmailRouterState`.
 impl FromRef<ApiContext>
-    for email::inbound::axum::previews_router::EmailRouterState<DssEmailService>
+    for email_inbound::axum::previews_router::EmailRouterState<DssEmailService>
 {
     fn from_ref(ctx: &ApiContext) -> Self {
         FromRef::from_ref(&ctx.soup_router_state)
     }
 }
 
-impl FromRef<ApiContext> for entity_registry::NonUserOwners {
+impl FromRef<ApiContext> for entity_registry_core::NonUserOwners {
     fn from_ref(ctx: &ApiContext) -> Self {
         ctx.documents_state.non_user_owners
     }

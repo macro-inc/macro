@@ -5,10 +5,7 @@ use agent_session::domain::{
     ports::{AgentSessionLogRepo, AgentSessionRepo},
 };
 use async_graphql::{Context, ID, Json, Object, SimpleObject, dataloader::DataLoader};
-use bots::domain::{
-    models::{BotId, BotProfile},
-    ports::BotRepo,
-};
+use {bots_core::models::BotId, bots_core::models::BotProfile, bots_core::ports::BotRepo};
 use graphql_activity::{
     ActivityEdgeKey, GraphqlActivityEvent, SoupActivityEdgeReader, load_entity_activity,
     parse_activity_edge_limit,

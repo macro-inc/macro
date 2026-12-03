@@ -5,7 +5,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use soup_types::item::SoupItem;
 use sqlx::PgPool;
 use std::str::FromStr;
-use system_properties::{StatusOption, SystemPropertyKey};
+use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
 
 /// Returns objects that a user has EXPLICIT access to by their IDs, including project items.

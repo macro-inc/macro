@@ -10,14 +10,11 @@ use sqlx::PgPool;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
-use whatsapp_linked::domain::events::{
-    ClaimedSend, InboundEvent, InboundKind, LookupAnswer, MediaImport, Message, MessageAnchor,
-    MessageKind, OutboundMedia, PictureAnswer, PictureCheck, SessionScope,
-};
-use whatsapp_linked::domain::jid::PhoneNumber;
-use whatsapp_linked::domain::models::{GroupInfo, Identity, Participant};
-use whatsapp_linked::domain::session::SessionService;
-use whatsapp_linked::outbound::pg::PgWhatsAppRepository;
+use {whatsapp_linked_core::events::ClaimedSend, whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::LookupAnswer, whatsapp_linked_core::events::MediaImport, whatsapp_linked_core::events::Message, whatsapp_linked_core::events::MessageAnchor, whatsapp_linked_core::events::MessageKind, whatsapp_linked_core::events::OutboundMedia, whatsapp_linked_core::events::PictureAnswer, whatsapp_linked_core::events::PictureCheck, whatsapp_linked_core::events::SessionScope};
+use whatsapp_linked_core::jid::PhoneNumber;
+use {whatsapp_linked_core::models::GroupInfo, whatsapp_linked_core::models::Identity, whatsapp_linked_core::models::Participant};
+use whatsapp_linked_core::session::SessionService;
+use whatsapp_linked_outbound::pg::PgWhatsAppRepository;
 
 use super::{AccountConfig, AccountSessions};
 use crate::domain::inbound::InboundGate;
@@ -819,7 +816,7 @@ async fn live_group_events_update_the_one_group(pool: PgPool) {
         .await
         .unwrap();
     listener
-        .listen(external_chat::signals::CHANGED)
+        .listen(external_chat_outbound::signals::CHANGED)
         .await
         .unwrap();
     let (account, whatsapp, mut calls, started) = connected(&pool, Duration::from_secs(3600)).await;

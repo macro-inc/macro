@@ -3,9 +3,7 @@
 use std::time::{Duration, SystemTime};
 
 use lambda_runtime::{Error, LambdaEvent};
-use notification::domain::retention::{
-    NotificationRetentionRepository, NotificationRetentionService, RetentionMode,
-};
+use {notification_core::retention::NotificationRetentionRepository, notification_core::retention::NotificationRetentionService, notification_core::retention::RetentionMode};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize)]

@@ -1,10 +1,8 @@
 //! The Focus classifier port, backed by Jev and metered as email focus usage.
 
-use ai_usage::{AiFeature, UsageContext};
-use email::domain::focus::{ClassifierLane, FocusClassifier, FocusClassifierError};
-use jev_classifier::domain::{
-    JevClassifier, JevProvider, Probability, YesNoClassifier, YesNoQuestion,
-};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
+use {email_core::focus::ClassifierLane, email_core::focus::FocusClassifier, email_core::focus::FocusClassifierError};
+use {jev_classifier_core::JevClassifier, jev_classifier_core::JevProvider, jev_classifier_core::Probability, jev_classifier_core::YesNoClassifier, jev_classifier_core::YesNoQuestion};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 use uuid::Uuid;

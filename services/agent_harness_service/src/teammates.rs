@@ -44,8 +44,8 @@ use crate::anthropic_gateway::brain::{
 };
 
 /// The entity access the work log checks links and teams with.
-pub(crate) type Access = entity_access::domain::service::EntityAccessServiceImpl<
-    entity_access::outbound::PgAccessRepository,
+pub(crate) type Access = entity_access_core::service::EntityAccessServiceImpl<
+    entity_access_outbound::PgAccessRepository,
 >;
 
 /// What the `/brain/teammate/*` routes share.

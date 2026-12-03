@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use system_properties::{SystemPropertiesService, SystemPropertyError};
+use {system_properties_core::service::SystemPropertiesService, system_properties_core::model::SystemPropertyError};
 use uuid::Uuid;
 
 use time_tracking_core::ports::ProjectTasks;

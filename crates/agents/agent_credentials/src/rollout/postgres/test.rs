@@ -64,8 +64,8 @@ async fn an_agent_follows_its_creator_then_its_team_owner(pool: PgPool) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn with_its_creator_gone_the_team_owners_rollout_decides(pool: PgPool) {
-    use feature_flags::outbound::fake::FakeFeatureFlags;
-    use feature_flags::{FlagSnapshot, FlagValue};
+    use feature_flags_outbound::fake::FakeFeatureFlags;
+    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
     insert_fixtures(&pool).await;
     let creators = PgAgentCreators::new(pool);

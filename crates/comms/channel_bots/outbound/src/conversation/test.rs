@@ -1,5 +1,5 @@
 use super::*;
-use messages::domain::ports::MessageChange;
+use messages_core::ports::MessageChange;
 use std::sync::Mutex;
 
 #[derive(Clone, Default)]
@@ -31,8 +31,8 @@ fn posted(parent: MessageParent, bot: bool) -> MessageEvent {
 async fn user_posts_dispatch_once_and_unattributed_bot_responses_never_reenter() {
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     let delivery = Delivery::default();
-    let publisher = messages::domain::effects::MessageEffects::new(
-        messages::domain::ports::NoMessageEventPublisher,
+    let publisher = messages_core::effects::MessageEffects::new(
+        messages_core::ports::NoMessageEventPublisher,
         LocalBotPublisher::new(sender),
         delivery.clone(),
     );
@@ -57,8 +57,8 @@ async fn closed_agent_receiver_does_not_suppress_realtime_and_notification_deliv
     let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
     drop(receiver);
     let delivery = Delivery::default();
-    let publisher = messages::domain::effects::MessageEffects::new(
-        messages::domain::ports::NoMessageEventPublisher,
+    let publisher = messages_core::effects::MessageEffects::new(
+        messages_core::ports::NoMessageEventPublisher,
         LocalBotPublisher::new(sender),
         delivery.clone(),
     );
@@ -76,7 +76,7 @@ async fn closed_agent_receiver_does_not_suppress_realtime_and_notification_deliv
 
 #[tokio::test]
 async fn attributed_posts_and_completed_replies_reach_the_local_detector() {
-    use messages::domain::models::{PatchMessageNotificationPolicy, SimpleMention};
+    use {messages_core::models::PatchMessageNotificationPolicy, messages_core::models::SimpleMention};
     let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     let publisher = LocalBotPublisher::new(sender);
     let mut message = message(2, Some(uuid::Uuid::from_u128(1)), "@macro help");
@@ -113,11 +113,11 @@ async fn attributed_posts_and_completed_replies_reach_the_local_detector() {
     }
 }
 
-fn message(id: u128, thread: Option<uuid::Uuid>, body: &str) -> messages::domain::models::Message {
+fn message(id: u128, thread: Option<uuid::Uuid>, body: &str) -> messages_core::models::Message {
     let user: macro_user_id::user_id::MacroUserIdStr<'static> =
         "macro|person@example.com".to_string().try_into().unwrap();
-    messages::domain::models::Message {
-        kind: messages::domain::models::MessageKind::Message,
+    messages_core::models::Message {
+        kind: messages_core::models::MessageKind::Message,
         id: uuid::Uuid::from_u128(id),
         parent: MessageParent::parse("document", "discussion-document").unwrap(),
         thread_id: thread,

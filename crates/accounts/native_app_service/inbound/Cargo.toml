@@ -13,3 +13,11 @@ semver = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 tracing = { workspace = true }
+
+[dev-dependencies]
+cool_asserts = {version = "2"}
+native_app_service_outbound = {workspace = true}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+strum = {workspace = true, features = ["derive"]}
+tokio = {workspace = true, features = ["macros", "rt", "rt-multi-thread"]}
+tower = {workspace = true, features = ["util"]}

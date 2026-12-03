@@ -1,7 +1,7 @@
 //! Maps channel lifecycle events to search-index actions and processes them.
 
-use channels::domain::broker_events::{ChannelMacroEvent, ChannelTopicEvent};
-use macro_event_broker::MacroEvent as _;
+use {channels_core::broker_events::ChannelMacroEvent, channels_core::broker_events::ChannelTopicEvent};
+use macro_event_broker_core::MacroEvent as _;
 use opensearch_client::OpensearchClient;
 use sqlx::PgPool;
 use uuid::Uuid;

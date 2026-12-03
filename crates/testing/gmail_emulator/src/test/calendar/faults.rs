@@ -1,8 +1,6 @@
 use std::time::Duration;
 
-use calendar_events::domain::ports::{
-    CalendarMutationProvider, CalendarProviderErrorKind, GoogleCalendarProvider,
-};
+use {calendar_events_core::ports::CalendarMutationProvider, calendar_events_core::ports::CalendarProviderErrorKind, calendar_events_core::ports::GoogleCalendarProvider};
 use uuid::Uuid;
 
 use super::*;

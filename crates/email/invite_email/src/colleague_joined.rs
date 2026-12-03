@@ -36,7 +36,7 @@ impl ColleagueJoinedMacro {
 
     /// The notification service signs this into a link that stops these notices.
     fn unsubscribe_href(&self) -> String {
-        notification::domain::models::signing::unsubscribe_placeholder(Self::TYPE_NAME)
+        notification_core::models::signing::unsubscribe_placeholder(Self::TYPE_NAME)
     }
 }
 

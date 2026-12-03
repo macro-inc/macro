@@ -93,10 +93,10 @@ use axum::{
     middleware::{self, Next},
     response::IntoResponse,
 };
-use entity_access::domain::ports::EntityAccessService;
-use entity_registry::NonUserOwners;
+use entity_access_core::ports::EntityAccessService;
+use entity_registry_core::NonUserOwners;
 use lexical_client::LexicalClient;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 // Existing router composition state; the text handler uses domain services, never SQL.
@@ -261,7 +261,7 @@ pub struct DocumentRouterState<T, Svc, Auth, Adapters: DocumentAdapters> {
     pub editing_worker: Arc<Adapters::EditingWorker>,
     /// The shared message service comment threads are posted through.
     #[cfg(feature = "ai_tools")]
-    pub messages: Arc<dyn messages::domain::api::MessageServiceApi>,
+    pub messages: Arc<dyn messages_core::api::MessageServiceApi>,
     /// The Canvas tools' worker, admission, metering and rollout, for the
     /// SDK's canvas routes.
     #[cfg(feature = "ai_tools")]
@@ -310,9 +310,9 @@ pub struct CanvasRouteDeps<Worker> {
     /// The live canvas editing peer.
     pub worker: Arc<Worker>,
     /// AI admission for edits by instructions.
-    pub admission: Arc<dyn ai_billing::domain::admission::AiAdmissionService>,
+    pub admission: Arc<dyn ai_billing_core::admission::AiAdmissionService>,
     /// Records model usage of edits by instructions.
-    pub recorder: Arc<dyn ai_usage::UsageRecorder>,
+    pub recorder: Arc<dyn ai_usage_core::UsageRecorder>,
     /// Keeps rendered images as the caller's static files.
     pub images: Arc<dyn documents_core::canvas::CanvasImageStore>,
 }

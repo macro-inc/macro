@@ -9,9 +9,9 @@
 
 use std::collections::HashSet;
 
-use channels::domain::models::{ChannelType, CreateChannelRequest};
-use messages::domain::models::PostMessage;
-use messages::domain::ports::MessagePatch;
+use {channels_core::models::ChannelType, channels_core::models::CreateChannelRequest};
+use messages_core::models::PostMessage;
+use messages_core::ports::MessagePatch;
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, Serialize};

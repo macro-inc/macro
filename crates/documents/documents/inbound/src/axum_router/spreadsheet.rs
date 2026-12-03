@@ -24,15 +24,9 @@ use documents_core::{
         SpreadsheetResponse,
     },
 };
-use entity_access::{
-    domain::{
-        models::{EditAccessLevel, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::{DocumentAccessExtractor, ProjectBodyAccessLevelExtractorV2},
-};
-use entity_registry::CreationPrincipalExtractor;
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor, entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2};
+use entity_registry_inbound::CreationPrincipalExtractor;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 
 /// Request to create a blank native spreadsheet.
@@ -386,14 +380,14 @@ pub async fn edit_spreadsheet_handler<
         (status = 200, body = SpreadsheetAiEdited),
         (status = 400, description = "Not a native spreadsheet, or empty instructions", body = ErrorResponse),
         (status = 401, description = "Authentication required"),
-        (status = 402, description = "AI allowance exhausted", body = ai_billing::inbound::admission::AiAdmissionErrorBody),
+        (status = 402, description = "AI allowance exhausted", body = ai_billing_inbound::admission::AiAdmissionErrorBody),
         (status = 403, description = "Document edit access denied"),
         (status = 404, description = "Document not found"),
         (status = 409, description = "The workbook changed while the edit ran; nothing changed", body = ErrorResponse),
         (status = 422, description = "The writer could not do the edit; nothing changed", body = DocumentAiEditRefused),
         (status = 500, description = "The edit failed before saving; nothing changed", body = ErrorResponse),
         (status = 502, description = "The edit may have been saved", body = DocumentAiEditFailed),
-        (status = 503, description = "AI usage validation unavailable; retry later", body = ai_billing::inbound::admission::AiAdmissionErrorBody)
+        (status = 503, description = "AI usage validation unavailable; retry later", body = ai_billing_inbound::admission::AiAdmissionErrorBody)
     )
 )]
 pub async fn ai_edit_spreadsheet_handler<

@@ -3,7 +3,7 @@
 
 use super::*;
 use chrono::DurationRound;
-use external_chat::signals::{self as signals, ChangeSignal};
+use {external_chat_outbound::signals as signals, external_chat_outbound::signals::ChangeSignal};
 use sqlx::postgres::PgListener;
 use whatsapp_linked_core::{
     jid::PhoneNumber,

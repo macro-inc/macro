@@ -4,7 +4,7 @@ use axum::{
     http::{Request, StatusCode, header},
     routing::put,
 };
-use macro_authorization::{BOT_SCOPE_HEADER, BOT_TOKEN_HEADER, BotScope, INTERNAL_API_KEY_HEADER};
+use {macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotScope, macro_authorization_inbound::INTERNAL_API_KEY_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use tower::ServiceExt;
 

@@ -2,7 +2,7 @@
 
 use std::{future::Future, pin::Pin};
 
-use messages::domain::ports::{InitiativeParentFacts, InitiativeParentReader};
+use {messages_core::ports::InitiativeParentFacts, messages_core::ports::InitiativeParentReader};
 use uuid::Uuid;
 
 use project_core::{

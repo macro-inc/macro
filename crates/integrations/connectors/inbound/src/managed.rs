@@ -24,10 +24,7 @@ use axum::{
 use connectors_core::discovery::ConnectorCatalogService;
 use connectors_core::models::{AddedBy, ConnectingFor, ConnectorsError, ServerUrl};
 use connectors_core::service::ConnectionManagementService;
-use macro_authorization::{
-    AccountHolderOrInternal, MacroAuthorizationExtractor, MacroAuthorizationService,
-    UserOrInternalAuthorization, is_program_run,
-};
+use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternalAuthorization, macro_authorization_inbound::is_program_run};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;

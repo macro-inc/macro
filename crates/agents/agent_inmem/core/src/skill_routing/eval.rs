@@ -199,7 +199,7 @@ impl SkillService for EvalSkills {
 
 /// The real Jev, keeping every score it gives.
 struct RecordingJev {
-    jev: jev_classifier::outbound::SystemOneJev,
+    jev: jev_classifier_outbound::SystemOneJev,
     scores: Mutex<BTreeMap<String, f32>>,
 }
 
@@ -244,9 +244,9 @@ impl Cognition for RecordingJev {
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "calls TypeSafe's Jev; needs TYPESAFE_API_KEY"]
 async fn route_evaluation() {
-    let key = jev_classifier::outbound::TypesafeApiKey::new().expect("TYPESAFE_API_KEY is set");
+    let key = jev_classifier_outbound::TypesafeApiKey::new().expect("TYPESAFE_API_KEY is set");
     let jev = Arc::new(RecordingJev {
-        jev: jev_classifier::outbound::SystemOneJev::typesafe(
+        jev: jev_classifier_outbound::SystemOneJev::typesafe(
             key.value().expect("TYPESAFE_API_KEY is set"),
         )
         .unwrap(),

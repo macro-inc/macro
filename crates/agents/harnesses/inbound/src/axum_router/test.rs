@@ -44,11 +44,7 @@ mod approve_pairing_route {
     use axum::body::Body;
     use axum::http::Request;
     use harnesses_core::ports::MockHarnessService;
-    use macro_authorization::{
-        CredentialOrigin, InternalAuthConfig, JwtValidator, MacroAuthorizationError,
-        MacroAuthorizationServiceImpl, MacroAuthorizationState, NoBotAuthorizer,
-        NoUserApiKeyAuthorizer, ValidatedCredential, ValidatedIdentity,
-    };
+    use {macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
     use rootcause::Report;
     use tower::ServiceExt;
 
@@ -115,7 +111,7 @@ mod approve_pairing_route {
     async fn a_program_cannot_approve_a_pairing() {
         let mut header_only = approve(PERSON);
         header_only.headers_mut().insert(
-            macro_authorization::CODE_EXECUTION_HEADER,
+            macro_authorization_inbound::CODE_EXECUTION_HEADER,
             HeaderValue::from_static("1"),
         );
         for (program, request) in [

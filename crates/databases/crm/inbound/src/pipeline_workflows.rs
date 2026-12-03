@@ -18,9 +18,7 @@ use axum::{
     routing::{get, post},
 };
 use databases::domain::models::{RowId, TableVersion, Viewer};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
 use uuid::Uuid;
 
@@ -450,7 +448,7 @@ pub async fn edit<
 ) -> Result<Json<PipelineFields>, WorkflowHttpError> {
     // A scoped session shares nothing; this route's path can't say whether
     // its body does.
-    agent_correlation::context::refuse_sharing(request.sharing.is_some())
+    agent_attribution::context::refuse_sharing(request.sharing.is_some())
         .map_err(|refused| WorkflowError::Forbidden(refused.to_string()))?;
     let edit = PipelineEdit {
         name: request.name,
@@ -613,7 +611,7 @@ impl IntoResponse for WorkflowHttpError {
                 crate::axum_router::CrmHttpError::from(error).into_response()
             }
             WorkflowError::Access(error) => {
-                entity_access::inbound::axum_extractors::ExtractorError::from(error).into_response()
+                entity_access_inbound::axum_extractors::ExtractorError::from(error).into_response()
             }
         }
     }
@@ -635,7 +633,7 @@ impl IntoResponse for TransferHttpError {
                 crate::axum_router::CrmHttpError::from(error).into_response()
             }
             TransferError::Access(error) => {
-                entity_access::inbound::axum_extractors::ExtractorError::from(error).into_response()
+                entity_access_inbound::axum_extractors::ExtractorError::from(error).into_response()
             }
         }
     }

@@ -6,9 +6,7 @@ use databases_types::{
     CellValue, CellWrite, ColumnChange, ColumnKind, DatabaseOp, NewColumn, OpResult, OptionRef,
     RowsChange, RowsResult, TableChange, ViewChange,
 };
-use entity_access::domain::models::{
-    AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
-};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use properties_types::service::property_value::PropertyValue;
@@ -195,7 +193,7 @@ async fn a_duplicate_copies_tables_columns_rows_relations_and_boards(pool: PgPoo
     )[0];
     let going = crate::pg_definition_store::PgDefinitionStore::new(
         pool.clone(),
-        properties::outbound::properties_pg_repo::PropertiesPgRepo::new(pool.clone()),
+        properties_outbound::properties_pg_repo::PropertiesPgRepo::new(pool.clone()),
     )
     .definitions(&[guests.status_definition])
     .await
@@ -271,7 +269,7 @@ async fn a_duplicate_copies_tables_columns_rows_relations_and_boards(pool: PgPoo
 
     let repo = super::PgDatabasesRepo::new(
         pool.clone(),
-        properties::outbound::properties_pg_repo::PropertiesPgRepo::new(pool.clone()),
+        properties_outbound::properties_pg_repo::PropertiesPgRepo::new(pool.clone()),
     );
     let sam_copy = databases_core::ports::DatabasesRepo::row_refs(&repo, guests_copy.table.id)
         .await

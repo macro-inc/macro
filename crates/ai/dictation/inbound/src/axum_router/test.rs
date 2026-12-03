@@ -5,10 +5,10 @@ use axum::{
 };
 use bytes::Bytes;
 use dictation_core::{DictationError, Transcript};
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
-use rate_limit::domain::models::RateLimitOk;
+use rate_limit_core::models::RateLimitOk;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -87,7 +87,7 @@ impl RateLimitService for FakeRateLimiter {
             config.window.as_secs(),
         ));
         if self.exceeded {
-            return Ok(Err(rate_limit::RateLimitExceeded {
+            return Ok(Err(rate_limit_core::RateLimitExceeded {
                 current_count: config.max_count,
                 max_count: config.max_count,
                 retry_after: config.window,
@@ -121,10 +121,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(

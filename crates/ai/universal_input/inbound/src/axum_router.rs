@@ -6,11 +6,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use jev_classifier::domain::YesNoClassifier;
-use macro_authorization::{
-    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-    UserOrInternal,
-};
+use jev_classifier_core::YesNoClassifier;
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use std::sync::Arc;
 use universal_input_core::{
     ClassifyInputRequest, ClassifyInputResponse, ExtractInputRequest, ExtractInputResponse,

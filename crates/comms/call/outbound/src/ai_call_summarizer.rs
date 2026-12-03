@@ -121,12 +121,12 @@ const CALL_NAME_MAX_CHARS: usize = 80;
 /// AI-powered [`CallSummarizer`] that delegates to [`agent_loop::complete`].
 #[derive(Clone)]
 pub struct AiCallSummarizer {
-    recorder: std::sync::Arc<dyn ai_usage::UsageRecorder>,
+    recorder: std::sync::Arc<dyn ai_usage_core::UsageRecorder>,
 }
 
 impl AiCallSummarizer {
     /// Create a new [`AiCallSummarizer`] that records usage via `recorder`.
-    pub fn new(recorder: std::sync::Arc<dyn ai_usage::UsageRecorder>) -> Self {
+    pub fn new(recorder: std::sync::Arc<dyn ai_usage_core::UsageRecorder>) -> Self {
         Self { recorder }
     }
 }
@@ -147,7 +147,7 @@ impl CallSummarizer for AiCallSummarizer {
             SUMMARIZATION_SYSTEM_PROMPT,
             &user_message,
             self.recorder.as_ref(),
-            ai_usage::UsageContext::system(ai_usage::AiFeature::CallSummary),
+            ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::CallSummary),
         )
         .await
         .inspect_err(|e| {
@@ -185,7 +185,7 @@ impl CallSummarizer for AiCallSummarizer {
             CALL_NAME_SYSTEM_PROMPT,
             &user_message,
             self.recorder.as_ref(),
-            ai_usage::UsageContext::system(ai_usage::AiFeature::CallSummary),
+            ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::CallSummary),
         )
         .await
         .inspect_err(|e| {
@@ -221,7 +221,7 @@ impl CallSummarizer for AiCallSummarizer {
             CUSTOM_SPEAKER_SYSTEM_PROMPT,
             &user_message,
             self.recorder.as_ref(),
-            ai_usage::UsageContext::system(ai_usage::AiFeature::CallSummary),
+            ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::CallSummary),
         )
         .await
         .inspect_err(|e| {

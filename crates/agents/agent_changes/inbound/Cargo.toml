@@ -13,10 +13,11 @@ chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
 entity_access_inbound = { workspace = true, default-features = false, features = ["inbound"] }
 git_patch = { workspace = true, features = ["schema"] }
-macro_authorization = { workspace = true, features = ["axum"] }
 serde = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 agent_session_id = { workspace = true, features = ["test-utils"] }

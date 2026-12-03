@@ -218,7 +218,7 @@ async fn edit_pdf_free_comment_anchor(
 ) -> std::result::Result<PdfPlaceableCommentAnchor, MessageError> {
     let response = messages_core::annotations::AnnotationService::new(
         super::super::PgAnnotationRepository(pool.clone()),
-        entity_access::domain::service::EntityAccessServiceImpl::new(
+        entity_access_core::service::EntityAccessServiceImpl::new(
             entity_access_outbound::PgAccessRepository::new(pool.clone()),
         ),
         messages_core::ports::NoMessageEventPublisher,

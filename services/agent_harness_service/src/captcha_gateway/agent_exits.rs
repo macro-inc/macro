@@ -1,13 +1,13 @@
 //! [`AgentExits`] over the residential proxy pool
-//! (`team_agents::domain::browser_proxies`): an agent that leases a proxy
+//! (`team_agents_core::browser_proxies`): an agent that leases a proxy
 //! exits through it, with its sign-in, exactly as its browser does; one
 //! without a lease browses directly and solves proxyless.
 
 use std::sync::Arc;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use team_agents::domain::browser_network::ProxyUpstream;
-use team_agents::domain::browser_proxies::BrowserProxyService;
+use team_agents_core::browser_network::ProxyUpstream;
+use team_agents_core::browser_proxies::BrowserProxyService;
 
 use super::solves::{AgentExits, ExitUnknown};
 

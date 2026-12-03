@@ -1,5 +1,5 @@
-use contacts::domain::ports::{ContactListIngress, ContactsIngress};
-use email::domain::mailbox::{MailboxError, health::*};
+use {contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress};
+use {email_core::mailbox::MailboxError, email_core::mailbox::health::*};
 use email_api_client_core::{
     models::{AccessToken, EmailApiError, MailboxAccess, TokenError, TokenFreshness},
     ports::MailboxTokenSource,
@@ -8,7 +8,7 @@ use email_types::service::{
     link::{Link, UserProvider},
     pubsub::{LinkManagerMessage, LinkManagerSender},
 };
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

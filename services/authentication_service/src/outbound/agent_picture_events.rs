@@ -2,10 +2,10 @@
 //! through the same `user.picture_changed` event a person's own change
 //! publishes, so the contacts fan-out refreshes it live.
 
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use team_agents::domain::ports::AgentPictureEvents;
+use team_agents_core::ports::AgentPictureEvents;
 use user_events::{UserMacroEvent, UserPictureChangedMetadata};
 
 use crate::api::context::AuthenticationEventBroker;

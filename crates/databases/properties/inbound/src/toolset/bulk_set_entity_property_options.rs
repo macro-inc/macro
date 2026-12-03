@@ -4,8 +4,8 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use entity_access::domain::models::{BotAccessScope, EditAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel};
+use entity_access_core::ports::EntityAccessService;
 use properties_core::model::{EditReceipt, EntityOptionUpdateOutcome};
 use properties_core::service::PropertiesService;
 use schemars::JsonSchema;

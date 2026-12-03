@@ -1,6 +1,6 @@
 use crate::cognition::api::context::ApiContext;
 use anyhow::Result;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::access_level::AccessLevel;

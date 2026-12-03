@@ -6,7 +6,7 @@ use axum::{
     Json,
     response::{IntoResponse, Response},
 };
-use calendar_events::domain::models::GoogleScopeSet;
+use calendar_events_core::models::GoogleScopeSet;
 use reqwest::StatusCode;
 use shared_types::response::ErrorResponse;
 use tower_cookies::Cookies;

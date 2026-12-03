@@ -6,13 +6,10 @@ use axum::http::StatusCode;
 use axum::{Json, extract::State};
 use axum_extra::extract::Cached;
 use ip_extractor::ClientIp;
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationRejection, MacroAuthorizationService,
-    MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::MacroAuthorizationRejection, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::email::EmailStr;
-use rate_limit::inbound::RateLimitExtractable;
-use rate_limit::{RateLimitConfig, RateLimitKey};
+use rate_limit_inbound::RateLimitExtractable;
+use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey};
 use serde::Deserialize;
 use std::time::Duration;
 
@@ -69,7 +66,7 @@ where
     Auth: MacroAuthorizationService,
     MacroAuthorizationState<Auth>: FromRef<S>,
 {
-    fn config() -> rate_limit::RateLimitConfig {
+    fn config() -> rate_limit_core::RateLimitConfig {
         // The fixed window rate limit config for the number of invites a user can send to others
         RateLimitConfig {
             max_count: 50,
@@ -77,7 +74,7 @@ where
         }
     }
 
-    fn key(&self) -> rate_limit::RateLimitKey {
+    fn key(&self) -> rate_limit_core::RateLimitKey {
         RateLimitKey::builder(&"per-user-referral")
             .append(&self.0.authorization.user.macro_user_id.as_ref())
             .finish()

@@ -3,11 +3,8 @@ use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
-use entity_access::domain::models::{
-    AccessError, AccessLevel, AdminTeamRole, BotAccessScope, BotId, CallChannelInfo,
-    EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
-};
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::AdminTeamRole, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
@@ -44,10 +41,10 @@ impl MacroAuthorizationService for Auth {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
     async fn authorize_internal(
         &self,

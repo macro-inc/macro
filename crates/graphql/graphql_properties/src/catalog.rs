@@ -10,15 +10,9 @@ use async_graphql::{
     SimpleObject, Union,
     parser::types::{FragmentDefinition, Selection, SelectionSet},
 };
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use graphql_common::{GraphqlCacheDeletion, GraphqlPropertyEntityType};
-use properties::{
-    PropertiesErr, PropertiesService,
-    domain::{
-        model::{TagScope, TagSet},
-        service::TeamReceipt,
-    },
-};
+use {properties_core::PropertiesErr, properties_core::PropertiesService, properties_core::model::TagScope, properties_core::model::TagSet, properties_core::service::TeamReceipt};
 use properties_types::{
     api::requests::{
         AddNumberOptionRequest, AddPropertyOptionRequest, AddStringOptionRequest,

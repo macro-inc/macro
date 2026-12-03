@@ -1,6 +1,4 @@
-use notification::domain::models::email_notification_digest::ports::{
-    MessageId, NotificationSendChecker,
-};
+use {notification_core::models::email_notification_digest::ports::MessageId, notification_core::models::email_notification_digest::ports::NotificationSendChecker};
 use rootcause::Report;
 
 /// A mock push attempt that prompts the user to decide success or failure.

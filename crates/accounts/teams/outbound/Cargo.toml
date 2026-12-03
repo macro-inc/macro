@@ -5,14 +5,9 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_billing = ["dep:ai_billing", "outbound", "teams_core/ai_billing"]
-ai_tools = ["entity_access/ports", "teams_core/ports", "teams_core/ai_tools"]
-axum = [
-  "entity_access/axum",
-  "entity_access/inbound",
-  "entity_access/ports",
-  "teams_core/axum",
-]
+ai_billing = ["dep:ai_billing_core", "dep:ai_billing_outbound", "outbound", "teams_core/ai_billing"]
+ai_tools = ["entity_access_core/ports", "teams_core/ports", "teams_core/ai_tools"]
+axum = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "teams_core/axum"]
 default = [
   "ai_tools",
   "axum",
@@ -27,14 +22,12 @@ outbound = ["model_user/sqlx", "teams_core/ports", "teams_core/outbound"]
 [dependencies]
 stripe_sdk_types = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-ai_billing = { workspace = true, optional = true }
 analytics_client = { workspace = true }
 anyhow = { workspace = true }
 async-stripe = { workspace = true, default-features = false, features = ["billing", "checkout", "runtime-tokio-hyper"] }
 chrono = { workspace = true }
 contacts_core = { workspace = true }
 email_types = { workspace = true }
-entity_access = { workspace = true }
 entity_access_db_utils = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_user_id = { workspace = true }
@@ -53,12 +46,18 @@ teams_core = { workspace = true, default-features = false, features = ["outbound
 thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+ai_billing_core = {workspace = true, default-features = false, optional = true}
+ai_billing_outbound = {workspace = true, default-features = false, optional = true}
+entity_access_core = {workspace = true, default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-entity_registry = { workspace = true, features = ["postgres"] }
 bot_id = { workspace = true }
 macro_db_migrator = { workspace = true }
-roles_and_permissions = { workspace = true, features = ["outbound"] }
 tokio = { workspace = true }
 url = { workspace = true }
 wiremock = { workspace = true }
+entity_registry_core = {workspace = true, features = ["postgres"], default-features = false}
+entity_registry_outbound = {workspace = true, features = ["postgres"], default-features = false}
+roles_and_permissions_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+roles_and_permissions_outbound = {workspace = true, features = ["outbound"], default-features = false}

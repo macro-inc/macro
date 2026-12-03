@@ -330,8 +330,8 @@ async fn a_prompt_runs_end_to_end_through_the_real_session_machine() {
             "streamed reply".to_owned(),
         )])),
     );
-    let manager = manager.with_session_funding(agent_api_keys::domain::SessionFunding::new(
-        Arc::new(agent_api_keys::domain::NoAgentKeys),
+    let manager = manager.with_session_funding(agent_api_keys_core::SessionFunding::new(
+        Arc::new(agent_api_keys_core::NoAgentKeys),
         disabled_admission(),
     ));
     let transport = manager
@@ -439,7 +439,7 @@ async fn a_prompt_runs_end_to_end_through_the_real_session_machine() {
 
 #[tokio::test]
 async fn manager_admission_rejects_turns_without_wedging_the_session() {
-    use ai_billing::domain::{AiAdmissionError, DenyReason};
+    use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
 
     let repo = InMemoryAgentSessionRepo::new();
     let sessions = AgentSessionServiceImpl::new(
@@ -478,8 +478,8 @@ async fn manager_admission_rejects_turns_without_wedging_the_session() {
     let denial = AiAdmissionError::Denied(DenyReason::AllowanceExhausted);
     let admission = Arc::new(TestAdmission::new(Err(denial)));
     let manager = manager(&repo, engine.clone()).with_session_funding(
-        agent_api_keys::domain::SessionFunding::new(
-            Arc::new(agent_api_keys::domain::NoAgentKeys),
+        agent_api_keys_core::SessionFunding::new(
+            Arc::new(agent_api_keys_core::NoAgentKeys),
             admission.clone(),
         ),
     );
@@ -516,7 +516,7 @@ async fn manager_admission_rejects_turns_without_wedging_the_session() {
     assert!(manager.store.get(&id).unwrap().history.is_empty());
     assert_eq!(
         *admission.calls.lock().unwrap(),
-        vec![(owner().to_string(), ai_usage::AiFeature::AgentSession)]
+        vec![(owner().to_string(), ai_usage_core::AiFeature::AgentSession)]
     );
 
     // A second prompt must run on the same connection: a rejection is not a
@@ -1041,7 +1041,7 @@ impl agent_inmem_core::mcp::McpToolConnector for RecordingRelease {
 /// what its turn was admitted as and what its engine was asked to meter.
 async fn turn_features(
     billing: agent_session::domain::model::SessionBilling,
-) -> (Vec<(String, ai_usage::AiFeature)>, Vec<ai_usage::AiFeature>) {
+) -> (Vec<(String, ai_usage_core::AiFeature)>, Vec<ai_usage_core::AiFeature>) {
     let repo = InMemoryAgentSessionRepo::new();
     let sessions = AgentSessionServiceImpl::new(
         repo.clone(),
@@ -1080,8 +1080,8 @@ async fn turn_features(
     )]));
     let admission = Arc::new(TestAdmission::new(Ok(())));
     let manager = manager(&repo, engine.clone()).with_session_funding(
-        agent_api_keys::domain::SessionFunding::new(
-            Arc::new(agent_api_keys::domain::NoAgentKeys),
+        agent_api_keys_core::SessionFunding::new(
+            Arc::new(agent_api_keys_core::NoAgentKeys),
             admission.clone(),
         ),
     );
@@ -1128,10 +1128,10 @@ async fn a_non_billable_session_admits_and_meters_its_turns_as_non_billable() {
         admitted,
         vec![(
             owner().to_string(),
-            ai_usage::AiFeature::NonBillableAgentSession
+            ai_usage_core::AiFeature::NonBillableAgentSession
         )]
     );
-    assert_eq!(metered, vec![ai_usage::AiFeature::NonBillableAgentSession]);
+    assert_eq!(metered, vec![ai_usage_core::AiFeature::NonBillableAgentSession]);
 }
 
 #[tokio::test]
@@ -1139,9 +1139,9 @@ async fn a_default_session_still_admits_and_meters_its_turns_as_agent_session() 
     let (admitted, metered) = turn_features(Default::default()).await;
     assert_eq!(
         admitted,
-        vec![(owner().to_string(), ai_usage::AiFeature::AgentSession)]
+        vec![(owner().to_string(), ai_usage_core::AiFeature::AgentSession)]
     );
-    assert_eq!(metered, vec![ai_usage::AiFeature::AgentSession]);
+    assert_eq!(metered, vec![ai_usage_core::AiFeature::AgentSession]);
 }
 
 /// Reports each ended turn, so a test waits for one instead of polling.

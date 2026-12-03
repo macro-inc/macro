@@ -1,6 +1,6 @@
 use super::*;
 use ai_billing_core::{AiAdmissionError, BillingTeam, TeamSeat};
-use ai_usage::AiFeature;
+use ai_usage_core::AiFeature;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -68,21 +68,21 @@ async fn configured_recorders_preserve_analytics_and_count_only_enabled_billable
     pool: PgPool,
 ) {
     use ai_billing_core::{BillingPeriod, UsageReader, cost_cents};
-    use ai_usage::{UsageApiParams, UsageContext, UsageRepo};
+    use {ai_usage_core::UsageApiParams, ai_usage_core::UsageContext, ai_usage_core::UsageRepo};
     use std::time::Duration;
 
     let user = MacroUserIdStr::try_from("macro|quota@example.com".to_owned()).unwrap();
-    let disabled = ai_usage::outbound::composition::pg_recorder_with_enforcement(
+    let disabled = ai_usage_outbound::composition::pg_recorder_with_enforcement(
         pool.clone(),
         AiUsageEnforcement::Disabled,
     );
-    let enabled = ai_usage::outbound::composition::pg_recorder_with_enforcement(
+    let enabled = ai_usage_outbound::composition::pg_recorder_with_enforcement(
         pool.clone(),
         AiUsageEnforcement::Enabled,
     );
     for (recorder, context) in [
         (
-            ai_usage::outbound::composition::pg_recorder(pool.clone()),
+            ai_usage_outbound::composition::pg_recorder(pool.clone()),
             UsageContext::new(AiFeature::Chat, user.clone()),
         ),
         (disabled, UsageContext::new(AiFeature::Chat, user.clone())),
@@ -99,7 +99,7 @@ async fn configured_recorders_preserve_analytics_and_count_only_enabled_billable
         assert!(recorder.tracking().is_some());
         recorder.record(context.into_event(
             "claude-opus-5".into(),
-            ai_usage::UsageAmount::Tokens {
+            ai_usage_core::UsageAmount::Tokens {
                 input: 1_000_000,
                 output: 0,
                 cache_read: 0,
@@ -108,7 +108,7 @@ async fn configured_recorders_preserve_analytics_and_count_only_enabled_billable
         ));
     }
 
-    let analytics = ai_usage::outbound::PgUsageRepo::new(pool.clone());
+    let analytics = ai_usage_outbound::PgUsageRepo::new(pool.clone());
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             if analytics
@@ -128,7 +128,7 @@ async fn configured_recorders_preserve_analytics_and_count_only_enabled_billable
 
     let usage = PgUsageReader::new(pool)
         .usage_cost_cents_by_user(
-            &[user.clone(), ai_usage::SYSTEM_USER_ID.clone()],
+            &[user.clone(), ai_usage_core::SYSTEM_USER_ID.clone()],
             BillingPeriod::current(None, chrono::Utc::now()),
         )
         .await
@@ -161,12 +161,12 @@ async fn configured_composition_skips_billing_only_for_disabled_or_exempt_work()
         AiUsageEnforcement::Enabled,
         crate::pricing_fixture::pricing(),
     );
-    for feature in ai_usage::NON_BILLABLE_AI_FEATURES {
+    for feature in ai_usage_core::NON_BILLABLE_AI_FEATURES {
         assert_eq!(enabled.admit(&user, feature).await, Ok(()));
     }
     assert_eq!(
         enabled
-            .admit(&ai_usage::SYSTEM_USER_ID, AiFeature::Chat)
+            .admit(&ai_usage_core::SYSTEM_USER_ID, AiFeature::Chat)
             .await,
         Ok(())
     );

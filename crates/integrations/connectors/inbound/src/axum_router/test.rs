@@ -492,7 +492,7 @@ async fn an_internal_service_removes_every_connection_of_an_agent_account() {
     let remove = |key: Option<&'static str>| {
         let mut request = Request::builder().method("DELETE").uri(&path);
         if let Some(key) = key {
-            request = request.header(macro_authorization::INTERNAL_API_KEY_HEADER, key);
+            request = request.header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, key);
         }
         harness
             .router
@@ -535,7 +535,7 @@ async fn a_persons_account_is_not_closed_at_once() {
     let request = Request::builder()
         .method("DELETE")
         .uri("/internal/connectors/user/macro%7Cowner%40example.com")
-        .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+        .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
         .body(Body::empty())
         .unwrap();
 

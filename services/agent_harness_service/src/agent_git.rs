@@ -26,7 +26,7 @@ use agent_git::outbound::repo_directories::RepoDirectories;
 use agent_git::outbound::team_admins::TeamRepositoryAdmins;
 use agent_git_service_url::AgentGitServiceUrl;
 use axum::Router;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use sqlx::PgPool;
 use tokio_util::task::TaskTracker;
 use tower_http::trace::TraceLayer;
@@ -56,7 +56,7 @@ pub(crate) async fn router<Auth>(
     pool: PgPool,
     authorization: MacroAuthorizationState<Auth>,
     git_tasks: TaskTracker,
-    feature_flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+    feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
 ) -> anyhow::Result<Router>
 where
     Auth: MacroAuthorizationService,
@@ -81,7 +81,7 @@ where
         AgentGitAdapters {
             repos: PgRepoRepository::new(pool.clone()),
             store: BareRepoStore::new(directories.clone()),
-            admins: TeamRepositoryAdmins::new(teams::outbound::team_repo::TeamRepositoryImpl::new(
+            admins: TeamRepositoryAdmins::new(teams_outbound::team_repo::TeamRepositoryImpl::new(
                 pool.clone(),
             )),
             limiter: PgPushRateLimiter::new(pool.clone(), settings.pushes_per_minute),

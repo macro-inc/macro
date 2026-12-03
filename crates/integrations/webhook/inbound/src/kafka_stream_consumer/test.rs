@@ -1,6 +1,6 @@
 use super::*;
 use kafka_util::progress::{PartitionProgress, STALE_AFTER};
-use macro_event_broker::KafkaMessage;
+use macro_event_broker_outbound::KafkaMessage;
 use rdkafka::message::OwnedMessage as KafkaOwnedMessage;
 use std::cell::Cell;
 use webhook_core::stream::FeedItem;
@@ -58,11 +58,11 @@ impl EventConsumer<DeclaredMacroEvent> for RecordedConsumer {
     async fn recv(
         &self,
     ) -> Result<
-        macro_event_broker::MessageWrapper<OwnedMessage, DeclaredMacroEvent>,
+        macro_event_broker_core::MessageWrapper<OwnedMessage, DeclaredMacroEvent>,
         rootcause::Report,
     > {
         let next = self.0.lock().expect("records").pop_front();
-        next.map(macro_event_broker::MessageWrapper::new)
+        next.map(macro_event_broker_core::MessageWrapper::new)
             .ok_or_else(|| rootcause::report!("no more records"))
     }
 }
@@ -91,7 +91,7 @@ impl WebhookWorkspaceResolver for NoWorkspaces {
 
 #[tokio::test]
 async fn a_published_candidate_carries_its_records_trace_context() {
-    use channels::domain::broker_events::{ChannelDeletedMetadata, ChannelTopicEvent};
+    use {channels_core::broker_events::ChannelDeletedMetadata, channels_core::broker_events::ChannelTopicEvent};
     use opentelemetry::trace::TraceContextExt as _;
     use rdkafka::message::{Header, OwnedHeaders, Timestamp};
 
@@ -99,7 +99,7 @@ async fn a_published_candidate_carries_its_records_trace_context() {
         opentelemetry_sdk::propagation::TraceContextPropagator::new(),
     );
     let event =
-        macro_event_broker::Event::new(ChannelTopicEvent::Deleted(ChannelDeletedMetadata {
+        macro_event_broker_core::Event::new(ChannelTopicEvent::Deleted(ChannelDeletedMetadata {
             channel_id: uuid::Uuid::nil(),
             actor: channel_sender::ChannelSender::try_from("macro|owner@example.com".to_string())
                 .expect("valid channel sender"),

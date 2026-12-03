@@ -26,7 +26,7 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;
 use serde::Deserialize;
 

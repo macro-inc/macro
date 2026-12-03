@@ -14,8 +14,8 @@ use email_service::util::redis::RedisClient;
 use email_types::email::service::pubsub::LinkManagerLane;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use macro_env::Environment;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
-use notification::domain::service::SqsNotificationIngress;
+use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
+use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
@@ -23,7 +23,7 @@ use static_file_service_client::StaticFileServiceClient;
 use static_file_service_url::StaticFileServiceUrl;
 use std::sync::Arc;
 use std::time::Duration;
-use system_properties::{PgSystemPropertiesRepository, SystemPropertiesServiceImpl};
+use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
@@ -136,7 +136,7 @@ async fn main() -> anyhow::Result<()> {
     let macro_event_broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
 
     let contacts_ingress = Arc::new(email_service::composition::contacts_producer(
@@ -316,8 +316,8 @@ async fn main() -> anyhow::Result<()> {
                 email_api_client_outbound::microsoft_gate::RequestBudget::Live,
             ),
         ))?;
-    let outlook_credentials = email::domain::mailbox::credentials::MailboxCredentials::new(
-        email::outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+    let outlook_credentials = email_core::mailbox::credentials::MailboxCredentials::new(
+        email_outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
         email_service::outbound::email_api::MicrosoftCredentialsClient(auth_service_client.clone()),
     );
     let outlook_api = email_api_client_core::service::mailbox::MailboxApiService::new(
@@ -326,7 +326,7 @@ async fn main() -> anyhow::Result<()> {
         // Admission is applied to each actual Graph request by the injected gate.
         email_api_client_core::ports::AlwaysAllowRateLimiter,
     );
-    let mailbox_repository = email::outbound::mailbox_pg::PgMailboxSync::new(db.clone())
+    let mailbox_repository = email_outbound::mailbox_pg::PgMailboxSync::new(db.clone())
         .with_imports_paused(config.outlook_imports_paused);
     if config.outlook_sync_enabled {
         let outlook_import_api = email_api_client_core::service::mailbox::MailboxApiService::new(
@@ -342,7 +342,7 @@ async fn main() -> anyhow::Result<()> {
         // Newest-first imports and the live pass beside them follow
         // `enable-outlook-import-live-pass`; without a PostHog key they are off.
         let feature_flags = email_service::outlook_flags::posthog(&config)?;
-        let live_import_pass = email::domain::mailbox::live_pass::LiveImportPass::default();
+        let live_import_pass = email_core::mailbox::live_pass::LiveImportPass::default();
         let switch = live_import_pass.clone();
         worker_tracker.spawn(email_service::outlook_flags::run(
             feature_flags,
@@ -353,7 +353,7 @@ async fn main() -> anyhow::Result<()> {
             },
             worker_cancellation_token.clone(),
         ));
-        let mailbox_sync = email::domain::mailbox::MailboxSyncService::new(
+        let mailbox_sync = email_core::mailbox::MailboxSyncService::new(
             mailbox_repository.clone(),
             email_service::outbound::email_api::ProviderMailboxGateway(outlook_api.clone()),
             email_service::outbound::email_api::ProviderMailboxGateway(outlook_import_api),
@@ -361,7 +361,7 @@ async fn main() -> anyhow::Result<()> {
         )
         .with_live_import_pass(live_import_pass);
         worker_tracker.spawn(email_service::mailbox_sync_worker::run_health(
-            email::domain::mailbox::progress::MailboxProgressService::new(
+            email_core::mailbox::progress::MailboxProgressService::new(
                 mailbox_repository.clone(),
                 mailbox_sync.import_tally(),
             ),
@@ -390,7 +390,7 @@ async fn main() -> anyhow::Result<()> {
 
     if config.outlook_sync_enabled {
         worker_tracker.spawn(email_service::mailbox_sync_worker::run_contacts(
-            email::domain::mailbox::contacts::AddressBookService::new(
+            email_core::mailbox::contacts::AddressBookService::new(
                 mailbox_repository.clone(),
                 email_service::outbound::email_api::ProviderMailboxGateway(outlook_api.clone()),
                 email_service::outbound::contact_photos::ContactPhotoStore {
@@ -430,14 +430,14 @@ async fn main() -> anyhow::Result<()> {
     // `crm_service.populate_contact` on `crm_domain_directory` misses and by
     // the enrichment worker for pending entries other binaries leave behind.
     // Resolve public homepage metadata with the SSRF-safe unfurl fetcher.
-    let unfurl_service = Arc::new(unfurl::domain::service::UnfurlServiceImpl::new(
-        unfurl::outbound::ReqwestUnfurlFetcher::new()
+    let unfurl_service = Arc::new(unfurl_core::service::UnfurlServiceImpl::new(
+        unfurl_outbound::ReqwestUnfurlFetcher::new()
             .context("failed to build ReqwestUnfurlFetcher")?,
     ));
     let metadata_resolver = CrmMetadataResolver::new(unfurl_service);
 
-    let crm_service = crm::domain::service::CrmServiceImpl::new(
-        crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+    let crm_service = crm_core::service::CrmServiceImpl::new(
+        crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
         metadata_resolver.clone(),
     );
     worker_tracker.spawn(email_service::crm_enrichment_worker::run(
@@ -448,8 +448,8 @@ async fn main() -> anyhow::Result<()> {
     // Backfill workers run against a dedicated pool to keep their writes
     // off the primary worker pool. CRM writes are part of the backfill
     // flow, so route them through `db_backfill` too.
-    let crm_service_backfill = crm::domain::service::CrmServiceImpl::new(
-        crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db_backfill.clone()),
+    let crm_service_backfill = crm_core::service::CrmServiceImpl::new(
+        crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db_backfill.clone()),
         metadata_resolver,
     );
     worker_tracker.spawn(email_service::email_policy_worker::run(
@@ -463,7 +463,7 @@ async fn main() -> anyhow::Result<()> {
 
     if config.outlook_sync_enabled {
         worker_tracker.spawn(email_service::mailbox_sync_worker::run_watches(
-            email::domain::mailbox::watches::MailboxWatchService::new(
+            email_core::mailbox::watches::MailboxWatchService::new(
                 mailbox_repository.clone(),
                 email_service::outbound::email_api::ProviderMailboxGateway(outlook_api.clone()),
                 email_service_url::EmailServiceUrl::new_for_environment(env)?.to_string(),
@@ -472,7 +472,7 @@ async fn main() -> anyhow::Result<()> {
         ));
     }
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_settings(
-        email::domain::mailbox::settings::MailboxSettingsService::new(
+        email_core::mailbox::settings::MailboxSettingsService::new(
             mailbox_repository.clone(),
             email_service::outbound::mailbox_settings::ProviderMailboxSettings {
                 gmail: email_api_live.clone(),
@@ -484,7 +484,7 @@ async fn main() -> anyhow::Result<()> {
     ));
     if config.outlook_writes_enabled {
         worker_tracker.spawn(email_service::mailbox_sync_worker::run_commands(
-            email::domain::mailbox::commands::MailboxCommandService::new(
+            email_core::mailbox::commands::MailboxCommandService::new(
                 mailbox_repository.clone(),
                 email_service::outbound::email_api::ProviderMailboxGateway(outlook_api.clone()),
             ),
@@ -492,8 +492,8 @@ async fn main() -> anyhow::Result<()> {
         ));
     }
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_attachment_cleanup(
-        email::domain::attachment_cleanup::DraftObjectCleanup {
-            repository: email::outbound::EmailPgRepo::new(
+        email_core::attachment_cleanup::DraftObjectCleanup {
+            repository: email_outbound::EmailPgRepo::new(
                 db.clone(),
                 std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
@@ -505,8 +505,8 @@ async fn main() -> anyhow::Result<()> {
         worker_cancellation_token.clone(),
     ));
     let draft_content = Arc::new(
-        email::domain::mailbox::drafts::content::DraftContentService {
-            repository: email::outbound::EmailPgRepo::new(
+        email_core::mailbox::drafts::content::DraftContentService {
+            repository: email_outbound::EmailPgRepo::new(
                 db.clone(),
                 std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
@@ -522,14 +522,14 @@ async fn main() -> anyhow::Result<()> {
                 s3: s3_client.clone(),
                 bucket: config.attachment_bucket.to_string(),
             },
-            access: entity_access::domain::service::EntityAccessServiceImpl::new(
+            access: entity_access_core::service::EntityAccessServiceImpl::new(
                 entity_access_outbound::PgAccessRepository::new(db.clone()),
             ),
         },
     );
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_transfers(
-        email::domain::draft_transfer::DraftRetirementService {
-            repository: email::outbound::EmailPgRepo::new(
+        email_core::draft_transfer::DraftRetirementService {
+            repository: email_outbound::EmailPgRepo::new(
                 db.clone(),
                 std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
@@ -542,10 +542,10 @@ async fn main() -> anyhow::Result<()> {
     ));
     let read_receipts = email_service::composition::read_receipts(db.clone(), env)?;
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_drafts(
-        email::domain::mailbox::drafts::MailboxDraftService::new(
+        email_core::mailbox::drafts::MailboxDraftService::new(
             mailbox_repository.clone(),
             email_service::outbound::email_api::ProviderMailboxGateway(outlook_api.clone()),
-            email::domain::read_receipts::ReadReceiptMaterializer::new(
+            email_core::read_receipts::ReadReceiptMaterializer::new(
                 draft_content.clone(),
                 read_receipts.clone(),
             ),
@@ -554,14 +554,14 @@ async fn main() -> anyhow::Result<()> {
         worker_cancellation_token.clone(),
     ));
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_projections(
-        email::domain::mailbox::projection::MailboxProjectionService::new(
+        email_core::mailbox::projection::MailboxProjectionService::new(
             mailbox_repository,
             email_service::outbound::mailbox_projection::MailboxEffects {
                 db: db.clone(),
                 attachments: email_service::outbound::email_api::ProviderMailboxGateway(
                     outlook_api,
                 ),
-                invitations: email::outbound::invitation_pg::InvitationPgRepository(db.clone()),
+                invitations: email_outbound::invitation_pg::InvitationPgRepository(db.clone()),
                 broker: macro_event_broker.clone(),
                 notification: notification_ingress_service.clone(),
                 contacts: contacts_ingress.clone(),

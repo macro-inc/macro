@@ -63,7 +63,7 @@ async fn transient_create_retries_keep_identity_and_trigger_controls_keep_source
         thread: Some(CreateSessionThread {
             reuse_origin_message: false,
             channel_id: None,
-            parent: Some(messages::domain::models::MessageParent::Channel(
+            parent: Some(messages_core::models::MessageParent::Channel(
                 macro_uuid::generate_uuid_v7(),
             )),
             thread_id: Some(source),

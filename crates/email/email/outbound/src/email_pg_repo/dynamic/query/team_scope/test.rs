@@ -819,7 +819,7 @@ async fn sender_probe_caps_message_rows(pool: sqlx::PgPool) -> anyhow::Result<()
         &filter,
         make_params(),
         None,
-        Some(&crm::outbound::email_rule_discovery::PgEmailRuleDiscovery),
+        Some(&crm_outbound::email_rule_discovery::PgEmailRuleDiscovery),
     )
     .await?;
     assert_eq!(expected.len(), 3);
@@ -842,7 +842,7 @@ async fn sender_probe_caps_message_rows(pool: sqlx::PgPool) -> anyhow::Result<()
             &filter,
             make_params(),
             Some(tuning),
-            Some(&crm::outbound::email_rule_discovery::PgEmailRuleDiscovery),
+            Some(&crm_outbound::email_rule_discovery::PgEmailRuleDiscovery),
         )
         .await?;
         assert_eq!(

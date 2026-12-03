@@ -5,7 +5,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use shared_types::document::{
     DocumentPreviewData, DocumentPreviewDataSubType, DocumentPreviewV2, WithDocumentId,
 };
-use system_properties::{StatusOption, SystemPropertyKey};
+use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 
 /// Intermediate struct for SQL row mapping with compile-time validation.
 #[derive(sqlx::FromRow)]

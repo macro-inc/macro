@@ -11,12 +11,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_egress::domain::model::SessionToken;
+use agent_egress_core::model::SessionToken;
 use agent_session::domain::{
     credentials::authenticate_session, model::AgentSession, ports::AgentSessionRepo,
 };
-use ai_billing::{AiAdmissionError, AiAdmissionService};
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
+use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -27,7 +27,7 @@ use axum::{
 };
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use bot_id::BotId;
-use brain_gateway::domain::rejection::{REFUSAL_HEADER, RefusalCode};
+use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
 use computer_id::ComputerId;
 use futures::StreamExt;
 use tracing::{Instrument, Span, field::Empty};
@@ -128,7 +128,7 @@ pub(super) trait BotComputers: Send + Sync + 'static {
     ) -> impl Future<Output = sqlx::Result<Option<ComputerId>>> + Send;
 }
 
-impl BotComputers for harnesses::outbound::pg_harness_repo::PgHarnessRepo {
+impl BotComputers for harnesses_outbound::pg_harness_repo::PgHarnessRepo {
     async fn computer_for(&self, bot: BotId) -> sqlx::Result<Option<ComputerId>> {
         self.computer_for_bot(bot).await
     }
@@ -387,7 +387,7 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         brain_agent = Some(brain.user_id.clone());
         if let (Endpoint::Messages, Some(wake)) = (endpoint, wake) {
             span.record("agent.wake.id", tracing::field::display(wake));
-            wake_stamp = Some(teammate_billing::domain::models::WakeStamp {
+            wake_stamp = Some(teammate_billing_core::models::WakeStamp {
                 wake,
                 agent: brain.user_id.clone(),
                 team_id: brain.team_id,
@@ -612,7 +612,7 @@ pub(crate) type UpstreamChunks =
 /// Screen notices a request carried, settled once its answer finished.
 struct CarriedNotices {
     screens: Arc<crate::computers::screen::Screens>,
-    claims: Vec<computer_screen::domain::models::NoticeClaim>,
+    claims: Vec<computer_screen_core::models::NoticeClaim>,
 }
 
 /// Delete the notices when the model's answer `finished`, or give them to
@@ -815,7 +815,7 @@ struct UsageMeter {
 /// The stamp a brain message's wake gets when its answer ends.
 struct EndStamp {
     wakes: Arc<dyn crate::teammates::WakeStamper>,
-    stamp: teammate_billing::domain::models::WakeStamp,
+    stamp: teammate_billing_core::models::WakeStamp,
     tasks: tokio_util::task::TaskTracker,
 }
 
@@ -995,7 +995,7 @@ impl Rejection {
     /// A teammate whose payer is out of AI credits: the code leads the
     /// message, where Claude Code and Pi surface it, and names the
     /// `x-macro-refusal` header.
-    fn out_of_credits(reason: ai_billing::DenyReason) -> Self {
+    fn out_of_credits(reason: ai_billing_core::DenyReason) -> Self {
         Self {
             status: StatusCode::FORBIDDEN,
             kind: "permission_error",

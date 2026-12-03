@@ -7,33 +7,34 @@ version = "0.1.0"
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_code_mode = { workspace = true }
-agent_egress = { workspace = true }
 agent_inmem_core = { workspace = true, default-features = false }
 agent_loop = { workspace = true }
 agent_prompts = { workspace = true }
 agent_session = { workspace = true, default-features = true }
 agent_tools = { workspace = true }
 ai_toolset = { workspace = true }
-ai_usage = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
-cognition = { workspace = true }
 futures = { workspace = true }
 genai_telemetry = { workspace = true }
 macro_user_id = { workspace = true }
 mcp_toolset = { workspace = true }
-memory = { workspace = true }
 model_owner = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-skills = { workspace = true, default-features = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
 tokio-util = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+agent_egress_core = {workspace = true, default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+cognition_core = {workspace = true, default-features = false}
+memory_core = {workspace = true, default-features = false}
+memory_outbound = {workspace = true, default-features = false}
+skills_core = {workspace = true, features = ["ai_tools"], default-features = true}
 
 [dev-dependencies]
 agent_inmem_core = { workspace = true, features = ["test-utils"] }

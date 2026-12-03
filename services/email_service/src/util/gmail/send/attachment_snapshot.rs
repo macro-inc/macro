@@ -1,10 +1,8 @@
 //! Load attachment metadata once and assemble exactly that payload before sending.
 
 use anyhow::Context;
-use email::domain::attachment_access::AuthorizedAttachmentBytes;
-use email::domain::scheduled_delivery::attachments::{
-    ApprovedAttachments, AttachmentSnapshotMismatch,
-};
+use email_core::attachment_access::AuthorizedAttachmentBytes;
+use {email_core::scheduled_delivery::attachments::ApprovedAttachments, email_core::scheduled_delivery::attachments::AttachmentSnapshotMismatch};
 use email_types::service::{
     attachment::{AttachmentDraft, AttachmentToSend},
     message::MessageToSend,
@@ -80,7 +78,7 @@ async fn prepare_provider_attachments(
             .read(actor, id)
             .await
             .map_err(|error| match error {
-                email::domain::mailbox::MailboxError::Provider(
+                email_core::mailbox::MailboxError::Provider(
                     email_api_client_core::models::EmailApiError::NotFound
                     | email_api_client_core::models::EmailApiError::Forbidden
                     | email_api_client_core::models::EmailApiError::AuthRequired,

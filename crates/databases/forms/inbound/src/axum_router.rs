@@ -21,8 +21,8 @@ use axum::Router;
 use axum::extract::FromRef;
 use axum::routing::{get, post, put};
 use databases::domain::models::Viewer;
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use utoipa::OpenApi;
 
 pub use access::{AccessRefusal, FormReceipt, SignedIn};

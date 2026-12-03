@@ -5,14 +5,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use entity_access::domain::{
-    models::{EntityAccessReceipt, EntityType, RequiredPermission},
-    ports::EntityAccessService,
-};
-use macro_authorization::{
-    AnyPrincipal, CredentialOrigin, MacroAuthorization, MacroAuthorizationExtractor,
-    MacroAuthorizationService, MacroAuthorizationState,
-};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService};
+use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use messages_core::{api::MessageServiceApi, models::*, ports::*};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -205,9 +199,7 @@ async fn receipt_with_sender<
         MessageParent::CrmContact(_) => EntityType::CrmContact,
         MessageParent::Call(_) => EntityType::Call,
     };
-    use entity_access::inbound::axum_extractors::{
-        message_sender_entity_access_receipt, principal_entity_access_receipt,
-    };
+    use {entity_access_inbound::axum_extractors::message_sender_entity_access_receipt, entity_access_inbound::axum_extractors::principal_entity_access_receipt};
     let receipt = async {
         // A merged company's or contact's discussion moved with it, so its old
         // id reads and writes the discussion of the record it was merged into.
@@ -221,8 +213,8 @@ async fn receipt_with_sender<
         }
     };
     receipt.await.map_err(|error| match error {
-        entity_access::domain::models::AccessError::Unavailable(error)
-        | entity_access::domain::models::AccessError::Internal(error) => {
+        entity_access_core::models::AccessError::Unavailable(error)
+        | entity_access_core::models::AccessError::Internal(error) => {
             MessageError::Repository(error).into()
         }
         _ => MessageError::Forbidden.into(),

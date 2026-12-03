@@ -3,11 +3,8 @@
 use std::sync::Arc;
 
 use axum::{Extension, Json, extract::State};
-use entity_access::{
-    domain::{models::OwnerAccessLevel, ports::EntityAccessService},
-    inbound::axum_extractors::ProjectAccessLevelExtractor,
-};
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use {entity_access_core::models::OwnerAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ProjectAccessLevelExtractor};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use shared_types::project::BasicProject;
 use shared_types::response::{GenericSuccessResponse, SuccessResponse, TypedSuccessResponse};
@@ -27,7 +24,7 @@ where
     R: Send + 'static,
     F: Future<Output = Result<R, ProjectError>> + Send + 'static,
 {
-    tokio::spawn(agent_correlation::context::capture(work.in_current_span()))
+    tokio::spawn(agent_attribution::context::capture(work.in_current_span()))
         .await
         .map_err(|error| ProjectError::Internal(anyhow::anyhow!(error)))?
 }

@@ -4,8 +4,8 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use anyhow::Context;
 use async_trait::async_trait;
-use entity_access::domain::models::EditAccessLevel;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::models::EditAccessLevel;
+use entity_access_core::ports::EntityAccessService;
 use entity_kind::EntityType;
 use entity_mutation_core::{DuplicateEntity, MoveEntity};
 use model_owner::CreationPrincipal;

@@ -2,7 +2,7 @@ use crate::cognition::api::context::DcsAuthorizationService;
 use anyhow::Result;
 use axum::extract::{Json, State};
 use axum::{extract, http::StatusCode};
-use macro_authorization::{OptionalMacroAuthorizationExtractor, UserOrInternalService};
+use {macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternalService};
 use serde::{Deserialize, Serialize};
 use shared_types::chat::preview::{ChatPreview, ChatPreviewData, ChatPreviewV2, WithChatId};
 use sqlx::PgPool;

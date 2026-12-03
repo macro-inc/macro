@@ -1,9 +1,9 @@
 //! Cursor model discovery adapter.
 
-use agent_harness::domain::capability_discovery::{CapabilityProbeError, RawCapabilityProbe};
-use agent_harness::domain::error::HarnessError;
-use agent_harness::domain::model_load::{CursorModelProbe, ModelProbeError, RawModelProbe};
-use agent_harness::outbound::cursor::CursorApiKeys;
+use {agent_harness_core::capability_discovery::CapabilityProbeError, agent_harness_core::capability_discovery::RawCapabilityProbe};
+use agent_harness_core::error::HarnessError;
+use {agent_harness_core::model_load::CursorModelProbe, agent_harness_core::model_load::ModelProbeError, agent_harness_core::model_load::RawModelProbe};
+use agent_harness_outbound::cursor::CursorApiKeys;
 use cursor_cloud_agents::api::{ApiKey, CursorClient, CursorConfig};
 use cursor_cloud_agents::domain::error::CredentialRejected;
 use cursor_cloud_agents::domain::model_options::cursor_model_config_options;
@@ -79,7 +79,7 @@ where
     }
 }
 
-impl<Keys: CursorApiKeys> agent_harness::domain::capability_discovery::CapabilityProbe
+impl<Keys: CursorApiKeys> agent_harness_core::capability_discovery::CapabilityProbe
     for CursorModels<Keys>
 {
     type Target = MacroUserIdStr<'static>;

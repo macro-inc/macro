@@ -75,8 +75,8 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
-macro_event_broker = { workspace = true, default-features = true }
 mockall = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
+macro_event_broker_core = {workspace = true, default-features = false}

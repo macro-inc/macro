@@ -22,7 +22,7 @@ pub(crate) mod user_notification;
 
 pub(crate) mod swagger;
 
-pub async fn setup_and_serve<S: ::notification::domain::service::NotificationReader>(
+pub async fn setup_and_serve<S: ::notification_core::service::NotificationReader>(
     state: ApiContext,
     ingress_state: NotificationRouterState<S, AuthorizationService>,
     ping_state: ping::PingState,
@@ -34,7 +34,7 @@ pub async fn setup_and_serve<S: ::notification::domain::service::NotificationRea
         .with_state(state)
         .layer(axum::middleware::from_fn_with_state(
             correlation,
-            agent_correlation::inbound::propagate,
+            agent_correlation_inbound::propagate,
         ))
         .merge(health::router())
         .layer(
@@ -76,7 +76,7 @@ fn swagger_ui() -> Router {
         ))
 }
 
-fn api_router<S: ::notification::domain::service::NotificationReader>(
+fn api_router<S: ::notification_core::service::NotificationReader>(
     _state: ApiContext,
     ingress_state: NotificationRouterState<S, AuthorizationService>,
     ping_state: ping::PingState,

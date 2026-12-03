@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;

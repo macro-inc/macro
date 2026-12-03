@@ -1,9 +1,6 @@
 use async_graphql::{Enum, ID, InputObject};
-use attention_feed::domain::models::{FeedKey, FeedPosition, FeedRevision};
-use work_feed::domain::models::{
-    WorkFeedDoneTarget, WorkFeedItemState, WorkFeedItemType, WorkFeedMode, WorkFeedQuery,
-    WorkFeedScope,
-};
+use {attention_feed_core::models::FeedKey, attention_feed_core::models::FeedPosition, attention_feed_core::models::FeedRevision};
+use {work_feed_core::models::WorkFeedDoneTarget, work_feed_core::models::WorkFeedItemState, work_feed_core::models::WorkFeedItemType, work_feed_core::models::WorkFeedMode, work_feed_core::models::WorkFeedQuery, work_feed_core::models::WorkFeedScope};
 
 use crate::objects::GraphqlWorkFeedItemState;
 

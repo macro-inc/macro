@@ -7,10 +7,10 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use shared_types::response::ErrorResponse;
-use stripe_inbox::domain::model::{Consumer, OrderingKey};
-use stripe_inbox::domain::ports::Replayed;
+use {stripe_inbox_core::model::Consumer, stripe_inbox_core::model::OrderingKey};
+use stripe_inbox_core::ports::Replayed;
 
 use crate::api::context::{ApiContext, AuthorizationService};
 

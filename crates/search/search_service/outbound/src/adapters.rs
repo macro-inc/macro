@@ -6,7 +6,7 @@ use agent_session::domain::search::AgentSessionSearchMetadataService;
 use calendar_events_core::ports::CalendarEventLabelReader;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use favorites::outbound::pg_favorites_repo::PgFavoritesRepo;
+use favorites_outbound::pg_favorites_repo::PgFavoritesRepo;
 use opensearch_client::OpensearchClient;
 use readonly_pool::ReadOnlyPool;
 use search_service_core::adapters::SearchAdapters;

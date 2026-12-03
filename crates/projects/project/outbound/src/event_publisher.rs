@@ -1,6 +1,6 @@
 //! Initiative event publication through Macro's shared event broker.
 
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use std::{future::Future, pin::Pin};
 
 use project_core::{

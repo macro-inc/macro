@@ -4,7 +4,7 @@ use universal_input_core::{ExtractInputRequest, InputError, InputIntent};
 mod wire;
 use agent_loop::structured_output::{DynamicSchema, validate_schema};
 use agent_loop::{Message, complete_with_history_and_params};
-use ai_usage::{UsageContext, UsageRecorder};
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use schemars::generate::SchemaSettings;
 use serde_json::{Value, json};
 use std::sync::Arc;

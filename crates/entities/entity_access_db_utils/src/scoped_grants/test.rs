@@ -2,8 +2,8 @@
 //! adds access and the helpers that revoke a direct grant refuse to; a refused
 //! write writes nothing, and grants that add no access are still written.
 
-use agent_correlation::context::{Attribution, scope_attribution};
-use agent_correlation::scope::SessionScope;
+use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+use agent_attribution::scope::SessionScope;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -52,7 +52,7 @@ where
 fn assert_refused(outcome: Result<(), sqlx::Error>) {
     match outcome {
         Err(sqlx::Error::InvalidArgument(message)) => {
-            assert_eq!(message, agent_correlation::context::SharingRefused::MESSAGE)
+            assert_eq!(message, agent_attribution::context::SharingRefused::MESSAGE)
         }
         other => panic!("expected a sharing refusal, got {other:?}"),
     }

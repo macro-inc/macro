@@ -1,7 +1,7 @@
 use super::*;
-use ai_billing::{AiAdmissionError, DenyReason};
+use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
 use axum::{body::Body, http::Request};
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
@@ -39,12 +39,12 @@ impl MacroAuthorizationService for FakeAuthorization {
         &self,
         jwt: &str,
     ) -> std::result::Result<
-        macro_authorization::ValidatedCredential,
+        macro_authorization_core::models::ValidatedCredential,
         Report<MacroAuthorizationError>,
     > {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
@@ -68,7 +68,7 @@ impl NotionWorkspaceImporter for FakeImportService {
     async fn prepare_notion_import(
         &self,
         _user: &MacroUserIdStr<'static>,
-        _scope: import_notion::domain::model::ImportScope,
+        _scope: import_notion_core::model::ImportScope,
         _sharing: Option<import_core::models::NotionSharing>,
         _wait: std::time::Duration,
     ) -> Result<NotionImportReport> {

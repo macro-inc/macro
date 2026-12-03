@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use entity_kind::EntityType;
-use slack_integration::outbound::pg_slack_import_repo::channel_updates;
+use slack_integration_outbound::pg_slack_import_repo::channel_updates;
 use soup_realtime_core::{models::SoupRealtimePatch, ports::SoupRealtimeService};
 use sqlx::PgPool;
 use tokio::time::{MissedTickBehavior, interval};

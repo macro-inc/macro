@@ -18,7 +18,7 @@ struct FakeService {
 impl DatabaseWebhooksService for FakeService {
     async fn create_webhook(
         &self,
-        _receipt: entity_access::domain::models::EntityAccessReceipt<EditAccessLevel>,
+        _receipt: entity_access_core::models::EntityAccessReceipt<EditAccessLevel>,
         _table_id: TableId,
     ) -> Result<CreatedWebhook, DatabaseWebhookError> {
         unimplemented!("not routed in these tests")
@@ -26,14 +26,14 @@ impl DatabaseWebhooksService for FakeService {
 
     async fn list_webhooks(
         &self,
-        _receipt: entity_access::domain::models::EntityAccessReceipt<EditAccessLevel>,
+        _receipt: entity_access_core::models::EntityAccessReceipt<EditAccessLevel>,
     ) -> Result<Vec<DatabaseWebhook>, DatabaseWebhookError> {
         unimplemented!("not routed in these tests")
     }
 
     async fn delete_webhook(
         &self,
-        _receipt: entity_access::domain::models::EntityAccessReceipt<EditAccessLevel>,
+        _receipt: entity_access_core::models::EntityAccessReceipt<EditAccessLevel>,
         _webhook_id: WebhookId,
     ) -> Result<(), DatabaseWebhookError> {
         unimplemented!("not routed in these tests")
@@ -168,7 +168,7 @@ async fn an_unknown_or_orphaned_webhook_answers_its_status() {
 mod creation_by_programs {
     use super::*;
     use axum::http::{Request, header};
-    use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
+    use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
     use model_user::UserContext;
     use rootcause::Report;
     use tower::ServiceExt;
@@ -197,17 +197,17 @@ mod creation_by_programs {
         async fn authorize_identity(
             &self,
             jwt: &str,
-        ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>>
+        ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>>
         {
             let context = self.authorize(jwt).await?;
-            let mut credential = macro_authorization::ValidatedCredential::session(context);
+            let mut credential = macro_authorization_core::models::ValidatedCredential::session(context);
             match jwt {
                 "agent" => {
-                    credential.origin = macro_authorization::CredentialOrigin::MacroApiJwt;
+                    credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
                     credential.identity.agent_id = Some(bot_id::MACRO_AI_BOT_ID);
                 }
                 "routine" => {
-                    credential.origin = macro_authorization::CredentialOrigin::MacroApiJwt;
+                    credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
                     credential.identity.routine_id = Some(Uuid::nil());
                 }
                 _ => {}
@@ -238,7 +238,7 @@ mod creation_by_programs {
         let mut request = Request::post(format!("/{}/webhooks", Uuid::from_u128(1)))
             .header(header::AUTHORIZATION, format!("Bearer {bearer}"));
         if code_execution {
-            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+            request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
         }
         router()
             .oneshot(request.body(axum::body::Body::empty()).unwrap())

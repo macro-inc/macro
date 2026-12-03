@@ -21,10 +21,7 @@ use agent_git::outbound::pg_repo_repository::PgRepoRepository;
 use agent_git::outbound::push_rate_limiter::PgPushRateLimiter;
 use agent_git::outbound::repo_directories::RepoDirectories;
 use agent_git::outbound::team_admins::TeamRepositoryAdmins;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState, NoBotAuthorizer,
-    NoopMacroAuthJwtValidator, PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_outbound::NoopMacroAuthJwtValidator, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -58,14 +55,14 @@ Your screen settings name their size `size`; the runtime now calls it
 
 struct Rollout;
 
-impl feature_flags::FeatureFlags for Rollout {
+impl feature_flags_core::FeatureFlags for Rollout {
     async fn load(
         &self,
         _: &MacroUserIdStr<'_>,
-    ) -> Result<feature_flags::FlagSnapshot, rootcause::Report> {
-        Ok(feature_flags::FlagSnapshot::new([(
+    ) -> Result<feature_flags_core::FlagSnapshot, rootcause::Report> {
+        Ok(feature_flags_core::FlagSnapshot::new([(
             agent_credentials::AGENT_TEAMMATES_FLAG.to_owned(),
-            feature_flags::FlagValue::Boolean(true),
+            feature_flags_core::FlagValue::Boolean(true),
         )]))
     }
 }
@@ -106,7 +103,7 @@ async fn start_server(pool: PgPool, storage_root: &Path) -> String {
         AgentGitAdapters {
             repos: PgRepoRepository::new(pool.clone()),
             store: BareRepoStore::new(directories.clone()),
-            admins: TeamRepositoryAdmins::new(teams::outbound::team_repo::TeamRepositoryImpl::new(
+            admins: TeamRepositoryAdmins::new(teams_outbound::team_repo::TeamRepositoryImpl::new(
                 pool.clone(),
             )),
             limiter: PgPushRateLimiter::new(pool.clone(), 30),

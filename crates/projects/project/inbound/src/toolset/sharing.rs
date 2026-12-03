@@ -3,7 +3,7 @@
 use super::*;
 use ai_toolset::{AsyncTool, ServiceContext, ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use entity_access::domain::models::EditAccessLevel;
+use entity_access_core::models::EditAccessLevel;
 use permissions_types::share_permission::{
     LinkShare, UpdateSharePermissionRequestV2,
     access_level::AccessLevel,

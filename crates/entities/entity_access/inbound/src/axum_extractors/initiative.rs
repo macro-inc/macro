@@ -11,10 +11,7 @@ use axum::{
     extract::{FromRef, FromRequestParts, Path},
     http::request::Parts,
 };
-use macro_authorization::{
-    AnyPrincipal, BotAuthentication, MacroAuthorization, MacroAuthorizationService,
-    MacroAuthorizationState, OptionalMacroAuthorizationExtractor,
-};
+use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::MacroAuthorization, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::OptionalMacroAuthorizationExtractor};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Level;
 

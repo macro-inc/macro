@@ -1,6 +1,6 @@
 //! The name an agent's writes are presented under while they happen.
 use bot_id::BotId;
-use bots::domain::ports::BotService;
+use bots_core::ports::BotService;
 
 #[cfg(test)]
 mod test;

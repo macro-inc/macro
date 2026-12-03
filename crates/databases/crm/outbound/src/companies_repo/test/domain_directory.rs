@@ -6,7 +6,7 @@ use crm_core::companies_repo::CompaniesRepository;
 use crm_core::company_metadata_resolver::{CompanyMetadataResolver, DomainResolution};
 use crm_core::model::DomainMetadata;
 use crm_core::service::{CrmService, CrmServiceImpl};
-use entity_access::domain::models::MemberTeamRole;
+use entity_access_core::models::MemberTeamRole;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;

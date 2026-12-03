@@ -4,7 +4,7 @@ use agent_egress_core::{
     model::{McpCaller, UpstreamCall},
     ports::ActorMcpTransport,
 };
-use connectors::guarded_http::{self, AddressPolicy};
+use {connectors_outbound::guarded_http, connectors_outbound::guarded_http::AddressPolicy};
 use macro_user_id::user_id::MacroUserIdStr;
 use rmcp::transport::streamable_http_client::{
     StreamableHttpClientTransportConfig, StreamableHttpError,

@@ -8,10 +8,7 @@ use crate::{
 };
 use anyhow::Result;
 use entity_kind::{Entity, EntityType};
-use frecency::domain::{
-    models::{EventRecord, FrecencyAction, FrecencyEntity, FrecencyEvent},
-    ports::EventIngestorService,
-};
+use {frecency_core::models::EventRecord, frecency_core::models::FrecencyAction, frecency_core::models::FrecencyEntity, frecency_core::models::FrecencyEvent, frecency_core::ports::EventIngestorService};
 use futures::StreamExt;
 use futures::TryFutureExt;
 use itertools::Itertools;

@@ -1,19 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_graphql::{EmptyMutation, EmptySubscription, Schema};
-use calendar_events::domain::{
-    changes::{
-        CalendarChangeQueryService, CalendarChangesPage, CalendarEventChange,
-        CalendarLinkWatermark, CalendarWatermark, EventOccurrence,
-    },
-    models::{
-        CalendarCapabilities, CalendarMentionPreview, CalendarMentionRequestItem,
-        CalendarOccurrenceCursor, CalendarProvider, CalendarSyncStatus, OccurrenceListing,
-        OccurrenceRange, TeamOutOfOffice, VisibleCalendar,
-    },
-    ports::CalendarOccurrenceService,
-    service::CalendarValidationError,
-};
+use {calendar_events_core::changes::CalendarChangeQueryService, calendar_events_core::changes::CalendarChangesPage, calendar_events_core::changes::CalendarEventChange, calendar_events_core::changes::CalendarLinkWatermark, calendar_events_core::changes::CalendarWatermark, calendar_events_core::changes::EventOccurrence, calendar_events_core::models::CalendarCapabilities, calendar_events_core::models::CalendarMentionPreview, calendar_events_core::models::CalendarMentionRequestItem, calendar_events_core::models::CalendarOccurrenceCursor, calendar_events_core::models::CalendarProvider, calendar_events_core::models::CalendarSyncStatus, calendar_events_core::models::OccurrenceListing, calendar_events_core::models::OccurrenceRange, calendar_events_core::models::TeamOutOfOffice, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarOccurrenceService, calendar_events_core::service::CalendarValidationError};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde_json::Value;
@@ -114,7 +102,7 @@ impl CalendarOccurrenceService for FakeReads {
     async fn time_zone(
         &self,
         _requester_id: &str,
-    ) -> Result<Option<calendar_events::domain::time_zone::ResolvedTimeZone>, Report> {
+    ) -> Result<Option<calendar_events_core::time_zone::ResolvedTimeZone>, Report> {
         unreachable!("calendar GraphQL reads never resolve the user's time zone")
     }
 
@@ -122,7 +110,7 @@ impl CalendarOccurrenceService for FakeReads {
         &self,
         _requester_id: &str,
         _event_id: calendar_event_id::CalendarEventId,
-    ) -> Result<Vec<calendar_events::domain::models::MeetingCopy>, Report> {
+    ) -> Result<Vec<calendar_events_core::models::MeetingCopy>, Report> {
         unreachable!("no GraphQL read lists a meeting's copies")
     }
 
@@ -130,7 +118,7 @@ impl CalendarOccurrenceService for FakeReads {
         &self,
         _requester_id: &str,
         _event_id: calendar_event_id::CalendarEventId,
-    ) -> Result<Option<calendar_events::domain::ics::CalendarEventIcs>, Report> {
+    ) -> Result<Option<calendar_events_core::ics::CalendarEventIcs>, Report> {
         unreachable!("calendar GraphQL reads never export an event")
     }
 }

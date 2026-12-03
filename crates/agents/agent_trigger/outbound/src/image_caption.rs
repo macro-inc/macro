@@ -7,10 +7,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_loop::PredefinedModel;
-use ai_usage::{UsageContext, UsageRecorder};
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use async_trait::async_trait;
-use messages::domain::events::MessageEventAttachment;
-use static_file::domain::ports::StaticFileRepo;
+use messages_core::events::MessageEventAttachment;
+use static_file_core::ports::StaticFileRepo;
 
 /// Channel attachment entity type for an image stored as a static file.
 const STATIC_IMAGE: &str = "static/image";

@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [dependencies]
 cached = { workspace = true }
-channels = { workspace = true }
 chrono = { workspace = true }
 macro_user_id = { workspace = true }
 opensearch_types = { workspace = true }
@@ -18,6 +17,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+channels_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 # The Postgres ChannelNames adapter, to run the search against seeded rows.

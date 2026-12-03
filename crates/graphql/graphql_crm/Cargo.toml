@@ -6,9 +6,7 @@ publish = false
 
 [dependencies]
 async-graphql = { workspace = true, features = ["dataloader"] }
-crm = { workspace = true, features = ["ports"] }
 databases = { workspace = true, features = ["ports"] }
-entity_access = { workspace = true, features = ["ports"] }
 graphql_common = { workspace = true }
 graphql_properties = { workspace = true }
 macro_user_id = { workspace = true }
@@ -23,6 +21,8 @@ graphql_soup = { workspace = true }
 entity_kind = { workspace = true }
 databases_types = { workspace = true }
 serde_json = { workspace = true }
+crm_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 chrono = { workspace = true }

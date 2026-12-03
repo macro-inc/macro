@@ -10,8 +10,8 @@
 
 use super::*;
 use ai_toolset::{RequestSchema, SearchableTool, ToolResult, ToolSetError};
-use ai_usage::financial::{FinalizeInvocation, UsageEvidence, WriteDisposition};
-use ai_usage::{AiFeature, FinancialFuture, TrackedInvocation, UsageContext, UsageTracking};
+use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::UsageEvidence, ai_usage_core::financial::WriteDisposition};
+use {ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::TrackedInvocation, ai_usage_core::UsageContext, ai_usage_core::UsageTracking};
 use std::pin::Pin;
 use std::sync::Mutex;
 
@@ -131,7 +131,7 @@ async fn send(
     let metering = agent_loop::MeteringContext::tracking_only(recorded.clone(), usage.clone());
     let parts = metering
         .scope(async {
-            let mut session = AgentLoop::new(Arc::new(ai_usage::NoOpUsageRecorder))
+            let mut session = AgentLoop::new(Arc::new(ai_usage_core::NoOpUsageRecorder))
                 .with_model(model)
                 .session(
                     Arc::new(InertTools(tools)),

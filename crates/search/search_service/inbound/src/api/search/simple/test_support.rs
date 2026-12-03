@@ -1,6 +1,4 @@
-use channels::domain::channel_names::{
-    ChannelNameMatch, ChannelNameSearch, ChannelNames, ChannelNamesFuture,
-};
+use {channels_core::channel_names::ChannelNameMatch, channels_core::channel_names::ChannelNameSearch, channels_core::channel_names::ChannelNames, channels_core::channel_names::ChannelNamesFuture};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::types::Uuid;
 use std::{collections::HashMap, time::Duration};

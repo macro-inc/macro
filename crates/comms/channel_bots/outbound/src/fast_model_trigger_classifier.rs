@@ -32,7 +32,7 @@ When in doubt, answer false: an unwanted agent reply is worse than a missed one.
 /// model.
 pub struct FastModelTriggerClassifier {
     model: PredefinedModel,
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -43,7 +43,7 @@ struct ClassifierOutput {
 
 impl FastModelTriggerClassifier {
     /// Create a classifier using the fast agent model.
-    pub fn new(recorder: Arc<dyn ai_usage::UsageRecorder>) -> Self {
+    pub fn new(recorder: Arc<dyn ai_usage_core::UsageRecorder>) -> Self {
         Self {
             model: PredefinedModel::Fast,
             recorder,
@@ -112,7 +112,7 @@ impl InferredTriggerClassifier for FastModelTriggerClassifier {
             vec![Message::user(prompt)],
             schema,
             self.recorder.as_ref(),
-            ai_usage::UsageContext::new(ai_usage::AiFeature::ChannelBot, requesting_user.clone()),
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::ChannelBot, requesting_user.clone()),
         )
         .await?;
 

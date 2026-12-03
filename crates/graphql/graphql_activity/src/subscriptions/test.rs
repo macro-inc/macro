@@ -3,9 +3,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use activity::{
-    Action, Activity, ActivityRecord, ActivitySubscription, Actor, CommonAction, RecordedAction,
-};
+use {activity_core::Action, activity_core::Activity, activity_core::ActivityRecord, activity_core::ActivitySubscription, activity_core::Actor, activity_core::CommonAction, activity_core::RecordedAction};
 use async_graphql::{EmptyMutation, Object, Schema};
 use chrono::Utc;
 use entity_kind::EntityType;
@@ -88,13 +86,13 @@ async fn activity_updates_streams_recorded_events() {
         EmptyMutation,
         ActivitySubscriptionRoot::<
             _,
-            entity_access::domain::ports::NoOpEntityAccessService,
-            Arc<entity_access::domain::ports::NoOpEntityAccessService>,
+            entity_access_core::ports::NoOpEntityAccessService,
+            Arc<entity_access_core::ports::NoOpEntityAccessService>,
         >::new(service),
     );
     let schema = schema
         .data(Arc::new(
-            entity_access::domain::ports::NoOpEntityAccessService,
+            entity_access_core::ports::NoOpEntityAccessService,
         ))
         .finish();
     let mut responses = Box::pin(schema.execute_stream(
@@ -137,13 +135,13 @@ async fn activity_updates_streams_content_free_invalidation() {
         EmptyMutation,
         ActivitySubscriptionRoot::<
             _,
-            entity_access::domain::ports::NoOpEntityAccessService,
-            Arc<entity_access::domain::ports::NoOpEntityAccessService>,
+            entity_access_core::ports::NoOpEntityAccessService,
+            Arc<entity_access_core::ports::NoOpEntityAccessService>,
         >::new(service),
     );
     let schema = schema
         .data(Arc::new(
-            entity_access::domain::ports::NoOpEntityAccessService,
+            entity_access_core::ports::NoOpEntityAccessService,
         ))
         .finish();
     let mut responses = Box::pin(schema.execute_stream(
@@ -189,13 +187,13 @@ async fn activity_updates_reports_slow_consumers() {
         EmptyMutation,
         ActivitySubscriptionRoot::<
             _,
-            entity_access::domain::ports::NoOpEntityAccessService,
-            Arc<entity_access::domain::ports::NoOpEntityAccessService>,
+            entity_access_core::ports::NoOpEntityAccessService,
+            Arc<entity_access_core::ports::NoOpEntityAccessService>,
         >::new(service),
     );
     let schema = schema
         .data(Arc::new(
-            entity_access::domain::ports::NoOpEntityAccessService,
+            entity_access_core::ports::NoOpEntityAccessService,
         ))
         .finish();
     let mut responses = Box::pin(
@@ -228,13 +226,13 @@ async fn activity_updates_requires_an_authenticated_user() {
         EmptyMutation,
         ActivitySubscriptionRoot::<
             _,
-            entity_access::domain::ports::NoOpEntityAccessService,
-            Arc<entity_access::domain::ports::NoOpEntityAccessService>,
+            entity_access_core::ports::NoOpEntityAccessService,
+            Arc<entity_access_core::ports::NoOpEntityAccessService>,
         >::new(service),
     );
     let schema = schema
         .data(Arc::new(
-            entity_access::domain::ports::NoOpEntityAccessService,
+            entity_access_core::ports::NoOpEntityAccessService,
         ))
         .finish();
     let mut responses = Box::pin(schema.execute_stream(async_graphql::Request::new(

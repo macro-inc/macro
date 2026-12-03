@@ -1,9 +1,5 @@
 //! Byte access for the email domain's frozen draft-content service.
-use email::domain::{
-    attachment_access::{AttachmentBytes, AttachmentReadRecord},
-    draft_attachments::AttachmentError,
-    mailbox::{MailboxError, drafts::content::DraftContentBytes},
-};
+use {email_core::attachment_access::AttachmentBytes, email_core::attachment_access::AttachmentReadRecord, email_core::draft_attachments::AttachmentError, email_core::mailbox::MailboxError, email_core::mailbox::drafts::content::DraftContentBytes};
 use email_api_client_core::models::EmailApiError;
 
 pub struct MailboxDraftContent<P> {

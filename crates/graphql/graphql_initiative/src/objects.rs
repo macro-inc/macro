@@ -3,7 +3,7 @@
 use async_graphql::{ID, SimpleObject};
 use graphql_permission::GraphqlEntityAccessLevel;
 use permissions_types::share_permission::SharePermissionV2;
-use project::domain::reads::InitiativeTasksPage;
+use project_core::reads::InitiativeTasksPage;
 
 use crate::inputs::GraphqlInitiativeLinkShare;
 

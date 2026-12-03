@@ -4,9 +4,9 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
-use entity_access::domain::models::EntityPermission;
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use entity_access_core::models::EntityPermission;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::document::get_document_version;
 use macro_db_client::user_document_view_location::get::get_user_document_view_location;
 use permissions_types::share_permission::access_level::{AccessLevel, ViewAccessLevel};

@@ -8,9 +8,7 @@ use axum::{
     routing::post,
 };
 
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 
 use document_sync_core::{
     models::{BulkWakeupRequest, BulkWakeupResponse},

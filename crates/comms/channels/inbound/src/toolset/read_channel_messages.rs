@@ -1,5 +1,5 @@
 //! Tool for reading bounded channel timeline windows.
-use messages::domain::ports::{MessageDirection, MessageTimelineQuery};
+use {messages_core::ports::MessageDirection, messages_core::ports::MessageTimelineQuery};
 
 use super::ChannelToolContext;
 use super::types::{
@@ -203,7 +203,7 @@ where
             .await
             .map_err(tool_err("failed to read messages"))?;
         let continuation =
-            |cursor: Option<messages::domain::ports::MessageCursor>, direction| -> Option<String> {
+            |cursor: Option<messages_core::ports::MessageCursor>, direction| -> Option<String> {
                 cursor.map(|cursor| {
                     serde_json::to_string(&MessageTimelineQuery {
                         cursor: Some(cursor),
@@ -271,7 +271,7 @@ where
 
 fn tool_err(
     description: &'static str,
-) -> impl FnOnce(messages::domain::ports::MessageError) -> ToolCallError {
+) -> impl FnOnce(messages_core::ports::MessageError) -> ToolCallError {
     move |err| ToolCallError {
         description: description.into(),
         internal_error: anyhow::Error::new(err),

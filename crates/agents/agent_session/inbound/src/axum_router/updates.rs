@@ -7,8 +7,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{ActingUser, MacroAuthorizationExtractor, MacroAuthorizationService};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 
 use super::AgentSessionRouterState;
 use agent_session_core::{

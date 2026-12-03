@@ -1,9 +1,6 @@
 //! Receipt acquisition through the owning entity-access service.
 use databases::domain::models::Viewer;
-use entity_access::domain::{
-    models::{BotAccessScope, Entity, EntityAccessReceipt, RequiredPermission},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::BotAccessScope, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService};
 use forms_core::authoring::{AuthoringError, Code, ports::AuthoringAccess};
 use std::sync::Arc;
 

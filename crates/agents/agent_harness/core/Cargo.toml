@@ -58,7 +58,6 @@ utoipa = { workspace = true }
 [dev-dependencies]
 bots_core = { workspace = true, features = ["test-utils"] }
 entity_access_core = { workspace = true }
-feature_flags = { workspace = true }
 agent_session_core = { workspace = true, features = ["test-utils"] }
 axum = { workspace = true, features = ["ws"] }
 tokio = { workspace = true, features = ["net", "test-util"] }
@@ -75,3 +74,4 @@ tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
 wiremock = { workspace = true }
+feature_flags_outbound = {workspace = true, default-features = false}

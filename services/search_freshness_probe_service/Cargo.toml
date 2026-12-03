@@ -15,7 +15,6 @@ path = "src/doppler_config.rs"
 
 [dependencies]
 axum = { workspace = true }
-channels = { workspace = true, default-features = false }
 doppler-config = { workspace = true }
 futures = { workspace = true }
 item_filters = { workspace = true, default-features = true }
@@ -25,7 +24,6 @@ macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 api_gateway_url = { workspace = true }
 macro_tower_layers = { workspace = true }
-messages = { workspace = true, default-features = false, features = ["ports"] }
 shared_types = { workspace = true, default-features = true }
 permissions_types = { workspace = true }
 properties_types = { workspace = true }
@@ -42,6 +40,8 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+channels_core = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 chrono = { workspace = true }

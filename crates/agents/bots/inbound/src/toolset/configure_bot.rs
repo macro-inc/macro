@@ -9,7 +9,7 @@ use bots_core::{
     models::{BotId, PatchBotRequest},
     ports::BotService,
 };
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

@@ -15,19 +15,8 @@ use crm_core::{
         records::{MAX_RECORD_PREVIEWS, PipelineRecord},
     },
 };
-use entity_access::{
-    domain::{
-        models::{
-            EditAccessLevel, EntityAccessReceipt, EntityType, MemberTeamRole, OwnerAccessLevel,
-            RequiredPermission, ViewAccessLevel,
-        },
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -510,7 +499,7 @@ impl IntoResponse for PipelineHttpError {
                 .into_response(),
             PipelineError::NotFound => StatusCode::NOT_FOUND.into_response(),
             PipelineError::Access(error) => {
-                entity_access::inbound::axum_extractors::ExtractorError::from(error).into_response()
+                entity_access_inbound::axum_extractors::ExtractorError::from(error).into_response()
             }
             PipelineError::Crm(error) => {
                 crate::axum_router::CrmHttpError::from(error).into_response()

@@ -34,10 +34,10 @@ use agent_session::domain::model::{
 use agent_session::domain::ports::{AgentSessionLogWriter, AgentSessionRepo, NoOpRealtime};
 use agent_session::domain::service::LiveSessionLogWriter;
 use agent_session::outbound::postgres::PgAgentSessionRepo;
-use bots::domain::models::BotId;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_core::models::BotId;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use clap::Parser;
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;

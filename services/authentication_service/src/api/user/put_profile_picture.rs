@@ -10,7 +10,7 @@ use super::profile_picture_change::{
 };
 use crate::api::context::{ApiContext, AuthorizationService};
 
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::user::update_profile_picture::update_profile_picture;
 use serde::Deserialize;
 use shared_types::response::{EmptyResponse, ErrorResponse};

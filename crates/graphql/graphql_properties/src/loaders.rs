@@ -1,11 +1,11 @@
 use std::{collections::HashMap, sync::Arc};
 
 use async_graphql::dataloader::{DataLoader, HashMapCache, Loader};
-use entity_access::domain::models::{EntityAccessReceipt, EntityPermission, ViewAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
 use futures::{StreamExt, stream};
 use macro_user_id::user_id::MacroUserIdStr;
-use properties::domain::model::TagSet;
+use properties_core::model::TagSet;
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use properties_types::service::{
     property_definition::PropertyDefinition,
@@ -172,7 +172,7 @@ impl<P, A> PropertiesEntityPropertyReader<P, A> {
 pub(crate) async fn caller_team_receipt<A: EntityAccessService>(
     entity_access_service: &A,
     user_id: &MacroUserIdStr<'static>,
-) -> Result<Option<properties::domain::service::TeamReceipt>, rootcause::Report> {
+) -> Result<Option<properties_core::service::TeamReceipt>, rootcause::Report> {
     let Some(team) = entity_access_service
         .get_user_team(user_id)
         .await
@@ -182,7 +182,7 @@ pub(crate) async fn caller_team_receipt<A: EntityAccessService>(
     };
     Ok(EntityAccessReceipt::try_new_authenticated_user(
         user_id.clone(),
-        entity_access::domain::models::Entity {
+        entity_access_core::models::Entity {
             entity_id: team.team_id.to_string(),
             entity_type: entity_kind::EntityType::Team,
         },
@@ -197,7 +197,7 @@ impl<P, A: EntityAccessService> PropertiesEntityPropertyReader<P, A> {
     async fn caller_team_receipt(
         &self,
         user_id: &MacroUserIdStr<'static>,
-    ) -> Result<Option<properties::domain::service::TeamReceipt>, rootcause::Report> {
+    ) -> Result<Option<properties_core::service::TeamReceipt>, rootcause::Report> {
         caller_team_receipt(self.entity_access_service.as_ref(), user_id).await
     }
     /// Team membership proof for definition scopes that include team definitions.
@@ -205,7 +205,7 @@ impl<P, A: EntityAccessService> PropertiesEntityPropertyReader<P, A> {
         &self,
         user_id: &MacroUserIdStr<'static>,
         scope: GraphqlPropertyDefinitionScope,
-    ) -> Result<Option<properties::domain::service::TeamReceipt>, rootcause::Report> {
+    ) -> Result<Option<properties_core::service::TeamReceipt>, rootcause::Report> {
         match scope {
             GraphqlPropertyDefinitionScope::Team | GraphqlPropertyDefinitionScope::All => {
                 self.caller_team_receipt(user_id).await
@@ -295,7 +295,7 @@ impl<P, A: EntityAccessService> PropertiesEntityPropertyReader<P, A> {
 
 impl<P, A> EntityPropertyReader for PropertiesEntityPropertyReader<P, A>
 where
-    P: properties::PropertiesService,
+    P: properties_core::PropertiesService,
     A: EntityAccessService,
 {
     async fn get_definitions(
@@ -394,7 +394,7 @@ where
             if !is_property_target(key.entity_type) {
                 continue;
             }
-            let batch_key = properties::PropertyTargetKey {
+            let batch_key = properties_core::PropertyTargetKey {
                 entity_id: key.entity_id.to_string(),
                 entity_type: key.entity_type,
             };
@@ -534,7 +534,7 @@ where
     F: Future<
         Output = Result<
             EntityAccessReceipt<ViewAccessLevel>,
-            entity_access::domain::models::AccessError,
+            entity_access_core::models::AccessError,
         >,
     >,
 {

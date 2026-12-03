@@ -13,9 +13,9 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use entity_access::domain::models::EditAccessLevel;
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use entity_access_core::models::EditAccessLevel;
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use properties_types::api::{PropertyTargetEntityType, PropertyTargetReference, SetPropertyValue};
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use serde::{Deserialize, Serialize};

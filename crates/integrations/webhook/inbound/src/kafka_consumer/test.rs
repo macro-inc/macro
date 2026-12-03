@@ -1,11 +1,9 @@
 use super::*;
-use call::domain::notification_events::{CallNotificationEvent, CallNotificationMetadata};
+use {call_core::notification_events::CallNotificationEvent, call_core::notification_events::CallNotificationMetadata};
 use channel_sender::ChannelSender;
-use channels::domain::broker_events::{ChannelDeletedMetadata, ChannelTopicEvent};
+use {channels_core::broker_events::ChannelDeletedMetadata, channels_core::broker_events::ChannelTopicEvent};
 use documents::domain::events::{DocumentDeletedMetadata, DocumentTopicEvent};
-use macro_event_broker::{
-    Event, EventBrokerError, MacroEvent as _, MacroEventCollection as _, MessageParts,
-};
+use {macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -191,7 +189,7 @@ impl FlakyIngestionService {
 impl WebhookEventIngestionService for FlakyIngestionService {
     async fn ingest_call_notification_event(
         &self,
-        _event: macro_event_broker::Event<call::domain::notification_events::CallNotificationEvent>,
+        _event: macro_event_broker_core::Event<call_core::notification_events::CallNotificationEvent>,
     ) -> Result<(), WebhookEventIngestionError> {
         self.ingest()
     }
@@ -211,7 +209,7 @@ impl WebhookEventIngestionService for FlakyIngestionService {
 
     async fn ingest_message_event(
         &self,
-        _event: Event<messages::outbound::broker::MessageTopicEvent>,
+        _event: Event<messages_outbound::broker::MessageTopicEvent>,
     ) -> Result<(), WebhookEventIngestionError> {
         Ok(())
     }
@@ -225,7 +223,7 @@ impl WebhookEventIngestionService for FlakyIngestionService {
 
     async fn ingest_agent_trigger_event(
         &self,
-        _event: Event<agent_trigger::domain::broker_events::AgentTriggerTopicEvent>,
+        _event: Event<agent_trigger_core::broker_events::AgentTriggerTopicEvent>,
     ) -> Result<(), WebhookEventIngestionError> {
         self.ingest()
     }

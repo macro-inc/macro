@@ -1,6 +1,6 @@
 //! Existing outbox transactions; publication order is owned by the domain.
 use super::worker::BackfillSqs;
-use email::domain::backfill_jobs::outbox::*;
+use email_core::backfill_jobs::outbox::*;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 

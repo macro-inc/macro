@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use databases::domain::ports::DatabasesService;
 use databases::outbound::entity_access_creators::EntityAccessCreators;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use sqlx::PgPool;
 
 use crate::databases_tables::DatabasesServiceTables;

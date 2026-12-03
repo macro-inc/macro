@@ -15,26 +15,21 @@ use std::{collections::HashSet, future::Future, time::Duration};
 use agent_session::domain::events::{
     AgentSessionLifecycleEvent, AgentSessionLifecycleMacroEvent, SessionIdentity,
 };
-use ai_chat::domain::events::{ChatMacroEvent, ChatTopicEvent};
-use call::domain::events::{CallListChange, CallMacroEvent, CallTopicEvent};
-use channels::domain::{
-    broker_events::{ChannelMacroEvent, ChannelTopicEvent},
-    models::{ChannelType, ReferencedShareItemType},
-};
+use {ai_chat_core::events::ChatMacroEvent, ai_chat_core::events::ChatTopicEvent};
+use {call_core::events::CallListChange, call_core::events::CallMacroEvent, call_core::events::CallTopicEvent};
+use {channels_core::broker_events::ChannelMacroEvent, channels_core::broker_events::ChannelTopicEvent, channels_core::models::ChannelType, channels_core::models::ReferencedShareItemType};
 use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent, InteractionReason};
-use email::domain::events::{EmailMacroEvent, EmailTopicEvent};
+use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent};
 use entity_kind::{Entity, EntityType};
-use folder::domain::events::{ProjectMacroEvent, ProjectTopicEvent};
-use github_pull_requests::broker::{GithubPullRequestMacroEvent, GithubPullRequestTopicEvent};
+use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
+use {github_pull_requests_core::broker::GithubPullRequestMacroEvent, github_pull_requests_core::broker::GithubPullRequestTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
-};
+use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::models::MessageParent;
-use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
-use project::domain::events::{InitiativeMacroEvent, InitiativeTopicEvent};
-use properties::domain::events::{PropertyMacroEvent, PropertyTopicEvent};
+use messages_core::models::MessageParent;
+use {messages_outbound::broker::MessageMacroEvent, messages_outbound::broker::MessageTopicEvent};
+use {project_core::events::InitiativeMacroEvent, project_core::events::InitiativeTopicEvent};
+use {properties_core::events::PropertyMacroEvent, properties_core::events::PropertyTopicEvent};
 use properties_types::EntityType as PropertyEntityType;
 use properties_types::service::property_value::PropertyValue;
 use rdkafka::consumer::CommitMode;
@@ -45,8 +40,8 @@ use soup_realtime_core::{
     ports::{PullRequestSessions, SoupRealtimeService},
     service::SoupRealtimeServiceImpl,
 };
-use system_properties::SystemPropertyKey;
-use time_tracking::domain::events::{TimeEntryMacroEvent, TimeEntryTopicEvent};
+use system_properties_core::model::SystemPropertyKey;
+use {time_tracking_core::events::TimeEntryMacroEvent, time_tracking_core::events::TimeEntryTopicEvent};
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
 use tracing::Instrument as _;
 
@@ -64,7 +59,7 @@ type SoupRealtimeKafkaAdapter = KafkaConsumerAdapter<SoupRealtimeConsumerGroup, 
 type SoupRealtimeKafkaConsumer =
     MacroEventConsumerService<DeclaredMacroEvent, SoupRealtimeKafkaAdapter>;
 
-macro_event_broker::declare_topics!(
+macro_event_broker_core::declare_topics!(
     DeclaredMacroEvent:
         GithubPullRequestMacroEvent,
         DocumentMacroEvent,

@@ -4,9 +4,7 @@
 //! [`PairingClient`] speaks the HTTP protocol without printing anything; the
 //! control panel drives it frame by frame.
 
-use harnesses::domain::models::{
-    ClaimPairingRequest, ClaimedPairing, CreatePairingRequest, CreatedPairing,
-};
+use {harnesses_core::models::ClaimPairingRequest, harnesses_core::models::ClaimedPairing, harnesses_core::models::CreatePairingRequest, harnesses_core::models::CreatedPairing};
 use pairing_id::PairingId;
 use reqwest::StatusCode;
 use rootcause::prelude::ResultExt as _;

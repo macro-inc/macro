@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use jev_classifier::domain::{JevError, MAX_QUESTIONS, Probability};
+use {jev_classifier_core::JevError, jev_classifier_core::MAX_QUESTIONS, jev_classifier_core::Probability};
 
 use super::*;
 

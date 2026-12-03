@@ -1,11 +1,8 @@
 use super::*;
 use agent_session_core::error::Result as SessionResult;
 use agent_session_core::ports::{AcceptedControl, QueuedControl};
-use entity_access::domain::models::{
-    AccessError, AccessLevel, BotAccessScope, CallChannelInfo, EntityAccessReceipt,
-    EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
-};
-use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use shared_entity_registry::OwnedPurgeOutcome;
 
@@ -346,7 +343,7 @@ async fn tools_cannot_approve_requests_or_supply_another_actor() {
 
 #[derive(Clone)]
 struct ActivityReads(Arc<std::sync::atomic::AtomicUsize>);
-impl ::activity::domain::ports::AgentActivityReads for ActivityReads {
+impl ::activity_core::ports::AgentActivityReads for ActivityReads {
     type Err = std::io::Error;
     async fn agent_activity(
         &self,
@@ -354,10 +351,10 @@ impl ::activity::domain::ports::AgentActivityReads for ActivityReads {
         _: Option<Uuid>,
         _: Option<(chrono::DateTime<Utc>, Uuid)>,
         _: std::num::NonZeroU32,
-    ) -> Result<::activity::ActivityFeedPage, Self::Err> {
+    ) -> Result<::activity_core::ActivityFeedPage, Self::Err> {
         assert_eq!(session, AgentSessionId::TEST_A.as_uuid());
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        Ok(::activity::ActivityFeedPage {
+        Ok(::activity_core::ActivityFeedPage {
             records: Vec::new(),
             next: None,
         })

@@ -1,4 +1,4 @@
-use email::domain::mailbox::{MailboxError, lifecycle::*};
+use {email_core::mailbox::MailboxError, email_core::mailbox::lifecycle::*};
 use email_types::{
     api::refresh::RefreshEmailEvent,
     service::{
@@ -23,7 +23,7 @@ impl InboxLifecycleEffects for InboxLifecycleClients {
     async fn apply(&self, link: Uuid, effect: &InboxLifecycleEffect) -> Result<(), MailboxError> {
         match effect {
             InboxLifecycleEffect::GmailHistory { work } => {
-                use email::domain::mailbox::gmail_history::HistoryWork;
+                use email_core::mailbox::gmail_history::HistoryWork;
                 use email_types::gmail::inbox_sync::{
                     DeleteMessagePayload, InboxSyncOperation, InboxSyncPubsubMessage,
                     UpdateLabelsPayload, UpsertMessagePayload,

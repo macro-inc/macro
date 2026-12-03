@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use email::{domain::focus::FocusService, outbound::FocusPgRepository};
+use {email_core::focus::FocusService, email_outbound::FocusPgRepository};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{Pool, Postgres};

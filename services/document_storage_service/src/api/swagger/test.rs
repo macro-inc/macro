@@ -1,5 +1,5 @@
 use super::ApiDoc;
-use slack_integration::inbound::axum_router::SlackApiDoc;
+use slack_integration_inbound::axum_router::SlackApiDoc;
 use utoipa::OpenApi;
 
 /// The whole DSS spec as JSON. Unoptimized, building it takes more stack than
@@ -28,7 +28,7 @@ fn dss_registers_all_slack_operations_and_schemas() {
 #[test]
 fn dss_registers_all_forms_operations_and_schemas() {
     let dss = dss_spec();
-    let forms = serde_json::to_value(forms::inbound::axum_router::FormsApi::openapi()).unwrap();
+    let forms = serde_json::to_value(forms_inbound::axum_router::FormsApi::openapi()).unwrap();
     for (path, operations) in forms["paths"].as_object().unwrap() {
         assert_eq!(&dss["paths"][path], operations, "{path}");
     }
@@ -41,7 +41,7 @@ fn dss_registers_all_forms_operations_and_schemas() {
 fn dss_registers_all_database_webhook_operations_and_schemas() {
     let dss = dss_spec();
     let webhooks = serde_json::to_value(
-        database_webhooks::inbound::axum_router::DatabaseWebhooksApi::openapi(),
+        database_webhooks_inbound::axum_router::DatabaseWebhooksApi::openapi(),
     )
     .unwrap();
     for (path, operations) in webhooks["paths"].as_object().unwrap() {
@@ -54,8 +54,8 @@ fn dss_registers_all_database_webhook_operations_and_schemas() {
 
 #[test]
 fn email_policy_schemas_reject_unknown_fields_like_the_handlers() {
-    use crm::domain::email_policy_api::{EmailPolicyChange, EmailPolicyToken};
-    use crm::domain::email_rules::EmailInclusionRule;
+    use {crm_core::email_policy_api::EmailPolicyChange, crm_core::email_policy_api::EmailPolicyToken};
+    use crm_core::email_rules::EmailInclusionRule;
     use serde_json::json;
 
     for value in [

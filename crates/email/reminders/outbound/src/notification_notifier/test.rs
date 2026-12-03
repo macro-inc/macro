@@ -2,9 +2,9 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, TimeZone, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::models::request::NotificationResult;
-use notification::domain::models::{Notification, SendNotificationRequest};
-use notification::domain::service::SendNotificationError;
+use notification_core::models::request::NotificationResult;
+use {notification_core::models::Notification, notification_core::models::SendNotificationRequest};
+use notification_core::service::SendNotificationError;
 use rootcause::Report;
 use serde::Serialize;
 use uuid::Uuid;

@@ -1,11 +1,8 @@
 //! Handlers for reading a project and its content.
 
 use axum::{Json, extract::State};
-use entity_access::{
-    domain::{models::ViewAccessLevel, ports::EntityAccessService},
-    inbound::axum_extractors::ProjectAccessLevelExtractor,
-};
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ProjectAccessLevelExtractor};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use shared_types::project::response::{GetProjectContentResponse, GetProjectResponse};
 
 use super::ProjectRouterState;

@@ -5,7 +5,7 @@ use filter_ast::Expr;
 use item_filters::ast::initiative::InitiativeLiteral;
 use pagination_types::SimpleSortMethod;
 use recursion::CollapsibleExt;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 use super::{build_notification_state_clause, sql_string_literal, top_needs_user_history};
 use crate::pg_soup_repo::candidate_gates::PER_CANDIDATE;

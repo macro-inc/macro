@@ -4,7 +4,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use email::domain::signature_settings::SignatureImportError;
+use email_core::signature_settings::SignatureImportError;
 use email_api_client_core::models::EmailApiError;
 use email_types::api;
 use email_types::service::link::Link;

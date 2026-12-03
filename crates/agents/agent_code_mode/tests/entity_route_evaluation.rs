@@ -14,8 +14,8 @@ use async_trait::async_trait;
 use cognition_core::{
     Cognition, DecisionRequest, DecisionResponse, GenerateObjectRequest, GenerateObjectResponse,
 };
-use jev_classifier::domain::{JevProvider as _, YesNoQuestion};
-use jev_classifier::outbound::{SystemOneJev, TypesafeApiKey};
+use {jev_classifier_core::JevProvider as _, jev_classifier_core::YesNoQuestion};
+use {jev_classifier_outbound::SystemOneJev, jev_classifier_outbound::TypesafeApiKey};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::sync::Arc;

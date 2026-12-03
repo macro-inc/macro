@@ -1,5 +1,5 @@
 use super::*;
-use connectors::{ConnectorId, ServerUrl};
+use {connectors_core::models::ConnectorId, connectors_core::models::ServerUrl};
 use serde_json::json;
 
 #[test]

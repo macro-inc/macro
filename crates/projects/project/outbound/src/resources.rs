@@ -1,17 +1,11 @@
 //! Adapters over the access and properties owning services.
 
-use entity_access::domain::{
-    models::{
-        AccessError, AccessLevel, BotAccessScope, BotReceiptScope, EditAccessLevel, Entity,
-        EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
-    },
-    ports::{EntityAccessService, EntityAudienceLookup},
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotReceiptScope, entity_access_core::models::EditAccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_core::ports::EntityAudienceLookup};
 use macro_user_id::user_id::MacroUserIdStr;
-use properties::{PropertiesErr, PropertiesService};
+use {properties_core::PropertiesErr, properties_core::PropertiesService};
 use properties_types::service::property_value::PropertyValue;
 use std::{collections::HashMap, sync::Arc};
-use system_properties::{StatusOption, SystemPropertiesService, SystemPropertyKey};
+use {system_properties_core::model::StatusOption, system_properties_core::service::SystemPropertiesService, system_properties_core::model::SystemPropertyKey};
 
 use project_core::{
     models::{InitialPropertyValue, InitiativeError, InitiativeId},

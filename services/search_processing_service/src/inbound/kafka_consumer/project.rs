@@ -2,8 +2,8 @@
 
 use std::collections::HashSet;
 
-use folder::domain::events::{ProjectMacroEvent, ProjectTopicEvent};
-use macro_event_broker::MacroEvent as _;
+use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
+use macro_event_broker_core::MacroEvent as _;
 use opensearch_client::OpensearchClient;
 use sqlx::PgPool;
 use sqs_client::search::project::UpsertProject;

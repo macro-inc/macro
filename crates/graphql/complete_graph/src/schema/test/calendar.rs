@@ -1,16 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use calendar_events::domain::{
-    changes::{CalendarChangeQueryService, CalendarChangesPage, CalendarWatermark},
-    models::{
-        CalendarCapabilities, CalendarEvent, CalendarMentionPreview, CalendarMentionRequestItem,
-        CalendarOccurrence, CalendarOccurrenceCursor, CalendarProvider, CalendarSyncStatus,
-        EventReminders, EventStatus, EventTime, EventTransparency, EventType, EventVisibility,
-        GuestPolicy, OccurrenceException, OccurrenceListing, OccurrenceRange, TeamOutOfOffice,
-        ViewerCapabilities, VisibleCalendar,
-    },
-    ports::CalendarOccurrenceService,
-};
+use {calendar_events_core::changes::CalendarChangeQueryService, calendar_events_core::changes::CalendarChangesPage, calendar_events_core::changes::CalendarWatermark, calendar_events_core::models::CalendarCapabilities, calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarMentionPreview, calendar_events_core::models::CalendarMentionRequestItem, calendar_events_core::models::CalendarOccurrence, calendar_events_core::models::CalendarOccurrenceCursor, calendar_events_core::models::CalendarProvider, calendar_events_core::models::CalendarSyncStatus, calendar_events_core::models::EventReminders, calendar_events_core::models::EventStatus, calendar_events_core::models::EventTime, calendar_events_core::models::EventTransparency, calendar_events_core::models::EventType, calendar_events_core::models::EventVisibility, calendar_events_core::models::GuestPolicy, calendar_events_core::models::OccurrenceException, calendar_events_core::models::OccurrenceListing, calendar_events_core::models::OccurrenceRange, calendar_events_core::models::TeamOutOfOffice, calendar_events_core::models::ViewerCapabilities, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarOccurrenceService};
 use chrono::TimeZone;
 use graphql_calendar::CalendarGraphqlContext;
 use rootcause::Report;
@@ -135,7 +125,7 @@ impl CalendarOccurrenceService for RecordingCalendarReads {
     async fn time_zone(
         &self,
         _requester_id: &str,
-    ) -> Result<Option<calendar_events::domain::time_zone::ResolvedTimeZone>, Report> {
+    ) -> Result<Option<calendar_events_core::time_zone::ResolvedTimeZone>, Report> {
         unreachable!("not part of the calendar user fields")
     }
 
@@ -143,7 +133,7 @@ impl CalendarOccurrenceService for RecordingCalendarReads {
         &self,
         _requester_id: &str,
         _event_id: calendar_event_id::CalendarEventId,
-    ) -> Result<Vec<calendar_events::domain::models::MeetingCopy>, Report> {
+    ) -> Result<Vec<calendar_events_core::models::MeetingCopy>, Report> {
         unreachable!("no GraphQL read lists a meeting's copies")
     }
 
@@ -151,7 +141,7 @@ impl CalendarOccurrenceService for RecordingCalendarReads {
         &self,
         _requester_id: &str,
         _event_id: calendar_event_id::CalendarEventId,
-    ) -> Result<Option<calendar_events::domain::ics::CalendarEventIcs>, Report> {
+    ) -> Result<Option<calendar_events_core::ics::CalendarEventIcs>, Report> {
         unreachable!("not part of the calendar user fields")
     }
 }
@@ -177,7 +167,7 @@ impl CalendarChangeQueryService for RecordingCalendarReads {
         &self,
         _requester_id: &str,
         _event_id: calendar_event_id::CalendarEventId,
-    ) -> Result<Option<calendar_events::domain::changes::CalendarEventChange>, Report> {
+    ) -> Result<Option<calendar_events_core::changes::CalendarEventChange>, Report> {
         Ok(None)
     }
 
@@ -260,21 +250,21 @@ struct RecordingCalendarMutations {
     deleted: Mutex<Vec<(String, Uuid)>>,
 }
 
-impl calendar_events::domain::ports::CalendarMutationService for RecordingCalendarMutations {
+impl calendar_events_core::ports::CalendarMutationService for RecordingCalendarMutations {
     async fn create_event(
         &self,
         _requester_id: &str,
         _email_link_id: Option<Uuid>,
         _calendar_id: Option<Uuid>,
-        _draft: calendar_events::domain::models::CalendarEventDraft,
-    ) -> Result<CalendarEvent, calendar_events::domain::ports::CalendarMutationError> {
+        _draft: calendar_events_core::models::CalendarEventDraft,
+    ) -> Result<CalendarEvent, calendar_events_core::ports::CalendarMutationError> {
         unreachable!("only deletion is exercised")
     }
 
     async fn list_visible_calendars(
         &self,
         _requester_id: &str,
-    ) -> Result<Vec<VisibleCalendar>, calendar_events::domain::ports::CalendarMutationError> {
+    ) -> Result<Vec<VisibleCalendar>, calendar_events_core::ports::CalendarMutationError> {
         unreachable!("only deletion is exercised")
     }
 
@@ -282,8 +272,8 @@ impl calendar_events::domain::ports::CalendarMutationService for RecordingCalend
         &self,
         _requester_id: &str,
         _calendar_id: Uuid,
-        _color: Option<calendar_events::domain::calendar_color::CalendarColor>,
-    ) -> Result<(), calendar_events::domain::ports::CalendarMutationError> {
+        _color: Option<calendar_events_core::calendar_color::CalendarColor>,
+    ) -> Result<(), calendar_events_core::ports::CalendarMutationError> {
         unreachable!("calendar colors are not exercised here")
     }
 
@@ -292,9 +282,9 @@ impl calendar_events::domain::ports::CalendarMutationService for RecordingCalend
         _requester_id: &str,
         _event_id: Uuid,
         _calendar_id: Option<Uuid>,
-        _patch: calendar_events::domain::models::CalendarEventPatch,
-        _scope: calendar_events::domain::ports::CalendarUpdateScope,
-    ) -> Result<CalendarEvent, calendar_events::domain::ports::CalendarMutationError> {
+        _patch: calendar_events_core::models::CalendarEventPatch,
+        _scope: calendar_events_core::ports::CalendarUpdateScope,
+    ) -> Result<CalendarEvent, calendar_events_core::ports::CalendarMutationError> {
         unreachable!("only deletion is exercised")
     }
 
@@ -303,8 +293,8 @@ impl calendar_events::domain::ports::CalendarMutationService for RecordingCalend
         requester_id: &str,
         event_id: Uuid,
         _calendar_id: Option<Uuid>,
-        _scope: calendar_events::domain::ports::CalendarDeletionScope,
-    ) -> Result<(), calendar_events::domain::ports::CalendarMutationError> {
+        _scope: calendar_events_core::ports::CalendarDeletionScope,
+    ) -> Result<(), calendar_events_core::ports::CalendarMutationError> {
         self.deleted
             .lock()
             .unwrap()
@@ -317,10 +307,10 @@ impl calendar_events::domain::ports::CalendarMutationService for RecordingCalend
         _requester_id: &str,
         _event_id: Uuid,
         _calendar_id: Option<Uuid>,
-        _response: calendar_events::domain::models::AttendeeResponseStatus,
-        _scope: calendar_events::domain::ports::CalendarRsvpScope,
+        _response: calendar_events_core::models::AttendeeResponseStatus,
+        _scope: calendar_events_core::ports::CalendarRsvpScope,
         _responding_email: Option<String>,
-    ) -> Result<CalendarEvent, calendar_events::domain::ports::CalendarMutationError> {
+    ) -> Result<CalendarEvent, calendar_events_core::ports::CalendarMutationError> {
         unreachable!("only deletion is exercised")
     }
 
@@ -329,9 +319,9 @@ impl calendar_events::domain::ports::CalendarMutationService for RecordingCalend
         _requester_id: &str,
         _event_id: Uuid,
         _calendar_id: Option<Uuid>,
-        _guests: Vec<calendar_events::domain::models::CalendarAttendeeInput>,
-        _scope: calendar_events::domain::ports::CalendarUpdateScope,
-    ) -> Result<CalendarEvent, calendar_events::domain::ports::CalendarMutationError> {
+        _guests: Vec<calendar_events_core::models::CalendarAttendeeInput>,
+        _scope: calendar_events_core::ports::CalendarUpdateScope,
+    ) -> Result<CalendarEvent, calendar_events_core::ports::CalendarMutationError> {
         unreachable!("only deletion is exercised")
     }
 
@@ -340,7 +330,7 @@ impl calendar_events::domain::ports::CalendarMutationService for RecordingCalend
         _requester_id: &str,
         _event_id: Uuid,
         _calendar_id: Option<Uuid>,
-    ) -> Result<CalendarEvent, calendar_events::domain::ports::CalendarMutationError> {
+    ) -> Result<CalendarEvent, calendar_events_core::ports::CalendarMutationError> {
         unreachable!("only deletion is exercised")
     }
 
@@ -350,8 +340,8 @@ impl calendar_events::domain::ports::CalendarMutationService for RecordingCalend
         _request_id: Uuid,
         _accept: bool,
     ) -> Result<
-        calendar_events::domain::join_requests::CalendarJoinRequest,
-        calendar_events::domain::ports::CalendarMutationError,
+        calendar_events_core::join_requests::CalendarJoinRequest,
+        calendar_events_core::ports::CalendarMutationError,
     > {
         unreachable!("only deletion is exercised")
     }
@@ -360,19 +350,19 @@ impl calendar_events::domain::ports::CalendarMutationService for RecordingCalend
         &self,
         _requester_id: &str,
         _email_link_id: Uuid,
-    ) -> Result<(), calendar_events::domain::ports::CalendarMutationError> {
+    ) -> Result<(), calendar_events_core::ports::CalendarMutationError> {
         unreachable!("only deletion is exercised")
     }
 }
 
-impl calendar_events::domain::ports::CalendarMacroCallService for RecordingCalendarMutations {
+impl calendar_events_core::ports::CalendarMacroCallService for RecordingCalendarMutations {
     async fn create_event_with_macro_call(
         &self,
         _requester_id: &str,
         _email_link_id: Option<Uuid>,
         _calendar_id: Option<Uuid>,
-        _draft: calendar_events::domain::models::CalendarEventDraft,
-    ) -> Result<CalendarEvent, calendar_events::domain::meeting_links::MacroCallEventError> {
+        _draft: calendar_events_core::models::CalendarEventDraft,
+    ) -> Result<CalendarEvent, calendar_events_core::meeting_links::MacroCallEventError> {
         unreachable!("only deletion is exercised")
     }
 
@@ -381,9 +371,9 @@ impl calendar_events::domain::ports::CalendarMacroCallService for RecordingCalen
         _requester_id: &str,
         _event_id: uuid::Uuid,
         _calendar_id: Option<uuid::Uuid>,
-        _patch: calendar_events::domain::models::CalendarEventPatch,
-        _scope: calendar_events::domain::ports::CalendarUpdateScope,
-    ) -> Result<CalendarEvent, calendar_events::domain::meeting_links::MacroCallEventError> {
+        _patch: calendar_events_core::models::CalendarEventPatch,
+        _scope: calendar_events_core::ports::CalendarUpdateScope,
+    ) -> Result<CalendarEvent, calendar_events_core::meeting_links::MacroCallEventError> {
         unreachable!("only deletion is exercised")
     }
 }

@@ -96,7 +96,7 @@ async fn writing(repo: &PgImportRepo, user: &MacroUserIdStr<'static>, lease: Dur
     .await
     .unwrap();
     let job = NotionJob::Plan {
-        scope: import_notion::domain::model::ImportScope::Everything,
+        scope: import_notion_core::model::ImportScope::Everything,
         sharing: import_core::models::NotionSharing::Team,
     };
     assert!(

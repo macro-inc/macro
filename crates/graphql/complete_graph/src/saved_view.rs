@@ -1,9 +1,6 @@
 //! GraphQL transport adapter for saved-view definitions.
 use async_graphql::{Context, ErrorExtensions, ID, InputObject, Json, Object, SimpleObject};
-use saved_views::{
-    View,
-    domain::{Cursor, Error, SavedViewApi, ShareChange, Update},
-};
+use {saved_views_core::View, saved_views_core::Cursor, saved_views_core::Error, saved_views_core::SavedViewApi, saved_views_core::ShareChange, saved_views_core::Update};
 use std::sync::Arc;
 use uuid::Uuid;
 

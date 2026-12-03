@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use entity_access::domain::ports::{AccessibleDatabases, EntityAccessService};
-use macro_event_broker::MacroEventBroker;
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use {entity_access_core::ports::AccessibleDatabases, entity_access_core::ports::EntityAccessService};
+use macro_event_broker_core::MacroEventBroker;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use sqlx::PgPool;
 
 use crate::entity_access_directory::EntityAccessDirectory;

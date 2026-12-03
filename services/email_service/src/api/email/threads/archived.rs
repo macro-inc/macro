@@ -5,9 +5,9 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use email::domain::{models::EmailErr, ports::EmailService};
+use {email_core::models::EmailErr, email_core::ports::EmailService};
 use email_thread_id::EmailThreadId;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::{EmptyResponse, ErrorResponse};
 use utoipa::ToSchema;
 use uuid::Uuid;

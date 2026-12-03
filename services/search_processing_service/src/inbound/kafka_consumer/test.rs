@@ -1,35 +1,10 @@
 use std::sync::{Arc, Mutex};
 
-use ::ai_chat::domain::events::{
-    ChatCopiedMetadata, ChatCreatedMetadata, ChatDeletedMetadata, ChatMessageDeletedMetadata,
-    ChatMessageRole, ChatMessageSentMetadata, ChatPermanentlyDeletedMetadata, ChatRestoredMetadata,
-    ChatTopicEvent, ChatUpdatedMetadata,
-};
-use ::call::domain::events::{
-    CallArchiveReason, CallRecordArchivedMetadata, CallRecordDeletedMetadata,
-    CallRecordSummarizedMetadata, CallRecordUpdatedMetadata, CallRecordingReadyMetadata,
-    CallStartedMetadata, CallTopicEvent,
-};
-use ::email::domain::events::{
-    EmailEventOrigin, EmailMacroEvent, EmailTopicEvent, LinkConnectedMetadata,
-    LinkDisconnectReason, LinkDisconnectedMetadata, LinkReauthRequiredMetadata,
-    MessageDeletedMetadata, MessageDraftSyncedMetadata, MessageReceivedMetadata,
-    MessageSendCancelledMetadata, MessageSendQueuedMetadata, MessageSentMetadata, SendCancelReason,
-    ThreadArchivedMetadata, ThreadBackfilledMetadata, ThreadLabelsUpdatedMetadata,
-    ThreadProjectChangedMetadata, ThreadReadMetadata, ThreadSpamChangedMetadata,
-    ThreadStarredMetadata, ThreadTrashedMetadata, ThreadsReindexReason,
-    ThreadsReindexRequestedMetadata,
-};
-use calendar_events::domain::events::{
-    CalendarEventMetadata, CalendarMacroEvent, CalendarTopicEvent,
-};
-use channels::domain::{
-    broker_events::{
-        ChannelCreatedMetadata, ChannelDeletedMetadata, ChannelParticipantAddedMetadata,
-        ChannelParticipantRemovedMetadata, ChannelTopicEvent, ChannelUpdatedMetadata,
-    },
-    models::{ChannelSender, ChannelType},
-};
+use {::ai_chat_core::events::ChatCopiedMetadata, ::ai_chat_core::events::ChatCreatedMetadata, ::ai_chat_core::events::ChatDeletedMetadata, ::ai_chat_core::events::ChatMessageDeletedMetadata, ::ai_chat_core::events::ChatMessageRole, ::ai_chat_core::events::ChatMessageSentMetadata, ::ai_chat_core::events::ChatPermanentlyDeletedMetadata, ::ai_chat_core::events::ChatRestoredMetadata, ::ai_chat_core::events::ChatTopicEvent, ::ai_chat_core::events::ChatUpdatedMetadata};
+use {::call_core::events::CallArchiveReason, ::call_core::events::CallRecordArchivedMetadata, ::call_core::events::CallRecordDeletedMetadata, ::call_core::events::CallRecordSummarizedMetadata, ::call_core::events::CallRecordUpdatedMetadata, ::call_core::events::CallRecordingReadyMetadata, ::call_core::events::CallStartedMetadata, ::call_core::events::CallTopicEvent};
+use {::email_core::events::EmailEventOrigin, ::email_core::events::EmailMacroEvent, ::email_core::events::EmailTopicEvent, ::email_core::events::LinkConnectedMetadata, ::email_core::events::LinkDisconnectReason, ::email_core::events::LinkDisconnectedMetadata, ::email_core::events::LinkReauthRequiredMetadata, ::email_core::events::MessageDeletedMetadata, ::email_core::events::MessageDraftSyncedMetadata, ::email_core::events::MessageReceivedMetadata, ::email_core::events::MessageSendCancelledMetadata, ::email_core::events::MessageSendQueuedMetadata, ::email_core::events::MessageSentMetadata, ::email_core::events::SendCancelReason, ::email_core::events::ThreadArchivedMetadata, ::email_core::events::ThreadBackfilledMetadata, ::email_core::events::ThreadLabelsUpdatedMetadata, ::email_core::events::ThreadProjectChangedMetadata, ::email_core::events::ThreadReadMetadata, ::email_core::events::ThreadSpamChangedMetadata, ::email_core::events::ThreadStarredMetadata, ::email_core::events::ThreadTrashedMetadata, ::email_core::events::ThreadsReindexReason, ::email_core::events::ThreadsReindexRequestedMetadata};
+use {calendar_events_core::events::CalendarEventMetadata, calendar_events_core::events::CalendarMacroEvent, calendar_events_core::events::CalendarTopicEvent};
+use {channels_core::broker_events::ChannelCreatedMetadata, channels_core::broker_events::ChannelDeletedMetadata, channels_core::broker_events::ChannelParticipantAddedMetadata, channels_core::broker_events::ChannelParticipantRemovedMetadata, channels_core::broker_events::ChannelTopicEvent, channels_core::broker_events::ChannelUpdatedMetadata, channels_core::models::ChannelSender, channels_core::models::ChannelType};
 use chrono::Utc;
 use documents::domain::events::{
     DocumentContentUploadedMetadata, DocumentCopiedMetadata, DocumentCreatedMetadata,
@@ -37,30 +12,23 @@ use documents::domain::events::{
     DocumentSyncContentUpdatedMetadata, DocumentTopicEvent, DocumentUpdatedMetadata,
     EmailAttachmentsReleasedMetadata, InteractionReason,
 };
-use folder::domain::events::{
-    ProjectCreatedMetadata, ProjectDeletedMetadata, ProjectPermanentlyDeletedMetadata,
-    ProjectRestoredMetadata, ProjectTopicEvent, ProjectUpdatedMetadata, ProjectUploadedMetadata,
-};
-use macro_event_broker::{Event, EventBrokerError, MacroEvent as _, MessageParts};
+use {folder_core::events::ProjectCreatedMetadata, folder_core::events::ProjectDeletedMetadata, folder_core::events::ProjectPermanentlyDeletedMetadata, folder_core::events::ProjectRestoredMetadata, folder_core::events::ProjectTopicEvent, folder_core::events::ProjectUpdatedMetadata, folder_core::events::ProjectUploadedMetadata};
+use {macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MessageParts};
 use macro_event_topics::{
     MacroCalendarTopic, MacroCallsTopic, MacroChannelsTopic, MacroChatsTopic, MacroDocumentsTopic,
     MacroEmailTopic, MacroProjectsTopic, MacroPropertiesTopic, Topic as _,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
-use properties::domain::events::{
-    EntityPropertiesClearedMetadata, EntityPropertyDeletedMetadata, EntityPropertyUpdatedMetadata,
-    PropertyCreatedMetadata, PropertyDeletedMetadata, PropertyOptionCreatedMetadata,
-    PropertyOptionDeletedMetadata, PropertyOptionUpdatedMetadata, PropertyTopicEvent,
-};
+use {properties_core::events::EntityPropertiesClearedMetadata, properties_core::events::EntityPropertyDeletedMetadata, properties_core::events::EntityPropertyUpdatedMetadata, properties_core::events::PropertyCreatedMetadata, properties_core::events::PropertyDeletedMetadata, properties_core::events::PropertyOptionCreatedMetadata, properties_core::events::PropertyOptionDeletedMetadata, properties_core::events::PropertyOptionUpdatedMetadata, properties_core::events::PropertyTopicEvent};
 use properties_types::{
     DataType, EntityType, PropertyOwner, service::property_option::PropertyOptionValue,
 };
 use shared_types::document::FileType;
 use uuid::Uuid;
 
-use messages::domain::models::MessageParent;
-use messages::outbound::broker::MessageTopicEvent;
+use messages_core::models::MessageParent;
+use messages_outbound::broker::MessageTopicEvent;
 
 use super::{
     call::{CallEventDescription, CallIndexAction, describe_call_event},
@@ -850,10 +818,7 @@ fn channel_event_cases() -> Vec<(ChannelTopicEvent, ChannelEventDescription)> {
 }
 
 fn message_event_cases() -> Vec<(MessageTopicEvent, MessageEventDescription)> {
-    use messages::domain::events::{
-        MessageAttachmentCreatedMetadata, MessageAttachmentRemovedMetadata, MessageDeletedMetadata,
-        MessageMentionedMetadata, MessagePatchedMetadata, MessagePostedMetadata,
-    };
+    use {messages_core::events::MessageAttachmentCreatedMetadata, messages_core::events::MessageAttachmentRemovedMetadata, messages_core::events::MessageDeletedMetadata, messages_core::events::MessageMentionedMetadata, messages_core::events::MessagePatchedMetadata, messages_core::events::MessagePostedMetadata};
     let sender = channel_sender();
     let channel = MessageParent::Channel(CHANNEL_ID);
     let document = MessageParent::parse("document", "doc-1").unwrap();
@@ -899,7 +864,7 @@ fn message_event_cases() -> Vec<(MessageTopicEvent, MessageEventDescription)> {
                 root_id: MESSAGE_ID,
                 sender: sender.clone(),
                 content: "hello @bot".to_string(),
-                mentioned: messages::domain::models::SimpleMention {
+                mentioned: messages_core::models::SimpleMention {
                     entity_type: "bot".to_string(),
                     entity_id: "bot|00000000-0000-0000-0000-00000000b07a".to_string(),
                 },
@@ -3876,7 +3841,7 @@ async fn property_writes_that_change_nothing_indexed_are_not_counted_as_indexed(
     pool: sqlx::PgPool,
 ) {
     use super::metrics::{LAG, test::Recorded};
-    use properties::domain::events::PropertyMacroEvent;
+    use properties_core::events::PropertyMacroEvent;
 
     let opensearch = std::sync::Arc::new(property_write_opensearch().await);
     let email_indexer = crate::EmailIndexer::new(

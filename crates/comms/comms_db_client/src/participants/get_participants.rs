@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use channels::domain::models::{ChannelParticipant, ChannelSender};
+use {channels_core::models::ChannelParticipant, channels_core::models::ChannelSender};
 use sqlx::Transaction;
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
@@ -12,7 +12,7 @@ pub enum DbParticipantRole {
     Owner,
 }
 
-impl From<DbParticipantRole> for channels::domain::models::ParticipantRole {
+impl From<DbParticipantRole> for channels_core::models::ParticipantRole {
     fn from(role: DbParticipantRole) -> Self {
         match role {
             DbParticipantRole::Admin => Self::Admin,

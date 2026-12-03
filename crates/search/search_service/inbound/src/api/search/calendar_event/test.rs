@@ -1,6 +1,6 @@
 use super::*;
-use calendar_events::domain::labels::{EventLabels, EventRole};
-use calendar_events::domain::meeting_links::attach_macro_call;
+use {calendar_events_core::labels::EventLabels, calendar_events_core::labels::EventRole};
+use calendar_events_core::meeting_links::attach_macro_call;
 use chrono::{NaiveDate, TimeZone, Utc};
 use opensearch_client::search::model::{Highlight, SearchHit};
 

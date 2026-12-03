@@ -1,4 +1,4 @@
-use entity_access::domain::models::AccessLevel as DomainAccessLevel;
+use entity_access_core::models::AccessLevel as DomainAccessLevel;
 
 #[derive(Debug, Clone, Copy, sqlx::Type)]
 #[sqlx(type_name = "\"AccessLevel\"", rename_all = "lowercase")]

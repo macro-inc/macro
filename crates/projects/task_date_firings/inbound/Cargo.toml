@@ -8,7 +8,6 @@ publish = false
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 chrono = { workspace = true }
 kafka_util = { workspace = true }
-macro_event_broker = { workspace = true, features = ["outbound"] }
 properties_core = { workspace = true }
 properties_types = { workspace = true }
 rdkafka = { workspace = true }
@@ -18,7 +17,9 @@ tokio = { workspace = true, features = ["sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 uuid = { workspace = true, features = ["v5", "v7"] }
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = false}
 
 [dev-dependencies]
-system_properties = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+system_properties_core = {workspace = true, default-features = false}

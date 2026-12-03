@@ -22,7 +22,7 @@ pub use objects::{
 };
 
 use async_graphql::ErrorExtensions;
-use crm::domain::pipelines::PipelineError;
+use crm_core::pipelines::PipelineError;
 
 /// Preserve actionable domain failures while hiding infrastructure details.
 fn graphql_error(error: PipelineError) -> async_graphql::Error {

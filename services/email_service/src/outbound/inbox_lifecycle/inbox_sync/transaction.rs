@@ -1,6 +1,6 @@
 use super::*;
-use email::domain::message_labels::state as label_state;
-use email::outbound::label_state_pg::PgLabelState;
+use email_core::message_labels::state as label_state;
+use email_outbound::label_state_pg::PgLabelState;
 use email_types::service::pubsub::{DetailedError, FailureReason, ProcessingError};
 use email_types::{db, service};
 use sqlx::{Postgres, Transaction};
@@ -55,9 +55,9 @@ impl InboxSyncDeleteTransaction for PgInboxSyncTransaction {
         &mut self,
         message: &service::message::SimpleMessage,
     ) -> Result<MessageDeletion, Self::Err> {
-        use email::domain::scheduled_delivery::deletion::MessageDeletion as StoredDeletion;
-        email::domain::scheduled_delivery::deletion::delete_message_with_tx(
-            &mut email::outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *self.0),
+        use email_core::scheduled_delivery::deletion::MessageDeletion as StoredDeletion;
+        email_core::scheduled_delivery::deletion::delete_message_with_tx(
+            &mut email_outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *self.0),
             message,
         )
         .await

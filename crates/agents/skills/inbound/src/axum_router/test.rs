@@ -6,10 +6,7 @@ use axum::{
     http::{Request, StatusCode, header},
 };
 use chrono::{TimeZone, Utc};
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-    MacroAuthorizationState, ValidatedCredential,
-};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedCredential};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use rootcause::Report;
@@ -74,7 +71,7 @@ impl SkillService for FakeSkills {
             });
         }
         Err(SkillError::AccessDenied(
-            entity_access::domain::models::AccessError::Unauthorized,
+            entity_access_core::models::AccessError::Unauthorized,
         ))
     }
 

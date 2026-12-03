@@ -1,4 +1,4 @@
-use entity_access::domain::models::AccessError;
+use entity_access_core::models::AccessError;
 use entity_kind::EntityType;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;

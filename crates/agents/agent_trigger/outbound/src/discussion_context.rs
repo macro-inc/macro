@@ -8,22 +8,16 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use agent_session::domain::error::{AgentSessionError, Result};
-use call::domain::{models::CallRecordPreview, ports::CallRepository};
-use channels::domain::{models::ChannelType as StoredChannelType, ports::ChannelRepo};
+use {call_core::models::CallRecordPreview, call_core::ports::CallRepository};
+use {channels_core::models::ChannelType as StoredChannelType, channels_core::ports::ChannelRepo};
 use document_storage_service_client::DocumentStorageServiceClient;
-use entity_access::domain::models::EntityAccessReceipt;
+use entity_access_core::models::EntityAccessReceipt;
 use lexical_client::LexicalClient;
 use lexical_client::parse_markdown::ExtractedExplicitReply;
 use macro_uuid::Uuid;
-use messages::domain::agent_hops::agent_hops;
-use messages::domain::{
-    api::MessageReader,
-    events::MessagePostedMetadata,
-    models::{Message, MessageParent, MessageThread, ThreadAnchor},
-    ports::CrmParentReader,
-    service::MessageView,
-};
-use project::domain::{lookup::InitiativeReader, models::InitiativeId};
+use messages_core::agent_hops::agent_hops;
+use {messages_core::api::MessageReader, messages_core::events::MessagePostedMetadata, messages_core::models::Message, messages_core::models::MessageParent, messages_core::models::MessageThread, messages_core::models::ThreadAnchor, messages_core::ports::CrmParentReader, messages_core::service::MessageView};
+use {project_core::lookup::InitiativeReader, project_core::models::InitiativeId};
 use trigger_context::{
     AgentRequest, ChannelType, CommentAnchor, ContextAttachment, ContextMessage, ContextPerson,
     ContextThread, DiscussionContext, DiscussionSurface, MarkedPassage, ReplyTarget,

@@ -40,9 +40,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use harness_id::HarnessId;
-use macro_authorization::{
-    HarnessOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-};
+use {macro_authorization_inbound::HarnessOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use tokio::time::Instant;
 use tracing::Instrument as _;
 

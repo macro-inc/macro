@@ -12,11 +12,11 @@ shared_types = { workspace = true, default-features = true }
 reqwest = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-document_sync = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+document_sync_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 tokio = { workspace = true }

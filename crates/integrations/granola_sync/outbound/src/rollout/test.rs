@@ -1,6 +1,6 @@
 use super::*;
-use feature_flags::outbound::fake::FakeFeatureFlags;
-use feature_flags::{FlagSnapshot, FlagValue};
+use feature_flags_outbound::fake::FakeFeatureFlags;
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 use macro_user_id::cowlike::CowLike;
 
 fn user() -> MacroUserIdStr<'static> {

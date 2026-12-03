@@ -9,7 +9,7 @@ fn admission_request(chat_id: Option<String>) -> HttpSendChatMessageRequest {
         speed: agent_loop::ModelSpeed::Standard,
         content: "hello".into(),
         chat_id,
-        model: ai_chat::domain::models::FREE_MODEL.into(),
+        model: ai_chat_core::models::FREE_MODEL.into(),
         additional_instructions: None,
         attachments: None,
         toolset: ToolSet::None,
@@ -41,7 +41,7 @@ async fn admission_rejects_before_chat_creation_or_streaming(pool: sqlx::PgPool)
             assert!(result.stream_id.is_some());
             assert_eq!(
                 *admission.calls.lock().unwrap(),
-                vec![(ADMISSION_TEST_USER.into(), ai_usage::AiFeature::Chat)]
+                vec![(ADMISSION_TEST_USER.into(), ai_usage_core::AiFeature::Chat)]
             );
         }
     }
@@ -109,9 +109,9 @@ async fn disabled_admission_allows_authorized_request_to_reach_chat_creation(poo
     let ctx = test_api_context(pool.clone()).await;
     let model_access = test_model_access(&ctx).await;
     let mut state = (*ctx).clone();
-    state.ai_admission = Arc::new(ai_billing::BillingAdmissionService::new(
+    state.ai_admission = Arc::new(ai_billing_core::BillingAdmissionService::new(
         ctx.ai_billing.clone(),
-        ai_usage::AiUsageEnforcement::default(),
+        ai_usage_core::AiUsageEnforcement::default(),
     ));
     // Closed billing storage must not block disabled admission. Execution then
     // stops at chat creation without starting real AI work.
@@ -133,12 +133,12 @@ async fn disabled_admission_allows_authorized_request_to_reach_chat_creation(poo
 /// before admission, and a tool-free chat goes on to admission as before.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_scoped_session_chats_without_tools(pool: sqlx::PgPool) {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let ctx = test_api_context(pool).await;
     let send = |scope: SessionScope, toolset: ToolSet| {
-        let admission = TestAdmission::rejecting(ai_billing::AiAdmissionError::Unavailable);
+        let admission = TestAdmission::rejecting(ai_billing_core::AiAdmissionError::Unavailable);
         let mut state = (*ctx).clone();
         state.ai_admission = admission.clone();
         let attribution = Attribution {
@@ -176,7 +176,7 @@ async fn a_scoped_session_chats_without_tools(pool: sqlx::PgPool) {
     let (error, admitted) = send(SessionScope::NoSend, ToolSet::None).await;
     assert_eq!(
         error.status,
-        Some(admission_status(ai_billing::AiAdmissionError::Unavailable))
+        Some(admission_status(ai_billing_core::AiAdmissionError::Unavailable))
     );
     assert_eq!(admitted, 1);
 }

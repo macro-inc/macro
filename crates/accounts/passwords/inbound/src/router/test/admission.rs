@@ -42,7 +42,7 @@ fn tested_inventory_matches_every_registered_public_method_including_head() {
 
 #[tokio::test]
 async fn real_rollout_denies_every_method_before_any_vault_work() {
-    use feature_flags::{FlagSnapshot, FlagValue};
+    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
     use passwords_outbound::availability::PASSWORDS_FLAG;
     use std::sync::atomic::Ordering;
     for (result, configured, expected) in [
@@ -96,7 +96,7 @@ async fn real_rollout_denies_every_method_before_any_vault_work() {
 #[tokio::test]
 async fn disabled_query_body_path_and_method_variants_never_perform_work() {
     use std::sync::atomic::Ordering;
-    let (app, repository, provider) = flagged_app(Ok(feature_flags::FlagSnapshot::default()), true);
+    let (app, repository, provider) = flagged_app(Ok(feature_flags_core::FlagSnapshot::default()), true);
     let team = Uuid::from_u128(1);
     let item = format!("/teams/{team}/items/{}", Uuid::from_u128(2));
     for search in [
@@ -234,7 +234,7 @@ async fn disabled_query_body_path_and_method_variants_never_perform_work() {
 
 #[tokio::test]
 async fn session_shaped_agent_account_is_denied_with_team_and_existing_direct_grants() {
-    use feature_flags::{FlagSnapshot, FlagValue};
+    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
     use passwords_outbound::availability::PASSWORDS_FLAG;
     use std::sync::atomic::Ordering;
     for kind in ["team", "user"] {

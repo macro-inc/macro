@@ -5,7 +5,7 @@ use super::CrmHttpError;
 use super::CrmRouterState;
 use axum::{Json, extract::State};
 use crm_core::service::CrmService;
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use serde::Serialize;
 use utoipa::ToSchema;
 use uuid::Uuid;

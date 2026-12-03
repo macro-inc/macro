@@ -65,8 +65,9 @@ trigger_context = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 
 [dev-dependencies]
-feature_flags = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
 tracing-subscriber = { workspace = true }
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+messages_outbound = {workspace = true, features = ["broker", "outbound", "ports"], default-features = false}

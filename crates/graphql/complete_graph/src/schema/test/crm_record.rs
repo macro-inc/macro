@@ -1,11 +1,9 @@
-use ::crm::domain::{auth::CrmTeamReceipt, pipelines::*};
+use {::crm_core::auth::CrmTeamReceipt, ::crm_core::pipelines::*};
 use databases::domain::{
     models::{AppliedOps, OpBatch, RowId, TableDetail},
     storage::{StorageRow, StorageRows, StorageRowsQuery},
 };
-use entity_access::domain::models::{
-    EditAccessLevel, MemberTeamRole, OwnerAccessLevel, ViewAccessLevel,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::MemberTeamRole, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
 use soup_types::crm_company::SoupCrmCompany;
 
@@ -50,7 +48,7 @@ async fn crm_create_mutations_require_authentication_and_team_membership() {
         let request = async_graphql::Request::new(mutation)
             .data(MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap())
             .data(graphql_crm::CrmMutationContext::new(
-                Arc::new(::crm::domain::service::NoOpCrmService),
+                Arc::new(::crm_core::service::NoOpCrmService),
                 Arc::new(NoOpEntityAccessService),
             ));
         let no_team = schema.execute(request).await;

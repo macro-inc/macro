@@ -1,8 +1,5 @@
 use super::*;
-use entity_access::domain::models::{
-    AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity, EntityAccessReceipt,
-    EntityPermission, RequiredPermission, TeamRole, UserTeamInfo,
-};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use macro_uuid::{Uuid, generate_uuid_v7};
 use serde_json::json;
@@ -158,7 +155,7 @@ async fn mints_entity_specific_receipts_for_exact_owner_and_entity() {
             "channel.created",
             EntityType::Channel,
             EntityPermission::ChannelRole {
-                role: entity_access::domain::models::ParticipantRole::Member,
+                role: entity_access_core::models::ParticipantRole::Member,
             },
         ),
     ] {
@@ -231,7 +228,7 @@ impl GithubInstallationClaims for Claims {
     async fn is_linked(
         &self,
         _: &MacroUserIdStr<'_>,
-    ) -> Result<bool, github::domain::models::GithubError> {
+    ) -> Result<bool, github_core::models::GithubError> {
         Ok(self.0)
     }
 
@@ -239,7 +236,7 @@ impl GithubInstallationClaims for Claims {
         &self,
         _: &MacroUserIdStr<'_>,
         _: u64,
-    ) -> Result<bool, github::domain::models::GithubError> {
+    ) -> Result<bool, github_core::models::GithubError> {
         Ok(self.0)
     }
 }

@@ -1,22 +1,22 @@
 //! Concrete service types and constructors shared by worker composition.
 
-use crm::domain::service::CrmServiceImpl;
-use crm::outbound::companies_repo::CompaniesRepositoryImpl;
-use crm::outbound::unfurl_resolver::UnfurlCompanyMetadataResolver;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
-use notification::domain::service::SqsNotificationIngress;
+use crm_core::service::CrmServiceImpl;
+use crm_outbound::companies_repo::CompaniesRepositoryImpl;
+use crm_outbound::unfurl_resolver::UnfurlCompanyMetadataResolver;
+use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
+use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 
 /// The event broker used by pubsub workers, with publish tasks tracked for graceful shutdown.
 pub type PubSubEventBroker =
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>;
 
 /// The concrete notification ingress service type.
 pub type NotificationIngressType = SqsNotificationIngress<SqsQueue>;
 
 /// CRM company metadata resolved from the company's public homepage.
 pub type CrmMetadataResolver = UnfurlCompanyMetadataResolver<
-    unfurl::domain::service::UnfurlServiceImpl<unfurl::outbound::ReqwestUnfurlFetcher>,
+    unfurl_core::service::UnfurlServiceImpl<unfurl_outbound::ReqwestUnfurlFetcher>,
 >;
 
 /// The concrete CRM service type, backed by Postgres and the
@@ -27,8 +27,8 @@ pub type CrmServiceType = CrmServiceImpl<CompaniesRepositoryImpl, CrmMetadataRes
 
 /// Invitation extraction composed with PostgreSQL and the existing Gmail adapter.
 pub type EmailInvitationExtractor =
-    email::domain::invitation_extraction::InvitationExtractionService<
-        email::outbound::invitation_pg::InvitationPgRepository,
+    email_core::invitation_extraction::InvitationExtractionService<
+        email_outbound::invitation_pg::InvitationPgRepository,
         crate::outbound::invitation_extraction::InvitationProvider,
     >;
 
@@ -37,13 +37,13 @@ pub fn invitation_extractor(
     db: sqlx::PgPool,
     provider: crate::outbound::email_api::GmailApi,
 ) -> EmailInvitationExtractor {
-    email::domain::invitation_extraction::InvitationExtractionService {
-        repository: email::outbound::invitation_pg::InvitationPgRepository(db),
+    email_core::invitation_extraction::InvitationExtractionService {
+        repository: email_outbound::invitation_pg::InvitationPgRepository(db),
         provider: crate::outbound::invitation_extraction::InvitationProvider(provider),
     }
 }
 
 /// Scheduled delivery composed with its persistence and provider capabilities.
-pub type ScheduledDelivery = email::domain::scheduled_delivery::ScheduledDeliveryService<
+pub type ScheduledDelivery = email_core::scheduled_delivery::ScheduledDeliveryService<
     crate::outbound::scheduled_delivery::ScheduledDeliveryAdapter,
 >;

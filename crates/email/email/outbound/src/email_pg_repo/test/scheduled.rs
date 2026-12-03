@@ -2,7 +2,7 @@ use super::*;
 use email_core::scheduled::{EmailSchedulingRepo, EmailSchedulingService, ScheduleChange};
 use email_core::service::EmailServiceImpl;
 use email_db_client::messages::scheduled::get::get_and_start_processing_scheduled_message;
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 
 fn identity() -> (Uuid, Uuid) {
     (
@@ -214,12 +214,10 @@ async fn service_authorizes_actor_and_validates_future_time(
 async fn scheduled_source_rejects_delete_and_migration_into_existing_reply(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use crm::domain::service::NoOpCrmService;
+    use crm_core::service::NoOpCrmService;
     use email_core::models::CreateDraftInput;
     use email_core::ports::NoOpEnqueuer;
-    use frecency::{
-        domain::services::FrecencyQueryServiceImpl, outbound::postgres::FrecencyPgStorage,
-    };
+    use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 
     let service = EmailServiceImpl::from(email_core::service::EmailServiceParts {
         sender_provider: std::sync::Arc::new(email_core::senders::UnavailableEmailSenderProvider),
@@ -868,13 +866,13 @@ async fn scheduled_delivery_keeps_the_latest_invocation_after_request_completion
     let first = Uuid::now_v7();
     let second = Uuid::now_v7();
     for id in [first, second] {
-        agent_correlation::context::scope(
+        agent_attribution::context::scope(
             Some(id),
             repo.change_schedule(link, message, &actor(), future(), None, 0),
         )
         .await?;
     }
-    assert_eq!(agent_correlation::context::current(), None);
+    assert_eq!(agent_attribution::context::current(), None);
     let scheduled =
         email_db_client::messages::scheduled::get::get_scheduled_message(&pool, link, message)
             .await?

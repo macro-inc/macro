@@ -4,26 +4,11 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use axum::http::{Request as HttpRequest, header};
-use email::domain::models::{
-    AttachmentDraft, AttachmentForwarded, CreateDraftInput, CreatedDraft, EmailErr, EmailFilter,
-    EmailFilterWrite, EmailSyncStatus, EmailThreadMailCacheFacts, EmailThreadMailPreviews,
-    EmailThreadMailProjection, EmailThreadMetadata, EnrichedEmailThreadPreview, GetEmailsRequest,
-    LabelListVisibility, LabelType, Link, LinkLabel, Message, MessageAttachment,
-    MessageListVisibility, ParsedMessage, ParsedThread, ResolvedSendingInbox, SenderPolicy,
-    SendingInboxRequest, SetThreadsArchivedResult, Thread, UpdateThreadLabelsResult,
-    UpsertEmailFilterInput, UserEmailLink, UserEmailLinkSettings, UserProvider,
-};
-use entity_access::domain::models::{
-    AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EditAccessLevel,
-    EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
-    ViewAccessLevel,
-};
+use {email_core::models::AttachmentDraft, email_core::models::AttachmentForwarded, email_core::models::CreateDraftInput, email_core::models::CreatedDraft, email_core::models::EmailErr, email_core::models::EmailFilter, email_core::models::EmailFilterWrite, email_core::models::EmailSyncStatus, email_core::models::EmailThreadMailCacheFacts, email_core::models::EmailThreadMailPreviews, email_core::models::EmailThreadMailProjection, email_core::models::EmailThreadMetadata, email_core::models::EnrichedEmailThreadPreview, email_core::models::GetEmailsRequest, email_core::models::LabelListVisibility, email_core::models::LabelType, email_core::models::Link, email_core::models::LinkLabel, email_core::models::Message, email_core::models::MessageAttachment, email_core::models::MessageListVisibility, email_core::models::ParsedMessage, email_core::models::ParsedThread, email_core::models::ResolvedSendingInbox, email_core::models::SenderPolicy, email_core::models::SendingInboxRequest, email_core::models::SetThreadsArchivedResult, email_core::models::Thread, email_core::models::UpdateThreadLabelsResult, email_core::models::UpsertEmailFilterInput, email_core::models::UserEmailLink, email_core::models::UserEmailLinkSettings, email_core::models::UserProvider};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel};
 use entity_kind::EntityType as ModelEntityType;
 use graphql_common::GraphqlRequestParts;
-use macro_authorization::{
-    INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER, InternalIdentityClaims,
-    MacroAuthorizationError, MacroAuthorizationService, MacroAuthorizationState,
-};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{
     email::EmailStr,
@@ -185,7 +170,7 @@ fn soup_chat(id: Uuid) -> SoupItem<()> {
     })
 }
 
-fn grouped_document(id: Uuid) -> SoupItem<soup::domain::models::SoupPropertiesField> {
+fn grouped_document(id: Uuid) -> SoupItem<soup_core::models::SoupPropertiesField> {
     SoupItem::Document(SoupDocument {
         appearance: None,
         id,
@@ -203,7 +188,7 @@ fn grouped_document(id: Uuid) -> SoupItem<soup::domain::models::SoupPropertiesFi
         viewed_at: Default::default(),
         sub_type: None,
         deleted_at: None,
-        extra: soup::domain::models::SoupPropertiesField::default(),
+        extra: soup_core::models::SoupPropertiesField::default(),
     })
 }
 
@@ -227,8 +212,8 @@ impl pagination_types::SortOn<SimpleSortMethod> for StringIdItem {
     }
 }
 
-fn test_soup_err() -> soup::domain::models::SoupErr {
-    soup::domain::models::SoupErr::SoupDbErr(anyhow::anyhow!("counting Soup service"))
+fn test_soup_err() -> soup_core::models::SoupErr {
+    soup_core::models::SoupErr::SoupDbErr(anyhow::anyhow!("counting Soup service"))
 }
 
 impl CountingSoupService {
@@ -248,11 +233,11 @@ impl CountingSoupService {
 impl SoupService for CountingSoupService {
     async fn get_user_soup<T>(
         &self,
-        req: soup::domain::models::SoupRequest<T>,
-        team_receipt: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
-    ) -> Result<soup::domain::ports::SoupOutput<T>, soup::domain::models::SoupErr>
+        req: soup_core::models::SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
+    ) -> Result<soup_core::ports::SoupOutput<T>, soup_core::models::SoupErr>
     where
-        soup::domain::models::SoupRequest<T>: soup::domain::models::IntoSoupReqAst,
+        soup_core::models::SoupRequest<T>: soup_core::models::IntoSoupReqAst,
         T: Clone + serde::Serialize + Send,
     {
         self.raw_calls.fetch_add(1, Ordering::SeqCst);
@@ -271,37 +256,37 @@ impl SoupService for CountingSoupService {
                     .sort_desc()
                     .into_page()
                     .map(|item| item.0);
-                return Ok(soup::domain::ports::SoupOutput::Simple(page));
+                return Ok(soup_core::ports::SoupOutput::Simple(page));
             }
             let page: PaginatedCursor<SoupItem<()>, String, SimpleSortMethod, T> =
                 Paginated::from_parts(raw_response.unwrap_or_default(), None);
-            return Ok(soup::domain::ports::SoupOutput::Simple(page));
+            return Ok(soup_core::ports::SoupOutput::Simple(page));
         }
         Err(test_soup_err())
     }
 
     async fn get_user_soup_with_projection<T>(
         &self,
-        req: soup::domain::models::SoupRequest<T>,
-        team_receipt: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+        req: soup_core::models::SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
     ) -> Result<
-        soup::domain::ports::SoupOutput<T, soup::domain::models::SoupProjectionHydration>,
-        soup::domain::models::SoupErr,
+        soup_core::ports::SoupOutput<T, soup_core::models::SoupProjectionHydration>,
+        soup_core::models::SoupErr,
     >
     where
-        soup::domain::models::SoupRequest<T>: soup::domain::models::IntoSoupReqAst,
+        soup_core::models::SoupRequest<T>: soup_core::models::IntoSoupReqAst,
         T: Clone + serde::Serialize + Send,
     {
         self.get_user_soup(req, team_receipt).await.map(|output| {
             output.map(|item| {
                 let document_server_facts = matches!(&item, SoupItem::Document(_)).then_some(
-                    soup::domain::models::SoupDocumentServerFacts {
+                    soup_core::models::SoupDocumentServerFacts {
                         is_email_attachment: false,
                         is_important: true,
                         status_option_ids: Vec::new(),
                     },
                 );
-                soup::domain::models::SoupProjectionHydration {
+                soup_core::models::SoupProjectionHydration {
                     sort_key: None,
                     item,
                     document_server_facts,
@@ -314,20 +299,20 @@ impl SoupService for CountingSoupService {
     /// the schema can be checked end to end; other sorts stay unstamped.
     async fn get_user_soup_with_stamps_and_projection<T>(
         &self,
-        req: soup::domain::models::SoupRequest<T>,
-        team_receipt: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+        req: soup_core::models::SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
     ) -> Result<
-        soup::domain::ports::SoupOutput<
+        soup_core::ports::SoupOutput<
             T,
-            soup::domain::models::SoupProjectionHydration<soup::domain::models::EnrichedSoupItem>,
+            soup_core::models::SoupProjectionHydration<soup_core::models::EnrichedSoupItem>,
         >,
-        soup::domain::models::SoupErr,
+        soup_core::models::SoupErr,
     >
     where
-        soup::domain::models::SoupRequest<T>: soup::domain::models::IntoSoupReqAst,
+        soup_core::models::SoupRequest<T>: soup_core::models::IntoSoupReqAst,
         T: Clone + serde::Serialize + Send,
     {
-        use soup::domain::models::SoupQuery;
+        use soup_core::models::SoupQuery;
         let (touched, notified) = match &req.cursor {
             SoupQuery::Touched(_) => (Some(stamp_time()), None),
             SoupQuery::Notified(_) => (None, Some(stamp_time())),
@@ -339,8 +324,8 @@ impl SoupService for CountingSoupService {
                 output.map(|hydration| {
                     hydration.map(|item| {
                         let mut item =
-                            soup::domain::models::EnrichedSoupItem::from(item.map_extra(|()| {
-                                soup::domain::models::SoupPropertiesField::default()
+                            soup_core::models::EnrichedSoupItem::from(item.map_extra(|()| {
+                                soup_core::models::SoupPropertiesField::default()
                             }));
                         item.touched_at = touched;
                         item.notified_at = notified;
@@ -352,14 +337,14 @@ impl SoupService for CountingSoupService {
 
     async fn get_user_soup_with_properties<T>(
         &self,
-        _req: soup::domain::models::SoupRequest<T>,
-        _team_receipt: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+        _req: soup_core::models::SoupRequest<T>,
+        _team_receipt: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
     ) -> Result<
-        soup::domain::ports::SoupOutput<T, soup::domain::models::EnrichedSoupItem>,
-        soup::domain::models::SoupErr,
+        soup_core::ports::SoupOutput<T, soup_core::models::EnrichedSoupItem>,
+        soup_core::models::SoupErr,
     >
     where
-        soup::domain::models::SoupRequest<T>: soup::domain::models::IntoSoupReqAst,
+        soup_core::models::SoupRequest<T>: soup_core::models::IntoSoupReqAst,
         T: Clone + serde::Serialize + Send,
     {
         Err(test_soup_err())
@@ -367,14 +352,14 @@ impl SoupService for CountingSoupService {
 
     async fn get_user_soup_with_frecency<T>(
         &self,
-        _req: soup::domain::models::SoupRequest<T>,
-        team_receipt: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+        _req: soup_core::models::SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
     ) -> Result<
-        soup::domain::ports::SoupOutput<T, soup::domain::models::EnrichedSoupItem>,
-        soup::domain::models::SoupErr,
+        soup_core::ports::SoupOutput<T, soup_core::models::EnrichedSoupItem>,
+        soup_core::models::SoupErr,
     >
     where
-        soup::domain::models::SoupRequest<T>: soup::domain::models::IntoSoupReqAst,
+        soup_core::models::SoupRequest<T>: soup_core::models::IntoSoupReqAst,
         T: Clone + serde::Serialize + Send,
     {
         self.frecency_calls.fetch_add(1, Ordering::SeqCst);
@@ -388,26 +373,26 @@ impl SoupService for CountingSoupService {
             .is_some()
         {
             let page: PaginatedCursor<
-                soup::domain::models::EnrichedSoupItem,
+                soup_core::models::EnrichedSoupItem,
                 String,
                 SimpleSortMethod,
                 T,
             > = Paginated::from_parts(Vec::new(), None);
-            return Ok(soup::domain::ports::SoupOutput::Simple(page));
+            return Ok(soup_core::ports::SoupOutput::Simple(page));
         }
         Err(test_soup_err())
     }
 
     async fn get_user_soup_with_properties_and_frecency<T>(
         &self,
-        _req: soup::domain::models::SoupRequest<T>,
-        _team_receipt: Option<EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>>,
+        _req: soup_core::models::SoupRequest<T>,
+        _team_receipt: Option<EntityAccessReceipt<entity_access_core::models::MemberTeamRole>>,
     ) -> Result<
-        soup::domain::ports::SoupOutput<T, soup::domain::models::EnrichedSoupItem>,
-        soup::domain::models::SoupErr,
+        soup_core::ports::SoupOutput<T, soup_core::models::EnrichedSoupItem>,
+        soup_core::models::SoupErr,
     >
     where
-        soup::domain::models::SoupRequest<T>: soup::domain::models::IntoSoupReqAst,
+        soup_core::models::SoupRequest<T>: soup_core::models::IntoSoupReqAst,
         T: Clone + serde::Serialize + Send,
     {
         Err(test_soup_err())
@@ -415,21 +400,21 @@ impl SoupService for CountingSoupService {
 
     async fn get_user_soup_grouped(
         &self,
-        _req: soup::domain::models::GroupedSortRequest<'_>,
+        _req: soup_core::models::GroupedSortRequest<'_>,
     ) -> Result<
         impl Iterator<
-            Item = soup::domain::models::grouping::ItemGroupingInfo<
-                soup::domain::models::SoupPropertiesField,
+            Item = soup_core::models::grouping::ItemGroupingInfo<
+                soup_core::models::SoupPropertiesField,
             >,
         > + Send,
-        soup::domain::models::SoupErr,
+        soup_core::models::SoupErr,
     > {
         self.grouped_calls.fetch_add(1, Ordering::SeqCst);
         Ok(vec![
-            soup::domain::models::grouping::ItemGroupingInfo {
+            soup_core::models::grouping::ItemGroupingInfo {
                 sort_key: None,
                 display_order: None,
-                document_server_facts: Some(soup::domain::models::SoupDocumentServerFacts {
+                document_server_facts: Some(soup_core::models::SoupDocumentServerFacts {
                     is_email_attachment: false,
                     is_important: true,
                     status_option_ids: Vec::new(),
@@ -439,7 +424,7 @@ impl SoupService for CountingSoupService {
                 index_in_group: 1,
                 item: grouped_document(Uuid::from_u128(1)),
             },
-            soup::domain::models::grouping::ItemGroupingInfo {
+            soup_core::models::grouping::ItemGroupingInfo {
                 sort_key: None,
                 display_order: None,
                 document_server_facts: None,
@@ -455,9 +440,9 @@ impl SoupService for CountingSoupService {
     async fn group_labels<'a>(
         &'a self,
         _user_id: MacroUserIdStr<'a>,
-        _group_by: &'a soup::domain::models::grouping::GroupByField,
+        _group_by: &'a soup_core::models::grouping::GroupByField,
         _keys: &'a [String],
-    ) -> Result<soup::domain::models::grouping::GroupLabels, soup::domain::models::SoupErr> {
+    ) -> Result<soup_core::models::grouping::GroupLabels, soup_core::models::SoupErr> {
         Ok(Default::default())
     }
 
@@ -466,7 +451,7 @@ impl SoupService for CountingSoupService {
         _user_id: MacroUserIdStr<'a>,
     ) -> Result<
         Vec<properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions>,
-        soup::domain::models::SoupErr,
+        soup_core::models::SoupErr,
     >{
         Err(test_soup_err())
     }
@@ -491,7 +476,7 @@ struct CountingEmailService {
     thread_preview_receipts: Arc<Mutex<Vec<Vec<Uuid>>>>,
 }
 
-impl email::domain::ports::EmailThreadPreviewService for CountingEmailService {
+impl email_core::ports::EmailThreadPreviewService for CountingEmailService {
     async fn get_email_thread_previews_by_receipts(
         &self,
         user_id: MacroUserIdStr<'static>,
@@ -543,12 +528,12 @@ fn test_email_err() -> EmailErr {
     EmailErr::RepoErr(anyhow::anyhow!("counting email service"))
 }
 
-impl email::domain::send_attempt::EmailSendService for CountingEmailService {
+impl email_core::send_attempt::EmailSendService for CountingEmailService {
     async fn pending_email_sends(
         &self,
         _: MacroUserIdStr<'static>,
-        _: Option<email::domain::send_attempt::SendAttemptCursor>,
-    ) -> Result<email::domain::send_attempt::SendAttemptPage, EmailErr> {
+        _: Option<email_core::send_attempt::SendAttemptCursor>,
+    ) -> Result<email_core::send_attempt::SendAttemptPage, EmailErr> {
         Err(test_email_err())
     }
 
@@ -556,25 +541,25 @@ impl email::domain::send_attempt::EmailSendService for CountingEmailService {
         &self,
         _: MacroUserIdStr<'static>,
         _: Uuid,
-        _: email::domain::send_attempt::SendAttemptId,
-        _: email::domain::send_attempt::SendSnapshot,
-    ) -> Result<email::domain::send_attempt::SendAttempt, EmailErr> {
+        _: email_core::send_attempt::SendAttemptId,
+        _: email_core::send_attempt::SendSnapshot,
+    ) -> Result<email_core::send_attempt::SendAttempt, EmailErr> {
         Err(test_email_err())
     }
     async fn cancel_email_send(
         &self,
         _: MacroUserIdStr<'static>,
         _: Uuid,
-        _: email::domain::send_attempt::SendAttemptId,
-    ) -> Result<email::domain::send_attempt::SendAttempt, EmailErr> {
+        _: email_core::send_attempt::SendAttemptId,
+    ) -> Result<email_core::send_attempt::SendAttempt, EmailErr> {
         Err(test_email_err())
     }
     async fn email_send_status(
         &self,
         _: MacroUserIdStr<'static>,
         _: Uuid,
-        _: email::domain::send_attempt::SendAttemptId,
-    ) -> Result<Option<email::domain::send_attempt::SendAttempt>, EmailErr> {
+        _: email_core::send_attempt::SendAttemptId,
+    ) -> Result<Option<email_core::send_attempt::SendAttempt>, EmailErr> {
         Err(test_email_err())
     }
 }
@@ -584,7 +569,7 @@ impl EmailUserService for CountingEmailService {
         &self,
         _user: MacroUserIdStr<'static>,
         _link: Uuid,
-    ) -> Result<Vec<email::domain::senders::SendAsAddress>, EmailErr> {
+    ) -> Result<Vec<email_core::senders::SendAsAddress>, EmailErr> {
         Ok(vec![])
     }
 
@@ -665,7 +650,7 @@ impl EmailService for CountingEmailService {
     async fn resolve_message_operation(
         &self,
         _actor: macro_user_id::user_id::MacroUserIdStr<'static>,
-        _request: email::domain::models::mailbox_operation::MessageResolutionRequest,
+        _request: email_core::models::mailbox_operation::MessageResolutionRequest,
     ) -> Result<Uuid, EmailErr> {
         Err(EmailErr::RepoErr(anyhow::anyhow!("unused test capability")))
     }
@@ -674,8 +659,8 @@ impl EmailService for CountingEmailService {
         &self,
         _user: MacroUserIdStr<'static>,
         _link: Option<Uuid>,
-        _input: email::domain::models::CreateDraftInput,
-    ) -> Result<email::domain::models::CreatedDraft, EmailErr> {
+        _input: email_core::models::CreateDraftInput,
+    ) -> Result<email_core::models::CreatedDraft, EmailErr> {
         Err(test_email_err())
     }
 
@@ -784,7 +769,7 @@ impl EmailService for CountingEmailService {
         _macro_id: MacroUserIdStr<'_>,
         _link_id: Option<Uuid>,
         _input: CreateDraftInput,
-    ) -> Result<email::domain::models::SavedUserDraft, EmailErr> {
+    ) -> Result<email_core::models::SavedUserDraft, EmailErr> {
         Err(test_email_err())
     }
 
@@ -793,7 +778,7 @@ impl EmailService for CountingEmailService {
         _macro_id: MacroUserIdStr<'_>,
         _draft_id: Uuid,
         _expected_generation: i32,
-    ) -> Result<email::domain::models::DeletedUserDraft, EmailErr> {
+    ) -> Result<email_core::models::DeletedUserDraft, EmailErr> {
         Err(test_email_err())
     }
 
@@ -1044,12 +1029,12 @@ impl graphql_email::SoupEmailContentEdgeReader for RecordingEmailContentReader {
 struct RecordingActivityReader {
     edge_calls: Arc<Mutex<Vec<Vec<graphql_activity::ActivityEdgeKey>>>>,
     feed_calls: Arc<Mutex<Vec<(String, Option<(chrono::DateTime<chrono::Utc>, Uuid)>, u32)>>>,
-    overview_calls: Arc<Mutex<Vec<(String, activity::ActivityWindow)>>>,
-    records: Arc<Mutex<Vec<activity::ActivityRecord>>>,
+    overview_calls: Arc<Mutex<Vec<(String, activity_core::ActivityWindow)>>>,
+    records: Arc<Mutex<Vec<activity_core::ActivityRecord>>>,
 }
 
 impl RecordingActivityReader {
-    fn set_records(&self, records: Vec<activity::ActivityRecord>) {
+    fn set_records(&self, records: Vec<activity_core::ActivityRecord>) {
         *self.records.lock().expect("activity records lock") = records;
     }
 }
@@ -1087,7 +1072,7 @@ impl graphql_activity::ActivityFeedReader for RecordingActivityReader {
         subject_id: &str,
         cursor: Option<(chrono::DateTime<chrono::Utc>, Uuid)>,
         limit: std::num::NonZeroU32,
-    ) -> Result<activity::ActivityFeedPage, graphql_activity::ActivityReadFailed> {
+    ) -> Result<activity_core::ActivityFeedPage, graphql_activity::ActivityReadFailed> {
         let limit = limit.get();
         self.feed_calls
             .lock()
@@ -1097,7 +1082,7 @@ impl graphql_activity::ActivityFeedReader for RecordingActivityReader {
         // strictly after the cursor position, at most `limit` rows, with
         // `next` set whenever more rows remain past the page.
         let records = self.records.lock().expect("activity records lock").clone();
-        let mut page: Vec<activity::ActivityRecord> = records
+        let mut page: Vec<activity_core::ActivityRecord> = records
             .into_iter()
             .filter(|record| record.subject_id == subject_id)
             .filter(|record| {
@@ -1111,7 +1096,7 @@ impl graphql_activity::ActivityFeedReader for RecordingActivityReader {
         let next = has_more
             .then(|| page.last().map(|record| (record.occurred_at, record.id)))
             .flatten();
-        Ok(activity::ActivityFeedPage {
+        Ok(activity_core::ActivityFeedPage {
             records: page,
             next,
         })
@@ -1122,12 +1107,12 @@ impl graphql_activity::ActivityFeedReader for RecordingActivityReader {
         viewer_id: &str,
         cursor: Option<(chrono::DateTime<chrono::Utc>, Uuid)>,
         limit: std::num::NonZeroU32,
-    ) -> Result<activity::ActivityFeedPage, graphql_activity::ActivityReadFailed> {
+    ) -> Result<activity_core::ActivityFeedPage, graphql_activity::ActivityReadFailed> {
         // Emulate the repo with everyone but the viewer as a teammate, in
         // the same keyset order and raw-row `next` as `subject_feed`.
         let limit = limit.get() as usize;
         let records = self.records.lock().expect("activity records lock").clone();
-        let mut page: Vec<activity::ActivityRecord> = records
+        let mut page: Vec<activity_core::ActivityRecord> = records
             .into_iter()
             .filter(|record| record.subject_id != viewer_id)
             .filter(|record| {
@@ -1141,7 +1126,7 @@ impl graphql_activity::ActivityFeedReader for RecordingActivityReader {
         let next = has_more
             .then(|| page.last().map(|record| (record.occurred_at, record.id)))
             .flatten();
-        Ok(activity::ActivityFeedPage {
+        Ok(activity_core::ActivityFeedPage {
             records: page,
             next,
         })
@@ -1150,19 +1135,19 @@ impl graphql_activity::ActivityFeedReader for RecordingActivityReader {
     async fn subject_overview(
         &self,
         subject_id: &str,
-        window: activity::ActivityWindow,
-    ) -> Result<activity::ActivityOverview, graphql_activity::ActivityReadFailed> {
+        window: activity_core::ActivityWindow,
+    ) -> Result<activity_core::ActivityOverview, graphql_activity::ActivityReadFailed> {
         self.overview_calls
             .lock()
             .expect("activity overview calls lock")
             .push((subject_id.to_owned(), window.clone()));
-        Ok(activity::ActivityOverview::new(
+        Ok(activity_core::ActivityOverview::new(
             window.clone(),
-            vec![activity::DayCount {
+            vec![activity_core::DayCount {
                 day: window.start,
                 count: std::num::NonZeroU64::new(2).unwrap(),
             }],
-            vec![activity::EntityRank {
+            vec![activity_core::EntityRank {
                 entity_type: ModelEntityType::Document,
                 entity_id: "overview-doc".to_owned(),
                 count: std::num::NonZeroU64::new(2).unwrap(),
@@ -1228,7 +1213,7 @@ fn full_message(thread_id: Uuid) -> Message {
         is_draft: true,
         has_attachments: true,
         scheduled_send_time: Some(Default::default()),
-        scheduled_send_status: Some(email::domain::models::ScheduledSendStatus::Failed),
+        scheduled_send_status: Some(email_core::models::ScheduledSendStatus::Failed),
         from: None,
         to: Vec::new(),
         cc: Vec::new(),
@@ -1304,7 +1289,7 @@ impl EntityAccessService for CountingEntityAccessService {
             (EntityType::Team, _) => {
                 return EntityAccessReceipt::try_new_authenticated_user(
                     MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
-                    entity_access::domain::models::Entity {
+                    entity_access_core::models::Entity {
                         entity_id: entity_id.to_owned(),
                         entity_type,
                     },
@@ -1333,7 +1318,7 @@ impl EntityAccessService for CountingEntityAccessService {
         if let Some(access_level) = grant {
             return EntityAccessReceipt::try_new_authenticated_user(
                 MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
-                entity_access::domain::models::Entity {
+                entity_access_core::models::Entity {
                     entity_id: entity_id.to_owned(),
                     entity_type,
                 },
@@ -1464,10 +1449,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
@@ -1980,7 +1965,7 @@ async fn agent_session_log_appended_streams_runs_for_an_accessible_session() {
     use agent_session::domain::model::{
         AgentSessionId, AgentSessionLog, Message, StoredAgentSessionLog,
     };
-    use agent_session_realtime::domain::ports::AgentSessionLogSubscriptionService;
+    use agent_session_realtime_core::ports::AgentSessionLogSubscriptionService;
     use async_graphql::futures_util::{StreamExt as _, pin_mut};
 
     struct TestLogSubscriptions {
@@ -2149,7 +2134,7 @@ async fn agent_session_activity_appended_refuses_a_session_outside_the_viewers_s
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn agent_session_activity_appended_routes_only_the_requested_session(pool: sqlx::PgPool) {
-    use activity::{ActivityTopicEvent, ActivityTopicEventConsumer, ActivityWireRow};
+    use {activity_core::ActivityTopicEvent, activity_core::ActivityTopicEventConsumer, activity_core::ActivityWireRow};
     use async_graphql::futures_util::{StreamExt as _, pin_mut};
 
     struct TestConsumer(tokio::sync::Mutex<tokio::sync::mpsc::Receiver<ActivityTopicEvent>>);
@@ -2195,7 +2180,7 @@ async fn agent_session_activity_appended_routes_only_the_requested_session(pool:
     }
 
     let (sender, receiver) = tokio::sync::mpsc::channel(4);
-    let consumer = Arc::new(activity::ActivityRealtimeConsumerService::new(
+    let consumer = Arc::new(activity_core::ActivityRealtimeConsumerService::new(
         TestConsumer(tokio::sync::Mutex::new(receiver)),
     ));
     let subscriptions = crate::agent_session_activity_subscriptions(Arc::clone(&consumer), pool);
@@ -2279,10 +2264,7 @@ async fn agent_session_activity_appended_routes_only_the_requested_session(pool:
 
 #[tokio::test]
 async fn activity_updates_subscribes_as_the_authenticated_user() {
-    use activity::{
-        ActivitySubscription, ActivitySubscriptionExit, ActivitySubscriptionService,
-        ActivitySubscriptionUpdate,
-    };
+    use {activity_core::ActivitySubscription, activity_core::ActivitySubscriptionExit, activity_core::ActivitySubscriptionService, activity_core::ActivitySubscriptionUpdate};
     use async_graphql::futures_util::{StreamExt as _, pin_mut};
 
     let user_id = MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap();
@@ -2353,17 +2335,17 @@ async fn activity_updates_subscribes_as_the_authenticated_user() {
     pin_mut!(responses);
 
     let record = {
-        let activity = activity::Activity::common(
+        let activity = activity_core::Activity::common(
             Uuid::from_u128(7),
             0,
-            activity::Actor::new_from_user(user_id.clone()),
+            activity_core::Actor::new_from_user(user_id.clone()),
             None,
             ModelEntityType::Document,
             "doc-1",
-            activity::CommonAction::Edited,
+            activity_core::CommonAction::Edited,
             chrono::Utc::now(),
         );
-        activity::ActivityRecord {
+        activity_core::ActivityRecord {
             agent_correlation_id: activity.agent_correlation_id,
             agent_verb: activity.agent_verb,
             id: activity.id,
@@ -2371,7 +2353,7 @@ async fn activity_updates_subscribes_as_the_authenticated_user() {
             subject_id: activity.subject_id.clone(),
             entity_type: activity.entity_type,
             entity_id: activity.entity_id.clone(),
-            action: activity::RecordedAction::Known(activity::Action::Edited),
+            action: activity_core::RecordedAction::Known(activity_core::Action::Edited),
             occurred_at: activity.occurred_at,
         }
     };
@@ -2601,7 +2583,7 @@ fn notified_cursor(filter: item_filters::ast::EntityFilterAst) -> String {
 
 /// The cursor a `PROPERTY` page emits.
 fn property_cursor(filter: item_filters::ast::EntityFilterAst) -> String {
-    use soup::domain::models::{DynamicSort, DynamicSortValue, SoupSortDirection};
+    use {soup_core::models::DynamicSort, soup_core::models::DynamicSortValue, soup_core::models::SoupSortDirection};
     pagination_types::Base64Str::encode_json(pagination_types::CursorWithValAndFilter {
         id: Uuid::from_u128(1),
         limit: 100,
@@ -3483,14 +3465,14 @@ fn activity_record(
     id: u128,
     entity_type: ModelEntityType,
     entity_id: &str,
-    action: activity::RecordedAction,
+    action: activity_core::RecordedAction,
     occurred_at_secs: i64,
-) -> activity::ActivityRecord {
-    activity::ActivityRecord {
+) -> activity_core::ActivityRecord {
+    activity_core::ActivityRecord {
         agent_correlation_id: None,
         agent_verb: None,
         id: Uuid::from_u128(id),
-        actor: activity::Actor::new_from_user(
+        actor: activity_core::Actor::new_from_user(
             MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
         ),
         subject_id: VALID_USER_ID.to_owned(),
@@ -3515,7 +3497,7 @@ async fn entity_activity_is_lazy_and_batches_across_entities() {
         1,
         ModelEntityType::EmailThread,
         &first_id.to_string(),
-        activity::RecordedAction::Known(activity::Action::Edited),
+        activity_core::RecordedAction::Known(activity_core::Action::Edited),
         300,
     )]);
 
@@ -3589,7 +3571,7 @@ async fn activity_feed_pages_by_cursor_and_carries_unknown_actions() {
             3,
             ModelEntityType::Document,
             &doc,
-            activity::RecordedAction::Unknown {
+            activity_core::RecordedAction::Unknown {
                 tag: "transmogrified".to_owned(),
                 payload: None,
             },
@@ -3599,14 +3581,14 @@ async fn activity_feed_pages_by_cursor_and_carries_unknown_actions() {
             2,
             ModelEntityType::Document,
             &doc,
-            activity::RecordedAction::Known(activity::Action::Edited),
+            activity_core::RecordedAction::Known(activity_core::Action::Edited),
             200,
         ),
         activity_record(
             1,
             ModelEntityType::Document,
             &doc,
-            activity::RecordedAction::Known(activity::Action::Created),
+            activity_core::RecordedAction::Known(activity_core::Action::Created),
             100,
         ),
     ]);

@@ -1,8 +1,8 @@
 //! Per-provider-call pricing for speed tiers and long-context requests.
 
 use super::{MeteringError, ModelSpeed};
-use ai_usage::financial::{ProviderModel, TrustedTokenUsage, UsageEvidence};
-use ai_usage::{UsageAmount, UsageContext, UsageRecorder};
+use {ai_usage_core::financial::ProviderModel, ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UsageEvidence};
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use serde_json::Value;
 use std::sync::Arc;
 

@@ -7,11 +7,9 @@ mod test;
 
 use std::collections::HashMap;
 
-use harnesses::domain::account_logins::{
-    AccountLoginNotice, AccountNoticeStage, AgentProvider, ComputerAccountLogin,
-};
-use harnesses::domain::ports::HarnessRepo;
-use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
+use {harnesses_core::account_logins::AccountLoginNotice, harnesses_core::account_logins::AccountNoticeStage, harnesses_core::account_logins::AgentProvider, harnesses_core::account_logins::ComputerAccountLogin};
+use harnesses_core::ports::HarnessRepo;
+use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;

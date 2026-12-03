@@ -63,7 +63,7 @@ impl NotificationTitle for CrmDiscussionMetadata {
 }
 
 impl NotificationExtIos for CrmDiscussionMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, entity: &Entity<'_>) -> NotifCollapseKey {
         NotifCollapseKey::new("crm")

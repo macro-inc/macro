@@ -1,6 +1,6 @@
 use super::*;
 use crate::pg::PgComputerAgents;
-use harnesses::domain::ports::ComputerTeamAgents;
+use harnesses_core::ports::ComputerTeamAgents;
 use hosted_runtimes_core::agent::ComputerAgents;
 
 pub(super) async fn insert_agent(pool: &PgPool) -> MacroUserIdStr<'static> {

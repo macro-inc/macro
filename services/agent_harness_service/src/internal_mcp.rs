@@ -17,7 +17,7 @@ use axum::{
     middleware::{self, Next},
     response::Response,
 };
-use cognition::domain::Cognition;
+use cognition_core::Cognition;
 use rmcp::{
     ServerHandler,
     model::{
@@ -94,7 +94,7 @@ pub(super) struct InternalTools {
     pub(super) code_mode: Option<Arc<dyn SessionCodeMode>>,
     pub(super) cognition: Option<Arc<dyn Cognition>>,
     pub(super) reviews: Arc<OnceLock<ReviewService>>,
-    pub(super) gate: Arc<dyn agent_inmem::domain::tool_gate::NativeToolGate>,
+    pub(super) gate: Arc<dyn agent_inmem_core::tool_gate::NativeToolGate>,
     /// Macro app origin, for links back to the calling session.
     pub(super) app_url: Arc<str>,
 }
@@ -103,7 +103,7 @@ impl ServerHandler for InternalTools {
     fn get_info(&self) -> ServerConfig {
         let mut info = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
         info.server_info = rmcp::model::Implementation::new(
-            agent_harness::domain::model::INTERNAL_MCP_NAME,
+            agent_harness_core::model::INTERNAL_MCP_NAME,
             env!("CARGO_PKG_VERSION"),
         )
         .with_title("Macro Internal MCP");
@@ -255,7 +255,7 @@ impl InternalTools {
                     );
                 }
             };
-            use agent_inmem::domain::tool_gate::NativeToolVerdict;
+            use agent_inmem_core::tool_gate::NativeToolVerdict;
             match self
                 .gate
                 .check(grant.id, request.name.as_ref(), &arguments)

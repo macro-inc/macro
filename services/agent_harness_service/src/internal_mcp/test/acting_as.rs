@@ -6,7 +6,7 @@ use agent_session::domain::model::AgentSession;
 use ai_toolset::actor::ToolActor;
 use async_trait::async_trait;
 use code_execution_core::ExecuteRequest;
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel};
 use serde_json::json;
 
 /// Records the role each execution was asked to run as, then refuses to run.
@@ -67,7 +67,7 @@ async fn execute_code_takes_only_a_role_as_acting_as() {
             code_mode: Some(Arc::new(code_mode.clone())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),
-            gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+            gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
         },
     );

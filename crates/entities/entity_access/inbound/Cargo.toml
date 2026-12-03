@@ -20,7 +20,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 entity_access_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
 entity_basic_types = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }
@@ -28,6 +27,8 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true }

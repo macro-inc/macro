@@ -1,5 +1,5 @@
 use cached::proc_macro::cached;
-use channels::domain::models::ChannelListItem;
+use channels_core::models::ChannelListItem;
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 

@@ -1,4 +1,4 @@
-use entity_access::domain::models::TeamRole;
+use entity_access_core::models::TeamRole;
 use project_id::ProjectId;
 use std::{
     collections::HashMap,
@@ -16,20 +16,10 @@ use bulk_upload_types::{
     UploadExtractFolderRequest, UploadExtractFolderResponseData, UploadExtractStatusResponseData,
     UploadFolderProgress, UploadFolderStatus,
 };
-use entity_access::domain::{
-    models::{
-        AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
-        EntityPermission, EntityType, RequiredPermission, UserTeamInfo,
-    },
-    ports::EntityAccessService,
-};
-use entity_registry::NonUserOwners;
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
+use entity_registry_core::NonUserOwners;
 use http_body_util::BodyExt;
-use macro_authorization::{
-    BOT_FOR_MACRO_USER_ID_HEADER, BOT_SCOPE_HEADER, BOT_TOKEN_HEADER, BotActingUserClaims,
-    BotAuthentication, BotScope, InternalIdentityClaims, MacroAuthorizationError,
-    MacroAuthorizationService, MacroAuthorizationState, MacroUserAuthentication,
-};
+use {macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER, macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId, user_id::MacroUserIdStr};
 use model_owner::{CreationPrincipal, Owner};
 use model_user::UserContext;
@@ -135,7 +125,7 @@ impl ProjectService for FakeProjectService {
 
     async fn get_project(
         &self,
-        _receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
     ) -> Result<GetProjectResponseData, ProjectError> {
         Ok(GetProjectResponseData {
             project_metadata: project(),
@@ -145,14 +135,14 @@ impl ProjectService for FakeProjectService {
 
     async fn get_project_content(
         &self,
-        _receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
     ) -> Result<Vec<ItemWithUserAccessLevel>, ProjectError> {
         Ok(Vec::new())
     }
 
     async fn get_project_tree(
         &self,
-        _receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
         _limit: usize,
     ) -> Result<folder_core::models::ProjectTree, ProjectError> {
         unreachable!("no HTTP route loads a project tree")
@@ -160,14 +150,14 @@ impl ProjectService for FakeProjectService {
 
     async fn get_project_permissions(
         &self,
-        _receipt: EntityAccessReceipt<entity_access::domain::models::OwnerAccessLevel>,
+        _receipt: EntityAccessReceipt<entity_access_core::models::OwnerAccessLevel>,
     ) -> Result<SharePermissionV2, ProjectError> {
         panic!("permissions are not used by these tests")
     }
 
     async fn get_project_access_level(
         &self,
-        _receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
     ) -> Result<ShareAccessLevel, ProjectError> {
         Ok(ShareAccessLevel::Owner)
     }
@@ -190,14 +180,14 @@ impl ProjectService for FakeProjectService {
 
     async fn folder_has_explicit_grant(
         &self,
-        _: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        _: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
     ) -> Result<bool, ProjectError> {
         unreachable!("import-only grant check")
     }
 
     async fn folder_has_team_edit_grant(
         &self,
-        _: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        _: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
     ) -> Result<bool, ProjectError> {
         unreachable!("import-only grant check")
     }
@@ -213,7 +203,7 @@ impl ProjectService for FakeProjectService {
 
     async fn edit_project(
         &self,
-        _receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        _receipt: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
         _project: BasicProject,
         _args: PatchProjectRequestV2,
     ) -> Result<(), ProjectError> {
@@ -229,7 +219,7 @@ impl ProjectService for FakeProjectService {
 
     async fn soft_delete_project(
         &self,
-        _receipt: EntityAccessReceipt<entity_access::domain::models::OwnerAccessLevel>,
+        _receipt: EntityAccessReceipt<entity_access_core::models::OwnerAccessLevel>,
         _project: BasicProject,
         _actor_user_id: String,
     ) -> Result<SoftDeleteResult, ProjectError> {
@@ -246,7 +236,7 @@ impl ProjectService for FakeProjectService {
 
     async fn permanently_delete_project(
         &self,
-        _receipt: EntityAccessReceipt<entity_access::domain::models::OwnerAccessLevel>,
+        _receipt: EntityAccessReceipt<entity_access_core::models::OwnerAccessLevel>,
         project: BasicProject,
     ) -> Result<PurgedProjectTree, ProjectError> {
         let gate = self
@@ -283,7 +273,7 @@ impl ProjectService for FakeProjectService {
 
     async fn revert_delete_project(
         &self,
-        _receipt: EntityAccessReceipt<entity_access::domain::models::OwnerAccessLevel>,
+        _receipt: EntityAccessReceipt<entity_access_core::models::OwnerAccessLevel>,
         _project: BasicProject,
     ) -> Result<RevertDeleteResult, ProjectError> {
         self.mutations
@@ -487,10 +477,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
@@ -521,7 +511,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
             acting_user: acting_user
                 .and_then(|claims| claims.user_id)
                 .map(|user_id| MacroUserAuthentication {
-                    origin: macro_authorization::CredentialOrigin::Bot,
+                    origin: macro_authorization_core::models::CredentialOrigin::Bot,
                     agent_id: None,
                     agent_via: None,
                     routine_id: None,
@@ -924,8 +914,8 @@ async fn edit_rejects_deleted_project() {
 /// A scoped session renames a project but never changes who it's shared with.
 #[tokio::test]
 async fn a_scoped_session_edits_a_project_but_not_its_sharing() {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let service = FakeProjectService::with_project(USER_ID, false);
     let mutations = service.mutations.clone();
@@ -1319,10 +1309,10 @@ async fn permanent_delete_finishes_after_the_request_is_dropped() {
 async fn run_on_own_task_keeps_the_agent_attribution() {
     let agent_correlation_id = Uuid::from_u128(0xa6e7);
 
-    let seen = agent_correlation::context::scope(
+    let seen = agent_attribution::context::scope(
         Some(agent_correlation_id),
         super::delete_project::run_on_own_task(async {
-            Ok::<_, ProjectError>(agent_correlation::context::current())
+            Ok::<_, ProjectError>(agent_attribution::context::current())
         }),
     )
     .await

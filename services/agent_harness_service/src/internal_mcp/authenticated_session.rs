@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use agent_egress::domain::model::SessionToken;
+use agent_egress_core::model::SessionToken;
 use agent_session::domain::{
     credentials::authenticate_session, model::AgentSession, ports::AgentSessionRepo,
 };

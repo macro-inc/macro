@@ -24,9 +24,7 @@ use axum::{
     extract::{FromRef, State},
     routing::post,
 };
-use macro_authorization::{
-    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 
 use github_core::{
     models::{GithubError, PullRequestIndexPage, PullRequestIndexRequest},

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use cowlike::CowLike;
 use document_sub_type::DocumentSubType;
-use email::domain::models::PreviewView;
+use email_core::models::PreviewView;
 use filter_ast::Expr;
 use item_filters::ast::{
     EntityFilterAst, calendar_event::CalendarEventLiteral, call::CallLiteral,
@@ -14,10 +14,7 @@ use item_filters::ast::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{SimpleSortMethod, TypeEraseCursor};
-use soup::domain::{
-    models::{SoupQuery, SoupRequest, SoupSortDirection, SoupType},
-    ports::SoupService,
-};
+use {soup_core::models::SoupQuery, soup_core::models::SoupRequest, soup_core::models::SoupSortDirection, soup_core::models::SoupType, soup_core::ports::SoupService};
 use soup_types::item::SoupItem;
 use uuid::Uuid;
 

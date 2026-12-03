@@ -27,9 +27,9 @@ use axum::{
     extract::{self, State},
     response::Json,
 };
-use crm::domain::auth::CrmTeamReceipt;
-use entity_access::domain::models::MemberTeamRole;
-use macro_authorization::{MacroAuthorizationExtractor, MacroUserAuthentication, UserOrInternal};
+use crm_core::auth::CrmTeamReceipt;
+use entity_access_core::models::MemberTeamRole;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use opensearch_client::search::model::SearchHit;
 use search_cursor_types::SearchCursor;

@@ -1,5 +1,5 @@
 use super::*;
-use contacts::domain::models::list::ContactList;
+use contacts_core::models::list::ContactList;
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
 use uuid::Uuid;
 

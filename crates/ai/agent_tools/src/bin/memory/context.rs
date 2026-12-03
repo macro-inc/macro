@@ -3,7 +3,7 @@
 use agent_tools::{ToolServiceContext, build_tool_service_context_from_env};
 use tokio_util::task::TaskTracker;
 
-use memory::outbound::config::Config;
+use memory_outbound::config::Config;
 
 /// Build memory's tools at startup with the same quota policy as other hosts.
 /// The memory domain binds its exempt `Memory` feature when it starts an operation;
@@ -17,7 +17,7 @@ pub async fn build_tool_service_context(
     event_task_tracker: TaskTracker,
     import_jobs: agent_tools::ImportJobs,
 ) -> anyhow::Result<ToolServiceContext> {
-    let recorder = ai_usage::outbound::composition::pg_recorder_with_enforcement(
+    let recorder = ai_usage_outbound::composition::pg_recorder_with_enforcement(
         pool.clone(),
         config.enable_ai_usage_enforcement,
     );
@@ -31,7 +31,7 @@ pub async fn build_tool_service_context(
         // No authentication service here: there are no connectors (they need
         // one), and the email tools cannot look up send-as aliases.
         None,
-        email::domain::senders::UnavailableEmailSenderProvider,
+        email_core::senders::UnavailableEmailSenderProvider,
     )
     .await
 }

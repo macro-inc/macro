@@ -12,22 +12,17 @@ use agent_code_mode::domain::connected_apps::{
     CallConnectedTool, ConnectedApp, ConnectedAppKind, ConnectedAppRef, ConnectedAppTools,
     ConnectedAppUse, ConnectedTool, ConnectedToolResult, SessionAccounts,
 };
-use agent_egress::domain::error::EgressError;
-use agent_egress::domain::model::{
-    CustomMcpServerKey, McpDestination, McpServerSlug, SessionGrant,
-};
-use agent_egress::domain::service::SessionMcpExchange;
-use agent_harness::outbound::egress::EgressProvisioner;
-use agent_inmem::domain::tool_gate::{NativeToolGate, NativeToolVerdict};
+use agent_egress_core::error::EgressError;
+use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination, agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionGrant};
+use agent_egress_core::service::SessionMcpExchange;
+use agent_harness_outbound::egress::EgressProvisioner;
+use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
 use agent_session::domain::model::{AgentSessionId, TurnPrompter};
 use agent_session::domain::ports::AgentSessionRepo;
 
 use async_trait::async_trait;
-use connectors::McpConnectionsService;
-use connectors::inbound::toolset::{
-    ConnectMcpServer, ConnectMcpServerResponse, ConnectorToolError, DiscoverConnectors,
-    DiscoverConnectorsResponse, DiscoveryRequest, connect_mcp_server,
-};
+use connectors_core::service::McpConnectionsService;
+use {connectors_inbound::toolset::ConnectMcpServer, connectors_inbound::toolset::ConnectMcpServerResponse, connectors_inbound::toolset::ConnectorToolError, connectors_inbound::toolset::DiscoverConnectors, connectors_inbound::toolset::DiscoverConnectorsResponse, connectors_inbound::toolset::DiscoveryRequest, connectors_inbound::toolset::connect_mcp_server};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use std::sync::Arc;

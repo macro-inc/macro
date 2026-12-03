@@ -1,5 +1,5 @@
 use chrono::{TimeZone as _, Utc};
-use computer_screen::domain::models::{AgentNotice, NoticeClaim, NoticeName, PendingNotice};
+use {computer_screen_core::models::AgentNotice, computer_screen_core::models::NoticeClaim, computer_screen_core::models::NoticeName, computer_screen_core::models::PendingNotice};
 use uuid::Uuid;
 
 use super::insert;

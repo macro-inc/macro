@@ -1,12 +1,12 @@
 use std::{collections::HashSet, sync::LazyLock};
 
-use ::notification::domain::models::{MobilePushPreference, UserNotificationRow};
+use {::notification_core::models::MobilePushPreference, ::notification_core::models::UserNotificationRow};
 use axum::extract::State;
 use chrono::{DateTime, Utc};
 use email_formatting::EmailDigestNotification;
 use entity_kind::Entity;
 use itertools::{Either, Itertools};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use model_notifications::{
@@ -19,7 +19,7 @@ use model_notifications::{
     MentionedInDocumentCommentMetadata, NewEmailMetadata, NotifEvent,
     RepliedToDocumentCommentThreadMetadata, TaskAssignedMetadata,
 };
-use notification::domain::{models::Notification, service::NotificationReader};
+use {notification_core::models::Notification, notification_core::service::NotificationReader};
 use notification_inbound::http::NotificationRouterState;
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -88,7 +88,7 @@ pub struct ApiUserNotification {
     /// Whether the notification has been sent.
     pub sent: bool,
     /// The authoritative notification lifecycle state.
-    pub state: notification::domain::models::NotificationState,
+    pub state: notification_core::models::NotificationState,
     /// When the notification was created.
     pub created_at: DateTime<Utc>,
     /// When the notification was viewed/seen.
@@ -159,7 +159,7 @@ pub fn to_typed_row(
 ///
 /// Instantiates the notification crate's generic router, then overwrites the
 /// GET `/` route with a wrapper that deserializes each row into [`NotifEvent`].
-pub fn router<S: ::notification::domain::service::NotificationReader>()
+pub fn router<S: ::notification_core::service::NotificationReader>()
 -> axum::Router<NotificationRouterState<S, AuthorizationService>> {
     ::notification_inbound::http::router::<S, AuthorizationService, serde_json::Value>()
         .route("/", axum::routing::get(list_typed_notifications::<S>))
@@ -199,7 +199,7 @@ pub fn router<S: ::notification::domain::service::NotificationReader>()
         (status = 500, body = ErrorResponse),
     )
 )]
-async fn list_typed_notifications<S: ::notification::domain::service::NotificationReader>(
+async fn list_typed_notifications<S: ::notification_core::service::NotificationReader>(
     State(state): State<
         ::notification_inbound::http::NotificationRouterState<S, AuthorizationService>,
     >,
@@ -311,7 +311,7 @@ where
     )
 )]
 async fn bulk_get_typed_notifications_by_event_item_ids<
-    S: ::notification::domain::service::NotificationReader,
+    S: ::notification_core::service::NotificationReader,
 >(
     state: axum::extract::State<
         ::notification_inbound::http::NotificationRouterState<S, AuthorizationService>,
@@ -371,7 +371,7 @@ async fn bulk_get_typed_notifications_by_event_item_ids<
         (status = 500, body = ErrorResponse),
     )
 )]
-async fn get_typed_by_event_item_id<S: ::notification::domain::service::NotificationReader>(
+async fn get_typed_by_event_item_id<S: ::notification_core::service::NotificationReader>(
     state: axum::extract::State<
         ::notification_inbound::http::NotificationRouterState<S, AuthorizationService>,
     >,
@@ -428,7 +428,7 @@ async fn get_typed_by_event_item_id<S: ::notification::domain::service::Notifica
         (status = 500, body = ErrorResponse),
     )
 )]
-async fn get_typed_notification_by_id<S: ::notification::domain::service::NotificationReader>(
+async fn get_typed_notification_by_id<S: ::notification_core::service::NotificationReader>(
     state: axum::extract::State<
         ::notification_inbound::http::NotificationRouterState<S, AuthorizationService>,
     >,

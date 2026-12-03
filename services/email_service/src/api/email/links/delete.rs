@@ -3,8 +3,8 @@ use crate::api::email::links::access::InboxActionError;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use email::domain::mailbox::lifecycle::InboxActor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use email_core::mailbox::lifecycle::InboxActor;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::{EmptyResponse, ErrorResponse};
 use uuid::Uuid;
 

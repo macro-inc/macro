@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::schema::v1::SessionId;
-use agent_harness::domain::model::{ListedSessions, RuntimeAccessFacts};
-use agent_harness::domain::ports::RuntimeConnections;
+use {agent_harness_core::model::ListedSessions, agent_harness_core::model::RuntimeAccessFacts};
+use agent_harness_core::ports::RuntimeConnections;
 use agent_runtime_protocol::domain::credential::PresentedCredential;
 use agent_session::domain::connection::{RuntimeAttachment, RuntimeConnectionId};
 use agent_session::domain::model::AgentSessionId;

@@ -15,8 +15,8 @@ use super::fake_sqs::Ack;
 use super::wiring::{self, LabelOp};
 use super::world::{self, MESSAGES, THREADS, TRACKED, WORK, World};
 use aws_sdk_sqs::types::{Message, MessageSystemAttributeName};
-use email::domain::models::mailbox_action::MailboxAction;
-use email::domain::ports::EmailService;
+use email_core::models::mailbox_action::MailboxAction;
+use email_core::ports::EmailService;
 use email_thread_id::EmailThreadId;
 use email_types::gmail::inbox_sync::{
     InboxSyncOperation, InboxSyncPubsubMessage, UpdateLabelsPayload, UpsertMessagePayload,

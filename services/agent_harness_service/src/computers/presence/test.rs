@@ -1,7 +1,7 @@
 use super::*;
 use std::sync::Arc;
 
-use agent_harness::domain::ports::{HarnessPresence, RuntimeConnectionId};
+use {agent_harness_core::ports::HarnessPresence, agent_harness_core::ports::RuntimeConnectionId};
 use agent_session::domain::model::ReplicaId;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
@@ -28,14 +28,14 @@ async fn stale_close_preserves_replacement_on_another_replica(pool: PgPool) {
         .connected(
             harness,
             old,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
     Arc::clone(&second)
         .connected(
             harness,
             replacement,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
 
@@ -87,7 +87,7 @@ async fn observation_checks_lease_time_after_guard_started(pool: PgPool) {
         .connected(
             harness,
             RuntimeConnectionId::generate(),
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
     let mut guard = PresenceGuard::lock(&pool, harness).await.unwrap();
@@ -129,7 +129,7 @@ async fn a_late_renewal_restores_a_closed_connection_until_it_is_closed_again(po
         .connected(
             harness,
             connection,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
 

@@ -5,7 +5,7 @@ use sqlx::PgPool;
 
 use uuid::Uuid;
 
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 
 use super::*;
 use databases_core::models::Viewer;

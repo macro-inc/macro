@@ -1,10 +1,7 @@
 //! Access-token adapter for user-initiated calendar mutations.
 
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
-use calendar_events::domain::{
-    models::{CalendarLinkTokenIdentity, CalendarProvider},
-    ports::{CalendarAccessTokenProvider, CalendarTokenError},
-};
+use {calendar_events_core::models::CalendarLinkTokenIdentity, calendar_events_core::models::CalendarProvider, calendar_events_core::ports::CalendarAccessTokenProvider, calendar_events_core::ports::CalendarTokenError};
 use email_utils::token_cache_key::TokenCacheKey;
 use google_token::fetch_gmail_access_token;
 use redis::aio::MultiplexedConnection;

@@ -13,7 +13,7 @@ use item_filters::ast::EntityFilterAst;
 use item_filters::ast::channel::{ChannelLiteral, ChannelThreadLiteral};
 use item_filters::ast::email::EmailLiteral;
 use item_filters::ast::properties::{PropertyEntityType, properties_filter_matches_propertyless};
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 use crate::pg_soup_repo::expanded::dynamic::{

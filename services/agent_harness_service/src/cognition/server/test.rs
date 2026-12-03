@@ -4,12 +4,9 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode},
 };
-use connectors::fake::{FakeConnection, FakeConnectors};
-use connectors::inbound::axum_router::{ConnectorsRouterState, connectors_router};
-use macro_authorization::{
-    INTERNAL_API_KEY_HEADER, InternalAuthConfig, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, NoBotAuthorizer, NoUserApiKeyAuthorizer, NoopMacroAuthJwtValidator,
-};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {connectors_inbound::axum_router::ConnectorsRouterState, connectors_inbound::axum_router::connectors_router};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_outbound::NoopMacroAuthJwtValidator};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 use std::sync::Arc;

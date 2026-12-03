@@ -2,17 +2,17 @@
 
 use std::sync::Arc;
 
-use activity::domain::ports::EntityActivityReads;
+use activity_core::ports::EntityActivityReads;
 use axum::{
     Json, Router,
     extract::{FromRef, Query, State},
     routing,
 };
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::ViewAccessLevel;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::InitiativeAccessExtractor;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use entity_access_core::models::ViewAccessLevel;
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::InitiativeAccessExtractor;
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;

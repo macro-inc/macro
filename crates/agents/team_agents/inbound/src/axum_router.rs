@@ -13,19 +13,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
-use entity_access::{
-    domain::{
-        models::{AdminTeamRole, MemberTeamRole},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
+use {entity_access_core::models::AdminTeamRole, entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
 use hosted_runtimes::domain::models::PurchaseRefusalCode;
 use hosted_runtimes::domain::{agent::AgentEnrollmentError, enrollment::EnrollmentGeneration};
-use macro_authorization::{
-    AccountHolderOrInternal, InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState,
-};
+use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
@@ -233,7 +224,7 @@ where
     // computer: a person does that, never an agent's program (a credential
     // signed for an agent or a routine run, or the code-mode header).
     let attribution = authorization.authorization.user.attribution();
-    if macro_authorization::is_program_run(attribution, &headers) {
+    if macro_authorization_inbound::is_program_run(attribution, &headers) {
         tracing::warn!(?attribution, "refused creating a team agent to a program");
         return Err(TeamAgentApiError(TeamAgentError::Forbidden(
             "An agent's program cannot add an agent teammate: it adds a team member and buys a computer. Tell the user to add one in Macro, under Settings, Agents.",

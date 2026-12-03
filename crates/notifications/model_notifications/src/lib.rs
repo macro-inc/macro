@@ -71,7 +71,7 @@ impl DeviceEndpoint {
 /// `EVENT_TYPES` list of every variant's `TYPE_NAME`, then generates `const`
 /// assertions that verify two properties for every `Variant(MetadataType)`:
 ///
-/// 1. `MetadataType` implements [`Notification`](::notification::domain::models::Notification).
+/// 1. `MetadataType` implements [`Notification`](::notification_core::models::Notification).
 /// 2. `MetadataType::TYPE_NAME` equals the variant name converted to `snake_case`
 ///    (via [`paste`]), which is also the serde tag produced by `rename_all = "snake_case"`.
 ///
@@ -99,7 +99,7 @@ macro_rules! define_notif_event {
         impl $Name {
             /// The event type name of every variant, as stored on its notifications.
             pub const EVENT_TYPES: &'static [&'static str] = &[
-                $(<$Ty as ::notification::domain::models::Notification>::TYPE_NAME,)+
+                $(<$Ty as ::notification_core::models::Notification>::TYPE_NAME,)+
             ];
         }
 
@@ -121,7 +121,7 @@ macro_rules! define_notif_event {
                 $(
                     const _: () = assert!(
                         str_eq(
-                            <$Ty as ::notification::domain::models::Notification>::TYPE_NAME.as_bytes(),
+                            <$Ty as ::notification_core::models::Notification>::TYPE_NAME.as_bytes(),
                             stringify!([< $Variant:snake >]).as_bytes(),
                         ),
                         concat!(

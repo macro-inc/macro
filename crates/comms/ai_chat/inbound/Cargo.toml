@@ -13,11 +13,10 @@ ai_tools = [
   "ai_chat_core/ai_tools",
 ]
 attachment = ["dep:futures", "inbound", "ai_chat_core/attachment"]
-inbound = ["entity_access/inbound", "entity_registry/axum", "ai_chat_core/inbound"]
+inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "entity_registry_core/axum", "entity_registry_inbound/axum", "ai_chat_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_correlation = { workspace = true }
 ai_chat_core = { workspace = true, default-features = false, features = ["inbound"] }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
@@ -25,15 +24,11 @@ async-trait = { workspace = true, optional = true }
 attachment = { workspace = true }
 axum = { workspace = true }
 chat_message = { workspace = true, features = ["schema"] }
-entity_access = { workspace = true, features = ["inbound"] }
 entity_kind = { workspace = true }
-entity_registry = { workspace = true, features = ["axum"] }
 futures = { workspace = true, optional = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true }
 non_empty = { workspace = true }
 permissions_types = { workspace = true }
-roles_and_permissions = { workspace = true, features = ["ports"] }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -41,6 +36,14 @@ shared_types = { workspace = true, default-features = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
+agent_attribution = {workspace = true}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_registry_core = {workspace = true, features = ["axum"], default-features = false}
+entity_registry_inbound = {workspace = true, features = ["axum"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+roles_and_permissions_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }

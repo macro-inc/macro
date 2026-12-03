@@ -24,21 +24,15 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolCallError};
-use entity_access::domain::{
-    models::{
-        AccessError, Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole,
-        RequiredPermission, TeamRole, ViewAccessLevel,
-    },
-    ports::EntityAccessService,
-};
-use properties::PropertiesService;
+use {entity_access_core::models::AccessError, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
+use properties_core::PropertiesService;
 use properties_types::DataType;
 use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use properties_types::service::property_option::PropertyOptionValue;
 use properties_types::service::property_value::PropertyValue;
 use schemars::JsonSchema;
 use serde::Serialize;
-use system_properties::{StageOption, SystemPropertyKey};
+use {system_properties_core::model::StageOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
 
 use crm_core::{
@@ -198,7 +192,7 @@ impl StageOptionCatalog {
 /// plus any team-scoped select definition named "Stage".
 pub(crate) async fn load_stage_option_catalog<PSvc>(
     properties: &PSvc,
-    team: &properties::TeamReceipt,
+    team: &properties_core::TeamReceipt,
 ) -> Result<StageOptionCatalog, ToolCallError>
 where
     PSvc: PropertiesService,
@@ -329,7 +323,7 @@ pub(crate) fn extract_company_crm_props(
 pub(crate) fn company_view_receipts(
     user_id: &macro_user_id::user_id::MacroUserIdStr<'static>,
     company_ids: impl IntoIterator<Item = Uuid>,
-) -> Vec<properties::ViewReceipt> {
+) -> Vec<properties_core::ViewReceipt> {
     company_ids
         .into_iter()
         .map(|id| {

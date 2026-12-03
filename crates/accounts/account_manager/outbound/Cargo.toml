@@ -5,27 +5,22 @@ publish = false
 version = "0.1.0"
 
 [features]
-outbound = [
-  "dep:channels",
-  "dep:entity_access",
-  "dep:app_service_url",
-  "dep:messages",
-]
+outbound = ["dep:channels_core", "dep:entity_access_core", "dep:app_service_url", "dep:messages_core"]
 postgres = ["dep:sqlx"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 account_manager_core = { workspace = true, default-features = false }
 app_service_url = { workspace = true, optional = true }
-channels = { workspace = true, default-features = true, optional = true, features = ["ports"] }
 chrono = { workspace = true, features = ["serde"] }
-entity_access = { workspace = true, optional = true, features = ["ports"] }
 macro_user_id = { workspace = true }
-messages = { workspace = true, default-features = true, optional = true, features = ["ports"] }
 rootcause = { workspace = true }
 sqlx = { workspace = true, optional = true }
 thiserror = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
+channels_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+messages_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

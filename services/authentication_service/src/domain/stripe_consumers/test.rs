@@ -1,9 +1,9 @@
 use serde_json::{Value, json};
-use stripe_inbox::domain::model::EventType;
-use stripe_inbox::outbound::sdk::translate::{self, Translated};
+use stripe_inbox_core::model::EventType;
+use {stripe_inbox_outbound::sdk::translate, stripe_inbox_outbound::sdk::translate::Translated};
 
 use super::*;
-use teams::outbound::sdk::PlanPrices;
+use teams_outbound::sdk::PlanPrices;
 
 const TEAM: &str = "0195d6b1-7a8f-7c3e-9a51-2a2b3c4d5e6f";
 

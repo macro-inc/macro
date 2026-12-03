@@ -24,7 +24,7 @@ use livekit_protocol::{
 };
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::models::apple::VoipPushPayload;
+use notification_core::models::apple::VoipPushPayload;
 
 use call_core::meetings::GuestId;
 use call_core::models::{

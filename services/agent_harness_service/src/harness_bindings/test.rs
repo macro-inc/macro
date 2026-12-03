@@ -1,7 +1,7 @@
 use super::*;
 use agent_session::domain::model::AgentSessionId;
-use harnesses::domain::ports::HarnessRepo as _;
-use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
+use harnesses_core::ports::HarnessRepo as _;
+use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::types::Uuid;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -348,7 +348,7 @@ async fn a_stale_close_on_another_replica_leaves_a_redialed_harness_connected(po
         .connected(
             harness,
             old_socket,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
     // The old socket goes silent. The daemon redials, reaching the other replica
@@ -357,7 +357,7 @@ async fn a_stale_close_on_another_replica_leaves_a_redialed_harness_connected(po
         .connected(
             harness,
             new_socket,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
     assert!(reads_connected(&pool, harness).await);
@@ -390,7 +390,7 @@ async fn a_replica_crash_ends_its_connections_when_their_lease_lapses(pool: PgPo
         .connected(
             harness,
             connection,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
     assert!(reads_connected(&pool, harness).await);
@@ -410,7 +410,7 @@ async fn a_replica_crash_ends_its_connections_when_their_lease_lapses(pool: PgPo
         .connected(
             harness,
             RuntimeConnectionId::generate(),
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
     assert!(reads_connected(&pool, harness).await);
@@ -433,7 +433,7 @@ async fn renewal_extends_a_lease_and_restores_a_missing_row(pool: PgPool) {
         .connected(
             harness,
             connection,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
 
@@ -466,7 +466,7 @@ async fn renewal_extends_a_lease_and_restores_a_missing_row(pool: PgPool) {
         .connected(
             other_harness,
             other_connection,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
 
@@ -496,7 +496,7 @@ async fn renewal_extends_leases_while_the_shared_pool_is_exhausted(pool: PgPool)
         .connected(
             harness,
             connection,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
     sqlx::query!(
@@ -620,7 +620,7 @@ async fn a_renewal_after_one_cut_off_by_a_silent_socket_extends_the_lease(pool: 
         .connected(
             harness,
             connection,
-            agent_harness::domain::ports::RuntimeAccepts::default(),
+            agent_harness_core::ports::RuntimeAccepts::default(),
         )
         .await;
     // Opens the renewal pool's one connection.
@@ -673,14 +673,14 @@ async fn simultaneous_final_closes_leave_a_harness_offline(pool: PgPool) {
             .connected(
                 harness,
                 first,
-                agent_harness::domain::ports::RuntimeAccepts::default(),
+                agent_harness_core::ports::RuntimeAccepts::default(),
             )
             .await;
         Arc::clone(&replica_b)
             .connected(
                 harness,
                 second,
-                agent_harness::domain::ports::RuntimeAccepts::default(),
+                agent_harness_core::ports::RuntimeAccepts::default(),
             )
             .await;
 

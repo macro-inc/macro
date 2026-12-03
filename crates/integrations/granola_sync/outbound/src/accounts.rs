@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use connectors::{ApiConnectionsService, ConnectorId};
+use {connectors_core::service::ApiConnectionsService, connectors_core::models::ConnectorId};
 use granola_sync_core::{
     models::GRANOLA_APP,
     ports::{Accounts, Result},

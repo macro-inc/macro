@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;

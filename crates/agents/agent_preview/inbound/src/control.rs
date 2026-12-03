@@ -6,14 +6,8 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use entity_access::{
-    domain::{
-        models::{EditAccessLevel, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::AgentSessionAccessLevelExtractor,
-};
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor};
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use std::sync::Arc;
 
 /// State shared by Macro control routes and the standard authorization extractors.

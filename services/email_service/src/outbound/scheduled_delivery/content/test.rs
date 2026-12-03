@@ -1,13 +1,7 @@
 use super::*;
-use email::domain::scheduled_delivery::state::claim_delivery;
-use email::domain::{
-    models::{
-        ContactInfo as DomainContact, CreateDraftInput, RecipientType, ResolvedDraftInput,
-        UpsertedContacts, UpsertedRecipient,
-    },
-    send_attempt::{EmailSendRepo, PreparedSend, SendAttemptId, SendSnapshot},
-};
-use email::outbound::EmailPgRepo;
+use email_core::scheduled_delivery::state::claim_delivery;
+use {email_core::models::ContactInfo as DomainContact, email_core::models::CreateDraftInput, email_core::models::RecipientType, email_core::models::ResolvedDraftInput, email_core::models::UpsertedContacts, email_core::models::UpsertedRecipient, email_core::send_attempt::EmailSendRepo, email_core::send_attempt::PreparedSend, email_core::send_attempt::SendAttemptId, email_core::send_attempt::SendSnapshot};
+use email_outbound::EmailPgRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -134,7 +128,7 @@ async fn provider_sync_cannot_replace_approved_body_envelope_or_sender(
     .execute(&pool)
     .await?;
     let claim = claim_delivery(
-        &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
         link(),
         message(),
         300,
@@ -187,7 +181,7 @@ async fn older_graphql_attempt_without_prepared_content_requires_review(
     .execute(&pool)
     .await?;
     let claim = claim_delivery(
-        &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
         link(),
         message(),
         300,
@@ -197,7 +191,7 @@ async fn older_graphql_attempt_without_prepared_content_requires_review(
     let error = load_delivery_content(&pool, &claim).await.unwrap_err();
     assert!(matches!(
         super::super::classify_preparation_error(error),
-        email::domain::scheduled_delivery::PreparationError::Failed(_)
+        email_core::scheduled_delivery::PreparationError::Failed(_)
     ));
     Ok(())
 }
@@ -213,7 +207,7 @@ async fn legacy_rest_delivery_still_loads_current_message(pool: PgPool) -> anyho
     let link = Uuid::parse_str("00000000-0000-0000-0000-000000000e01").unwrap();
     let message = Uuid::parse_str("00000000-0000-0000-0000-00000000e501").unwrap();
     let claim = claim_delivery(
-        &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
         link,
         message,
         300,

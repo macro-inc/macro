@@ -3,8 +3,8 @@ use axum::Json;
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use email::domain::message_reads::ThreadOwnerError;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use email_core::message_reads::ThreadOwnerError;
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use shared_types::response::ErrorResponse;
 use uuid::Uuid;
 

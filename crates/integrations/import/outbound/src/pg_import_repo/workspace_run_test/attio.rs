@@ -5,9 +5,9 @@
 
 use std::time::Duration;
 
-use connectors::fake::{FakeConnection, FakeConnectors};
-use import_attio::outbound::client::AttioApi;
-use import_attio::standin::AttioStandin;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use import_attio_outbound::client::AttioApi;
+use import_attio_outbound::standin::AttioStandin;
 
 use super::hubspot::{Crm, crm_for};
 use super::*;
@@ -294,7 +294,7 @@ async fn without_an_attio_connection_the_user_is_asked_to_connect(pool: PgPool) 
     assert!(
         matches!(
             error,
-            ImportError::Attio(import_attio::domain::AttioError::NotConnected)
+            ImportError::Attio(import_attio_core::AttioError::NotConnected)
         ),
         "{error:?}"
     );
@@ -371,7 +371,7 @@ async fn an_adopted_run_after_the_flag_went_off_makes_no_attio_request(pool: PgP
     let error = service
         .plan(
             &owner,
-            import_notion::domain::model::ImportScope::Everything,
+            import_notion_core::model::ImportScope::Everything,
             NotionSharing::Team,
             &JobControl::new(
                 CancellationToken::new(),
@@ -396,25 +396,25 @@ async fn an_adopted_run_after_the_flag_went_off_makes_no_attio_request(pool: PgP
 /// read has finished and passed its own check: in the window where planning
 /// looks up teammates' copies before staging.
 struct SwitchesAfterReading {
-    reader: AttioApi<connectors::composition::Connectors>,
-    accounts: connectors::fake::FakeAccounts,
+    reader: AttioApi<connectors_outbound::composition::Connectors>,
+    accounts: connectors_outbound::fake::FakeAccounts,
     owner: MacroUserIdStr<'static>,
 }
 
 #[async_trait::async_trait]
-impl import_attio::domain::AttioConnections for SwitchesAfterReading {
+impl import_attio_core::AttioConnections for SwitchesAfterReading {
     async fn connected(
         &self,
         user: &MacroUserIdStr<'static>,
-    ) -> std::result::Result<bool, import_attio::domain::AttioError> {
+    ) -> std::result::Result<bool, import_attio_core::AttioError> {
         self.reader.connected(user).await
     }
 
     async fn read(
         &self,
         user: &MacroUserIdStr<'static>,
-        progress: &(dyn Fn(import_attio::domain::ReadProgress) + Send + Sync),
-    ) -> std::result::Result<import_attio::domain::Read, import_attio::domain::AttioError> {
+        progress: &(dyn Fn(import_attio_core::ReadProgress) + Send + Sync),
+    ) -> std::result::Result<import_attio_core::Read, import_attio_core::AttioError> {
         let read = self.reader.read(user, progress).await?;
         self.accounts.switch(&self.owner, "attio", "second");
         Ok(read)

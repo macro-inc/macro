@@ -5,13 +5,7 @@ use std::{collections::HashMap, sync::Arc};
 use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::NotifEvent;
-use notification::domain::{
-    models::{
-        entity_query::EntityNotificationQuery,
-        request::{NotificationStatus, UpdateNotificationsRequest},
-    },
-    service::NotificationReader,
-};
+use {notification_core::models::entity_query::EntityNotificationQuery, notification_core::models::request::NotificationStatus, notification_core::models::request::UpdateNotificationsRequest, notification_core::service::NotificationReader};
 use rootcause::Report;
 use uuid::Uuid;
 

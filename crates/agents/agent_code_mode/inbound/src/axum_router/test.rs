@@ -24,7 +24,7 @@ fn an_agent_attributed_review_decision_is_forbidden() {
 #[test]
 fn a_code_execution_review_decision_is_forbidden_without_agent_attribution() {
     let headers = HeaderMap::from_iter([(
-        axum::http::HeaderName::from_static(macro_authorization::CODE_EXECUTION_HEADER),
+        axum::http::HeaderName::from_static(macro_authorization_inbound::CODE_EXECUTION_HEADER),
         axum::http::HeaderValue::from_static("execution"),
     )]);
 
@@ -70,8 +70,8 @@ fn agent_runs_cannot_edit_submit_or_dismiss_a_review() {
 /// `agent_id`; the token alone must refuse its decision.
 #[test]
 fn a_routine_owner_token_cannot_decide_a_review_without_the_marker() {
-    let routine_step = macro_authorization::MacroUserAuthentication {
-        origin: macro_authorization::CredentialOrigin::MacroApiJwt,
+    let routine_step = macro_authorization_core::models::MacroUserAuthentication {
+        origin: macro_authorization_core::models::CredentialOrigin::MacroApiJwt,
         agent_id: None,
         agent_via: None,
         routine_id: Some(Uuid::from_u128(0x7001)),

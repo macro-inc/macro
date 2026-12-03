@@ -14,21 +14,9 @@ use documents_core::{
     ports::DocumentService,
     text_comment::{TextCommentError, TextCommentRequest, comment_on_text},
 };
-use entity_access::{
-    domain::{
-        models::{AccessError, EntityType},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::message_sender_entity_access_receipt,
-};
-use macro_authorization::{AnyPrincipal, MacroAuthorizationExtractor, MacroAuthorizationService};
-use messages::{
-    domain::{
-        models::{Message, SimpleMention},
-        ports::MessageError,
-    },
-    inbound::axum_router::sender_attribution,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::message_sender_entity_access_receipt};
+use {macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
+use {messages_core::models::Message, messages_core::models::SimpleMention, messages_core::ports::MessageError, messages_inbound::axum_router::sender_attribution};
 use model_error_response::ErrorResponse;
 use shared_types::document::DocumentBasic;
 

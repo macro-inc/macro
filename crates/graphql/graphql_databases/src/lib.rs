@@ -8,7 +8,7 @@ mod inputs;
 mod references;
 
 use async_graphql::{Context, ErrorExtensions, ID, SimpleObject};
-use database_sql_runner::view_rows::ViewPageError;
+use database_sql_runner_core::view_rows::ViewPageError;
 use databases::domain::{models::DatabaseError, view_rows::ViewRowsError};
 use databases_types::DatabaseId;
 use entity_kind::EntityType;

@@ -8,7 +8,7 @@ use predicate_index::{
     OptimisticProjectionMutation, RecordKey, Token, ValidationError, utc_timestamp_micros,
 };
 #[cfg(feature = "models")]
-use soup::domain::models::SoupProjectionHydration;
+use soup_core::models::SoupProjectionHydration;
 #[cfg(feature = "models")]
 use soup_types::{chat::SoupChat, document::SoupDocument, item::SoupItem, project::SoupProject};
 use thiserror::Error;

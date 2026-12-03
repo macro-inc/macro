@@ -4,10 +4,7 @@ use axum::{Router, body::Body, extract::FromRef, http::Request, routing::get};
 use macro_auth::{
     macro_api_token::encode_macro_api_token, middleware::decode_jwt::JwtValidationArgs,
 };
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationState,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use remote_env_var::LocalOrRemoteSecret;
 use std::sync::Arc;
 use tower::ServiceExt;
@@ -55,7 +52,7 @@ fn router() -> Router {
             api_key: "test-internal-key".to_owned(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     )));
     Router::new()
@@ -95,7 +92,7 @@ async fn mint_with(bearer: &str, code_execution: bool) -> (StatusCode, String) {
     let mut request =
         Request::get("/jwt/macro_api_token").header("authorization", format!("Bearer {bearer}"));
     if code_execution {
-        request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+        request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
     }
     let response = router()
         .oneshot(request.body(Body::empty()).unwrap())

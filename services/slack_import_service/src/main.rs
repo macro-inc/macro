@@ -6,9 +6,9 @@
 mod config;
 
 use chrono::{DateTime, Utc};
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use import::outbound::pg_import_repo::PgImportRepo;
+use import_outbound::pg_import_repo::PgImportRepo;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use macro_queues::{SlackImportDlq, SlackImportQueue};
 use search_processing_service_url::SearchProcessingServiceUrl;
@@ -16,20 +16,7 @@ use slack_import_worker::composition::{
     authorizer::WorkerAuthorizer, channel_sink::ChannelImportSink,
     reference_reconciliation::WorkerReferenceReconciler,
 };
-use slack_integration::{
-    domain::{
-        importer::{ConversationImporter, ImporterConfig},
-        maintenance::ImportMaintenance,
-        models::{ImportError, ImportLimits},
-        ports::Clock,
-    },
-    inbound::worker,
-    outbound::{
-        import_ledger::CanonicalImportLedger, pg_slack_import_repo::PgSlackImportRepo,
-        s3_storage::S3ImportStorage, search_backfill::HttpSearchBackfill,
-        sqs_queue::SqsImportQueue,
-    },
-};
+use {slack_integration_core::importer::ConversationImporter, slack_integration_core::importer::ImporterConfig, slack_integration_core::maintenance::ImportMaintenance, slack_integration_core::models::ImportError, slack_integration_core::models::ImportLimits, slack_integration_core::ports::Clock, slack_integration_inbound::worker, slack_integration_outbound::import_ledger::CanonicalImportLedger, slack_integration_outbound::pg_slack_import_repo::PgSlackImportRepo, slack_integration_outbound::s3_storage::S3ImportStorage, slack_integration_outbound::search_backfill::HttpSearchBackfill, slack_integration_outbound::sqs_queue::SqsImportQueue};
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;

@@ -13,7 +13,7 @@ use super::apply_ops::{edit, guests, insert_named_user, service, viewer};
 use crate::pg_databases_repo::PgDatabasesRepo;
 use databases_core::models::{ReferencingRow, RowId, Viewer};
 use databases_core::ports::{DatabaseReferenceReads, DatabasesRepo, DatabasesService};
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 
 const SPRING: &str = "0192c1a0-0000-7000-8000-000000000001";
 const AUTUMN: &str = "0192c1a0-0000-7000-8000-000000000002";

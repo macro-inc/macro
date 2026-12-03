@@ -1,7 +1,7 @@
 //! Kafka consumer example for the `macro.documents` topic.
 //!
 //! Connects with the same `KAFKA_BROKERS` env var and environment-driven
-//! transport as [`macro_event_broker::KafkaEventPublisher`] (plaintext for
+//! transport as [`macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher`] (plaintext for
 //! `ENVIRONMENT=local`, TLS + SASL/OAUTHBEARER with MSK IAM otherwise),
 //! subscribes to the [`DocumentMacroEvent`] topic and prints every document
 //! lifecycle event it receives.
@@ -26,9 +26,7 @@
 use anyhow::Context as _;
 use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent};
 use kafka_util::{GroupName, KafkaEventConsumer};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
-};
+use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::Message;
 use tokio::sync::mpsc;
@@ -50,7 +48,7 @@ impl GroupName for DocumentsConsumerGroup {
 /// Bounded capacity of the channel between the poll loop and the processor.
 const CHANNEL_CAPACITY: usize = 128;
 
-macro_event_broker::declare_topics!(DeclaredMacroEvent: DocumentMacroEvent);
+macro_event_broker_core::declare_topics!(DeclaredMacroEvent: DocumentMacroEvent);
 
 type DocumentsKafkaAdapter = KafkaConsumerAdapter<DocumentsConsumerGroup, DeclaredMacroEvent>;
 type DocumentsConsumerService =

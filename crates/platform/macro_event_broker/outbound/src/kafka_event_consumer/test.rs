@@ -11,7 +11,7 @@ impl MacroEventCollection for TestEvents {
         None
     }
 
-    fn agent_verb(&self) -> Option<agent_correlation::AgentVerb> {
+    fn agent_verb(&self) -> Option<agent_attribution::AgentVerb> {
         None
     }
 

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use email_db_client::messages::get_parsed_search;
 use email_types::service::message::ParsedSearchMessage;
-use properties::outbound::entity_properties_get_query::get_entity_properties_for_index_batch;
+use properties_outbound::entity_properties_get_query::get_entity_properties_for_index_batch;
 use properties_types::EntityType;
 use rootcause::{Report, compat::IntoRootcause as _};
 use sqlx::PgPool;

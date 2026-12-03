@@ -33,8 +33,8 @@ pub use reports::{
 };
 
 use async_graphql::{ErrorExtensions, Value};
-use entity_access::domain::models::AccessError;
-use time_tracking::domain::models::{RunningTimer, TimeTrackingError};
+use entity_access_core::models::AccessError;
+use {time_tracking_core::models::RunningTimer, time_tracking_core::models::TimeTrackingError};
 
 use crate::context::TimeTrackingFailure;
 

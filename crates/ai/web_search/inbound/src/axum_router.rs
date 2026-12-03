@@ -3,7 +3,7 @@
 
 use std::{sync::Arc, time::Duration};
 
-use ai_billing::inbound::admission::admission_status;
+use ai_billing_inbound::admission::admission_status;
 use axum::{
     Json, RequestPartsExt, Router,
     extract::{FromRef, FromRequestParts, State, rejection::JsonRejection},
@@ -12,14 +12,8 @@ use axum::{
     routing::post,
 };
 use axum_extra::extract::Cached;
-use macro_authorization::{
-    ActingUser, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-};
-use rate_limit::{
-    RateLimitConfig, RateLimitKey, RateLimitResult, RateLimitService,
-    domain::models::RateLimitOk,
-    inbound::{RateLimitExtractable, RateLimitExtractor},
-};
+use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
+use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitResult, rate_limit_core::RateLimitService, rate_limit_core::models::RateLimitOk, rate_limit_inbound::RateLimitExtractable, rate_limit_inbound::RateLimitExtractor};
 use rootcause::Report;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;

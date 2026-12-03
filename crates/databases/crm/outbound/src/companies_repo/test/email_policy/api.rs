@@ -12,13 +12,9 @@ use axum::{
 };
 use crm_core::{email_policy_api::*, service::CrmServiceImpl};
 use crm_inbound::axum_router::{CrmRouterState, email_policy};
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use macro_authorization::{
-    CredentialOrigin, InternalAuthConfig, JwtValidator, MacroAuthorizationError,
-    MacroAuthorizationServiceImpl, MacroAuthorizationState, NoBotAuthorizer,
-    NoUserApiKeyAuthorizer, ValidatedCredential, ValidatedIdentity,
-};
+use {macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
 use serde_json::{Value, json};
 use std::sync::{
     Arc,
@@ -359,15 +355,15 @@ async fn invalid_rules_and_scoped_credentials_never_initialize_or_share(
     }
     let command = json!({"if_policy":token,"request_id":Uuid::now_v7(),"change":{"action":"replace_rules","rules":{"schema_version":1,"include":[]}}});
     for scope in [
-        agent_correlation::scope::SessionScope::NoSend,
-        agent_correlation::scope::SessionScope::DryRun,
-        agent_correlation::scope::SessionScope::Generation,
+        agent_attribution::scope::SessionScope::NoSend,
+        agent_attribution::scope::SessionScope::DryRun,
+        agent_attribution::scope::SessionScope::Generation,
     ] {
-        let attribution = agent_correlation::context::Attribution {
+        let attribution = agent_attribution::context::Attribution {
             scope: Some(scope),
             ..Default::default()
         };
-        let (status, result) = agent_correlation::context::scope_attribution(
+        let (status, result) = agent_attribution::context::scope_attribution(
             attribution,
             request(&app, "agent", "/policy", Some(command.clone())),
         )

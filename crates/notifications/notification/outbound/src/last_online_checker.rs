@@ -1,6 +1,6 @@
 //! Implementation of [LastOnlineChecker] that delegates to [LastOnlineService].
 
-use last_online_tracker::domain::{ports::LastOnlineRepo, services::LastOnlineService};
+use {last_online_tracker_core::ports::LastOnlineRepo, last_online_tracker_core::services::LastOnlineService};
 use macro_user_id::user_id::MacroUserIdStr;
 use notification_core::models::email_notification_digest::ports::LastOnlineChecker;
 use rootcause::Report;
@@ -24,7 +24,7 @@ impl<T, R> LastOnlineCheckerImpl<T, R> {
 
 impl<T, R> LastOnlineChecker for LastOnlineCheckerImpl<T, R>
 where
-    T: last_online_tracker::domain::ports::SystemTime,
+    T: last_online_tracker_core::ports::SystemTime,
     R: LastOnlineRepo,
 {
     async fn last_online_checker<'a>(&self, user: MacroUserIdStr<'a>) -> Result<Duration, Report> {

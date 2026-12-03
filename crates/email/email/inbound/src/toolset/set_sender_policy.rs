@@ -6,7 +6,7 @@ use email_core::{
     ports::{EmailService, GmailTokenProvider},
 };
 use email_thread_id::EmailThreadId;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

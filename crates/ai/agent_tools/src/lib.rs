@@ -31,36 +31,34 @@ pub mod serde_utils;
 mod tool_context;
 pub mod user_tool_review;
 
-use bots::inbound::toolset::bot_toolset;
-use calendar_events::inbound::team_toolset::team_calendar_toolset;
-use calendar_events::inbound::toolset::{calendar_toolset, mcp_toolset as calendar_mcp_toolset};
-use calendar_scheduling::inbound::toolset::{
-    booking_link_toolset, booking_management_toolset, mcp_toolset as booking_link_mcp_toolset,
-};
-use call::inbound::toolset::call_toolset;
+use bots_inbound::toolset::bot_toolset;
+use calendar_events_inbound::team_toolset::team_calendar_toolset;
+use {calendar_events_inbound::toolset::calendar_toolset, calendar_events_inbound::toolset::mcp_toolset as calendar_mcp_toolset};
+use {calendar_scheduling_inbound::toolset::booking_link_toolset, calendar_scheduling_inbound::toolset::booking_management_toolset, calendar_scheduling_inbound::toolset::mcp_toolset as booking_link_mcp_toolset};
+use call_inbound::toolset::call_toolset;
 use channels_inbound::toolset::channel_toolset;
-use cognition::inbound::toolset::cognition_toolset;
-use crm::inbound::toolset::{crm_toolset, pipelines::pipeline_toolset};
-use database_sql_runner::toolset::{QueryDatabase, databases_sql_toolset};
+use cognition_inbound::toolset::cognition_toolset;
+use {crm_inbound::toolset::crm_toolset, crm_inbound::toolset::pipelines::pipeline_toolset};
+use {database_sql_runner_inbound::toolset::QueryDatabase, database_sql_runner_inbound::toolset::databases_sql_toolset};
 use databases::inbound::toolset::{databases_read_only_toolset, databases_toolset};
 use display_results::DisplayResults;
 use documents::inbound::toolset::document_toolset;
-use email::inbound::toolset::{email_toolset, mcp_toolset as email_mcp_toolset};
-use favorites::inbound::toolset::favorites_toolset;
-use folder::inbound::toolset::project_toolset;
-use import::domain::toolset::import_toolset;
-use messages::inbound::toolset::message_toolset;
+use {email_inbound::toolset::email_toolset, email_inbound::toolset::mcp_toolset as email_mcp_toolset};
+use favorites_inbound::toolset::favorites_toolset;
+use folder_inbound::toolset::project_toolset;
+use import_core::toolset::import_toolset;
+use messages_inbound::toolset::message_toolset;
 use notification_inbound::ai_tool::{item_notification_preference_toolset, notification_toolset};
-use project::inbound::toolset::initiative_toolset;
+use project_inbound::toolset::initiative_toolset;
 use properties_inbound::toolset::properties_toolset;
 use schemas::read;
 use search_tools::{LoadTools, SearchTools};
 use self_knowledge::SelfKnowledge;
-use skills::inbound::toolset::skill_toolset;
-use soup::inbound::toolset::{ListEntities, SoupToolContext};
+use skills_inbound::toolset::skill_toolset;
+use {soup_inbound::toolset::ListEntities, soup_inbound::toolset::SoupToolContext};
 use std::sync::Arc;
-use teams::inbound::toolset::team_toolset;
-use time_tracking::inbound::toolset::time_tracking_toolset;
+use teams_inbound::toolset::team_toolset;
+use time_tracking_inbound::toolset::time_tracking_toolset;
 
 pub use build_context::{
     build_cognition_tool_context, build_image_generator_from_env,
@@ -171,7 +169,7 @@ pub(crate) fn base_toolset() -> AiToolSet {
         .add_tool::<ListEntities, SoupToolContext<ToolSoupService, ToolEmailService>>()
         .add_subtoolset::<ToolDocumentToolContext>(document_toolset())
         .add_subtoolset::<ToolImageGenerationToolContext>(
-            image_generation::inbound::toolset::image_generation_toolset(),
+            image_generation_inbound::toolset::image_generation_toolset(),
         )
         .add_subtoolset::<ToolCognitionToolContext>(cognition_toolset())
         .add_subtoolset::<ToolProjectToolContext>(project_toolset())
@@ -189,16 +187,16 @@ pub(crate) fn base_toolset() -> AiToolSet {
         .add_subtoolset::<ToolTeamToolContext>(team_toolset())
         .add_subtoolset::<ToolCrmToolContext>(crm_toolset())
         .add_subtoolset::<ToolPipelineToolContext>(pipeline_toolset())
-        .add_subtoolset::<ToolMergeToolContext>(crm::inbound::toolset::merge::merge_toolset())
+        .add_subtoolset::<ToolMergeToolContext>(crm_inbound::toolset::merge::merge_toolset())
         .add_subtoolset::<ToolCrmTransferToolContext>(
-            crm::inbound::toolset::transfer::crm_transfer_toolset(),
+            crm_inbound::toolset::transfer::crm_transfer_toolset(),
         )
         .add_subtoolset::<ToolDatabasesToolContext>(databases_toolset())
-        .add_subtoolset::<ToolFormsToolContext>(forms::inbound::toolset::authoring_toolset())
+        .add_subtoolset::<ToolFormsToolContext>(forms_inbound::toolset::authoring_toolset())
         .add_subtoolset::<ToolDatabasesSqlToolContext>(databases_sql_toolset())
         .add_subtoolset::<ToolSkillToolContext>(skill_toolset())
-        .add_subtoolset::<web_search::inbound::toolset::WebToolContext>(
-            web_search::inbound::toolset::web_toolset(),
+        .add_subtoolset::<web_search_inbound::toolset::WebToolContext>(
+            web_search_inbound::toolset::web_toolset(),
         )
 }
 
@@ -286,25 +284,25 @@ pub fn code_mode_tools() -> Arc<AiToolSet> {
 
 fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
     let toolset = base_toolset()
-        .add_subtoolset::<memory::ToolMemoryContext>(::memory::inbound::toolset::memory_toolset())
+        .add_subtoolset::<memory::ToolMemoryContext>(::memory_inbound::toolset::memory_toolset())
         .add_subtoolset::<ToolBookingManagementToolContext>(booking_management_toolset())
         .add_subtoolset::<ToolNotificationToolContext>(notification_toolset())
         .add_subtoolset::<ToolItemNotificationPreferenceToolContext>(
             item_notification_preference_toolset(),
         )
         .add_subtoolset::<ToolTeamCalendarToolContext>(team_calendar_toolset())
-        .add_subtoolset::<RoutineToolContext>(routines::inbound::routine_toolset());
+        .add_subtoolset::<RoutineToolContext>(routines_inbound::routine_toolset());
     let toolset = match host {
         AiHost::Chat | AiHost::AgentSession => toolset
             .add_subtoolset::<ToolEmailToolContext>(email_toolset())
             .add_subtoolset::<ToolCalendarToolContext>(calendar_toolset())
             .add_subtoolset::<ToolBookingLinkToolContext>(booking_link_toolset())
-            .add_tool::<forms::inbound::toolset::SetFormAccess, ToolFormsToolContext>(),
+            .add_tool::<forms_inbound::toolset::SetFormAccess, ToolFormsToolContext>(),
         AiHost::ChannelBot | AiHost::Mcp => toolset
             .add_subtoolset::<ToolEmailToolContext>(email_mcp_toolset())
             .add_subtoolset::<ToolCalendarToolContext>(calendar_mcp_toolset())
             .add_subtoolset::<ToolBookingLinkToolContext>(booking_link_mcp_toolset())
-            .add_tool::<forms::inbound::toolset::SetFormAccess, ToolFormsToolContext>(),
+            .add_tool::<forms_inbound::toolset::SetFormAccess, ToolFormsToolContext>(),
     };
     let toolset = toolset
         .add_subtoolset::<ToolImportToolContext>(import_toolset())
@@ -312,7 +310,7 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
     // Only Macro's own agents connect servers for the user.
     let toolset = match host {
         AiHost::Chat | AiHost::AgentSession => toolset
-            .add_tool::<connectors::inbound::toolset::ConnectMcpServer, ToolConnectorToolContext>(
+            .add_tool::<connectors_inbound::toolset::ConnectMcpServer, ToolConnectorToolContext>(
         ),
         AiHost::ChannelBot | AiHost::Mcp => toolset,
     };
@@ -341,7 +339,7 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
     // the permitted connector list before the next turn after authorization.
     let toolset = match host {
         AiHost::AgentSession => toolset
-            .add_tool::<connectors::inbound::toolset::DiscoverConnectors, ToolConnectorToolContext>(
+            .add_tool::<connectors_inbound::toolset::DiscoverConnectors, ToolConnectorToolContext>(
             ),
         AiHost::Chat | AiHost::ChannelBot | AiHost::Mcp => toolset,
     };
@@ -420,7 +418,7 @@ pub fn all_tool_frontend_schemas() -> FrontendSchemas {
         .merge(&tools_for(AiHost::AgentSession))
         .merge(&agent_code_mode::inbound::toolset::toolset())
         // Persisted legacy calls still render, but are never executable or advertised.
-        .merge(&ai_chat::inbound::toolset::chat_toolset::<
+        .merge(&ai_chat_inbound::toolset::chat_toolset::<
             ToolChatService,
             ToolEntityAccessService,
         >())

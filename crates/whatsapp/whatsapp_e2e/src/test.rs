@@ -5,25 +5,19 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use entity_access::domain::models::{
-    AccessLevel, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
-    ViewAccessLevel,
-};
-use external_chat::domain::models::{
-    AddChat, ChatRef, ExternalChatKind, ExternalChatProvider, ReplyContent, SendAuthority,
-    SendReply,
-};
-use external_chat::domain::ports::ExternalChatResult;
-use external_chat::domain::service::ExternalChatService;
-use external_chat::outbound::pg::PgExternalChatRepository;
+use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
+use {external_chat_core::models::AddChat, external_chat_core::models::ChatRef, external_chat_core::models::ExternalChatKind, external_chat_core::models::ExternalChatProvider, external_chat_core::models::ReplyContent, external_chat_core::models::SendAuthority, external_chat_core::models::SendReply};
+use external_chat_core::ports::ExternalChatResult;
+use external_chat_core::service::ExternalChatService;
+use external_chat_outbound::pg::PgExternalChatRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Connection, PgConnection, PgPool};
 use uuid::Uuid;
 use whatsapp_fake_server::{FakePhone, FakeWhatsApp};
-use whatsapp_linked::domain::models::AccountState;
-use whatsapp_linked::domain::provider::WhatsAppProvider;
-use whatsapp_linked::domain::service::WhatsAppService;
-use whatsapp_linked::outbound::pg::PgWhatsAppRepository;
+use whatsapp_linked_core::models::AccountState;
+use whatsapp_linked_core::provider::WhatsAppProvider;
+use whatsapp_linked_core::service::WhatsAppService;
+use whatsapp_linked_outbound::pg::PgWhatsAppRepository;
 use whatsmeow::types::Jid;
 
 use super::*;
@@ -412,7 +406,7 @@ async fn user(pool: &PgPool, id: &str) {
     .unwrap();
 }
 
-fn receipt<Permission: entity_access::domain::models::RequiredPermission>(
+fn receipt<Permission: entity_access_core::models::RequiredPermission>(
     user: &str,
     channel: Uuid,
 ) -> EntityAccessReceipt<Permission> {
@@ -663,7 +657,7 @@ async fn a_send_without_an_ack_times_out_as_unknown(pool: PgPool) {
 
 #[tokio::test]
 async fn a_phone_group_message_maps_to_one_inbound_text() {
-    use whatsapp_linked::domain::events::{InboundKind, MessageKind};
+    use {whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::MessageKind};
     use whatsapp_session_service::outbound::whatsapp::events::{Mapped, map_event};
 
     let whatsapp = FakeWhatsApp::start().await.unwrap();
@@ -873,7 +867,7 @@ async fn a_message_queued_before_a_crash_is_ingested_once(pool: PgPool) {
 }
 
 #[async_trait]
-impl external_chat::domain::ports::SendRateLimiter for Allow {
+impl external_chat_core::ports::SendRateLimiter for Allow {
     async fn check(
         &self,
         _: &macro_user_id::user_id::MacroUserIdStr<'_>,

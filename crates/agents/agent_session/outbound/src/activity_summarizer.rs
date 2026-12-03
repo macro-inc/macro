@@ -6,7 +6,7 @@
 
 use agent_loop::{Message, complete_with_history_and_params};
 use agent_session_core::activity_summary::{ActivityDigest, ActivitySummarizer};
-use ai_usage::{UsageContext, UsageRecorder};
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use std::sync::Arc;
 
 /// Fast and cheap; already serving Command K's extraction.

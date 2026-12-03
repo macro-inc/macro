@@ -1,6 +1,4 @@
-use database_sql_runner::view_rows::{
-    ViewPageError, ViewRowsPage, ViewRowsRequest, ViewRowsService,
-};
+use {database_sql_runner_core::view_rows::ViewPageError, database_sql_runner_core::view_rows::ViewRowsPage, database_sql_runner_core::view_rows::ViewRowsRequest, database_sql_runner_core::view_rows::ViewRowsService};
 use databases_types::{
     RowId, TableVersion,
     views::{DateRangeOperator, FilterNode, FilterTest, NumberOperator, SortDirection},

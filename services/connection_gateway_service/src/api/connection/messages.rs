@@ -206,7 +206,7 @@ fn log_refused(connection_context: ConnectionContext<'_>, entity: &Entity<'_>, f
 fn log_check_failed(
     connection_context: ConnectionContext<'_>,
     entity: &Entity<'_>,
-    error: &entity_access::domain::models::AccessError,
+    error: &entity_access_core::models::AccessError,
 ) {
     tracing::error!(
         error = ?error,

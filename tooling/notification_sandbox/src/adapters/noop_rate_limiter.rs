@@ -1,4 +1,4 @@
-use rate_limit::{RateLimitCheckResult, RateLimitConfig, RateLimitKey, RateLimitPort};
+use {rate_limit_core::RateLimitCheckResult, rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitPort};
 use rootcause::Report;
 
 /// Rate limit port that always allows (no-op for sandbox).

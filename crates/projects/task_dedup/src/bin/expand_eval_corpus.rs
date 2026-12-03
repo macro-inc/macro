@@ -126,8 +126,8 @@ enum Command {
 
 /// No-op usage recorder: this tool must not write ai_usage rows anywhere.
 struct NoopRecorder;
-impl ai_usage::UsageRecorder for NoopRecorder {
-    fn record(&self, _event: ai_usage::UsageEvent) {}
+impl ai_usage_core::UsageRecorder for NoopRecorder {
+    fn record(&self, _event: ai_usage_core::UsageEvent) {}
 }
 
 static VERIFY_PROMPT: &str = r#"You decide whether two software tasks are DUPLICATES.
@@ -141,7 +141,7 @@ Judge strictly on whether the same single unit of work completes both."#;
 /// Independently re-judges whether two task texts are duplicates. Returns `None`
 /// if the model call fails (the pair is then dropped, not guessed).
 async fn verify_is_duplicate(
-    recorder: &dyn ai_usage::UsageRecorder,
+    recorder: &dyn ai_usage_core::UsageRecorder,
     a: &str,
     b: &str,
 ) -> Option<bool> {
@@ -161,7 +161,7 @@ async fn verify_is_duplicate(
         vec![Message::user(format!("Task A:\n{a}\n\nTask B:\n{b}"))],
         schema,
         recorder,
-        ai_usage::UsageContext::system(ai_usage::AiFeature::Automation),
+        ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::Automation),
     )
     .await
     .ok()?;
@@ -257,7 +257,7 @@ fn synth_task(id: &str, title: &str, body: &str) -> CorpusTask {
 }
 
 async fn propose_synthetic(
-    recorder: &dyn ai_usage::UsageRecorder,
+    recorder: &dyn ai_usage_core::UsageRecorder,
     scenario: &Scenario,
     count: usize,
 ) -> Result<Vec<SynthPair>> {
@@ -301,7 +301,7 @@ async fn propose_synthetic(
         ))],
         schema,
         recorder,
-        ai_usage::UsageContext::system(ai_usage::AiFeature::Automation),
+        ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::Automation),
     )
     .await?;
 
@@ -429,7 +429,7 @@ async fn run_mine(
 }
 
 async fn propose_mined(
-    recorder: &dyn ai_usage::UsageRecorder,
+    recorder: &dyn ai_usage_core::UsageRecorder,
     scenario: &Scenario,
     count: usize,
     catalog: &str,
@@ -471,7 +471,7 @@ async fn propose_mined(
         ))],
         schema,
         recorder,
-        ai_usage::UsageContext::system(ai_usage::AiFeature::Automation),
+        ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::Automation),
     )
     .await?;
 

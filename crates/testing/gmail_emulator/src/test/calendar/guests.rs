@@ -1,5 +1,5 @@
-use calendar_events::domain::models::{AttendeeResponseStatus, CalendarEventPatch, GuestPolicy};
-use calendar_events::domain::ports::{CalendarMutationProvider, GoogleCalendarProvider};
+use {calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::GuestPolicy};
+use {calendar_events_core::ports::CalendarMutationProvider, calendar_events_core::ports::GoogleCalendarProvider};
 use reqwest::Method;
 use serde_json::json;
 

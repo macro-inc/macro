@@ -3,7 +3,7 @@ use std::{
     time::Duration,
 };
 
-use ai_usage::{AiFeature, UsageAmount, UsageContext};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageAmount, ai_usage_core::UsageContext};
 use tokio::time::Instant;
 
 use super::*;

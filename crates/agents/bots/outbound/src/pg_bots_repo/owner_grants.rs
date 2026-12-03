@@ -4,7 +4,7 @@
 mod test;
 
 use bot_id::BotId;
-use entity_registry::{BotFacts, EntityRegistryError, EntityRegistryResult};
+use {entity_registry_core::BotFacts, entity_registry_core::EntityRegistryError, entity_registry_core::EntityRegistryResult};
 use model_owner::{Owner, OwnerType};
 use rootcause::prelude::*;
 

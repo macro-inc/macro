@@ -4,7 +4,7 @@ use ai_toolset::{
     AsyncTool, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations, ToolResult,
 };
 use async_trait::async_trait;
-use entity_access::domain::{models::ViewAccessLevel, ports::EntityAccessService};
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

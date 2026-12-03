@@ -11,9 +11,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use agent_session::domain::model::AgentSessionId;
-use agent_trigger::domain::broker_events::{
-    AgentSessionRequestedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
-};
+use {agent_trigger_core::broker_events::AgentSessionRequestedEvent, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::NewAgentSessionEvent};
 use bot_id::BotId;
 use futures::StreamExt as _;
 use macro_uuid::Uuid;
@@ -54,7 +52,7 @@ struct ControlPlane {
 impl ControlPlane {
     /// Publish one trigger event: to every open stream, and to the log a
     /// stream resuming with `Last-Event-ID` replays.
-    fn publish(&self, event: &macro_event_broker::Event<AgentTriggerTopicEvent>) {
+    fn publish(&self, event: &macro_event_broker_core::Event<AgentTriggerTopicEvent>) {
         let mut published = self.published.lock().unwrap();
         let entry = (event.event_id, serde_json::to_string(event).unwrap());
         published.push(entry.clone());
@@ -295,8 +293,8 @@ async fn computer_ready(
 }
 
 /// The composer asking `AGENT` for a new session.
-fn session_request(session: AgentSessionId) -> macro_event_broker::Event<AgentTriggerTopicEvent> {
-    macro_event_broker::Event::new(AgentTriggerTopicEvent::New(
+fn session_request(session: AgentSessionId) -> macro_event_broker_core::Event<AgentTriggerTopicEvent> {
+    macro_event_broker_core::Event::new(AgentTriggerTopicEvent::New(
         NewAgentSessionEvent::Requested(AgentSessionRequestedEvent {
             repo_url: None,
             bot_id: AGENT,

@@ -3,13 +3,7 @@ use std::{future::Future, marker::PhantomData, pin::Pin, sync::Arc};
 
 use async_graphql::{Context, ErrorExtensions, ID, InputObject, Object, OutputType};
 use chrono::Utc;
-use email::domain::{
-    models::{
-        ContactInfo, CreateDraftInput, CreatedDraft, DeletedUserDraft, EmailErr, Message,
-        SavedUserDraft, SetThreadsArchivedResult, UpdateThreadLabelsResult,
-    },
-    ports::EmailService,
-};
+use {email_core::models::ContactInfo, email_core::models::CreateDraftInput, email_core::models::CreatedDraft, email_core::models::DeletedUserDraft, email_core::models::EmailErr, email_core::models::Message, email_core::models::SavedUserDraft, email_core::models::SetThreadsArchivedResult, email_core::models::UpdateThreadLabelsResult, email_core::ports::EmailService};
 
 use crate::loaders::EmailContentMessage;
 use crate::objects::GraphqlSoupEmailMessage;
@@ -60,14 +54,14 @@ pub trait EmailMutationService: Send + Sync + 'static {
     fn resolve_email_message_operation(
         &self,
         user_id: MacroUserIdStr<'static>,
-        request: email::domain::models::mailbox_operation::MessageResolutionRequest,
+        request: email_core::models::mailbox_operation::MessageResolutionRequest,
     ) -> impl Future<Output = Result<Uuid, EmailErr>> + Send;
     /// Apply provider-neutral state to an inbox owned by or delegated to the actor.
     fn set_email_thread_state(
         &self,
         user_id: MacroUserIdStr<'static>,
         thread_id: Uuid,
-        action: email::domain::models::mailbox_action::MailboxAction,
+        action: email_core::models::mailbox_action::MailboxAction,
     ) -> impl Future<Output = Result<(), EmailErr>> + Send;
     /// Send from a caller-accessible inbox, with server-side sender validation.
     fn send_email_message(
@@ -143,7 +137,7 @@ where
     async fn resolve_email_message_operation(
         &self,
         user_id: MacroUserIdStr<'static>,
-        request: email::domain::models::mailbox_operation::MessageResolutionRequest,
+        request: email_core::models::mailbox_operation::MessageResolutionRequest,
     ) -> Result<Uuid, EmailErr> {
         self.resolve_message_operation(user_id, request).await
     }
@@ -151,7 +145,7 @@ where
         &self,
         user_id: MacroUserIdStr<'static>,
         thread_id: Uuid,
-        action: email::domain::models::mailbox_action::MailboxAction,
+        action: email_core::models::mailbox_action::MailboxAction,
     ) -> Result<(), EmailErr> {
         self.change_thread_mailbox_state(user_id, EmailThreadId::from_uuid(thread_id), action)
             .await
@@ -762,7 +756,7 @@ where
         ctx: &Context<'_>,
         input: SetEmailThreadStateInput,
     ) -> async_graphql::Result<O::Thread> {
-        use email::domain::models::mailbox_action::MailboxAction;
+        use email_core::models::mailbox_action::MailboxAction;
         let user = require_authenticated_user(ctx)?;
         let thread = parse_id(input.thread_id, "threadId")?;
         let action = match input.field {
@@ -796,9 +790,7 @@ where
         ctx: &Context<'_>,
         input: ResolveEmailMessageOperationInput,
     ) -> async_graphql::Result<O::Thread> {
-        use email::domain::models::mailbox_operation::{
-            MessageResolutionAction, MessageResolutionRequest,
-        };
+        use {email_core::models::mailbox_operation::MessageResolutionAction, email_core::models::mailbox_operation::MessageResolutionRequest};
         let user = require_authenticated_user(ctx)?;
         let message_id = parse_id(input.message_id, "messageId")?;
         let revision = input

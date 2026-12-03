@@ -4,8 +4,8 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{BotAccessScope, EditAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel};
+use entity_access_core::ports::EntityAccessService;
 use properties_core::service::PropertiesService;
 use properties_types::EntityType;
 use properties_types::api::requests::SetPropertyValue;

@@ -920,7 +920,7 @@ async fn refuse_programs(
 ) -> Response {
     if request
         .headers()
-        .contains_key(macro_authorization::CODE_EXECUTION_HEADER)
+        .contains_key(macro_authorization_inbound::CODE_EXECUTION_HEADER)
     {
         tracing::warn!(
             path = request.uri().path(),
@@ -928,7 +928,7 @@ async fn refuse_programs(
         );
         return (
             axum::http::StatusCode::FORBIDDEN,
-            macro_authorization::PROGRAM_SIGN_IN_REFUSAL,
+            macro_authorization_inbound::PROGRAM_SIGN_IN_REFUSAL,
         )
             .into_response();
     }

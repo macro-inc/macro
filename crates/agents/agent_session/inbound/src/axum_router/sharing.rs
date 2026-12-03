@@ -3,14 +3,8 @@
 use super::{AgentSessionApiError, AgentSessionRouterState};
 use agent_session_core::sharing::SessionSharing;
 use axum::{Json, Router, extract::State, routing::get};
-use entity_access::{
-    domain::{
-        models::{OwnerAccessLevel, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::AgentSessionAccessLevelExtractor,
-};
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
 
 /// Sharing routes, mounted below `/agent-sessions`.

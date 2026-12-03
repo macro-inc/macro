@@ -2,11 +2,11 @@
 //! composition root supplies the candidate source (Soup on the primary
 //! database; see `crate::wiring`).
 
-use attention_feed::domain::ports::CandidateSource;
-use attention_feed::inbound::viewers::{FeedViewerResolver, resolve_viewer};
+use attention_feed_core::ports::CandidateSource;
+use {attention_feed_inbound::viewers::FeedViewerResolver, attention_feed_inbound::viewers::resolve_viewer};
 use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
-use soup::domain::models::SoupProjectionHydration;
+use soup_core::models::SoupProjectionHydration;
 use soup_types::comms::ChannelType;
 use soup_types::item::SoupItem;
 
@@ -35,7 +35,7 @@ where
         link: &Entity<'static>,
     ) -> Result<Option<Listing>, rootcause::Report> {
         let viewer = resolve_viewer(&self.viewers, viewer.clone()).await?;
-        let listed = notification_inbox::domain::service::new_notification_listing(
+        let listed = notification_inbox_core::service::new_notification_listing(
             &self.source,
             &viewer,
             link.clone(),

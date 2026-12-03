@@ -1,14 +1,11 @@
 use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::channel_settings::ChannelNotificationSettings;
-use notification::domain::models::TaggedContent;
-use notification::domain::models::request::{NotificationListFilters, NotificationStatus};
-use notification::domain::models::{
-    DeviceEndpoint, NotificationIdAndCollapseKey, SendNotificationRequestBuilder,
-    UserNotificationRow, device::DeviceType,
-};
-use notification::domain::ports::NotificationRepository;
-use notification::domain::section_settings::{ChannelSection, SectionNotificationSettings};
+use notification_core::channel_settings::ChannelNotificationSettings;
+use notification_core::models::TaggedContent;
+use {notification_core::models::request::NotificationListFilters, notification_core::models::request::NotificationStatus};
+use {notification_core::models::DeviceEndpoint, notification_core::models::NotificationIdAndCollapseKey, notification_core::models::SendNotificationRequestBuilder, notification_core::models::UserNotificationRow, notification_core::models::device::DeviceType};
+use notification_core::ports::NotificationRepository;
+use {notification_core::section_settings::ChannelSection, notification_core::section_settings::SectionNotificationSettings};
 use notification_outbound::repository::DbNotificationRepository;
 use pagination_types::{CreatedAt, Query};
 use rootcause::Report;
@@ -216,7 +213,7 @@ impl NotificationRepository for SandboxNotificationRepository {
         &self,
         user_id: MacroUserIdStr<'_>,
         entities: Vec<Entity<'static>>,
-        query: notification::domain::models::entity_query::EntityNotificationQuery,
+        query: notification_core::models::entity_query::EntityNotificationQuery,
     ) -> Result<HashMap<Entity<'static>, Vec<UserNotificationRow<serde_json::Value>>>, Report> {
         self.inner
             .get_entity_notifications_batch(user_id, entities, query)
@@ -328,7 +325,7 @@ impl NotificationRepository for SandboxNotificationRepository {
     async fn get_disabled_notification_types(
         &self,
         user_id: MacroUserIdStr<'_>,
-    ) -> Result<Vec<notification::domain::models::DisabledNotificationType>, Report> {
+    ) -> Result<Vec<notification_core::models::DisabledNotificationType>, Report> {
         self.inner.get_disabled_notification_types(user_id).await
     }
 

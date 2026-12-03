@@ -5,8 +5,8 @@ use chat_id::ChatId;
 
 use agent_loop::types::Role;
 use agent_loop::types::{ChatMessage, ChatMessageContent};
-use ai_chat::domain::models::ResolvedMessageContent;
-use ai_chat::domain::ports::MessageService;
+use ai_chat_core::models::ResolvedMessageContent;
+use ai_chat_core::ports::MessageService;
 use anyhow::{Context, Result};
 use entity_kind::EntityType;
 use shared_types::chat::{AttachmentType, NewAttachment, NewChatMessage};

@@ -1,8 +1,5 @@
 use async_graphql::ID;
-use calendar_events::domain::models::{
-    AttendeeResponseStatus, CalendarCapabilities, CalendarProvider, EventStatus, EventTime,
-    OccurrenceException,
-};
+use {calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarCapabilities, calendar_events_core::models::CalendarProvider, calendar_events_core::models::EventStatus, calendar_events_core::models::EventTime, calendar_events_core::models::OccurrenceException};
 use chrono::NaiveDate;
 
 use super::*;

@@ -1,7 +1,7 @@
 //! Asana response shapes, limited to the `opt_fields` each read requests.
 //! Fixtures under `fixtures/` name the reference page for each shape.
 
-use import_tracker::domain::model::ObjectId;
+use import_tracker_core::model::ObjectId;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 

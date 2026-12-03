@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::pin::Pin;
 
-use bots::domain::models::{AgentChannelScope, AgentMcpServers, CreateAgentRequest};
-use bots::domain::ports::{BotError, BotService, HarnessAgentDeletion, HarnessAssignments};
+use {bots_core::models::AgentChannelScope, bots_core::models::AgentMcpServers, bots_core::models::CreateAgentRequest};
+use {bots_core::ports::BotError, bots_core::ports::BotService, bots_core::ports::HarnessAgentDeletion, bots_core::ports::HarnessAssignments};
 use harness_id::HarnessId;
 use hosted_runtimes::domain::ports::DefaultAgent;
 use macro_db_client::user::get_user_name::get_user_names;

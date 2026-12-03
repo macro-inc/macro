@@ -6,7 +6,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::mailbox::gmail_push::{GmailPushError, PushAuthenticationError};
+use {email_core::mailbox::gmail_push::GmailPushError, email_core::mailbox::gmail_push::PushAuthenticationError};
 use email_types::gmail::inbox_sync::GmailInboxSyncPayload;
 use shared_types::response::ErrorResponse;
 

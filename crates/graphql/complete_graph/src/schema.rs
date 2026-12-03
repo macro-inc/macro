@@ -10,14 +10,11 @@ use crate::saved_view::{GraphqlSavedView, GraphqlSavedViewPage, SavedViewMutatio
 use agent_session::domain::model::AgentSessionId;
 use async_graphql::{Context, ID, MergedObject, MergedSubscription, Object, Schema, Subscription};
 use axum::extract::FromRef;
-use email::domain::send_attempt::EmailSendService;
-use email::{
-    domain::ports::{EmailService, EmailUserService, NoOpEmailService},
-    inbound::axum::previews_router::EmailRouterState,
-};
-use entity_access::domain::ports::{EntityAccessService, NoOpEntityAccessService};
+use email_core::send_attempt::EmailSendService;
+use {email_core::ports::EmailService, email_core::ports::EmailUserService, email_core::ports::NoOpEmailService, email_inbound::axum::previews_router::EmailRouterState};
+use {entity_access_core::ports::EntityAccessService, entity_access_core::ports::NoOpEntityAccessService};
 use entity_mutation_core::{EntityMutationService, UnavailableEntityMutationService};
-use favorites::domain::ports::FavoritesMutationService;
+use favorites_core::ports::FavoritesMutationService;
 use graphql_activity::{
     ActivityFeedInput, ActivityOverviewInput, ActivityReader, ActivitySubscriptionRoot,
     ActivitySubscriptionService, GraphqlActivityEvent, GraphqlActivityOverview,
@@ -78,19 +75,11 @@ use graphql_work_feed::{
     GraphqlWorkFeedPage, WorkFeedInput, WorkFeedMutationRoot, WorkFeedSubscriptionRoot,
     resolve_work_feed,
 };
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationService, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, NoopMacroAuthJwtValidator,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::NoopMacroAuthJwtValidator};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::NotifEvent;
-use notification::domain::{
-    models::NotificationSubscriptionUpdate,
-    ports::{
-        NoopWebSocketNotificationSubscriptionService, WebSocketNotificationSubscriptionService,
-    },
-};
-use soup::domain::ports::{NoOpSoupService, SoupService};
+use {notification_core::models::NotificationSubscriptionUpdate, notification_core::ports::NoopWebSocketNotificationSubscriptionService, notification_core::ports::WebSocketNotificationSubscriptionService};
+use {soup_core::ports::NoOpSoupService, soup_core::ports::SoupService};
 use soup_realtime_core::ports::{
     NoOpSoupRealtimeSubscriptionService, SoupRealtimeSubscriptionService,
 };
@@ -299,8 +288,8 @@ impl FromRef<SchemaOnlyState> for MacroAuthorizationState<SchemaOnlyAuthorizatio
                 api_key: String::new(),
                 default_user_id: None,
             },
-            macro_authorization::NoBotAuthorizer,
-            macro_authorization::NoUserApiKeyAuthorizer,
+            macro_authorization_core::ports::NoBotAuthorizer,
+            macro_authorization_core::ports::NoUserApiKeyAuthorizer,
         );
         MacroAuthorizationState::new(Arc::new(service))
     }

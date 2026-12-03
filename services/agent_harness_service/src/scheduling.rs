@@ -2,24 +2,21 @@ use std::{future::Future, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result};
 use axum::Router;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use connection_gateway_url::ConnectionGatewayUrl;
-use connectors::{ConnectionManagementService, McpConnectionsService};
+use {connectors_core::service::ConnectionManagementService, connectors_core::service::McpConnectionsService};
 use email_service_client::EmailServiceClient;
 use email_service_url::EmailServiceUrl;
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use github::outbound::pg_installation_claims::PgGithubInstallationClaims;
-use jev_classifier::domain::JevClassifier;
+use github_outbound::pg_installation_claims::PgGithubInstallationClaims;
+use jev_classifier_core::JevClassifier;
 use lexical_service_url::LexicalServiceUrl;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_user_id::user_id::MacroUserIdStr;
 pub mod config;
 mod routine_analytics;
@@ -28,82 +25,66 @@ mod routine_run_notifications;
 pub mod routine_suggestions;
 mod task_dates;
 use config::Config;
-use scheduled_action::domain::code_upgrade;
-use scheduled_action::domain::drafts::finding::DraftFinding;
-use scheduled_action::domain::drafts::jobs::DraftJobs;
-use scheduled_action::domain::drafts::{DraftAgent, RoutineDrafts};
-use scheduled_action::domain::event_rollout::FlaggedEventRoutines;
-use scheduled_action::domain::event_runs::{
-    EventIngestion, PageSize, admission::EventAdmissionService, condition::ConditionGate,
-    dispatch::EventDispatchService,
-};
-use scheduled_action::domain::models::CreatedItem;
-use scheduled_action::domain::ports::{
-    DraftHandBacks, DraftJobStore, KnobEntities, KnownPeople, LiveItems, RequestSessions,
-    ScheduledActionDispatcher, SessionCreations,
-};
-use scheduled_action::domain::program_runner::ProgramRunner;
-use scheduled_action::domain::run_stops::RunStops;
-use scheduled_action::domain::service::ScheduledActionServiceImpl;
-use scheduled_action::domain::suggestions::{
-    RoutineBriefing, RoutineSuggestionService, StoredSuggestionOrigins,
-};
-use scheduled_action::domain::target_runner::TargetRunner;
-use scheduled_action::domain::target_validation::TargetValidation;
-use scheduled_action::domain::templates::RoutineTemplateServiceImpl;
-use scheduled_action::inbound::axum_router::{ScheduledActionRouterState, scheduled_action_router};
-use scheduled_action::inbound::draft_job_router::{
-    RoutineDraftJobRouterState, routine_draft_job_router,
-};
-use scheduled_action::inbound::draft_router::{RoutineDraftRouterState, routine_draft_router};
-use scheduled_action::inbound::event_run_worker::run_event_worker;
-use scheduled_action::inbound::kafka_consumer::run_scheduled_action_event_consumer;
-use scheduled_action::inbound::suggestion_router::{
-    RoutineSuggestionRouterState, routine_suggestion_router,
-};
-use scheduled_action::inbound::task_dates::RoutineTaskDates;
-use scheduled_action::inbound::template_router::{
-    RoutineTemplateRouterState, routine_template_router,
-};
-use scheduled_action::outbound::agent_session_client::AgentSessionClient;
-use scheduled_action::outbound::conn_gateway_live_updates::ConnGatewayLiveUpdates;
-use scheduled_action::outbound::email_owner_inboxes::EmailOwnerInboxes;
-use scheduled_action::outbound::event_access::EventAccessAdapter;
-use scheduled_action::outbound::event_content::EventContentAdapter;
-use scheduled_action::outbound::inprocess_executor::InProcessExecutor;
-use scheduled_action::outbound::knob_entities::KnobEntityAccess;
-use scheduled_action::outbound::pg_code_upgrades::PgCodeUpgrades;
-use scheduled_action::outbound::pg_draft_hand_backs::PgDraftHandBacks;
-use scheduled_action::outbound::pg_event_run_repo::PgEventRunRepo;
-use scheduled_action::outbound::pg_inbox_delegates::PgInboxDelegates;
-use scheduled_action::outbound::pg_polling_dispatcher::{
-    PgPollingDispatcher, PgPollingDispatcherLifecycle,
-};
-use scheduled_action::outbound::pg_routine_template_repo::PgRoutineTemplateRepo;
-use scheduled_action::outbound::pg_run_stops::{PgStopRelay, listen_for_stops};
-use scheduled_action::outbound::pg_scheduled_action_repo::PgScheduledActionRepo;
-use scheduled_action::outbound::pg_suggestion_repo::PgSuggestionRepo as PgRoutineSuggestionRepo;
-use scheduled_action::outbound::routine_plans::EntitlementRoutinePlans;
-use scheduled_action::swagger::ApiDoc;
-use suggestion_generation::domain::audience::PaidAudience;
-use suggestion_generation::domain::model::GenerationAgent;
-use suggestion_generation::domain::service::GenerationService;
-use suggestion_generation::inbound::router::{GenerationRouterState, generation_router};
-use suggestion_generation::outbound::pg_generation_repo::PgGenerationRepo;
-use suggestions::domain::resolution::SuggestionResolution;
-use suggestions::domain::service::SuggestionService;
-use suggestions::inbound::kafka_consumer::run_suggestion_resolution_consumer;
-use suggestions::inbound::router::{SuggestionRouterState, suggestion_router};
-use suggestions::inbound::run_consumer::run_suggestion_runs_consumer;
-use suggestions::outbound::email_drafts::EmailSuggestionDrafts;
-use suggestions::outbound::pg_suggestion_repo::PgSuggestionRepo;
-use suggestions::outbound::reply_waits::ItemReplyWaits;
-use suggestions::outbound::suggestion_access::EntitySuggestionAccess;
-use task_date_firings::domain::schedule::DateSchedule;
-use task_date_firings::domain::sweep::FiringSweep;
-use task_date_firings::inbound::kafka_consumer::run_task_date_consumer;
-use task_date_firings::inbound::sweeper::run_task_date_sweeper;
-use task_date_firings::outbound::pg_firing_repo::PgFiringRepo;
+use scheduled_action_core::code_upgrade;
+use scheduled_action_core::drafts::finding::DraftFinding;
+use scheduled_action_core::drafts::jobs::DraftJobs;
+use {scheduled_action_core::drafts::DraftAgent, scheduled_action_core::drafts::RoutineDrafts};
+use scheduled_action_core::event_rollout::FlaggedEventRoutines;
+use {scheduled_action_core::event_runs::EventIngestion, scheduled_action_core::event_runs::PageSize, scheduled_action_core::event_runs::admission::EventAdmissionService, scheduled_action_core::event_runs::condition::ConditionGate, scheduled_action_core::event_runs::dispatch::EventDispatchService};
+use scheduled_action_core::models::CreatedItem;
+use {scheduled_action_core::ports::DraftHandBacks, scheduled_action_core::ports::DraftJobStore, scheduled_action_core::ports::KnobEntities, scheduled_action_core::ports::KnownPeople, scheduled_action_core::ports::LiveItems, scheduled_action_core::ports::RequestSessions, scheduled_action_core::ports::ScheduledActionDispatcher, scheduled_action_core::ports::SessionCreations};
+use scheduled_action_core::program_runner::ProgramRunner;
+use scheduled_action_core::run_stops::RunStops;
+use scheduled_action_core::service::ScheduledActionServiceImpl;
+use {scheduled_action_core::suggestions::RoutineBriefing, scheduled_action_core::suggestions::RoutineSuggestionService, scheduled_action_core::suggestions::StoredSuggestionOrigins};
+use scheduled_action_core::target_runner::TargetRunner;
+use scheduled_action_core::target_validation::TargetValidation;
+use scheduled_action_core::templates::RoutineTemplateServiceImpl;
+use {scheduled_action_inbound::axum_router::ScheduledActionRouterState, scheduled_action_inbound::axum_router::scheduled_action_router};
+use {scheduled_action_inbound::draft_job_router::RoutineDraftJobRouterState, scheduled_action_inbound::draft_job_router::routine_draft_job_router};
+use {scheduled_action_inbound::draft_router::RoutineDraftRouterState, scheduled_action_inbound::draft_router::routine_draft_router};
+use scheduled_action_inbound::event_run_worker::run_event_worker;
+use scheduled_action_inbound::kafka_consumer::run_scheduled_action_event_consumer;
+use {scheduled_action_inbound::suggestion_router::RoutineSuggestionRouterState, scheduled_action_inbound::suggestion_router::routine_suggestion_router};
+use scheduled_action_inbound::task_dates::RoutineTaskDates;
+use {scheduled_action_inbound::template_router::RoutineTemplateRouterState, scheduled_action_inbound::template_router::routine_template_router};
+use scheduled_action_outbound::agent_session_client::AgentSessionClient;
+use scheduled_action_outbound::conn_gateway_live_updates::ConnGatewayLiveUpdates;
+use scheduled_action_outbound::email_owner_inboxes::EmailOwnerInboxes;
+use scheduled_action_outbound::event_access::EventAccessAdapter;
+use scheduled_action_outbound::event_content::EventContentAdapter;
+use scheduled_action_outbound::inprocess_executor::InProcessExecutor;
+use scheduled_action_outbound::knob_entities::KnobEntityAccess;
+use scheduled_action_outbound::pg_code_upgrades::PgCodeUpgrades;
+use scheduled_action_outbound::pg_draft_hand_backs::PgDraftHandBacks;
+use scheduled_action_outbound::pg_event_run_repo::PgEventRunRepo;
+use scheduled_action_outbound::pg_inbox_delegates::PgInboxDelegates;
+use {scheduled_action_outbound::pg_polling_dispatcher::PgPollingDispatcher, scheduled_action_outbound::pg_polling_dispatcher::PgPollingDispatcherLifecycle};
+use scheduled_action_outbound::pg_routine_template_repo::PgRoutineTemplateRepo;
+use {scheduled_action_outbound::pg_run_stops::PgStopRelay, scheduled_action_outbound::pg_run_stops::listen_for_stops};
+use scheduled_action_outbound::pg_scheduled_action_repo::PgScheduledActionRepo;
+use scheduled_action_outbound::pg_suggestion_repo::PgSuggestionRepo as PgRoutineSuggestionRepo;
+use scheduled_action_outbound::routine_plans::EntitlementRoutinePlans;
+use scheduled_action_inbound::swagger::ApiDoc;
+use suggestion_generation_core::audience::PaidAudience;
+use suggestion_generation_core::model::GenerationAgent;
+use suggestion_generation_core::service::GenerationService;
+use {suggestion_generation_inbound::router::GenerationRouterState, suggestion_generation_inbound::router::generation_router};
+use suggestion_generation_outbound::pg_generation_repo::PgGenerationRepo;
+use suggestions_core::resolution::SuggestionResolution;
+use suggestions_core::service::SuggestionService;
+use suggestions_inbound::kafka_consumer::run_suggestion_resolution_consumer;
+use {suggestions_inbound::router::SuggestionRouterState, suggestions_inbound::router::suggestion_router};
+use suggestions_inbound::run_consumer::run_suggestion_runs_consumer;
+use suggestions_outbound::email_drafts::EmailSuggestionDrafts;
+use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
+use suggestions_outbound::reply_waits::ItemReplyWaits;
+use suggestions_outbound::suggestion_access::EntitySuggestionAccess;
+use task_date_firings_core::schedule::DateSchedule;
+use task_date_firings_core::sweep::FiringSweep;
+use task_date_firings_inbound::kafka_consumer::run_task_date_consumer;
+use task_date_firings_inbound::sweeper::run_task_date_sweeper;
+use task_date_firings_outbound::pg_firing_repo::PgFiringRepo;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
@@ -133,7 +114,7 @@ const NIGHTLY_INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 /// What a session's programs created, from the activity recorded for its
 /// code-mode invocations.
-struct ActivityCreations(activity::outbound::pg_activity_repo::PgActivityRepo);
+struct ActivityCreations(activity_outbound::pg_activity_repo::PgActivityRepo);
 
 /// Activity rows read per page; a session creates a handful of items.
 const SESSION_ACTIVITY_PAGE: u32 = 100;
@@ -144,8 +125,8 @@ const SESSION_ACTIVITY_PAGES: usize = 10;
 impl SessionCreations for ActivityCreations {
     /// Each item the session created, once, newest first.
     async fn created_by(&self, session: uuid::Uuid) -> Result<Vec<CreatedItem>> {
-        use activity::domain::models::{Action, RecordedAction};
-        use activity::domain::ports::AgentActivityReads as _;
+        use {activity_core::models::Action, activity_core::models::RecordedAction};
+        use activity_core::ports::AgentActivityReads as _;
         let limit = std::num::NonZeroU32::new(SESSION_ACTIVITY_PAGE).context("page size")?;
         let mut created = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -184,12 +165,12 @@ impl SessionCreations for ActivityCreations {
 
 /// The agent session behind a code-mode request, from the invocation its
 /// credential names.
-struct CorrelationSessions(agent_correlation::outbound::PgCorrelationRepository);
+struct CorrelationSessions(agent_correlation_outbound::PgCorrelationRepository);
 
 #[async_trait::async_trait]
 impl RequestSessions for CorrelationSessions {
     async fn session_of(&self, correlation: uuid::Uuid) -> Result<Option<uuid::Uuid>> {
-        use agent_correlation::domain::CorrelationRepository as _;
+        use agent_correlation_core::CorrelationRepository as _;
         Ok(self
             .0
             .find(correlation)
@@ -201,18 +182,18 @@ impl RequestSessions for CorrelationSessions {
 
 /// Paid plans, as AI billing sees them: a paid seat or an enterprise team.
 struct EntitlementPlans(
-    ai_billing::outbound::composition::PgEntitlementSource<
-        teams::outbound::team_repo::TeamRepositoryImpl,
+    ai_billing_outbound::composition::PgEntitlementSource<
+        teams_outbound::team_repo::TeamRepositoryImpl,
     >,
 );
 
 #[async_trait::async_trait]
-impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
+impl suggestion_generation_core::ports::Plans for EntitlementPlans {
     async fn paid(
         &self,
         user: &macro_user_id::user_id::MacroUserIdStr<'static>,
     ) -> Result<bool, rootcause::Report> {
-        use ai_billing::domain::EntitlementSource as _;
+        use ai_billing_core::EntitlementSource as _;
         let entitlement = self
             .0
             .entitlement(user)
@@ -223,7 +204,7 @@ impl suggestion_generation::domain::ports::Plans for EntitlementPlans {
 }
 
 #[async_trait::async_trait]
-impl suggestions::domain::ports::RequestSessions for CorrelationSessions {
+impl suggestions_core::ports::RequestSessions for CorrelationSessions {
     async fn session_of(
         &self,
         correlation: uuid::Uuid,
@@ -239,7 +220,7 @@ impl suggestions::domain::ports::RequestSessions for CorrelationSessions {
 struct StoredAgentSessions<Stored>(Stored);
 
 #[async_trait::async_trait]
-impl<Stored> suggestion_generation::domain::ports::StoredSessions for StoredAgentSessions<Stored>
+impl<Stored> suggestion_generation_core::ports::StoredSessions for StoredAgentSessions<Stored>
 where
     Stored: agent_session::domain::ports::AgentSessionRepo,
 {
@@ -268,7 +249,7 @@ struct SuggestionRunSessions<Stored> {
 
 impl<Stored> SuggestionRunSessions<Stored> {
     fn action(
-        run: &suggestions::domain::model::StoredRun,
+        run: &suggestions_core::model::StoredRun,
     ) -> agent_session::domain::routines::RoutineSessionAction {
         agent_session::domain::routines::RoutineSessionAction {
             owner: run.user.clone(),
@@ -280,20 +261,20 @@ impl<Stored> SuggestionRunSessions<Stored> {
 }
 
 #[async_trait::async_trait]
-impl<Stored> suggestions::domain::ports::RunSessions for SuggestionRunSessions<Stored>
+impl<Stored> suggestions_core::ports::RunSessions for SuggestionRunSessions<Stored>
 where
     Stored: agent_session::domain::ports::AgentSessionRepo,
 {
     async fn start(
         &self,
-        run: &suggestions::domain::model::StoredRun,
+        run: &suggestions_core::model::StoredRun,
         prompt: &str,
-    ) -> Result<(), suggestions::domain::model::RunStartError> {
+    ) -> Result<(), suggestions_core::model::RunStartError> {
         use agent_session::domain::routines::{
             PrepareRoutineSession, PromptRoutineSession, RoutineSessionError, RoutineSessions as _,
             ValidateRoutineSession,
         };
-        use suggestions::domain::model::RunStartError;
+        use suggestions_core::model::RunStartError;
         let action = Self::action(run);
         self.sessions
             .prepare(PrepareRoutineSession {
@@ -342,15 +323,15 @@ where
 
     async fn state(
         &self,
-        run: &suggestions::domain::model::StoredRun,
+        run: &suggestions_core::model::StoredRun,
     ) -> Result<
-        suggestions::domain::model::SessionState,
-        suggestions::domain::model::SessionReadError,
+        suggestions_core::model::SessionState,
+        suggestions_core::model::SessionReadError,
     > {
         use agent_session::domain::routines::{
             RoutineActionStatus, RoutinePendingReason, RoutineSessions as _,
         };
-        use suggestions::domain::model::{SessionReadError, SessionState};
+        use {suggestions_core::model::SessionReadError, suggestions_core::model::SessionState};
         let status = match self.sessions.status(Self::action(run)).await {
             Ok(status) => status,
             // A failed read says nothing about whether the session exists:
@@ -387,7 +368,7 @@ where
 
     async fn stop(
         &self,
-        run: &suggestions::domain::model::StoredRun,
+        run: &suggestions_core::model::StoredRun,
     ) -> Result<(), rootcause::Report> {
         use agent_session::domain::routines::RoutineSessions as _;
         self.sessions
@@ -398,7 +379,7 @@ where
 
     async fn delete(
         &self,
-        run: &suggestions::domain::model::StoredRun,
+        run: &suggestions_core::model::StoredRun,
     ) -> Result<(), rootcause::Report> {
         use agent_session::domain::routines::RoutineSessions as _;
         self.sessions
@@ -409,8 +390,8 @@ where
 
     async fn produced(
         &self,
-        run: &suggestions::domain::model::StoredRun,
-    ) -> Result<Vec<suggestions::domain::model::Target>, rootcause::Report> {
+        run: &suggestions_core::model::StoredRun,
+    ) -> Result<Vec<suggestions_core::model::Target>, rootcause::Report> {
         let created = self
             .creations
             .created_by(run.session)
@@ -418,7 +399,7 @@ where
             .map_err(|error| rootcause::report!("{error:?}"))?;
         Ok(created
             .into_iter()
-            .map(|item| suggestions::domain::model::Target {
+            .map(|item| suggestions_core::model::Target {
                 entity_type: item.entity_type,
                 entity_id: item.entity_id,
                 part_id: None,
@@ -433,9 +414,9 @@ where
 struct RoutineCards<S>(Arc<S>);
 
 #[async_trait::async_trait]
-impl<S> suggestions::domain::ports::RoutineSuggestions for RoutineCards<S>
+impl<S> suggestions_core::ports::RoutineSuggestions for RoutineCards<S>
 where
-    S: scheduled_action::domain::suggestions::ports::RoutineSuggestionApi,
+    S: scheduled_action_core::suggestions::ports::RoutineSuggestionApi,
 {
     async fn dismiss_suggestion(
         &self,
@@ -446,8 +427,8 @@ where
             Ok(()) => Ok(true),
             Err(error)
                 if matches!(
-                    error.downcast_ref::<scheduled_action::domain::models::ActionPolicyError>(),
-                    Some(scheduled_action::domain::models::ActionPolicyError::NotFound)
+                    error.downcast_ref::<scheduled_action_core::models::ActionPolicyError>(),
+                    Some(scheduled_action_core::models::ActionPolicyError::NotFound)
                 ) =>
             {
                 Ok(false)
@@ -461,7 +442,7 @@ where
         user: &macro_user_id::user_id::MacroUserIdStr<'static>,
         suggestions: &[uuid::Uuid],
         timezone: chrono_tz::Tz,
-    ) -> Result<Vec<(uuid::Uuid, suggestions::domain::model::RoutineText)>, rootcause::Report> {
+    ) -> Result<Vec<(uuid::Uuid, suggestions_core::model::RoutineText)>, rootcause::Report> {
         self.0
             .texts(user, suggestions, timezone)
             .await
@@ -474,7 +455,7 @@ struct RoutinePeople(notification_outbound::user_existence_checker::DbUserExiste
 
 impl KnownPeople for RoutinePeople {
     async fn exists(&self, user: &MacroUserIdStr<'_>) -> Result<bool, rootcause::Report> {
-        use notification::domain::models::email_notification_digest::ports::UserExistenceChecker as _;
+        use notification_core::models::email_notification_digest::ports::UserExistenceChecker as _;
         self.0.user_exists(user.clone()).await
     }
 }
@@ -483,15 +464,15 @@ impl KnownPeople for RoutinePeople {
 /// still a task, from the domains that own each kind.
 struct RoutineLiveItems {
     documents: documents::outbound::pg_document_repo::PgDocumentRepo<PgBotsRepo>,
-    projects: folder::outbound::pg_project_repo::PgProjectRepo<PgBotsRepo>,
-    chats: ai_chat::outbound::postgres::PgChatRepo<PgBotsRepo>,
+    projects: folder_outbound::pg_project_repo::PgProjectRepo<PgBotsRepo>,
+    chats: ai_chat_outbound::postgres::PgChatRepo<PgBotsRepo>,
 }
 
 impl LiveItems for RoutineLiveItems {
     async fn live(&self, item: &routine_program::EntityValue) -> Result<bool, rootcause::Report> {
-        use ai_chat::domain::ports::ChatRepo as _;
+        use ai_chat_core::ports::ChatRepo as _;
         use documents::domain::ports::DocumentRepo as _;
-        use folder::domain::ports::ProjectRepo as _;
+        use folder_core::ports::ProjectRepo as _;
         use routine_program::EntityKind;
         let id = item.id.as_str();
         match item.kind {
@@ -511,7 +492,7 @@ impl LiveItems for RoutineLiveItems {
             },
             EntityKind::Chat => match self.chats.get_metadata(id).await {
                 Ok(chat) => Ok(chat.deleted_at.is_none()),
-                Err(ai_chat::domain::models::ChatErr::NotFound) => Ok(false),
+                Err(ai_chat_core::models::ChatErr::NotFound) => Ok(false),
                 Err(error) => Err(live_check_error(&error)),
             },
             // Deleted outright: the access check already found it gone.
@@ -579,7 +560,7 @@ pub async fn build<Ingress, S>(
     owner_zones: Arc<dyn crate::routine_code::OwnerTimeZones>,
 ) -> Result<SchedulingRuntime>
 where
-    Ingress: notification::domain::service::NotificationIngress,
+    Ingress: notification_core::service::NotificationIngress,
     S: McpConnectionsService + ConnectionManagementService,
 {
     let environment = config.environment;
@@ -617,11 +598,11 @@ where
                 db.clone(),
                 registrar.clone(),
             ),
-            projects: folder::outbound::pg_project_repo::PgProjectRepo::new(
+            projects: folder_outbound::pg_project_repo::PgProjectRepo::new(
                 db.clone(),
                 registrar.clone(),
             ),
-            chats: ai_chat::outbound::postgres::PgChatRepo::new(db.clone(), registrar.clone()),
+            chats: ai_chat_outbound::postgres::PgChatRepo::new(db.clone(), registrar.clone()),
         },
     ));
     let event_access = Arc::new(EventAccessAdapter::new(
@@ -629,9 +610,9 @@ where
         PgGithubInstallationClaims::new(db.clone()),
     ));
     let inbox_delegates = Arc::new(PgInboxDelegates::new(db.clone()));
-    let ai_admission = ai_billing::outbound::composition::pg_admission_service(
+    let ai_admission = ai_billing_outbound::composition::pg_admission_service(
         db.clone(),
-        teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
+        teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
         config.enable_ai_usage_enforcement,
         config.ai_pricing(),
     );
@@ -654,9 +635,9 @@ where
         .map(|provider| -> Result<_> {
             Ok(Arc::new(JevClassifier::new(
                 provider,
-                ai_billing::outbound::composition::pg_settling_recorder(
+                ai_billing_outbound::composition::pg_settling_recorder(
                     db.clone(),
-                    teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
+                    teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                     config.enable_ai_usage_enforcement,
                     config.ai_pricing(),
                     config.settlement_route()?,
@@ -748,7 +729,7 @@ where
             api_key: config.internal_api_key.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     );
     let authorization_state = MacroAuthorizationState::new(Arc::new(authorization_service));
@@ -773,7 +754,7 @@ where
         .posthog_api_key
         .value()
         .map(|key| {
-            feature_flags::outbound::posthog::PostHogFeatureFlags::new(
+            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
                 config
                     .posthog_host
                     .value()
@@ -875,7 +856,7 @@ where
     // Which agent session a code-mode request came from, for drafts' checks
     // and suggestion sessions' suggestions.
     let correlation_sessions = Arc::new(CorrelationSessions(
-        agent_correlation::outbound::PgCorrelationRepository(db.clone()),
+        agent_correlation_outbound::PgCorrelationRepository(db.clone()),
     ));
     let request_sessions: Arc<dyn RequestSessions> = correlation_sessions.clone();
     let suggestion_repo = Arc::new(PgRoutineSuggestionRepo::new(db.clone()));
@@ -889,9 +870,9 @@ where
         .with_event_routines(event_routines)
         .with_run_stops(run_stops)
         .with_routine_plans(EntitlementRoutinePlans::new(
-            ai_billing::outbound::composition::pg_entitlement_source(
+            ai_billing_outbound::composition::pg_entitlement_source(
                 db.clone(),
-                teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
+                teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
             ),
         ))
         .with_conditions_enabled(conditions_enabled)
@@ -904,7 +885,7 @@ where
             &suggestion_repo,
         ))))
         .with_owner_inboxes(Arc::new(EmailOwnerInboxes(
-            email::outbound::EmailPgRepo::new(
+            email_outbound::EmailPgRepo::new(
                 db.clone(),
                 Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
@@ -931,7 +912,7 @@ where
             },
         )
         .with_session_creations(Arc::new(ActivityCreations(
-            activity::outbound::pg_activity_repo::PgActivityRepo::new(db.clone()),
+            activity_outbound::pg_activity_repo::PgActivityRepo::new(db.clone()),
         )))
         .with_conditions_enabled(conditions_enabled)
         // A routine's draft may require the apps its owner connected,
@@ -942,9 +923,9 @@ where
         .with_finding(DraftFinding {
             model: Arc::new(routine_drafting::RouterDraftModels {
                 admission: Arc::clone(&ai_admission),
-                recorder: ai_billing::outbound::composition::pg_settling_recorder(
+                recorder: ai_billing_outbound::composition::pg_settling_recorder(
                     db.clone(),
-                    teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
+                    teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                     config.enable_ai_usage_enforcement,
                     config.ai_pricing(),
                     config.settlement_route()?,
@@ -993,10 +974,10 @@ where
     // the person's month of mail in one model call, recorded with the
     // first drafting session's usage.
     let generations = Arc::new(PgGenerationRepo::new(db.clone()));
-    let plans: Arc<dyn suggestion_generation::domain::ports::Plans> = Arc::new(EntitlementPlans(
-        ai_billing::outbound::composition::pg_entitlement_source(
+    let plans: Arc<dyn suggestion_generation_core::ports::Plans> = Arc::new(EntitlementPlans(
+        ai_billing_outbound::composition::pg_entitlement_source(
             db.clone(),
-            teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
+            teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
         ),
     ));
     let suggestions = Arc::new(
@@ -1010,7 +991,7 @@ where
                 )),
                 apps: crate::routine_sessions::RoutineConnectedApps::new(connectors),
                 teams: entity_access_outbound::PgAccessRepository::new(db.clone()),
-                crm: crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+                crm: crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
             }),
             suggestion_code,
             request_sessions,
@@ -1019,14 +1000,14 @@ where
             routine_flags.clone(),
             RoutineBriefing {
                 guide: agent_code_mode::domain::entity_guide("routines").unwrap_or_default(),
-                agent_model: ai_chat::domain::models::FREE_MODEL.to_owned(),
+                agent_model: ai_chat_core::models::FREE_MODEL.to_owned(),
                 conditions: conditions_enabled,
             },
         )
         .with_work_model(Arc::new(routine_suggestions::RouterWorkModel {
-            recorder: ai_billing::outbound::composition::pg_settling_recorder(
+            recorder: ai_billing_outbound::composition::pg_settling_recorder(
                 db.clone(),
-                teams::outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
+                teams_outbound::team_repo::TeamRepositoryImpl::new(db.clone()),
                 config.enable_ai_usage_enforcement,
                 config.ai_pricing(),
                 config.settlement_route()?,
@@ -1044,7 +1025,7 @@ where
         SuggestionService::new(
             Arc::clone(&feed_repo),
             Arc::clone(&suggestion_access),
-            Arc::new(EmailSuggestionDrafts(email::outbound::EmailPgRepo::new(
+            Arc::new(EmailSuggestionDrafts(email_outbound::EmailPgRepo::new(
                 db.clone(),
                 Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ))),
@@ -1061,7 +1042,7 @@ where
             Arc::new(SuggestionRunSessions {
                 sessions: Arc::clone(&sessions),
                 creations: ActivityCreations(
-                    activity::outbound::pg_activity_repo::PgActivityRepo::new(db.clone()),
+                    activity_outbound::pg_activity_repo::PgActivityRepo::new(db.clone()),
                 ),
                 stored: agent_session::outbound::postgres::PgAgentSessionRepo::new(
                     db.clone(),
@@ -1071,14 +1052,14 @@ where
             bot_id::MACRO_NEW_BOT_ID.as_uuid(),
         )
         .with_sdk_reference(agent_code_mode::domain::index_digest(
-            suggestions::domain::prompt::SYMBOLS,
-            suggestions::domain::prompt::FIELDS_OF,
+            suggestions_core::prompt::SYMBOLS,
+            suggestions_core::prompt::FIELDS_OF,
         ))
-        .with_checker_model(ai_chat::domain::models::FREE_MODEL.to_owned())
+        .with_checker_model(ai_chat_core::models::FREE_MODEL.to_owned())
         // A reply suggestion shows who its email thread or channel message waits
         // on the person for, read when a session writes it.
         .with_reply_waits(Arc::new(ItemReplyWaits {
-            email: email::outbound::EmailPgRepo::new(
+            email: email_outbound::EmailPgRepo::new(
                 db.clone(),
                 std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
@@ -1094,7 +1075,7 @@ where
             routine_flags.clone(),
             GenerationAgent {
                 bot: bot_id::MACRO_NEW_BOT_ID,
-                model: ai_chat::domain::models::FREE_MODEL.to_owned(),
+                model: ai_chat_core::models::FREE_MODEL.to_owned(),
             },
             lifecycle.workers.clone(),
             lifecycle.stop_workers.clone(),
@@ -1150,7 +1131,7 @@ where
             move || {
                 let settling = Arc::clone(&settling);
                 async move {
-                    let _ = suggestions::domain::ports::SuggestionRuns::reconcile_runs(
+                    let _ = suggestions_core::ports::SuggestionRuns::reconcile_runs(
                         settling.as_ref(),
                     )
                     .await;
@@ -1272,8 +1253,8 @@ fn mount_router(routes: Router) -> Router {
 /// `scheduling_openapi` prints it.
 fn openapi() -> utoipa::openapi::OpenApi {
     let mut openapi = ApiDoc::openapi();
-    openapi.merge(suggestions::inbound::swagger::SuggestionsApiDoc::openapi());
-    openapi.merge(suggestion_generation::inbound::swagger::GenerationApiDoc::openapi());
+    openapi.merge(suggestions_inbound::swagger::SuggestionsApiDoc::openapi());
+    openapi.merge(suggestion_generation_inbound::swagger::GenerationApiDoc::openapi());
     openapi
 }
 
@@ -1287,41 +1268,41 @@ fn event_content(
     access: Arc<EntityAccessServiceImpl<PgAccessRepository>>,
     config: &Config,
 ) -> Result<
-    impl scheduled_action::domain::event_runs::condition::EventContentReader
-    + scheduled_action::domain::ports::RoutineEventReader
+    impl scheduled_action_core::event_runs::condition::EventContentReader
+    + scheduled_action_core::ports::RoutineEventReader
     + use<>,
 > {
     Ok(EventContentAdapter::new(
-        email::domain::service::EmailServiceImpl::new(
-            email::outbound::EmailPgRepo::new(
+        email_core::service::EmailServiceImpl::new(
+            email_outbound::EmailPgRepo::new(
                 db.clone(),
                 std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
-            frecency::domain::services::FrecencyQueryServiceImpl::new(
-                frecency::outbound::postgres::FrecencyPgStorage::new(db.clone()),
+            frecency_core::services::FrecencyQueryServiceImpl::new(
+                frecency_outbound::postgres::FrecencyPgStorage::new(db.clone()),
             ),
-            email::domain::ports::NoOpEnqueuer,
-            crm::domain::service::NoOpCrmService,
-            entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-                entity_access_management::outbound::PgRepository::new(db.clone()),
+            email_core::ports::NoOpEnqueuer,
+            crm_core::service::NoOpCrmService,
+            entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+                entity_access_management_outbound::PgRepository::new(db.clone()),
             ),
             0,
         ),
-        messages::domain::service::MessageService::new(
-            messages::outbound::pg_message_repo::PgMessageRepository::new(db.clone()),
-            messages::domain::ports::NoMessageEventPublisher,
+        messages_core::service::MessageService::new(
+            messages_outbound::pg_message_repo::PgMessageRepository::new(db.clone()),
+            messages_core::ports::NoMessageEventPublisher,
         ),
-        channels::domain::service::ChannelServiceImpl::new(
+        channels_core::service::ChannelServiceImpl::new(
             channels_outbound::pg_channels_repo::PgChannelsRepo::new(db.clone()),
         ),
         documents::outbound::pg_document_repo::PgDocumentRepo::new(db.clone(), registrar.clone()),
-        properties::PropertiesServiceImpl::new(
-            properties::PropertiesPgRepo::new(db.clone()),
-            Some(properties::PermissionServiceImpl::new(db.clone(), access)),
+        properties_core::PropertiesServiceImpl::new(
+            properties_outbound::properties_pg_repo::PropertiesPgRepo::new(db.clone()),
+            Some(properties_outbound::permission_service::PermissionServiceImpl::new(db.clone(), access)),
             None::<NoTaskNotifications>,
         ),
-        call::domain::service::CallRecordQueryServiceImpl::new(
-            call::outbound::pg_call_repo::PgCallRepo::new(
+        call_core::service::CallRecordQueryServiceImpl::new(
+            call_outbound::pg_call_repo::PgCallRepo::new(
                 db.clone(),
                 std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
                     db.clone(),
@@ -1338,12 +1319,12 @@ fn event_content(
 /// Event content only reads properties; it never assigns tasks.
 struct NoTaskNotifications;
 
-impl properties::NotificationService for NoTaskNotifications {
+impl properties_core::NotificationService for NoTaskNotifications {
     type Err = anyhow::Error;
 
     async fn send_task_assigned<'a>(
         &self,
-        _: properties::domain::model::TaskAssignedNotification<'a>,
+        _: properties_core::model::TaskAssignedNotification<'a>,
     ) -> Result<(), Self::Err> {
         Ok(())
     }
@@ -1464,7 +1445,7 @@ fn start_task_dates<A: EventIngestion>(
                 timer.db.clone(),
                 timer.registrar,
             ),
-            properties::PropertiesPgRepo::new(timer.db),
+            properties_outbound::properties_pg_repo::PropertiesPgRepo::new(timer.db),
         ),
         task_dates::CalendarOwnerZones(timer.owner_zones),
         RoutineTaskDates::new(timer.admission),

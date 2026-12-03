@@ -5,7 +5,7 @@ use crate::pubsub::sfs_uploader::context::SFSUploaderContext;
 use crate::pubsub::sfs_uploader::process;
 use crate::pubsub::worker_lifecycle::run_until_cancelled;
 use connection_gateway_client::client::ConnectionGatewayClient;
-use email::domain::mailbox::contacts::sfs_upload::SfsPhotoUploadService;
+use email_core::mailbox::contacts::sfs_upload::SfsPhotoUploadService;
 use futures::StreamExt;
 use sqlx::PgPool;
 use static_file_service_client::StaticFileServiceClient;

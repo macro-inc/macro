@@ -108,13 +108,10 @@ async fn encryption_is_bound_to_the_connection() {
 }
 
 use crate::{accounts::ConnectedAccounts, api::GranolaApi};
-use call::domain::{
-    imports::{CallImportService, ImportedCall, ImportedCallPreview, ImportedCallRecord},
-    records::{CallEntityRecord, CallProvider},
-};
-use connectors::fake::{FakeConnection, FakeConnectors};
-use connectors::outbound::composition::Connectors;
-use connectors::{ConnectionManagementService, ConnectorId, ConnectorKey};
+use {call_core::imports::CallImportService, call_core::imports::ImportedCall, call_core::imports::ImportedCallPreview, call_core::imports::ImportedCallRecord, call_core::records::CallEntityRecord, call_core::records::CallProvider};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use connectors_outbound::composition::Connectors;
+use {connectors_core::service::ConnectionManagementService, connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey};
 use granola_sync_core::service::{Service, SyncService};
 use std::sync::Arc;
 
@@ -137,7 +134,7 @@ fn service(
         verifier: crate::signature::StandardWebhooks,
         calls: Arc::new(Calls),
         backfill_rollout: Arc::new(crate::rollout::FlaggedBackfill::<
-            feature_flags::outbound::fake::FakeFeatureFlags,
+            feature_flags_outbound::fake::FakeFeatureFlags,
         >(None)),
         public_url: "https://macro.test".into(),
     }

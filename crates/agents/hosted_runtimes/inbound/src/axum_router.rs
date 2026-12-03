@@ -10,14 +10,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use entity_access::{
-    domain::models::{
-        AdminTeamRole, EntityAccessAuth, EntityAccessReceipt, MemberTeamRole, RequiredPermission,
-    },
-    domain::ports::EntityAccessService,
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use {entity_access_core::models::AdminTeamRole, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};

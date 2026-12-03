@@ -1,5 +1,5 @@
 use super::*;
-use connectors::fake::{FakeConnection, FakeConnectors};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").expect("a valid user id")

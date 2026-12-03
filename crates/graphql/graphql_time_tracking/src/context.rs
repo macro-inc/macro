@@ -2,22 +2,10 @@
 
 use std::{collections::HashMap, future::Future, pin::Pin, sync::Arc};
 
-use entity_access::domain::{
-    models::{
-        AccessError, EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission,
-        ViewAccessLevel,
-    },
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use futures::{StreamExt, stream};
 use macro_user_id::user_id::MacroUserIdStr;
-use time_tracking::domain::{
-    models::{
-        LoggedTime, NewTimeEntry, StartTimer, StartedTimer, StopTimer, StoppedTimer, TaskTimeTotal,
-        TimeEntryChanges, TimeEntryPage, TimeEntryPageRequest, TimeTrackingError, TimerState,
-    },
-    service::TimeTrackingService,
-};
+use {time_tracking_core::models::LoggedTime, time_tracking_core::models::NewTimeEntry, time_tracking_core::models::StartTimer, time_tracking_core::models::StartedTimer, time_tracking_core::models::StopTimer, time_tracking_core::models::StoppedTimer, time_tracking_core::models::TaskTimeTotal, time_tracking_core::models::TimeEntryChanges, time_tracking_core::models::TimeEntryPage, time_tracking_core::models::TimeEntryPageRequest, time_tracking_core::models::TimeTrackingError, time_tracking_core::models::TimerState, time_tracking_core::service::TimeTrackingService};
 use uuid::Uuid;
 
 /// Why a time tracking request failed: the task's access check, or the domain.

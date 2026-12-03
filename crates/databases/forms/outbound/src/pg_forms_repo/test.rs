@@ -1,4 +1,4 @@
-use activity::domain::ports::EntityActivityReads;
+use activity_core::ports::EntityActivityReads;
 use chrono::TimeZone;
 use databases_types::views::{
     Conjunction, FilterCondition, FilterGroup, FilterNode, FilterTest, PresenceOperator,
@@ -767,10 +767,10 @@ async fn appearance_survives_reads_without_touching_content_dates(pool: PgPool) 
         }),
         color: Some(entity_kind::AppearanceColor::Green),
     };
-    let update = activity::AppearanceUpdate {
+    let update = activity_core::AppearanceUpdate {
         appearance: appearance.clone(),
-        attribution: Some(activity::Attribution::direct(
-            activity::Actor::new_from_user(user(OWNER)),
+        attribution: Some(activity_core::Attribution::direct(
+            activity_core::Actor::new_from_user(user(OWNER)),
         )),
         event_id: Uuid::now_v7(),
         occurred_at: Utc::now(),
@@ -790,7 +790,7 @@ async fn appearance_survives_reads_without_touching_content_dates(pool: PgPool) 
         repo.forms_by_ids(&[form.id]).await.unwrap()[0].appearance,
         Some(appearance)
     );
-    let history = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
+    let history = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
     let records = history
         .entity_feed(
             EntityType::Form,
@@ -803,11 +803,11 @@ async fn appearance_survives_reads_without_touching_content_dates(pool: PgPool) 
     assert_eq!(records.records.len(), 1);
     assert!(matches!(
         records.records[0].action,
-        activity::RecordedAction::Known(activity::Action::AppearanceChanged(_))
+        activity_core::RecordedAction::Known(activity_core::Action::AppearanceChanged(_))
     ));
     repo.set_appearance(
         form.id,
-        activity::AppearanceUpdate {
+        activity_core::AppearanceUpdate {
             appearance: entity_kind::EntityAppearance::default(),
             event_id: Uuid::now_v7(),
             ..update
@@ -840,13 +840,13 @@ async fn history_failure_rolls_back_appearance(pool: PgPool) {
     assert!(
         repo.set_appearance(
             form.id,
-            activity::AppearanceUpdate {
+            activity_core::AppearanceUpdate {
                 appearance: entity_kind::EntityAppearance {
                     icon: None,
                     color: Some(entity_kind::AppearanceColor::Blue),
                 },
-                attribution: Some(activity::Attribution::direct(
-                    activity::Actor::new_from_user(user(OWNER))
+                attribution: Some(activity_core::Attribution::direct(
+                    activity_core::Actor::new_from_user(user(OWNER))
                 )),
                 event_id: Uuid::now_v7(),
                 occurred_at: Utc::now(),

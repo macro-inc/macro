@@ -4,8 +4,8 @@
 
 use std::sync::Arc;
 
-use entity_access::domain::models::{AccessError, AccessLevel};
-use entity_access::domain::ports::AccessibleForms;
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel};
+use entity_access_core::ports::AccessibleForms;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use forms_core::models::FormId;

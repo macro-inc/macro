@@ -9,7 +9,7 @@ use crate::email_pg_repo::db_types::*;
 use crate::email_pg_repo::{PreviewReadError, RuleDiscoveryPort};
 use chrono::{DateTime, Utc};
 use email_core::models::{PreviewView, PreviewViewStandardLabel};
-use entity_access::domain::ports::UserSourceIds;
+use entity_access_core::ports::UserSourceIds;
 use filter_ast::Expr;
 use item_filters::SharedEmailFilter;
 use item_filters::ast::email::EmailLiteral;
@@ -1378,7 +1378,7 @@ pub(crate) async fn dynamic_email_thread_cursor_with(
         user_id,
         team_id,
         Reads {
-            discovery: Some(&crm::outbound::email_rule_discovery::PgEmailRuleDiscovery),
+            discovery: Some(&crm_outbound::email_rule_discovery::PgEmailRuleDiscovery),
             team: team_read,
             owned: Some(OwnedReadTuning::DEFAULT),
         },
@@ -1416,7 +1416,7 @@ pub(crate) async fn dynamic_email_thread_cursor_owned_with(
         user_id,
         team_id,
         Reads {
-            discovery: Some(&crm::outbound::email_rule_discovery::PgEmailRuleDiscovery),
+            discovery: Some(&crm_outbound::email_rule_discovery::PgEmailRuleDiscovery),
             team: Some(TeamReadTuning::DEFAULT),
             owned: owned_read,
         },

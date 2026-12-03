@@ -14,13 +14,7 @@ ai_tools = [
   "properties_core/ai_tools",
 ]
 # The HTTP routes, router state and OpenAPI paths.
-axum = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:tokio",
-  "dep:utoipa",
-  "entity_access/inbound",
-]
+axum = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:tokio", "dep:utoipa", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound"]
 
 [dependencies]
 ai_toolset = { workspace = true, optional = true }
@@ -29,12 +23,6 @@ async-trait = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
-entity_access = { workspace = true, features = [
-  "ports",
-] }
-macro_authorization = { workspace = true, features = [
-  "axum",
-], optional = true }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
 properties_types = { workspace = true }
@@ -48,9 +36,13 @@ tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+entity_access_outbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
-entity_access = { workspace = true, default-features = false, features = ["outbound"] }
 macro_db_migrator = { workspace = true }
 properties_outbound = { workspace = true, default-features = false }
 sqlx = { workspace = true }

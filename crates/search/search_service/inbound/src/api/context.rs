@@ -1,9 +1,7 @@
 use axum::extract::FromRef;
-use calendar_events::domain::ports::CalendarEventLabelReader;
-use channels::domain::channel_names::ChannelNames;
-use macro_authorization::{
-    MacroAuthJwtValidator, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-};
+use calendar_events_core::ports::CalendarEventLabelReader;
+use channels_core::channel_names::ChannelNames;
+use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
 use opensearch_client::OpensearchClient;
 use readonly_pool::ReadOnlyPool;
 use search_service_core::adapters::SearchAdapters;

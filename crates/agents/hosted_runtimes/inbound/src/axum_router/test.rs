@@ -36,16 +36,13 @@ use axum::{
     body::Body,
     http::{Method, Request},
 };
-use entity_access::domain::models::{
-    AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityPermission, EntityType,
-    TeamRole, UserTeamInfo,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use hosted_runtimes_core::fakes::TEAM;
 use hosted_runtimes_core::rollout::ComputerRollout;
 use hosted_runtimes_core::service::test::availability::{
     assert_no_http_work, detached_router_service,
 };
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError, ValidatedCredential};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::models::ValidatedCredential};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use model_user::UserContext;
 use rootcause::Report;
@@ -551,12 +548,12 @@ async fn usage_answers_a_member_with_each_computers_latest_reading_and_day() {
 }
 
 fn enabled_rollout() -> ComputerRollout {
-    let mut flags = feature_flags::outbound::fake::FakeFeatureFlags::default();
+    let mut flags = feature_flags_outbound::fake::FakeFeatureFlags::default();
     flags.set(
         MacroUserIdStr::try_from("macro|admin@example.com".to_owned()).unwrap(),
-        Ok(feature_flags::FlagSnapshot::new([(
+        Ok(feature_flags_core::FlagSnapshot::new([(
             hosted_runtimes_core::rollout::ENABLE_MACRO_COMPUTERS.into(),
-            feature_flags::FlagValue::Boolean(true),
+            feature_flags_core::FlagValue::Boolean(true),
         )])),
     );
     ComputerRollout::new(flags)

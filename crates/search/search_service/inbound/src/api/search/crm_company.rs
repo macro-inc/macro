@@ -9,15 +9,13 @@
 use search_service_core::adapters::SearchAdapters;
 use std::collections::HashMap;
 
-use crm::domain::auth::CrmTeamReceipt;
-use crm::domain::model::CrmCompanyForSoup;
-use crm::domain::search_repo::CrmCompanySearchCursor;
-use crm::domain::search_service::{CrmSearchService, CrmSearchServiceImpl};
-use crm::outbound::search_repo::CrmSearchRepositoryImpl;
-use entity_access::domain::models::{
-    Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole,
-};
-use entity_access::domain::ports::EntityAccessService;
+use crm_core::auth::CrmTeamReceipt;
+use crm_core::model::CrmCompanyForSoup;
+use crm_core::search_repo::CrmCompanySearchCursor;
+use {crm_core::search_service::CrmSearchService, crm_core::search_service::CrmSearchServiceImpl};
+use crm_outbound::search_repo::CrmSearchRepositoryImpl;
+use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole};
+use entity_access_core::ports::EntityAccessService;
 use item_filters::CrmCompanyFilters;
 use macro_user_id::user_id::MacroUserIdStr;
 use opensearch_client::search::model::{Highlight, SearchHit};

@@ -1,6 +1,6 @@
 use super::*;
-use connectors::ApiResponse;
-use connectors::fake::{FakeConnection, FakeConnectors};
+use connectors_core::models::ApiResponse;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use import_tracker_core::model::ForbiddenReason;
 use serde_json::json;
 #[path = "../../../test_support.rs"]

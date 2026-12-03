@@ -9,7 +9,7 @@ mod test;
 use std::collections::{HashMap, HashSet};
 
 use super::sql_types::AccessLevel;
-use channels::domain::channel_names::ChannelNames;
+use channels_core::channel_names::ChannelNames;
 use item_filters::ast::{LiteralTree, call::CallLiteral};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;

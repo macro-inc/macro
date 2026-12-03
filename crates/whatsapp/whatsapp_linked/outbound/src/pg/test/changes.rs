@@ -1,6 +1,6 @@
 //! `external_chat_changed` signals: only for real changes, and to the right scope.
 use super::*;
-use external_chat::signals::{self as signals, Change, ChangeSignal};
+use {external_chat_outbound::signals as signals, external_chat_outbound::signals::Change, external_chat_outbound::signals::ChangeSignal};
 use sqlx::postgres::PgListener;
 
 async fn listen(pool: &PgPool) -> PgListener {
@@ -189,7 +189,7 @@ async fn a_retried_send_returns_the_original_whatever_happened_since(pool: PgPoo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn change_audiences_come_from_the_store(pool: PgPool) {
-    use external_chat::domain::ports::{AudienceRepository, MessageNotice};
+    use {external_chat_core::ports::AudienceRepository, external_chat_core::ports::MessageNotice};
     let (linked, session, _, binding, alice, _) = adopted(&pool).await;
     assert_eq!(
         linked

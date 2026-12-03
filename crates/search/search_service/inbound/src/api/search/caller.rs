@@ -1,6 +1,6 @@
 //! Which kind of caller a search came from, as far as its credential says.
 
-use macro_authorization::{CredentialOrigin, MacroUserAuthentication};
+use {macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::MacroUserAuthentication};
 use search_service_core::search_lanes::{SearchActor, SearchCaller};
 
 /// The credential a search arrived with, as a span value. A session is one of

@@ -2,7 +2,7 @@
 
 use grouping_types::{GroupByField, date_bucket_sql_key, date_bucket_sql_order};
 use std::borrow::Cow;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 const PROJECT_GROUPING: GroupByField = GroupByField::Property {
     property_definition_id: SystemPropertyKey::PROJECT_UUID,

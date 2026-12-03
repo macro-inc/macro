@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 
-use gtm_invite::domain::{models::GtmInviteError, ports::GtmInviteService};
+use {gtm_invite_core::models::GtmInviteError, gtm_invite_core::ports::GtmInviteService};
 use macro_user_id::user_id::MacroUserIdStr;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
-use teams::domain::model::{CustomerError, SeatPlan};
-use teams::outbound::sdk::SeatPrices;
+use {teams_core::model::CustomerError, teams_core::model::SeatPlan};
+use teams_outbound::sdk::SeatPrices;
 use thiserror::Error;
 use tracing::Instrument;
 

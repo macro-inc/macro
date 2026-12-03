@@ -24,10 +24,7 @@ use std::{
     time::Duration,
 };
 
-use email::domain::focus::{
-    DueDateExtractor, DueDates, FocusClassifier, FocusEnrollment, FocusInboxOwner, FocusNotifier,
-    FocusService, FocusStore, ProfileSource, SweepReport,
-};
+use {email_core::focus::DueDateExtractor, email_core::focus::DueDates, email_core::focus::FocusClassifier, email_core::focus::FocusEnrollment, email_core::focus::FocusInboxOwner, email_core::focus::FocusNotifier, email_core::focus::FocusService, email_core::focus::FocusStore, email_core::focus::ProfileSource, email_core::focus::SweepReport};
 use futures::{StreamExt as _, stream::FuturesUnordered};
 use rootcause::Report;
 use tokio::time::Instant;

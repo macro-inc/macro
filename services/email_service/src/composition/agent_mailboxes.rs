@@ -19,7 +19,7 @@ use anyhow::Context;
 use computer_wake_client::ComputerWakeClient;
 use dead_simple_api_url::DeadSimpleApiUrl;
 use email_service_url::EmailServiceUrl;
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;

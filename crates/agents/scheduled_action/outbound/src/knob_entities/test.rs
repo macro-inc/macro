@@ -1,8 +1,5 @@
 use super::*;
-use entity_access::domain::models::{
-    AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity, EntityAccessReceipt,
-    EntityPermission, RequiredPermission, TeamRole, UserTeamInfo,
-};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use macro_uuid::Uuid;
 use serde_json::json;

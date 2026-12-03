@@ -21,12 +21,10 @@ use std::time::{Duration, SystemTime};
 
 use eventsource_stream::{Event, EventStreamError, Eventsource as _};
 use futures::{Stream, StreamExt as _};
-use harnesses::domain::models::{Harness, HarnessAgent, RUNTIME_CONNECTED_HEADER};
+use {harnesses_core::models::Harness, harnesses_core::models::HarnessAgent, harnesses_core::models::RUNTIME_CONNECTED_HEADER};
 use rootcause::prelude::ResultExt as _;
 use serde::de::DeserializeOwned;
-use webhook::domain::models::{
-    STREAM_HEARTBEAT_EVENT, STREAM_HEARTBEAT_HEADER, WebhookFilter, WebhookScope,
-};
+use {webhook_core::models::STREAM_HEARTBEAT_EVENT, webhook_core::models::STREAM_HEARTBEAT_HEADER, webhook_core::models::WebhookFilter, webhook_core::models::WebhookScope};
 
 use crate::config::{HarnessCredentials, MacroApi};
 

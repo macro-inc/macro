@@ -390,7 +390,7 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> &'a str {
 /// PostHog's flag definitions, which the worker polls to evaluate
 /// `enable-email-focus` itself: on for every user but those the scenario
 /// turned it off for. The wire shape is the one
-/// `feature_flags::outbound::posthog_local` reads.
+/// `feature_flags_outbound::posthog_local` reads.
 async fn flag_definitions(
     State(classifier): State<FocusClassifier>,
     headers: HeaderMap,

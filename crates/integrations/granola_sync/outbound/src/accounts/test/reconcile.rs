@@ -18,11 +18,9 @@ fn user(name: &str) -> MacroUserIdStr<'static> {
 // Reconcile, over the connectors services' shared fake.
 
 use super::ConnectedAccounts;
-use call::domain::imports::{
-    CallImportService, ImportedCall, ImportedCallPreview, ImportedCallRecord,
-};
-use call::domain::records::{CallEntityRecord, CallProvider};
-use connectors::fake::{FakeConnection, FakeConnectors};
+use {call_core::imports::CallImportService, call_core::imports::ImportedCall, call_core::imports::ImportedCallPreview, call_core::imports::ImportedCallRecord};
+use {call_core::records::CallEntityRecord, call_core::records::CallProvider};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use std::sync::Mutex;
 
 /// Sync rows in memory, recording which syncs were stopped.
@@ -337,7 +335,7 @@ impl CallImportService for NoCalls {
 type FakeService = Service<
     FakeRepo,
     FakeGranola,
-    ConnectedAccounts<connectors::outbound::composition::Connectors>,
+    ConnectedAccounts<connectors_outbound::composition::Connectors>,
     AcceptAll,
 >;
 
@@ -422,8 +420,8 @@ async fn connecting_granola_without_api_access_starts_nothing() {
 // the connectors fake, answering each request in turn.
 
 use crate::api::GranolaApi;
-use connectors::ApiResponse;
-use connectors::outbound::composition::Connectors;
+use connectors_core::models::ApiResponse;
+use connectors_outbound::composition::Connectors;
 use serde_json::{Value, json};
 
 /// Records every imported call instead of storing it.

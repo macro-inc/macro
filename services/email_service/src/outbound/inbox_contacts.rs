@@ -1,7 +1,7 @@
 //! Reads the sent-message contacts stored for one inbox.
 
 use super::persistence_error::InboxPersistenceError;
-use email::domain::mailbox::contacts::list::InboxContactsRepository;
+use email_core::mailbox::contacts::list::InboxContactsRepository;
 use email_types::service::address::ContactInfoWithInteraction;
 use uuid::Uuid;
 

@@ -1,13 +1,10 @@
 use axum::{Json, extract::State};
-use entity_access::domain::{
-    models::{AdminTeamRole, Entity, EntityAccessReceipt, EntityPermission, EntityType},
-    ports::EntityAccessService,
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {entity_access_core::models::AdminTeamRole, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::cowlike::CowLike;
 use serde::{Deserialize, Serialize};
 use team_id::TeamId;
-use teams::domain::{model::SetTeamMemberPlanError, team_repo::TeamService};
+use {teams_core::model::SetTeamMemberPlanError, teams_core::team_repo::TeamService};
 use utoipa::ToSchema;
 
 use super::{PaidPlan, StripeOperationError, refuse_team_member_purchase};

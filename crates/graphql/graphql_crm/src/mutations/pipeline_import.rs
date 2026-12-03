@@ -2,7 +2,7 @@ use std::{collections::HashSet, sync::Arc};
 
 use async_graphql::{ID, InputObject, OneofObject, SimpleObject};
 use chrono::{DateTime, Utc};
-use crm::domain::pipelines::{PipelineError, PipelineService};
+use {crm_core::pipelines::PipelineError, crm_core::pipelines::PipelineService};
 use databases::domain::{
     models::{DatabaseError, OpBatch},
     storage::StorageRow,
@@ -11,10 +11,7 @@ use databases_types::{
     CellValue, CellWrite, ColumnChange, ColumnId, DatabaseOp, DateRange, EntityKind, EntityRef,
     NewOption, OpResult, OptionId, OptionRef, RowId, RowsChange, RowsResult, TableId,
 };
-use entity_access::domain::{
-    models::{EditAccessLevel, ViewAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use entity_kind::EntityType;
 use graphql_common::GraphqlPropertyEntityType;
 use graphql_properties::GraphqlPropertyValue;

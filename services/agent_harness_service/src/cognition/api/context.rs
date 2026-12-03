@@ -5,32 +5,30 @@ use agent_tools::{
     ToolEmailToolContext, ToolEntityAccessService, ToolPropertiesToolContext, ToolServiceContext,
     ToolSoupService,
 };
-use ai_chat::domain::service::MessageServiceImpl;
-use ai_chat::inbound::attachment::ChatAttachmentService;
-use ai_chat::outbound::postgres::PgChatRepo;
+use ai_chat_core::service::MessageServiceImpl;
+use ai_chat_inbound::attachment::ChatAttachmentService;
+use ai_chat_outbound::postgres::PgChatRepo;
 use attachment::provider::AttachmentProvider;
 use axum::extract::FromRef;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use channels_inbound::attachment::ChannelAttachmentService;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use connection_gateway::service::connection::ConnectionRepo;
 use document_storage_service_client::DocumentStorageServiceClient;
 use documents::inbound::attachment::DocumentAttachmentService;
-use email::inbound::attachment::EmailAttachmentService;
-use entity_access::domain::service::EntityAccessServiceImpl;
+use email_inbound::attachment::EmailAttachmentService;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use entity_registry::NonUserOwners;
+use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;
-use macro_authorization::{
-    MacroAuthJwtValidator, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-};
-use notification::domain::service::SqsNotificationIngress;
+use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
+use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::websocket::ConnectionGatewayClient;
 use search_service_client::SearchServiceClient;
 use sqlx::PgPool;
-use static_file::inbound::attachment::StaticFileAttachmentService;
-use static_file::outbound::CdnStaticFileRepo;
+use static_file_inbound::attachment::StaticFileAttachmentService;
+use static_file_outbound::CdnStaticFileRepo;
 use std::sync::{Arc, OnceLock};
 use stream::domain::StreamRepo;
 
@@ -42,24 +40,24 @@ pub type DcsAuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtVal
 
 /// Type alias for the roles-and-permissions service backed by MacroDB.
 pub type DcsUserPermissionsService =
-    roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl<
-        roles_and_permissions::outbound::pgpool::MacroDB,
+    roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl<
+        roles_and_permissions_outbound::pgpool::MacroDB,
     >;
 
 /// The AI billing gate: reads plan allowances, credits, and overage state.
 /// DCS never charges anyone.
-pub type DcsAiBillingService = ai_billing::domain::BillingServiceImpl<
-    ai_billing::outbound::RolesTeamsEntitlementSource<
+pub type DcsAiBillingService = ai_billing_core::BillingServiceImpl<
+    ai_billing_outbound::RolesTeamsEntitlementSource<
         DcsUserPermissionsService,
-        teams::outbound::team_repo::TeamRepositoryImpl,
+        teams_outbound::team_repo::TeamRepositoryImpl,
     >,
-    ai_billing::outbound::PgUsageReader,
-    ai_billing::outbound::PgBillingRepo,
-    ai_billing::outbound::HttpPaymentGateway,
+    ai_billing_outbound::PgUsageReader,
+    ai_billing_outbound::PgBillingRepo,
+    ai_billing_outbound::HttpPaymentGateway,
 >;
 
 /// Type alias for the chat model entitlement extractor wired to DCS services.
-pub type DcsChatModelAccess = ai_chat::inbound::http::extractors::ChatModelAccess<
+pub type DcsChatModelAccess = ai_chat_inbound::http::extractors::ChatModelAccess<
     DcsAuthorizationService,
     DcsUserPermissionsService,
 >;
@@ -74,9 +72,9 @@ pub type DcsAttachmentProvider = AttachmentProvider<
 >;
 
 /// Kafka-backed event broker with publish tasks tracked for graceful shutdown.
-pub type DcsEventBroker = macro_event_broker::MacroEventBrokerService<
-    macro_event_broker::KafkaEventPublisher,
-    macro_event_broker::TrackedSpawner,
+pub type DcsEventBroker = macro_event_broker_core::MacroEventBrokerService<
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::TrackedSpawner,
 >;
 
 /// Type alias for the message service wired to concrete DCS services.
@@ -90,36 +88,36 @@ pub use test::test_api_context;
 pub(crate) type NotificationIngressType = SqsNotificationIngress<SqsQueue>;
 
 pub type DcsMemoryService =
-    memory::domain::service::MemoryServiceImpl<memory::outbound::pg_memory_repo::PgMemoryRepo>;
+    memory_core::service::MemoryServiceImpl<memory_outbound::pg_memory_repo::PgMemoryRepo>;
 
 /// The AI cost service wired to the Postgres usage repo.
 pub type DcsUsageService =
-    ai_usage::domain::service::UsageServiceImpl<ai_usage::outbound::PgUsageRepo>;
+    ai_usage_core::service::UsageServiceImpl<ai_usage_outbound::PgUsageRepo>;
 
 /// The `/connectors` routes' state over the process's connectors.
-pub type DcsConnectorsRouterState = connectors::inbound::axum_router::ConnectorsRouterState<
-    connectors::outbound::composition::Connectors,
-    connectors::composition::ConnectorCatalog,
+pub type DcsConnectorsRouterState = connectors_inbound::axum_router::ConnectorsRouterState<
+    connectors_outbound::composition::Connectors,
+    connectors_outbound::composition::ConnectorCatalog,
     DcsAuthorizationService,
 >;
 
 /// The public callback routes' state over the process's server sign-ins.
 pub type DcsCallbacksState =
-    connectors::inbound::callbacks::CallbacksState<connectors::composition::ServerSignIns>;
+    connectors_inbound::callbacks::CallbacksState<connectors_outbound::composition::ServerSignIns>;
 
 /// The import pipeline service, shared between the import router and the
 /// chat toolset.
 pub type DcsImportService = agent_tools::ToolImportService;
 
 /// The onboarding orchestrator wired to the Postgres repo and the connectors.
-pub type DcsOnboardingService = onboarding::domain::service::OnboardingServiceImpl<
-    onboarding::outbound::pg_onboarding_repo::PgOnboardingRepo,
-    connectors::outbound::composition::Connectors,
+pub type DcsOnboardingService = onboarding_core::service::OnboardingServiceImpl<
+    onboarding_outbound::pg_onboarding_repo::PgOnboardingRepo,
+    connectors_outbound::composition::Connectors,
 >;
 
 /// Redis-backed rate limiting for the web routes.
 pub type WebRateLimiter =
-    rate_limit::RateLimitServiceImpl<rate_limit::RedisRateLimitAdapter<redis::Client>>;
+    rate_limit_core::RateLimitServiceImpl<rate_limit_outbound::redis::RedisRateLimitAdapter<redis::Client>>;
 
 #[derive(Clone, FromRef)]
 pub struct ApiContext {
@@ -135,9 +133,9 @@ pub struct ApiContext {
     /// Plan allowance gate for AI requests.
     pub ai_billing: Arc<DcsAiBillingService>,
     /// Shared admission for new AI operations, after authorization.
-    pub ai_admission: Arc<dyn ai_billing::AiAdmissionService>,
+    pub ai_admission: Arc<dyn ai_billing_core::AiAdmissionService>,
     /// General named decisions, with admission and metering in the Jev domain.
-    pub decisions: Arc<dyn jev_classifier::domain::decisions::DecisionService>,
+    pub decisions: Arc<dyn jev_classifier_core::decisions::DecisionService>,
     /// Bounded, one-call completions without discovery or an agent loop.
     pub tool_free_completions:
         Arc<dyn crate::cognition::service::structured_completion::ToolFreeCompletion>,
@@ -167,8 +165,8 @@ pub struct ApiContext {
     pub callbacks_state: DcsCallbacksState,
     /// The process's connections, already decided by the rules: chat loads
     /// a user's MCP tools through them.
-    pub connectors: connectors::outbound::composition::Connectors,
-    pub granola_sync: Option<Arc<dyn granola_sync::domain::service::SyncService>>,
+    pub connectors: connectors_outbound::composition::Connectors,
+    pub granola_sync: Option<Arc<dyn granola_sync_core::service::SyncService>>,
     pub import_service: Arc<DcsImportService>,
     pub onboarding_service: Arc<DcsOnboardingService>,
     /// Kafka-backed macro event broker for publishing domain events.
@@ -176,10 +174,10 @@ pub struct ApiContext {
 }
 
 impl FromRef<ApiContext>
-    for ai_chat::inbound::http::extractors::UserPermissionsState<DcsUserPermissionsService>
+    for ai_chat_inbound::http::extractors::UserPermissionsState<DcsUserPermissionsService>
 {
     fn from_ref(state: &ApiContext) -> Self {
-        ai_chat::inbound::http::extractors::UserPermissionsState(
+        ai_chat_inbound::http::extractors::UserPermissionsState(
             state.user_permissions_service.clone(),
         )
     }

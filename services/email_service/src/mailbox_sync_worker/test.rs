@@ -1,6 +1,6 @@
 use super::*;
-use email::domain::mailbox::MailboxKey;
-use email::outbound::mailbox_pg::PgMailboxSync;
+use email_core::mailbox::MailboxKey;
+use email_outbound::mailbox_pg::PgMailboxSync;
 use email_api_client_core::models::{
     MailFolder, MailFolderCatalog, MailboxChangePage, MailboxMessage, ProviderId, RoundStart,
     StreamPosition, StreamToken,

@@ -1,8 +1,8 @@
 use anyhow::Context;
 use documents_hex::domain::ports::editing::EditingWorkerService;
-use entity_access::domain::models::EntityType;
+use entity_access_core::models::EntityType;
 use model_owner::Owner;
-use properties::{EditReceipt, PropertiesService as _};
+use {properties_core::EditReceipt, properties_core::PropertiesService as _};
 
 use super::DeleteDocumentWorkerContext;
 

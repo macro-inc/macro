@@ -1,10 +1,7 @@
 use async_graphql::{Enum, ID, SimpleObject, Union};
 use chrono::{DateTime, Utc};
 use rootcause::Report;
-use scheduled_action::domain::{
-    event_trigger::{ActionTrigger, EventName, RoutineTrigger},
-    models::{ActionKind, ResolvedTaskTarget, ScheduledAction},
-};
+use {scheduled_action_core::event_trigger::ActionTrigger, scheduled_action_core::event_trigger::EventName, scheduled_action_core::event_trigger::RoutineTrigger, scheduled_action_core::models::ActionKind, scheduled_action_core::models::ResolvedTaskTarget, scheduled_action_core::models::ScheduledAction};
 use serde_json::Value;
 
 /// An AI routine the authenticated user can access.
@@ -315,7 +312,7 @@ fn agent_task(kind: &ActionKind, task: &Value) -> Option<GraphqlScheduledActionA
 }
 
 fn event_filters(
-    filters: &scheduled_action::domain::event_trigger::EventFilters,
+    filters: &scheduled_action_core::event_trigger::EventFilters,
 ) -> GraphqlScheduledActionEventsTrigger {
     GraphqlScheduledActionEventsTrigger {
         filters: filters

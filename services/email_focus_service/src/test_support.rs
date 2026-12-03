@@ -6,10 +6,7 @@ use std::{
     time::Duration,
 };
 
-use email::domain::focus::{
-    ClassifierLane, DueDateExtractor, DueDateInput, FocusClassifier, FocusClassifierError,
-    FocusEnrollment, FocusNotifier, ProfileSource, ThreadDates,
-};
+use {email_core::focus::ClassifierLane, email_core::focus::DueDateExtractor, email_core::focus::DueDateInput, email_core::focus::FocusClassifier, email_core::focus::FocusClassifierError, email_core::focus::FocusEnrollment, email_core::focus::FocusNotifier, email_core::focus::ProfileSource, email_core::focus::ThreadDates};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde_json::Value;

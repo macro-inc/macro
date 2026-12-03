@@ -3,12 +3,12 @@
 //! phone number or LID landing in the same chat, and shared viewers reading
 //! without sending.
 
-use external_chat::domain::models::ReplyBlock;
+use external_chat_core::models::ReplyBlock;
 
 use super::*;
 
 /// The customer's chat in Alice's chat list, once listed.
-async fn listed_customer_chat(world: &World) -> whatsapp_linked::domain::models::Chat {
+async fn listed_customer_chat(world: &World) -> whatsapp_linked_core::models::Chat {
     let jid = world.customer.jid().to_string();
     let chat = wait_for_rows(&world.pool, TIMEOUT, || async {
         world

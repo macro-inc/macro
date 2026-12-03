@@ -4,10 +4,8 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use bot_id::BotId;
-use entity_access::domain::models::{
-    AccessError, BotAccessScope, EditAccessLevel, EntityAccessReceipt, RequiredPermission,
-};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission};
+use entity_access_core::ports::EntityAccessService;
 use entity_kind::{Entity, EntityType};
 use entity_mutation_core::{
     DuplicateEntity, EntityMutationErrorCode, MoveEntity, capability::MoveEntityRequest,

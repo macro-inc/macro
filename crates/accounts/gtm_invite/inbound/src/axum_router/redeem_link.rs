@@ -1,7 +1,7 @@
 //! Handler for `POST /gtm-invite/redeem`.
 
 use axum::{Json, extract::State};
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 
 use super::GtmInviteRouterState;
 use super::dto::{GtmInviteOffer, RedeemGtmInviteLinkRequest};

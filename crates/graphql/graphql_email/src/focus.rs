@@ -3,7 +3,7 @@
 use std::{collections::HashMap, sync::Arc};
 
 use async_graphql::{Context, Enum, SimpleObject, dataloader::DataLoader, dataloader::Loader};
-use email::domain::focus::{FocusCategory, FocusQueries, FocusStore, ImportanceTrend, ThreadFocus};
+use {email_core::focus::FocusCategory, email_core::focus::FocusQueries, email_core::focus::FocusStore, email_core::focus::ImportanceTrend, email_core::focus::ThreadFocus};
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;

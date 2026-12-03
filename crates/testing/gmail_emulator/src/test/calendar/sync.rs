@@ -1,5 +1,5 @@
-use calendar_events::domain::models::{EventStart, EventTime};
-use calendar_events::domain::ports::GoogleCalendarProvider;
+use {calendar_events_core::models::EventStart, calendar_events_core::models::EventTime};
+use calendar_events_core::ports::GoogleCalendarProvider;
 use chrono::NaiveDate;
 use serde_json::json;
 use uuid::Uuid;

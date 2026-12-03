@@ -8,18 +8,18 @@ pub(super) const RESPONDED_FORM_ID: &str = "0199a000-0000-7000-8000-00000000f2f2
 const OTHER_RESPONDENT_ID: &str = "macro|other-respondent@macro.com";
 
 /// Another respondent's response, as ingestion records it.
-fn someone_elses_response(id: u128, form_id: &str) -> activity::ActivityRecord {
-    activity::ActivityRecord {
+fn someone_elses_response(id: u128, form_id: &str) -> activity_core::ActivityRecord {
+    activity_core::ActivityRecord {
         agent_correlation_id: None,
         agent_verb: None,
         id: Uuid::from_u128(id),
-        actor: activity::Actor::new_from_user(
+        actor: activity_core::Actor::new_from_user(
             MacroUserIdStr::parse_from_str(OTHER_RESPONDENT_ID).unwrap(),
         ),
         subject_id: OTHER_RESPONDENT_ID.to_owned(),
         entity_type: ModelEntityType::Form,
         entity_id: form_id.to_owned(),
-        action: activity::RecordedAction::Known(activity::Action::Responded),
+        action: activity_core::RecordedAction::Known(activity_core::Action::Responded),
         occurred_at: chrono::DateTime::from_timestamp(250, 0).expect("valid timestamp"),
     }
 }
@@ -34,21 +34,21 @@ async fn an_editor_reads_the_forms_timeline_responses_included() {
             2,
             ModelEntityType::Form,
             EDITABLE_FORM_ID,
-            activity::RecordedAction::Known(activity::Action::Edited),
+            activity_core::RecordedAction::Known(activity_core::Action::Edited),
             200,
         ),
         activity_record(
             1,
             ModelEntityType::Form,
             EDITABLE_FORM_ID,
-            activity::RecordedAction::Known(activity::Action::Created),
+            activity_core::RecordedAction::Known(activity_core::Action::Created),
             100,
         ),
         activity_record(
             4,
             ModelEntityType::Form,
             hidden_form_id,
-            activity::RecordedAction::Known(activity::Action::Edited),
+            activity_core::RecordedAction::Known(activity_core::Action::Edited),
             300,
         ),
     ]);

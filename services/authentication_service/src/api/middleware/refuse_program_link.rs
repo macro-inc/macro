@@ -8,10 +8,7 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{
-    AnyPrincipal, CredentialOrigin, MacroAuthorization, MacroAuthorizationState,
-    OptionalMacroAuthorizationExtractor, is_program_run,
-};
+use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::is_program_run};
 use shared_types::response::ErrorResponse;
 
 #[cfg(test)]
@@ -55,7 +52,7 @@ pub(in crate::api) async fn handler(
         Some(MacroAuthorization::Bot(_)) => true,
         _ => parts
             .headers
-            .contains_key(macro_authorization::CODE_EXECUTION_HEADER),
+            .contains_key(macro_authorization_inbound::CODE_EXECUTION_HEADER),
     };
     if program {
         tracing::warn!(

@@ -3,7 +3,7 @@
 //!
 //! Other crates call these helpers from inside their own resource-row
 //! transactions. The helpers never commit. Reads go through
-//! `entity_registry::EntityRegistryService`. Shared types live in
+//! `entity_registry_core::EntityRegistryService`. Shared types live in
 //! `shared_entity_registry`. [`OwnedEntityRegistrar`] applies the registry's
 //! domain owner-grant policy alongside the row write in the caller's transaction.
 

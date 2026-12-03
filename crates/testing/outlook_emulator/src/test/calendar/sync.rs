@@ -1,6 +1,6 @@
-use calendar_events::domain::models::{AttendeeResponseStatus, EventStart, EventTime};
-use calendar_events::domain::outlook::{OutlookCalendarReader, OutlookEventRefresh};
-use calendar_events::domain::ports::CalendarProviderErrorKind;
+use {calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::EventStart, calendar_events_core::models::EventTime};
+use {calendar_events_core::outlook::OutlookCalendarReader, calendar_events_core::outlook::OutlookEventRefresh};
+use calendar_events_core::ports::CalendarProviderErrorKind;
 use serde_json::json;
 
 use super::super::{ADA, start};

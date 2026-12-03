@@ -1,7 +1,7 @@
 use super::*;
 use crate::models::OnboardingStatus;
-use connectors::fake::{FakeConnection, FakeConnectors};
-use connectors::outbound::composition::Connectors;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use connectors_outbound::composition::Connectors;
 use std::sync::Mutex;
 
 fn user() -> MacroUserIdStr<'static> {

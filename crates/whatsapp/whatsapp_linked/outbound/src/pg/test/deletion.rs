@@ -181,7 +181,7 @@ async fn only_the_owners_session_stops_syncing_a_chat(pool: PgPool) {
         )
         .await
         .unwrap();
-    use external_chat::domain::ports::ChatRepository;
+    use external_chat_core::ports::ChatRepository;
     assert_eq!(
         linked.store.chat(binding.id).await.unwrap().unwrap().state,
         ChatState::Detached

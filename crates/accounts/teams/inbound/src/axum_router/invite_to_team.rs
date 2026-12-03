@@ -1,9 +1,6 @@
 use axum::{Json, extract::State, http::StatusCode};
-use entity_access::{
-    domain::{models::MemberTeamRole, ports::EntityAccessService},
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_user_id::{email::Email, lowercased::Lowercase};
 use model_error_response::ErrorResponse;
 

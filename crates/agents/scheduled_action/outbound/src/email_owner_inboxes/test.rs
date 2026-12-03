@@ -1,5 +1,5 @@
 use super::*;
-use email::outbound::EmailPgRepo;
+use email_outbound::EmailPgRepo;
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;

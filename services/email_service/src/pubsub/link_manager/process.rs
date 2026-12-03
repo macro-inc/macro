@@ -1,6 +1,6 @@
 use crate::pubsub::link_manager::context::LinkManagerContext;
 use anyhow::Context;
-use email::domain::mailbox::link_manager::LinkManagerDisposition;
+use email_core::mailbox::link_manager::LinkManagerDisposition;
 use email_types::service::pubsub::LinkManagerMessage;
 use sqs_worker::cleanup_message;
 

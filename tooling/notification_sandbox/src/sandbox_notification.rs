@@ -1,10 +1,10 @@
 use email_formatting::EmailDigestNotification;
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::models::apple::APNSPushNotification;
-use notification::domain::models::mobile::NotifCollapseKey;
-use notification::domain::models::queue_message::EmailContent;
-use notification::domain::models::rate_limit::{RateLimitConfig, RateLimitKey};
-use notification::domain::models::{Notification, NotificationExtEmail, NotificationExtIos};
+use notification_core::models::apple::APNSPushNotification;
+use notification_core::models::mobile::NotifCollapseKey;
+use notification_core::models::queue_message::EmailContent;
+use {notification_core::models::rate_limit::RateLimitConfig, notification_core::models::rate_limit::RateLimitKey};
+use {notification_core::models::Notification, notification_core::models::NotificationExtEmail, notification_core::models::NotificationExtIos};
 use serde::{Deserialize, Serialize};
 
 /// A minimal notification type for sandbox testing.

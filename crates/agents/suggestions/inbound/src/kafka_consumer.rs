@@ -14,18 +14,15 @@ use std::future::Future;
 use std::str::FromStr as _;
 use std::time::Duration;
 
-use channels::domain::broker_events::{ChannelMacroEvent, ChannelTopicEvent};
+use {channels_core::broker_events::ChannelMacroEvent, channels_core::broker_events::ChannelTopicEvent};
 use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent};
-use email::domain::events::{EmailMacroEvent, EmailTopicEvent};
+use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent};
 use entity_kind::EntityType;
-use folder::domain::events::{ProjectMacroEvent, ProjectTopicEvent};
+use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use macro_event_broker::{
-    EventConsumer, KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _,
-    MacroEventConsumerService, MessageWrapper,
-};
-use messages::domain::models::MessageParent;
-use messages::outbound::broker::{MessageMacroEvent, MessageTopicEvent};
+use {macro_event_broker_core::EventConsumer, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService, macro_event_broker_core::MessageWrapper};
+use messages_core::models::MessageParent;
+use {messages_outbound::broker::MessageMacroEvent, messages_outbound::broker::MessageTopicEvent};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
 use rootcause::Report;
@@ -34,7 +31,7 @@ use tracing::Instrument as _;
 use suggestions_core::ports::ResolveSuggestions;
 use suggestions_core::resolution::{Item, ResolutionEvent};
 
-macro_event_broker::declare_topics!(
+macro_event_broker_core::declare_topics!(
     SuggestionEvent: DocumentMacroEvent,
     ChannelMacroEvent,
     MessageMacroEvent,
@@ -66,7 +63,7 @@ trait CommittingConsumer: EventConsumer<SuggestionEvent> {
 impl CommittingConsumer for SuggestionKafkaAdapter {
     fn commit(
         &self,
-        message: &macro_event_broker::KafkaMessage<BorrowedMessage<'_>>,
+        message: &macro_event_broker_outbound::KafkaMessage<BorrowedMessage<'_>>,
     ) -> Result<(), Report> {
         self.commit_message(message, CommitMode::Sync)
     }

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use entity_registry::{BotFacts, EntityRegistryResult, OwnerGrantPolicy};
+use {entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult, entity_registry_core::OwnerGrantPolicy};
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -1210,7 +1210,7 @@ const OWNER_ONLY_ID: &str = "10000000-0000-0000-0000-000000000005";
 fn assert_refused<T: std::fmt::Debug, E: std::fmt::Debug>(outcome: Result<T, E>) {
     let error = format!("{:?}", outcome.expect_err("a sharing refusal"));
     assert!(
-        error.contains(agent_correlation::context::SharingRefused::MESSAGE),
+        error.contains(agent_attribution::context::SharingRefused::MESSAGE),
         "expected a sharing refusal, got {error}"
     );
 }
@@ -1232,8 +1232,8 @@ async fn parent_of(pool: &Pool<Postgres>, id: &str) -> Option<String> {
 async fn a_scoped_session_cant_file_a_folder_in_a_shared_one(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let repo = test_repo(pool.clone());
     let create_in = |parent: &str| CreateProjectArgs {

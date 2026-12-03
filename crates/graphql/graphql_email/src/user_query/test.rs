@@ -2,13 +2,7 @@ use std::sync::{Arc, Mutex};
 
 use async_graphql::{EmptyMutation, EmptySubscription, Schema};
 use chrono::{TimeZone, Utc};
-use email::domain::{
-    models::{
-        EmailErr, EmailSyncStatus, LabelListVisibility, LabelType, LinkLabel,
-        MessageListVisibility, UserEmailLink, UserEmailLinkSettings, UserProvider,
-    },
-    ports::EmailUserService,
-};
+use {email_core::models::EmailErr, email_core::models::EmailSyncStatus, email_core::models::LabelListVisibility, email_core::models::LabelType, email_core::models::LinkLabel, email_core::models::MessageListVisibility, email_core::models::UserEmailLink, email_core::models::UserEmailLinkSettings, email_core::models::UserProvider, email_core::ports::EmailUserService};
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
 use uuid::Uuid;
 
@@ -28,13 +22,13 @@ impl EmailUserService for FakeEmailUserService {
         &self,
         macro_id: MacroUserIdStr<'static>,
         link_id: Uuid,
-    ) -> Result<Vec<email::domain::senders::SendAsAddress>, EmailErr> {
+    ) -> Result<Vec<email_core::senders::SendAsAddress>, EmailErr> {
         self.requested_users.lock().unwrap().push(macro_id);
         if link_id == Uuid::from_u128(3) {
             return Err(EmailErr::SendAsPermissionRequired);
         }
         assert_eq!(link_id, Uuid::from_u128(2));
-        Ok(vec![email::domain::senders::SendAsAddress {
+        Ok(vec![email_core::senders::SendAsAddress {
             email_address: EmailStr::try_from("alias@example.com".to_owned()).unwrap(),
             display_name: Some("Alias".to_owned()),
             verified: true,

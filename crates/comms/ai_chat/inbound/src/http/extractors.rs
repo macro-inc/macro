@@ -10,12 +10,9 @@ use axum::extract::{FromRef, FromRequestParts};
 use axum::http::StatusCode;
 use axum::http::request::Parts;
 use axum::response::IntoResponse;
-use macro_authorization::{
-    ActingUser, MacroAuthorizationExtractor, MacroAuthorizationRejection,
-    MacroAuthorizationService, MacroAuthorizationState,
-};
-use roles_and_permissions::domain::model::PermissionId;
-use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
+use {macro_authorization_inbound::ActingUser, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::MacroAuthorizationRejection, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
+use roles_and_permissions_core::model::PermissionId;
+use roles_and_permissions_core::port::UserRolesAndPermissionsService;
 
 /// Axum sub-state carrying the roles-and-permissions service used by
 /// [`ChatModelAccess`].

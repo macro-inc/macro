@@ -1,10 +1,10 @@
 use crate::api::context::{AuthorizationService, EntityAccessService};
 use axum::extract::State;
 use axum::{Extension, extract::Path, http::StatusCode, response::IntoResponse};
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 #[allow(unused_imports)]
 use futures::stream::TryStreamExt;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::OwnerAccessLevel;
 use serde::Deserialize;
 use shared_types::document::DocumentBasic;

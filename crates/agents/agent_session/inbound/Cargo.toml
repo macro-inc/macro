@@ -14,48 +14,23 @@ ai_tools = [
   "agent_session_core/ai_tools",
 ]
 cli = ["outbound", "agent_session_core/cli"]
-inbound = [
-  "agent_session_core/admission",
-  "entity_access/inbound",
-  "macro_authorization/axum",
-  "schema",
-  "agent_session_core/inbound",
-]
-outbound = [
-  "agent_session_core/admission",
-  "bots/outbound",
-  "macro_user_id/sqlx",
-  "macro_authorization/axum",
-  "agent_session_core/outbound",
-]
-schema = [
-  "activity/schema",
-  "agent_runtime_protocol/utoipa",
-  "macro_user_id/schema",
-  "trigger_context/schema",
-  "agent_session_core/schema",
-]
+inbound = ["agent_session_core/admission", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "schema", "agent_session_core/inbound"]
+outbound = ["agent_session_core/admission", "bots_core/outbound", "bots_core/ports", "macro_user_id/sqlx", "agent_session_core/outbound"]
+schema = ["activity_core/schema", "agent_runtime_protocol/utoipa", "macro_user_id/schema", "trigger_context/schema", "agent_session_core/schema"]
 test-utils = ["agent_fold/test-utils", "agent_session_core/test-utils"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true, features = ["schema"] }
 agent_fold = { workspace = true, default-features = true }
 agent_runtime_protocol = { workspace = true, default-features = true, features = ["utoipa"] }
 agent_session_core = { workspace = true, default-features = false, features = ["admission", "inbound", "schema"] }
-ai_billing = { workspace = true }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true }
-bots = { workspace = true }
 chrono = { workspace = true }
-entity_access = { workspace = true, features = ["ports", "inbound"] }
-entity_registry = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true, features = ["schema"] }
 macro_uuid = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["ports", "schema"] }
 model_owner = { workspace = true }
 nom = { workspace = true }
 permissions_types = { workspace = true }
@@ -68,6 +43,16 @@ tracing = { workspace = true }
 trigger_context = { workspace = true, features = ["schema"] }
 utoipa = { workspace = true }
 uuid = { workspace = true }
+activity_core = {workspace = true, features = ["schema"], default-features = false}
+ai_billing_core = {workspace = true, default-features = false}
+ai_billing_inbound = {workspace = true, default-features = false}
+bots_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_registry_core = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["ports", "schema"], default-features = false}
 
 [dev-dependencies]
 agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
@@ -75,9 +60,7 @@ agent_fold = { workspace = true, default-features = true, features = ["test-util
 agent_session_outbound = { workspace = true, default-features = false }
 axum = { workspace = true, features = ["ws"] }
 bot_id = { workspace = true, features = ["test-utils"] }
-entity_access = { workspace = true, default-features = true }
 harness_id = { workspace = true, features = ["test-utils"] }
-messages = { workspace = true, default-features = true, features = ["outbound"] }
 model_user = { workspace = true }
 rootcause = { workspace = true }
 sqlx = { workspace = true, features = ["json"] }

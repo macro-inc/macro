@@ -1,19 +1,15 @@
 use agent_runtime_protocol::domain::action::AgentAction;
 use agent_session::domain::model::{AgentMcpServers, AgentSessionId};
-use agent_trigger::domain::broker_events::{
-    AgentAssignedToTaskEvent, AgentBotMentionedEvent, AgentConversationMessageEvent,
-    AgentMentionedEvent, AgentTriggerTopicEvent, ChannelEventMetadata, ExistingAgentSessionEvent,
-    NewAgentSessionEvent, ThreadEventMetadata, ThreadMessageKind,
-};
+use {agent_trigger_core::broker_events::AgentAssignedToTaskEvent, agent_trigger_core::broker_events::AgentBotMentionedEvent, agent_trigger_core::broker_events::AgentConversationMessageEvent, agent_trigger_core::broker_events::AgentMentionedEvent, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::ChannelEventMetadata, agent_trigger_core::broker_events::ExistingAgentSessionEvent, agent_trigger_core::broker_events::NewAgentSessionEvent, agent_trigger_core::broker_events::ThreadEventMetadata, agent_trigger_core::broker_events::ThreadMessageKind};
 use bot_id::{BotId, MACRO_CODER_BOT_ID};
 use channel_sender::ChannelSender;
-use channels::domain::broker_events::ChannelMessagePostedMetadata;
-use channels::domain::models::ChannelType;
+use channels_core::broker_events::ChannelMessagePostedMetadata;
+use channels_core::models::ChannelType;
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::events::MessagePostedMetadata;
-use messages::domain::models::MessageParent;
+use messages_core::events::MessagePostedMetadata;
+use messages_core::models::MessageParent;
 use trigger_context::{
     AddressedBy, ContextAttachment, ContextMessage, ContextPerson, ContextThread,
     DiscussionContext, DiscussionSurface, FollowUpContext, ReplyTarget, TaskAssignedContext,
@@ -26,7 +22,7 @@ use agent_harness_core::model::{
     StaticFileLinks,
 };
 use agent_runtime_protocol::domain::action::PromptAttachment;
-use channels::domain::broker_events::ChannelEventAttachment;
+use channels_core::broker_events::ChannelEventAttachment;
 
 fn mention_origin(open: &OpenSession) -> &MentionOrigin {
     let SessionOrigin::Mention(origin) = &open.origin else {
@@ -233,7 +229,7 @@ fn a_managed_channel_message_forwards_to_its_session() {
     let announce = deliver.announce.expect("a channel prompt offers an origin");
     assert_eq!(
         announce.parent,
-        messages::domain::models::MessageParent::Channel(Uuid::from_u128(1))
+        messages_core::models::MessageParent::Channel(Uuid::from_u128(1))
     );
     assert_eq!(announce.thread_id, Uuid::from_u128(2));
     assert_eq!(announce.message_id, Uuid::from_u128(2));
@@ -259,7 +255,7 @@ fn an_external_channel_message_announces_only() {
     assert_eq!(prompt.content, "@claude fix the tests");
     assert_eq!(
         prompt.origin.parent,
-        messages::domain::models::MessageParent::Channel(Uuid::from_u128(1))
+        messages_core::models::MessageParent::Channel(Uuid::from_u128(1))
     );
     assert_eq!(prompt.origin.thread_id, Uuid::from_u128(2));
 }
@@ -404,7 +400,7 @@ fn an_assignment_with_context_prompts_with_instructions_and_carries_the_task() {
     };
     assert_eq!(
         origin.prompt,
-        agent_trigger::domain::task_assignment::assignment_instructions(&document())
+        agent_trigger_core::task_assignment::assignment_instructions(&document())
     );
     assert_eq!(origin.context, Some(context));
 }

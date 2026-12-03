@@ -7,7 +7,7 @@ use ratatui::widgets::{Cell, Paragraph, Row, Table};
 use super::super::layout::{ago, status_style};
 use super::super::theme::{ACCENT, DIM, WARN, card};
 use crate::tui::app::App;
-use harnesses::domain::models::HarnessSession;
+use harnesses_core::models::HarnessSession;
 
 /// What the Status column says. A session whose running agent holds a
 /// replaced Macro credential says so instead of its status: its Macro calls

@@ -1,10 +1,8 @@
 //! The [`ColumnDefinitionStore`] port over the properties domain: a column's
 //! definition is a `property_definitions` row owned by its database.
 
-use properties::domain::database_definition_writer::{
-    DatabaseDefinitionWriter, NewDatabaseDefinition,
-};
-use properties::domain::ports::PropertiesRepo;
+use {properties_core::database_definition_writer::DatabaseDefinitionWriter, properties_core::database_definition_writer::NewDatabaseDefinition};
+use properties_core::ports::PropertiesRepo;
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::service::property_option::PropertyOptionValue;
 use properties_types::{DataType, EntityType};

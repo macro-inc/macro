@@ -1466,8 +1466,8 @@ async fn a_legacy_notion_write_stopped_after_its_fence_writes_nothing(pool: PgPo
 }
 
 /// Connectors for a user with no connections: these paths never read one.
-type NoConnector = connectors::composition::Connectors;
+type NoConnector = connectors_outbound::composition::Connectors;
 
 fn no_connections() -> Arc<NoConnector> {
-    Arc::new(connectors::fake::FakeConnectors::new().build())
+    Arc::new(connectors_outbound::fake::FakeConnectors::new().build())
 }

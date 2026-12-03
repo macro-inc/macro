@@ -7,14 +7,7 @@ version = "0.1.0"
 [features]
 axum = ["activity_core/reads", "activity_core/schema", "activity_core/axum"]
 json_schema = ["activity_core/reads", "activity_core/json_schema"]
-consumer = [
-  "dep:kafka_util",
-  "dep:tokio-util",
-  "dep:rdkafka",
-  "dep:rootcause",
-  "macro_event_broker/outbound",
-  "activity_core/consumer",
-]
+consumer = ["dep:kafka_util", "dep:tokio-util", "dep:rdkafka", "dep:rootcause", "macro_event_broker_outbound/outbound", "activity_core/consumer"]
 default = [
   "consumer",
   "outbound",
@@ -31,7 +24,6 @@ chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
 entity_kind = { workspace = true }
 kafka_util = { workspace = true, optional = true }
-macro_event_broker = { workspace = true }
 macro_user_id = { workspace = true }
 rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true, optional = true }
@@ -40,9 +32,11 @@ sqlx = { workspace = true, features = ["json"], optional = true }
 tokio-util = { workspace = true, features = ["rt"], optional = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-agent_correlation = { workspace = true }
 bot_id = { workspace = true }
 chrono-tz = { workspace = true }
 macro_db_migrator = { workspace = true }
+agent_attribution = {workspace = true}

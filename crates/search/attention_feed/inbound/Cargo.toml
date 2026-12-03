@@ -5,12 +5,13 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["entity_access/inbound", "attention_feed_core/inbound"]
+inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "attention_feed_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 attention_feed_core = { workspace = true, default-features = false, features = ["inbound"] }
-entity_access = { workspace = true, features = ["ports", "inbound"] }
 futures = { workspace = true }
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}

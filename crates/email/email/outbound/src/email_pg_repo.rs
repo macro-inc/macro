@@ -12,7 +12,7 @@ use email_core::{
         DraftAttachmentRepo, EmailRepo, EmailUserRepo, LinkEmailSettings, RecipientsByMessageId,
     },
 };
-use entity_access::domain::ports::UserSourceIds;
+use entity_access_core::ports::UserSourceIds;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool};
 use std::collections::HashMap;
@@ -54,7 +54,7 @@ mod thread;
 mod test;
 
 pub(crate) type RuleDiscoveryPort =
-    dyn crm::domain::email_rule_discovery::EmailRuleDiscoveryService<PgConnection>;
+    dyn crm_core::email_rule_discovery::EmailRuleDiscoveryService<PgConnection>;
 
 /// Opens a transaction that gives up on a lock it cannot get within 5 s
 /// (SQLSTATE 55P03). Every user write that locks an inbox's link row runs in
@@ -103,7 +103,7 @@ pub(crate) enum PreviewReadError {
     #[error(transparent)]
     Database(#[from] sqlx::Error),
     #[error(transparent)]
-    Rules(#[from] crm::domain::model::CrmError),
+    Rules(#[from] crm_core::model::CrmError),
     #[error("selected email rule discovery is not configured")]
     RuleDiscoveryUnavailable,
     #[error("selected email rule discovery is incomplete")]
@@ -117,7 +117,7 @@ pub(crate) enum PreviewReadError {
 impl From<PreviewReadError> for EmailErr {
     fn from(error: PreviewReadError) -> Self {
         match error {
-            PreviewReadError::Rules(crm::domain::model::CrmError::EmailRuleLimitExceeded(
+            PreviewReadError::Rules(crm_core::model::CrmError::EmailRuleLimitExceeded(
                 limit,
             )) => Self::EmailRuleLimitExceeded(limit),
             other => Self::RepoErr(anyhow::Error::new(other)),

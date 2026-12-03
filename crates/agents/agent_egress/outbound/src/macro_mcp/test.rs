@@ -1,6 +1,6 @@
 use super::*;
 use agent_egress_core::model::{AgentSessionId, McpServerSlug};
-use connectors::Selection;
+use connectors_core::models::Selection;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -302,14 +302,14 @@ fn a_routine_token_signs_its_routine_and_scope() {
         SignedClaims::routine(
             None,
             routine,
-            Some(agent_correlation::scope::SessionScope::DryRun)
+            Some(agent_attribution::scope::SessionScope::DryRun)
         ),
         SignedClaims {
             agent_id: None,
             agent_via: None,
             agent_session_id: None,
             agent_correlation_id: None,
-            agent_scope: Some(agent_correlation::scope::SessionScope::DryRun),
+            agent_scope: Some(agent_attribution::scope::SessionScope::DryRun),
             routine_id: Some(routine),
         }
     );

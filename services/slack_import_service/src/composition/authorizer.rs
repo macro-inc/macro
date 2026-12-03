@@ -2,19 +2,12 @@
 
 use std::collections::HashSet;
 
-use channels::domain::models::{ChannelType, ParticipantRole};
+use {channels_core::models::ChannelType, channels_core::models::ParticipantRole};
 use channels_outbound::pg_channels_repo::historical;
-use entity_access::domain::{
-    models::{AccessError, AdminTeamRole, EntityType},
-    ports::EntityAccessService,
-};
-use import::{domain::models::ImportTargetKey, outbound::pg_import_repo::targets};
+use {entity_access_core::models::AccessError, entity_access_core::models::AdminTeamRole, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
+use {import_core::models::ImportTargetKey, import_outbound::pg_import_repo::targets};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use slack_integration::domain::{
-    importer::targets::{TargetAccess, TargetFacts, TargetKind, authorize_target},
-    models::*,
-    ports::{ImportAuthorizer, PortResult},
-};
+use {slack_integration_core::importer::targets::TargetAccess, slack_integration_core::importer::targets::TargetFacts, slack_integration_core::importer::targets::TargetKind, slack_integration_core::importer::targets::authorize_target, slack_integration_core::models::*, slack_integration_core::ports::ImportAuthorizer, slack_integration_core::ports::PortResult};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 

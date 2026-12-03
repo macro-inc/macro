@@ -13,30 +13,21 @@ default = [
   "call_core/ports",
   "call_core/default",
 ]
-inbound = [
-  "entity_access/inbound",
-  "item_filters/schema",
-  "call_core/ports",
-  "call_core/inbound",
-]
+inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "item_filters/schema", "call_core/ports", "call_core/inbound"]
 outbound = ["call_core/ports", "call_core/outbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_loop = { workspace = true }
-ai_usage = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 bot_id = { workspace = true }
 call_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
-channels = { workspace = true }
 chrono = { workspace = true }
 cloudfront_sign = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 entity_access_db_utils = { workspace = true }
 entity_kind = { workspace = true }
-feature_flags = { workspace = true }
 filter_ast = { workspace = true }
 futures = { workspace = true }
 item_filters = { workspace = true, default-features = true }
@@ -45,8 +36,6 @@ livekit-protocol = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages = { workspace = true, features = ["ports"] }
-notification = { workspace = true, default-features = true }
 permissions_types = { workspace = true }
 pgvector = { workspace = true }
 rootcause = { workspace = true }
@@ -57,14 +46,21 @@ tokio = { workspace = true, features = ["macros"] }
 tracing = { workspace = true }
 urlencoding = { workspace = true }
 uuid = { workspace = true }
+ai_usage_core = {workspace = true, default-features = false}
+channels_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+feature_flags_core = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["ports"], default-features = false}
+notification_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 call_core = { workspace = true, default-features = false, features = ["ports", "test-utils"] }
 base64 = { workspace = true }
 channels_outbound = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
-macro_event_broker = { workspace = true }
 rootcause = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }
+macro_event_broker_core = {workspace = true, default-features = false}

@@ -22,7 +22,7 @@ async fn judge_accuracy_baseline(pool: PgPool) {
     let _ = openai_key();
     let corpus = load_corpus();
     let judge =
-        AgentDuplicateJudge::new(ai_usage::outbound::composition::pg_recorder(pool.clone()));
+        AgentDuplicateJudge::new(ai_usage_outbound::composition::pg_recorder(pool.clone()));
 
     let outcomes: Vec<PairOutcome> = futures::stream::iter(&corpus.pairs)
         .map(|pair| {

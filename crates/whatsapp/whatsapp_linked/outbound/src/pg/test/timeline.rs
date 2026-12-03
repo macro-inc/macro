@@ -18,10 +18,10 @@ async fn shared_viewer_without_whatsapp_reads_history_and_unread_but_cannot_send
     .await
     .unwrap();
     tx.commit().await.unwrap();
-    let access_service = entity_access::domain::service::EntityAccessServiceImpl::new(
+    let access_service = entity_access_core::service::EntityAccessServiceImpl::new(
         entity_access_outbound::PgAccessRepository::new(pool.clone()),
     );
-    use entity_access::domain::ports::EntityAccessService;
+    use entity_access_core::ports::EntityAccessService;
     let receipt = access_service
         .generate_entity_access_receipt::<MessageView>(
             &macro_user_id::user_id::MacroUserIdStr::try_from(CAROL.to_owned())
@@ -49,7 +49,7 @@ async fn shared_viewer_without_whatsapp_reads_history_and_unread_but_cannot_send
             .to_owned()
             .try_into()
             .unwrap(),
-        entity_access::domain::models::BotReceiptScope::User {
+        entity_access_core::models::BotReceiptScope::User {
             acting_user: CAROL.to_owned().try_into().unwrap(),
         },
         Entity {
@@ -233,7 +233,7 @@ async fn notifications_are_once_for_live_messages_and_never_history_or_edits(poo
     let (linked, session, _, _, alice, _) = adopted(&pool).await;
     let notifications = Arc::new(Notifications::default());
     let effects =
-        external_chat::domain::effects::EffectsService::new(linked.store, notifications.clone());
+        external_chat_core::effects::EffectsService::new(linked.store, notifications.clone());
     let mut history = text(40, CUSTOMER_JID, "HISTORY", "old message");
     if let InboundKind::Message(message) = &mut history.kind {
         message.history = true;
@@ -346,8 +346,8 @@ async fn canonical_team_sharing_is_owner_only_and_reversible(pool: PgPool) {
         .unwrap();
     // Public links grant known-ID access, never global group discovery.
     assert!(linked.chats.list(&person(CAROL)).await.unwrap().is_empty());
-    use entity_access::domain::ports::EntityAccessService;
-    let access = entity_access::domain::service::EntityAccessServiceImpl::new(
+    use entity_access_core::ports::EntityAccessService;
+    let access = entity_access_core::service::EntityAccessServiceImpl::new(
         entity_access_outbound::PgAccessRepository::new(pool.clone()),
     );
     let carol = macro_user_id::user_id::MacroUserIdStr::try_from(CAROL.to_owned()).unwrap();

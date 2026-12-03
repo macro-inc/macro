@@ -6,22 +6,14 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_correlation = { workspace = true }
 agent_session = { workspace = true }
 axum = { workspace = true }
-channels = { workspace = true, default-features = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 documents = { workspace = true, features = ["outbound", "ports"] }
-email = { workspace = true, features = ["outbound"] }
 entity_kind = { workspace = true }
-entity_registry = { workspace = true, features = ["axum"] }
-folder = { workspace = true }
 kafka_util = { workspace = true }
-macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
-macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
 macro_uuid = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
 rdkafka = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -29,26 +21,39 @@ suggestions_core = { workspace = true, default-features = false }
 tokio = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+agent_attribution = {workspace = true}
+channels_core = {workspace = true, default-features = false}
+email_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+entity_registry_core = {workspace = true, features = ["axum"], default-features = false}
+entity_registry_inbound = {workspace = true, features = ["axum"], default-features = false}
+folder_core = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+messages_core = {workspace = true, features = ["broker", "outbound", "ports"], default-features = false}
+messages_outbound = {workspace = true, features = ["broker", "outbound", "ports"], default-features = false}
 
 [dev-dependencies]
-thiserror = { workspace = true }
-suggestions_db_utils = { workspace = true }
-async-trait = { workspace = true }
-feature_flags = { workspace = true }
-futures = { workspace = true }
+thiserror = {workspace = true}
+suggestions_db_utils = {workspace = true}
+async-trait = {workspace = true}
+futures = {workspace = true}
 bot_id = { workspace = true }
-macro_db_migrator = { workspace = true }
-macro_user_id = { workspace = true }
-model_owner = { workspace = true }
-model_user = { workspace = true }
-serde_json = { workspace = true }
-sqlx = { workspace = true }
-suggestions_outbound = { workspace = true, default-features = false }
+macro_db_migrator = {workspace = true}
+macro_user_id = {workspace = true}
+model_owner = {workspace = true}
+model_user = {workspace = true}
+serde_json = {workspace = true}
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+suggestions_outbound = {workspace = true, default-features = false}
 tokio = { workspace = true, features = ["test-util"] }
 tokio-util = { workspace = true }
-tower = { workspace = true }
+tower = {workspace = true, features = ["util"]}
 
 # Used by the shared Postgres harness in ../tests/support, which the tests
 # include by path and cargo shear does not follow.
+feature_flags_core = {workspace = true}
+feature_flags_outbound = {workspace = true}
 [package.metadata.cargo-shear]
 ignored = ["async-trait", "feature_flags", "futures", "suggestions_db_utils", "thiserror"]

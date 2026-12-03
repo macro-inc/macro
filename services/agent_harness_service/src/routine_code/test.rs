@@ -230,7 +230,7 @@ async fn a_step_waits_for_a_free_slot_before_its_credential_and_gives_up_after_f
             Arc::new(NoChecks),
             RecordedTokens::default(),
             code_execution_core::SdkEndpoints::default(),
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
             None,
             Arc::new(NoTimeZones),
         )
@@ -373,7 +373,7 @@ async fn a_dry_run_token_is_refused_every_write() {
         Arc::new(NoChecks),
         SignedTokens,
         code_execution_core::SdkEndpoints::default(),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
         None,
         Arc::new(NoTimeZones),
     );
@@ -424,7 +424,7 @@ async fn a_dry_run_token_is_refused_every_write() {
             macro_auth::middleware::decode_jwt::JwtValidationArgs::testing_macro_token(
                 "fixture", PUBLIC,
             ),
-            agent_correlation::inbound::enforce_signed_scope,
+            agent_correlation_inbound::enforce_signed_scope,
         ));
     let status = |token: String, method: &'static str, path: &'static str| {
         let api = api.clone();
@@ -535,7 +535,7 @@ mod real_deno {
             checker,
             FixedToken,
             endpoints,
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
             None,
             Arc::new(NoTimeZones),
         );

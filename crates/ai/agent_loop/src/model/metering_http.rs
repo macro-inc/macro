@@ -10,10 +10,7 @@
 
 use std::time::Duration;
 
-use ai_usage::financial::{
-    ProviderModel, ProviderOutcome, ProviderRequestId, TrustedTokenUsage, UnresolvedReason,
-    UsageEvidence,
-};
+use {ai_usage_core::financial::ProviderModel, ai_usage_core::financial::ProviderOutcome, ai_usage_core::financial::ProviderRequestId, ai_usage_core::financial::TrustedTokenUsage, ai_usage_core::financial::UnresolvedReason, ai_usage_core::financial::UsageEvidence};
 use bytes::Bytes;
 use futures::StreamExt;
 use genai_telemetry::{GenAiSpanExt as _, attr};

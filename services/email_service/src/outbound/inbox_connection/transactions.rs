@@ -1,5 +1,5 @@
 use super::*;
-use email::domain::mailbox::initialization::InitializationError;
+use email_core::mailbox::initialization::InitializationError;
 
 pub struct PgConnectionTransactions(pub sqlx::PgPool);
 

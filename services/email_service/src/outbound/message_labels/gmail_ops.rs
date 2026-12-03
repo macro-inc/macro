@@ -2,12 +2,9 @@
 use crate::outbound::email_api::GmailApi;
 use crate::outbound::persistence_error::InboxPersistenceError;
 use anyhow::Context;
-use email::domain::message_labels::gmail_ops::{
-    GmailLabelWrites, GmailMailboxOperations, GmailOpsLinks, GmailOpsRetryQueue, LabelWriteRevert,
-    LabelWriteTurn, RevertedMessageFlag,
-};
-use email::domain::message_labels::state as label_state;
-use email::outbound::label_state_pg::{PgLabelCatalog, PgLabelState};
+use {email_core::message_labels::gmail_ops::GmailLabelWrites, email_core::message_labels::gmail_ops::GmailMailboxOperations, email_core::message_labels::gmail_ops::GmailOpsLinks, email_core::message_labels::gmail_ops::GmailOpsRetryQueue, email_core::message_labels::gmail_ops::LabelWriteRevert, email_core::message_labels::gmail_ops::LabelWriteTurn, email_core::message_labels::gmail_ops::RevertedMessageFlag};
+use email_core::message_labels::state as label_state;
+use {email_outbound::label_state_pg::PgLabelCatalog, email_outbound::label_state_pg::PgLabelState};
 use email_api_client_core::models::EmailApiError;
 use email_db_client::labels::pending_writes;
 use email_types::gmail::gmail_ops::GmailOpsPubsubMessage;

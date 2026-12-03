@@ -16,15 +16,9 @@ use documents_core::{
     ports::{DocumentService, create::DocumentCreationService},
     presentation::{PresentationEditOutcome, PresentationError},
 };
-use entity_access::{
-    domain::{
-        models::{EditAccessLevel, EntityType, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::{DocumentAccessExtractor, principal_entity_access_receipt},
-};
-use entity_registry::CreationPrincipalExtractor;
-use macro_authorization::{AnyPrincipal, MacroAuthorizationExtractor, MacroAuthorizationService};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor, entity_access_inbound::axum_extractors::principal_entity_access_receipt};
+use entity_registry_inbound::CreationPrincipalExtractor;
+use {macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 use pptx_engine::EditOp;
 use shared_types::document::{DocumentBasic, FileType};
 

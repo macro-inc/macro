@@ -1,7 +1,7 @@
 //! `mail.received` on the `macro.agent_mail` Kafka topic.
 
 use agent_mail_events::{AgentMailMacroEvent, MailReceivedMetadata};
-use macro_event_broker::{EventBrokerError, MacroEventBroker};
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEventBroker};
 
 use agent_mailbox_core::models::ReceivedMail;
 use agent_mailbox_core::ports::MailEvents;

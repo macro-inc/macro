@@ -10,13 +10,14 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = { workspace = true }
-channels = { workspace = true, default-features = true, features = ["ports"] }
 channels_outbound = { workspace = true, default-features = true }
 datastore_env_vars = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_user_id = { workspace = true }
 sqlx = { workspace = true }
-teams = { workspace = true, features = ["outbound", "ports"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+channels_core = {workspace = true, features = ["ports"], default-features = false}
+teams_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+teams_outbound = {workspace = true, features = ["outbound"], default-features = false}

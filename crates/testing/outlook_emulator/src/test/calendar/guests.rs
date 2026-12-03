@@ -1,8 +1,6 @@
-use calendar_events::domain::models::{AttendeeResponseStatus, CalendarAttendeeInput};
-use calendar_events::domain::outlook::automatic_decline::{
-    AutomaticDeclineProvider, AwaySubmissionOutcome,
-};
-use calendar_events::domain::ports::CalendarMutationProvider;
+use {calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarAttendeeInput};
+use {calendar_events_core::outlook::automatic_decline::AutomaticDeclineProvider, calendar_events_core::outlook::automatic_decline::AwaySubmissionOutcome};
+use calendar_events_core::ports::CalendarMutationProvider;
 use serde_json::json;
 
 use super::super::{ADA, BOB, start};
@@ -11,7 +9,7 @@ use super::{draft, refreshed, stored, stored_id, target, timed};
 const SEED: &str = "mailboxes:\n  - email: ada@example.com\n    name: Ada Example\n  - email: bob@example.com\n    name: Bob Example\n";
 
 fn response_of(
-    attendees: &[calendar_events::domain::models::CalendarAttendee],
+    attendees: &[calendar_events_core::models::CalendarAttendee],
     email: &str,
 ) -> AttendeeResponseStatus {
     attendees

@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_correlation = { workspace = true }
 agent_egress_core = { workspace = true, default-features = false }
 agent_runtime_protocol = { workspace = true, default-features = true }
 agent_session = { workspace = true, default-features = true }
@@ -14,9 +13,7 @@ async-trait = { workspace = true }
 base64 = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
-connectors = { workspace = true }
 futures = { workspace = true }
-github = { workspace = true, features = ["outbound", "ports", "sync"] }
 http = { workspace = true }
 http-body-util = { workspace = true }
 httpdate = { workspace = true }
@@ -41,11 +38,14 @@ tokio = { workspace = true, features = ["rt", "sync", "time", "macros"] }
 tracing = { workspace = true }
 url = { workspace = true }
 uuid = { workspace = true }
+agent_attribution = {workspace = true}
+connectors_core = {workspace = true, default-features = false}
+connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+github_core = {workspace = true, features = ["ports", "sync"], default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 bytes = { workspace = true }
-connectors = { workspace = true, features = ["test-fakes"] }
 futures = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }

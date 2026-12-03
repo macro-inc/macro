@@ -7,7 +7,7 @@ use axum::{
 
 use crate::api::context::{ApiContext, AuthorizationService};
 
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::user::update_profile_picture::get_profile_pictures;
 use shared_types::response::ErrorResponse;
 use shared_types::user::ProfilePictures;

@@ -8,19 +8,21 @@ description = "End-to-end tests of WhatsApp linked devices: session-service repl
 [dependencies]
 entity_access_db_utils = { workspace = true }
 async-trait = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 uuid = { workspace = true }
 whatsapp_fake_server = { workspace = true }
-external_chat = { workspace = true, features = ["outbound"] }
-whatsapp_linked = { workspace = true, features = ["outbound"] }
 whatsapp_session_service = { workspace = true }
 whatsapp_store_pg = { workspace = true, features = ["fake-kms"] }
 whatsmeow = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 zeroize = { workspace = true }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+external_chat_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+external_chat_outbound = {workspace = true, features = ["outbound"], default-features = false}
+whatsapp_linked_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+whatsapp_linked_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
 
 [dev-dependencies]
 macro_user_id = { workspace = true }

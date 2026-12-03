@@ -1,4 +1,4 @@
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::api::CreatePropertyScope;
 use uuid::Uuid;

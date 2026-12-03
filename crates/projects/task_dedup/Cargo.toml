@@ -34,7 +34,6 @@ default = ["backfill"]
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 agent_loop = { workspace = true }
-ai_usage = { workspace = true }
 anyhow = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
@@ -51,6 +50,8 @@ sqlx = { workspace = true }
 task_dedup_core = { workspace = true, default-features = false }
 task_dedup_outbound = { workspace = true, default-features = false }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"], optional = true }
+ai_usage_core = {workspace = true, default-features = false}
+ai_usage_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 async-trait = { workspace = true }

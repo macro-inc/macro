@@ -4,10 +4,7 @@ use attachment::image::ImageData;
 use documents::domain::{
     models::LocationQueryParams, ports::DocumentService, response::LocationResponseV3,
 };
-use entity_access::domain::{
-    models::{EntityType, ViewAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
 use rmcp::model::{CallToolResult, ContentBlock};
 use std::net::IpAddr;

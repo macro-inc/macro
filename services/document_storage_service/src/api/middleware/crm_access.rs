@@ -11,9 +11,9 @@ use axum::{
     response::Response,
 };
 use axum_extra::extract::Cached;
-use crm::domain::{model::CrmError, service::CrmService};
+use {crm_core::model::CrmError, crm_core::service::CrmService};
 use lru::LruCache;
-use macro_authorization::{AnyPrincipal, MacroAuthorization, OptionalMacroAuthorizationExtractor};
+use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::OptionalMacroAuthorizationExtractor};
 use tokio::{sync::Mutex, time::Instant};
 
 pub(crate) const HEADER: &str = "x-macro-crm-access";

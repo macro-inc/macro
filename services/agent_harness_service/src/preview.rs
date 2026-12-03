@@ -1,14 +1,7 @@
 //! Replicated SSH/HTTP preview gateway, isolated from Macro's browser cookie domain.
 mod adapters;
 pub mod config;
-use agent_preview::{
-    domain::{PreviewService, Settings},
-    inbound::{
-        control::{self, ControlState},
-        http, ssh, toolset,
-    },
-    outbound::ssh_tunnel::SshTunnel,
-};
+use {agent_preview_core::PreviewService, agent_preview_core::Settings, agent_preview_inbound::control, agent_preview_inbound::control::ControlState, agent_preview_inbound::http, agent_preview_inbound::ssh, agent_preview_inbound::toolset, agent_preview_outbound::ssh_tunnel::SshTunnel};
 use axum::Router;
 use axum::{
     body::Body,
@@ -19,11 +12,7 @@ use axum::{
 };
 use config::Config;
 use connection_gateway_url::ConnectionGatewayUrl;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, PgBotAuthorizationRepo, PgBotAuthorizer,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgBotAuthorizationRepo, macro_authorization_outbound::PgBotAuthorizer, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use std::{sync::Arc, time::Duration};
 use tokio::net::TcpListener;
 
@@ -54,7 +43,7 @@ pub async fn build(
     let secrets =
         secretsmanager_client::SecretsManager::new(aws_sdk_secretsmanager::Client::new(&aws));
     let access = Arc::new(
-        entity_access::domain::service::EntityAccessServiceImpl::new(
+        entity_access_core::service::EntityAccessServiceImpl::new(
             entity_access_outbound::PgAccessRepository::new(pool.clone()),
         ),
     );
@@ -76,8 +65,8 @@ pub async fn build(
     let key = ssh::host_key(&config.preview_ssh_host_key)?;
     let public_key = ssh::public_key(&key)?;
     let peer_address =
-        agent_preview::outbound::peer::address(database_url, config.preview_http_port).await?;
-    let repository = Arc::new(agent_preview::outbound::postgres::PgPreviewRepository::new(
+        agent_preview_outbound::peer::address(database_url, config.preview_http_port).await?;
+    let repository = Arc::new(agent_preview_outbound::postgres::PgPreviewRepository::new(
         pool.clone(),
     ));
     let replica = macro_uuid::Uuid::now_v7();
@@ -98,8 +87,8 @@ pub async fn build(
             sessions: agent_session::outbound::postgres::PgAgentSessionRepo::new(
                 pool.clone(),
                 entity_registry_db_utils::OwnedEntityRegistrar::new(
-                    entity_registry::OwnerGrantPolicy::new(
-                        bots::outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
+                    entity_registry_core::OwnerGrantPolicy::new(
+                        bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
                     ),
                 ),
             ),
@@ -113,7 +102,7 @@ pub async fn build(
         )),
         repository,
         replica,
-        Arc::new(agent_preview::outbound::peer::TcpPeerConnector),
+        Arc::new(agent_preview_outbound::peer::TcpPeerConnector),
     )?;
     service.heartbeat(peer_address).await?;
     let control = control::router(ControlState::new(

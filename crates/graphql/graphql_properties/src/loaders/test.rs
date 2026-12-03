@@ -1,5 +1,5 @@
 use super::*;
-use entity_access::domain::models::{AccessError, AccessLevel, Entity};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::Entity};
 use macro_user_id::{cowlike::CowLike, lowercased::Lowercase, user_id::MacroUserId};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -76,7 +76,7 @@ struct DocumentAccess {
     single_checks: Arc<std::sync::Mutex<Vec<String>>>,
 }
 
-fn grant<T: entity_access::domain::models::RequiredPermission>(
+fn grant<T: entity_access_core::models::RequiredPermission>(
     user_id: &MacroUserId<Lowercase<'_>>,
     entity_id: &str,
     entity_type: entity_kind::EntityType,
@@ -99,7 +99,7 @@ fn not_used() -> AccessError {
 
 impl EntityAccessService for DocumentAccess {
     async fn generate_entity_access_receipt<
-        T: entity_access::domain::models::RequiredPermission,
+        T: entity_access_core::models::RequiredPermission,
     >(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
@@ -138,11 +138,11 @@ impl EntityAccessService for DocumentAccess {
     }
 
     async fn generate_bot_entity_access_receipt<
-        T: entity_access::domain::models::RequiredPermission,
+        T: entity_access_core::models::RequiredPermission,
     >(
         &self,
-        _bot_id: entity_access::domain::models::BotId,
-        _scope: entity_access::domain::models::BotAccessScope,
+        _bot_id: entity_access_core::models::BotId,
+        _scope: entity_access_core::models::BotAccessScope,
         _entity_id: &str,
         _entity_type: entity_kind::EntityType,
     ) -> Result<EntityAccessReceipt<T>, AccessError> {
@@ -196,7 +196,7 @@ impl EntityAccessService for DocumentAccess {
         (
             EntityPermission,
             Uuid,
-            entity_access::domain::models::TeamRole,
+            entity_access_core::models::TeamRole,
         ),
         AccessError,
     > {
@@ -214,21 +214,21 @@ impl EntityAccessService for DocumentAccess {
     async fn get_call_channel(
         &self,
         _call_id: &Uuid,
-    ) -> Result<Option<entity_access::domain::models::CallChannelInfo>, AccessError> {
+    ) -> Result<Option<entity_access_core::models::CallChannelInfo>, AccessError> {
         Err(not_used())
     }
 
     async fn get_call_channel_by_channel_id(
         &self,
         _channel_id: &Uuid,
-    ) -> Result<Option<entity_access::domain::models::CallChannelInfo>, AccessError> {
+    ) -> Result<Option<entity_access_core::models::CallChannelInfo>, AccessError> {
         Err(not_used())
     }
 
     async fn get_user_team(
         &self,
         _user_id: &MacroUserId<Lowercase<'_>>,
-    ) -> Result<Option<entity_access::domain::models::UserTeamInfo>, AccessError> {
+    ) -> Result<Option<entity_access_core::models::UserTeamInfo>, AccessError> {
         Err(not_used())
     }
 }

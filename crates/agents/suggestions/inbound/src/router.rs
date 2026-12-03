@@ -9,11 +9,8 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
-use entity_registry::{CreationPrincipalExtractor, NonUserOwners};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-    MacroUserAuthentication, UserOnly,
-};
+use {entity_registry_inbound::CreationPrincipalExtractor, entity_registry_core::NonUserOwners};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_inbound::UserOnly};
 use macro_uuid::Uuid;
 use serde::Deserialize;
 use utoipa::IntoParams;
@@ -195,10 +192,10 @@ pub struct AcceptSuggestionRequest {
 /// acts for them. When it can't be told, it is someone acting for them.
 fn caller(user: &MacroUserAuthentication, headers: &HeaderMap) -> SuggestionCaller {
     // Validated against its session at the router's boundary.
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     if correlation.is_none()
         && user.is_human_session()
-        && !headers.contains_key(macro_authorization::CODE_EXECUTION_HEADER)
+        && !headers.contains_key(macro_authorization_inbound::CODE_EXECUTION_HEADER)
     {
         SuggestionCaller::User
     } else {
@@ -473,7 +470,7 @@ where
     let Json(report) = body.map_err(SuggestionApiError::InvalidRequest)?;
     // The run is named by its session, which only a signed code-mode
     // invocation carries.
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(
         state
             .service
@@ -506,7 +503,7 @@ where
 {
     // The code-mode invocation the credential names, already validated
     // against its session at the router's boundary.
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(state.service.review(&principal, correlation).await?))
 }
 
@@ -537,7 +534,7 @@ where
     Auth: MacroAuthorizationService,
 {
     let Json(request) = body.map_err(SuggestionApiError::InvalidRequest)?;
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(
         state
             .service
@@ -573,7 +570,7 @@ where
     Auth: MacroAuthorizationService,
 {
     let Json(request) = body.map_err(SuggestionApiError::InvalidRequest)?;
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(
         state
             .service
@@ -610,7 +607,7 @@ where
     Auth: MacroAuthorizationService,
 {
     let Json(request) = body.map_err(SuggestionApiError::InvalidRequest)?;
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(
         state
             .service
@@ -647,7 +644,7 @@ where
     Auth: MacroAuthorizationService,
 {
     let Json(request) = body.map_err(SuggestionApiError::InvalidRequest)?;
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(
         state
             .service
@@ -685,7 +682,7 @@ where
     Auth: MacroAuthorizationService,
 {
     let Json(request) = body.map_err(SuggestionApiError::InvalidRequest)?;
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(
         state
             .service

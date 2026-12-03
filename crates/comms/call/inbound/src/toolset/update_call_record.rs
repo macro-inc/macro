@@ -3,8 +3,8 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use entity_access::domain::models::{EditAccessLevel, EntityType};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType};
+use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

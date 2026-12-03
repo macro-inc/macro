@@ -10,10 +10,8 @@
 //! each end reads at runtime as "every request from every sandbox is
 //! unauthenticated".
 
-use agent_egress::domain::model::{
-    CustomMcpServerKey, CustomMcpServerListing, McpServerSlug, SessionToken, agent_selection,
-};
-use connectors::{ConnectorKey, McpConnectionsService};
+use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::CustomMcpServerListing, agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionToken, agent_egress_core::model::agent_selection};
+use {connectors_core::models::ConnectorKey, connectors_core::service::McpConnectionsService};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 

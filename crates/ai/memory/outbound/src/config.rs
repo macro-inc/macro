@@ -2,9 +2,9 @@ pub use macro_env::Environment;
 use macro_env_var::env_var;
 
 pub struct Config {
-    pub enable_ai_usage_enforcement: ai_usage::AiUsageEnforcement,
+    pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,
     /// The mandatory AI pricing shared with every other billing host.
-    pub ai_pricing: ai_billing::AiPricing,
+    pub ai_pricing: ai_billing_core::AiPricing,
     pub environment: Environment,
     pub database_url: String,
     pub user_id: String,
@@ -29,7 +29,7 @@ env_var!(
 
 impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
-        let enable_ai_usage_enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()
+        let enable_ai_usage_enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let environment = Environment::new_or_prod();
         let env_vars = EnvVars::new()?;
@@ -43,8 +43,8 @@ impl Config {
             ai_usage_max_included_allowance_cents,
             ai_usage_overage_markup_percent,
         } = env_vars;
-        let ai_pricing = ai_billing::outbound::config::parse_ai_pricing(
-            ai_billing::outbound::config::RawPlanAllowances {
+        let ai_pricing = ai_billing_outbound::config::parse_ai_pricing(
+            ai_billing_outbound::config::RawPlanAllowances {
                 free: &ai_usage_free_included_allowance_cents,
                 premium: &ai_usage_included_allowance_cents,
                 business: &ai_usage_business_included_allowance_cents,

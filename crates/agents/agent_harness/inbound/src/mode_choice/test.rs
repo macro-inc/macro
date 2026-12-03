@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
-use jev_classifier::domain::JevError;
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
+use jev_classifier_core::JevError;
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use rootcause::Report;
@@ -33,10 +33,10 @@ impl MacroAuthorizationService for TestAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
@@ -134,7 +134,7 @@ async fn failures_map_to_their_status() {
         (ModeChoiceError::EmptyPrompt, StatusCode::BAD_REQUEST),
         (ModeChoiceError::NotEnabled, StatusCode::FORBIDDEN),
         (
-            ModeChoiceError::Admission(ai_billing::AiAdmissionError::Unavailable),
+            ModeChoiceError::Admission(ai_billing_core::AiAdmissionError::Unavailable),
             StatusCode::SERVICE_UNAVAILABLE,
         ),
         (

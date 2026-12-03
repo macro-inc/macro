@@ -9,15 +9,13 @@
 
 use std::sync::Arc;
 
-use agent_egress::domain::model::RepoSlug;
+use agent_egress_core::model::RepoSlug;
 use axum::Router;
 use axum::extract::{FromRef, Json, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 

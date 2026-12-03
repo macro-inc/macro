@@ -14,10 +14,7 @@ use std::sync::Arc;
 
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolCallError, ToolResult};
 use chrono::NaiveDate;
-use entity_access::domain::{
-    models::{AccessError, EntityAccessReceipt, EntityType, RequiredPermission},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService};
 use schemars::JsonSchema;
 use serde::Serialize;
 use uuid::Uuid;

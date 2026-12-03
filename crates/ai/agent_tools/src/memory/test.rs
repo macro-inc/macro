@@ -1,10 +1,10 @@
 //! Daily memory against the real activity log: a user whose agents work every
 //! day but who has not used Macro is passed over; one who has is generated for.
 use super::*;
-use activity::{Activity, Actor, CommonAction, EntityType, SeenLog};
+use {activity_core::Activity, activity_core::Actor, activity_core::CommonAction, activity_core::EntityType, activity_core::SeenLog};
 use chrono::{Duration, NaiveTime, Utc};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use memory::domain::models::MemoryKind;
+use memory_core::models::MemoryKind;
 use sqlx::PgPool;
 use std::sync::Mutex;
 use uuid::Uuid;
@@ -86,8 +86,8 @@ async fn an_away_user_with_daily_agent_work_gets_no_memory_and_an_active_one_doe
     for id in [ADA, BEA] {
         insert_user(&pool, id).await;
     }
-    let log = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
-    activity::outbound::pg_activity_repo::insert_activities(
+    let log = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
+    activity_outbound::pg_activity_repo::insert_activities(
         &pool,
         &[routine_edits(ADA, 3, 0xA00), routine_edits(BEA, 3, 0xB00)].concat(),
     )
@@ -118,7 +118,7 @@ async fn an_away_user_with_daily_agent_work_gets_no_memory_and_an_active_one_doe
         generator.clone(),
         Arc::new(Passing),
         Arc::new(MemoryTeamRepository(
-            teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+            teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         )),
         memory_activity(pool.clone()),
     );

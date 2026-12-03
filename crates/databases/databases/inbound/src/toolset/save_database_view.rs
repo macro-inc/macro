@@ -12,7 +12,7 @@ use databases_types::views::{
 };
 use databases_types::{DatabaseId, TableId};
 use databases_types::{DatabaseOp, OpResult, ViewChange, ViewResult};
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

@@ -4,8 +4,8 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::message_reads::InternalMessageReadError;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use email_core::message_reads::InternalMessageReadError;
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
 

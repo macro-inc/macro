@@ -215,7 +215,7 @@ async fn mixed_session_scopes_preserve_identity_and_new_financial_activation() {
                 other.clone(),
                 vec![],
             );
-            let agent = crate::AgentLoop::new(Arc::new(ai_usage::NoOpUsageRecorder));
+            let agent = crate::AgentLoop::new(Arc::new(ai_usage_core::NoOpUsageRecorder));
             let mut session = stored
                 .scope(agent.test_session(
                     Arc::new(ai_toolset::AsyncToolCollection::<()>::new()),

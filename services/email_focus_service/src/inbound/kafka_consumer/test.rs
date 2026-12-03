@@ -1,7 +1,5 @@
 use chrono::Utc;
-use email::domain::events::{
-    EmailEventOrigin, MessageReceivedMetadata, MessageSentMetadata, ThreadReadMetadata,
-};
+use {email_core::events::EmailEventOrigin, email_core::events::MessageReceivedMetadata, email_core::events::MessageSentMetadata, email_core::events::ThreadReadMetadata};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;

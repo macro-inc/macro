@@ -9,8 +9,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use documents_hex::domain::docx_export::{DocxExport, export_docx};
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use model_owner::Owner;
 use shared_types::{
     document::{DocumentBasic, FileType, response::LocationResponseData},

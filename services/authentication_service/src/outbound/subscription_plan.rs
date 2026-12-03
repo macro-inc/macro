@@ -4,15 +4,12 @@ use crate::service::subscription_plan::{
 };
 use crate::service::subscription_status::billing::BillingInterval;
 use crate::service::subscription_status::{SubscriptionPlanFacts, SubscriptionStatusGateway};
-use ai_billing::domain::SubscriptionScope;
+use ai_billing_core::SubscriptionScope;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use std::sync::Arc;
-use teams::domain::{
-    customer_repo::CustomerRepository,
-    model::{SeatDowngrade, SeatPlan},
-};
-use teams::outbound::sdk::SeatPrices;
+use {teams_core::customer_repo::CustomerRepository, teams_core::model::SeatDowngrade, teams_core::model::SeatPlan};
+use teams_outbound::sdk::SeatPrices;
 /// Composed with the owning billing adapter through its domain port.
 #[derive(Clone)]
 pub struct StripePlanGateway<Customers, Teams> {
@@ -84,8 +81,8 @@ impl<Customers, Teams> StripePlanGateway<Customers, Teams> {
     }
 }
 impl<
-    Customers: CustomerRepository<teams::StripeSdk>,
-    Teams: teams::domain::team_repo::TeamRepository<teams::StripeSdk>,
+    Customers: CustomerRepository<stripe_sdk_types::StripeSdk>,
+    Teams: teams_core::team_repo::TeamRepository<stripe_sdk_types::StripeSdk>,
 > PlanGateway for StripePlanGateway<Customers, Teams>
 {
     async fn personal_subscription(
@@ -154,7 +151,7 @@ impl<
         .map_err(|error| match error {
             // Not sold at the subscription's interval: Premium on an annual
             // subscription.
-            teams::domain::model::CustomerError::PlanUnavailable(_) => {
+            teams_core::model::CustomerError::PlanUnavailable(_) => {
                 PlanChangeError::PlanUnavailable
             }
             error => anyhow::Error::from(error).into(),
@@ -164,8 +161,8 @@ impl<
 }
 
 impl<
-    Customers: CustomerRepository<teams::StripeSdk>,
-    Teams: teams::domain::team_repo::TeamRepository<teams::StripeSdk>,
+    Customers: CustomerRepository<stripe_sdk_types::StripeSdk>,
+    Teams: teams_core::team_repo::TeamRepository<stripe_sdk_types::StripeSdk>,
 > SubscriptionStatusGateway for StripePlanGateway<Customers, Teams>
 {
     async fn billing_access(

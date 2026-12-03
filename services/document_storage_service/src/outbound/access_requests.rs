@@ -1,20 +1,11 @@
 //! Access-request delivery through the existing notification and connection ports.
-use access_requests::domain::{
-    models::{RequestEvent, RequestStatus},
-    ports::RequestEventSink,
-};
-use connection::domain::ports::ConnectionGateway;
+use {access_requests_core::models::RequestEvent, access_requests_core::models::RequestStatus, access_requests_core::ports::RequestEventSink};
+use connection_core::ports::ConnectionGateway;
 use model_notifications::{
     EntityAccessGrantedMetadata, EntityAccessRequestedMetadata, RequestedAccessLevel,
     RuntimeAccessRemovedMetadata, StoppedAgent,
 };
-use notification::domain::{
-    models::{
-        SendNotificationRequestBuilder,
-        request::{NotificationStatus, UpdateNotificationsRequest},
-    },
-    service::{NotificationIngress, NotificationReader},
-};
+use {notification_core::models::SendNotificationRequestBuilder, notification_core::models::request::NotificationStatus, notification_core::models::request::UpdateNotificationsRequest, notification_core::service::NotificationIngress, notification_core::service::NotificationReader};
 use permissions_types::share_permission::access_level::AccessLevel;
 use rootcause::prelude::IntoRootcause;
 use std::{collections::HashSet, sync::Arc};
@@ -30,7 +21,7 @@ impl<
     I: NotificationIngress,
     N: NotificationReader,
     C: ConnectionGateway,
-    W: notification::domain::ports::NotificationWithdrawal,
+    W: notification_core::ports::NotificationWithdrawal,
 > RequestEventSink for AccessRequestDelivery<I, N, C, W>
 {
     #[tracing::instrument(name = "access_requests.notify", skip_all, fields(event_id = %event.id, entity_id = %event.entity.entity_id), err)]

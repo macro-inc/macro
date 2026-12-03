@@ -1,8 +1,8 @@
 use super::*;
 use agent_client_protocol::schema::v1::{SessionConfigOption, SessionConfigSelectOption};
-use agent_harness::domain::error::Result as HarnessResult;
-use agent_harness::domain::model::{CommandOutcome, HarnessCommand};
-use agent_harness::domain::service::ForwardedCommands;
+use agent_harness_core::error::Result as HarnessResult;
+use {agent_harness_core::model::CommandOutcome, agent_harness_core::model::HarnessCommand};
+use agent_harness_core::service::ForwardedCommands;
 use agent_runtime_protocol::domain::channel::Channel;
 use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
 use agent_session::domain::model::{AgentSessionId, ReplicaId};

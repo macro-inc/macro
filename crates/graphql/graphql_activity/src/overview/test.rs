@@ -1,6 +1,6 @@
 use std::num::NonZeroU64;
 
-use activity::ActivityWindow;
+use activity_core::ActivityWindow;
 use chrono::NaiveDate;
 
 use super::*;
@@ -55,7 +55,7 @@ fn overview_projection_preserves_the_domain_window_and_order() {
             },
         ],
         vec![EntityRank {
-            entity_type: activity::EntityType::Document,
+            entity_type: activity_core::EntityType::Document,
             entity_id: "doc-1".to_owned(),
             count: count(5),
         }],

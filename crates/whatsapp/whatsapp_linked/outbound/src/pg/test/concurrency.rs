@@ -1,5 +1,5 @@
 use super::*;
-use external_chat::domain::ports::{ChatProvider, SendIntent};
+use {external_chat_core::ports::ChatProvider, external_chat_core::ports::SendIntent};
 use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::Barrier;
 use whatsapp_linked_core::{ports::SendRepository, provider::WhatsAppProvider};

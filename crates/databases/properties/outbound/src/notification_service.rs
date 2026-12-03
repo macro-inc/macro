@@ -4,8 +4,8 @@ use std::collections::HashSet;
 
 use futures::future::join_all;
 use macro_user_id::cowlike::CowLike;
-use notification::domain::models::SendNotificationRequestBuilder;
-use notification::domain::service::NotificationIngress;
+use notification_core::models::SendNotificationRequestBuilder;
+use notification_core::service::NotificationIngress;
 use sqlx::{Pool, Postgres};
 
 use super::entity_info_queries;

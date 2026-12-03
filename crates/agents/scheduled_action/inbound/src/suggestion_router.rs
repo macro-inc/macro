@@ -5,10 +5,8 @@ use axum::extract::{FromRef, Path, Query, State};
 use axum::http::StatusCode;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use entity_registry::{CreationPrincipalExtractor, NonUserOwners};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
-};
+use {entity_registry_inbound::CreationPrincipalExtractor, entity_registry_core::NonUserOwners};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use macro_uuid::Uuid;
 use routine_program::Surface;
 use serde::Deserialize;
@@ -175,7 +173,7 @@ where
     let Json(request) = body.map_err(ScheduledActionApiError::InvalidRequest)?;
     // The code-mode invocation the credential names, already validated
     // against its session at the router's boundary.
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(
         state
             .service
@@ -206,7 +204,7 @@ where
     S: RoutineSuggestionApi,
     Auth: MacroAuthorizationService,
 {
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(state.service.review(&principal, correlation).await?))
 }
 
@@ -238,7 +236,7 @@ where
     Auth: MacroAuthorizationService,
 {
     let Json(request) = body.map_err(ScheduledActionApiError::InvalidRequest)?;
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(
         state
             .service

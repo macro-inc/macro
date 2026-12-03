@@ -14,11 +14,8 @@ use sqlx::postgres::{PgConnectOptions, PgListener, PgPoolOptions};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use external_chat::signals::trace_context;
-use whatsapp_linked::signals::{
-    ACCOUNT_CHANGED, ACCOUNT_RELEASED, GROUPS_REQUESTED, HISTORY_REQUESTED, LOOKUP_REQUESTED,
-    PAIRING_REQUESTED, SEND_REQUESTED,
-};
+use external_chat_outbound::signals::trace_context;
+use {whatsapp_linked_core::signals::ACCOUNT_CHANGED, whatsapp_linked_core::signals::ACCOUNT_RELEASED, whatsapp_linked_core::signals::GROUPS_REQUESTED, whatsapp_linked_core::signals::HISTORY_REQUESTED, whatsapp_linked_core::signals::LOOKUP_REQUESTED, whatsapp_linked_core::signals::PAIRING_REQUESTED, whatsapp_linked_core::signals::SEND_REQUESTED};
 
 use crate::domain::ports::Traced;
 use crate::domain::supervisor::Signal;
@@ -108,7 +105,7 @@ impl SignalListener {
 /// Maps one notification to a signal and the sender's trace context; `None`
 /// for unknown channels or payloads.
 pub fn parse(channel: &str, payload: &str) -> Option<(Signal, Option<String>)> {
-    let payload = external_chat::signals::Signal::parse(payload)?;
+    let payload = external_chat_outbound::signals::Signal::parse(payload)?;
     let id = payload.id;
     let signal = match channel {
         ACCOUNT_RELEASED => Some(Signal::AccountReleased(id)),

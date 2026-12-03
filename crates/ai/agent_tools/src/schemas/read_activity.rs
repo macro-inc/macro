@@ -1,6 +1,6 @@
 //! The removed `ReadActivity` tool, kept so saved chats that called it still
 //! render. `macro.activity.mine()` reads the same range in code mode.
-use activity::domain::activity_range::ReadActivityResponse;
+use activity_core::activity_range::ReadActivityResponse;
 use ai_toolset::schema::PhantomTool;
 use chrono::{DateTime, Utc};
 use schemars::JsonSchema;

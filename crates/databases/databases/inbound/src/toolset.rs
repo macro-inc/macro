@@ -15,13 +15,7 @@ use std::sync::Arc;
 use ai_toolset::{AsyncToolCollection, ToolCallError};
 use bot_id::BotId;
 use databases_types::cast::SpelledColumnType;
-use entity_access::domain::{
-    models::{
-        AccessError, AccessLevel, EditAccessLevel, EntityAccessReceipt, RequiredPermission,
-        ViewAccessLevel,
-    },
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::shared::DataType;
 use schemars::JsonSchema;

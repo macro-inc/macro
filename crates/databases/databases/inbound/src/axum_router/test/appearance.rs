@@ -3,7 +3,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use tower::ServiceExt;
 
 #[tokio::test]

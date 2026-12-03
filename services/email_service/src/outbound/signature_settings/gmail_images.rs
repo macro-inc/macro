@@ -1,6 +1,6 @@
 //! Gmail and public HTTP reads for the signature image policy.
 use crate::util::process_pre_insert::sfs_map::{ImageSource, PublicImages};
-use email::domain::signature_settings::gmail_images::SignatureImageReader;
+use email_core::signature_settings::gmail_images::SignatureImageReader;
 use email_api_client_core::models::EmailApiError;
 use email_api_client_core::ports::{
     MailboxAttachmentClient, MailboxMessageClient, ProviderRequestGate, ProviderTokenSource,

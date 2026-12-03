@@ -14,7 +14,7 @@ use soup_core::{
     ports::SoupRepo,
 };
 use soup_types::{SoupProperty, item::SoupItem};
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 mod agent_session;
 mod attention;
@@ -356,7 +356,7 @@ impl SoupRepo for PgSoupRepo {
         &self,
         user_id: MacroUserIdStr<'a>,
     ) -> Result<Vec<PropertyDefinitionWithOptions>, Self::Err> {
-        properties::outbound::property_definition_queries::get_caller_tag_definitions_with_options(
+        properties_outbound::property_definition_queries::get_caller_tag_definitions_with_options(
             &self.pool.0,
             user_id.as_ref(),
         )
@@ -513,7 +513,7 @@ pub(crate) async fn populate_properties(
         .partition(|reference| reference.entity_type == properties_types::EntityType::DatabaseRow);
     let property_ids = SystemPropertyKey::all_system_property_keys();
     let mut properties_map =
-        properties::outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
+        properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values_filtered(
             db,
             &entity_refs,
             property_ids,
@@ -522,7 +522,7 @@ pub(crate) async fn populate_properties(
         .await
         .map_err(|e| sqlx::Error::Decode(e.into()))?;
     properties_map.extend(
-        properties::outbound::entity_properties_get_query::get_bulk_entity_properties_values(
+        properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values(
             db, &row_refs,
         )
         .await

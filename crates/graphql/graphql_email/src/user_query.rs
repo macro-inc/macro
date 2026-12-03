@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_graphql::Object;
-use email::domain::ports::EmailUserService;
+use email_core::ports::EmailUserService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::user_objects::{GraphqlEmailLabel, GraphqlEmailLink};

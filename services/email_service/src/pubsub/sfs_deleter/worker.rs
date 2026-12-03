@@ -2,7 +2,7 @@ use crate::outbound::sfs_deletion::{PgSfsDeletion, SfsDeletionClient};
 use crate::pubsub::sfs_deleter::context::SFSDeleteContext;
 use crate::pubsub::sfs_deleter::process;
 use crate::pubsub::worker_lifecycle::run_until_cancelled;
-use email::domain::attachment_cleanup::sfs_deletion::SfsDeletionService;
+use email_core::attachment_cleanup::sfs_deletion::SfsDeletionService;
 use futures::StreamExt;
 use sqlx::PgPool;
 use static_file_service_client::StaticFileServiceClient;

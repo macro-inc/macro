@@ -1,6 +1,6 @@
 use super::*;
 use ai_toolset::{RequestSchema, ToolCallError, ToolResult, ToolSetError};
-use connectors::fake::{FakeConnection, FakeConnectors};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use import_core::models::SlackConversationKind;
 use std::collections::VecDeque;
 use std::pin::Pin;

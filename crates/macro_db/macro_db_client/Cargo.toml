@@ -33,14 +33,15 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 single_flight = { workspace = true }
 sqlx = { workspace = true }
-system_properties = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 user_quota = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 chat_message = { workspace = true }
+system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 message_id = { workspace = true }
-messages = { workspace = true, features = ["outbound", "annotations"] }
+messages_core = {workspace = true, features = ["annotations", "outbound", "ports"], default-features = false}
+messages_outbound = {workspace = true, features = ["annotations", "outbound", "ports"], default-features = false}

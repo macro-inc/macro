@@ -8,9 +8,9 @@ use agent_session::domain::{
 };
 use ai_toolset::RequestContext;
 use async_trait::async_trait;
-use import::domain::models::{NotionImportReport, NotionWriteChoices, RunStatus};
-use import::domain::ports::UnreviewableRun;
-use import::domain::service::WorkspaceImporter;
+use {import_core::models::NotionImportReport, import_core::models::NotionWriteChoices, import_core::models::RunStatus};
+use import_core::ports::UnreviewableRun;
+use import_core::service::WorkspaceImporter;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Serialize, de::DeserializeOwned};
 use std::sync::Arc;
@@ -28,7 +28,7 @@ fn plan_approvable(report: &NotionImportReport, review: uuid::Uuid) -> bool {
 /// The source of an import review's one draft, fixed at presentation.
 fn import_source(
     record: &ReviewRecord,
-) -> Result<import::domain::models::ImportSource, CodeModeError> {
+) -> Result<import_core::models::ImportSource, CodeModeError> {
     match &record.items {
         ReviewItems::Import(items) => {
             let [item] = &**items;
@@ -45,11 +45,11 @@ fn import_source(
 /// tells the user instead of presenting an empty plan.
 fn attach_error(
     review: uuid::Uuid,
-    source: import::domain::models::ImportSource,
-    error: import::domain::ports::ImportError,
+    source: import_core::models::ImportSource,
+    error: import_core::ports::ImportError,
 ) -> CodeModeError {
     match error {
-        import::domain::ports::ImportError::RunNotReviewable(refusal) => {
+        import_core::ports::ImportError::RunNotReviewable(refusal) => {
             tracing::info!(refusal = ?refusal, %review, "saved import review refused");
             CodeModeError::Unpresentable(format!(
                 "Review {review} was not presented: {}. Tell the user why instead of presenting it again.",
@@ -68,7 +68,7 @@ fn attach_error(
 /// The agent hears why an import review cannot be shown, and tells the user.
 /// Nothing was saved, so the message names no review.
 fn refused(
-    source: import::domain::models::ImportSource,
+    source: import_core::models::ImportSource,
     refusal: &UnreviewableRun,
 ) -> CodeModeError {
     tracing::info!(refusal = ?refusal, "import review refused before it was saved");
@@ -82,11 +82,11 @@ fn refused(
 /// or a failure that left the plan as it was is not approvable (the item
 /// goes back to pending); anything later may have started the write.
 fn start_error(
-    source: import::domain::models::ImportSource,
-    error: import::domain::ports::ImportError,
+    source: import_core::models::ImportSource,
+    error: import_core::ports::ImportError,
 ) -> CodeModeError {
     match error {
-        import::domain::ports::ImportError::RunNotReviewable(refusal) => {
+        import_core::ports::ImportError::RunNotReviewable(refusal) => {
             CodeModeError::NotApprovable(format!(
                 "The import was not started: {}.",
                 refusal.describe(source)
@@ -94,7 +94,7 @@ fn start_error(
         }
         // Refused before anything about the plan changed: the import is not
         // rolled out to this user. The item goes back to pending.
-        import::domain::ports::ImportError::NotRolledOut(source) => {
+        import_core::ports::ImportError::NotRolledOut(source) => {
             CodeModeError::NotApprovable(format!(
                 "The import was not started: the {label} import is in early access and not turned on for this account yet. Nothing was imported; tell the user plainly and do not retry.",
                 label = source.label()
@@ -102,10 +102,10 @@ fn start_error(
         }
         // Failed before anything about the plan changed: approving again is
         // safe. Said from the failure's kind; the detail stays in the trace.
-        import::domain::ports::ImportError::NotStarted(error) => {
+        import_core::ports::ImportError::NotStarted(error) => {
             tracing::warn!(error = ?error, "the reviewed import did not start");
-            let reason = import::domain::models::explain_failure(
-                Some(import::domain::service::failure_kind(&error)),
+            let reason = import_core::models::explain_failure(
+                Some(import_core::service::failure_kind(&error)),
                 source,
             );
             CodeModeError::NotApprovable(format!(
@@ -116,8 +116,8 @@ fn start_error(
         // and reported); approving again would be refused.
         error => {
             tracing::warn!(error = ?error, "the reviewed import may not have started");
-            let reason = import::domain::models::explain_failure(
-                Some(import::domain::service::failure_kind(&error)),
+            let reason = import_core::models::explain_failure(
+                Some(import_core::service::failure_kind(&error)),
                 source,
             );
             CodeModeError::Invalid(format!(
@@ -227,7 +227,7 @@ where
         record: &ReviewRecord,
         draft: &ImportDraft,
     ) -> Result<ImportResult, CodeModeError> {
-        let source = import::domain::models::ImportSource::from(draft.source);
+        let source = import_core::models::ImportSource::from(draft.source);
         if source != import_source(record)? {
             return Err(CodeModeError::Invalid(
                 "The import source cannot change after presentation.".into(),
@@ -362,7 +362,7 @@ impl<S, L, H> Actions<S, L, H> {
     async fn import_report(
         &self,
         owner: &MacroUserIdStr<'static>,
-        source: import::domain::models::ImportSource,
+        source: import_core::models::ImportSource,
     ) -> Result<NotionImportReport, CodeModeError> {
         self.import_service()?
             .workspace_import_report(owner, source)
@@ -384,7 +384,7 @@ impl<S, L, H> Actions<S, L, H> {
             .map_err(|_| CodeModeError::Invalid("Could not submit the reviewed action.".into()))?;
         let mut context = self.context.clone();
         context.usage_context =
-            ai_usage::UsageContext::new(ai_usage::AiFeature::AgentSession, account_holder.clone());
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::AgentSession, account_holder.clone());
         let result = self
             .tools
             .try_user_tool_call(

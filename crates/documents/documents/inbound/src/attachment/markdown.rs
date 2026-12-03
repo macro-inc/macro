@@ -3,7 +3,7 @@
 use attachment::image::ImageData;
 use attachment::{AttachmentContent, AttachmentError, AttachmentPart, ResolutionError};
 use document_sub_type::DocumentSubType;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use entity_kind::EntityType;
 use futures::future::join_all;
 use lexical_client::types::NewMdNode;

@@ -5,9 +5,9 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use email::domain::{models::EmailErr, ports::EmailService};
-use email::inbound::axum::api_types::DraftEditPrecondition;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {email_core::models::EmailErr, email_core::ports::EmailService};
+use email_inbound::axum::api_types::DraftEditPrecondition;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::{EmptyResponse, ErrorResponse};
 use uuid::Uuid;
 

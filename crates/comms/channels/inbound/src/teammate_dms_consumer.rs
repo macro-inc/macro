@@ -18,10 +18,7 @@ use channels_core::{
     teammate_dms::{TeammateDirectMessages, TeammateDmError, ensure_joined_member_dms},
 };
 use kafka_util::{GroupName, KafkaEventConsumer};
-use macro_event_broker::{
-    Event, KafkaConsumerAdapter, MacroEvent, MacroEventCollection as _, MacroEventConsumerService,
-    TopicEvent,
-};
+use {macro_event_broker_core::Event, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService, macro_event_broker_core::TopicEvent};
 use macro_event_topics::MacroTeamsTopic;
 use macro_user_id::user_id::MacroUserIdStr;
 use rdkafka::consumer::CommitMode;
@@ -42,7 +39,7 @@ type TeammateDmsKafkaAdapter = KafkaConsumerAdapter<TeammateDmsConsumerGroup, De
 type TeammateDmsKafkaConsumer =
     MacroEventConsumerService<DeclaredMacroEvent, TeammateDmsKafkaAdapter>;
 
-macro_event_broker::declare_topics!(DeclaredMacroEvent: TeamsMacroEventForDms);
+macro_event_broker_core::declare_topics!(DeclaredMacroEvent: TeamsMacroEventForDms);
 
 /// Maximum in-process attempts per event before the consumer bails out.
 const MAX_ATTEMPTS: u32 = 5;
@@ -256,7 +253,7 @@ where
                 let kafka_message = &**message.inner();
                 match message.decode_payload() {
                     Ok(DeclaredMacroEvent::TeamsMacroEventForDms(event)) => {
-                        agent_correlation::context::scope(event.event().agent_correlation_id, handle_with_retry(
+                        agent_attribution::context::scope(event.event().agent_correlation_id, handle_with_retry(
                             &channels,
                             &event.event().event,
                             kafka_message.partition(),

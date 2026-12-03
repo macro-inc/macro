@@ -5,7 +5,7 @@ use ai_toolset::{
 };
 use async_trait::async_trait;
 use databases_types::DatabaseId;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;
 use serde::Deserialize;
 

@@ -13,7 +13,7 @@ use async_trait::async_trait;
 use connection_gateway_client::ConnectionGatewayClient;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
-use rate_limit::{RateLimitConfig, RateLimitKey, RateLimitService};
+use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitService};
 use std::sync::Arc;
 
 /// The gateway message type the web app handles.

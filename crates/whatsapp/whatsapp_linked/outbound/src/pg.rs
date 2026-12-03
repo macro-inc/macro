@@ -2,14 +2,7 @@
 //! service each build one over the shared MacroDB pool. It writes the
 //! generic `external_chat*` tables with `external_chat`'s helpers.
 
-pub(crate) use external_chat::{
-    domain::{models::*, ports::ExternalChatResult},
-    outbound::pg::{
-        ChatRow, chat_ref, corrupt, decode, failure, helper_failure, lock_chat_in, notify,
-        notify_change,
-    },
-    signals::Change,
-};
+pub(crate) use {external_chat_core::models::*, external_chat_core::ports::ExternalChatResult, external_chat_outbound::pg::ChatRow, external_chat_outbound::pg::chat_ref, external_chat_outbound::pg::corrupt, external_chat_outbound::pg::decode, external_chat_outbound::pg::failure, external_chat_outbound::pg::helper_failure, external_chat_outbound::pg::lock_chat_in, external_chat_outbound::pg::notify, external_chat_outbound::pg::notify_change, external_chat_outbound::signals::Change};
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 use whatsapp_linked_core::{events::SessionScope, models::*};

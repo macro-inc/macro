@@ -1,10 +1,7 @@
 //! Access regressions through the real importer writer, document service and database.
-use entity_access::domain::{models::AccessLevel, ports::AccessRepository};
+use {entity_access_core::models::AccessLevel, entity_access_core::ports::AccessRepository};
 use entity_access_outbound::PgAccessRepository;
-use import::domain::{
-    models::{ImportSource, RunStatus},
-    ports::{ImportRepo, ImportVisibility, NotionRunRepo, SharedEntity, WorkspaceWriter},
-};
+use {import_core::models::ImportSource, import_core::models::RunStatus, import_core::ports::ImportRepo, import_core::ports::ImportVisibility, import_core::ports::NotionRunRepo, import_core::ports::SharedEntity, import_core::ports::WorkspaceWriter};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use std::sync::Arc;
@@ -67,7 +64,7 @@ async fn imported_access(
         .create_folder(&users.owner, "Imported", None, ImportVisibility::Personal)
         .await?;
     let access = PgAccessRepository::new(pool.clone());
-    let task_properties = import::domain::ports::ImportedTaskProperties {
+    let task_properties = import_core::ports::ImportedTaskProperties {
         assignee_email: Some(users.teammate.email_str().to_string()),
         ..Default::default()
     };
@@ -213,8 +210,8 @@ async fn team_folder_link_does_not_open_an_owner_only_child(pool: PgPool) -> any
 }
 
 /// No user holds any connection.
-fn no_connections() -> Arc<connectors::outbound::composition::Connectors> {
-    Arc::new(connectors::fake::FakeConnectors::new().build())
+fn no_connections() -> Arc<connectors_outbound::composition::Connectors> {
+    Arc::new(connectors_outbound::fake::FakeConnectors::new().build())
 }
 
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
@@ -224,12 +221,12 @@ async fn a_new_personal_child_of_a_previously_shared_folder_stays_owner_only(
     let users = users(&pool).await?;
     let host = host::host(&pool).await;
     let creator = Arc::new(host.creator);
-    let repo = import::outbound::pg_import_repo::PgImportRepo::new(pool.clone());
-    let service = import::domain::service::ImportServiceImpl::new(
+    let repo = import_outbound::pg_import_repo::PgImportRepo::new(pool.clone());
+    let service = import_core::service::ImportServiceImpl::new(
         repo.clone(),
         no_connections(),
         creator.clone(),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
     // First run explicitly shares the page folder.
     repo.start_run(&users.owner, ImportSource::Notion, &[])
@@ -284,8 +281,8 @@ async fn a_new_personal_child_of_a_previously_shared_folder_stays_owner_only(
             .upsert_staged(
                 &users.owner,
                 ImportSource::Notion,
-                import::domain::models::ImportKind::Page,
-                import::domain::models::Initiator::Manual,
+                import_core::models::ImportKind::Page,
+                import_core::models::Initiator::Manual,
                 foreign_id,
                 &serde_json::json!({
                     "title": "Personal child", "url": null, "summary": null,
@@ -322,7 +319,7 @@ async fn a_new_personal_child_of_a_previously_shared_folder_stays_owner_only(
         let saved = repo.get(&users.owner, row.id).await?.expect("saved import");
         assert_eq!(saved.metadata["personalFolderId"], destination.to_string());
     }
-    use import::domain::service::NotionWorkspaceImporter;
+    use import_core::service::NotionWorkspaceImporter;
     let report = service.notion_import_report(&users.owner).await?;
     assert!(
         report
@@ -345,12 +342,12 @@ async fn the_personal_mirror_root_and_paths_survive_two_runs(pool: PgPool) -> an
     let users = users(&pool).await?;
     let host = host::host(&pool).await;
     let creator = Arc::new(host.creator);
-    let repo = import::outbound::pg_import_repo::PgImportRepo::new(pool);
-    let service = import::domain::service::ImportServiceImpl::new(
+    let repo = import_outbound::pg_import_repo::PgImportRepo::new(pool);
+    let service = import_core::service::ImportServiceImpl::new(
         repo.clone(),
         no_connections(),
         creator.clone(),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
     repo.start_run(&users.owner, ImportSource::Notion, &[])
         .await?;
@@ -483,7 +480,7 @@ async fn shared_imports_keep_assignee_access_with_links_off(pool: PgPool) -> any
     .execute(&pool)
     .await?;
     let host = host::host(&pool).await;
-    let properties = import::domain::ports::ImportedTaskProperties {
+    let properties = import_core::ports::ImportedTaskProperties {
         assignee_email: Some(users.teammate.email_str().to_string()),
         ..Default::default()
     };
@@ -536,17 +533,13 @@ async fn shared_imports_keep_assignee_access_with_links_off(pool: PgPool) -> any
 async fn omitted_personal_assignees_are_counted_once_in_the_import_report(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    use import::domain::{
-        models::{ImportKind, Initiator},
-        ports::{TaskImportNoticeReason, WrittenObjects},
-        service::NotionWorkspaceImporter,
-    };
+    use {import_core::models::ImportKind, import_core::models::Initiator, import_core::ports::TaskImportNoticeReason, import_core::ports::WrittenObjects, import_core::service::NotionWorkspaceImporter};
     let users = users(&pool).await?;
     let host = host::host(&pool).await;
     let creator = Arc::new(host.creator);
-    let repo = import::outbound::pg_import_repo::PgImportRepo::new(pool.clone());
+    let repo = import_outbound::pg_import_repo::PgImportRepo::new(pool.clone());
     let row = repo.upsert_staged(&users.owner, ImportSource::Notion, ImportKind::DataSource, Initiator::Manual, &"a".repeat(32), &serde_json::json!({"title":"Tasks", "url":null, "summary":null, "plan":{"decision":"tasks", "shared":false,"shareable":true}})).await?.unwrap();
-    let properties = import::domain::ports::ImportedTaskProperties {
+    let properties = import_core::ports::ImportedTaskProperties {
         assignee_email: Some(users.teammate.email_str().to_string()),
         ..Default::default()
     };
@@ -594,11 +587,11 @@ async fn omitted_personal_assignees_are_counted_once_in_the_import_report(
                 .await?;
         }
     }
-    let service = import::domain::service::ImportServiceImpl::new(
+    let service = import_core::service::ImportServiceImpl::new(
         repo,
         no_connections(),
         creator,
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
     );
     assert!(
         service
@@ -617,11 +610,11 @@ async fn omitted_personal_assignees_are_counted_once_in_the_import_report(
 async fn a_shared_assignee_replay_grants_only_the_previously_omitted_assignee(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    use import::domain::ports::TaskImportNoticeReason;
+    use import_core::ports::TaskImportNoticeReason;
     let users = users(&pool).await?;
     let host = host::host(&pool).await;
     let id = Uuid::now_v7();
-    let properties = import::domain::ports::ImportedTaskProperties {
+    let properties = import_core::ports::ImportedTaskProperties {
         assignee_email: Some(users.teammate.email_str().to_string()),
         ..Default::default()
     };
@@ -780,7 +773,7 @@ async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyho
             id,
             "Ship the launch",
             "Body",
-            &import::domain::ports::ImportedTaskProperties {
+            &import_core::ports::ImportedTaskProperties {
                 assignee_email: Some(users.teammate.email_str().to_string()),
                 ..Default::default()
             },
@@ -793,7 +786,7 @@ async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyho
         .link_tracker_task(
             &users.owner,
             id,
-            &import::domain::ports::TrackerTaskRelations {
+            &import_core::ports::TrackerTaskRelations {
                 project: Some(project),
                 parent: None,
                 labels: vec![tag.clone()],
@@ -838,7 +831,7 @@ async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyho
     .execute(&pool)
     .await?;
     let unwritten = format!("Grace Hopper {}", users.owner.email_str());
-    let tag_only = |label: &str| import::domain::ports::TrackerTaskRelations {
+    let tag_only = |label: &str| import_core::ports::TrackerTaskRelations {
         project: None,
         parent: None,
         labels: vec![label.to_string()],

@@ -22,7 +22,7 @@ name = "authentication_service_doppler_config"
 path = "src/doppler_config.rs"
 
 [features]
-default = ["rate_limit"]
+default = []
 local = []
 # Local opt-out for the throttles `rate_limit` installs — additive, so local
 # builds stay in the one unified `cargo` invocation. See `RATE_LIMIT_ENABLED`.
@@ -31,20 +31,11 @@ rate_limit = []
 return_passwordless_code = []
 
 [dependencies]
-passwords = { workspace = true }
-agent_correlation = { workspace = true, features = ["http", "postgres"] }
-crm = { workspace = true, features = ["lookup"] }
-agent_api_keys = { workspace = true }
 agent_mailbox = { workspace = true, features = ["wire"] }
-ai_billing = { workspace = true }
-ai_usage = { workspace = true }
-project = { workspace = true, features = ["messages", "postgres"] }
-codex_connection = { workspace = true }
 codex_cloud_agents = { workspace = true }
 cursor_api_key = { workspace = true }
 cursor_cloud_agents = { workspace = true }
 aes-gcm = { workspace = true }
-calendar_events = { workspace = true }
 analytics_client = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -61,50 +52,23 @@ aws-sdk-sqs = { workspace = true }
 axum = { workspace = true, features = ["macros"] }
 base64 = { workspace = true }
 bot_id = { workspace = true }
-bots = { workspace = true, features = ["outbound"] }
-harnesses = { workspace = true, features = ["outbound"] }
-channels = { workspace = true, default-features = true }
 channels_outbound = { workspace = true, default-features = true }
 chrono = { workspace = true }
 comms_db_client = { workspace = true }
 connection_gateway_client = { workspace = true }
-contacts = { workspace = true, features = [
-  "outbound",
-] }
 cookie = { workspace = true }
 decode_jwt = { workspace = true }
 document_storage_service_client = { workspace = true }
 sfs_types = { workspace = true }
 static_file_service_client = { workspace = true }
-user_api_key = { workspace = true, features = ["postgres"] }
-team_agents = { workspace = true, features = ["inbound", "outbound"] }
 agent_credentials = { workspace = true, features = ["postgres"] }
 agent_git = { workspace = true, features = ["client"] }
-email = { workspace = true, features = ["http_client", "outbound"] }
 email_db_client = { workspace = true }
 email_validator = { workspace = true }
-entity_access = { workspace = true, default-features = true }
 entity_access_outbound = { workspace = true, default-features = true }
-entity_registry = { workspace = true, features = [
-  "postgres",
-] }
-foreign_entity = { workspace = true, default-features = true }
-favorites = { workspace = true, features = ["postgres"] }
-feature_flags = { workspace = true }
 fusionauth = { workspace = true }
 futures = { workspace = true }
 generic_email_domains = { workspace = true }
-gtm_invite = { workspace = true }
-github = { workspace = true, features = [
-  "axum",
-  "inbound",
-  "link",
-  "outbound",
-] }
-github_pull_requests = { workspace = true, features = [
-  "outbound",
-  "service",
-] }
 hmac = { workspace = true }
 hosted_runtimes = { workspace = true, features = [
   "inbound",
@@ -115,9 +79,6 @@ jsonwebtoken = { workspace = true }
 lazy-regex = { workspace = true }
 loops_client = { workspace = true }
 macro_auth = { workspace = true }
-macro_authorization = { workspace = true, default-features = true, features = [
-  "postgres",
-] }
 macro_aws_config = { workspace = true }
 macro_cache_client = { workspace = true, features = [
   "auth",
@@ -134,8 +95,6 @@ macro_db_client = { workspace = true, features = [
 ] }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
-macro_event_broker = { workspace = true, default-features = true }
-messages = { workspace = true, default-features = true, features = ["broker", "delivery", "static_media"] }
 macro_env_var = { workspace = true }
 macro_queues = { workspace = true }
 macro_middleware = { workspace = true, features = [
@@ -152,19 +111,13 @@ mockall = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 permissions_types = { workspace = true }
-native_app_service = { workspace = true }
 non_empty = { workspace = true }
-notification = { workspace = true, default-features = true }
 notification_outbound = { workspace = true, default-features = true }
-onboarding = { workspace = true }
 rand = { workspace = true }
-rate_limit = { workspace = true }
 user_events = { workspace = true }
 redis = { workspace = true }
-referral = { workspace = true }
 remote_env_var = { workspace = true }
 reqwest = { workspace = true, features = ["query"] }
-roles_and_permissions = { workspace = true, default-features = true }
 rootcause = { workspace = true }
 rsa = { workspace = true, features = ["getrandom"] }
 secretsmanager_client = { workspace = true }
@@ -179,14 +132,7 @@ sqs_client = { workspace = true, features = [
   "email",
   "search",
 ] }
-stripe_inbox = { workspace = true }
 strum = { workspace = true }
-system_status = { workspace = true, features = [
-  "connection_gateway",
-  "inbound",
-  "postgres",
-] }
-teams = { workspace = true, default-features = true, features = ["ai_billing"] }
 thiserror = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
@@ -198,7 +144,6 @@ tracing = { workspace = true }
 upstream_error = { workspace = true, default-features = true }
 url = { workspace = true }
 urlencoding = { workspace = true }
-user_language = { workspace = true, features = ["inbound", "postgres"] }
 user_quota = { workspace = true }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
@@ -219,6 +164,87 @@ document_cognition_service_url = { workspace = true }
 agent_git_service_url = { workspace = true }
 google_oauth_authorization_url = { workspace = true }
 team_id = { workspace = true }
+passwords_core = {workspace = true, default-features = false}
+passwords_outbound = {workspace = true, default-features = false}
+agent_attribution = {workspace = true}
+agent_correlation_inbound = {workspace = true, default-features = false}
+agent_correlation_outbound = {workspace = true, default-features = false}
+crm_outbound = {workspace = true, features = ["lookup", "ports"], default-features = false}
+agent_api_keys_core = {workspace = true, default-features = false}
+agent_api_keys_outbound = {workspace = true, default-features = false}
+ai_billing_core = {workspace = true, default-features = false}
+ai_billing_inbound = {workspace = true, default-features = false}
+ai_billing_outbound = {workspace = true, default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+ai_usage_outbound = {workspace = true, default-features = false}
+project_outbound = {workspace = true, features = ["messages", "postgres"], default-features = false}
+codex_connection_core = {workspace = true, default-features = false}
+codex_connection_outbound = {workspace = true, default-features = false}
+calendar_events_core = {workspace = true, default-features = false}
+bots_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+bots_outbound = {workspace = true, features = ["outbound"], default-features = false}
+harnesses_core = {workspace = true, default-features = false}
+harnesses_outbound = {workspace = true, default-features = false}
+channels_core = {workspace = true, default-features = false}
+contacts_core = {workspace = true}
+contacts_outbound = {workspace = true}
+user_api_key_core = {workspace = true, features = ["outbound", "ports", "postgres"], default-features = false}
+user_api_key_outbound = {workspace = true, features = ["outbound", "postgres"], default-features = false}
+team_agents_core = {workspace = true, features = ["inbound", "outbound"], default-features = false}
+team_agents_inbound = {workspace = true, features = ["inbound"], default-features = false}
+team_agents_outbound = {workspace = true, features = ["inbound", "outbound"], default-features = false}
+email_core = {workspace = true, features = ["http_client", "outbound", "ports"], default-features = false}
+email_outbound = {workspace = true, features = ["http_client", "outbound", "ports"], default-features = false}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = true}
+entity_registry_core = {workspace = true, features = ["postgres"], default-features = false}
+entity_registry_outbound = {workspace = true, features = ["postgres"], default-features = false}
+foreign_entity_core = {workspace = true, features = ["outbound", "ports", "service"], default-features = true}
+foreign_entity_outbound = {workspace = true, features = ["outbound", "service"], default-features = true}
+favorites_core = {workspace = true, features = ["outbound", "ports", "postgres"], default-features = false}
+favorites_outbound = {workspace = true, features = ["outbound", "postgres"], default-features = false}
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+gtm_invite_core = {workspace = true, features = ["inbound", "outbound", "ports"], default-features = true}
+gtm_invite_inbound = {workspace = true, features = ["axum", "inbound", "outbound"], default-features = true}
+gtm_invite_outbound = {workspace = true, features = ["inbound", "outbound"], default-features = true}
+github_core = {workspace = true, features = ["link", "ports", "schema"], default-features = false}
+github_inbound = {workspace = true, features = ["axum", "inbound", "link", "outbound"], default-features = false}
+github_outbound = {workspace = true, features = ["axum", "inbound", "link", "outbound"], default-features = false}
+github_pull_requests_core = {workspace = true, features = ["ports", "service"], default-features = false}
+github_pull_requests_outbound = {workspace = true, features = ["outbound", "ports", "service"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["axum", "outbound", "postgres"], default-features = true}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+messages_core = {workspace = true, features = ["broker", "delivery", "outbound", "ports"], default-features = false}
+messages_outbound = {workspace = true, features = ["broker", "delivery", "outbound", "ports", "static_media"], default-features = false}
+native_app_service_core = {workspace = true, default-features = false}
+native_app_service_inbound = {workspace = true, default-features = false}
+native_app_service_outbound = {workspace = true, default-features = false}
+notification_core = {workspace = true, default-features = false}
+onboarding_core = {workspace = true, default-features = false}
+onboarding_outbound = {workspace = true, default-features = false}
+rate_limit_core = {workspace = true, default-features = false}
+referral_core = {workspace = true, features = ["inbound", "outbound", "ports"], default-features = true}
+referral_inbound = {workspace = true, features = ["axum", "inbound", "outbound"], default-features = true}
+referral_outbound = {workspace = true, features = ["inbound", "outbound"], default-features = true}
+roles_and_permissions_core = {workspace = true, features = ["outbound", "ports"], default-features = true}
+roles_and_permissions_outbound = {workspace = true, features = ["outbound"], default-features = true}
+stripe_inbox_core = {workspace = true, default-features = false}
+stripe_inbox_inbound = {workspace = true, default-features = false}
+stripe_inbox_outbound = {workspace = true, default-features = false}
+stripe_sdk_types = {workspace = true}
+system_status_core = {workspace = true, features = ["connection_gateway", "inbound", "outbound", "ports", "postgres"], default-features = false}
+system_status_inbound = {workspace = true, features = ["connection_gateway", "inbound", "outbound", "postgres"], default-features = false}
+system_status_outbound = {workspace = true, features = ["connection_gateway", "inbound", "outbound", "postgres"], default-features = false}
+teams_core = {workspace = true, features = ["ai_billing", "ai_tools", "axum", "inbound", "outbound", "ports"], default-features = true}
+teams_inbound = {workspace = true, features = ["ai_billing", "ai_tools", "axum", "inbound", "outbound", "ports"], default-features = true}
+teams_outbound = {workspace = true, features = ["ai_billing", "ai_tools", "axum", "inbound", "outbound"], default-features = true}
+user_language_core = {workspace = true, features = ["inbound", "outbound", "ports", "postgres"], default-features = false}
+user_language_inbound = {workspace = true, features = ["inbound", "outbound", "postgres"], default-features = false}
+user_language_outbound = {workspace = true, features = ["inbound", "outbound", "postgres"], default-features = false}
 
 [dev-dependencies]
 cool_asserts = "2"

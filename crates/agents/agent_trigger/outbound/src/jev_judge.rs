@@ -6,9 +6,9 @@ mod test;
 use std::sync::Arc;
 
 use agent_session::domain::error::Result;
-use ai_usage::{AiFeature, UsageContext};
-use jev_classifier::domain::{YesNoClassifier, YesNoQuestion};
-use messages::domain::events::MessagePostedMetadata;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
+use {jev_classifier_core::YesNoClassifier, jev_classifier_core::YesNoQuestion};
+use messages_core::events::MessagePostedMetadata;
 use serde_json::{Value, json};
 
 use agent_trigger_core::service::ImplicitTriggerJudge;

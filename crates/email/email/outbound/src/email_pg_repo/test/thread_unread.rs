@@ -1,8 +1,8 @@
 use super::*;
-use crm::domain::service::NoOpCrmService;
+use crm_core::service::NoOpCrmService;
 use email_core::{models::EmailErr, ports::NoOpEnqueuer, service::EmailServiceImpl};
-use frecency::{domain::services::FrecencyQueryServiceImpl, outbound::postgres::FrecencyPgStorage};
-use macro_event_broker::NoopMacroEventBroker;
+use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
+use macro_event_broker_core::NoopMacroEventBroker;
 
 pub(super) fn service(
     pool: Pool<Postgres>,

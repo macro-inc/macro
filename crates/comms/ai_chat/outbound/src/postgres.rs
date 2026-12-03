@@ -12,7 +12,7 @@ use ai_chat_core::models::{
 use ai_chat_core::ports::{ChatRepo, MessageRepo};
 use attachment::FormattedParts;
 use chat_message::ChatMessageContent;
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 use entity_registry_db_utils::{NewEntityRecord, OwnedEntityRegistrar, RegisteredEntityType};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;

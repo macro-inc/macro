@@ -230,7 +230,7 @@ fn v2_subtype_and_attachment_preserve_direct_and_or_not_shapes() {
 fn v3_compiles_my_tasks_importance_and_status_membership() {
     assert_eq!(
         STATUS_PROPERTY_DEFINITION_ID,
-        system_properties::SystemPropertyKey::STATUS_UUID
+        system_properties_core::model::SystemPropertyKey::STATUS_UUID
     );
 
     let not_started = Uuid::from_u128(11);

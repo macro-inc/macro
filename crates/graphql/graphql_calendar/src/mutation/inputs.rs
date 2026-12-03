@@ -1,13 +1,5 @@
 use async_graphql::{Enum, ID, InputObject, OneofObject};
-use calendar_events::domain::{
-    calendar_color::CalendarColor,
-    models::{
-        AttendeeResponseStatus, CalendarAttendeeInput, CalendarEventDraft, CalendarEventPatch,
-        ConferenceChange, EventReminderOverride, EventReminders, EventTime, EventTransparency,
-        EventVisibility, GuestPolicy, OutOfOfficeAutoDeclineMode, OutOfOfficeProperties,
-    },
-    ports::{CalendarDeletionScope, CalendarRsvpScope, CalendarUpdateScope},
-};
+use {calendar_events_core::calendar_color::CalendarColor, calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarAttendeeInput, calendar_events_core::models::CalendarEventDraft, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::ConferenceChange, calendar_events_core::models::EventReminderOverride, calendar_events_core::models::EventReminders, calendar_events_core::models::EventTime, calendar_events_core::models::EventTransparency, calendar_events_core::models::EventVisibility, calendar_events_core::models::GuestPolicy, calendar_events_core::models::OutOfOfficeAutoDeclineMode, calendar_events_core::models::OutOfOfficeProperties, calendar_events_core::ports::CalendarDeletionScope, calendar_events_core::ports::CalendarRsvpScope, calendar_events_core::ports::CalendarUpdateScope};
 use graphql_common::parse_id;
 use uuid::Uuid;
 

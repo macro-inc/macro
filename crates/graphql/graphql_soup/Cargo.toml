@@ -13,21 +13,12 @@ futures = { workspace = true }
 axum = { workspace = true }
 axum-extra = { workspace = true }
 chrono = { workspace = true }
-email = { workspace = true, features = [
-  "axum",
-  "inbound",
-  "ports",
-] }
-entity_access = { workspace = true, features = [
-  "inbound",
-] }
 filter_ast = { workspace = true }
 graphql_common = { workspace = true }
 graphql_soup_filter_input = { workspace = true, features = ["server"] }
 graphql_email = { workspace = true }
 graphql_permission = { workspace = true }
 item_filters = { workspace = true, default-features = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
 grouping_types = { workspace = true }
@@ -37,7 +28,6 @@ predicate-index = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-soup = { workspace = true, features = ["ports"] }
 soup-filter-projection = { workspace = true, default-features = true }
 soup_realtime_core = { workspace = true }
 thiserror = { workspace = true }
@@ -45,6 +35,13 @@ tokio = { workspace = true, features = ["sync", "time"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+email_core = {workspace = true, features = ["axum", "inbound", "ports"], default-features = false}
+email_inbound = {workspace = true, features = ["axum", "inbound", "ports"], default-features = false}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+soup_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

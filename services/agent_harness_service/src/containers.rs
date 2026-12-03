@@ -9,15 +9,15 @@
 
 use std::sync::Arc;
 
-use agent_egress::domain::model::SessionToken;
-use agent_harness::domain::error::{HarnessError, Result};
-use agent_harness::domain::model::{AgentKind, SpawnContainer};
-use agent_harness::domain::ports::ContainerManager;
-use agent_harness::domain::sandbox::SandboxResizeEffect;
-use agent_harness::outbound::containers::{HarnessContainer, HarnessContainers};
-use agent_harness::outbound::sidecar::SidecarSender;
-use agent_inmem::domain::engine::{AgentIdentity, ReplyDelivery};
-use agent_inmem::outbound::manager::{InMemAgentManager, SessionFacts};
+use agent_egress_core::model::SessionToken;
+use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
+use {agent_harness_core::model::AgentKind, agent_harness_core::model::SpawnContainer};
+use agent_harness_core::ports::ContainerManager;
+use agent_harness_core::sandbox::SandboxResizeEffect;
+use {agent_harness_outbound::containers::HarnessContainer, agent_harness_outbound::containers::HarnessContainers};
+use agent_harness_outbound::sidecar::SidecarSender;
+use {agent_inmem_core::engine::AgentIdentity, agent_inmem_core::engine::ReplyDelivery};
+use {agent_inmem_outbound::manager::InMemAgentManager, agent_inmem_outbound::manager::SessionFacts};
 use agent_runtime_protocol::domain::connection::ServerChannel;
 use agent_runtime_protocol::domain::ports::{Transport, TransportError, TransportSender};
 use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};

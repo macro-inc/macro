@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use macro_authorization::{BotAuthentication, BotScope};
+use {macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope};
 
 use super::{ExtractorError, RequiredPermission};
 use entity_access_core::{

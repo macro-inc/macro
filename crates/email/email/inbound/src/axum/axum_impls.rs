@@ -10,10 +10,7 @@ use email_core::{
     models::{EmailErr, Link, PreviewView},
     ports::EmailService,
 };
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationRejection, MacroAuthorizationService,
-    MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::MacroAuthorizationRejection, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 use std::{marker::PhantomData, str::FromStr};

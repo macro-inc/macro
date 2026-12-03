@@ -5,7 +5,7 @@
 use super::*;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use external_chat::domain::ports::{MutationTarget, SendIntent, StoredSend};
+use {external_chat_core::ports::MutationTarget, external_chat_core::ports::SendIntent, external_chat_core::ports::StoredSend};
 use macro_user_id::user_id::MacroUserIdStr;
 use whatsapp_linked_core::{events::*, ports::SendRepository};
 
@@ -199,7 +199,7 @@ impl SendRepository for PgWhatsAppRepository {
             payload,
             account.generation,
             sequence,
-            external_chat::signals::trace_context::current()
+            external_chat_outbound::signals::trace_context::current()
         )
         .execute(&mut *tx)
         .await
@@ -750,7 +750,7 @@ impl PgWhatsAppRepository {
                         .execute(&mut *tx)
                         .await
                         .map_err(failure)?;
-                        notify(&mut tx, external_chat::signals::MEDIA_READY, upload).await?;
+                        notify(&mut tx, external_chat_outbound::signals::MEDIA_READY, upload).await?;
                     }
                 }
             }

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use connectors::{ApiConnectionsService, ApiHandle, ApiRequest, ConnectorId, ConnectorsError};
+use {connectors_core::service::ApiConnectionsService, connectors_core::models::ApiHandle, connectors_core::models::ApiRequest, connectors_core::models::ConnectorId, connectors_core::models::ConnectorsError};
 use http::{HeaderMap, Method, StatusCode};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;

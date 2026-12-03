@@ -6,9 +6,9 @@ fn dt(seconds: i64) -> DateTime<Utc> {
 
 fn reply(seconds: i64) -> Message {
     Message {
-        kind: messages::domain::models::MessageKind::Message,
+        kind: messages_core::models::MessageKind::Message,
         id: Uuid::new_v4(),
-        parent: messages::domain::models::MessageParent::Channel(Uuid::nil()),
+        parent: messages_core::models::MessageParent::Channel(Uuid::nil()),
         thread_id: Some(Uuid::from_u128(1)),
         sender_id: "macro|reply@example.com".to_owned().try_into().unwrap(),
         triggered_via: None,
@@ -29,7 +29,7 @@ fn reply(seconds: i64) -> Message {
 fn message_with_thread(reply_count: i64, preview: Vec<Message>) -> MessageListItem {
     let mut message = reply(1);
     message.thread_id = None;
-    let state = messages::domain::models::ThreadState {
+    let state = messages_core::models::ThreadState {
         root_id: message.id,
         user_id: message.sender_id.as_ref().into(),
         created_at: dt(1),
@@ -41,7 +41,7 @@ fn message_with_thread(reply_count: i64, preview: Vec<Message>) -> MessageListIt
     MessageListItem {
         message,
         state,
-        thread: messages::domain::models::MessageThreadPreview {
+        thread: messages_core::models::MessageThreadPreview {
             reply_count,
             latest_reply_at: None,
             preview,

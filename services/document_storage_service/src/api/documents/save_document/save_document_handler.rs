@@ -14,9 +14,9 @@ use axum::{
     http::StatusCode,
     response::IntoResponse,
 };
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
-use entity_access::inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
+use entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::EditAccessLevel;
 use shared_types::document::response::DocumentResponseMetadata;
 use shared_types::{

@@ -6,17 +6,8 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, header},
 };
-use entity_access::domain::{
-    models::{
-        AccessError, AccessLevel, BotAccessScope, BotReceiptScope, CallChannelInfo, Entity,
-        EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission, UserTeamInfo,
-    },
-    ports::EntityAccessService,
-};
-use macro_authorization::{
-    BOT_SCOPE_HEADER, BOT_TOKEN_HEADER, BotActingUserClaims, BotAuthentication, BotScope,
-    InternalIdentityClaims, MacroAuthorizationError, MacroUserAuthentication,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotReceiptScope, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
+use {macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::{
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
@@ -34,7 +25,7 @@ use utoipa::OpenApi;
 
 #[tokio::test]
 async fn manual_execution_returns_sanitized_admission_errors_after_authorization() {
-    use ai_billing::{AiAdmissionError, DenyReason};
+    use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
     use scheduled_action_core::service::test::set_admission_error;
 
     for (error, expected_status) in [
@@ -71,7 +62,7 @@ async fn manual_execution_returns_sanitized_admission_errors_after_authorization
 
 #[tokio::test]
 async fn remote_session_admission_uses_the_same_public_http_contract() {
-    use ai_billing::{AiAdmissionError, DenyReason};
+    use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
     for error in [
         AiAdmissionError::Denied(DenyReason::OverageLimitReached),
         AiAdmissionError::Unavailable,
@@ -82,7 +73,7 @@ async fn remote_session_admission_uses_the_same_public_http_contract() {
         .into_response();
         assert_eq!(
             response.status(),
-            ai_billing::inbound::admission::admission_status(error)
+            ai_billing_inbound::admission::admission_status(error)
         );
         let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let body: Value = serde_json::from_slice(&bytes).unwrap();
@@ -168,19 +159,19 @@ impl MacroAuthorizationService for FakeAuth {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         let mut credential = self
             .authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)?;
+            .map(macro_authorization_core::models::ValidatedCredential::session)?;
         // The owner's credential signed for an agent, or for a routine's run.
         match jwt {
             "agent" => {
-                credential.origin = macro_authorization::CredentialOrigin::MacroApiJwt;
+                credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
                 credential.identity.agent_id = Some(bot_id::BotId::TEST_A);
             }
             "routine" => {
-                credential.origin = macro_authorization::CredentialOrigin::MacroApiJwt;
+                credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
                 credential.identity.routine_id = Some(macro_uuid::Uuid::from_u128(9));
             }
             _ => {}
@@ -210,7 +201,7 @@ impl MacroAuthorizationService for FakeAuth {
                         agent_id: None,
                         agent_via: None,
                         routine_id: None,
-                        origin: macro_authorization::CredentialOrigin::Bot,
+                        origin: macro_authorization_core::models::CredentialOrigin::Bot,
                         user_context: UserContext {
                             user_id: macro_user_id.to_string(),
                             ..Default::default()
@@ -357,7 +348,7 @@ impl EntityAccessService for FakeEntityAccessService {
         (
             EntityPermission,
             macro_uuid::Uuid,
-            entity_access::domain::models::TeamRole,
+            entity_access_core::models::TeamRole,
         ),
         AccessError,
     > {
@@ -693,10 +684,10 @@ async fn authenticates_user_and_internal_requests_and_rejects_missing_credential
     let internal = Request::builder()
         .uri("/scheduled-actions")
         .header(
-            macro_authorization::INTERNAL_API_KEY_HEADER,
+            macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
             "test-internal-key",
         )
-        .header(macro_authorization::INTERNAL_MACRO_USER_ID_HEADER, USER)
+        .header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, USER)
         .body(Body::empty())
         .unwrap();
     assert_eq!(
@@ -1047,7 +1038,7 @@ async fn bare_internal_key_on_an_id_route_is_unauthorized() {
                     macro_uuid::generate_uuid_v7()
                 ))
                 .header(
-                    macro_authorization::INTERNAL_API_KEY_HEADER,
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
                     "test-internal-key",
                 )
                 .body(Body::empty())
@@ -1185,11 +1176,11 @@ async fn the_catalog_is_served_in_the_zone_asked_for() {
 
 async fn internal_get(app: &Router, uri: &str, acting_user: Option<&str>) -> StatusCode {
     let mut request = Request::builder().uri(uri).header(
-        macro_authorization::INTERNAL_API_KEY_HEADER,
+        macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
         "test-internal-key",
     );
     if let Some(user) = acting_user {
-        request = request.header(macro_authorization::INTERNAL_MACRO_USER_ID_HEADER, user);
+        request = request.header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, user);
     }
     app.clone()
         .oneshot(request.body(Body::empty()).unwrap())
@@ -1271,7 +1262,7 @@ async fn a_program_cannot_create_a_routine_that_writes_as_its_owner() {
                 .method("POST")
                 .uri("/scheduled-actions")
                 .header(header::AUTHORIZATION, "Bearer owner")
-                .header(macro_authorization::CODE_EXECUTION_HEADER, "1")
+                .header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(owner_identity.to_string()))
                 .unwrap(),
@@ -1286,10 +1277,10 @@ async fn a_program_cannot_create_a_routine_that_writes_as_its_owner() {
                 .method("POST")
                 .uri("/scheduled-actions")
                 .header(
-                    macro_authorization::INTERNAL_API_KEY_HEADER,
+                    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
                     "test-internal-key",
                 )
-                .header(macro_authorization::INTERNAL_MACRO_USER_ID_HEADER, USER)
+                .header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, USER)
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(owner_identity.to_string()))
                 .unwrap(),

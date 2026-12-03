@@ -1,5 +1,5 @@
 use super::*;
-use activity::{Actor, Attribution, CommonAction, EntityType};
+use {activity_core::Actor, activity_core::Attribution, activity_core::CommonAction, activity_core::EntityType};
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
 

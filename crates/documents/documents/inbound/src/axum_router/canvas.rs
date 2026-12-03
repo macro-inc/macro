@@ -22,14 +22,8 @@ use documents_core::{
     models::DocumentError,
     ports::DocumentService,
 };
-use entity_access::{
-    domain::{
-        models::{EditAccessLevel, EntityAccessReceipt, RequiredPermission, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::DocumentAccessExtractor,
-};
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::RequiredPermission, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use std::collections::BTreeMap;
 
 /// Which part of the scene to read.
@@ -469,13 +463,13 @@ pub async fn apply_canvas_edits_handler<
         (status = 200, body = CanvasAiEdited),
         (status = 400, description = "Not a canvas, or empty instructions", body = CanvasErrorBody),
         (status = 401, description = "Authentication required"),
-        (status = 402, description = "AI allowance exhausted", body = ai_billing::inbound::admission::AiAdmissionErrorBody),
+        (status = 402, description = "AI allowance exhausted", body = ai_billing_inbound::admission::AiAdmissionErrorBody),
         (status = 403, description = "Document edit access denied"),
         (status = 404, description = "Document not found"),
         (status = 422, description = "The editor could not do the edit; nothing changed", body = CanvasErrorBody),
         (status = 500, description = "The edit could not start", body = CanvasErrorBody),
         (status = 502, description = "The edit failed and may have partly applied", body = CanvasErrorBody),
-        (status = 503, description = "AI usage validation unavailable; retry later", body = ai_billing::inbound::admission::AiAdmissionErrorBody)
+        (status = 503, description = "AI usage validation unavailable; retry later", body = ai_billing_inbound::admission::AiAdmissionErrorBody)
     )
 )]
 #[tracing::instrument(skip_all, fields(document_id = %access.entity_access_receipt.entity().entity_id, instructions_len))]

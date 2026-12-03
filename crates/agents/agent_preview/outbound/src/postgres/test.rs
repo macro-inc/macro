@@ -9,7 +9,7 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::BodyExt;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;

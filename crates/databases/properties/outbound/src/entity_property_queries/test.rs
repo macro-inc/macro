@@ -1,6 +1,6 @@
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 fn assignment() -> PropertyValue {
     PropertyValue::EntityRef(vec![EntityReference::new(

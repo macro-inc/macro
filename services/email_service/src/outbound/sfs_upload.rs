@@ -3,9 +3,7 @@
 use crate::pubsub::util::cg_refresh_email;
 use crate::util::process_pre_insert::sfs_map::fetch_and_upload_to_sfs;
 use connection_gateway_client::client::ConnectionGatewayClient;
-use email::domain::mailbox::contacts::sfs_upload::{
-    PhotoSyncedNotifier, SfsPhotoContacts, SfsPhotoMappings, SfsPhotoUploader,
-};
+use {email_core::mailbox::contacts::sfs_upload::PhotoSyncedNotifier, email_core::mailbox::contacts::sfs_upload::SfsPhotoContacts, email_core::mailbox::contacts::sfs_upload::SfsPhotoMappings, email_core::mailbox::contacts::sfs_upload::SfsPhotoUploader};
 use email_types::api::refresh::RefreshEmailEvent;
 use email_types::service::{contact::Contact, link::Link};
 use sqlx::PgPool;

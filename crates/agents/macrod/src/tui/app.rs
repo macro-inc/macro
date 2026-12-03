@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use harnesses::domain::models::CreatedPairing;
+use harnesses_core::models::CreatedPairing;
 use tui_input::Input;
 
 use super::agent_catalog::{self, DetectedAgent, PathCommands};

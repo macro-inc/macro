@@ -26,12 +26,9 @@ use crate::{
 use anyhow::Context;
 use config::{Config, Environment};
 use lexical_client::LexicalClient;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationState, NoopMacroAuthJwtValidator,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::NoopMacroAuthJwtValidator, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use opensearch_client::OpensearchClient;
 #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
 use rust_embed::RustEmbed;
@@ -63,7 +60,7 @@ pub type AgentSessionIndexer = domain::agent_session_index::AgentSessionIndexSer
         agent_session::outbound::postgres::search::PgSearchIndexingRepo,
         agent_fold::domain::service::FoldedMessageService<
             agent_session::outbound::postgres::PgAgentSessionRepo<
-                bots::outbound::pg_bots_repo::PgBotsRepo,
+                bots_outbound::pg_bots_repo::PgBotsRepo,
             >,
         >,
     >,
@@ -224,7 +221,7 @@ async fn main() -> anyhow::Result<()> {
             api_key: config.internal_api_key.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     )));
 
@@ -267,7 +264,7 @@ async fn main() -> anyhow::Result<()> {
     let session_repo = agent_session::outbound::postgres::PgAgentSessionRepo::new(
         db.clone(),
         entity_registry_db_utils::OwnedEntityRegistrar::new(
-            entity_registry::OwnerGrantPolicy::new(bots::outbound::pg_bots_repo::PgBotsRepo::new(
+            entity_registry_core::OwnerGrantPolicy::new(bots_outbound::pg_bots_repo::PgBotsRepo::new(
                 db.clone(),
             )),
         ),
@@ -356,7 +353,7 @@ async fn main() -> anyhow::Result<()> {
     let macro_event_broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
 
     #[cfg(feature = "processing")]

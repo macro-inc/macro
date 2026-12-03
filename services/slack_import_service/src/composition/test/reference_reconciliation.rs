@@ -1,9 +1,6 @@
 use super::*;
 use crate::composition::reference_reconciliation::WorkerReferenceReconciler;
-use slack_integration::domain::{
-    ports::ReferenceReconciler,
-    slack::{mrkdwn::MrkdwnConverter, users::UserDirectory},
-};
+use {slack_integration_core::ports::ReferenceReconciler, slack_integration_core::slack::mrkdwn::MrkdwnConverter, slack_integration_core::slack::users::UserDirectory};
 
 pub(super) fn linked(message: &mut HistoricalMessage, source: &str) {
     let text = MrkdwnConverter {

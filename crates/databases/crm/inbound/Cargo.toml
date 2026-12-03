@@ -5,41 +5,10 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = [
-  "dep:ai_toolset",
-  "dep:schemars",
-  "entity_access/ports",
-  "ports",
-  "crm_core/ai_tools",
-]
-axum = [
-  "dep:agent_correlation",
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:pagination_types",
-  "entity_access/axum",
-  "entity_access/inbound",
-  "entity_access/ports",
-  "ports",
-  "crm_core/axum",
-]
-merge = [
-  "dep:macro_event_broker",
-  "outbound",
-  "properties/outbound",
-  "crm_core/merge",
-]
-call_link = [
-  "dep:call",
-  "dep:kafka_util",
-  "dep:macro_event_broker",
-  "dep:rdkafka",
-  "dep:tokio",
-  "macro_event_broker/outbound",
-  "ports",
-  "crm_core/call_link",
-]
+ai_tools = ["dep:ai_toolset", "dep:schemars", "entity_access_core/ports", "ports", "crm_core/ai_tools"]
+axum = ["dep:agent_attribution", "dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:pagination_types", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "crm_core/axum"]
+merge = ["dep:macro_event_broker_core", "dep:macro_event_broker_outbound", "outbound", "crm_core/merge"]
+call_link = ["dep:call_core", "dep:kafka_util", "dep:macro_event_broker_core", "dep:macro_event_broker_outbound", "dep:rdkafka", "dep:tokio", "macro_event_broker_outbound/outbound", "ports", "crm_core/call_link"]
 default = [
   "ai_tools",
   "call_link",
@@ -53,54 +22,57 @@ inbound = ["axum", "ports", "crm_core/inbound"]
 email_discovery = ["ports", "crm_core/email_discovery"]
 lookup = ["ports", "crm_core/lookup"]
 outbound = ["ports", "crm_core/outbound"]
-ports = ["entity_access/ports", "crm_core/ports"]
+ports = ["entity_access_core/ports", "crm_core/ports"]
 search = ["ports", "crm_core/search"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_correlation = { workspace = true, optional = true }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true, optional = true }
 bot_id = { workspace = true }
-call = { workspace = true, features = ["ports"], optional = true }
 chrono = { workspace = true }
 crm_core = { workspace = true, default-features = false, features = ["ports"] }
 databases = { workspace = true, features = ["ports"] }
 databases_types = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 kafka_util = { workspace = true, optional = true }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
-macro_event_broker = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true, optional = true }
 pagination_types = { workspace = true, optional = true }
 permissions_types = { workspace = true }
-properties = { workspace = true, features = ["ports"] }
 properties_types = { workspace = true }
 rdkafka = { workspace = true, optional = true }
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-system_properties = { workspace = true }
 tokio = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
+agent_attribution = {workspace = true, optional = true}
+call_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+macro_event_broker_core = {workspace = true, default-features = false, optional = true}
+macro_event_broker_outbound = {workspace = true, default-features = false, optional = true}
+properties_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-agent_correlation = { workspace = true }
-crm_outbound = { workspace = true, default-features = false, features = ["outbound"] }
+crm_outbound = {workspace = true, default-features = false, features = ["ai_tools", "axum", "call_link", "inbound", "lookup", "outbound", "ports"]}
 databases = { workspace = true, features = ["postgres", "gateway"] }
-entity_access = { workspace = true }
-macro_db_migrator = { workspace = true }
-macro_event_broker = { workspace = true }
+macro_db_migrator = {workspace = true}
 macro_user_id = { workspace = true }
-properties = { workspace = true, features = ["outbound", "ports"] }
 rootcause = { workspace = true }
-sqlx = { workspace = true }
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
 tokio = { workspace = true, features = ["macros"] }
-tower = { workspace = true }
+tower = {workspace = true, features = ["util"]}
+entity_access_outbound = {workspace = true}
+macro_uuid = {workspace = true}
+properties_outbound = {workspace = true}
+tracing-subscriber = {workspace = true, features = ["env-filter", "json"]}

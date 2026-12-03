@@ -1,9 +1,6 @@
 //! Shared-thread reply access backed by MacroDB and the entity-access service.
 
-use entity_access::domain::{
-    models::{AccessError, EditAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;

@@ -20,6 +20,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 
 [dev-dependencies]
-agent_correlation = { workspace = true }
 tokio = { workspace = true, features = ["test-util", "time"] }
 uuid = { workspace = true }
+agent_attribution = {workspace = true}
+serde = {workspace = true, features = ["derive"]}

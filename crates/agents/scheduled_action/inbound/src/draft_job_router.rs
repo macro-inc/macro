@@ -3,15 +3,13 @@
 
 use std::sync::Arc;
 
-use ai_billing::inbound::admission::AiAdmissionErrorBody;
+use ai_billing_inbound::admission::AiAdmissionErrorBody;
 use axum::extract::{FromRef, Path, State, rejection::JsonRejection};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use macro_uuid::Uuid;
 
 use serde::Deserialize;

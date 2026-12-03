@@ -5,15 +5,7 @@ use entity_kind::Entity;
 use graphql_common::{GraphqlEntityType, parse_id, require_authenticated_user};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::NotifEvent;
-use notification::domain::{
-    models::{
-        UserNotificationRow,
-        request::{
-            NotificationStatus, UpdateNotificationsForEntitiesRequest, UpdateNotificationsRequest,
-        },
-    },
-    service::NotificationReader,
-};
+use {notification_core::models::UserNotificationRow, notification_core::models::request::NotificationStatus, notification_core::models::request::UpdateNotificationsForEntitiesRequest, notification_core::models::request::UpdateNotificationsRequest, notification_core::service::NotificationReader};
 use rootcause::Report;
 use uuid::Uuid;
 

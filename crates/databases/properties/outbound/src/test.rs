@@ -11,7 +11,7 @@ use properties_types::EntityType;
 use properties_types::service::property_value::PropertyValue;
 use sqlx::{Pool, Postgres};
 use std::sync::Arc;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 // ============================================================================

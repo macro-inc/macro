@@ -6,10 +6,7 @@
 
 use std::time::Duration;
 
-use calendar_events::domain::{
-    meeting_links::{MeetingLink, MeetingLinkError, MeetingLinkRequest},
-    ports::MeetingLinkProvider,
-};
+use {calendar_events_core::meeting_links::MeetingLink, calendar_events_core::meeting_links::MeetingLinkError, calendar_events_core::meeting_links::MeetingLinkRequest, calendar_events_core::ports::MeetingLinkProvider};
 use uuid::Uuid;
 
 /// Header carrying the shared key for internal service authorization.

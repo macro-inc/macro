@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use entity_access::domain::ports::EntityAccessService as _;
+use entity_access_core::ports::EntityAccessService as _;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::DataType;
@@ -27,16 +27,14 @@ impl ToolActivityMetadataResolver {
 }
 
 #[async_trait::async_trait]
-impl activity::ActivityMetadataResolver for ToolActivityMetadataResolver {
+impl activity_core::ActivityMetadataResolver for ToolActivityMetadataResolver {
     async fn resolve_properties(
         &self,
         viewer: &MacroUserIdStr<'_>,
         property_ids: &[String],
-    ) -> std::collections::HashMap<String, activity::ActivityPropertyMetadata> {
-        use entity_access::domain::models::{
-            Entity, EntityAccessReceipt, EntityPermission, EntityType,
-        };
-        use properties::domain::service::PropertiesService as _;
+    ) -> std::collections::HashMap<String, activity_core::ActivityPropertyMetadata> {
+        use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
+        use properties_core::service::PropertiesService as _;
 
         if property_ids.is_empty() {
             return std::collections::HashMap::new();
@@ -104,7 +102,7 @@ impl activity::ActivityMetadataResolver for ToolActivityMetadataResolver {
                     .collect();
                 Some((
                     id,
-                    activity::ActivityPropertyMetadata {
+                    activity_core::ActivityPropertyMetadata {
                         display_name: definition.definition.display_name,
                         data_type: data_type.to_string(),
                         option_labels,

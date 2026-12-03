@@ -20,17 +20,11 @@ use crm_core::{
     service::{CrmService, CrmServiceImpl},
 };
 use crm_inbound::axum_router::{self, CrmRouterState};
-use entity_access::domain::{
-    models::MemberTeamRole, ports::EntityAccessService, service::EntityAccessServiceImpl,
-};
+use {entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use filter_ast::Expr;
 use item_filters::ast::crm_contact::CrmContactLiteral;
-use macro_authorization::{
-    InternalAuthConfig, JwtValidator, MacroAuthorizationError, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, NoBotAuthorizer, NoUserApiKeyAuthorizer, ValidatedCredential,
-    ValidatedIdentity,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::PgPool;
@@ -57,7 +51,7 @@ impl JwtValidator for Credentials {
             }
         };
         Ok(ValidatedCredential {
-            origin: macro_authorization::CredentialOrigin::Session,
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
@@ -121,7 +115,7 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
                 &viewer,
                 None,
                 &team.to_string(),
-                entity_access::domain::models::EntityType::Team,
+                entity_access_core::models::EntityType::Team,
             )
             .await?,
     )?;
@@ -171,8 +165,8 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
     let tools = crm_inbound::toolset::CrmToolContext {
         service: service.clone(),
         entity_access_service: access,
-        properties: Arc::new(properties::PropertiesServiceImpl::new(
-            properties::PropertiesPgRepo::new(pool.clone()),
+        properties: Arc::new(properties_core::PropertiesServiceImpl::new(
+            properties_outbound::properties_pg_repo::PropertiesPgRepo::new(pool.clone()),
             None::<NoPermissions>,
             None::<NoNotifications>,
         )),
@@ -312,22 +306,22 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
 }
 
 struct NoPermissions;
-impl properties::PermissionService for NoPermissions {
+impl properties_core::PermissionService for NoPermissions {
     type Err = anyhow::Error;
     async fn mint_view_receipt<'a>(
         &self,
         _: Option<&'a MacroUserIdStr<'a>>,
         _: &str,
-        _: entity_access::domain::models::EntityType,
-    ) -> Result<properties::domain::model::ViewReceipt, Self::Err> {
+        _: entity_access_core::models::EntityType,
+    ) -> Result<properties_core::model::ViewReceipt, Self::Err> {
         unreachable!("creation does not read properties")
     }
     async fn mint_edit_receipt<'a>(
         &self,
         _: &MacroUserIdStr<'a>,
         _: &str,
-        _: entity_access::domain::models::EntityType,
-    ) -> Result<properties::domain::model::EditReceipt, Self::Err> {
+        _: entity_access_core::models::EntityType,
+    ) -> Result<properties_core::model::EditReceipt, Self::Err> {
         unreachable!("creation does not edit properties")
     }
     async fn grant_permissions_to_task<'a>(
@@ -339,11 +333,11 @@ impl properties::PermissionService for NoPermissions {
     }
 }
 struct NoNotifications;
-impl properties::NotificationService for NoNotifications {
+impl properties_core::NotificationService for NoNotifications {
     type Err = anyhow::Error;
     async fn send_task_assigned<'a>(
         &self,
-        _: properties::domain::model::TaskAssignedNotification<'a>,
+        _: properties_core::model::TaskAssignedNotification<'a>,
     ) -> Result<(), Self::Err> {
         unreachable!("creation does not assign tasks")
     }

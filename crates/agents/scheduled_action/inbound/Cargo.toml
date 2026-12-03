@@ -5,49 +5,61 @@ edition = "2024"
 publish = false
 
 [features]
-local_auth = ["macro_authorization/local_auth"]
+local_auth = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_correlation = { workspace = true }
 agent_session = { workspace = true, features = ["admission"] }
-ai_billing = { workspace = true }
 anyhow = { workspace = true }
 axum = { workspace = true }
-bots = { workspace = true, default-features = true, features = ["outbound"] }
-call = { workspace = true, features = ["outbound"] }
-channels = { workspace = true, default-features = true, features = ["sqlx"] }
 chrono-tz = { workspace = true }
 documents = { workspace = true, features = ["outbound", "ports"] }
-email = { workspace = true, features = ["outbound"] }
-entity_access = { workspace = true, features = ["inbound"] }
 entity_kind = { workspace = true }
-entity_registry = { workspace = true, features = ["axum"] }
-github = { workspace = true, features = ["installation_claims"] }
 kafka_util = { workspace = true }
-macro_authorization = { workspace = true, default-features = true, features = ["postgres"] }
-macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["broker", "outbound"] }
 model_owner = { workspace = true }
-properties = { workspace = true, features = ["outbound"] }
 rdkafka = { workspace = true }
 rootcause = { workspace = true }
 routine_program = { workspace = true, features = ["schema"] }
 scheduled_action_core = { workspace = true, default-features = false }
 serde = { workspace = true }
 shared_types = { workspace = true, default-features = true }
-suggestions = { workspace = true }
 task_date_firings_core = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+agent_attribution = {workspace = true}
+ai_billing_core = {workspace = true, default-features = false}
+ai_billing_inbound = {workspace = true, default-features = false}
+bots_core = {workspace = true, features = ["inbound", "outbound", "ports"], default-features = true}
+call_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+channels_core = {workspace = true, default-features = false}
+email_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+entity_registry_core = {workspace = true, features = ["axum"], default-features = false}
+entity_registry_inbound = {workspace = true, features = ["axum"], default-features = false}
+github_core = {workspace = true, features = ["installation_claims", "ports"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+messages_outbound = {workspace = true, features = ["broker", "outbound", "ports"], default-features = false}
+properties_core = {workspace = true, default-features = false}
+suggestions_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
-chrono = { workspace = true }
-serde_json = { workspace = true }
-tower = { workspace = true }
+chrono = {workspace = true, features = ["serde"]}
+serde_json = {workspace = true}
+tower = {workspace = true, features = ["util"]}
+bots_outbound = {workspace = true}
+email_outbound = {workspace = true}
+entity_access_outbound = {workspace = true}
+entity_registry_db_utils = {workspace = true}
+macro_db_migrator = {workspace = true}
+scheduled_action_outbound = {workspace = true}
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}

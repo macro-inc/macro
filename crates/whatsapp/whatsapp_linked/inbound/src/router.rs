@@ -9,10 +9,8 @@ use axum::{
     http::StatusCode,
     routing::{get, post},
 };
-use external_chat::inbound::router::{ApiError, authority, no_store};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
-};
+use {external_chat_inbound::router::ApiError, external_chat_inbound::router::authority, external_chat_inbound::router::no_store};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;
@@ -108,15 +106,15 @@ where
 /// signed for an agent or a routine run, or the code-mode header). A
 /// credential that does not verify is rejected here.
 async fn refuse_programs<Auth: MacroAuthorizationService>(
-    State(authorization): State<macro_authorization::MacroAuthorizationState<Auth>>,
+    State(authorization): State<macro_authorization_inbound::MacroAuthorizationState<Auth>>,
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     use axum::{extract::FromRequestParts as _, response::IntoResponse as _};
     let (mut parts, body) = request.into_parts();
-    let principal = match macro_authorization::OptionalMacroAuthorizationExtractor::<
+    let principal = match macro_authorization_inbound::OptionalMacroAuthorizationExtractor::<
         Auth,
-        macro_authorization::AnyPrincipal,
+        macro_authorization_inbound::AnyPrincipal,
     >::from_request_parts(&mut parts, &authorization)
     .await
     {
@@ -124,12 +122,12 @@ async fn refuse_programs<Auth: MacroAuthorizationService>(
         Err(rejection) => return rejection.into_response(),
     };
     let program = match &principal {
-        Some(macro_authorization::MacroAuthorization::User(user)) => {
-            macro_authorization::is_program_run(user.attribution(), &parts.headers)
+        Some(macro_authorization_core::models::MacroAuthorization::User(user)) => {
+            macro_authorization_inbound::is_program_run(user.attribution(), &parts.headers)
         }
         _ => parts
             .headers
-            .contains_key(macro_authorization::CODE_EXECUTION_HEADER),
+            .contains_key(macro_authorization_inbound::CODE_EXECUTION_HEADER),
     };
     if program {
         tracing::warn!("refused a WhatsApp pairing to a program");

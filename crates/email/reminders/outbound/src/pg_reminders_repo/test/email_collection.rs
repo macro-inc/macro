@@ -1,5 +1,5 @@
 use super::*;
-use email::domain::followup::ReplyBaseline;
+use email_core::followup::ReplyBaseline;
 use reminders_core::email_followup::{
     EmailFollowup, EmailFollowupRepo, EmailReminderCondition, FollowupRecord, FollowupState,
 };

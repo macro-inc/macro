@@ -1,7 +1,7 @@
 //! A person's email drafts, as the email domain's repository keeps them.
 
-use email::domain::models::MessageRow;
-use email::domain::ports::EmailRepo;
+use email_core::models::MessageRow;
+use email_core::ports::EmailRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 

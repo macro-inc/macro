@@ -1,5 +1,5 @@
 use super::*;
-use contacts::domain::models::page::{ContactCursor, ContactIdPage, ContactPageSize};
+use {contacts_core::models::page::ContactCursor, contacts_core::models::page::ContactIdPage, contacts_core::models::page::ContactPageSize};
 use rootcause::Report;
 use std::sync::Mutex;
 

@@ -3,7 +3,7 @@ use axum::extract::State;
 use axum::response::Response;
 use axum::{Extension, Json};
 use email_types::service::link::Link;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
 

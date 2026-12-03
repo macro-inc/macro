@@ -5,7 +5,7 @@ use agent_loop::structured_output::{DynamicSchema, dynamic_structured_completion
 use agent_loop::types::{AssistantMessagePart, ChatMessage, ChatMessageContent, Role};
 use agent_loop::{AgentLoop, StreamAccumulator};
 use agent_tools::ToolServiceContext;
-use ai_usage::UsageContext;
+use ai_usage_core::UsageContext;
 use futures::StreamExt;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

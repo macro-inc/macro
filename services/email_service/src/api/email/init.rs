@@ -5,12 +5,10 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::mailbox::connection::{
-    ConnectionError, ConnectionFailureObserver, ConnectionRequest,
-};
-use email::domain::mailbox::initialization::InitializationError;
+use {email_core::mailbox::connection::ConnectionError, email_core::mailbox::connection::ConnectionFailureObserver, email_core::mailbox::connection::ConnectionRequest};
+use email_core::mailbox::initialization::InitializationError;
 use email_api_client_core::models::EmailApiError;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use thiserror::Error;
 use utoipa::ToSchema;

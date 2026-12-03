@@ -1,14 +1,8 @@
 use std::sync::Arc;
 
 use async_graphql::{Enum, ID, InputObject, SimpleObject};
-use crm::domain::{
-    auth::CrmTeamReceipt,
-    mailbox_removal::{
-        RemovalCommand, RemovalError, RemovalOutcome, RemovedRecord, RestoreOutcome,
-        service::MailboxRemovals,
-    },
-};
-use entity_access::domain::ports::EntityAccessService;
+use {crm_core::auth::CrmTeamReceipt, crm_core::mailbox_removal::RemovalCommand, crm_core::mailbox_removal::RemovalError, crm_core::mailbox_removal::RemovalOutcome, crm_core::mailbox_removal::RemovedRecord, crm_core::mailbox_removal::RestoreOutcome, crm_core::mailbox_removal::service::MailboxRemovals};
+use entity_access_core::ports::EntityAccessService;
 use entity_kind::EntityType;
 use graphql_entity_mutation::GraphqlEntityMutationResult;
 use graphql_soup::SoupEntityEdges;
@@ -163,7 +157,7 @@ impl<R: MailboxRemovals, A: EntityAccessService> CrmRemovalWriteAdapter<R, A> {
     async fn receipt(
         &self,
         viewer: MacroUserIdStr<'static>,
-    ) -> async_graphql::Result<CrmTeamReceipt<entity_access::domain::models::MemberTeamRole>> {
+    ) -> async_graphql::Result<CrmTeamReceipt<entity_access_core::models::MemberTeamRole>> {
         CrmTeamReceipt::for_user(self.access.as_ref(), viewer)
             .await
             .map_err(|error| super::access_error(error, "removal_permission_required"))

@@ -1,6 +1,6 @@
 //! Per-user rollout of history backfill through the backend feature flags.
 use async_trait::async_trait;
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use granola_sync_core::ports::{BackfillRollout, Result};
 use macro_user_id::user_id::MacroUserIdStr;
 

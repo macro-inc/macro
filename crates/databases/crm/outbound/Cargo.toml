@@ -5,38 +5,10 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["entity_access/ports", "ports", "crm_core/ai_tools", "crm_inbound/ai_tools"]
-axum = [
-  "dep:messages",
-  "entity_access/axum",
-  "entity_access/inbound",
-  "entity_access/ports",
-  "ports",
-  "crm_core/axum",
-  "crm_inbound/axum",
-]
-merge = [
-  "dep:activity",
-  "dep:macro_event_broker",
-  "dep:favorites",
-  "dep:entity_kind",
-  "dep:model_notifications",
-  "dep:notification",
-  "dep:saved_views",
-  "favorites/postgres",
-  "messages/outbound",
-  "notification/outbound",
-  "outbound",
-  "properties/outbound",
-  "crm_core/merge",
-]
-call_link = [
-  "dep:call",
-  "dep:macro_event_broker",
-  "macro_event_broker/outbound",
-  "ports",
-  "crm_core/call_link",
-]
+ai_tools = ["entity_access_core/ports", "ports", "crm_core/ai_tools", "crm_inbound/ai_tools"]
+axum = ["dep:messages_core", "dep:messages_outbound", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "crm_core/axum", "crm_inbound/axum"]
+merge = ["dep:activity_core", "dep:activity_outbound", "dep:macro_event_broker_core", "dep:favorites_core", "dep:favorites_outbound", "dep:entity_kind", "dep:model_notifications", "dep:notification_core", "dep:notification_outbound", "dep:saved_views_outbound", "favorites_core/outbound", "favorites_core/ports", "favorites_core/postgres", "favorites_outbound/outbound", "favorites_outbound/postgres", "dep:messages_core", "messages_core/outbound", "messages_core/ports", "dep:messages_outbound", "messages_outbound/outbound", "messages_outbound/ports", "notification_outbound/default", "outbound", "crm_core/merge"]
+call_link = ["dep:call_core", "dep:macro_event_broker_core", "ports", "crm_core/call_link"]
 default = [
   "ai_tools",
   "call_link",
@@ -48,80 +20,76 @@ default = [
 ]
 inbound = ["axum", "ports", "crm_core/inbound"]
 email_discovery = ["ports", "crm_core/email_discovery"]
-lookup = ["dep:messages", "ports", "crm_core/lookup"]
-outbound = [
-  "dep:feature_flags",
-  "dep:opentelemetry",
-  "dep:tracing-opentelemetry",
-  "dep:entity_access_db_utils",
-  "dep:readonly_pool",
-  "dep:unfurl",
-  "ports",
-  "crm_core/outbound",
-]
-ports = ["entity_access/ports", "crm_core/ports"]
+lookup = ["dep:messages_core", "dep:messages_outbound", "ports", "crm_core/lookup"]
+outbound = ["dep:feature_flags_core", "dep:feature_flags_outbound", "dep:opentelemetry", "dep:tracing-opentelemetry", "dep:entity_access_db_utils", "dep:readonly_pool", "dep:unfurl_core", "ports", "crm_core/outbound"]
+ports = ["entity_access_core/ports", "crm_core/ports"]
 search = ["ports", "crm_core/search"]
 # The CRM Trash's expiry, for the deleted-item poller. Pulls only sqlx.
 trash_purge = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true, features = ["outbound"], optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
-call = { workspace = true, features = ["ports"], optional = true }
 chrono = { workspace = true }
 crm_core = { workspace = true, default-features = false, features = ["ports"] }
 databases = { workspace = true, features = ["ports"] }
 databases_types = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 entity_access_db_utils = { workspace = true, optional = true }
 entity_kind = { workspace = true, optional = true }
-favorites = { workspace = true, optional = true }
-feature_flags = { workspace = true, optional = true }
 filter_ast = { workspace = true }
 futures = { workspace = true }
 item_filters = { workspace = true }
-macro_event_broker = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["ports"], optional = true }
 model_notifications = { workspace = true, optional = true }
-notification = { workspace = true, optional = true, features = ["outbound"] }
 opentelemetry = { workspace = true, features = ["trace"], optional = true }
 permissions_types = { workspace = true }
-properties = { workspace = true, features = ["ports"] }
 properties_types = { workspace = true }
 readonly_pool = { workspace = true, optional = true }
 rootcause = { workspace = true }
-saved_views = { workspace = true, optional = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
-system_properties = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true, optional = true }
-unfurl = { workspace = true, features = ["ports"], optional = true }
 uuid = { workspace = true }
+activity_core = {workspace = true, features = ["outbound"], default-features = false, optional = true}
+activity_outbound = {workspace = true, features = ["outbound"], default-features = false, optional = true}
+call_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+favorites_core = {workspace = true, default-features = false, optional = true}
+favorites_outbound = {workspace = true, default-features = false, optional = true}
+feature_flags_core = {workspace = true, default-features = false, optional = true}
+feature_flags_outbound = {workspace = true, default-features = false, optional = true}
+macro_event_broker_core = {workspace = true, default-features = false, optional = true}
+messages_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+messages_outbound = {workspace = true, default-features = false, optional = true}
+notification_core = {workspace = true, default-features = false, optional = true}
+notification_outbound = {workspace = true, default-features = true, optional = true}
+properties_core = {workspace = true, default-features = false}
+properties_outbound = {workspace = true, default-features = false}
+saved_views_outbound = {workspace = true, default-features = false, optional = true}
+system_properties_core = {workspace = true, default-features = false}
+system_properties_outbound = {workspace = true, default-features = false}
+unfurl_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
 
 [dev-dependencies]
-agent_correlation = { workspace = true }
 ai_toolset = { workspace = true }
 axum = { workspace = true }
 bot_id = { workspace = true }
 crm_inbound = { workspace = true, default-features = false }
 databases = { workspace = true, features = ["postgres", "gateway"] }
-entity_access = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 harness_id = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_db_migrator = { workspace = true }
-macro_event_broker = { workspace = true }
 macro_user_id = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["outbound", "test-utils"] }
 model_user = { workspace = true }
-properties = { workspace = true, features = ["outbound", "ports"] }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros"] }
 tower = { workspace = true }
 serde = { workspace = true }
+agent_attribution = {workspace = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}

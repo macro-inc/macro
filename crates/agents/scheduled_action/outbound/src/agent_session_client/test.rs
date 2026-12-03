@@ -118,7 +118,7 @@ fn selection() -> ValidateRoutineSession {
         owner: MacroUserIdStr::parse_from_str("macro|routine@macro.com").unwrap(),
         bot_id: BotId::new_from_uuid(generate_uuid_v7()),
         model: Some("selected/runtime-model".into()),
-        mcp_servers: vec![bots::domain::models::AgentMcpServer {
+        mcp_servers: vec![bots_core::models::AgentMcpServer {
             app_slug: "linear".into(),
             server_name: "Linear".into(),
         }],
@@ -230,13 +230,13 @@ async fn typed_sanitized_domain_errors_are_preserved() {
     for (status, code) in [
         (
             402,
-            RoutineSessionError::Admission(ai_billing::AiAdmissionError::Denied(
-                ai_billing::DenyReason::AllowanceExhausted,
+            RoutineSessionError::Admission(ai_billing_core::AiAdmissionError::Denied(
+                ai_billing_core::DenyReason::AllowanceExhausted,
             )),
         ),
         (
             503,
-            RoutineSessionError::Admission(ai_billing::AiAdmissionError::Unavailable),
+            RoutineSessionError::Admission(ai_billing_core::AiAdmissionError::Unavailable),
         ),
         (400, RoutineSessionError::InvalidCommand),
         (403, RoutineSessionError::Forbidden),

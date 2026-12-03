@@ -1,14 +1,11 @@
 use std::sync::Mutex;
 
-use ai_billing::DisabledAiAdmissionService;
-use ai_usage::financial::{FinalizeInvocation, WriteDisposition};
-use ai_usage::{
-    AiFeature, FinancialFuture, TrackedInvocation, UsageAmount, UsageEvent, UsageRecorder,
-    UsageTracking,
-};
+use ai_billing_core::DisabledAiAdmissionService;
+use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::WriteDisposition};
+use {ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::TrackedInvocation, ai_usage_core::UsageAmount, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder, ai_usage_core::UsageTracking};
 use axum::{body::Body, http::Request};
 use capsolver_emulator::{CapsolverEmulator, Outcome, RecognitionScript, RecognitionType};
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::{Value, json};
@@ -2036,7 +2033,7 @@ async fn telemetry_records_a_recognitions_kind_and_size_but_never_its_image_or_q
 async fn a_payer_out_of_credits_is_refused_with_the_code() {
     let response = brain_refused(
         &tracing::Span::none(),
-        BrainRefusal::OutOfAiCredits(ai_billing::DenyReason::AllowanceExhausted),
+        BrainRefusal::OutOfAiCredits(ai_billing_core::DenyReason::AllowanceExhausted),
     );
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");

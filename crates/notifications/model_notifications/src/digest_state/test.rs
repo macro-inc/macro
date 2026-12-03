@@ -3,7 +3,7 @@ use crate::ChannelMentionMetadata;
 use chrono::Utc;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::models::{Notification, NotificationState, UserNotificationRow};
+use {notification_core::models::Notification, notification_core::models::NotificationState, notification_core::models::UserNotificationRow};
 use std::sync::Arc;
 
 fn row_of<T: Notification>() -> UserNotificationRow<Arc<()>> {

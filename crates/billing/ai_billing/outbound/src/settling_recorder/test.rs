@@ -3,11 +3,8 @@ use ai_billing_core::{
     AllowanceDecision, AutoReloadThresholds, BillingPeriod, BillingSettings, Entitlement, PlanTier,
     Result, UsageSnapshot, ledger::build_snapshot,
 };
-use ai_usage::domain::{Result as UsageResult, UsageError};
-use ai_usage::{
-    AiFeature, AiUsageEnforcement, CompletionUsage, ModelPricing, SYSTEM_USER_ID, UsageApiParams,
-    UsageContext,
-};
+use {ai_usage_core::Result as UsageResult, ai_usage_core::UsageError};
+use {ai_usage_core::AiFeature, ai_usage_core::AiUsageEnforcement, ai_usage_core::CompletionUsage, ai_usage_core::ModelPricing, ai_usage_core::SYSTEM_USER_ID, ai_usage_core::UsageApiParams, ai_usage_core::UsageContext};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -219,7 +216,7 @@ async fn record_with_policy(
     let should_count = enforcement.should_count(&user, feature);
     recorder.record(UsageContext::new(feature, user).into_event(
         "test-model".into(),
-        ai_usage::UsageAmount::Tokens {
+        ai_usage_core::UsageAmount::Tokens {
             input: 10,
             output: 10,
             cache_read: 0,

@@ -8,11 +8,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use entity_access::domain::{
-    models::{AccessError, AnyEntityPermission},
-    ports::{AccessRepository, EntityAccessService},
-    service::EntityAccessServiceImpl,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AnyEntityPermission, entity_access_core::ports::AccessRepository, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::task::AbortHandle;

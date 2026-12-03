@@ -1,5 +1,5 @@
 use super::*;
-use entity_access::domain::{models::AccessError, ports::ScheduledActionGrants};
+use {entity_access_core::models::AccessError, entity_access_core::ports::ScheduledActionGrants};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use scheduled_action_core::models::InProgressExecution;
 use scheduled_action_core::ports::{ScheduledActionExecutor, ScheduledActionService};

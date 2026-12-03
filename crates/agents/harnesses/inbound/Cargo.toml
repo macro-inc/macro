@@ -6,20 +6,21 @@ version = "0.1.0"
 
 [features]
 default = ["inbound", "harnesses_core/default"]
-inbound = ["macro_authorization/axum", "harnesses_core/schema", "harnesses_core/inbound"]
+inbound = ["harnesses_core/schema", "harnesses_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 harness_id = { workspace = true, features = ["schema", "sqlx"] }
 harnesses_core = { workspace = true, default-features = false, features = ["inbound", "schema"] }
-macro_authorization = { workspace = true, features = ["axum"] }
 model_error_response = { workspace = true }
 pairing_id = { workspace = true, features = ["schema", "sqlx"] }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["schema"] }

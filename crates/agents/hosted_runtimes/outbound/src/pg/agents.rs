@@ -67,7 +67,7 @@ impl ComputerAgents for PgComputerRepo {
 }
 
 /// The harness listings mark an agent teammate's computer by its agent.
-impl harnesses::domain::ports::ComputerTeamAgents for PgComputerAgents {
+impl harnesses_core::ports::ComputerTeamAgents for PgComputerAgents {
     type Err = PgComputerError;
 
     #[tracing::instrument(skip_all, fields(computers = computers.len()), err)]

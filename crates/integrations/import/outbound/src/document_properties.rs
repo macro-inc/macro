@@ -8,8 +8,8 @@
 use std::sync::Arc;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use properties::domain::model::TagScope;
-use properties::{EditReceipt, PropertiesService, TagColor};
+use properties_core::model::TagScope;
+use {properties_core::EditReceipt, properties_core::PropertiesService, properties_core::TagColor};
 use properties_types::api::{
     AddPropertyOptionRequest, AddStringOptionRequest, CreatePropertyDefinitionRequest,
     CreatePropertyScope, PropertyDataType, SetPropertyValue,
@@ -389,7 +389,7 @@ trait ImportedPropertyDefinitions: Send + Sync {
 
 #[async_trait::async_trait]
 impl<P: PropertiesService> ImportedPropertyDefinitions for P {
-    type Error = properties::PropertiesErr;
+    type Error = properties_core::PropertiesErr;
 
     async fn create_imported_definition(
         &self,

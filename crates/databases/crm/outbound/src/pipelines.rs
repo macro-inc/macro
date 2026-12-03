@@ -12,7 +12,7 @@ use crm_core::pipelines::{
 use databases::domain::provisioning::DatabaseStorageProvisioner;
 use databases_types::OptionId;
 use databases_types::{ColumnId, DatabaseId, RowId, TableId};
-use entity_access::domain::telemetry::span_count;
+use entity_access_core::telemetry::span_count;
 use entity_access_db_utils::{AccessLevel, EntityAccessSourceType, EntityType};
 use permissions_types::share_permission::channel_share_permission::{
     ChannelSharePermission, UpdateChannelSharePermission,

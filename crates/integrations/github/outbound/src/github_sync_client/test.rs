@@ -360,7 +360,7 @@ fn submitted_reviews_keep_empty_bodies_state_and_numeric_authors() {
 #[test]
 fn native_stack_mapping_orders_base_to_tip_and_rejects_incomplete_or_ambiguous_members() {
     use crate::code_review_stack::Stack;
-    use github_pull_requests::domain::models::CodeReviewStackStatus;
+    use github_pull_requests_core::models::CodeReviewStackStatus;
     let fixture = serde_json::json!({"id":"stack-1","size":4,"entries":{
         "nodes":[
             {"position":4,"pullRequest":{"id":"review-4","number":4,"title":"Closed","state":"CLOSED","isDraft":false,"url":"https://github.com/owner/repo/pull/4"}},

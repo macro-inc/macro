@@ -5,10 +5,10 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::backfill_jobs::{BackfillJobAccess, BackfillLookupError};
+use {email_core::backfill_jobs::BackfillJobAccess, email_core::backfill_jobs::BackfillLookupError};
 use email_types::email::service::backfill::BackfillJob;
 use email_types::email::service::link::Link;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::{EmptyResponse, ErrorResponse};
 use sqlx::types::Uuid;
 use strum_macros::AsRefStr;

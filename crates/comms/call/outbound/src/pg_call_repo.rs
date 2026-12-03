@@ -17,7 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use self::sql_types::AccessLevel;
-use channels::domain::channel_names::ChannelNames;
+use channels_core::channel_names::ChannelNames;
 use chrono::{DateTime, SubsecRound, Utc};
 
 mod sql_types;

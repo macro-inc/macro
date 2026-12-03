@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use connection_gateway_client::ConnectionGatewayClient;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::{
     annotations::{
         AnnotationIncrementalUpdate,
@@ -66,6 +66,6 @@ pub async fn edit_anchor_handler(
             .await;
             Ok((StatusCode::OK, Json(response)).into_response())
         }
-        Err(e) => Err(messages::inbound::axum_router::MessageHttpError::from(e).into_response()),
+        Err(e) => Err(messages_inbound::axum_router::MessageHttpError::from(e).into_response()),
     }
 }

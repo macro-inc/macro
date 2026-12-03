@@ -7,8 +7,9 @@ version = "0.1.0"
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 onboarding_core = { workspace = true, default-features = false }
 serde = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}

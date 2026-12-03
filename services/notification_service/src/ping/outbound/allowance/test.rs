@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use rate_limit::domain::models::RateLimitCheckResult;
-use rate_limit::{RateBudgetPort, RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitPort};
+use rate_limit_core::models::RateLimitCheckResult;
+use {rate_limit_core::RateBudgetPort, rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitPort};
 use rootcause::Report;
 
 use super::{HourlyAllowance, NOTIFICATIONS_PER_WINDOW, RECEIVES_PER_WINDOW, WINDOW};

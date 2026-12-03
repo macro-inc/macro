@@ -13,17 +13,7 @@ ai_tools = [
   "favorites_core/ports",
   "favorites_core/ai_tools",
 ]
-inbound = [
-  "dep:axum",
-  "dep:axum-extra",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:thiserror",
-  "dep:utoipa",
-  "entity_access/inbound",
-  "favorites_core/ports",
-  "favorites_core/inbound",
-]
+inbound = ["dep:axum", "dep:axum-extra", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:thiserror", "dep:utoipa", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "favorites_core/ports", "favorites_core/inbound"]
 outbound = ["favorites_core/ports", "favorites_core/outbound"]
 postgres = ["outbound", "favorites_core/postgres"]
 
@@ -33,10 +23,8 @@ ai_toolset = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 axum-extra = { workspace = true, optional = true, features = ["query"] }
-entity_access = { workspace = true, features = ["ports"] }
 entity_kind = { workspace = true }
 favorites_core = { workspace = true, default-features = false, features = ["ports"] }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
 model_error_response = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
@@ -44,6 +32,10 @@ thiserror = { workspace = true, optional = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 chrono = { workspace = true, features = ["serde"] }

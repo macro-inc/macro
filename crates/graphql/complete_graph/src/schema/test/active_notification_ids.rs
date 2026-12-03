@@ -1,9 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use graphql_notification::ActiveNotificationIdsGraphqlContext;
-use notification::domain::active_notification_ids::{
-    ActiveNotificationIdRepository, ActiveNotificationIdService, ActiveNotificationIdStorageError,
-};
+use {notification_core::active_notification_ids::ActiveNotificationIdRepository, notification_core::active_notification_ids::ActiveNotificationIdService, notification_core::active_notification_ids::ActiveNotificationIdStorageError};
 
 use super::*;
 

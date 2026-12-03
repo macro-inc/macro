@@ -1,11 +1,8 @@
 use super::*;
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityPermission};
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::{
-    api::MockMessageReader,
-    models::{BotSenderProfile, ImportedAuthor, MessageAttachment, MessageThread, ThreadState},
-};
+use {messages_core::api::MockMessageReader, messages_core::models::BotSenderProfile, messages_core::models::ImportedAuthor, messages_core::models::MessageAttachment, messages_core::models::MessageThread, messages_core::models::ThreadState};
 use trigger_context::ContextAttachment;
 
 /// The lexical service's lookups, each answering one fixed result.
@@ -123,7 +120,7 @@ fn posted(
     minute: i64,
 ) -> Message {
     Message {
-        kind: messages::domain::models::MessageKind::Message,
+        kind: messages_core::models::MessageKind::Message,
         id: Uuid::from_u128(id),
         parent: parent.clone(),
         thread_id: thread.map(Uuid::from_u128),

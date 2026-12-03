@@ -5,9 +5,7 @@ use crate::{
     loaders::EmailContentMessage,
 };
 use async_graphql::{Context, Enum, ID, InputObject, Object};
-use email::domain::send_attempt::{
-    EmailSendService, SendAttempt, SendAttemptId, SendAttemptStatus, SendSnapshot,
-};
+use {email_core::send_attempt::EmailSendService, email_core::send_attempt::SendAttempt, email_core::send_attempt::SendAttemptId, email_core::send_attempt::SendAttemptStatus, email_core::send_attempt::SendSnapshot};
 use graphql_common::{parse_id, require_authenticated_user};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::{marker::PhantomData, sync::Arc};

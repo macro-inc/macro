@@ -1,8 +1,8 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use agent_egress::domain::error::EgressError;
-use agent_egress::domain::model::{EgressTarget, ProxyRequest, ProxyResponse, SessionToken};
-use agent_egress::domain::service::EgressService;
+use agent_egress_core::error::EgressError;
+use {agent_egress_core::model::EgressTarget, agent_egress_core::model::ProxyRequest, agent_egress_core::model::ProxyResponse, agent_egress_core::model::SessionToken};
+use agent_egress_core::service::EgressService;
 use bytes::Bytes;
 use http::StatusCode;
 use http_body_util::{BodyExt, Empty, Full};
@@ -16,11 +16,11 @@ use agent_inmem_core::mcp::McpToolConnector;
 /// The proxy's address, matching the path-prefix the in-process client strips.
 const BASE_URL: &str = "https://gateway.example/agent-harness-egress";
 
-fn empty_body() -> agent_egress::domain::model::ProxyBody {
+fn empty_body() -> agent_egress_core::model::ProxyBody {
     Empty::new().map_err(|never| match never {}).boxed_unsync()
 }
 
-fn full_body(bytes: Vec<u8>) -> agent_egress::domain::model::ProxyBody {
+fn full_body(bytes: Vec<u8>) -> agent_egress_core::model::ProxyBody {
     Full::new(Bytes::from(bytes))
         .map_err(|never| match never {})
         .boxed_unsync()

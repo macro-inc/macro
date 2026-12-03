@@ -1,4 +1,4 @@
-use feature_flags::{FlagSnapshot, outbound::fake::FakeFeatureFlags};
+use {feature_flags_core::FlagSnapshot, feature_flags_outbound::fake::FakeFeatureFlags};
 
 use super::*;
 
@@ -31,14 +31,14 @@ fn keys(creator_rollout_on: bool) -> AgentUserApiKeys<KeysOf> {
         user(PERSON),
         Ok(FlagSnapshot::new([(
             agent_credentials::AGENT_TEAMMATES_FLAG.to_owned(),
-            feature_flags::FlagValue::Boolean(creator_rollout_on),
+            feature_flags_core::FlagValue::Boolean(creator_rollout_on),
         )])),
     );
     flags.set(
         user(AGENT),
         Ok(FlagSnapshot::new([(
             agent_credentials::AGENT_TEAMMATES_FLAG.to_owned(),
-            feature_flags::FlagValue::Boolean(!creator_rollout_on),
+            feature_flags_core::FlagValue::Boolean(!creator_rollout_on),
         )])),
     );
     AgentUserApiKeys::new(KeysOf, BrainRollout::new(creators, flags))

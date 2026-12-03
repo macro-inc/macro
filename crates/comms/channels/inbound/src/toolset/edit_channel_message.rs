@@ -6,7 +6,7 @@ use ai_toolset::{
 use async_trait::async_trait;
 use channels_core::ports::ChannelService;
 use entity_access_core::ports::EntityAccessService;
-use messages::domain::ports::MessagePatch;
+use messages_core::ports::MessagePatch;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

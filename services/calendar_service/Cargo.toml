@@ -22,7 +22,6 @@ document_storage_service_url = { workspace = true }
 connection_gateway_url = { workspace = true }
 auth_service_url = { workspace = true }
 app_service_url = { workspace = true }
-agent_correlation = { workspace = true, features = ["http", "postgres"] }
 email_api_client_core = { workspace = true, features = ["ports"] }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook", "microsoft-gate"] }
 anyhow = { workspace = true }
@@ -30,22 +29,12 @@ authentication_service_client = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 axum = { workspace = true }
-calendar_events = { workspace = true, features = [
-  "gateway-refresh",
-  "google",
-  "inbound",
-  "postgres",
-] }
-calendar_scheduling = { workspace = true, features = ["calendar", "inbound", "postgres"] }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true }
 email_db_client = { workspace = true }
 email_utils = { workspace = true }
 google_token = { workspace = true }
 macro_auth = { workspace = true }
-macro_authorization = { workspace = true, default-features = true, features = [
-  "postgres",
-] }
 macro_aws_config = { workspace = true }
 macro_config = { workspace = true }
 macro_cors = { workspace = true }
@@ -53,7 +42,6 @@ macro_tower_layers = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
-macro_event_broker = { workspace = true, default-features = true }
 macro_queues = { workspace = true }
 email_types = { workspace = true }
 redis = { workspace = true, features = ["tokio-rustls-comp"] }
@@ -65,7 +53,6 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 sqs_worker = { workspace = true }
 subtle = { workspace = true }
-teams = { workspace = true, features = ["outbound", "ports"] }
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tower = { workspace = true }
@@ -75,6 +62,20 @@ utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+agent_correlation_inbound = {workspace = true, default-features = false}
+agent_correlation_outbound = {workspace = true, default-features = false}
+calendar_events_core = {workspace = true, features = ["gateway-refresh", "inbound", "postgres", "schema"], default-features = false}
+calendar_events_inbound = {workspace = true, features = ["gateway-refresh", "google", "inbound", "postgres", "schema"], default-features = false}
+calendar_events_outbound = {workspace = true, features = ["gateway-refresh", "google", "inbound", "postgres"], default-features = false}
+calendar_scheduling_core = {workspace = true, features = ["inbound", "schema"], default-features = false}
+calendar_scheduling_inbound = {workspace = true, features = ["inbound", "postgres", "schema"], default-features = false}
+calendar_scheduling_outbound = {workspace = true, features = ["calendar", "inbound", "postgres"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["axum", "outbound", "postgres"], default-features = true}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+teams_outbound = {workspace = true, features = ["outbound"], default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

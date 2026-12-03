@@ -3,13 +3,10 @@ use macro_uuid::Uuid;
 
 use super::*;
 use bot_id::BotId;
-use entity_access::domain::models::{
-    AccessError, AccessLevel, CallChannelInfo, Entity, EntityPermission, EntityType,
-    RequiredPermission, TeamRole, UserTeamInfo,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
 use macro_user_id::lowercased::Lowercase;
 use macro_user_id::user_id::MacroUserId;
-use messages::domain::models::Message;
+use messages_core::models::Message;
 
 fn announcement() -> SessionAnnouncement {
     SessionAnnouncement {
@@ -377,10 +374,10 @@ async fn an_answer_the_thread_may_not_carry_points_at_the_session() {
     let parent = MessageParent::Channel(Uuid::from_u128(1));
     let reply_id = Uuid::from_u128(3);
     let patched: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
-    let mut messages = messages::domain::api::MockMessageCommands::new();
+    let mut messages = messages_core::api::MockMessageCommands::new();
     let seen = Arc::clone(&patched);
     let replied = Message {
-        kind: messages::domain::models::MessageKind::Message,
+        kind: messages_core::models::MessageKind::Message,
         id: reply_id,
         parent: parent.clone(),
         thread_id: Some(Uuid::from_u128(2)),
@@ -492,7 +489,7 @@ async fn shared_thread_and_dm_snapshots_omit_raw_tool_details() {
             .await;
         let parent = MessageParent::Channel(Uuid::from_u128(1));
         let message_parent = parent.clone();
-        let mut messages = messages::domain::api::MockMessageCommands::new();
+        let mut messages = messages_core::api::MockMessageCommands::new();
         messages
             .expect_post_from_event()
             .times(1)
@@ -500,7 +497,7 @@ async fn shared_thread_and_dm_snapshots_omit_raw_tool_details() {
                 assert_eq!(post.thread_id, thread);
                 assert_eq!(post.content, "safe activity");
                 Ok(Message {
-                    kind: messages::domain::models::MessageKind::Message,
+                    kind: messages_core::models::MessageKind::Message,
                     id,
                     parent: message_parent.clone(),
                     thread_id: thread,

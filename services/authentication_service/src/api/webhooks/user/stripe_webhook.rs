@@ -10,7 +10,7 @@ use axum::{
     response::{IntoResponse, Json, Response},
 };
 use shared_types::response::ErrorResponse;
-use stripe_inbox::domain::service::ReceiveError;
+use stripe_inbox_core::service::ReceiveError;
 
 use crate::api::context::ApiContext;
 

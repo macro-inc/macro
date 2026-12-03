@@ -6,9 +6,9 @@
 use std::sync::Arc;
 
 use calendar_events_core::ports::CalendarEventLabelReader;
-use channels::domain::channel_names::ChannelNameSearch;
-use channels::domain::models::ChannelType;
-use channels::outbound::channel_name::{batch_resolve_channel_names, match_channel_names};
+use channels_core::channel_names::ChannelNameSearch;
+use channels_core::models::ChannelType;
+use {channels_outbound::channel_name::batch_resolve_channel_names, channels_outbound::channel_name::match_channel_names};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use name_search::escape_regex;

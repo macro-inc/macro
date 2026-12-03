@@ -7,7 +7,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use email::domain::signature_settings::gmail_images::{GmailSignatureImages, SignatureImageSource};
+use {email_core::signature_settings::gmail_images::GmailSignatureImages, email_core::signature_settings::gmail_images::SignatureImageSource};
 use email_api_client_core::models::{AccessToken, EmailApiError, TokenError, TokenFreshness};
 use email_api_client_core::ports::{AlwaysAllowRateLimiter, ProviderTokenSource};
 use email_api_client_core::service::EmailApiClientServiceImpl;

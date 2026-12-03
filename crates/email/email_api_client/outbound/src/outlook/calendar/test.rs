@@ -1283,7 +1283,7 @@ fn automatic_decline_preferences_survive_reminder_edits_and_identical_retries() 
 
 #[tokio::test]
 async fn automatic_decline_sends_the_custom_reply_once_without_replaying_a_server_failure() {
-    use calendar_events::domain::outlook::automatic_decline::AutomaticDeclineProvider;
+    use calendar_events_core::outlook::automatic_decline::AutomaticDeclineProvider;
     let (server, api) = setup().await;
     Mock::given(method("POST"))
         .and(path(

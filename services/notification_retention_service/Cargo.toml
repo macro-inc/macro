@@ -8,13 +8,13 @@ version = "0.1.0"
 lambda_runtime = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env_var = { workspace = true }
-notification = { workspace = true, default-features = true }
 notification_outbound = { workspace = true, default-features = true }
 serde = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+notification_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 serde_json = { workspace = true }

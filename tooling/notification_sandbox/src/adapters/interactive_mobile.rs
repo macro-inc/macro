@@ -1,7 +1,7 @@
-use notification::domain::models::android::FCMMessage;
-use notification::domain::models::apple::APNSPushNotification;
-use notification::domain::models::mobile::MessageAttributes;
-use notification::domain::ports::NotificationSender;
+use notification_core::models::android::FCMMessage;
+use notification_core::models::apple::APNSPushNotification;
+use notification_core::models::mobile::MessageAttributes;
+use notification_core::ports::NotificationSender;
 use notification_outbound::mobile::MobilePushAdapter;
 use rootcause::Report;
 use serde::Serialize;

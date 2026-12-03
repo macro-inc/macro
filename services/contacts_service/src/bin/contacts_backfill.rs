@@ -11,10 +11,8 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use clap::{Parser, Subcommand, ValueEnum};
-use contacts::domain::backfill::{
-    BackfillPass, BackfillRequest, BackfillSettings, DirectoryBackfill,
-};
-use contacts::outbound::repository::DbContactsRepository;
+use {contacts_core::backfill::BackfillPass, contacts_core::backfill::BackfillRequest, contacts_core::backfill::BackfillSettings, contacts_core::backfill::DirectoryBackfill};
+use contacts_outbound::repository::DbContactsRepository;
 use datastore_env_vars::DatabaseUrl;
 use macro_entrypoint::MacroEntrypoint;
 use macro_user_id::user_id::MacroUserIdStr;

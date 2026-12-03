@@ -3,16 +3,7 @@
 //! person's other open sessions as a REST write does.
 
 use super::*;
-use time_tracking::{
-    domain::{ports::TimeTrackingRollout, service::TimeTrackingServiceImpl},
-    inbound::toolset::TimeTrackingToolContext,
-    outbound::{
-        gateway_updates::GatewayTimeTrackingUpdates,
-        kafka_events::BrokerTimeEntryEventPublisher,
-        pg_time_repo::PgTimeTrackingRepository,
-        rollout::{FlaggedTimeTracking, LocalTimeTracking, TimeTrackingOff},
-    },
-};
+use {time_tracking_core::ports::TimeTrackingRollout, time_tracking_core::service::TimeTrackingServiceImpl, time_tracking_inbound::toolset::TimeTrackingToolContext, time_tracking_outbound::gateway_updates::GatewayTimeTrackingUpdates, time_tracking_outbound::kafka_events::BrokerTimeEntryEventPublisher, time_tracking_outbound::pg_time_repo::PgTimeTrackingRepository, time_tracking_outbound::rollout::FlaggedTimeTracking, time_tracking_outbound::rollout::LocalTimeTracking, time_tracking_outbound::rollout::TimeTrackingOff};
 
 use tokio_util::task::TaskTracker;
 
@@ -40,7 +31,7 @@ pub fn build_time_tracking_tool_context(
     gateway: ConnectionGatewayClient,
     session_update_tracker: TaskTracker,
     environment: macro_env::Environment,
-    flags: Option<feature_flags::outbound::posthog::PostHogFeatureFlags>,
+    flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
 ) -> ToolTimeTrackingToolContext {
     let rollout: Arc<dyn TimeTrackingRollout> = match (environment, flags) {
         (macro_env::Environment::Local, _) => Arc::new(LocalTimeTracking),

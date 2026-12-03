@@ -6,10 +6,7 @@
     reason = "test fixtures seed team and rule storage; production activation is separately exercised through authenticated CRM routes"
 )]
 
-use crm::{
-    domain::email_policy::{EmailPolicyRepository, EmailPolicyTransaction, OpenEmailPolicy},
-    outbound::companies_repo::CompaniesRepositoryImpl,
-};
+use {crm_core::email_policy::EmailPolicyRepository, crm_core::email_policy::EmailPolicyTransaction, crm_core::email_policy::OpenEmailPolicy, crm_outbound::companies_repo::CompaniesRepositoryImpl};
 use email_e2e::{DEFAULT_TIMEOUT, Mail, Provider, Report, Stack, eventually};
 use serde_json::json;
 use uuid::Uuid;

@@ -4,7 +4,7 @@
 
 use super::*;
 use chrono::{DateTime, Utc};
-use external_chat::domain::rich::RichContent;
+use external_chat_core::rich::RichContent;
 use whatsapp_linked_core::events::*;
 
 /// Deferred and quarantined events kept per account before ingestion pushes back.
@@ -569,7 +569,7 @@ pub(super) async fn finish_in(
         .map_err(failure)?;
     }
     if changed {
-        notify(tx, external_chat::signals::CHAT_EFFECTS, r.message).await?;
+        notify(tx, external_chat_outbound::signals::CHAT_EFFECTS, r.message).await?;
     }
     if changed || r.actor.is_some() {
         notify_change(

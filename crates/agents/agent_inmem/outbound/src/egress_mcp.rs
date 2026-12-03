@@ -17,11 +17,9 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use agent_egress::domain::error::EgressError;
-use agent_egress::domain::model::{
-    EgressTarget, McpDestination, ProxyBody, ProxyRequest, ProxyResponse, SessionToken,
-};
-use agent_egress::domain::service::EgressService;
+use agent_egress_core::error::EgressError;
+use {agent_egress_core::model::EgressTarget, agent_egress_core::model::McpDestination, agent_egress_core::model::ProxyBody, agent_egress_core::model::ProxyRequest, agent_egress_core::model::ProxyResponse, agent_egress_core::model::SessionToken};
+use agent_egress_core::service::EgressService;
 use bytes::Bytes;
 use futures::StreamExt as _;
 use futures::future::BoxFuture;

@@ -8,7 +8,7 @@ use email_core::{
     ports::{EmailService, GmailTokenProvider},
 };
 use email_validator::EmailAddress;
-use entity_access::domain::{models::ViewAccessLevel, ports::EntityAccessService};
+use {entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;

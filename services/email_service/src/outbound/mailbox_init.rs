@@ -1,7 +1,7 @@
 //! Storage and authentication adapters for the email domain's setup policy.
 
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
-use email::domain::mailbox::initialization::*;
+use email_core::mailbox::initialization::*;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -66,7 +66,7 @@ pub async fn lock_gmail_connection(
         EXISTS(SELECT 1 FROM email_links l WHERE l.provider='GMAIL' AND lower(l.email_address)=lower($2)
             AND (l.macro_id=$1 OR EXISTS(SELECT 1 FROM macro_user_links u WHERE u.link_id=l.id AND u.primary_macro_id=$1))) AS "reconnecting!"
     "#,actor,address).fetch_one(&mut *conn).await.map_err(unavailable)?;
-    if !(email::domain::inbox_entitlement::InboxConnectionFacts {
+    if !(email_core::inbox_entitlement::InboxConnectionFacts {
         professional: facts.professional,
         accessible_inboxes: facts.inboxes,
         reconnecting: facts.reconnecting,
@@ -147,7 +147,7 @@ async fn snapshot(
             WHERE ru."userId"=$1 AND rp."permissionId"='read:professional_features') AS "professional!",
         (SELECT count(*) FROM email_links l WHERE l.macro_id=$1 OR EXISTS(SELECT 1 FROM macro_user_links u WHERE u.link_id=l.id AND u.primary_macro_id=$1)) AS "inboxes!"
         "#,request.actor.as_ref()).fetch_one(&mut *conn).await.map_err(unavailable)?;
-    let entitlement = email::domain::inbox_entitlement::InboxConnectionFacts {
+    let entitlement = email_core::inbox_entitlement::InboxConnectionFacts {
         professional: facts.professional,
         accessible_inboxes: facts.inboxes,
         reconnecting: existing
@@ -463,7 +463,7 @@ impl MailboxInitializationRepository for PgMailboxInitialization {
             .execute(&mut *tx).await.map_err(unavailable)?;
         tx.commit().await.map_err(unavailable)?;
         if restart {
-            email::domain::mailbox::progress::log_import_started(link_id, link.sync_generation);
+            email_core::mailbox::progress::log_import_started(link_id, link.sync_generation);
         }
         Ok(link_id)
     }

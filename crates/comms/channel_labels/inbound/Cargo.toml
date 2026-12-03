@@ -5,16 +5,18 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["entity_access/axum", "entity_access/inbound", "channel_labels_core/inbound"]
+inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "channel_labels_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 channel_labels_core = { workspace = true, default-features = false, features = ["inbound"] }
-entity_access = { workspace = true, default-features = false, features = ["ports", "axum", "inbound"] }
-macro_authorization = { workspace = true, default-features = false, features = ["axum"] }
 model_error_response = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}

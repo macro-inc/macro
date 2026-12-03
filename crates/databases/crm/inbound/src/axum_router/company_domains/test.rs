@@ -6,10 +6,8 @@ use axum::{
     http::{Method, Request, StatusCode, header},
 };
 use chrono::Utc;
-use entity_access::domain::models::AccessLevel;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-};
+use entity_access_core::models::AccessLevel;
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -62,8 +60,8 @@ fn router(repo: CompaniesRepositoryImpl, level: AccessLevel) -> Router {
             api_key: INTERNAL_KEY.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
-        macro_authorization::NoUserApiKeyAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
     );
     Router::new()
         .route(

@@ -2,7 +2,7 @@
 
 use std::sync::Mutex;
 
-use computer_screen::domain::models::EndReason;
+use computer_screen_core::models::EndReason;
 use tracing::Span;
 
 use super::media::{MediaEnd, MediaError};

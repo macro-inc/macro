@@ -3,9 +3,7 @@ use std::sync::Mutex;
 use axum::{body::Body, http::Request};
 use chrono_tz::Tz;
 use http_body_util::BodyExt;
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService, ValidatedCredential,
-};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_core::models::ValidatedCredential};
 use model_user::UserContext;
 use rootcause::Report;
 use tower::ServiceExt;

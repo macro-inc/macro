@@ -14,9 +14,7 @@ use calendar_scheduling_core::{
     ports::*,
     service::Service,
 };
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tracing::Instrument;
@@ -607,7 +605,7 @@ fn require_confirmation(confirmation: &str) -> Result<(), ApiError> {
 async fn to_completion<T: Send + 'static>(
     change: impl Future<Output = Result<T, Error>> + Send + 'static,
 ) -> Result<T, ApiError> {
-    let task = agent_correlation::context::capture(change).in_current_span();
+    let task = agent_attribution::context::capture(change).in_current_span();
     match tokio::spawn(task).await {
         Ok(result) => Ok(result?),
         Err(error) => {

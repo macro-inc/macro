@@ -74,7 +74,7 @@ impl<I, P> ParentDiscussionContext<I, P> {
     }
 }
 
-impl<I: InitiativeParentReader, P: properties::domain::service::PropertiesService>
+impl<I: InitiativeParentReader, P: properties_core::service::PropertiesService>
     ParentDiscussionContext<I, P>
 {
     async fn initiative_context(
@@ -90,13 +90,13 @@ impl<I: InitiativeParentReader, P: properties::domain::service::PropertiesServic
             .ok_or_else(|| rootcause::report!("initiative no longer exists"))?;
         // This machine-only read selects notification candidates. Delivery separately
         // rechecks each candidate's current parent access before exposing any content.
-        let access = properties::domain::model::ViewReceipt::dangerously_assert_internal_user(
+        let access = properties_core::model::ViewReceipt::dangerously_assert_internal_user(
             &id.to_string(),
-            entity_access::domain::models::EntityType::Initiative,
+            entity_access_core::models::EntityType::Initiative,
         );
         let assignees = match self
             .properties
-            .get_system_property_value(&access, system_properties::SystemPropertyKey::Assignees)
+            .get_system_property_value(&access, system_properties_core::model::SystemPropertyKey::Assignees)
             .await?
         {
             Some(properties_types::service::property_value::PropertyValue::EntityRef(refs)) => refs
@@ -152,16 +152,16 @@ impl<I: InitiativeParentReader, P: properties::domain::service::PropertiesServic
     }
     /// The owner property of a CRM company, if set.
     async fn company_owner(&self, company_id: Uuid) -> Result<Option<String>, rootcause::Report> {
-        let access = properties::domain::model::ViewReceipt::dangerously_assert_internal_user(
+        let access = properties_core::model::ViewReceipt::dangerously_assert_internal_user(
             &company_id.to_string(),
-            entity_access::domain::models::EntityType::CrmCompany,
+            entity_access_core::models::EntityType::CrmCompany,
         );
         Ok(
             match self
                 .properties
                 .get_system_property_value(
                     &access,
-                    system_properties::SystemPropertyKey::CompanyOwner,
+                    system_properties_core::model::SystemPropertyKey::CompanyOwner,
                 )
                 .await?
             {
@@ -178,7 +178,7 @@ impl<I: InitiativeParentReader, P: properties::domain::service::PropertiesServic
     }
 }
 
-impl<I: InitiativeParentReader, P: properties::domain::service::PropertiesService>
+impl<I: InitiativeParentReader, P: properties_core::service::PropertiesService>
     DiscussionContextReader for ParentDiscussionContext<I, P>
 {
     async fn sender_profile_picture(
@@ -256,7 +256,7 @@ impl DiscussionContextReader for PgDiscussionContext {
                 FROM entity_properties p CROSS JOIN LATERAL jsonb_array_elements(p.values->'value') ref
                 WHERE p.entity_type = 'TASK' AND p.entity_id = $1 AND p.property_definition_id = $2
                     AND p.values->>'type' = 'EntityReference' AND ref->>'entity_type' = 'USER'"#,
-                parent.entity_id(), system_properties::SystemPropertyKey::Assignees.uuid())
+                parent.entity_id(), system_properties_core::model::SystemPropertyKey::Assignees.uuid())
                 .fetch_all(&self.0).await?;
         }
         Ok(context)
@@ -268,7 +268,7 @@ impl messages_core::delivery::DiscussionMentionSharing for PgDiscussionContext {
         &self,
         document: Uuid,
         users: Vec<String>,
-        level: entity_access::domain::models::AccessLevel,
+        level: entity_access_core::models::AccessLevel,
     ) -> Result<(), rootcause::Report> {
         sqlx::query!(r#"INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
             SELECT $1::uuid, 'document', u.user_id, 'user', $3::"AccessLevel"

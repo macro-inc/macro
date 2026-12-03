@@ -6,11 +6,9 @@ use axum::{
     extract::{Path, State},
 };
 use documents_core::adapters::DocumentAdapters;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::{
-    DocumentAccessExtractor, ProjectBodyAccessLevelExtractorV2,
-};
-use macro_authorization::MacroAuthorizationService;
+use entity_access_core::ports::EntityAccessService;
+use {entity_access_inbound::axum_extractors::DocumentAccessExtractor, entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use permissions_types::share_permission::access_level::EditAccessLevel;
 use shared_types::document::DocumentBasic;
 use shared_types::response::GenericSuccessResponse;
@@ -73,7 +71,7 @@ pub async fn edit_document_handler<
         let args = project.into_inner();
         // A scoped session shares nothing; this route's path can't say whether
         // its body does.
-        agent_correlation::context::refuse_sharing(args.share_permission.is_some())
+        agent_attribution::context::refuse_sharing(args.share_permission.is_some())
             .map_err(|refused| DocumentError::Forbidden(refused.to_string()))?;
 
         state

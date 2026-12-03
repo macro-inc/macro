@@ -1,8 +1,5 @@
 //! S3 upload adapter for the email domain's attachment service.
-use email::domain::{
-    draft_attachments::{AttachmentError, DraftAttachmentStorage},
-    models::AttachmentDraft,
-};
+use {email_core::draft_attachments::AttachmentError, email_core::draft_attachments::DraftAttachmentStorage, email_core::models::AttachmentDraft};
 use model_file_type::{ContentType, FileType};
 use shared_types::document::FileTypeExt;
 use std::str::FromStr;
@@ -47,7 +44,7 @@ impl DraftAttachmentStorage for DraftAttachmentS3 {
     }
 }
 
-impl email::domain::attachment_cleanup::DraftObjectDeletion for DraftAttachmentS3 {
+impl email_core::attachment_cleanup::DraftObjectDeletion for DraftAttachmentS3 {
     async fn delete_object(&self, key: &str) -> Result<(), AttachmentError> {
         self.s3
             .delete(&self.bucket, key)
@@ -56,19 +53,19 @@ impl email::domain::attachment_cleanup::DraftObjectDeletion for DraftAttachmentS
     }
 }
 
-impl email::domain::draft_transfer::DraftTransferFiles for DraftAttachmentS3 {
-    async fn store(&self, key: &str, bytes: &[u8]) -> Result<(), email::domain::models::EmailErr> {
+impl email_core::draft_transfer::DraftTransferFiles for DraftAttachmentS3 {
+    async fn store(&self, key: &str, bytes: &[u8]) -> Result<(), email_core::models::EmailErr> {
         self.s3
             .put(&self.bucket, key, bytes)
             .await
-            .map_err(email::domain::models::EmailErr::RepoErr)
+            .map_err(email_core::models::EmailErr::RepoErr)
     }
 }
 
 /// Stores a file the email domain produced itself, such as a forwarded
 /// event's iCalendar file, as draft transfers store copied attachments: the
 /// draft attachment row carries its type.
-impl email::domain::ports::DraftAttachmentStorage for DraftAttachmentS3 {
+impl email_core::ports::DraftAttachmentStorage for DraftAttachmentS3 {
     async fn put_attachment(
         &self,
         key: &str,

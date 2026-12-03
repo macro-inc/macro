@@ -7,7 +7,7 @@
 #[cfg(test)]
 mod test;
 
-use entity_access::domain::models::AccessError;
+use entity_access_core::models::AccessError;
 use entity_kind::{Entity, EntityType};
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use permissions_types::share_permission::team_share::{AuthorizedTeamShareCommand, TeamShareFacts};

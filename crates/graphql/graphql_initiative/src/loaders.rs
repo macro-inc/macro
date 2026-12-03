@@ -6,13 +6,10 @@ use async_graphql::{
     Context,
     dataloader::{DataLoader, Loader},
 };
-use entity_access::domain::telemetry::span_count;
+use entity_access_core::telemetry::span_count;
 use futures::{StreamExt, stream};
 use macro_user_id::user_id::MacroUserIdStr;
-use project::domain::{
-    models::InitiativeDetail,
-    reads::{InitiativePageRow, InitiativeRead},
-};
+use {project_core::models::InitiativeDetail, project_core::reads::InitiativePageRow, project_core::reads::InitiativeRead};
 use tokio::sync::OnceCell;
 use tracing::Instrument;
 use uuid::Uuid;

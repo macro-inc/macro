@@ -5,46 +5,45 @@ publish = false
 version = "0.1.0"
 
 [features]
-outbound = ["agent_trigger_core/admission", "channels/ports", "agent_trigger_core/outbound"]
+outbound = ["agent_trigger_core/admission", "channels_core/ports", "agent_trigger_core/outbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_loop = { workspace = true }
 agent_session = { workspace = true }
 agent_trigger_core = { workspace = true, default-features = false, features = ["admission", "outbound"] }
-ai_usage = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
-bots = { workspace = true, features = ["ports"] }
-call = { workspace = true, features = ["ports"] }
 channel_sender = { workspace = true }
-channels = { workspace = true, default-features = true, features = ["ports"] }
 chrono = { workspace = true }
 document_storage_service_client = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
-entity_access = { workspace = true, features = ["ports"] }
-jev_classifier = { workspace = true }
 lexical_client = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["broker", "ports"] }
-project = { workspace = true, features = ["ports"] }
-properties = { workspace = true }
 properties_types = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
-static_file = { workspace = true }
-system_properties = { workspace = true }
 tokio = { workspace = true, features = ["rt", "time"] }
 tracing = { workspace = true }
 trigger_context = { workspace = true }
+ai_usage_core = {workspace = true, default-features = false}
+bots_core = {workspace = true, features = ["ports"], default-features = false}
+call_core = {workspace = true, features = ["ports"], default-features = false}
+channels_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+jev_classifier_core = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["broker", "ports"], default-features = false}
+project_core = {workspace = true, features = ["ports"], default-features = false}
+properties_core = {workspace = true, default-features = false}
+static_file_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["test-utils"] }
 mime = { workspace = true }
 mockall = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -1,7 +1,7 @@
 use std::marker::PhantomData;
 
 use async_graphql::{Context, ID, Object, SimpleObject};
-use attention_feed::domain::models::DoneReceipt;
+use attention_feed_core::models::DoneReceipt;
 use graphql_common::require_authenticated_user;
 use graphql_soup::SoupEntityEdges;
 

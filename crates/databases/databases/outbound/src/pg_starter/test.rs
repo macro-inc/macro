@@ -2,7 +2,7 @@ use databases_types::views::LaneKey;
 use databases_types::views::{Lane, ViewLayout, ViewQuery};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 
 use super::*;
 use crate::pg_databases_repo::PgDatabasesRepo;

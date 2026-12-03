@@ -14,9 +14,9 @@ mod user_activity;
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn sdk_verb_survives_activity_storage_and_read(pool: PgPool) {
     let correlation = Uuid::now_v7();
-    let activity = agent_correlation::context::scope_with_verb(
+    let activity = agent_attribution::context::scope_with_verb(
         Some(correlation),
-        Some(agent_correlation::AgentVerb::Edited),
+        Some(agent_attribution::AgentVerb::Edited),
         async {
             Activity::common(
                 Uuid::now_v7(),
@@ -41,13 +41,13 @@ async fn sdk_verb_survives_activity_storage_and_read(pool: PgPool) {
     assert_eq!(page.records[0].agent_correlation_id, Some(correlation));
     assert_eq!(
         page.records[0].agent_verb,
-        Some(agent_correlation::AgentVerb::Edited)
+        Some(agent_attribution::AgentVerb::Edited)
     );
     let wire = activity_core::events::ActivityWireRow::from(page.records[0].clone());
     assert_eq!(wire.agent_verb.as_deref(), Some("edited"));
     assert_eq!(
         wire.into_record().unwrap().agent_verb,
-        Some(agent_correlation::AgentVerb::Edited)
+        Some(agent_attribution::AgentVerb::Edited)
     );
 }
 

@@ -11,13 +11,13 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use chrono::NaiveDate;
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_env_var::env_vars;
 use macro_service_urls::AgentHarnessServiceUrl;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Serialize;
-use team_agents::domain::browser_network::{ProxyCountry, ProxyScheme};
-use team_agents::inbound::browser_proxies_router::{DrainView, ImportView, StatusView};
+use {team_agents_core::browser_network::ProxyCountry, team_agents_core::browser_network::ProxyScheme};
+use {team_agents_inbound::browser_proxies_router::DrainView, team_agents_inbound::browser_proxies_router::ImportView, team_agents_inbound::browser_proxies_router::StatusView};
 use zeroize::Zeroizing;
 
 env_vars! {

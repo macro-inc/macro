@@ -4,17 +4,13 @@
 use crate::{ToolEntityCreator, tool_context::ImportedContent};
 use documents::domain::ports::DocumentService;
 use documents::domain::ports::TaskPropertiesPort;
-use entity_access::domain::{models::EditAccessLevel, ports::EntityAccessService};
-use import::domain::ports::{
-    ImportedDocumentProperties, ImportedTaskProperties, TrackerTaskRelations,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
+use {import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedTaskProperties, import_core::ports::TrackerTaskRelations};
 use macro_user_id::user_id::MacroUserIdStr;
-use project::domain::models::{
-    CreateInitiativeRequest, InitiativeId, MAX_INITIATIVE_NAME_GRAPHEMES,
-};
+use {project_core::models::CreateInitiativeRequest, project_core::models::InitiativeId, project_core::models::MAX_INITIATIVE_NAME_GRAPHEMES};
 use properties_types::{EntityReference, EntityType, api::SetPropertyValue};
 use shared_types::document::MAX_DOCUMENT_NAME_GRAPHEMES;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use unicode_segmentation::UnicodeSegmentation;
 use uuid::Uuid;
 
@@ -32,7 +28,7 @@ impl ToolEntityCreator {
         id: Uuid,
         name: &str,
         markdown: &str,
-        visibility: import::domain::ports::ImportVisibility,
+        visibility: import_core::ports::ImportVisibility,
     ) -> anyhow::Result<Uuid> {
         let project = self
             .initiative_service
@@ -43,12 +39,12 @@ impl ToolEntityCreator {
                     description: Some(markdown.to_string()),
                     member_ids: None,
                     share_with_team: Some(match visibility {
-                        import::domain::ports::ImportVisibility::Shared => true,
-                        import::domain::ports::ImportVisibility::Personal => false,
+                        import_core::ports::ImportVisibility::Shared => true,
+                        import_core::ports::ImportVisibility::Personal => false,
                     }),
                     property_values: Vec::new(),
                 },
-                activity::Attribution::from(&Self::creation_principal(user)),
+                activity_core::Attribution::from(&Self::creation_principal(user)),
                 InitiativeId::from_uuid(id),
                 crate::tool_context::imported_link_share(visibility),
             )
@@ -68,9 +64,9 @@ impl ToolEntityCreator {
         name: &str,
         markdown: &str,
         properties: &ImportedTaskProperties,
-        dates: Option<import::domain::ports::SourceDates>,
-        visibility: import::domain::ports::ImportVisibility,
-    ) -> anyhow::Result<import::domain::ports::CreatedImportTask> {
+        dates: Option<import_core::ports::SourceDates>,
+        visibility: import_core::ports::ImportVisibility,
+    ) -> anyhow::Result<import_core::ports::CreatedImportTask> {
         let created = self
             .create_imported_task(
                 user,
@@ -104,7 +100,7 @@ impl ToolEntityCreator {
             .await
             .map_err(|error| anyhow::anyhow!("no edit access to imported task: {error:?}"))?;
         self.document_service.set_team_share(receipt, false).await?;
-        Ok(import::domain::ports::CreatedImportTask {
+        Ok(import_core::ports::CreatedImportTask {
             id: task,
             notice: notice.or(initial_notice),
         })

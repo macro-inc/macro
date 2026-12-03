@@ -1,14 +1,8 @@
 //! Composition of project workflows from owning domain ports and adapters.
 
 use super::*;
-use collab_surface::outbound::{PgCollabSurfaceService, pg_collab_surface_service};
-use project::{
-    domain::{
-        history::InitiativeHistory, resources::InitiativeResources, service::InitiativeServiceImpl,
-    },
-    inbound::toolset::InitiativeToolContext,
-    outbound::{PgInitiativeRepo, resources::ProjectResources},
-};
+use {collab_surface_outbound::PgCollabSurfaceService, collab_surface_outbound::pg_collab_surface_service};
+use {project_core::history::InitiativeHistory, project_core::resources::InitiativeResources, project_core::service::InitiativeServiceImpl, project_inbound::toolset::InitiativeToolContext, project_outbound::PgInitiativeRepo, project_outbound::resources::ProjectResources};
 
 type ToolDescriptionSurfaces =
     initiative_description::InitiativeDescriptionSurfacesAdapter<PgCollabSurfaceService>;
@@ -20,7 +14,7 @@ pub type ToolInitiativeService = InitiativeServiceImpl<PgInitiativeRepo, ToolDes
 pub type ToolInitiativeToolContext = InitiativeToolContext<
     ToolInitiativeService,
     ToolEntityAccessService,
-    activity::outbound::pg_activity_repo::PgActivityRepo,
+    activity_outbound::pg_activity_repo::PgActivityRepo,
 >;
 
 /// Compose project lifecycle tools with description surfaces and activity publication.
@@ -52,7 +46,7 @@ pub fn build_initiative_tool_context(
         resources.clone(),
     )
     .with_event_publisher(Arc::new(
-        project::outbound::event_publisher::BrokerInitiativeEventPublisher::new(
+        project_outbound::event_publisher::BrokerInitiativeEventPublisher::new(
             event_broker.clone(),
         ),
     ));
@@ -60,7 +54,7 @@ pub fn build_initiative_tool_context(
         service: Arc::new(service),
         access: access.clone(),
         history: Arc::new(InitiativeHistory::new(
-            activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
+            activity_outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
             access.clone(),
         )),
         resources,

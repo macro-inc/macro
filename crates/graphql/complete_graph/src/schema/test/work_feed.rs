@@ -1,25 +1,12 @@
 use std::sync::{Arc, Mutex};
 
-use ::attention_feed::{
-    domain::{
-        models::{
-            CandidateKeying, DoneReceipt, FeedError, FeedKey, FeedPosition, FeedRevision,
-            FeedTrigger, FeedViewer,
-        },
-        ports::FeedTriggers,
-    },
-    inbound::viewers::FeedViewerResolver,
-};
-use ::work_feed::domain::models::{
-    WorkFeedChange, WorkFeedDoneOutcome, WorkFeedDoneTarget, WorkFeedEntry, WorkFeedItem,
-    WorkFeedItemState, WorkFeedItemType, WorkFeedMode, WorkFeedPage, WorkFeedPrimaryReason,
-    WorkFeedQuery, WorkFeedScope, WorkFeedStack, WorkFeedStackKind,
-};
+use {::attention_feed_core::models::CandidateKeying, ::attention_feed_core::models::DoneReceipt, ::attention_feed_core::models::FeedError, ::attention_feed_core::models::FeedKey, ::attention_feed_core::models::FeedPosition, ::attention_feed_core::models::FeedRevision, ::attention_feed_core::models::FeedTrigger, ::attention_feed_core::models::FeedViewer, ::attention_feed_core::ports::FeedTriggers, ::attention_feed_inbound::viewers::FeedViewerResolver};
+use {::work_feed_core::models::WorkFeedChange, ::work_feed_core::models::WorkFeedDoneOutcome, ::work_feed_core::models::WorkFeedDoneTarget, ::work_feed_core::models::WorkFeedEntry, ::work_feed_core::models::WorkFeedItem, ::work_feed_core::models::WorkFeedItemState, ::work_feed_core::models::WorkFeedItemType, ::work_feed_core::models::WorkFeedMode, ::work_feed_core::models::WorkFeedPage, ::work_feed_core::models::WorkFeedPrimaryReason, ::work_feed_core::models::WorkFeedQuery, ::work_feed_core::models::WorkFeedScope, ::work_feed_core::models::WorkFeedStack, ::work_feed_core::models::WorkFeedStackKind};
 use async_graphql::futures_util::{StreamExt as _, future::BoxFuture, pin_mut};
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole};
 use model_notifications::NotifEvent;
-use notification::domain::models::{NotificationState, UserNotificationRow};
-use soup::domain::models::SoupProjectionHydration;
+use {notification_core::models::NotificationState, notification_core::models::UserNotificationRow};
+use soup_core::models::SoupProjectionHydration;
 
 use super::*;
 use crate::{WorkFeedGraphqlContext, WorkFeedGraphqlService};

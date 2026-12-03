@@ -13,14 +13,12 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use harness_id::HarnessId;
 use harnessd_protocol::{AgentProvider, ErrorKind, Request};
-use harnesses::domain::account_logins::HarnessAccountLogin;
-use harnesses::domain::models::{ClaudeMode, HarnessPermission};
-use harnesses::domain::ports::{HarnessError, HarnessService};
+use harnesses_core::account_logins::HarnessAccountLogin;
+use {harnesses_core::models::ClaudeMode, harnesses_core::models::HarnessPermission};
+use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
 use hosted_runtimes::domain::ids::ComputerId;
 use hosted_runtimes::domain::models::{FleetAttachment, FleetUnavailable};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;

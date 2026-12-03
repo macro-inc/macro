@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc};
 use async_graphql::dataloader::{DataLoader, Loader};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::NotifEvent;
-use notification::domain::models::{UserNotificationRow, entity_query::EntityNotificationQuery};
+use {notification_core::models::UserNotificationRow, notification_core::models::entity_query::EntityNotificationQuery};
 use rootcause::markers::{Cloneable, Dynamic};
 use tracing::Instrument;
 
@@ -30,7 +30,7 @@ pub trait SoupNotificationEdgeReader: Send + Sync + 'static {
 
 impl<T> SoupNotificationEdgeReader for Arc<T>
 where
-    T: notification::domain::service::NotificationReader,
+    T: notification_core::service::NotificationReader,
 {
     fn get_notifications(
         &self,

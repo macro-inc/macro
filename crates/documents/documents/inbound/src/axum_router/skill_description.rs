@@ -3,9 +3,9 @@
 use crate::axum_router::DocumentRejection;
 use axum::{Json, extract::State};
 use documents_core::adapters::DocumentAdapters;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
-use macro_authorization::MacroAuthorizationService;
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use permissions_types::share_permission::access_level::{EditAccessLevel, ViewAccessLevel};
 
 use super::DocumentRouterState;

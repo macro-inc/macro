@@ -11,9 +11,7 @@ agent_mail_events = { workspace = true }
 agent_mailbox_core = { workspace = true, default-features = false, features = ["outbound"] }
 chrono = { workspace = true, features = ["serde"] }
 computer_wake_client = { workspace = true }
-feature_flags = { workspace = true }
 http = { workspace = true }
-macro_event_broker = { workspace = true }
 macro_service_urls = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
@@ -26,6 +24,8 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 urlencoding = { workspace = true }
 uuid = { workspace = true, features = ["v5", "v7"] }
+feature_flags_core = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

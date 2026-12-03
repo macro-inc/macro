@@ -5,7 +5,7 @@
 
 use std::{collections::HashMap, future::Future, time::Duration};
 
-use macro_event_broker::{MacroEventCollection as _, MessageParts};
+use {macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts};
 use opentelemetry::trace::TraceContextExt as _;
 use sqs_client::search::{SearchQueueMessage, replay::ReplayBrokerEvent};
 use tracing::{Instrument as _, field};
@@ -143,7 +143,7 @@ pub(super) async fn conclude_kafka_attempts<Q: ReplayQueue>(
 /// Decode a replay's original record as the consumer decoded it.
 pub(super) fn decode(
     replay: &ReplayBrokerEvent,
-) -> Result<DeclaredMacroEvent, macro_event_broker::EventBrokerError> {
+) -> Result<DeclaredMacroEvent, macro_event_broker_core::EventBrokerError> {
     DeclaredMacroEvent::decode(&ReplayRecord(replay))
 }
 

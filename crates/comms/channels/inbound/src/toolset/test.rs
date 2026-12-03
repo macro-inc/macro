@@ -49,15 +49,15 @@ const TEST_USER_ID: &str = "macro|channel-owner@example.com";
 const OTHER_USER_ID: &str = "macro|someone-else@example.com";
 
 type PostedSharedMessage = (
-    EntityAccessReceipt<messages::domain::service::MessageWrite>,
-    messages::domain::models::PostMessage,
+    EntityAccessReceipt<messages_core::service::MessageWrite>,
+    messages_core::models::PostMessage,
 );
 
-type MessageWriteReceipt = EntityAccessReceipt<messages::domain::service::MessageWrite>;
+type MessageWriteReceipt = EntityAccessReceipt<messages_core::service::MessageWrite>;
 type RecordedPatch = (
     MessageWriteReceipt,
     Uuid,
-    messages::domain::ports::MessagePatch,
+    messages_core::ports::MessagePatch,
 );
 type RecordedReaction = (MessageWriteReceipt, Uuid, String, bool);
 
@@ -72,9 +72,9 @@ struct RecordingMessages {
     deletes: Arc<Mutex<Vec<(MessageWriteReceipt, Uuid)>>>,
     reacts: Arc<Mutex<Vec<RecordedReaction>>>,
     /// Error every mutation returns instead of succeeding.
-    mutation_error: Option<fn() -> messages::domain::ports::MessageError>,
+    mutation_error: Option<fn() -> messages_core::ports::MessageError>,
     /// Root messages every timeline read returns.
-    timeline: Vec<messages::domain::models::MessageListItem>,
+    timeline: Vec<messages_core::models::MessageListItem>,
 }
 
 impl RecordingMessages {
@@ -82,12 +82,12 @@ impl RecordingMessages {
         &self,
         channel_id: &str,
         id: Uuid,
-        reactions: Vec<messages::domain::models::CountedReaction>,
-    ) -> messages::domain::models::Message {
-        messages::domain::models::Message {
-            kind: messages::domain::models::MessageKind::Message,
+        reactions: Vec<messages_core::models::CountedReaction>,
+    ) -> messages_core::models::Message {
+        messages_core::models::Message {
+            kind: messages_core::models::MessageKind::Message,
             id,
-            parent: messages::domain::models::MessageParent::parse("channel", channel_id).unwrap(),
+            parent: messages_core::models::MessageParent::parse("channel", channel_id).unwrap(),
             thread_id: None,
             sender_id: self
                 .stored_sender
@@ -113,8 +113,8 @@ impl RecordingMessages {
         &self,
         access: &MessageWriteReceipt,
         id: Uuid,
-        reactions: Vec<messages::domain::models::CountedReaction>,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+        reactions: Vec<messages_core::models::CountedReaction>,
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         match self.mutation_error {
             Some(error) => Err(error()),
             None => Ok(self.stored_message(&access.entity().entity_id, id, reactions)),
@@ -160,23 +160,23 @@ fn is_bot_receipt(access: &MessageWriteReceipt) -> bool {
 }
 
 #[async_trait::async_trait]
-impl messages::domain::api::MessageCommands for RecordingMessages {
+impl messages_core::api::MessageCommands for RecordingMessages {
     async fn post_from_event(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Uuid,
-        _: messages::domain::models::PostMessage,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+        _: messages_core::models::PostMessage,
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         unimplemented!("channel tools do not post broker events")
     }
 
     async fn post(
         &self,
-        access: EntityAccessReceipt<messages::domain::service::MessageWrite>,
-        input: messages::domain::models::PostMessage,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+        access: EntityAccessReceipt<messages_core::service::MessageWrite>,
+        input: messages_core::models::PostMessage,
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         let parent =
-            messages::domain::models::MessageParent::parse("channel", &access.entity().entity_id)
+            messages_core::models::MessageParent::parse("channel", &access.entity().entity_id)
                 .unwrap();
         let sender = match access.auth() {
             entity_access_core::models::EntityAccessAuth::Bot(bot) => {
@@ -184,8 +184,8 @@ impl messages::domain::api::MessageCommands for RecordingMessages {
             }
             _ => Sender::new_from_user(user_id()),
         };
-        let message = messages::domain::models::Message {
-            kind: messages::domain::models::MessageKind::Message,
+        let message = messages_core::models::Message {
+            kind: messages_core::models::MessageKind::Message,
             id: Uuid::new_v4(),
             parent,
             thread_id: input.thread_id,
@@ -211,12 +211,12 @@ impl messages::domain::api::MessageCommands for RecordingMessages {
     }
     async fn patch(
         &self,
-        access: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        access: EntityAccessReceipt<messages_core::service::MessageWrite>,
         id: Uuid,
-        patch: messages::domain::ports::MessagePatch,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+        patch: messages_core::ports::MessagePatch,
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         if !self.authorize_edit(&access, id) {
-            return Err(messages::domain::ports::MessageError::Forbidden);
+            return Err(messages_core::ports::MessageError::Forbidden);
         }
         let result = self.mutation_result(&access, id, vec![]);
         self.patches.lock().unwrap().push((access, id, patch));
@@ -224,24 +224,24 @@ impl messages::domain::api::MessageCommands for RecordingMessages {
     }
     async fn delete(
         &self,
-        access: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        access: EntityAccessReceipt<messages_core::service::MessageWrite>,
         id: Uuid,
         _: Option<String>,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         let result = self.mutation_result(&access, id, vec![]);
         self.deletes.lock().unwrap().push((access, id));
         result
     }
     async fn react(
         &self,
-        access: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        access: EntityAccessReceipt<messages_core::service::MessageWrite>,
         id: Uuid,
         emoji: String,
         add: bool,
         _: Option<String>,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         let reactions = if add {
-            vec![messages::domain::models::CountedReaction {
+            vec![messages_core::models::CountedReaction {
                 emoji: emoji.clone(),
                 users: vec![TEST_USER_ID.to_string()],
                 names: None,
@@ -255,54 +255,54 @@ impl messages::domain::api::MessageCommands for RecordingMessages {
     }
     async fn typing(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Option<Uuid>,
         _: bool,
         _: Option<String>,
-    ) -> Result<(), messages::domain::ports::MessageError> {
+    ) -> Result<(), messages_core::ports::MessageError> {
         unimplemented!()
     }
     async fn patch_thread(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Uuid,
-        _: messages::domain::models::ThreadPatch,
-    ) -> Result<messages::domain::models::ThreadState, messages::domain::ports::MessageError> {
+        _: messages_core::models::ThreadPatch,
+    ) -> Result<messages_core::models::ThreadState, messages_core::ports::MessageError> {
         unimplemented!()
     }
     async fn delete_thread(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Uuid,
         _: Option<String>,
-    ) -> Result<messages::domain::models::ThreadState, messages::domain::ports::MessageError> {
+    ) -> Result<messages_core::models::ThreadState, messages_core::ports::MessageError> {
         unimplemented!()
     }
 }
 
 #[async_trait::async_trait]
-impl messages::domain::api::MessageReader for RecordingMessages {
+impl messages_core::api::MessageReader for RecordingMessages {
     async fn get(
         &self,
-        access: EntityAccessReceipt<messages::domain::service::MessageView>,
+        access: EntityAccessReceipt<messages_core::service::MessageView>,
         id: Uuid,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         Ok(self.stored_message(&access.entity().entity_id, id, vec![]))
     }
     async fn get_thread(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageView>,
+        _: EntityAccessReceipt<messages_core::service::MessageView>,
         _: Uuid,
-    ) -> Result<messages::domain::models::MessageThread, messages::domain::ports::MessageError>
+    ) -> Result<messages_core::models::MessageThread, messages_core::ports::MessageError>
     {
         unimplemented!("read path unused by mutation tools")
     }
     async fn timeline(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageView>,
-        _: messages::domain::ports::MessageTimelineQuery,
-    ) -> Result<messages::domain::ports::MessagePage, messages::domain::ports::MessageError> {
-        Ok(messages::domain::ports::MessagePage {
+        _: EntityAccessReceipt<messages_core::service::MessageView>,
+        _: messages_core::ports::MessageTimelineQuery,
+    ) -> Result<messages_core::ports::MessagePage, messages_core::ports::MessageError> {
+        Ok(messages_core::ports::MessagePage {
             items: self.timeline.clone(),
             next_cursor: None,
             previous_cursor: None,
@@ -310,34 +310,34 @@ impl messages::domain::api::MessageReader for RecordingMessages {
     }
     async fn timeline_entries(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageView>,
-        _: messages::domain::ports::MessageTimelineQuery,
-    ) -> Result<messages::domain::ports::MessageTimelinePage, messages::domain::ports::MessageError>
+        _: EntityAccessReceipt<messages_core::service::MessageView>,
+        _: messages_core::ports::MessageTimelineQuery,
+    ) -> Result<messages_core::ports::MessageTimelinePage, messages_core::ports::MessageError>
     {
         unimplemented!("read path unused by mutation tools")
     }
     async fn preceding(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageView>,
+        _: EntityAccessReceipt<messages_core::service::MessageView>,
         _: Uuid,
         _: u16,
-    ) -> Result<Vec<messages::domain::models::Message>, messages::domain::ports::MessageError> {
+    ) -> Result<Vec<messages_core::models::Message>, messages_core::ports::MessageError> {
         unimplemented!("read path unused by mutation tools")
     }
     async fn resolve_legacy(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageView>,
+        _: EntityAccessReceipt<messages_core::service::MessageView>,
         _: i64,
         _: bool,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         unimplemented!("read path unused by mutation tools")
     }
     async fn parent_of(
         &self,
         _: Uuid,
     ) -> Result<
-        Option<messages::domain::models::MessageParent>,
-        messages::domain::ports::MessageError,
+        Option<messages_core::models::MessageParent>,
+        messages_core::ports::MessageError,
     > {
         unimplemented!("read path unused by mutation tools")
     }
@@ -1312,7 +1312,7 @@ async fn send_channel_message_posts_as_the_context_actor_for_the_user() {
         panic!("expected two posts, got {}", posts.len());
     };
     let bot_of =
-        |access: &EntityAccessReceipt<messages::domain::service::MessageWrite>| match access.auth()
+        |access: &EntityAccessReceipt<messages_core::service::MessageWrite>| match access.auth()
         {
             entity_access_core::models::EntityAccessAuth::Bot(bot) => Some(bot.bot_id()),
             _ => None,
@@ -1325,12 +1325,12 @@ async fn send_channel_message_posts_as_the_context_actor_for_the_user() {
     );
     assert_eq!(
         default_input.attribution,
-        messages::domain::models::MessageAttribution::ActingUser
+        messages_core::models::MessageAttribution::ActingUser
     );
     assert_eq!(default_input.content, "hello");
     assert_eq!(
         default_input.notification_policy,
-        messages::domain::models::PostMessageNotificationPolicy::Default
+        messages_core::models::PostMessageNotificationPolicy::Default
     );
     assert_eq!(bot_of(custom_access), Some(BotId::TEST_A));
 }
@@ -1363,7 +1363,7 @@ async fn send_channel_message_silent_posts_without_notifying() {
     };
     assert_eq!(
         input.notification_policy,
-        messages::domain::models::PostMessageNotificationPolicy::Silent
+        messages_core::models::PostMessageNotificationPolicy::Silent
     );
 }
 
@@ -1401,13 +1401,13 @@ async fn send_channel_message_maps_attachments_to_message_references() {
     assert_eq!(
         input.attachments,
         vec![
-            messages::domain::models::NewAttachment {
+            messages_core::models::NewAttachment {
                 entity_type: "static/video".to_string(),
                 entity_id: video_id,
                 width: Some(1920),
                 height: Some(1080),
             },
-            messages::domain::models::NewAttachment {
+            messages_core::models::NewAttachment {
                 entity_type: "document".to_string(),
                 entity_id: document_id,
                 width: None,
@@ -1715,7 +1715,7 @@ async fn edit_channel_message_explains_a_forbidden_edit() {
         stored_sender: Some(Sender::new_from_user(
             MacroUserIdStr::try_from(OTHER_USER_ID.to_string()).unwrap(),
         )),
-        mutation_error: Some(|| messages::domain::ports::MessageError::Forbidden),
+        mutation_error: Some(|| messages_core::ports::MessageError::Forbidden),
         ..RecordingMessages::default()
     };
 
@@ -1952,19 +1952,19 @@ async fn open_direct_message_needs_someone_besides_the_user() {
 fn channel_message(
     channel_id: Uuid,
     sender: Sender,
-    preview: Vec<messages::domain::models::Message>,
-) -> messages::domain::models::MessageListItem {
+    preview: Vec<messages_core::models::Message>,
+) -> messages_core::models::MessageListItem {
     let message = RecordingMessages::default().stored_message(
         &channel_id.to_string(),
         Uuid::now_v7(),
         vec![],
     );
-    let message = messages::domain::models::Message {
+    let message = messages_core::models::Message {
         sender_id: sender,
         ..message
     };
-    messages::domain::models::MessageListItem {
-        state: messages::domain::models::ThreadState {
+    messages_core::models::MessageListItem {
+        state: messages_core::models::ThreadState {
             root_id: message.id,
             user_id: message.sender_id.as_ref().into(),
             created_at: message.created_at,
@@ -1973,7 +1973,7 @@ fn channel_message(
             deleted_at: None,
             anchor: None,
         },
-        thread: messages::domain::models::MessageThreadPreview {
+        thread: messages_core::models::MessageThreadPreview {
             reply_count: preview.len() as i64,
             latest_reply_at: None,
             preview,
@@ -2008,7 +2008,7 @@ async fn read_channel_messages_names_each_sender_as_the_app_does() {
         Sender::new_from_bot(bot_id::MACRO_AI_BOT_ID),
         vec![],
     );
-    bot_message.message.bot_profile = Some(messages::domain::models::BotSenderProfile {
+    bot_message.message.bot_profile = Some(messages_core::models::BotSenderProfile {
         name: "Release bot".to_string(),
         avatar_url: None,
     });

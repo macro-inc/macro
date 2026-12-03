@@ -11,7 +11,6 @@ axum = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 hex = { workspace = true }
 hmac = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_user_id = { workspace = true, features = ["schema"] }
 opentelemetry = { workspace = true, features = ["metrics"] }
 serde = { workspace = true }
@@ -21,10 +20,11 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["chrono", "uuid"] }
 uuid = { workspace = true, features = ["v5", "v7", "serde"] }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 model_user = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["metrics", "testing"] }
 rootcause = { workspace = true }

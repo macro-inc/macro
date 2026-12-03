@@ -1,7 +1,7 @@
 use super::*;
-use activity::domain::ports::ActivityRealtimePublisher;
-use activity::{Activity, Actor};
-use channels::domain::activity::{ChannelAction, ChannelActivity};
+use activity_core::ports::ActivityRealtimePublisher;
+use {activity_core::Activity, activity_core::Actor};
+use {channels_core::activity::ChannelAction, channels_core::activity::ChannelActivity};
 use uuid::Uuid;
 
 const CHANNEL: Uuid = Uuid::from_u128(10);
@@ -29,9 +29,9 @@ async fn queue_groups_one_channels_facts_and_ignores_non_timeline_activity() {
         0,
         Actor::new_from_user("macro|test@example.com".to_owned().try_into().unwrap()),
         None,
-        activity::EntityType::Channel,
+        activity_core::EntityType::Channel,
         CHANNEL.to_string(),
-        activity::CommonAction::Edited,
+        activity_core::CommonAction::Edited,
         chrono::Utc::now(),
     );
     let (first, second) = (picture(CHANNEL, 0), picture(CHANNEL, 1));
@@ -77,7 +77,7 @@ impl MessageRealtime for Watching {
     }
     async fn send(
         &self,
-        _: &messages::domain::ports::MessageEvent,
+        _: &messages_core::ports::MessageEvent,
         _: HashSet<String>,
     ) -> Result<(), rootcause::Report> {
         unreachable!("timeline activity has its own payload")

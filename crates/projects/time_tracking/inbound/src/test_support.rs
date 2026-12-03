@@ -4,17 +4,17 @@
 #[derive(Clone)]
 pub(crate) struct BearerIsUser;
 
-impl macro_authorization::MacroAuthorizationService for BearerIsUser {
+impl macro_authorization_core::ports::MacroAuthorizationService for BearerIsUser {
     async fn authorize(
         &self,
         jwt: &str,
     ) -> Result<
         model_user::UserContext,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
     > {
         if !jwt.starts_with("macro|") {
             return Err(rootcause::Report::new(
-                macro_authorization::MacroAuthorizationError::InvalidCredentials,
+                macro_authorization_core::models::MacroAuthorizationError::InvalidCredentials,
             ));
         }
         Ok(model_user::UserContext {
@@ -29,24 +29,24 @@ impl macro_authorization::MacroAuthorizationService for BearerIsUser {
         &self,
         jwt: &str,
     ) -> Result<
-        macro_authorization::ValidatedCredential,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+        macro_authorization_core::models::ValidatedCredential,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
     > {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
         &self,
         _provided_key: &str,
-        _claims: macro_authorization::InternalIdentityClaims,
+        _claims: macro_authorization_core::models::InternalIdentityClaims,
     ) -> Result<
         Option<model_user::UserContext>,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
     > {
         Err(rootcause::Report::new(
-            macro_authorization::MacroAuthorizationError::InvalidCredentials,
+            macro_authorization_core::models::MacroAuthorizationError::InvalidCredentials,
         ))
     }
 }

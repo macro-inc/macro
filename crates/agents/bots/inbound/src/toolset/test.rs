@@ -22,14 +22,7 @@ use bots_core::{
     ports::{BotError, BotService},
 };
 use chrono::Utc;
-use entity_access::domain::{
-    models::{
-        AccessError, AccessLevel, BotAccessScope, CallChannelInfo, EntityAccessReceipt,
-        EntityPermission, EntityType, MemberParticipantRole, RequiredPermission, TeamRole,
-        UserTeamInfo,
-    },
-    ports::{EntityAccessService, NoOpEntityAccessService},
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberParticipantRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService, entity_access_core::ports::NoOpEntityAccessService};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId, user_id::MacroUserIdStr};
 use std::sync::{
     Arc, Mutex,
@@ -290,7 +283,7 @@ impl BotService for ToolTestBotService {
         _bot_id: BotId,
         _channel_id: Uuid,
     ) -> Result<
-        entity_access::domain::models::EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        entity_access_core::models::EntityAccessReceipt<messages_core::service::MessageWrite>,
         BotError,
     > {
         unimplemented!()
@@ -340,7 +333,7 @@ impl EntityAccessService for AllowingEntityAccessService {
 
     async fn generate_bot_entity_access_receipt<T: RequiredPermission>(
         &self,
-        _bot_id: entity_access::domain::models::BotId,
+        _bot_id: entity_access_core::models::BotId,
         _scope: BotAccessScope,
         _entity_id: &str,
         _entity_type: EntityType,

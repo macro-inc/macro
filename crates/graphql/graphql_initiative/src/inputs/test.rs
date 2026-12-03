@@ -1,6 +1,6 @@
 use async_graphql::ID;
 use graphql_properties::GraphqlSetPropertyValue;
-use project::domain::models::{CreateInitiativeRequest, InitialPropertyValue};
+use {project_core::models::CreateInitiativeRequest, project_core::models::InitialPropertyValue};
 use properties_types::api::requests::SetPropertyValue;
 use uuid::Uuid;
 

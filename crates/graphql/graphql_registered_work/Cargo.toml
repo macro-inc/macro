@@ -8,7 +8,6 @@ version = "0.1.0"
 agent_session = { workspace = true }
 async-graphql = { workspace = true }
 async-stream = { workspace = true }
-attention_feed = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
 graphql_common = { workspace = true }
@@ -20,3 +19,4 @@ tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+attention_feed_core = {workspace = true, default-features = false}

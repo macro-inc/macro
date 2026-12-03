@@ -18,7 +18,7 @@ static SYSTEM_PROMPT: &str = include_str!("repository_chooser/system_prompt.md")
 
 /// Reads the prompt with the fast model after the domain service admits the work.
 pub struct HaikuRepositoryChooser {
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
 }
 
 /// The model's answer.
@@ -31,7 +31,7 @@ struct ChoiceOutput {
 
 impl HaikuRepositoryChooser {
     /// Build a model capability with usage recording.
-    pub fn new(recorder: Arc<dyn ai_usage::UsageRecorder>) -> Self {
+    pub fn new(recorder: Arc<dyn ai_usage_core::UsageRecorder>) -> Self {
         Self { recorder }
     }
 }
@@ -62,8 +62,8 @@ impl RepositoryChoiceModel for HaikuRepositoryChooser {
             ))],
             choice_schema(candidates),
             self.recorder.as_ref(),
-            ai_usage::UsageContext::new(
-                ai_usage::AiFeature::AgentRepositoryChoice,
+            ai_usage_core::UsageContext::new(
+                ai_usage_core::AiFeature::AgentRepositoryChoice,
                 owner.clone().into_owned(),
             ),
         )

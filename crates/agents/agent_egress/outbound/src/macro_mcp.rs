@@ -17,7 +17,7 @@
 
 use bot_id::BotId;
 use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
-use connectors::Selection;
+use connectors_core::models::Selection;
 use lru::LruCache;
 use macro_auth::macro_api_token::{EncodeMacroApiTokenArgs, encode_macro_api_token};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -319,7 +319,7 @@ impl MacroApiTokenSigner {
         lifetime_seconds: usize,
         agent_id: Option<macro_uuid::Uuid>,
         routine_id: macro_uuid::Uuid,
-        scope: Option<agent_correlation::scope::SessionScope>,
+        scope: Option<agent_attribution::scope::SessionScope>,
     ) -> Result<String, EgressError> {
         let claims = SignedClaims::routine(agent_id, routine_id, scope);
         self.sign(owner, lifetime_seconds, claims).await
@@ -400,7 +400,7 @@ pub struct SignedCorrelation {
     /// The correlation's id (`agent_correlation_id`).
     pub id: uuid::Uuid,
     /// The session's scope (`agent_scope`), if narrower than its person's access.
-    pub scope: Option<agent_correlation::scope::SessionScope>,
+    pub scope: Option<agent_attribution::scope::SessionScope>,
 }
 
 /// The optional claims a minted token signs besides the owner.
@@ -410,7 +410,7 @@ struct SignedClaims {
     agent_via: Option<String>,
     agent_session_id: Option<uuid::Uuid>,
     agent_correlation_id: Option<uuid::Uuid>,
-    agent_scope: Option<agent_correlation::scope::SessionScope>,
+    agent_scope: Option<agent_attribution::scope::SessionScope>,
     routine_id: Option<macro_uuid::Uuid>,
 }
 
@@ -420,7 +420,7 @@ impl SignedClaims {
     fn routine(
         agent_id: Option<macro_uuid::Uuid>,
         routine_id: macro_uuid::Uuid,
-        scope: Option<agent_correlation::scope::SessionScope>,
+        scope: Option<agent_attribution::scope::SessionScope>,
     ) -> Self {
         Self {
             agent_id,

@@ -84,8 +84,8 @@ impl PgSlackImportRepo {
             Some(id) => {
                 // This owning-crate transaction API is shared with onboarding;
                 // source provenance and the job must roll back together.
-                let workspace = source.and_then(import::domain::models::SlackWorkspaceId::new);
-                import::source_binding::bind_source(
+                let workspace = source.and_then(import_core::models::SlackWorkspaceId::new);
+                import_outbound::source_binding::bind_source(
                     &mut *tx,
                     team.into(),
                     workspace.as_ref(),
@@ -94,7 +94,7 @@ impl PgSlackImportRepo {
                 .await
                 .map_err(|error| {
                     let code = match error {
-                        import::domain::ports::ImportError::SourceMismatch => {
+                        import_core::ports::ImportError::SourceMismatch => {
                             ImportError::SourceMismatch
                         }
                         _ => ImportError::Internal,

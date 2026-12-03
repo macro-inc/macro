@@ -7,10 +7,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, SecondsFormat, Utc};
-use connectors::ApiConnectionsService;
+use connectors_core::service::ApiConnectionsService;
 use http::{Method, StatusCode};
-use import_tracker::domain::model::{ForbiddenReason, TrackerError};
-use import_tracker::outbound::connection::{Connections, Session};
+use {import_tracker_core::model::ForbiddenReason, import_tracker_core::model::TrackerError};
+use {import_tracker_outbound::connection::Connections, import_tracker_outbound::connection::Session};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use tracing::Instrument;

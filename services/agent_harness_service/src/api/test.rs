@@ -1,11 +1,8 @@
 use super::{GATEWAY_PATH_PREFIX, egress_app, health_router, mount_at_root_and_prefix};
-use agent_egress::domain::error::EgressError;
-use agent_egress::domain::model::{
-    EgressTarget, GitEndpoint, GitService, McpDestination, McpServerSlug, ProxyRequest,
-    ProxyResponse, SessionToken,
-};
-use agent_egress::domain::service::EgressService;
-use agent_egress::inbound::axum_router::EgressRouterState;
+use agent_egress_core::error::EgressError;
+use {agent_egress_core::model::EgressTarget, agent_egress_core::model::GitEndpoint, agent_egress_core::model::GitService, agent_egress_core::model::McpDestination, agent_egress_core::model::McpServerSlug, agent_egress_core::model::ProxyRequest, agent_egress_core::model::ProxyResponse, agent_egress_core::model::SessionToken};
+use agent_egress_core::service::EgressService;
+use agent_egress_inbound::axum_router::EgressRouterState;
 use agent_session::domain::coding_agents::{
     CodingAgent, CodingAgentError, CodingAgentService, DispatchCodingAgentRequest,
     DispatchedCodingAgent,
@@ -20,10 +17,7 @@ use axum::{
     body::Body,
     http::{Request, StatusCode},
 };
-use macro_authorization::{
-    INTERNAL_API_KEY_HEADER, InternalAuthConfig, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, NoBotAuthorizer, NoUserApiKeyAuthorizer, NoopMacroAuthJwtValidator,
-};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_outbound::NoopMacroAuthJwtValidator};
 use std::{
     pin::Pin,
     sync::{Arc, Mutex},

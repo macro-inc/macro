@@ -9,11 +9,9 @@ use std::time::Duration;
 
 use agent_session::domain::auto_archive::AutoArchive;
 use agent_session::domain::work_registration::WorkRegistrations;
-use github_pull_requests::broker::{GithubPullRequestMacroEvent, GithubPullRequestTopicEvent};
+use {github_pull_requests_core::broker::GithubPullRequestMacroEvent, github_pull_requests_core::broker::GithubPullRequestTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
-};
+use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::BorrowedMessage;
 use tokio_retry::{Retry, strategy::ExponentialBackoff};
@@ -29,7 +27,7 @@ impl GroupName for PullRequestArchiveConsumerGroup {
     const INITIAL_OFFSET: InitialOffset = InitialOffset::Latest;
 }
 
-macro_event_broker::declare_topics!(DeclaredMacroEvent: GithubPullRequestMacroEvent);
+macro_event_broker_core::declare_topics!(DeclaredMacroEvent: GithubPullRequestMacroEvent);
 
 type ArchiveKafkaAdapter =
     KafkaConsumerAdapter<PullRequestArchiveConsumerGroup, DeclaredMacroEvent>;

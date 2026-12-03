@@ -2,11 +2,9 @@ use super::*;
 use axum::body::Bytes;
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse as _, Response};
-use calendar_events::domain::models::{
-    CalendarGrantIntent, GOOGLE_CALENDAR_SCOPES, GoogleScopeSet,
-};
-use calendar_events::domain::ports::CalendarRepository as _;
-use calendar_events::outbound::pg::PgCalendarRepository;
+use {calendar_events_core::models::CalendarGrantIntent, calendar_events_core::models::GOOGLE_CALENDAR_SCOPES, calendar_events_core::models::GoogleScopeSet};
+use calendar_events_core::ports::CalendarRepository as _;
+use calendar_events_outbound::pg::PgCalendarRepository;
 use chrono::DateTime;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use opentelemetry::trace::{SpanId, TracerProvider as _};

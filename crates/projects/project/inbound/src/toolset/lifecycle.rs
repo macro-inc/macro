@@ -3,7 +3,7 @@
 use super::*;
 use ai_toolset::{AsyncTool, ServiceContext, ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use entity_access::domain::models::{EditAccessLevel, OwnerAccessLevel};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel};
 use project_core::models::{CreateInitiativeRequest, UpdateInitiativeRequest};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -59,8 +59,8 @@ impl<S: InitiativeService, A: EntityAccessService, R: EntityActivityReads>
                     // Properties are set with SetEntityProperty after the create.
                     property_values: Vec::new(),
                 },
-                activity::Attribution::delegated(
-                    activity::Actor::new_from_bot(context.actor),
+                activity_core::Attribution::delegated(
+                    activity_core::Actor::new_from_bot(context.actor),
                     request.user_id.clone(),
                 ),
             )

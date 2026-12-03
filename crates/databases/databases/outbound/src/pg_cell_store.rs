@@ -11,15 +11,11 @@ mod transfer;
 
 use std::collections::HashMap;
 
-use properties::domain::database_cell_writer::DatabaseCellWriter;
-use properties::domain::database_definition_writer::{
-    DatabaseDefinitionWriter, NewDatabaseDefinition,
-};
-use properties::domain::database_option_writer::{
-    ColorChange, DatabaseOptionWriter, DeleteUnusedOptionOutcome,
-};
-use properties::domain::model::UpdatePropertyOptionOutcome;
-use properties::domain::ports::PropertiesRepo;
+use properties_core::database_cell_writer::DatabaseCellWriter;
+use {properties_core::database_definition_writer::DatabaseDefinitionWriter, properties_core::database_definition_writer::NewDatabaseDefinition};
+use {properties_core::database_option_writer::ColorChange, properties_core::database_option_writer::DatabaseOptionWriter, properties_core::database_option_writer::DeleteUnusedOptionOutcome};
+use properties_core::model::UpdatePropertyOptionOutcome;
+use properties_core::ports::PropertiesRepo;
 use properties_types::service::property_value::PropertyValue;
 use properties_types::{EntityReference, EntityType};
 use sqlx::{PgPool, Postgres, Transaction};

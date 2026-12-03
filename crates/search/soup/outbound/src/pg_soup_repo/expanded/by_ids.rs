@@ -7,7 +7,7 @@ use soup_core::models::SoupProjectionHydration;
 use soup_types::item::SoupItem;
 use sqlx::PgPool;
 use std::str::FromStr;
-use system_properties::{StatusOption, SystemPropertyKey};
+use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
 
 /// Returns objects that a user has EXPLICIT and IMPLICIT access to by their IDs, excluding project items.

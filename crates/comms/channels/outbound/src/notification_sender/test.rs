@@ -1,18 +1,8 @@
 use super::*;
 use entity_kind::Entity;
 use macro_user_id::cowlike::CowLike;
-use notification_hex::domain::models::{
-    DisabledNotificationType, UserNotificationRow,
-    device::DeviceType,
-    request::{GetNotificationsByEventItemIdsRequest, UpdateNotificationsForEntitiesRequest},
-};
-use notification_hex::domain::{
-    models::{
-        Notification, SendNotificationRequest, queue_message::IngressQueueMessage,
-        request::NotificationResult,
-    },
-    service::SendNotificationError,
-};
+use {notification_core::models::DisabledNotificationType, notification_core::models::UserNotificationRow, notification_core::models::device::DeviceType, notification_core::models::request::GetNotificationsByEventItemIdsRequest, notification_core::models::request::UpdateNotificationsForEntitiesRequest};
+use {notification_core::models::Notification, notification_core::models::SendNotificationRequest, notification_core::models::queue_message::IngressQueueMessage, notification_core::models::request::NotificationResult, notification_core::service::SendNotificationError};
 use pagination_types::{CreatedAt, Paginated, Query};
 use rootcause::Report;
 use serde::{Serialize, de::DeserializeOwned};
@@ -232,7 +222,7 @@ impl NotificationReader for FailingFirstReader {
         _user_id: MacroUserIdStr<'_>,
         _limit: Option<u32>,
         _cursor: Query<Uuid, CreatedAt, ()>,
-        _filters: notification_hex::domain::models::request::NotificationListFilters,
+        _filters: notification_core::models::request::NotificationListFilters,
     ) -> impl Future<Output = Result<Paginated<UserNotificationRow<T>, String>, Report>> + Send
     {
         async { unreachable!("only completion updates are expected") }
@@ -250,7 +240,7 @@ impl NotificationReader for FailingFirstReader {
         &self,
         _user_id: MacroUserIdStr<'_>,
         _entity_refs: Vec<Entity<'static>>,
-        _query: notification_hex::domain::models::entity_query::EntityNotificationQuery,
+        _query: notification_core::models::entity_query::EntityNotificationQuery,
     ) -> impl Future<Output = Result<HashMap<Entity<'static>, Vec<UserNotificationRow<T>>>, Report>> + Send
     {
         async { unreachable!("only completion updates are expected") }

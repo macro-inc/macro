@@ -13,14 +13,12 @@ pairing_id = { workspace = true }
 agent_fold = { workspace = true }
 claude_fold = { workspace = true }
 codex_fold = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["broker"] }
 # Direct crate imports are the whole typegen story: the protocol envelope,
 # the trigger event vocabulary, and the delivery signature all come from the
 # owning crates, compiler-checked.
 agent-client-protocol = { workspace = true }
 agent_runtime_protocol = { workspace = true, default-features = true }
 agent_session = { workspace = true, default-features = true }
-agent_trigger = { workspace = true }
 arboard = { workspace = true }
 base64 = { workspace = true }
 bot_id = { workspace = true }
@@ -31,12 +29,10 @@ crossterm = { workspace = true }
 eventsource-stream = { workspace = true }
 futures = { workspace = true }
 harness_id = { workspace = true }
-harnesses = { workspace = true }
 hex = { workspace = true }
 firecracker_host_api = { workspace = true }
 hosted_runtimes = { workspace = true }
 lazy-regex = { workspace = true }
-macro_event_broker = { workspace = true }
 macro_env_var = { workspace = true }
 service_url = { workspace = true }
 macro_tower_layers = { workspace = true }
@@ -72,9 +68,13 @@ tracing-subscriber = { workspace = true }
 tui-input = { workspace = true }
 uuid = { workspace = true }
 webbrowser = { workspace = true }
-webhook = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 zeroize = { workspace = true, features = ["serde"] }
+messages_core = {workspace = true, features = ["broker", "ports"], default-features = false}
+agent_trigger_core = {workspace = true, default-features = false}
+harnesses_core = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+webhook_core = {workspace = true, default-features = false}
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true }
@@ -103,12 +103,12 @@ zip = { workspace = true }
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }
-channels = { workspace = true, default-features = true }
 chrono = { workspace = true }
 harness_id = { workspace = true, features = ["test-utils"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }
 wiremock = { workspace = true }
+channels_core = {workspace = true, default-features = false}
 
 [package.metadata.cargo-shear]
 # Linked for its `vendored` feature on musl, never named in code.

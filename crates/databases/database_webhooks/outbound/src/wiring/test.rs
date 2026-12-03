@@ -4,11 +4,11 @@
 use databases::domain::models::{CreateDatabase, TableId};
 use databases::domain::ports::{DatabaseRowReads, DatabasesService};
 use databases_types::{CellValue, CellWrite, DatabaseId, RowId};
-use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
-use entity_access::domain::service::EntityAccessServiceImpl;
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_event_broker::domain::service::NoopMacroEventBroker;
+use macro_event_broker_core::service::NoopMacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 

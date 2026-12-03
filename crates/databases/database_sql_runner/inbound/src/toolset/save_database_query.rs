@@ -12,10 +12,10 @@ use async_trait::async_trait;
 use contacts_core::ports::ContactsService;
 use databases::domain::models::QueryDefinition;
 use databases::domain::ports::DatabasesService;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use soup::domain::ports::SoupService;
+use soup_core::ports::SoupService;
 
 use super::{DatabasesSqlToolContext, QueryDatabaseDisplay, sql_error};
 use database_sql_runner_core::ChartColumns;

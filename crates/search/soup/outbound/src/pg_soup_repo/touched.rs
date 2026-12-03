@@ -6,7 +6,7 @@
 //! builds the next cursor from this page's length, and a short page here
 //! genuinely means the feed is exhausted.
 
-use activity::NON_TOUCH_ACTION_TAGS;
+use activity_core::NON_TOUCH_ACTION_TAGS;
 use entity_kind::EntityType;
 use sqlx::{PgPool, Row};
 use std::str::FromStr;

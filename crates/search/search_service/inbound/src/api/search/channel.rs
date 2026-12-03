@@ -15,8 +15,8 @@ use axum::{
     response::Json,
     routing::post,
 };
-use channels::domain::models::ChannelHistoryInfo;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, UserOrInternal};
+use channels_core::models::ChannelHistoryInfo;
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
 use opensearch_client::search::channels::{ChannelSearchArgs, ChannelSortMode};
 use opensearch_client::search::model::SearchGotoContent;

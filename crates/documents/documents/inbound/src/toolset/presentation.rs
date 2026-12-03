@@ -12,10 +12,7 @@ use documents_core::{
     ports::{DocumentService, create::DocumentCreationService, editing::EditingWorkerService},
     presentation::PresentationEditOutcome,
 };
-use entity_access::domain::{
-    models::{EditAccessLevel, EntityType, ViewAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use pptx_engine::EditOp;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

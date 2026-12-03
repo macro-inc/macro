@@ -1,6 +1,6 @@
 use crate::model::Activity;
 use anyhow::{Context, Result};
-use channels::domain::models::{ChannelHistoryInfo, ChannelType, UserActivityForChannel};
+use {channels_core::models::ChannelHistoryInfo, channels_core::models::ChannelType, channels_core::models::UserActivityForChannel};
 use chrono::{DateTime, Utc};
 use sqlx::{Pool, Postgres};
 use std::collections::HashMap;

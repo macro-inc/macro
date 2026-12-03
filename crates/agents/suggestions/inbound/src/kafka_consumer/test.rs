@@ -9,7 +9,7 @@ use super::*;
 use suggestions_core::model::SuggestionError;
 use suggestions_core::resolution::Resolved;
 
-type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
+type OwnedMessage = macro_event_broker_outbound::KafkaMessage<KafkaOwnedMessage>;
 
 const OWNER: &str = "macro|suggestions-consumer@macro.com";
 const THREAD: &str = "01900000-0000-7000-8000-0000000000a1";
@@ -18,7 +18,7 @@ const MESSAGE: &str = "01900000-0000-7000-8000-0000000000d1";
 const ROOT: &str = "01900000-0000-7000-8000-0000000000e1";
 
 fn record(topic: &str, offset: i64, payload: &Value) -> OwnedMessage {
-    macro_event_broker::KafkaMessage::new(KafkaOwnedMessage::new(
+    macro_event_broker_outbound::KafkaMessage::new(KafkaOwnedMessage::new(
         Some(serde_json::to_vec(payload).unwrap()),
         Some(b"key".to_vec()),
         topic.to_owned(),

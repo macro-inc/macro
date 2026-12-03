@@ -71,10 +71,11 @@ uuid = { workspace = true }
 cool_asserts = "2"
 document_sub_type = { workspace = true, default-features = true }
 filter_ast = { workspace = true }
-frecency = { workspace = true, features = ["mock", "outbound"] }
 item_filters = { workspace = true, default-features = true, features = ["mock"] }
 mockall = { workspace = true }
 model_owner = { workspace = true }
 ordered-float = { workspace = true }
 rootcause = { workspace = true }
 tokio = { workspace = true }
+frecency_core = {workspace = true, features = ["mock", "ports"]}
+frecency_outbound = {workspace = true, features = ["mock"]}

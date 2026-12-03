@@ -13,7 +13,7 @@ use axum::{
     routing::{get, post},
 };
 use fusionauth::FusionAuthClient;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::EmptyResponse;
 use tower_cookies::{CookieManagerLayer, Cookies};
 use tracing::field::Empty;

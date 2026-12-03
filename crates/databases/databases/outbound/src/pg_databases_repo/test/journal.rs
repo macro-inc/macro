@@ -13,11 +13,9 @@ use std::collections::BTreeMap;
 
 use chrono::DateTime;
 use databases_types::{CellValue, OptionRef};
-use entity_access::domain::models::{
-    AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
-};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use serde_json::json;
 use sqlx::PgPool;
 

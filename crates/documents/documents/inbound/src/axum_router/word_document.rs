@@ -17,14 +17,8 @@ use documents_core::{
         WordDocumentOperation, WordDocumentRejected, WordDocumentResponse, WordEditOptions,
     },
 };
-use entity_access::{
-    domain::{
-        models::{EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::DocumentAccessExtractor,
-};
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::DocumentAccessExtractor};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 /// Which blocks to read.
@@ -54,7 +48,7 @@ pub struct WordDocumentEditRequest {
 }
 
 /// The user the edit is made for and the bot making it, if a bot calls.
-fn caller<Level: entity_access::domain::models::RequiredPermission>(
+fn caller<Level: entity_access_core::models::RequiredPermission>(
     receipt: &EntityAccessReceipt<Level>,
 ) -> Result<(MacroUserIdStr<'static>, Option<String>), DocumentError> {
     let user = receipt

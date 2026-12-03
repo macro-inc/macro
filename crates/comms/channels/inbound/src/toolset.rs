@@ -36,12 +36,7 @@ use entity_access_core::{
     ports::EntityAccessService,
 };
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::{
-    api::MessageServiceApi,
-    models::MessageAttribution,
-    ports::MessageError,
-    service::{MessageView, MessageWrite},
-};
+use {messages_core::api::MessageServiceApi, messages_core::models::MessageAttribution, messages_core::ports::MessageError, messages_core::service::MessageView, messages_core::service::MessageWrite};
 use std::{collections::HashSet, sync::Arc};
 use types::SenderNames;
 use uuid::Uuid;

@@ -5,7 +5,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use macro_user_id::user_id::MacroUserId;
-use roles_and_permissions::domain::model::PermissionId;
+use roles_and_permissions_core::model::PermissionId;
 use user_quota::UserQuota;
 
 use crate::api::{context::ApiContext, permissions_extractor::DbPermissionsExtractor};

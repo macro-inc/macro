@@ -1,6 +1,6 @@
 #![cfg(feature = "axum")]
 
-use entity_access::domain::models::AccessError;
+use entity_access_core::models::AccessError;
 use std::error::Error;
 use teams_core::model::TeamError;
 use teams_inbound::axum_router::TeamHttpError;

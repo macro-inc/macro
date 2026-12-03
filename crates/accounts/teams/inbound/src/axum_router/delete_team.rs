@@ -1,9 +1,6 @@
 use axum::extract::State;
-use entity_access::{
-    domain::{models::OwnerTeamRole, ports::EntityAccessService},
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::OwnerTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 
 use teams_core::{model::DeleteTeamError, team_repo::TeamService};

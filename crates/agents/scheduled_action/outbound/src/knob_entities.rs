@@ -2,10 +2,7 @@
 //! owning entity-access service, people through [`KnownPeople`], and the
 //! trash through [`LiveItems`].
 
-use entity_access::domain::{
-    models::{AccessError, EntityType, ViewAccessLevel, ViewOnly},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::models::ViewOnly, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use routine_program::{EntityKind, EntityValue};

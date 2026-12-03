@@ -1,7 +1,7 @@
 //! Routine owners' plans, read from their billing entitlements.
 
-use ai_billing::PlanTier;
-use ai_billing::domain::EntitlementSource;
+use ai_billing_core::PlanTier;
+use ai_billing_core::EntitlementSource;
 use anyhow::Result;
 use macro_user_id::user_id::MacroUserIdStr;
 

@@ -1,7 +1,7 @@
 //! Delegates authorized inbox calendar removal to the calendar domain.
 
-use calendar_events::domain::ports::{CalendarMutationError, CalendarMutationService};
-use email::domain::mailbox::calendar_disconnect::InboxCalendar;
+use {calendar_events_core::ports::CalendarMutationError, calendar_events_core::ports::CalendarMutationService};
+use email_core::mailbox::calendar_disconnect::InboxCalendar;
 use std::sync::Arc;
 use uuid::Uuid;
 

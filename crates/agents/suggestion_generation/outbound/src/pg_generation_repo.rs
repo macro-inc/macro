@@ -12,12 +12,12 @@ use bot_id::BotId;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use scheduled_action::domain::suggestions::model::GenerationStatus as RoutineGenerationStatus;
-use scheduled_action::domain::suggestions::ports::GenerationStatuses;
+use scheduled_action_core::suggestions::model::GenerationStatus as RoutineGenerationStatus;
+use scheduled_action_core::suggestions::ports::GenerationStatuses;
 use sqlx::PgPool;
 use strum::IntoEnumIterator as _;
-use suggestions::domain::model::{GenerationSession, GenerationTrigger, SessionKind};
-use suggestions::domain::ports::GenerationSessions;
+use {suggestions_core::model::GenerationSession, suggestions_core::model::GenerationTrigger, suggestions_core::model::SessionKind};
+use suggestions_core::ports::GenerationSessions;
 
 use suggestion_generation_core::generation::{
     GenerationEvent, GenerationStatus, OverviewFacts, PastRun,

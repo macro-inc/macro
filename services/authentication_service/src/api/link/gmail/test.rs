@@ -5,7 +5,7 @@ fn contains_scope(scopes: &str, scope: &str) -> bool {
 }
 
 fn has_calendar(scopes: &str) -> bool {
-    calendar_events::domain::models::GOOGLE_CALENDAR_SCOPES
+    calendar_events_core::models::GOOGLE_CALENDAR_SCOPES
         .iter()
         .all(|scope| contains_scope(scopes, scope))
 }
@@ -101,7 +101,7 @@ fn authorization_url_requests_incremental_calendar_access() {
         Some("consent")
     );
     let granted = params.get("scope").unwrap();
-    for calendar_scope in calendar_events::domain::models::GOOGLE_CALENDAR_SCOPES {
+    for calendar_scope in calendar_events_core::models::GOOGLE_CALENDAR_SCOPES {
         assert!(
             granted
                 .split_ascii_whitespace()

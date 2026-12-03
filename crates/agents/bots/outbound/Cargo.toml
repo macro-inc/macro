@@ -33,7 +33,6 @@ bots_core = { workspace = true, default-features = false, features = ["outbound"
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true, optional = true }
 entity_kind = { workspace = true, optional = true }
-entity_registry = { workspace = true }
 harness_id = { workspace = true, features = ["schema", "sqlx"] }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
@@ -43,12 +42,13 @@ serde_json = { workspace = true, optional = true }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+entity_registry_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bots_core = { workspace = true, features = ["test-utils"] }
-entity_access = { workspace = true, features = ["ports"] }
 macro_db_migrator = { workspace = true }
-macro_event_broker = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}

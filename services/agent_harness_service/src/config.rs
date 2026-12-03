@@ -7,7 +7,7 @@
 
 use anyhow::Context;
 use datastore_env_vars::{DatabaseUrl, RedisUri};
-use entity_registry::NonUserOwners;
+use entity_registry_core::NonUserOwners;
 pub use macro_env::Environment;
 use macro_uuid::Uuid;
 
@@ -99,11 +99,11 @@ pub struct Config {
     pub macrod_telemetry_signing_key_id: Option<String>,
     /// Optional TypeSafe key for Command K classification and for routing
     /// unmentioned thread replies to agents.
-    pub typesafe_api_key: jev_classifier::outbound::TypesafeApiKey,
+    pub typesafe_api_key: jev_classifier_outbound::TypesafeApiKey,
     /// Optional Workers AI account for Clairic extraction and Auto mode's Clef Flash.
-    pub cloudflare_account_id: universal_input::outbound::clairic::CloudflareAccountId,
+    pub cloudflare_account_id: universal_input_outbound::clairic::CloudflareAccountId,
     /// Workers AI token paired with the account ID.
-    pub cloudflare_api_token: universal_input::outbound::clairic::CloudflareApiToken,
+    pub cloudflare_api_token: universal_input_outbound::clairic::CloudflareApiToken,
     /// Shared pool for sessions, chat, integrations, and routine workers.
     #[macro_config_default(30)]
     pub database_max_connections: u32,
@@ -143,30 +143,30 @@ pub struct Config {
     /// Pinned Deno executable. Unset hosts do not advertise code execution.
     pub deno_binary: Option<String>,
     /// Default-off quota admission and prospective usage counting.
-    #[macro_config_default(ai_usage::AiUsageEnforcement::Disabled)]
-    pub enable_ai_usage_enforcement: ai_usage::AiUsageEnforcement,
+    #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
+    pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,
     /// Default-off settlement of usage past allowances. When enabled, counted
     /// usage recorded here asks the authentication service to settle; that
     /// service's own policy decides whether it does.
-    #[macro_config_default(ai_billing::AiUsageBilling::Disabled)]
-    pub enable_ai_usage_billing: ai_billing::AiUsageBilling,
+    #[macro_config_default(ai_billing_core::AiUsageBilling::Disabled)]
+    pub enable_ai_usage_billing: ai_billing_core::AiUsageBilling,
     /// Required authentication service key or deployed Secrets Manager name.
     pub authentication_service_secret_key: LocalOrRemoteSecret<AuthenticationServiceSecretKey>,
     /// The free plan's hard monthly AI cap, in cents at provider cost.
     /// Mandatory; set in Doppler.
-    pub ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Business seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_business_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// Markup on paid AI usage past the allowance, as a whole percent of
     /// provider cost. Mandatory; set in Doppler.
-    pub ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent,
+    pub ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent,
     /// The environment we are in.
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
@@ -337,9 +337,9 @@ impl Config {
 
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
-    pub fn ai_pricing(&self) -> ai_billing::AiPricing {
-        ai_billing::AiPricing::new(
-            ai_billing::PlanAllowances {
+    pub fn ai_pricing(&self) -> ai_billing_core::AiPricing {
+        ai_billing_core::AiPricing::new(
+            ai_billing_core::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
                 business: self.ai_usage_business_included_allowance_cents,
@@ -388,9 +388,9 @@ impl Config {
     /// while `ENABLE_AI_USAGE_BILLING` is true; nowhere otherwise.
     pub fn settlement_route(
         &self,
-    ) -> anyhow::Result<ai_billing::outbound::composition::SettlementRoute> {
+    ) -> anyhow::Result<ai_billing_outbound::composition::SettlementRoute> {
         Ok(
-            ai_billing::outbound::composition::SettlementRoute::from_policy(
+            ai_billing_outbound::composition::SettlementRoute::from_policy(
                 self.enable_ai_usage_billing,
                 Some(std::sync::Arc::new(self.auth_service_client()?)),
             )?,
@@ -409,9 +409,9 @@ impl Config {
 
     /// Load the configuration from the environment.
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let billing = ai_billing::outbound::config::load_ai_usage_billing()
+        let billing = ai_billing_outbound::config::load_ai_usage_billing()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config = macro_config::ConfigLoader::load::<Config>()
             .context("failed to load agent harness service config")?;

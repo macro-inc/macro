@@ -3,7 +3,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use email::domain::signature_settings::SettingsPatchError;
+use email_core::signature_settings::SettingsPatchError;
 use email_types::service::link::Link;
 use email_types::{api, service};
 use shared_types::response::ErrorResponse;

@@ -15,9 +15,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use macro_authorization::{
-    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::Serialize;
 
 use agent_session_core::routines::{
@@ -108,7 +106,7 @@ impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = match self.0 {
             RoutineSessionError::Admission(error) => {
-                ai_billing::inbound::admission::admission_status(error)
+                ai_billing_inbound::admission::admission_status(error)
             }
             RoutineSessionError::InvalidCommand => StatusCode::BAD_REQUEST,
             RoutineSessionError::AppNotConnected | RoutineSessionError::AppsUnsupported => {

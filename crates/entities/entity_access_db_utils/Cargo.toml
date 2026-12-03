@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [dependencies]
 # Core
-agent_correlation = { workspace = true }
 anyhow = { workspace = true }
 macro_uuid = { workspace = true }
 sqlx = { workspace = true }
@@ -20,6 +19,8 @@ entity_access_management_types = { workspace = true, default-features = true, fe
 ] }
 permissions_types = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+agent_attribution = {workspace = true}
+agent_correlation_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

@@ -52,7 +52,7 @@ impl InitiativeRepo for PgInitiativeRepo {
     async fn set_appearance(
         &self,
         id: InitiativeId,
-        update: &activity::AppearanceUpdate,
+        update: &activity_core::AppearanceUpdate,
     ) -> Result<Option<entity_kind::EntityAppearance>, Self::Err> {
         let mut transaction = self.pool.begin().await.map_err(classify_sqlx)?;
         let row = sqlx::query!(
@@ -85,7 +85,7 @@ impl InitiativeRepo for PgInitiativeRepo {
             id.to_string(),
             &previous,
         ) {
-            activity::outbound::pg_activity_repo::insert_activities(&mut *transaction, &[activity])
+            activity_outbound::pg_activity_repo::insert_activities(&mut *transaction, &[activity])
                 .await
                 .map_err(classify_sqlx)?;
         }

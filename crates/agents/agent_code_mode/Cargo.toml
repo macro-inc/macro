@@ -17,7 +17,6 @@ specta-typescript = { workspace = true }
 [dev-dependencies]
 async-trait = { workspace = true }
 cognition_core = { workspace = true }
-jev_classifier = { workspace = true, features = ["outbound"] }
 macro_user_id = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tokio-util = { workspace = true }
@@ -27,3 +26,5 @@ serde_json = { workspace = true }
 system_skills = { workspace = true }
 tempfile = { workspace = true }
 uuid = { workspace = true }
+jev_classifier_core = {workspace = true, features = ["outbound"], default-features = false}
+jev_classifier_outbound = {workspace = true, default-features = false}

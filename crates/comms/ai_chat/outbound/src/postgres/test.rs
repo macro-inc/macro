@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use chat_message::{ChatMessageContent, Role};
 use chrono::Utc;
-use entity_registry::{BotFacts, EntityRegistryResult, OwnerGrantPolicy};
+use {entity_registry_core::BotFacts, entity_registry_core::EntityRegistryResult, entity_registry_core::OwnerGrantPolicy};
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike;
@@ -1443,7 +1443,7 @@ const PROJECT_TEAM_ID: &str = "00000000-0000-0000-0000-0000000007ea";
 fn assert_refused<T: std::fmt::Debug>(outcome: Result<T, ChatErr>) {
     let error = format!("{:?}", outcome.expect_err("a sharing refusal"));
     assert!(
-        error.contains(agent_correlation::context::SharingRefused::MESSAGE),
+        error.contains(agent_attribution::context::SharingRefused::MESSAGE),
         "expected a sharing refusal, got {error}"
     );
 }
@@ -1455,8 +1455,8 @@ fn assert_refused<T: std::fmt::Debug>(outcome: Result<T, ChatErr>) {
     fixtures(path = "fixtures", scripts("users"))
 )]
 async fn a_scoped_session_cant_file_a_chat_in_a_shared_folder(pool: Pool<Postgres>) {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     sqlx::query!(
         r#"INSERT INTO "Project" (id, name, "userId") VALUES ($1, 'Shared', 'macro|test@example.com')"#,

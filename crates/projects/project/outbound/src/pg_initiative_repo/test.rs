@@ -579,8 +579,8 @@ async fn update_member_diff_grants_and_revokes_initiative_access(
 /// nor adds or removes one, and writes nothing when refused.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_scoped_session_gives_no_member_access(pool: PgPool) -> anyhow::Result<()> {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     insert_user(&pool, OWNER).await?;
     insert_user(&pool, MEMBER).await?;
@@ -918,7 +918,7 @@ async fn appearance_survives_identity_reads_without_touching_timestamps(
         }),
         color: Some(entity_kind::AppearanceColor::Green),
     };
-    let update = activity::AppearanceUpdate {
+    let update = activity_core::AppearanceUpdate {
         appearance: appearance.clone(),
         attribution: None,
         event_id: Uuid::now_v7(),
@@ -942,7 +942,7 @@ async fn appearance_survives_identity_reads_without_touching_timestamps(
     );
     repo.set_appearance(
         created.id,
-        &activity::AppearanceUpdate {
+        &activity_core::AppearanceUpdate {
             appearance: entity_kind::EntityAppearance::default(),
             ..update
         },
@@ -963,7 +963,7 @@ async fn appearance_survives_identity_reads_without_touching_timestamps(
 async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    use activity::domain::ports::EntityActivityReads;
+    use activity_core::ports::EntityActivityReads;
     insert_user(&pool, OWNER).await?;
     let repo = repo(pool.clone());
     let created = repo
@@ -977,10 +977,10 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(
         icon: None,
         color: Some(entity_kind::AppearanceColor::Blue),
     };
-    let update = activity::AppearanceUpdate {
+    let update = activity_core::AppearanceUpdate {
         appearance: appearance.clone(),
-        attribution: Some(activity::Attribution::new(
-            activity::Actor::new_from_user(user(OWNER)),
+        attribution: Some(activity_core::Attribution::new(
+            activity_core::Actor::new_from_user(user(OWNER)),
             None,
         )),
         event_id: Uuid::now_v7(),
@@ -997,7 +997,7 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(
             .unwrap_or_default()
             .is_default()
     );
-    let history = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
+    let history = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool.clone());
     assert!(
         history
             .entity_feed(
@@ -1018,7 +1018,7 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(
         Some(entity_kind::EntityAppearance::default())
     );
     assert_eq!(repo.set_appearance(created.id, &update).await?, None);
-    let page = activity::outbound::pg_activity_repo::PgActivityRepo::new(pool)
+    let page = activity_outbound::pg_activity_repo::PgActivityRepo::new(pool)
         .entity_feed(
             EntityType::Initiative,
             &created.id.to_string(),
@@ -1029,7 +1029,7 @@ async fn appearance_history_failure_rolls_back_and_retry_is_idempotent(
     assert_eq!(page.records.len(), 1);
     assert_eq!(
         page.records[0].id,
-        activity::activity_id(update.event_id, 0)
+        activity_core::activity_id(update.event_id, 0)
     );
     assert_eq!(
         page.records[0].occurred_at.timestamp_micros(),

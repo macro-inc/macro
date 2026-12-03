@@ -2,13 +2,7 @@
 
 use std::sync::Arc;
 
-use entity_access::{
-    domain::{
-        models::{EntityAccessReceipt, MemberTeamRole},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::user_team_receipt,
-};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::user_team_receipt};
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
 

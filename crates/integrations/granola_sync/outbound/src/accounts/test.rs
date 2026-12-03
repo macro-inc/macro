@@ -1,5 +1,5 @@
 use super::*;
-use connectors::fake::{FakeConnection, FakeConnectors};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use macro_user_id::cowlike::CowLike;
 
 fn user(name: &str) -> MacroUserIdStr<'static> {
@@ -10,7 +10,7 @@ fn user(name: &str) -> MacroUserIdStr<'static> {
 
 fn accounts(
     fake: &FakeConnectors,
-) -> ConnectedAccounts<connectors::outbound::composition::Connectors> {
+) -> ConnectedAccounts<connectors_outbound::composition::Connectors> {
     ConnectedAccounts(Arc::new(fake.build()))
 }
 

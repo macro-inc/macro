@@ -9,13 +9,11 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use agent_wake::WakeId;
-use brain_gateway::domain::models::BrainCaller;
-use brain_gateway::domain::ports::{
-    BrainCallers, CallerRefusal, ClaimedNotice, ScreenNotices, WakeStamps,
-};
-use computer_screen::domain::models::NoticeClaim;
+use brain_gateway_core::models::BrainCaller;
+use {brain_gateway_core::ports::BrainCallers, brain_gateway_core::ports::CallerRefusal, brain_gateway_core::ports::ClaimedNotice, brain_gateway_core::ports::ScreenNotices, brain_gateway_core::ports::WakeStamps};
+use computer_screen_core::models::NoticeClaim;
 use macro_user_id::user_id::MacroUserIdStr;
-use teammate_billing::domain::models::WakeStamp;
+use teammate_billing_core::models::WakeStamp;
 
 use crate::anthropic_gateway::brain::{BrainAccess, BrainRefusal};
 use crate::computers::screen::Screens;

@@ -3,17 +3,10 @@
 use std::sync::Arc;
 
 use app_service_url::AppServiceUrl;
-use channels::domain::{
-    models::{ChannelSender, GetOrCreateDmRequest},
-    ports::ChannelService,
-};
-use entity_access::domain::{models::EntityType, ports::EntityAccessService};
+use {channels_core::models::ChannelSender, channels_core::models::GetOrCreateDmRequest, channels_core::ports::ChannelService};
+use {entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::{
-    api::MessageCommands,
-    models::{MessageAttribution, PostMessage, PostMessageNotificationPolicy},
-    service::MessageWrite,
-};
+use {messages_core::api::MessageCommands, messages_core::models::MessageAttribution, messages_core::models::PostMessage, messages_core::models::PostMessageNotificationPolicy, messages_core::service::MessageWrite};
 use rootcause::prelude::ResultExt;
 use uuid::Uuid;
 

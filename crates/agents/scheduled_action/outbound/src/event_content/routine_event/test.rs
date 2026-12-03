@@ -1,16 +1,13 @@
-use call::domain::{
-    meetings::GuestId,
-    models::{CallRecord, CallRecordGuest, CallRecordParticipant, CallRecordTranscriptSegment},
-};
-use channels::domain::models::{ChannelMetadata, ChannelType as ChannelKind};
+use {call_core::meetings::GuestId, call_core::models::CallRecord, call_core::models::CallRecordGuest, call_core::models::CallRecordParticipant, call_core::models::CallRecordTranscriptSegment};
+use {channels_core::models::ChannelMetadata, channels_core::models::ChannelType as ChannelKind};
 use chrono::{DateTime, TimeZone, Utc};
 use document_sub_type::DocumentSubType;
-use email::domain::models::{ContactInfo, ParsedLabel, ParsedMessage};
+use {email_core::models::ContactInfo, email_core::models::ParsedLabel, email_core::models::ParsedMessage};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::models::{Message, MessageParent, MessageThread, ThreadState};
+use {messages_core::models::Message, messages_core::models::MessageParent, messages_core::models::MessageThread, messages_core::models::ThreadState};
 use model_owner::Owner;
-use properties::{EntityPropertyInfo, PropertyOptionInfo};
+use {properties_core::EntityPropertyInfo, properties_core::PropertyOptionInfo};
 use properties_types::{
     DataType, EntityType as PropertyEntityType, PropertyOwner,
     service::{property_option::PropertyOptionValue, property_value::PropertyValue},
@@ -18,7 +15,7 @@ use properties_types::{
 };
 use serde_json::json;
 use shared_types::document::DocumentBasic;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use trigger_context::{
     CallSnapshot, CallStartedSnapshot, ChannelType, ContextMessage, ContextPerson, ContextThread,
     DiscussionContext, DiscussionSurface, EmailSnapshot, PullRequestChange, ReplyTarget,
@@ -70,7 +67,7 @@ fn segment(speaker_id: &str, content: &str, minute: u32) -> CallRecordTranscript
 
 fn ended_call(transcript: Vec<CallRecordTranscriptSegment>) -> CallRecord {
     CallRecord {
-        discussion: call::domain::models::CallDiscussion::CallChat {
+        discussion: call_core::models::CallDiscussion::CallChat {
             call_id: Uuid::parse_str(CALL_ID).unwrap(),
         },
         call_id: Uuid::parse_str(CALL_ID).unwrap(),
@@ -486,7 +483,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
     .unwrap();
     let at = |minute| Utc.with_ymd_and_hms(2026, 10, 8, 14, minute, 0).unwrap();
     let prompt = Message {
-        kind: messages::domain::models::MessageKind::Message,
+        kind: messages_core::models::MessageKind::Message,
         id: prompt_id,
         parent: MessageParent::Channel(channel_id),
         thread_id: Some(root_id),
@@ -524,7 +521,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                     deleted_at: None,
                 },
                 root: Message {
-                    kind: messages::domain::models::MessageKind::Message,
+                    kind: messages_core::models::MessageKind::Message,
                     id: root_id,
                     parent: MessageParent::Channel(channel_id),
                     thread_id: None,
@@ -545,7 +542,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                 },
                 replies: vec![
                     Message {
-                        kind: messages::domain::models::MessageKind::Message,
+                        kind: messages_core::models::MessageKind::Message,
                         id: answer_id,
                         parent: MessageParent::Channel(channel_id),
                         thread_id: Some(root_id),
@@ -565,7 +562,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                         reactions: Vec::new(),
                     },
                     Message {
-                        kind: messages::domain::models::MessageKind::Message,
+                        kind: messages_core::models::MessageKind::Message,
                         id: deleted_id,
                         parent: MessageParent::Channel(channel_id),
                         thread_id: Some(root_id),
@@ -586,7 +583,7 @@ fn a_channel_reply_carries_its_thread_through_the_message() {
                     },
                     prompt,
                     Message {
-                        kind: messages::domain::models::MessageKind::Message,
+                        kind: messages_core::models::MessageKind::Message,
                         id: later_id,
                         parent: MessageParent::Channel(channel_id),
                         thread_id: Some(root_id),

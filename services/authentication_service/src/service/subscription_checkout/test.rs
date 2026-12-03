@@ -52,7 +52,7 @@ fn request(trial: bool) -> CheckoutRequest<'static> {
     CheckoutRequest {
         user_id: MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap(),
         plan: SeatPlan::Premium,
-        interval: teams::domain::model::BillingCadence::Month,
+        interval: teams_core::model::BillingCadence::Month,
         seats: std::num::NonZeroU64::MIN,
         onboarding_trial: trial,
         success_url: "https://macro.com/app/onboarding?subscriptionSuccess=true".into(),
@@ -219,8 +219,8 @@ async fn max_trial_never_creates_checkout_or_falls_back_to_paid() {
 async fn business_can_be_bought_monthly_or_annually_but_never_trialed() {
     let service = CheckoutService::new(FakeGateway::default());
     for interval in [
-        teams::domain::model::BillingCadence::Month,
-        teams::domain::model::BillingCadence::Year,
+        teams_core::model::BillingCadence::Month,
+        teams_core::model::BillingCadence::Year,
     ] {
         let mut input = request(false);
         input.plan = SeatPlan::Business;
@@ -243,7 +243,7 @@ async fn business_can_be_bought_monthly_or_annually_but_never_trialed() {
 async fn premium_is_refused_for_annual_billing_before_any_provider_call() {
     let service = CheckoutService::new(FakeGateway::default());
     let mut input = request(false);
-    input.interval = teams::domain::model::BillingCadence::Year;
+    input.interval = teams_core::model::BillingCadence::Year;
     assert!(matches!(
         service.create(input).await,
         Err(CheckoutError::PlanUnavailable)

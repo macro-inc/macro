@@ -8,8 +8,8 @@ use agent_session::domain::model::{AgentSessionId, TurnId};
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use notification::domain::models::{Notification, NotificationResult, SendNotificationRequest};
-use notification::domain::service::{NotificationIngress, SendNotificationError};
+use {notification_core::models::Notification, notification_core::models::NotificationResult, notification_core::models::SendNotificationRequest};
+use {notification_core::service::NotificationIngress, notification_core::service::SendNotificationError};
 use rootcause::Report;
 use serde::Serialize;
 

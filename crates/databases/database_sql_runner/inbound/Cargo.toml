@@ -5,14 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:utoipa",
-  "database_sql_engine/openapi",
-  "database_sql_runner_core/inbound",
-]
+inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:utoipa", "database_sql_engine/openapi", "database_sql_runner_core/inbound"]
 ai_tools = [
   "dep:ai_toolset",
   "dep:anyhow",
@@ -33,23 +26,23 @@ database_sql_engine = { workspace = true, features = ["schema"] }
 database_sql_runner_core = { workspace = true, default-features = false }
 databases = { workspace = true, features = ["ports", "view_rows"] }
 databases_types = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-soup = { workspace = true, features = ["ports"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+soup_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }
 chrono = { workspace = true }
 database_sql_runner_core = { workspace = true, features = ["test-utils"] }
-macro_authorization = { workspace = true, features = ["axum"] }
 properties_types = { workspace = true }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

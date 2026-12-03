@@ -3,8 +3,8 @@
 use super::super::apply_ops::version;
 use super::*;
 use databases_types::{NewOption, OptionId};
-use properties::domain::database_cell_writer::DatabaseCellWriter;
-use properties::domain::database_option_writer::{DatabaseOptionWriter, DeleteUnusedOptionOutcome};
+use properties_core::database_cell_writer::DatabaseCellWriter;
+use {properties_core::database_option_writer::DatabaseOptionWriter, properties_core::database_option_writer::DeleteUnusedOptionOutcome};
 use properties_types::service::property_value::PropertyValue;
 use properties_types::{EntityReference, EntityType};
 use std::time::Duration;
@@ -200,7 +200,7 @@ async fn assignment_waits_for_removal_and_cannot_store_a_deleted_option(pool: Pg
         tokio::time::timeout(Duration::from_secs(5), attempt)
             .await
             .unwrap(),
-        Err(properties::outbound::query_error::PropertyQueryError::MissingOption(_))
+        Err(properties_outbound::query_error::PropertyQueryError::MissingOption(_))
     ));
 }
 

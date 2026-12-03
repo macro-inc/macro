@@ -3,7 +3,7 @@
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use entity_kind::{Entity, EntityType};
 use entity_mutation_core::{DuplicateEntity, MoveEntity, TrashEntity};
 use schemars::JsonSchema;

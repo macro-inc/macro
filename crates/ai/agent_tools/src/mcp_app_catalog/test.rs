@@ -1,9 +1,9 @@
 use super::*;
-use connectors::fake::FakeConnectors;
+use connectors_outbound::fake::FakeConnectors;
 
 fn catalog(
     fake: &FakeConnectors,
-) -> ConnectorsAppCatalog<connectors::outbound::composition::Connectors> {
+) -> ConnectorsAppCatalog<connectors_outbound::composition::Connectors> {
     ConnectorsAppCatalog::new(Some(fake.build()))
 }
 
@@ -46,7 +46,7 @@ async fn a_malformed_slug_is_not_an_app() {
 
 #[tokio::test]
 async fn a_host_without_connectors_refuses_every_slug() {
-    let catalog = ConnectorsAppCatalog::<connectors::outbound::composition::Connectors>::new(None);
+    let catalog = ConnectorsAppCatalog::<connectors_outbound::composition::Connectors>::new(None);
 
     let error = catalog
         .is_connectable_app("linear")

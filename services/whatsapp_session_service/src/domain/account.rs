@@ -5,17 +5,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use external_chat::domain::models::ExternalChatError;
-use external_chat::domain::ports::ExternalChatResult;
+use external_chat_core::models::ExternalChatError;
+use external_chat_core::ports::ExternalChatResult;
 use tokio::sync::{Notify, Semaphore, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 use uuid::Uuid;
-use whatsapp_linked::domain::events::{
-    ClaimedSend, Lease, OutgoingContent, PairingUpdate, PairingWork, SendOutcome, SessionScope,
-};
-use whatsapp_linked::domain::models::{AccountState, GroupInfo, PairingState};
-use whatsapp_linked::domain::session::SessionService;
+use {whatsapp_linked_core::events::ClaimedSend, whatsapp_linked_core::events::Lease, whatsapp_linked_core::events::OutgoingContent, whatsapp_linked_core::events::PairingUpdate, whatsapp_linked_core::events::PairingWork, whatsapp_linked_core::events::SendOutcome, whatsapp_linked_core::events::SessionScope};
+use {whatsapp_linked_core::models::AccountState, whatsapp_linked_core::models::GroupInfo, whatsapp_linked_core::models::PairingState};
+use whatsapp_linked_core::session::SessionService;
 
 use super::inbound::InboundGate;
 use super::media::{MEDIA_LIMIT_BYTES, MediaImports, TRANSFERS_PER_ACCOUNT};
@@ -872,7 +870,7 @@ impl<Session: WhatsAppSession> Running<'_, Session> {
             outcome = tracing::field::Empty,
         );
         // The dispatch joins the trace of the request that recorded the send.
-        external_chat::signals::trace_context::adopt(&span, send.traceparent.as_deref());
+        external_chat_outbound::signals::trace_context::adopt(&span, send.traceparent.as_deref());
         async {
             let uploaded = self.upload(send).await?;
             let message_id = self.session.new_message_id().await;

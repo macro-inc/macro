@@ -4,10 +4,7 @@ use agent_session::domain::{
     error::AgentSessionError, model::AgentSessionId, work_registration::ENDED_REPORT_WINDOW,
 };
 use async_graphql::{Context, ID, Subscription};
-use attention_feed::domain::{
-    live::{COALESCE_WINDOW, coalesce},
-    models::{FeedKey, FeedTrigger},
-};
+use {attention_feed_core::live::COALESCE_WINDOW, attention_feed_core::live::coalesce, attention_feed_core::models::FeedKey, attention_feed_core::models::FeedTrigger};
 use chrono::{DateTime, Utc};
 use entity_kind::{Entity, EntityType};
 use futures::{Stream, StreamExt, future::join_all};

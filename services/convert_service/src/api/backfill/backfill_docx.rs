@@ -12,7 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use futures::StreamExt;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use s3_key::{build_docx_to_pdf_converted_document_key, build_temp_docx_key};
 use serde::{Deserialize, Serialize};
 use shared_types::{

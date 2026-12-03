@@ -1,6 +1,6 @@
 //! HTTP adapter for generating an image as the authenticated caller.
 
-use ai_billing::inbound::admission::admission_status;
+use ai_billing_inbound::admission::admission_status;
 use axum::{
     Json, Router,
     extract::{FromRef, State, rejection::JsonRejection},
@@ -8,7 +8,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use entity_registry::{CreationPrincipalExtractor, NonUserOwners};
+use {entity_registry_inbound::CreationPrincipalExtractor, entity_registry_core::NonUserOwners};
 use image_generation_core::{
     models::{
         GenerateImageError, ImageAspectRatio, ImageGenerationError, ImageReference,
@@ -16,7 +16,7 @@ use image_generation_core::{
     },
     ports::ImageGenerationService,
 };
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::ToSchema;

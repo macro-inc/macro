@@ -392,8 +392,8 @@ scenario!(
     an_unqueued_mark_unread_reverts_without_undoing_a_newer_mark_read,
     914,
     |world| {
-        use email::domain::models::mailbox_action::MailboxAction;
-        use email::domain::ports::EmailService;
+        use email_core::models::mailbox_action::MailboxAction;
+        use email_core::ports::EmailService;
         let sim = &mut Sim::new(&mut world, 1);
         let (arrived, release) = sim.world.sqs.pause_next_send();
         let owner = owner();
@@ -591,8 +591,8 @@ async fn a_resumed_older_write_skips_messages_a_newer_write_took_over(pool: PgPo
 async fn crossing_bulk_writes_each_send_where_they_are_newest_and_fall_back_on_rejection(
     pool: PgPool,
 ) {
-    use email::domain::message_labels::gmail_ops::{OperationError, modify_message_labels};
-    use email::domain::ports::EmailRepo;
+    use {email_core::message_labels::gmail_ops::OperationError, email_core::message_labels::gmail_ops::modify_message_labels};
+    use email_core::ports::EmailRepo;
     use email_types::gmail::gmail_ops::{GmailMessageRef, ModifyMessageLabelsBatchPayload};
     use uuid::Uuid;
 
@@ -603,7 +603,7 @@ async fn crossing_bulk_writes_each_send_where_they_are_newest_and_fall_back_on_r
 
     let archive = Uuid::from_u128(0xc1);
     let unarchive = Uuid::from_u128(0xc2);
-    let repo = email::outbound::EmailPgRepo::new(
+    let repo = email_outbound::EmailPgRepo::new(
         sim.world.db.clone(),
         std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
             sim.world.db.clone(),
@@ -708,7 +708,7 @@ fn label_writes_and_a_label_sync_fit_on_small_worker_stacks(
     label_write_batches: bool,
 ) {
     use aws_sdk_sqs::types::{Message, MessageSystemAttributeName};
-    use email::domain::ports::EmailService;
+    use email_core::ports::EmailService;
     use email_types::gmail::inbox_sync::{
         InboxSyncOperation, InboxSyncPubsubMessage, UpdateLabelsPayload,
     };

@@ -12,16 +12,7 @@ dispatch = [
   "reminders_core/dispatch",
 ]
 dispatch-sqs = ["dispatch", "outbound", "reminders_core/dispatch-sqs"]
-inbound = [
-  "dep:axum",
-  "dep:axum-extra",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:utoipa",
-  "entity_access/inbound",
-  "reminders_core/ports",
-  "reminders_core/inbound",
-]
+inbound = ["dep:axum", "dep:axum-extra", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:utoipa", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "reminders_core/ports", "reminders_core/inbound"]
 notify = ["outbound", "reminders_core/notify"]
 outbound = ["reminders_core/ports", "reminders_core/outbound"]
 postgres = ["dep:tokio", "outbound", "reminders_core/postgres"]
@@ -30,9 +21,6 @@ postgres = ["dep:tokio", "outbound", "reminders_core/postgres"]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true, optional = true }
 axum-extra = { workspace = true, optional = true, features = ["query"] }
-email = { workspace = true, features = ["ports"] }
-entity_access = { workspace = true, features = ["ports"] }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
 model_error_response = { workspace = true, optional = true }
 reminders_core = { workspace = true, default-features = false, features = ["ports"] }
 serde = { workspace = true }
@@ -42,10 +30,14 @@ tokio-util = { workspace = true, optional = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+email_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 chrono = { workspace = true, features = ["serde"] }
-email = { workspace = true, features = ["outbound"] }
 entity_kind = { workspace = true }
 macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }

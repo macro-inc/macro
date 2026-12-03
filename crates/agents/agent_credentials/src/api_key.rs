@@ -1,7 +1,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-use user_api_key::domain::models::UserApiKey;
+use user_api_key_core::models::UserApiKey;
 use zeroize::Zeroizing;
 
 use crate::InvalidAgentCredential;

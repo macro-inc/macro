@@ -1,5 +1,5 @@
 use super::*;
-use connectors::fake::{FakeConnection, FakeConnectors};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 #[path = "../../../import_tracker/test_support.rs"]
 mod support;
 

@@ -46,7 +46,7 @@ fn storage(e: sqlx::Error) -> BillingError {
     BillingError::Storage(e.into())
 }
 
-fn funding_storage(e: ai_usage::domain::financial::FinancialError) -> BillingError {
+fn funding_storage(e: ai_usage_core::financial::FinancialError) -> BillingError {
     BillingError::Storage(anyhow::anyhow!(e))
 }
 

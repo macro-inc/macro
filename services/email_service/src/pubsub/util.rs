@@ -1,8 +1,8 @@
 use connection_gateway_client::client::ConnectionGatewayClient;
-use email::domain::events::EmailMacroEvent;
+use email_core::events::EmailMacroEvent;
 /// shared utils across different pubsub workers
 use email_types::api::refresh::RefreshEmailEvent;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 
 #[cfg(test)]
 mod test;
@@ -70,7 +70,7 @@ pub async fn cg_refresh_email(
 /// a `sqlx` error or a mailbox database failure, for the failure span's
 /// `db.response.status_code`.
 pub(crate) fn sqlstate(error: &anyhow::Error) -> Option<String> {
-    use email::domain::mailbox::{DatabaseFailure, MailboxError};
+    use {email_core::mailbox::DatabaseFailure, email_core::mailbox::MailboxError};
 
     error.chain().find_map(|cause| {
         if let Some(error) = cause.downcast_ref::<sqlx::Error>() {

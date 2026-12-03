@@ -4,10 +4,10 @@ use crate::public_mcp::analytics::{
 use crate::public_mcp::markdown_images::MarkdownImageResolver;
 use crate::public_mcp::tool_response::tool_result_with_media;
 use agent_code_mode::{domain::UserCodeMode, inbound::toolset::UserCodeModeToolContext};
-use agent_inmem::domain::tool_mode::ToolMode;
+use agent_inmem_core::tool_mode::ToolMode;
 use ai_toolset::ToolCaller;
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolSet};
-use cognition::domain::Cognition;
+use cognition_core::Cognition;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_auth_proxy::inbound::middleware::McpCallerIds;
 use rmcp::{

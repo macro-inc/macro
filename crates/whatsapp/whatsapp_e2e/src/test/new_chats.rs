@@ -2,7 +2,7 @@
 //! the chat added and messaged first from Macro, and their answer by LID
 //! landing in the same chat.
 
-use whatsapp_linked::domain::models::{Lookup, LookupState};
+use {whatsapp_linked_core::models::Lookup, whatsapp_linked_core::models::LookupState};
 
 use super::*;
 

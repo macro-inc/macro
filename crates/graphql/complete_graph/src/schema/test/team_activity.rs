@@ -3,16 +3,16 @@ use super::*;
 const TEAMMATE_ID: &str = "macro|teammate@example.com";
 
 /// A teammate's edit, as ingestion records it.
-fn teammates_edit(id: u128) -> activity::ActivityRecord {
-    activity::ActivityRecord {
+fn teammates_edit(id: u128) -> activity_core::ActivityRecord {
+    activity_core::ActivityRecord {
         agent_correlation_id: None,
         agent_verb: None,
         id: Uuid::from_u128(id),
-        actor: activity::Actor::new_from_user(MacroUserIdStr::parse_from_str(TEAMMATE_ID).unwrap()),
+        actor: activity_core::Actor::new_from_user(MacroUserIdStr::parse_from_str(TEAMMATE_ID).unwrap()),
         subject_id: TEAMMATE_ID.to_owned(),
         entity_type: ModelEntityType::Document,
         entity_id: Uuid::from_u128(id + 100).to_string(),
-        action: activity::RecordedAction::Known(activity::Action::Edited),
+        action: activity_core::RecordedAction::Known(activity_core::Action::Edited),
         occurred_at: chrono::DateTime::from_timestamp(i64::try_from(id).unwrap() * 100, 0)
             .expect("valid timestamp"),
     }
@@ -39,7 +39,7 @@ async fn team_activity_pages_the_teammate_feed_of_the_authenticated_user() {
             3,
             ModelEntityType::Document,
             &Uuid::from_u128(103).to_string(),
-            activity::RecordedAction::Known(activity::Action::Edited),
+            activity_core::RecordedAction::Known(activity_core::Action::Edited),
             300,
         ),
         teammates_edit(2),

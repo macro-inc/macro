@@ -15,10 +15,10 @@ use axum::{
 };
 
 use crate::api::context::{AuthorizationService, EntityAccessService};
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 #[allow(unused_imports)]
 use futures::stream::StreamExt;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::GenericErrorResponse;
 
 use shared_types::{

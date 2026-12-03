@@ -1,16 +1,13 @@
 use super::*;
-use ai_billing::DisabledAiAdmissionService;
-use ai_usage::UsageContext;
+use ai_billing_core::DisabledAiAdmissionService;
+use ai_usage_core::UsageContext;
 use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
 use chrono::NaiveDate;
-use jev_classifier::domain::{JevError, Probability, YesNoQuestion};
-use macro_authorization::{
-    INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER, InternalIdentityClaims,
-    MacroAuthorizationError, ValidatedCredential,
-};
+use {jev_classifier_core::JevError, jev_classifier_core::Probability, jev_classifier_core::YesNoQuestion};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::models::ValidatedCredential};
 use model_user::UserContext;
 use rootcause::Report;
 use serde_json::{Value, json};
@@ -226,7 +223,7 @@ async fn a_due_date_is_metered_against_the_owner_as_background_focus_usage() {
         serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
     assert_eq!(body.due_on, NaiveDate::from_ymd_opt(2026, 10, 30));
     let metered = facts.metered.lock().unwrap();
-    assert_eq!(metered[0].feature, ai_usage::AiFeature::EmailFocus);
+    assert_eq!(metered[0].feature, ai_usage_core::AiFeature::EmailFocus);
     assert_eq!(metered[0].user.to_string(), "macro|owner@macro.com");
     assert_eq!(
         metered[0].entity,

@@ -7,7 +7,6 @@ version = "0.1.0"
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_loop = { workspace = true }
-ai_usage = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 connection_gateway_client = { workspace = true }
@@ -19,10 +18,11 @@ rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
-system_properties = { workspace = true }
 task_dedup_core = { workspace = true, default-features = false }
 tracing = { workspace = true }
 uuid = { workspace = true }
+ai_usage_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 lexical_client = { workspace = true }

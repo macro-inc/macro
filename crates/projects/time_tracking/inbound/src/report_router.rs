@@ -16,13 +16,8 @@ use axum::{
     routing::get,
 };
 use chrono::NaiveDate;
-use entity_access::domain::{
-    models::{AccessError, EntityType, ViewAccessLevel},
-    ports::EntityAccessService,
-};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use tracing::Level;

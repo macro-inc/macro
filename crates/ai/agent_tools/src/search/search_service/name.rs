@@ -6,7 +6,7 @@ use super::types::{
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use email::domain::ports::EmailService;
+use email_core::ports::EmailService;
 use item_filters::{EmailFilters, EntityFilters};
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::service::tag_sets::{TagFilter, TagMatch};
@@ -108,7 +108,7 @@ impl AsyncTool<SearchToolContext> for NameSearch {
                     internal_error: e.into(),
                 })?;
             let caller_macro_id = request_context.user_id.to_string();
-            let link = email::inbound::toolset::resolve_inbox_selector(
+            let link = email_inbound::toolset::resolve_inbox_selector(
                 &inboxes,
                 &caller_macro_id,
                 Some(inbox),

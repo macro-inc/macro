@@ -175,7 +175,7 @@ fn an_ops_body_reads_every_op_kind() {
 async fn view_access_cannot_apply_ops() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -202,7 +202,7 @@ async fn view_access_cannot_apply_ops() {
 async fn view_access_cannot_change_an_option() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -243,7 +243,7 @@ async fn view_access_cannot_change_an_option() {
 async fn view_access_cannot_remove_an_option() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -279,7 +279,7 @@ async fn view_access_cannot_remove_an_option() {
 async fn view_access_cannot_create_a_view() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -318,7 +318,7 @@ async fn view_access_cannot_create_a_view() {
 async fn view_access_cannot_change_a_view() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -354,7 +354,7 @@ async fn view_access_cannot_change_a_view() {
 async fn view_access_cannot_remove_a_view() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -390,7 +390,7 @@ async fn view_access_cannot_remove_a_view() {
 async fn view_access_cannot_reorder_views() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -425,7 +425,7 @@ async fn view_access_cannot_reorder_views() {
 async fn view_access_cannot_move_a_card() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -543,7 +543,7 @@ async fn a_schema_batch_reaches_the_service_with_its_base_versions() {
         ColumnChange, ColumnKind, DatabaseOp, EntityKind, NewColumn, NewOption, PropertyId,
         TableChange,
     };
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use std::collections::HashMap;
     use tower::ServiceExt;
 
@@ -757,7 +757,7 @@ async fn a_taken_id_refuses_the_batch_with_400_naming_it() {
     use axum::body::Body;
     use axum::http::{Request, header};
     use databases_types::TakenId;
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -817,7 +817,7 @@ async fn a_taken_id_refuses_the_batch_with_400_naming_it() {
 async fn a_table_off_its_base_version_answers_409() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -862,7 +862,7 @@ async fn a_table_off_its_base_version_answers_409() {
 async fn the_schema_routes_are_gone() {
     use axum::body::Body;
     use axum::http::{Method, Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -932,7 +932,7 @@ async fn a_conversion_request_reaches_the_service_and_answers_the_converted_cell
     use axum::body::Body;
     use axum::http::{Request, header};
     use databases_types::{CellValue, ColumnKind};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     use databases_core::models::{ColumnConversion, ConvertedCell};
@@ -1004,7 +1004,7 @@ mod appearance;
 async fn view_access_duplicates_a_database_for_the_caller() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -1043,7 +1043,7 @@ async fn view_access_duplicates_a_database_for_the_caller() {
 async fn a_duplicate_without_a_body_name_reaches_the_service_unnamed() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);
@@ -1095,7 +1095,7 @@ async fn a_database_an_agent_creates_with_its_sdk_token_is_attributed_to_the_age
 async fn a_database_an_agent_duplicates_with_its_sdk_token_is_attributed_to_the_agent() {
     use axum::body::Body;
     use axum::http::{Request, header};
-    use entity_access::domain::models::AccessLevel;
+    use entity_access_core::models::AccessLevel;
     use tower::ServiceExt;
 
     let database = Uuid::from_u128(0x0dbb);

@@ -1,5 +1,5 @@
-use activity::domain::models::{TimeLog, TimeLogSource};
-use activity::{Action, CallStart, PropertyChange, RecordedAction};
+use {activity_core::models::TimeLog, activity_core::models::TimeLogSource};
+use {activity_core::Action, activity_core::CallStart, activity_core::PropertyChange, activity_core::RecordedAction};
 use chrono::{NaiveDate, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
@@ -7,8 +7,8 @@ use uuid::Uuid;
 
 use super::*;
 
-fn actor() -> activity::Actor<'static> {
-    activity::Actor::new_from_user(
+fn actor() -> activity_core::Actor<'static> {
+    activity_core::Actor::new_from_user(
         MacroUserIdStr::try_from("macro|teo@example.com".to_string()).expect("valid user id"),
     )
 }
@@ -20,7 +20,7 @@ fn record(action: RecordedAction) -> ActivityRecord {
         id: Uuid::from_u128(1),
         actor: actor(),
         subject_id: "macro|teo@example.com".to_string(),
-        entity_type: activity::EntityType::Document,
+        entity_type: activity_core::EntityType::Document,
         entity_id: "doc-1".to_string(),
         action,
         occurred_at: Utc::now(),
@@ -91,13 +91,13 @@ fn logged_time_carries_its_length_day_and_source() {
 #[test]
 fn a_merge_names_the_merged_records_and_the_values_it_dropped() {
     let event = GraphqlActivityEvent::from(record(RecordedAction::Known(Action::RecordMerged(
-        activity::domain::models::RecordMerge {
+        activity_core::models::RecordMerge {
             merge_id: Uuid::nil(),
-            merged: vec![activity::domain::models::MergedRecordName {
+            merged: vec![activity_core::models::MergedRecordName {
                 id: "0199b1f2-3e22-75b2-97eb-d9c6b91accb1".to_string(),
                 name: Some("Old Co".to_string()),
             }],
-            dropped: vec![activity::domain::models::DroppedPropertyValue {
+            dropped: vec![activity_core::models::DroppedPropertyValue {
                 property: "0199b1f2-3e22-75b2-97eb-d9c6b91accb2".to_string(),
                 record: "0199b1f2-3e22-75b2-97eb-d9c6b91accb1".to_string(),
                 value: json!({ "type": "String", "value": "Silver" }),
@@ -127,7 +127,7 @@ fn a_merge_names_the_merged_records_and_the_values_it_dropped() {
 #[test]
 fn a_form_response_reads_as_responded() {
     let event = GraphqlActivityEvent::from(ActivityRecord {
-        entity_type: activity::EntityType::Form,
+        entity_type: activity_core::EntityType::Form,
         entity_id: "0199b1f2-3e22-75b2-97eb-d9c6b91accb0".to_string(),
         ..record(RecordedAction::Known(Action::Responded))
     });

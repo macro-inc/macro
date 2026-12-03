@@ -26,7 +26,7 @@ use authentication_service_client::AuthServiceClient;
 use connectors_core::catalog::Overlays;
 use connectors_core::discovery::{AppDirectory, Catalog};
 use connectors_core::ports::{OverlayCatalog, ServerDirectory, Source};
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
 use mcp_toolset::McpServer;
 use rootcause::Report;

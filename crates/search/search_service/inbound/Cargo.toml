@@ -9,26 +9,20 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_session = { workspace = true }
 anyhow = { workspace = true }
 axum = { workspace = true }
-calendar_events = { workspace = true }
-channels = { workspace = true, default-features = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 comms_db_client = { workspace = true }
-crm = { workspace = true, features = ["search"] }
 document_sub_type = { workspace = true, default-features = true }
 email_db_client = { workspace = true }
 email_types = { workspace = true }
-entity_access = { workspace = true }
 indexmap = { workspace = true }
 item_filters = { workspace = true, default-features = true }
-macro_authorization = { workspace = true, default-features = true }
 macro_db_client = { workspace = true, default-features = true }
 macro_user_id = { workspace = true }
 name_search = { workspace = true }
 nom = { workspace = true }
 opensearch_client = { workspace = true }
 opensearch_types = { workspace = true }
-properties = { workspace = true, features = ["outbound"] }
 properties_types = { workspace = true }
 readonly_pool = { workspace = true }
 search_cursor_types = { workspace = true }
@@ -38,12 +32,21 @@ serde = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 soup_types = { workspace = true }
 sqlx = { workspace = true }
-system_properties = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
+calendar_events_core = {workspace = true, default-features = false}
+channels_core = {workspace = true, default-features = false}
+crm_core = {workspace = true, features = ["ports", "search"], default-features = false}
+crm_outbound = {workspace = true, features = ["ports", "search"], default-features = false}
+entity_access_core = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"], default-features = true}
+properties_outbound = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 search_service_core = { workspace = true, default-features = false, features = ["test-utils"] }
@@ -51,7 +54,7 @@ search_service_outbound = { workspace = true, default-features = false }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
 macro_auth = { workspace = true, features = ["testing"] }
-rate_limit = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 tracing-subscriber = { workspace = true }
+rate_limit_core = {workspace = true, default-features = false}

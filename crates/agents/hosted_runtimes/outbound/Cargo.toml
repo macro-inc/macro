@@ -38,7 +38,6 @@ chrono = { workspace = true, features = ["serde"] }
 computer_id = { workspace = true }
 firecracker_host_api = { workspace = true, features = ["client"] }
 harness_id = { workspace = true }
-harnesses = { workspace = true, features = ["outbound"] }
 hosted_runtimes_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_env = { workspace = true }
@@ -56,6 +55,8 @@ tracing = { workspace = true }
 url = { workspace = true, features = ["serde"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
+harnesses_core = {workspace = true, default-features = false}
+harnesses_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 hosted_runtimes_core = { workspace = true, default-features = false, features = ["test-utils"] }

@@ -1,7 +1,7 @@
 use crate::pubsub::sfs_deleter::context::SFSDeleteContext;
 use anyhow::Context;
 use aws_sdk_sqs::types::Message;
-use email::domain::attachment_cleanup::sfs_deletion::SfsDeletionDisposition;
+use email_core::attachment_cleanup::sfs_deletion::SfsDeletionDisposition;
 use sqs_client::email::SFSDeleteMessage;
 use sqs_worker::cleanup_message;
 

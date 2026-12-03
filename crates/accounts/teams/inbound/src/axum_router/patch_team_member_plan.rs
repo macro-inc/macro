@@ -2,11 +2,8 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use entity_access::{
-    domain::{models::AdminTeamRole, ports::EntityAccessService},
-    inbound::axum_extractors::MacroUserTeamExtractorV2,
-};
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::AdminTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 

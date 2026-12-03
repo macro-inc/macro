@@ -4,10 +4,10 @@
 
 use std::sync::Arc;
 
-use channels::domain::dm::OneToOneDms;
-use computer_screen::domain::ports::ScreenRepo as _;
-use computer_screen::domain::service::SESSION_FRESH_FOR;
-use computer_screen::outbound::pg::PgScreenRepo;
+use channels_core::dm::OneToOneDms;
+use computer_screen_core::ports::ScreenRepo as _;
+use computer_screen_core::service::SESSION_FRESH_FOR;
+use computer_screen_outbound::pg::PgScreenRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use connection_gateway_client::models::UniqueMessage;
 use entity_kind::EntityType;
@@ -15,7 +15,7 @@ use hosted_runtimes::domain::agent::ComputerAgents as _;
 use hosted_runtimes::outbound::pg::PgComputerAgents;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
-use team_agents::domain::activity::{ActivityAudience, DmPush};
+use {team_agents_core::activity::ActivityAudience, team_agents_core::activity::DmPush};
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -34,7 +34,7 @@ pub(crate) enum AudienceError {
     #[error("could not read the agent's computer")]
     Computer(#[source] hosted_runtimes::outbound::pg::PgComputerError),
     #[error("could not read the computer's screens")]
-    Screens(#[source] computer_screen::outbound::pg::PgScreenError),
+    Screens(#[source] computer_screen_outbound::pg::PgScreenError),
     #[error("could not read the agent's direct messages: {0:?}")]
     DirectMessages(rootcause::Report),
     #[error("could not encode the pushed line")]

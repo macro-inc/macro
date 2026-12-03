@@ -2,7 +2,7 @@ use anyhow::{Context, Result, bail};
 use chrono::{DateTime, Utc};
 use chrono_tz::Tz;
 use entity_kind::{EntityAppearance, EntityType};
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 use entity_registry_db_utils::{
     InsertOutcome, NewEntityRecord, OwnedEntityRegistrar, RegisteredEntityType, WriteOutcome,
     delete_entity,
@@ -573,7 +573,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
         let chosen_by_owner = stored.appearance_chosen_by_owner == Some(true)
             || (stored.appearance_chosen_by_owner.is_none() && !previous.is_default())
             || (!owners
-                && activity::outbound::pg_activity_repo::appearance_changes_exceed(
+                && activity_outbound::pg_activity_repo::appearance_changes_exceed(
                     &mut *tx,
                     EntityType::ScheduledAction,
                     &change.id.to_string(),
@@ -610,7 +610,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
             tx.commit().await?;
             return Ok(AppearanceSet::Kept { current: previous });
         };
-        activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[activity]).await?;
+        activity_outbound::pg_activity_repo::insert_activities(&mut *tx, &[activity]).await?;
         tx.commit().await?;
         Ok(AppearanceSet::Changed { previous })
     }
@@ -638,7 +638,7 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
                 .iter()
                 .map(|deleted| (EntityType::ScheduledAction, deleted.to_string()))
                 .collect();
-            activity::outbound::pg_activity_repo::purge_entities(&mut *tx, &entities).await?;
+            activity_outbound::pg_activity_repo::purge_entities(&mut *tx, &entities).await?;
         }
         for deleted in deleted {
             if deleted != *id {

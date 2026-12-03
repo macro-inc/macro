@@ -1,22 +1,15 @@
 //! Memory composition root. The domain never depends on the combined tool host.
 use crate::{ToolEmailToolContext, ToolServiceContext, base_toolset};
 use macro_user_id::user_id::MacroUserIdStr;
-use memory::{
-    domain::{ports::*, service::MemoryServiceImpl},
-    outbound::{
-        generator::AgentMemoryGenerator,
-        jev_judge::{JevMemoryJudge, UnconfiguredJudge},
-        pg_memory_repo::PgMemoryRepo,
-    },
-};
+use {memory_core::ports::*, memory_core::service::MemoryServiceImpl, memory_outbound::generator::AgentMemoryGenerator, memory_outbound::jev_judge::JevMemoryJudge, memory_outbound::jev_judge::UnconfiguredJudge, memory_outbound::pg_memory_repo::PgMemoryRepo};
 use std::sync::Arc;
-use teams::domain::team_repo::TeamRepository;
+use teams_core::team_repo::TeamRepository;
 
-pub type ToolMemoryContext = memory::inbound::toolset::MemoryToolContext<PgMemoryRepo>;
+pub type ToolMemoryContext = memory_inbound::toolset::MemoryToolContext<PgMemoryRepo>;
 
 struct MemoryTeamRepository<R>(R);
 #[async_trait::async_trait]
-impl<R: TeamRepository<teams::StripeSdk>> MemoryTeams for MemoryTeamRepository<R> {
+impl<R: TeamRepository<stripe_sdk_types::StripeSdk>> MemoryTeams for MemoryTeamRepository<R> {
     #[tracing::instrument(skip_all, err)]
     async fn members(&self, user: &MacroUserIdStr<'_>) -> Result<Vec<(uuid::Uuid, Vec<String>)>> {
         let teams = self
@@ -50,7 +43,7 @@ struct MemoryActivityLog<R>(R);
 #[async_trait::async_trait]
 impl<R> MemoryActivity for MemoryActivityLog<R>
 where
-    R: activity::SubjectActivityPresence + activity::UserActivity + Send + Sync,
+    R: activity_core::SubjectActivityPresence + activity_core::UserActivity + Send + Sync,
 {
     #[tracing::instrument(skip_all, fields(date = %date), err)]
     async fn acted_on(&self, user: &MacroUserIdStr<'_>, date: chrono::NaiveDate) -> Result<bool> {
@@ -75,26 +68,26 @@ where
 
 fn memory_activity(pool: sqlx::PgPool) -> Arc<dyn MemoryActivity> {
     Arc::new(MemoryActivityLog(
-        activity::outbound::pg_activity_repo::PgActivityRepo::new(pool),
+        activity_outbound::pg_activity_repo::PgActivityRepo::new(pool),
     ))
 }
 
 /// The privacy judge: TypeSafe's Jev at [`typesafe_api_url::TypesafeApiUrl`]
 /// when `TYPESAFE_API_KEY` is set. Without it nothing passes review, so this
 /// host saves no memory.
-fn build_memory_judge(recorder: Arc<dyn ai_usage::UsageRecorder>) -> Arc<dyn MemoryJudge> {
-    let provider = jev_classifier::outbound::TypesafeApiKey::new().and_then(|key| {
+fn build_memory_judge(recorder: Arc<dyn ai_usage_core::UsageRecorder>) -> Arc<dyn MemoryJudge> {
+    let provider = jev_classifier_outbound::TypesafeApiKey::new().and_then(|key| {
         key.value()
             .map(|api_key| -> std::result::Result<_, rootcause::Report> {
                 let url = typesafe_api_url::TypesafeApiUrl::new()
                     .map_err(|error| rootcause::report!(error).into_dynamic())?;
-                jev_classifier::outbound::SystemOneJev::typesafe_at(api_key, url.as_ref())
+                jev_classifier_outbound::SystemOneJev::typesafe_at(api_key, url.as_ref())
                     .map_err(|error| rootcause::report!(error).into_dynamic())
             })
     });
     match provider {
         Some(Ok(provider)) => Arc::new(JevMemoryJudge::new(
-            jev_classifier::domain::JevClassifier::new(provider, recorder),
+            jev_classifier_core::JevClassifier::new(provider, recorder),
         )),
         Some(Err(error)) => {
             tracing::error!(error = ?error, "memory privacy review is misconfigured; no memory will be saved");
@@ -113,7 +106,7 @@ pub fn build_memory_service(
     context: ToolServiceContext,
 ) -> MemoryServiceImpl<PgMemoryRepo> {
     let mut toolset = base_toolset()
-        .add_subtoolset::<ToolEmailToolContext>(email::inbound::toolset::mcp_toolset());
+        .add_subtoolset::<ToolEmailToolContext>(email_inbound::toolset::mcp_toolset());
     // No shell, nested agents, connector discovery, mutations, memory reads, or
     // lazy tool loading: research cannot edit preferences or recursively read itself.
     toolset.tools.retain(|name, _| {
@@ -143,7 +136,7 @@ pub fn build_memory_service(
         Arc::new(generator),
         judge,
         Arc::new(MemoryTeamRepository(
-            teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+            teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         )),
         memory_activity(pool),
     )
@@ -152,7 +145,7 @@ pub fn build_memory_service(
 /// Explicit edits require only the privacy judge, not the research host.
 pub fn build_memory_tool_context(
     pool: sqlx::PgPool,
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
 ) -> ToolMemoryContext {
     let judge = build_memory_judge(recorder.clone());
     let generator = AgentMemoryGenerator {
@@ -167,7 +160,7 @@ pub fn build_memory_tool_context(
             Arc::new(generator),
             judge,
             Arc::new(MemoryTeamRepository(
-                teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+                teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
             )),
             memory_activity(pool),
         )),

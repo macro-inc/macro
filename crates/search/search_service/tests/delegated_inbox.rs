@@ -178,7 +178,7 @@ impl agent_session::domain::search::AgentSessionSearchMetadataService for NoSess
 
 struct NoLabels;
 
-impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
+impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
     fn event_labels<'a>(
         &'a self,
         _requester_id: &'a str,
@@ -189,7 +189,7 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
                     Output = Result<
                         std::collections::HashMap<
                             Uuid,
-                            calendar_events::domain::labels::EventLabels,
+                            calendar_events_core::labels::EventLabels,
                         >,
                         rootcause::Report,
                     >,
@@ -207,14 +207,14 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
         Box<
             dyn std::future::Future<
                     Output = Result<
-                        calendar_events::domain::models::OwnOrganizers,
+                        calendar_events_core::models::OwnOrganizers,
                         rootcause::Report,
                     >,
                 > + Send
                 + 'a,
         >,
     > {
-        Box::pin(async { Ok(calendar_events::domain::models::OwnOrganizers::default()) })
+        Box::pin(async { Ok(calendar_events_core::models::OwnOrganizers::default()) })
     }
 }
 
@@ -239,9 +239,9 @@ struct UnusedSearchBuckets;
 impl search_service::domain::search_allowance::SearchTokenBuckets for UnusedSearchBuckets {
     async fn take(
         &self,
-        _: rate_limit::RateLimitKey,
-        _: rate_limit::TokenBucketConfig,
-    ) -> Result<rate_limit::TokenBucketResult, rootcause::Report> {
+        _: rate_limit_core::RateLimitKey,
+        _: rate_limit_core::TokenBucketConfig,
+    ) -> Result<rate_limit_core::TokenBucketResult, rootcause::Report> {
         panic!("internal search does not use the API key allowance")
     }
 }
@@ -258,21 +258,21 @@ fn state(
         )),
         opensearch_client: index.clone(),
         entity_access_service: std::sync::Arc::new(
-            entity_access::domain::service::EntityAccessServiceImpl::new(
+            entity_access_core::service::EntityAccessServiceImpl::new(
                 entity_access_outbound::PgAccessRepository::new(pool.clone()),
             ),
         ),
-        authorization_state: macro_authorization::MacroAuthorizationState::new(
-            std::sync::Arc::new(macro_authorization::MacroAuthorizationServiceImpl::new(
-                macro_authorization::MacroAuthJwtValidator::new(
+        authorization_state: macro_authorization_inbound::MacroAuthorizationState::new(
+            std::sync::Arc::new(macro_authorization_core::service::MacroAuthorizationServiceImpl::new(
+                macro_authorization_outbound::MacroAuthJwtValidator::new(
                     macro_auth::middleware::decode_jwt::JwtValidationArgs::new_testing(),
                 ),
-                macro_authorization::InternalAuthConfig {
+                macro_authorization_core::models::InternalAuthConfig {
                     api_key: INTERNAL_KEY.to_string(),
                     default_user_id: None,
                 },
-                macro_authorization::NoBotAuthorizer,
-                macro_authorization::NoUserApiKeyAuthorizer,
+                macro_authorization_core::ports::NoBotAuthorizer,
+                macro_authorization_core::ports::NoUserApiKeyAuthorizer,
             )),
         ),
         calendar_search_enabled: false,
@@ -318,8 +318,8 @@ async fn post(
         .oneshot(
             Request::post(route)
                 .header("content-type", "application/json")
-                .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
-                .header(macro_authorization::INTERNAL_MACRO_USER_ID_HEADER, user)
+                .header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+                .header(macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, user)
                 .body(Body::from(serde_json::to_vec(request)?))?,
         )
         .await?;

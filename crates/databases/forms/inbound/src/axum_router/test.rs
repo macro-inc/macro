@@ -3,7 +3,7 @@
 
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request, StatusCode, header};
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 

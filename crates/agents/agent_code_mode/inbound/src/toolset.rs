@@ -11,7 +11,7 @@ use ai_toolset::{
 };
 use async_trait::async_trait;
 use code_execution_core::ExecuteRequest;
-use cognition::domain::Cognition;
+use cognition_core::Cognition;
 use macro_user_id::user_id::MacroUserIdStr;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

@@ -5,7 +5,7 @@
     reason = "test support: database DDL and seed rows are not checked against the query cache"
 )]
 
-use activity::{SeenLog, outbound::pg_activity_repo::PgActivityRepo};
+use {activity_core::SeenLog, activity_outbound::pg_activity_repo::PgActivityRepo};
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::Method;
@@ -108,7 +108,7 @@ impl User {
 
     /// The user opens Macro: what the connection gateway records when a
     /// signed-in tab of theirs connects, so jobs that ask whether someone
-    /// uses Macro (`activity::UserActivity`) count them in again.
+    /// uses Macro (`activity_core::UserActivity`) count them in again.
     pub async fn opens_macro(&self) -> Result<(), Report> {
         let id = MacroUserIdStr::try_from_email(&self.email)
             .map_err(|error| report!("{error}"))

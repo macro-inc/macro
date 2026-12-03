@@ -2,11 +2,9 @@ pub mod chat_history;
 pub mod chat_history_batch_messages;
 
 use super::context::{ApiContext, DcsAuthorizationService};
-use ai_chat::domain::service::ChatServiceImpl;
-use ai_chat::inbound::http::router::{
-    ChatRouterState, chat_create_router, chat_id_router, chat_view_router,
-};
-use ai_chat::outbound::postgres::PgChatRepo;
+use ai_chat_core::service::ChatServiceImpl;
+use {ai_chat_inbound::http::router::ChatRouterState, ai_chat_inbound::http::router::chat_create_router, ai_chat_inbound::http::router::chat_id_router, ai_chat_inbound::http::router::chat_view_router};
+use ai_chat_outbound::postgres::PgChatRepo;
 use axum::{
     Router,
     extract::Request,
@@ -14,12 +12,12 @@ use axum::{
     response::Response,
     routing::{get, post},
 };
-use bots::outbound::pg_bots_repo::PgBotsRepo;
-use entity_access::domain::service::EntityAccessServiceImpl;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use tower::ServiceBuilder;
 
 /// Requires an authenticated acting user before the request proceeds.
@@ -52,8 +50,8 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         chat_repo,
         state.all_tools.clone(),
         state.tool_service_context.clone(),
-        entity_access_management::domain::service::EntityAccessManagementServiceImpl::new(
-            entity_access_management::outbound::PgRepository::new(state.db.clone()),
+        entity_access_management_core::service::EntityAccessManagementServiceImpl::new(
+            entity_access_management_outbound::PgRepository::new(state.db.clone()),
         ),
     )
     .with_event_broker(state.macro_event_broker.clone());

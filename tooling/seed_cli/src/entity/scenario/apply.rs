@@ -9,7 +9,7 @@ use std::path::Path;
 use std::str::FromStr;
 
 use anyhow::Context;
-use channels::domain::models::ChannelType;
+use channels_core::models::ChannelType;
 use chrono::{DateTime, Duration, Utc};
 use comms_db_client::channels::seed_channel::SeedChannelOptions;
 use comms_db_client::messages::seed_message::SeedMessageOptions;
@@ -770,15 +770,15 @@ async fn seed_tasks(ctx: &SeedCliContext, spec: &ScenarioSpec) -> anyhow::Result
         let status = task
             .status
             .as_deref()
-            .map(system_properties::StatusOption::try_from)
+            .map(system_properties_core::model::StatusOption::try_from)
             .transpose()
             .map_err(|e| anyhow::anyhow!("task `{key}`: {e}"))?
-            .unwrap_or(system_properties::StatusOption::NotStarted);
-        properties::outbound::entity_property_queries::upsert_entity_property(
+            .unwrap_or(system_properties_core::model::StatusOption::NotStarted);
+        properties_outbound::entity_property_queries::upsert_entity_property(
             &ctx.db.pool(),
             &document_id,
             properties_types::EntityType::Task,
-            system_properties::SystemPropertyKey::STATUS_UUID,
+            system_properties_core::model::SystemPropertyKey::STATUS_UUID,
             Some(PropertyValue::SelectOption(vec![status.uuid()])),
         )
         .await?;
@@ -796,11 +796,11 @@ async fn seed_tasks(ctx: &SeedCliContext, spec: &ScenarioSpec) -> anyhow::Result
                 specific_message_id: None,
             })
             .collect();
-        properties::outbound::entity_property_queries::upsert_entity_property(
+        properties_outbound::entity_property_queries::upsert_entity_property(
             &ctx.db.pool(),
             &document_id,
             properties_types::EntityType::Task,
-            system_properties::SystemPropertyKey::ASSIGNEES_UUID,
+            system_properties_core::model::SystemPropertyKey::ASSIGNEES_UUID,
             Some(PropertyValue::EntityRef(references)),
         )
         .await?;

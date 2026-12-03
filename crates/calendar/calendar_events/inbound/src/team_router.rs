@@ -13,9 +13,7 @@ use axum::{
 };
 use calendar_events_core::{models::OccurrenceRange, team::*, team_availability::TeamAvailability};
 use chrono::{DateTime, Utc};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use uuid::Uuid;

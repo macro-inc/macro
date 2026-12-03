@@ -9,25 +9,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fe438c63458706e03479442743baae6c88256498e6431708f6dfc520a26515d3"
 
 [[package]]
-name = "access_requests"
-version = "0.1.0"
-dependencies = [
- "access_requests_core",
- "access_requests_inbound",
- "access_requests_outbound",
- "chrono",
- "entity_access",
- "entity_access_outbound",
- "macro_db_migrator",
- "macro_user_id",
- "permissions_types",
- "sqlx",
- "tokio",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "access_requests_core"
 version = "0.1.0"
 dependencies = [
@@ -52,13 +33,20 @@ name = "access_requests_inbound"
 version = "0.1.0"
 dependencies = [
  "access_requests_core",
+ "access_requests_outbound",
  "axum",
- "entity_access",
- "macro_authorization",
+ "chrono",
+ "entity_access_core",
+ "entity_access_outbound",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_db_migrator",
  "macro_user_id",
  "opentelemetry",
+ "permissions_types",
  "serde",
  "serde_json",
+ "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -89,17 +77,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "account_manager"
-version = "0.1.0"
-dependencies = [
- "account_manager",
- "account_manager_core",
- "account_manager_inbound",
- "account_manager_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "account_manager_core"
 version = "0.1.0"
 dependencies = [
@@ -124,7 +101,8 @@ dependencies = [
  "account_manager_core",
  "axum",
  "bot_id",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "rootcause",
@@ -144,27 +122,17 @@ version = "0.1.0"
 dependencies = [
  "account_manager_core",
  "app_service_url",
- "channels",
+ "channels_core",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "macro_db_migrator",
  "macro_user_id",
- "messages",
+ "messages_core",
  "rootcause",
  "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "activity"
-version = "0.1.0"
-dependencies = [
- "activity_core",
- "activity_inbound",
- "activity_outbound",
  "workspace-hack",
 ]
 
@@ -205,12 +173,14 @@ name = "activity_inbound"
 version = "0.1.0"
 dependencies = [
  "activity_core",
- "agent_correlation",
+ "agent_attribution",
  "axum",
  "chrono",
  "kafka_util",
- "macro_authorization",
- "macro_event_broker",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "rdkafka",
  "rootcause",
  "serde",
@@ -225,7 +195,7 @@ name = "activity_outbound"
 version = "0.1.0"
 dependencies = [
  "activity_core",
- "agent_correlation",
+ "agent_attribution",
  "bot_id",
  "chrono",
  "chrono-tz",
@@ -233,7 +203,8 @@ dependencies = [
  "entity_kind",
  "kafka_util",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
  "rdkafka",
  "rootcause",
@@ -383,15 +354,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent_api_keys"
-version = "0.1.0"
-dependencies = [
- "agent_api_keys_core",
- "agent_api_keys_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "agent_api_keys_core"
 version = "0.1.0"
 dependencies = [
@@ -415,7 +377,7 @@ name = "agent_api_keys_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_api_keys_core",
- "ai_billing",
+ "ai_billing_core",
  "anyhow",
  "async-trait",
  "cursor_api_key",
@@ -440,17 +402,6 @@ dependencies = [
  "tracing",
  "urlencoding",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "agent_changes"
-version = "0.1.0"
-dependencies = [
- "agent_changes_core",
- "agent_changes_inbound",
- "agent_changes_outbound",
- "utoipa",
  "workspace-hack",
 ]
 
@@ -488,7 +439,8 @@ dependencies = [
  "entity_access_core",
  "entity_access_inbound",
  "git_patch",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "rootcause",
  "serde",
  "serde_json",
@@ -525,7 +477,8 @@ dependencies = [
  "code_execution_core",
  "code_execution_outbound",
  "cognition_core",
- "jev_classifier",
+ "jev_classifier_core",
+ "jev_classifier_outbound",
  "macro_user_id",
  "rootcause",
  "serde_json",
@@ -596,11 +549,13 @@ dependencies = [
  "async-trait",
  "axum",
  "code_execution_core",
- "cognition",
- "connectors",
+ "cognition_core",
+ "connectors_inbound",
  "dynamic_ui",
- "entity_access",
- "macro_authorization",
+ "entity_access_core",
+ "entity_access_inbound",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "macro_uuid",
  "model_error_response",
@@ -629,17 +584,6 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tokio",
- "workspace-hack",
-]
-
-[[package]]
-name = "agent_correlation"
-version = "0.1.0"
-dependencies = [
- "agent_attribution",
- "agent_correlation_core",
- "agent_correlation_inbound",
- "agent_correlation_outbound",
  "workspace-hack",
 ]
 
@@ -694,7 +638,8 @@ name = "agent_credentials"
 version = "0.1.0"
 dependencies = [
  "constant_time_eq 0.3.1",
- "feature_flags",
+ "feature_flags_core",
+ "feature_flags_outbound",
  "hex",
  "lazy-regex",
  "macro_db_migrator",
@@ -708,20 +653,10 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
- "user_api_key",
+ "user_api_key_core",
  "uuid",
  "workspace-hack",
  "zeroize",
-]
-
-[[package]]
-name = "agent_egress"
-version = "0.1.0"
-dependencies = [
- "agent_egress_core",
- "agent_egress_inbound",
- "agent_egress_outbound",
- "workspace-hack",
 ]
 
 [[package]]
@@ -778,7 +713,7 @@ dependencies = [
 name = "agent_egress_outbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "agent_egress_core",
  "agent_runtime_protocol",
  "agent_session",
@@ -788,9 +723,10 @@ dependencies = [
  "bot_id",
  "bytes",
  "chrono",
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "futures",
- "github",
+ "github_core",
  "http 1.4.0",
  "http-body-util",
  "httpdate",
@@ -899,9 +835,11 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
- "feature_flags",
+ "feature_flags_core",
  "flate2",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_db_migrator",
  "macro_user_id",
  "opentelemetry",
@@ -911,7 +849,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
- "teams",
+ "teams_outbound",
  "tempfile",
  "tokio",
  "tokio-util",
@@ -958,7 +896,8 @@ dependencies = [
  "axum-extra",
  "chrono",
  "futures",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "serde",
  "tokio",
@@ -978,7 +917,7 @@ dependencies = [
  "futures",
  "hex",
  "httparse",
- "macro_authorization",
+ "macro_authorization_inbound",
  "macro_tower_layers",
  "macro_user_id",
  "rand 0.9.4",
@@ -987,7 +926,8 @@ dependencies = [
  "serde",
  "sha2 0.10.9",
  "sqlx",
- "teams",
+ "stripe_sdk_types",
+ "teams_core",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
@@ -1003,39 +943,6 @@ name = "agent_git_service_url"
 version = "0.1.0"
 dependencies = [
  "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "agent_harness"
-version = "0.1.0"
-dependencies = [
- "agent_fold",
- "agent_fold_core",
- "agent_harness_core",
- "agent_harness_inbound",
- "agent_harness_outbound",
- "agent_runtime_protocol_core",
- "agent_session",
- "agent_session_core",
- "ai_billing_core",
- "anyhow",
- "async-trait",
- "bot_id",
- "bots",
- "bots_core",
- "channels_core",
- "channels_outbound",
- "entity_registry",
- "entity_registry_db_utils",
- "harnesses",
- "macro_db_migrator",
- "macro_event_broker",
- "macro_uuid",
- "messages_core",
- "serde_json",
- "sqlx",
- "tokio",
  "workspace-hack",
 ]
 
@@ -1069,8 +976,8 @@ dependencies = [
  "dashmap",
  "entity_access_core",
  "entity_kind",
- "feature_flags",
  "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
  "genai_telemetry",
  "harness_id",
@@ -1117,30 +1024,46 @@ dependencies = [
 name = "agent_harness_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_egress",
+ "agent_egress_core",
  "agent_fold",
+ "agent_fold_core",
  "agent_harness_core",
+ "agent_harness_outbound",
  "agent_runtime_protocol",
+ "agent_runtime_protocol_core",
  "agent_session",
- "agent_trigger",
- "ai_billing",
+ "agent_session_core",
+ "agent_trigger_core",
+ "ai_billing_core",
+ "anyhow",
  "async-trait",
  "axum",
  "bot_id",
+ "bots_core",
+ "bots_outbound",
  "channel_sender",
- "channels",
+ "channels_core",
+ "channels_outbound",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_registry_core",
+ "entity_registry_db_utils",
  "harness_id",
- "jev_classifier",
- "macro_authorization",
+ "harnesses_core",
+ "jev_classifier_core",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_db_migrator",
+ "macro_event_broker_core",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_core",
  "model_user",
  "rootcause",
  "serde",
  "serde_json",
+ "sqlx",
  "tokio",
  "tokio-tungstenite 0.28.0",
  "tower 0.5.3",
@@ -1155,39 +1078,41 @@ name = "agent_harness_outbound"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_egress",
+ "agent_egress_core",
  "agent_fold",
  "agent_harness_core",
  "agent_loop",
  "agent_runtime_protocol",
  "agent_session",
- "ai_billing",
- "ai_usage",
+ "ai_billing_core",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "axum",
  "base64 0.22.1",
  "bot_id",
- "bots",
- "calendar_events",
+ "bots_core",
+ "bots_outbound",
+ "calendar_events_core",
  "channel_sender",
- "channels",
+ "channels_core",
  "channels_outbound",
  "chrono",
  "codex_cloud_agents",
- "codex_connection",
- "connectors",
+ "codex_connection_core",
+ "connectors_core",
+ "connectors_outbound",
  "cursor_api_key",
  "cursor_cloud_agents",
  "dashmap",
  "documents",
  "dynamic_ui",
- "entity_access",
- "entity_registry",
+ "entity_access_core",
+ "entity_registry_core",
  "entity_registry_db_utils",
  "futures",
- "github",
- "github_pull_requests",
+ "github_core",
+ "github_pull_requests_core",
  "harness_id",
  "lexical_client",
  "macro_db_migrator",
@@ -1195,9 +1120,9 @@ dependencies = [
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_core",
  "model_owner",
- "notification",
+ "notification_core",
  "opentelemetry",
  "redis",
  "reqwest 0.13.4",
@@ -1224,35 +1149,58 @@ dependencies = [
 name = "agent_harness_service"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
+ "activity_inbound",
+ "activity_outbound",
  "agent-client-protocol",
- "agent_api_keys",
- "agent_changes",
+ "agent_api_keys_core",
+ "agent_api_keys_outbound",
+ "agent_attribution",
+ "agent_changes_core",
+ "agent_changes_inbound",
+ "agent_changes_outbound",
  "agent_code_mode",
- "agent_correlation",
+ "agent_correlation_core",
+ "agent_correlation_inbound",
+ "agent_correlation_outbound",
  "agent_credentials",
- "agent_egress",
+ "agent_egress_core",
+ "agent_egress_inbound",
+ "agent_egress_outbound",
  "agent_fold",
  "agent_git",
  "agent_git_service_url",
- "agent_harness",
+ "agent_harness_core",
  "agent_harness_egress_url",
+ "agent_harness_inbound",
+ "agent_harness_outbound",
  "agent_harness_service_url",
- "agent_inmem",
+ "agent_inmem_core",
+ "agent_inmem_inbound",
+ "agent_inmem_outbound",
  "agent_loop",
- "agent_preview",
+ "agent_preview_core",
+ "agent_preview_inbound",
+ "agent_preview_outbound",
  "agent_prompts",
  "agent_runtime_protocol",
  "agent_session",
- "agent_session_realtime",
+ "agent_session_realtime_outbound",
  "agent_tools",
- "agent_trigger",
+ "agent_trigger_core",
+ "agent_trigger_outbound",
  "agent_wake",
- "ai_billing",
- "ai_chat",
+ "ai_billing_core",
+ "ai_billing_inbound",
+ "ai_billing_outbound",
+ "ai_chat_core",
+ "ai_chat_inbound",
+ "ai_chat_outbound",
  "ai_editing_worker_url",
  "ai_toolset",
- "ai_usage",
+ "ai_usage_core",
+ "ai_usage_inbound",
+ "ai_usage_outbound",
  "analytics_client",
  "anyhow",
  "app_service_url",
@@ -1270,13 +1218,20 @@ dependencies = [
  "axum-extra",
  "base64 0.22.1",
  "bot_id",
- "bots",
- "brain_gateway",
- "calendar_events",
+ "bots_core",
+ "bots_outbound",
+ "brain_gateway_core",
+ "brain_gateway_inbound",
+ "brain_gateway_outbound",
+ "calendar_events_core",
+ "calendar_events_inbound",
+ "calendar_events_outbound",
  "calendar_service_url",
- "call",
+ "call_core",
+ "call_inbound",
+ "call_outbound",
  "capsolver_emulator",
- "channels",
+ "channels_core",
  "channels_inbound",
  "channels_outbound",
  "chat_id",
@@ -1287,22 +1242,29 @@ dependencies = [
  "code_execution_outbound",
  "code_mode_assets",
  "codex_cloud_agents",
- "codex_connection",
- "cognition",
+ "codex_connection_core",
+ "codex_connection_outbound",
+ "cognition_core",
  "cognition_public_url",
  "computer_id",
- "computer_screen",
+ "computer_screen_core",
+ "computer_screen_outbound",
  "computer_wake_client",
  "connection_gateway",
  "connection_gateway_client",
  "connection_gateway_url",
- "connectors",
- "contacts",
+ "connectors_core",
+ "connectors_inbound",
+ "connectors_outbound",
+ "contacts_core",
+ "contacts_outbound",
  "contacts_service_url",
- "crm",
+ "crm_core",
+ "crm_outbound",
  "cursor_api_key",
  "cursor_cloud_agents",
- "database_sql_runner",
+ "database_sql_runner_core",
+ "database_sql_runner_inbound",
  "databases",
  "datastore_env_vars",
  "dcs_types",
@@ -1312,43 +1274,60 @@ dependencies = [
  "document_sub_type",
  "documents",
  "doppler-config",
- "email",
+ "email_core",
+ "email_inbound",
+ "email_outbound",
  "email_service_client",
  "email_service_url",
  "email_types",
- "entity_access",
- "entity_access_management",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_access_management_core",
+ "entity_access_management_outbound",
  "entity_access_outbound",
  "entity_kind",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
- "feature_flags",
- "folder",
- "foreign_entity",
- "frecency",
+ "feature_flags_core",
+ "feature_flags_outbound",
+ "folder_core",
+ "folder_outbound",
+ "foreign_entity_core",
+ "foreign_entity_outbound",
+ "frecency_core",
+ "frecency_outbound",
  "fusionauth",
  "futures",
  "genai_telemetry",
- "github",
- "github_pull_requests",
+ "github_core",
+ "github_outbound",
+ "github_pull_requests_core",
+ "github_pull_requests_outbound",
  "gmail_client",
- "granola_sync",
+ "granola_sync_core",
+ "granola_sync_inbound",
+ "granola_sync_outbound",
  "harness_id",
  "harnessd_protocol",
- "harnesses",
+ "harnesses_core",
+ "harnesses_outbound",
  "hosted_runtimes",
  "http 1.4.0",
  "http-body-util",
- "image_generation",
- "import",
+ "image_generation_core",
+ "image_generation_inbound",
  "import_asana",
- "import_attio",
+ "import_attio_outbound",
  "import_clickup",
- "import_hubspot",
+ "import_core",
+ "import_hubspot_outbound",
+ "import_inbound",
  "import_jira",
  "import_linear",
- "import_notion",
- "jev_classifier",
+ "import_notion_outbound",
+ "import_outbound",
+ "jev_classifier_core",
+ "jev_classifier_outbound",
  "jsonwebtoken 10.3.0",
  "kafka_util",
  "lexical_client",
@@ -1357,7 +1336,9 @@ dependencies = [
  "log",
  "lru 0.16.4",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
@@ -1366,7 +1347,8 @@ dependencies = [
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_middleware",
  "macro_queues",
  "macro_service_urls",
@@ -1378,37 +1360,48 @@ dependencies = [
  "mcp_public_url",
  "mcp_service_url",
  "mcp_toolset",
- "memory",
- "messages",
+ "memory_core",
+ "memory_inbound",
+ "memory_outbound",
+ "messages_core",
+ "messages_outbound",
  "mimalloc",
  "model_error_response",
  "model_notifications",
  "model_owner",
  "nom 8.0.0",
  "non_empty",
- "notification",
+ "notification_core",
  "notification_inbound",
  "notification_outbound",
  "notification_service_url",
- "onboarding",
+ "onboarding_core",
+ "onboarding_inbound",
+ "onboarding_outbound",
  "opentelemetry",
  "opentelemetry_sdk",
  "permissions_types",
  "png",
  "preview_gateway_url",
- "project",
- "properties",
+ "project_core",
+ "project_outbound",
+ "properties_core",
+ "properties_outbound",
  "properties_types",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_outbound",
  "rdkafka",
  "readonly_pool",
  "redis",
  "reqwest 0.13.4",
  "rmcp",
- "roles_and_permissions",
+ "roles_and_permissions_core",
+ "roles_and_permissions_outbound",
  "rootcause",
  "routine_program",
- "scheduled_action",
+ "scheduled_action_core",
+ "scheduled_action_inbound",
+ "scheduled_action_outbound",
  "scheduled_action_service_url",
  "schemars 1.2.1",
  "search_service_client",
@@ -1419,29 +1412,43 @@ dependencies = [
  "service_url",
  "share_permission_db_utils",
  "shared_types",
- "skills",
- "soup",
+ "skills_inbound",
+ "soup_core",
+ "soup_outbound",
  "soup_realtime_core",
  "soup_realtime_outbound",
  "sqlx",
  "sqs_client",
  "sse-core",
- "static_file",
+ "static_file_inbound",
+ "static_file_outbound",
  "static_file_public_url",
  "static_file_service_client",
  "static_file_service_url",
  "stream",
  "strum 0.27.2",
- "suggestion_generation",
- "suggestions",
+ "suggestion_generation_core",
+ "suggestion_generation_inbound",
+ "suggestion_generation_outbound",
+ "suggestions_core",
+ "suggestions_inbound",
+ "suggestions_outbound",
  "sync_service_client",
  "sync_service_url",
- "system_properties",
- "task_date_firings",
- "team_agents",
- "teammate_billing",
- "teammate_work_log",
- "teams",
+ "system_properties_core",
+ "system_properties_outbound",
+ "task_date_firings_core",
+ "task_date_firings_inbound",
+ "task_date_firings_outbound",
+ "team_agents_core",
+ "team_agents_inbound",
+ "team_agents_outbound",
+ "teammate_billing_core",
+ "teammate_billing_outbound",
+ "teammate_work_log_core",
+ "teammate_work_log_outbound",
+ "teams_core",
+ "teams_outbound",
  "telemetry_intake_url",
  "tempfile",
  "thiserror 2.0.18",
@@ -1458,13 +1465,18 @@ dependencies = [
  "trigger_context",
  "unfurl_service",
  "unfurl_service_url",
- "universal_input",
+ "universal_input_core",
+ "universal_input_inbound",
+ "universal_input_outbound",
  "url",
- "user_api_key",
+ "user_api_key_core",
+ "user_api_key_outbound",
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
- "web_search",
+ "web_search_core",
+ "web_search_inbound",
+ "web_search_outbound",
  "wiremock",
  "workspace-hack",
  "zeroize",
@@ -1475,16 +1487,6 @@ name = "agent_harness_service_url"
 version = "0.1.0"
 dependencies = [
  "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "agent_inmem"
-version = "0.1.0"
-dependencies = [
- "agent_inmem_core",
- "agent_inmem_inbound",
- "agent_inmem_outbound",
  "workspace-hack",
 ]
 
@@ -1511,13 +1513,13 @@ dependencies = [
  "cognition_core",
  "dashmap",
  "entity_kind",
- "feature_flags",
  "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
  "genai_telemetry",
  "http 1.4.0",
- "jev_classifier",
  "jev_classifier_core",
+ "jev_classifier_outbound",
  "macro_user_id",
  "macro_uuid",
  "mcp_toolset",
@@ -1549,30 +1551,31 @@ name = "agent_inmem_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_code_mode",
- "agent_egress",
+ "agent_egress_core",
  "agent_inmem_core",
  "agent_loop",
  "agent_prompts",
  "agent_session",
  "agent_tools",
  "ai_toolset",
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "axum",
  "bot_id",
- "cognition",
+ "cognition_core",
  "futures",
  "genai_telemetry",
  "macro_user_id",
  "mcp_toolset",
- "memory",
+ "memory_core",
+ "memory_outbound",
  "model_owner",
  "rmcp",
  "schemars 1.2.1",
  "serde",
  "serde_json",
- "skills",
+ "skills_core",
  "sqlx",
  "tokio",
  "tokio-util",
@@ -1586,17 +1589,18 @@ name = "agent_inmem_outbound"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_api_keys",
- "agent_egress",
+ "agent_api_keys_core",
+ "agent_egress_core",
+ "agent_egress_outbound",
  "agent_fold",
  "agent_inmem_core",
  "agent_loop",
  "agent_runtime_protocol",
  "agent_session",
- "ai_billing",
- "ai_chat",
+ "ai_billing_core",
+ "ai_chat_core",
  "ai_toolset",
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "attachment",
@@ -1632,7 +1636,7 @@ name = "agent_loop"
 version = "0.1.0"
 dependencies = [
  "ai_toolset",
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "async-stream",
  "async-trait",
@@ -1696,7 +1700,8 @@ dependencies = [
  "clap",
  "dead_simple_api_url",
  "email_service_url",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_db_migrator",
  "macro_env",
  "macro_user_id",
@@ -1765,7 +1770,8 @@ dependencies = [
  "chrono",
  "hex",
  "hmac 0.12.1",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_user",
  "opentelemetry",
@@ -1793,10 +1799,10 @@ dependencies = [
  "agent_mailbox_core",
  "chrono",
  "computer_wake_client",
- "feature_flags",
+ "feature_flags_core",
  "http 1.4.0",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
@@ -1811,16 +1817,6 @@ dependencies = [
  "urlencoding",
  "uuid",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "agent_preview"
-version = "0.1.0"
-dependencies = [
- "agent_preview_core",
- "agent_preview_inbound",
- "agent_preview_outbound",
  "workspace-hack",
 ]
 
@@ -1857,12 +1853,14 @@ dependencies = [
  "async-trait",
  "axum",
  "bytes",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "futures-util",
  "http-body-util",
  "hyper 1.9.0",
  "hyper-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_tower_layers",
  "macro_user_id",
  "rmcp",
@@ -1892,7 +1890,7 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "futures-util",
  "http-body-util",
  "hyper 1.9.0",
@@ -1982,10 +1980,11 @@ dependencies = [
  "agent_session_outbound",
  "anyhow",
  "axum",
- "bots",
+ "bots_core",
+ "bots_outbound",
  "chrono",
  "clap",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
  "macro_user_id",
  "macro_uuid",
@@ -2017,8 +2016,8 @@ dependencies = [
  "chrono",
  "dashmap",
  "entity_access_core",
- "feature_flags",
  "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
  "genai_telemetry",
  "harness_id",
@@ -2067,26 +2066,29 @@ dependencies = [
 name = "agent_session_inbound"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
  "agent_fold",
  "agent_runtime_protocol",
  "agent_session_core",
  "agent_session_outbound",
- "ai_billing",
+ "ai_billing_core",
+ "ai_billing_inbound",
  "ai_toolset",
  "anyhow",
  "async-trait",
  "axum",
  "bot_id",
- "bots",
+ "bots_core",
  "chrono",
- "entity_access",
- "entity_registry",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_registry_core",
  "harness_id",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_core",
  "model_owner",
  "model_user",
  "nom 8.0.0",
@@ -2116,26 +2118,28 @@ dependencies = [
  "agent_runtime_protocol",
  "agent_session_core",
  "agent_session_inbound",
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "bot_id",
- "bots",
+ "bots_core",
+ "bots_outbound",
  "chrono",
  "connection_gateway_client",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
  "entity_access_outbound",
  "entity_kind",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
  "lazy-regex",
- "macro_authorization",
+ "macro_authorization_inbound",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "model_owner",
  "permissions_types",
  "reqwest 0.13.4",
@@ -2148,15 +2152,6 @@ dependencies = [
  "tracing",
  "trigger_context",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "agent_session_realtime"
-version = "0.1.0"
-dependencies = [
- "agent_session_realtime_core",
- "agent_session_realtime_outbound",
  "workspace-hack",
 ]
 
@@ -2199,17 +2194,22 @@ dependencies = [
 name = "agent_tools"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
+ "activity_outbound",
  "agent_code_mode",
  "agent_harness_service_url",
  "agent_loop",
  "agent_prompts",
  "agent_session",
- "ai_billing",
- "ai_chat",
+ "ai_billing_core",
+ "ai_billing_outbound",
+ "ai_chat_core",
+ "ai_chat_inbound",
+ "ai_chat_outbound",
  "ai_editing_worker_url",
  "ai_toolset",
- "ai_usage",
+ "ai_usage_core",
+ "ai_usage_outbound",
  "anthropic",
  "anyhow",
  "app_service_url",
@@ -2219,27 +2219,42 @@ dependencies = [
  "aws-sdk-sqs",
  "axum",
  "bot_id",
- "bots",
- "calendar_events",
- "calendar_scheduling",
+ "bots_core",
+ "bots_inbound",
+ "bots_outbound",
+ "calendar_events_core",
+ "calendar_events_inbound",
+ "calendar_events_outbound",
+ "calendar_scheduling_core",
+ "calendar_scheduling_inbound",
+ "calendar_scheduling_outbound",
  "calendar_service_url",
- "call",
- "channels",
+ "call_core",
+ "call_inbound",
+ "call_outbound",
+ "channels_core",
  "channels_inbound",
  "channels_outbound",
  "chrono",
  "clap",
- "cognition",
+ "cognition_inbound",
+ "cognition_outbound",
  "cognition_public_url",
- "collab_surface",
+ "collab_surface_outbound",
  "connect_api_url",
- "connection",
+ "connection_core",
  "connection_gateway_client",
  "connection_gateway_url",
- "connectors",
- "contacts",
- "crm",
- "database_sql_runner",
+ "connectors_core",
+ "connectors_inbound",
+ "connectors_outbound",
+ "contacts_core",
+ "contacts_outbound",
+ "crm_core",
+ "crm_inbound",
+ "crm_outbound",
+ "database_sql_runner_core",
+ "database_sql_runner_inbound",
  "databases",
  "databases_types",
  "dateparser",
@@ -2247,67 +2262,94 @@ dependencies = [
  "document_storage_service_url",
  "documents",
  "dynamic_ui",
- "email",
+ "email_core",
+ "email_inbound",
+ "email_outbound",
  "email_service_client",
  "email_service_url",
- "entity_access",
- "entity_access_management",
+ "entity_access_core",
+ "entity_access_management_core",
+ "entity_access_management_outbound",
  "entity_access_outbound",
  "entity_kind",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
- "favorites",
- "feature_flags",
- "folder",
- "foreign_entity",
- "forms",
- "frecency",
- "github_pull_requests",
- "harnesses",
+ "favorites_core",
+ "favorites_inbound",
+ "favorites_outbound",
+ "feature_flags_outbound",
+ "folder_core",
+ "folder_inbound",
+ "folder_outbound",
+ "foreign_entity_core",
+ "foreign_entity_outbound",
+ "forms_core",
+ "forms_inbound",
+ "forms_outbound",
+ "frecency_core",
+ "frecency_outbound",
+ "github_pull_requests_core",
+ "github_pull_requests_outbound",
+ "harnesses_core",
+ "harnesses_outbound",
  "hosted_runtimes",
- "image_generation",
- "import",
+ "image_generation_core",
+ "image_generation_inbound",
+ "image_generation_outbound",
  "import_asana",
- "import_attio",
+ "import_attio_outbound",
  "import_clickup",
- "import_hubspot",
+ "import_core",
+ "import_hubspot_outbound",
  "import_jira",
  "import_linear",
- "import_notion",
+ "import_notion_outbound",
+ "import_outbound",
  "initiative_description",
  "item_filters",
- "jev_classifier",
+ "jev_classifier_core",
+ "jev_classifier_outbound",
  "lexical_client",
  "lexical_mention_extractor",
  "lexical_service_url",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_aws_config",
  "macro_db_migrator",
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_queues",
  "macro_user_id",
- "memory",
- "messages",
+ "memory_core",
+ "memory_inbound",
+ "memory_outbound",
+ "messages_core",
+ "messages_inbound",
+ "messages_outbound",
  "model_owner",
  "model_user",
- "notification",
+ "notification_core",
  "notification_inbound",
  "notification_outbound",
  "pagination_types",
  "permissions_types",
- "project",
+ "project_core",
  "project_id",
- "properties",
+ "project_inbound",
+ "project_outbound",
+ "properties_core",
  "properties_inbound",
+ "properties_outbound",
  "properties_types",
  "readonly_pool",
  "reqwest 0.13.4",
  "rootcause",
- "routines",
+ "routines_inbound",
+ "routines_outbound",
  "scheduled_action_service_url",
  "schemars 1.2.1",
  "search_service_client",
@@ -2316,21 +2358,32 @@ dependencies = [
  "serde",
  "serde_json",
  "shared_types",
- "skills",
- "soup",
+ "skills_core",
+ "skills_inbound",
+ "skills_outbound",
+ "soup_core",
+ "soup_inbound",
+ "soup_outbound",
  "soup_types",
  "sqlx",
  "sqs_client",
- "static_file",
+ "static_file_inbound",
+ "static_file_outbound",
  "static_file_service_client",
  "static_file_service_url",
+ "stripe_sdk_types",
  "strum 0.27.2",
  "sync_service_client",
  "sync_service_url",
- "system_properties",
- "teams",
+ "system_properties_core",
+ "system_properties_outbound",
+ "teams_core",
+ "teams_inbound",
+ "teams_outbound",
  "thiserror 2.0.18",
- "time_tracking",
+ "time_tracking_core",
+ "time_tracking_inbound",
+ "time_tracking_outbound",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2339,17 +2392,10 @@ dependencies = [
  "unicode-segmentation",
  "url",
  "uuid",
- "web_search",
+ "web_search_core",
+ "web_search_inbound",
+ "web_search_outbound",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "agent_trigger"
-version = "0.1.0"
-dependencies = [
- "agent_trigger_core",
- "agent_trigger_outbound",
  "workspace-hack",
 ]
 
@@ -2400,33 +2446,33 @@ dependencies = [
  "agent_loop",
  "agent_session",
  "agent_trigger_core",
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "bot_id",
- "bots",
- "call",
+ "bots_core",
+ "call_core",
  "channel_sender",
- "channels",
+ "channels_core",
  "chrono",
  "document_storage_service_client",
  "document_sub_type",
- "entity_access",
- "jev_classifier",
+ "entity_access_core",
+ "jev_classifier_core",
  "lexical_client",
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_core",
  "mime",
  "mockall",
- "project",
- "properties",
+ "project_core",
+ "properties_core",
  "properties_types",
  "serde_json",
  "sqlx",
- "static_file",
- "system_properties",
+ "static_file_core",
+ "system_properties_core",
  "tokio",
  "tracing",
  "trigger_context",
@@ -2437,43 +2483,52 @@ dependencies = [
 name = "agent_trigger_service"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_correlation_outbound",
  "agent_session",
- "agent_trigger",
- "ai_billing",
- "ai_usage",
+ "agent_trigger_core",
+ "agent_trigger_outbound",
+ "ai_billing_core",
+ "ai_billing_outbound",
+ "ai_usage_core",
+ "ai_usage_outbound",
  "anyhow",
- "bots",
- "call",
+ "bots_outbound",
+ "call_outbound",
  "channels_outbound",
  "connection_gateway_client",
  "connection_gateway_url",
- "crm",
+ "crm_outbound",
  "datastore_env_vars",
  "document_storage_service_client",
  "document_storage_service_url",
- "entity_access",
+ "entity_access_core",
  "entity_access_outbound",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
- "jev_classifier",
+ "jev_classifier_core",
+ "jev_classifier_outbound",
  "kafka_util",
  "lexical_client",
  "lexical_service_url",
  "macro_config",
  "macro_entrypoint",
  "macro_env_var",
- "macro_event_broker",
- "messages",
- "project",
- "properties",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
+ "messages_core",
+ "messages_outbound",
+ "project_core",
+ "project_outbound",
+ "properties_core",
+ "properties_outbound",
  "rdkafka",
  "rootcause",
  "sqlx",
- "static_file",
+ "static_file_outbound",
  "static_file_service_url",
- "system_properties",
- "teams",
+ "system_properties_core",
+ "system_properties_outbound",
+ "teams_outbound",
  "tokio",
  "tracing",
  "workspace-hack",
@@ -2529,29 +2584,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "ai_billing"
-version = "0.1.0"
-dependencies = [
- "ai_billing_core",
- "ai_billing_inbound",
- "ai_billing_outbound",
- "ai_usage",
- "roles_and_permissions",
- "workspace-hack",
-]
-
-[[package]]
 name = "ai_billing_cli"
 version = "0.1.0"
 dependencies = [
- "ai_billing",
+ "ai_billing_core",
+ "ai_billing_outbound",
  "clap",
  "macro_env_var",
  "macro_user_id",
  "macro_uuid",
  "rootcause",
  "sqlx",
- "teams",
+ "teams_outbound",
  "tokio",
  "tracing",
  "workspace-hack",
@@ -2586,7 +2630,8 @@ dependencies = [
  "ai_billing_core",
  "axum",
  "chrono",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "macro_uuid",
  "serde",
@@ -2603,7 +2648,8 @@ version = "0.1.0"
 dependencies = [
  "ai_billing_core",
  "ai_billing_inbound",
- "ai_usage",
+ "ai_usage_core",
+ "ai_usage_outbound",
  "anyhow",
  "async-stripe",
  "authentication_service_client",
@@ -2611,7 +2657,8 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
- "roles_and_permissions",
+ "roles_and_permissions_core",
+ "roles_and_permissions_outbound",
  "rootcause",
  "serde",
  "serde_json",
@@ -2621,20 +2668,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "ai_chat"
-version = "0.1.0"
-dependencies = [
- "activity",
- "ai_chat_core",
- "ai_chat_inbound",
- "ai_chat_outbound",
- "entity_access",
- "entity_access_management",
- "macro_event_broker",
  "workspace-hack",
 ]
 
@@ -2680,7 +2713,7 @@ dependencies = [
 name = "ai_chat_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "ai_chat_core",
  "ai_toolset",
  "anyhow",
@@ -2689,17 +2722,20 @@ dependencies = [
  "axum",
  "bot_id",
  "chat_message",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
- "entity_registry",
+ "entity_registry_core",
+ "entity_registry_inbound",
  "futures",
  "http-body-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_owner",
  "non_empty",
  "permissions_types",
- "roles_and_permissions",
+ "roles_and_permissions_core",
  "rootcause",
  "schemars 1.2.1",
  "serde",
@@ -2718,18 +2754,20 @@ dependencies = [
 name = "ai_chat_outbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "ai_chat_core",
  "anyhow",
  "attachment",
  "bot_id",
  "chat_message",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
+ "entity_access_inbound",
  "entity_kind",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
+ "entity_registry_inbound",
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
@@ -2794,16 +2832,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ai_usage"
-version = "0.1.0"
-dependencies = [
- "ai_usage_core",
- "ai_usage_inbound",
- "ai_usage_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "ai_usage_core"
 version = "0.1.0"
 dependencies = [
@@ -2828,7 +2856,8 @@ dependencies = [
  "ai_usage_core",
  "axum",
  "chrono",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "macro_uuid",
  "serde",
@@ -3710,16 +3739,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "attention_feed"
-version = "0.1.0"
-dependencies = [
- "attention_feed_core",
- "attention_feed_inbound",
- "attention_feed_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "attention_feed_core"
 version = "0.1.0"
 dependencies = [
@@ -3748,7 +3767,8 @@ name = "attention_feed_inbound"
 version = "0.1.0"
 dependencies = [
  "attention_feed_core",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "futures",
  "macro_user_id",
  "rootcause",
@@ -3759,20 +3779,21 @@ dependencies = [
 name = "attention_feed_outbound"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
  "attention_feed_core",
  "cowlike",
- "email",
+ "email_core",
  "email_thread_id",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "item_filters",
  "macro_user_id",
  "model_notifications",
- "notification",
+ "notification_core",
  "rootcause",
  "serde_json",
- "soup",
+ "soup_core",
  "soup_realtime_core",
  "soup_types",
  "tokio",
@@ -3794,15 +3815,21 @@ name = "authentication_service"
 version = "0.1.0"
 dependencies = [
  "aes-gcm 0.10.3",
- "agent_api_keys",
- "agent_correlation",
+ "agent_api_keys_core",
+ "agent_api_keys_outbound",
+ "agent_attribution",
+ "agent_correlation_inbound",
+ "agent_correlation_outbound",
  "agent_credentials",
  "agent_git",
  "agent_git_service_url",
  "agent_harness_service_url",
  "agent_mailbox",
- "ai_billing",
- "ai_usage",
+ "ai_billing_core",
+ "ai_billing_inbound",
+ "ai_billing_outbound",
+ "ai_usage_core",
+ "ai_usage_outbound",
  "analytics_client",
  "anyhow",
  "app_service_url",
@@ -3816,20 +3843,23 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bot_id",
- "bots",
- "calendar_events",
- "channels",
+ "bots_core",
+ "bots_outbound",
+ "calendar_events_core",
+ "channels_core",
  "channels_outbound",
  "chrono",
  "codex_cloud_agents",
- "codex_connection",
+ "codex_connection_core",
+ "codex_connection_outbound",
  "comms_db_client",
  "connection_gateway_client",
  "connection_gateway_url",
- "contacts",
+ "contacts_core",
+ "contacts_outbound",
  "cookie",
  "cool_asserts",
- "crm",
+ "crm_outbound",
  "cursor_api_key",
  "cursor_cloud_agents",
  "datastore_env_vars",
@@ -3838,26 +3868,38 @@ dependencies = [
  "document_storage_service_client",
  "document_storage_service_url",
  "doppler-config",
- "email",
+ "email_core",
  "email_db_client",
+ "email_outbound",
  "email_service_url",
  "email_types",
  "email_validator",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_access_outbound",
  "entity_kind",
- "entity_registry",
- "favorites",
- "feature_flags",
- "foreign_entity",
+ "entity_registry_core",
+ "entity_registry_outbound",
+ "favorites_core",
+ "favorites_outbound",
+ "feature_flags_core",
+ "feature_flags_outbound",
+ "foreign_entity_core",
+ "foreign_entity_outbound",
  "fusionauth",
  "futures",
  "generic_email_domains",
- "github",
- "github_pull_requests",
+ "github_core",
+ "github_inbound",
+ "github_outbound",
+ "github_pull_requests_core",
+ "github_pull_requests_outbound",
  "google_oauth_authorization_url",
- "gtm_invite",
- "harnesses",
+ "gtm_invite_core",
+ "gtm_invite_inbound",
+ "gtm_invite_outbound",
+ "harnesses_core",
+ "harnesses_outbound",
  "hmac 0.12.1",
  "hosted_runtimes",
  "http-body-util",
@@ -3865,7 +3907,9 @@ dependencies = [
  "lazy-regex",
  "loops_client",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_cache_client",
  "macro_config",
@@ -3875,7 +3919,8 @@ dependencies = [
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_middleware",
  "macro_queues",
  "macro_tower_layers",
@@ -3883,24 +3928,32 @@ dependencies = [
  "macro_uuid",
  "maud",
  "mention_utils",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "mobile_welcome_email_db_client",
  "mockall",
- "native_app_service",
+ "native_app_service_core",
+ "native_app_service_inbound",
+ "native_app_service_outbound",
  "non_empty",
- "notification",
+ "notification_core",
  "notification_outbound",
- "onboarding",
- "passwords",
+ "onboarding_core",
+ "onboarding_outbound",
+ "passwords_core",
+ "passwords_outbound",
  "permissions_types",
- "project",
+ "project_outbound",
  "rand 0.9.4",
- "rate_limit",
+ "rate_limit_core",
  "redis",
- "referral",
+ "referral_core",
+ "referral_inbound",
+ "referral_outbound",
  "remote_env_var",
  "reqwest 0.13.4",
- "roles_and_permissions",
+ "roles_and_permissions_core",
+ "roles_and_permissions_outbound",
  "rootcause",
  "rsa",
  "scheduled_action_service_url",
@@ -3919,12 +3972,21 @@ dependencies = [
  "static_file_public_url",
  "static_file_service_client",
  "static_file_service_url",
- "stripe_inbox",
+ "stripe_inbox_core",
+ "stripe_inbox_inbound",
+ "stripe_inbox_outbound",
+ "stripe_sdk_types",
  "strum 0.27.2",
- "system_status",
- "team_agents",
+ "system_status_core",
+ "system_status_inbound",
+ "system_status_outbound",
+ "team_agents_core",
+ "team_agents_inbound",
+ "team_agents_outbound",
  "team_id",
- "teams",
+ "teams_core",
+ "teams_inbound",
+ "teams_outbound",
  "thiserror 2.0.18",
  "time",
  "tokio",
@@ -3937,9 +3999,12 @@ dependencies = [
  "upstream_error",
  "url",
  "urlencoding",
- "user_api_key",
+ "user_api_key_core",
+ "user_api_key_outbound",
  "user_events",
- "user_language",
+ "user_language_core",
+ "user_language_inbound",
+ "user_language_outbound",
  "user_quota",
  "utoipa",
  "utoipa-swagger-ui",
@@ -5237,33 +5302,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "bots"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "bot_id",
- "bots_core",
- "bots_inbound",
- "bots_outbound",
- "chrono",
- "entity_access",
- "entity_access_outbound",
- "macro_authorization",
- "macro_db_migrator",
- "macro_event_broker",
- "macro_user_id",
- "messages",
- "rootcause",
- "serde_json",
- "sqlx",
- "tokio",
- "tower 0.5.3",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "bots_core"
 version = "0.1.0"
 dependencies = [
@@ -5305,21 +5343,28 @@ dependencies = [
  "axum-extra",
  "bot_id",
  "bots_core",
- "channels",
+ "bots_outbound",
+ "channels_core",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_access_outbound",
  "harness_id",
  "kafka_util",
- "macro_authorization",
- "macro_event_broker",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_db_migrator",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
- "messages",
+ "messages_core",
  "model_error_response",
  "rdkafka",
  "rootcause",
  "schemars 1.2.1",
  "serde",
  "serde_json",
+ "sqlx",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
@@ -5339,12 +5384,12 @@ dependencies = [
  "bots_core",
  "chrono",
  "connection_gateway_client",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
- "entity_registry",
+ "entity_registry_core",
  "harness_id",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_user_id",
  "macro_uuid",
  "model_owner",
@@ -5354,16 +5399,6 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "brain_gateway"
-version = "0.1.0"
-dependencies = [
- "brain_gateway_core",
- "brain_gateway_inbound",
- "brain_gateway_outbound",
  "workspace-hack",
 ]
 
@@ -5723,16 +5758,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ade8366b8bd5ba243f0a58f036cc0ca8a2f069cff1a2351ef1cac6b083e16fc0"
 
 [[package]]
-name = "calcom_webhooks"
-version = "0.1.0"
-dependencies = [
- "calcom_webhooks_core",
- "calcom_webhooks_inbound",
- "calcom_webhooks_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "calcom_webhooks_core"
 version = "0.1.0"
 dependencies = [
@@ -5786,21 +5811,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "calendar_events"
-version = "0.1.0"
-dependencies = [
- "calendar_events_core",
- "calendar_events_inbound",
- "calendar_events_outbound",
- "chrono",
- "macro_event_broker",
- "reqwest 0.13.4",
- "serde_json",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "calendar_events_core"
 version = "0.1.0"
 dependencies = [
@@ -5834,14 +5844,17 @@ dependencies = [
  "axum",
  "calendar_event_id",
  "calendar_events_core",
+ "calendar_events_outbound",
  "chrono",
  "chrono-tz",
  "email_validator",
  "http-body-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_user",
  "pagination_types",
+ "reqwest 0.13.4",
  "rootcause",
  "schemars 1.2.1",
  "serde",
@@ -5874,7 +5887,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_user_id",
  "model_notifications",
- "notification",
+ "notification_core",
  "opentelemetry",
  "opentelemetry_sdk",
  "reqwest 0.13.4",
@@ -5890,26 +5903,6 @@ dependencies = [
  "urlencoding",
  "uuid",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "calendar_scheduling"
-version = "0.1.0"
-dependencies = [
- "ai_toolset",
- "axum",
- "calendar_scheduling_core",
- "calendar_scheduling_inbound",
- "calendar_scheduling_outbound",
- "chrono-tz",
- "macro_authorization",
- "model_user",
- "reqwest 0.13.4",
- "rootcause",
- "serde_json",
- "tokio",
- "uuid",
  "workspace-hack",
 ]
 
@@ -5935,7 +5928,7 @@ dependencies = [
 name = "calendar_scheduling_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "async-trait",
@@ -5944,7 +5937,8 @@ dependencies = [
  "calendar_scheduling_outbound",
  "chrono",
  "chrono-tz",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_user",
  "reqwest 0.13.4",
  "rootcause",
@@ -5964,7 +5958,7 @@ name = "calendar_scheduling_outbound"
 version = "0.1.0"
 dependencies = [
  "calendar_event_id",
- "calendar_events",
+ "calendar_events_core",
  "calendar_scheduling_core",
  "chrono",
  "chrono-tz",
@@ -5974,7 +5968,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "teams",
+ "stripe_sdk_types",
+ "teams_core",
  "tokio",
  "tracing",
  "uuid",
@@ -5986,7 +5981,8 @@ dependencies = [
 name = "calendar_service"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_correlation_inbound",
+ "agent_correlation_outbound",
  "anyhow",
  "app_service_url",
  "auth_service_url",
@@ -5994,8 +5990,12 @@ dependencies = [
  "aws-sdk-secretsmanager",
  "aws-sdk-sqs",
  "axum",
- "calendar_events",
- "calendar_scheduling",
+ "calendar_events_core",
+ "calendar_events_inbound",
+ "calendar_events_outbound",
+ "calendar_scheduling_core",
+ "calendar_scheduling_inbound",
+ "calendar_scheduling_outbound",
  "chrono",
  "connection_gateway_client",
  "connection_gateway_url",
@@ -6007,7 +6007,9 @@ dependencies = [
  "email_utils",
  "google_token",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
@@ -6015,7 +6017,8 @@ dependencies = [
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_queues",
  "macro_tower_layers",
  "opentelemetry",
@@ -6029,7 +6032,7 @@ dependencies = [
  "sqlx",
  "sqs_worker",
  "subtle",
- "teams",
+ "teams_outbound",
  "tokio",
  "tokio-util",
  "tower 0.5.3",
@@ -6048,22 +6051,6 @@ name = "calendar_service_url"
 version = "0.1.0"
 dependencies = [
  "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "call"
-version = "0.1.0"
-dependencies = [
- "activity",
- "call_core",
- "call_inbound",
- "call_outbound",
- "connection",
- "entity_access",
- "macro_event_broker",
- "messages",
- "notification",
  "workspace-hack",
 ]
 
@@ -6111,7 +6098,7 @@ dependencies = [
 name = "call_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "async-trait",
@@ -6119,15 +6106,18 @@ dependencies = [
  "bot_id",
  "call_core",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_mutation_core",
  "ip_extractor",
  "item_filters",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_inbound",
  "rootcause",
  "schemars 1.2.1",
  "serde",
@@ -6145,21 +6135,22 @@ name = "call_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_loop",
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "aws-sdk-s3",
  "base64 0.22.1",
  "bot_id",
  "call_core",
- "channels",
+ "channels_core",
  "channels_outbound",
  "chrono",
  "cloudfront_sign",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
+ "entity_access_inbound",
  "entity_kind",
- "feature_flags",
+ "feature_flags_core",
  "filter_ast",
  "futures",
  "item_filters",
@@ -6167,11 +6158,11 @@ dependencies = [
  "livekit-protocol",
  "macro_aws_config",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_user_id",
  "macro_uuid",
- "messages",
- "notification",
+ "messages_core",
+ "notification_core",
  "permissions_types",
  "pgvector",
  "rootcause",
@@ -6377,19 +6368,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "channel_bots"
-version = "0.1.0"
-dependencies = [
- "ai_billing",
- "channel_bots_core",
- "channel_bots_inbound",
- "channel_bots_outbound",
- "entity_access",
- "messages",
- "workspace-hack",
-]
-
-[[package]]
 name = "channel_bots_core"
 version = "0.1.0"
 dependencies = [
@@ -6417,10 +6395,10 @@ dependencies = [
 name = "channel_bots_inbound"
 version = "0.1.0"
 dependencies = [
- "ai_billing",
+ "ai_billing_core",
  "bot_id",
  "channel_bots_core",
- "messages",
+ "messages_core",
  "tokio",
  "tracing",
  "workspace-hack",
@@ -6434,19 +6412,19 @@ dependencies = [
  "agent_prompts",
  "agent_tools",
  "ai_toolset",
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "bot_id",
- "calendar_events",
+ "calendar_events_core",
  "channel_bots_core",
  "channel_sender",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "futures",
  "lexical_client",
  "macro_user_id",
- "messages",
+ "messages_core",
  "rootcause",
  "serde",
  "serde_json",
@@ -6464,17 +6442,6 @@ dependencies = [
  "serde_json",
  "utoipa",
  "uuid",
-]
-
-[[package]]
-name = "channel_labels"
-version = "0.1.0"
-dependencies = [
- "channel_labels_core",
- "channel_labels_inbound",
- "channel_labels_outbound",
- "entity_access",
- "workspace-hack",
 ]
 
 [[package]]
@@ -6502,8 +6469,10 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "channel_labels_core",
- "entity_access",
- "macro_authorization",
+ "entity_access_core",
+ "entity_access_inbound",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_error_response",
  "serde",
  "tracing",
@@ -6521,7 +6490,7 @@ dependencies = [
  "cowlike",
  "macro_db_migrator",
  "macro_user_id",
- "notification",
+ "notification_core",
  "rootcause",
  "sqlx",
  "thiserror 2.0.18",
@@ -6556,27 +6525,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "channels"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "channel_types",
- "channels_core",
- "channels_inbound",
- "channels_outbound",
- "kafka_util",
- "macro_env_var",
- "macro_event_broker",
- "macro_user_id",
- "rdkafka",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "workspace-hack",
-]
-
-[[package]]
 name = "channels_core"
 version = "0.1.0"
 dependencies = [
@@ -6594,7 +6542,6 @@ dependencies = [
  "entity_mutation_core",
  "frecency_core",
  "item_filters",
- "macro_event_broker",
  "macro_event_broker_core",
  "macro_event_topics",
  "macro_user_id",
@@ -6620,7 +6567,7 @@ dependencies = [
 name = "channels_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "async-trait",
@@ -6637,11 +6584,14 @@ dependencies = [
  "futures",
  "http-body-util",
  "kafka_util",
- "macro_authorization",
- "macro_event_broker",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_env_var",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_event_topics",
  "macro_user_id",
- "messages",
+ "messages_core",
  "model_error_response",
  "non_empty",
  "pagination_types",
@@ -6655,6 +6605,7 @@ dependencies = [
  "tokio-retry",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -6686,7 +6637,7 @@ dependencies = [
  "model_file_type",
  "model_notifications",
  "model_owner",
- "notification",
+ "notification_core",
  "pagination_types",
  "permissions_types",
  "recursion",
@@ -6887,15 +6838,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "code_execution"
-version = "0.1.0"
-dependencies = [
- "code_execution_core",
- "code_execution_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "code_execution_core"
 version = "0.1.0"
 dependencies = [
@@ -7024,15 +6966,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "codex_connection"
-version = "0.1.0"
-dependencies = [
- "codex_connection_core",
- "codex_connection_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "codex_connection_core"
 version = "0.1.0"
 dependencies = [
@@ -7080,16 +7013,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cognition"
-version = "0.1.0"
-dependencies = [
- "cognition_core",
- "cognition_inbound",
- "cognition_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "cognition_core"
 version = "0.1.0"
 dependencies = [
@@ -7126,7 +7049,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "cognition_core",
- "macro_authorization",
+ "macro_authorization_inbound",
  "macro_tower_layers",
  "macro_user_id",
  "reqwest 0.13.4",
@@ -7145,16 +7068,6 @@ name = "cognition_public_url"
 version = "0.1.0"
 dependencies = [
  "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "collab_surface"
-version = "0.1.0"
-dependencies = [
- "collab_surface_core",
- "collab_surface_inbound",
- "collab_surface_outbound",
  "workspace-hack",
 ]
 
@@ -7188,9 +7101,11 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "collab_surface_core",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "rootcause",
@@ -7260,7 +7175,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "cached",
- "channels",
+ "channels_core",
  "chrono",
  "macro_db_migrator",
  "macro_user_id",
@@ -7291,34 +7206,37 @@ dependencies = [
 name = "complete_graph"
 version = "0.1.0"
 dependencies = [
- "activity",
- "agent_correlation",
+ "activity_core",
+ "agent_correlation_core",
+ "agent_correlation_outbound",
  "agent_runtime_protocol",
  "agent_session",
- "agent_session_realtime",
+ "agent_session_realtime_core",
  "anyhow",
  "apollo-compiler",
  "async-graphql",
  "async-stream",
  "async-trait",
- "attention_feed",
+ "attention_feed_core",
+ "attention_feed_inbound",
  "axum",
  "bot_id",
- "bots",
+ "bots_core",
  "calendar_event_id",
- "calendar_events",
+ "calendar_events_core",
  "chrono",
  "contacts_core",
- "crm",
- "database_sql_runner",
+ "crm_core",
+ "database_sql_runner_core",
  "databases",
  "databases_types",
- "email",
+ "email_core",
+ "email_inbound",
  "email_thread_id",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
  "entity_mutation_core",
- "favorites",
+ "favorites_core",
  "filter_ast",
  "graphql_activity",
  "graphql_calendar",
@@ -7341,34 +7259,36 @@ dependencies = [
  "graphql_time_tracking",
  "graphql_work_feed",
  "item_filters",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_db_migrator",
  "macro_user_id",
  "model_notifications",
  "model_owner",
  "model_user",
- "notification",
- "notification_inbox",
+ "notification_core",
+ "notification_inbox_core",
  "pagination_types",
  "permissions_types",
  "predicate-index",
  "properties_types",
  "rootcause",
- "saved_views",
- "scheduled_action",
+ "saved_views_core",
+ "scheduled_action_core",
  "serde",
  "serde_json",
- "soup",
  "soup-filter-projection",
+ "soup_core",
  "soup_realtime_core",
  "soup_types",
  "sqlx",
- "time_tracking",
+ "time_tracking_core",
  "tokio",
  "tokio-util",
  "tracing",
  "uuid",
- "work_feed",
+ "work_feed_core",
  "workspace-hack",
 ]
 
@@ -7398,15 +7318,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "computer_screen"
-version = "0.1.0"
-dependencies = [
- "computer_screen_core",
- "computer_screen_outbound",
  "workspace-hack",
 ]
 
@@ -7542,16 +7453,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "connection"
-version = "0.1.0"
-dependencies = [
- "connection_core",
- "connection_outbound",
- "entity_access",
- "workspace-hack",
-]
-
-[[package]]
 name = "connection_core"
 version = "0.1.0"
 dependencies = [
@@ -7569,8 +7470,10 @@ dependencies = [
 name = "connection_gateway"
 version = "0.1.0"
 dependencies = [
- "activity",
- "agent_correlation",
+ "activity_core",
+ "activity_outbound",
+ "agent_correlation_inbound",
+ "agent_correlation_outbound",
  "anyhow",
  "async-trait",
  "aws-sdk-dynamodb",
@@ -7585,16 +7488,22 @@ dependencies = [
  "dashmap",
  "doppler-config",
  "ensure_exists",
- "entity_access",
+ "entity_access_core",
  "entity_access_outbound",
  "entity_kind",
- "frecency",
+ "frecency_core",
+ "frecency_inbound",
+ "frecency_outbound",
  "futures",
  "http-body-util",
  "itertools 0.14.0",
- "last_online_tracker",
+ "last_online_tracker_core",
+ "last_online_tracker_inbound",
+ "last_online_tracker_outbound",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_entrypoint",
@@ -7685,16 +7594,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "connectors"
-version = "0.1.0"
-dependencies = [
- "connectors_core",
- "connectors_inbound",
- "connectors_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "connectors_core"
 version = "0.1.0"
 dependencies = [
@@ -7744,7 +7643,8 @@ dependencies = [
  "base64 0.22.1",
  "connectors_core",
  "connectors_outbound",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -7775,7 +7675,8 @@ dependencies = [
  "chrono",
  "connect_client",
  "connectors_core",
- "feature_flags",
+ "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
  "http 1.4.0",
  "macro_db_migrator",
@@ -7885,16 +7786,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "contacts"
-version = "0.1.0"
-dependencies = [
- "contacts_core",
- "contacts_inbound",
- "contacts_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "contacts_core"
 version = "0.1.0"
 dependencies = [
@@ -7924,13 +7815,16 @@ dependencies = [
  "contacts_core",
  "http-body-util",
  "kafka_util",
- "macro_authorization",
- "macro_event_broker",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
  "opentelemetry",
  "opentelemetry_sdk",
  "pagination_types",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_inbound",
  "rdkafka",
  "rootcause",
  "serde",
@@ -7986,7 +7880,8 @@ dependencies = [
 name = "contacts_service"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_correlation_inbound",
+ "agent_correlation_outbound",
  "anyhow",
  "aws-sdk-secretsmanager",
  "aws-sdk-sqs",
@@ -7994,13 +7889,17 @@ dependencies = [
  "chrono",
  "clap",
  "connection_gateway_url",
- "contacts",
+ "contacts_core",
+ "contacts_inbound",
+ "contacts_outbound",
  "datastore_env_vars",
  "doppler-config",
- "feature_flags",
+ "feature_flags_outbound",
  "http-body-util",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
@@ -8009,7 +7908,8 @@ dependencies = [
  "macro_env_var",
  "macro_queues",
  "macro_user_id",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_outbound",
  "redis",
  "rootcause",
  "secretsmanager_client",
@@ -8066,7 +7966,9 @@ dependencies = [
  "http-body-util",
  "lambda_client",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
@@ -8252,40 +8154,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "790eea4361631c5e7d22598ecd5723ff611904e3344ce8720784c93e3d83d40b"
 
 [[package]]
-name = "crm"
-version = "0.1.0"
-dependencies = [
- "agent_correlation",
- "axum",
- "bot_id",
- "crm_core",
- "crm_inbound",
- "crm_outbound",
- "databases",
- "databases_types",
- "entity_access",
- "entity_access_outbound",
- "macro_authorization",
- "macro_db_migrator",
- "macro_event_broker",
- "macro_user_id",
- "macro_uuid",
- "permissions_types",
- "properties",
- "properties_types",
- "rootcause",
- "serde_json",
- "sqlx",
- "system_properties",
- "tokio",
- "tower 0.5.3",
- "tracing",
- "tracing-subscriber",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "crm_core"
 version = "0.1.0"
 dependencies = [
@@ -8324,28 +8192,34 @@ dependencies = [
 name = "crm_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "async-trait",
  "axum",
  "bot_id",
- "call",
+ "call_core",
  "chrono",
  "crm_core",
  "crm_outbound",
  "databases",
  "databases_types",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_access_outbound",
  "kafka_util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
+ "macro_uuid",
  "model_error_response",
  "pagination_types",
  "permissions_types",
- "properties",
+ "properties_core",
+ "properties_outbound",
  "properties_types",
  "rdkafka",
  "rootcause",
@@ -8353,11 +8227,12 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "system_properties",
+ "system_properties_core",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -8367,55 +8242,64 @@ dependencies = [
 name = "crm_outbound"
 version = "0.1.0"
 dependencies = [
- "activity",
- "agent_correlation",
+ "activity_core",
+ "activity_outbound",
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "async-trait",
  "axum",
  "bot_id",
- "call",
+ "call_core",
  "chrono",
  "crm_core",
  "crm_inbound",
  "databases",
  "databases_types",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
+ "entity_access_inbound",
  "entity_access_outbound",
  "entity_kind",
- "favorites",
- "feature_flags",
+ "favorites_core",
+ "favorites_outbound",
+ "feature_flags_core",
+ "feature_flags_outbound",
  "filter_ast",
  "futures",
  "harness_id",
  "item_filters",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_user_id",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "model_notifications",
  "model_user",
- "notification",
+ "notification_core",
+ "notification_outbound",
  "opentelemetry",
  "permissions_types",
- "properties",
+ "properties_core",
+ "properties_outbound",
  "properties_types",
  "readonly_pool",
  "rootcause",
- "saved_views",
+ "saved_views_outbound",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
- "system_properties",
+ "system_properties_core",
+ "system_properties_outbound",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
  "tracing",
  "tracing-opentelemetry",
- "unfurl",
+ "unfurl_core",
  "uuid",
  "workspace-hack",
 ]
@@ -9015,15 +8899,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "database_sql_runner"
-version = "0.1.0"
-dependencies = [
- "database_sql_runner_core",
- "database_sql_runner_inbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "database_sql_runner_core"
 version = "0.1.0"
 dependencies = [
@@ -9074,8 +8949,9 @@ dependencies = [
  "database_sql_runner_core",
  "databases",
  "databases_types",
- "entity_access",
- "macro_authorization",
+ "entity_access_core",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "properties_types",
@@ -9083,7 +8959,7 @@ dependencies = [
  "schemars 1.2.1",
  "serde",
  "serde_json",
- "soup",
+ "soup_core",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
@@ -9098,16 +8974,6 @@ name = "database_sql_wasm"
 version = "0.1.0"
 dependencies = [
  "database_sql_engine",
-]
-
-[[package]]
-name = "database_webhooks"
-version = "0.1.0"
-dependencies = [
- "database_webhooks_core",
- "database_webhooks_inbound",
- "database_webhooks_outbound",
- "workspace-hack",
 ]
 
 [[package]]
@@ -9142,8 +9008,10 @@ dependencies = [
  "database_webhooks_core",
  "databases",
  "databases_types",
- "entity_access",
- "macro_authorization",
+ "entity_access_core",
+ "entity_access_inbound",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_error_response",
  "model_user",
  "rootcause",
@@ -9166,10 +9034,11 @@ dependencies = [
  "database_webhooks_core",
  "databases",
  "databases_types",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_access_outbound",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_user_id",
  "macro_uuid",
  "rootcause",
@@ -9244,9 +9113,11 @@ dependencies = [
  "database_sql_engine",
  "databases_core",
  "databases_types",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "permissions_types",
@@ -9268,24 +9139,27 @@ dependencies = [
 name = "databases_outbound"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
+ "activity_outbound",
  "anyhow",
  "chrono",
  "connection_gateway_client",
  "database_sql_engine",
  "databases_core",
  "databases_types",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
+ "entity_access_inbound",
  "entity_access_outbound",
  "entity_kind",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_user_id",
  "macro_uuid",
  "permissions_types",
  "pg_conflict_retry",
- "properties",
+ "properties_core",
+ "properties_outbound",
  "properties_types",
  "rootcause",
  "serde",
@@ -9462,14 +9336,14 @@ dependencies = [
 name = "deleted_item_poller"
 version = "0.1.0"
 dependencies = [
- "ai_chat",
+ "ai_chat_core",
  "anyhow",
  "aws-sdk-sqs",
  "aws_lambda_events",
  "chrono",
- "crm",
+ "crm_outbound",
  "documents",
- "folder",
+ "folder_core",
  "futures",
  "lambda_runtime",
  "macro_aws_config",
@@ -9478,7 +9352,8 @@ dependencies = [
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_queues",
  "model_owner",
  "serde_json",
@@ -9651,22 +9526,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dictation"
-version = "0.1.0"
-dependencies = [
- "bytes",
- "dictation_core",
- "dictation_inbound",
- "dictation_outbound",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "wiremock",
- "workspace-hack",
-]
-
-[[package]]
 name = "dictation_core"
 version = "0.1.0"
 dependencies = [
@@ -9688,18 +9547,23 @@ dependencies = [
  "axum-extra",
  "bytes",
  "dictation_core",
- "macro_authorization",
+ "dictation_outbound",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_inbound",
  "rootcause",
  "serde",
  "serde_json",
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "utoipa",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -9862,26 +9726,40 @@ dependencies = [
 name = "document_storage_service"
 version = "0.1.0"
 dependencies = [
- "access_requests",
- "account_manager",
- "activity",
- "agent_changes",
- "agent_correlation",
+ "access_requests_core",
+ "access_requests_inbound",
+ "access_requests_outbound",
+ "account_manager_core",
+ "account_manager_inbound",
+ "account_manager_outbound",
+ "activity_core",
+ "activity_inbound",
+ "activity_outbound",
+ "agent_attribution",
+ "agent_changes_core",
+ "agent_changes_outbound",
+ "agent_correlation_inbound",
+ "agent_correlation_outbound",
  "agent_credentials",
  "agent_session",
- "agent_session_realtime",
+ "agent_session_realtime_core",
+ "agent_session_realtime_outbound",
  "agent_tools",
- "ai_billing",
- "ai_chat",
+ "ai_billing_core",
+ "ai_chat_core",
+ "ai_chat_outbound",
  "ai_editing_worker_url",
- "ai_usage",
+ "ai_usage_core",
+ "ai_usage_outbound",
  "analytics_client",
  "anyhow",
  "app_service_url",
  "async-graphql",
  "async-graphql-axum",
  "async-trait",
- "attention_feed",
+ "attention_feed_core",
+ "attention_feed_inbound",
+ "attention_feed_outbound",
  "auth_service_url",
  "authentication_service_client",
  "aws-sdk-dynamodb",
@@ -9894,62 +9772,109 @@ dependencies = [
  "base64 0.22.1",
  "bebop",
  "bot_id",
- "bots",
- "calcom_webhooks",
- "calendar_events",
+ "bots_core",
+ "bots_inbound",
+ "bots_outbound",
+ "calcom_webhooks_core",
+ "calcom_webhooks_inbound",
+ "calcom_webhooks_outbound",
+ "calendar_events_core",
+ "calendar_events_inbound",
+ "calendar_events_outbound",
  "calendar_service_url",
- "call",
- "channel_bots",
- "channel_labels",
- "channels",
+ "call_core",
+ "call_inbound",
+ "call_outbound",
+ "channel_bots_core",
+ "channel_bots_inbound",
+ "channel_bots_outbound",
+ "channel_labels_core",
+ "channel_labels_inbound",
+ "channel_labels_outbound",
+ "channels_core",
  "channels_inbound",
  "channels_outbound",
  "chrono",
  "chrono-tz",
  "cloudfront_sign",
- "collab_surface",
+ "collab_surface_core",
+ "collab_surface_inbound",
+ "collab_surface_outbound",
  "comms_db_client",
  "complete_graph",
- "connection",
+ "connection_core",
  "connection_gateway_client",
  "connection_gateway_url",
- "connectors",
- "contacts",
- "crm",
- "database_sql_runner",
- "database_webhooks",
+ "connection_outbound",
+ "connectors_outbound",
+ "contacts_core",
+ "contacts_inbound",
+ "contacts_outbound",
+ "crm_core",
+ "crm_inbound",
+ "crm_outbound",
+ "database_sql_runner_core",
+ "database_sql_runner_inbound",
+ "database_webhooks_inbound",
+ "database_webhooks_outbound",
  "databases",
  "databases_types",
  "dcs_types",
- "dictation",
+ "dictation_core",
+ "dictation_inbound",
+ "dictation_outbound",
  "document_sub_type",
- "document_sync",
- "document_sync_router",
+ "document_sync_core",
+ "document_sync_inbound",
+ "document_sync_router_core",
+ "document_sync_router_inbound",
+ "document_sync_router_outbound",
  "documents",
  "doppler-config",
  "dynamodb_client",
- "email",
+ "email_core",
+ "email_inbound",
+ "email_outbound",
  "email_types",
  "embedding",
- "entity_access",
- "entity_access_management",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_access_management_core",
+ "entity_access_management_outbound",
  "entity_access_outbound",
  "entity_kind",
  "entity_mutation_core",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
+ "entity_registry_inbound",
  "entity_templates",
- "external_chat",
- "favorites",
- "feature_flags",
+ "external_chat_core",
+ "external_chat_inbound",
+ "external_chat_outbound",
+ "favorites_core",
+ "favorites_inbound",
+ "favorites_outbound",
+ "feature_flags_core",
+ "feature_flags_outbound",
  "flate2",
- "folder",
- "foreign_entity",
- "forms",
- "frecency",
+ "folder_core",
+ "folder_inbound",
+ "folder_outbound",
+ "foreign_entity_core",
+ "foreign_entity_inbound",
+ "foreign_entity_outbound",
+ "forms_core",
+ "forms_inbound",
+ "forms_outbound",
+ "frecency_core",
+ "frecency_outbound",
  "futures",
- "github",
- "github_pull_requests",
+ "github_core",
+ "github_inbound",
+ "github_outbound",
+ "github_pull_requests_core",
+ "github_pull_requests_inbound",
+ "github_pull_requests_outbound",
  "gmail_client",
  "graphql_calendar",
  "graphql_contacts",
@@ -9959,13 +9884,15 @@ dependencies = [
  "graphql_scheduled_action",
  "graphql_soup",
  "graphql_time_tracking",
- "harnesses",
+ "harnesses_core",
+ "harnesses_inbound",
+ "harnesses_outbound",
  "hex",
  "hosted_runtimes",
  "http-body-util",
  "hyper 1.9.0",
  "hyper-util",
- "import",
+ "import_outbound",
  "initiative_description",
  "jsonwebtoken 10.3.0",
  "lexical_client",
@@ -9973,7 +9900,9 @@ dependencies = [
  "lexical_service_url",
  "lru 0.16.4",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_axum_utils",
  "macro_config",
@@ -9982,7 +9911,8 @@ dependencies = [
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_middleware",
  "macro_queues",
  "macro_sha_count_client",
@@ -9990,35 +9920,49 @@ dependencies = [
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_core",
+ "messages_inbound",
+ "messages_outbound",
  "mockall",
  "model_notifications",
  "model_owner",
- "notification",
- "notification_inbox",
+ "notification_core",
+ "notification_inbox_core",
+ "notification_inbox_outbound",
  "notification_outbound",
  "opensearch_client",
  "opentelemetry",
  "opentelemetry_sdk",
  "pagination_types",
  "password_events",
- "passwords",
+ "passwords_core",
+ "passwords_inbound",
+ "passwords_outbound",
  "permissions_types",
- "project",
- "project_templates",
- "properties",
+ "project_core",
+ "project_inbound",
+ "project_outbound",
+ "project_templates_core",
+ "project_templates_outbound",
+ "properties_core",
  "properties_inbound",
+ "properties_outbound",
  "properties_types",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_outbound",
  "rayon",
  "readonly_pool",
  "redis",
- "reminders",
+ "reminders_core",
+ "reminders_inbound",
+ "reminders_outbound",
  "reqwest 0.13.4",
  "rootcause",
  "s3_key",
- "saved_views",
- "scheduled_action",
+ "saved_views_core",
+ "saved_views_outbound",
+ "scheduled_action_core",
+ "scheduled_action_outbound",
  "schemars 1.2.1",
  "search_service",
  "secretsmanager_client",
@@ -10026,8 +9970,12 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "shared_types",
- "slack_integration",
- "soup",
+ "slack_integration_core",
+ "slack_integration_inbound",
+ "slack_integration_outbound",
+ "soup_core",
+ "soup_inbound",
+ "soup_outbound",
  "soup_realtime_core",
  "soup_realtime_inbound",
  "soup_realtime_outbound",
@@ -10041,13 +9989,19 @@ dependencies = [
  "sync_service_bebop_schema",
  "sync_service_client",
  "sync_service_url",
- "system_properties",
+ "system_properties_core",
+ "system_properties_outbound",
  "task_dedup",
- "task_templates",
- "team_agents",
- "teams",
+ "task_templates_core",
+ "task_templates_outbound",
+ "team_agents_core",
+ "team_agents_outbound",
+ "teams_core",
+ "teams_outbound",
  "thiserror 2.0.18",
- "time_tracking",
+ "time_tracking_core",
+ "time_tracking_inbound",
+ "time_tracking_outbound",
  "tokio",
  "tokio-tungstenite 0.27.0",
  "tokio-tungstenite 0.28.0",
@@ -10059,14 +10013,20 @@ dependencies = [
  "tracing-subscriber",
  "tungstenite 0.27.0",
  "urlencoding",
- "user_api_key",
+ "user_api_key_core",
+ "user_api_key_inbound",
+ "user_api_key_outbound",
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
- "webhook",
- "whatsapp_linked",
+ "webhook_core",
+ "webhook_inbound",
+ "webhook_outbound",
+ "whatsapp_linked_core",
+ "whatsapp_linked_inbound",
+ "whatsapp_linked_outbound",
  "wiremock",
- "work_feed",
+ "work_feed_core",
  "workspace-hack",
  "zip",
 ]
@@ -10118,15 +10078,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "document_sync"
-version = "0.1.0"
-dependencies = [
- "document_sync_core",
- "document_sync_inbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "document_sync_core"
 version = "0.1.0"
 dependencies = [
@@ -10141,18 +10092,9 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "document_sync_core",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "utoipa",
- "workspace-hack",
-]
-
-[[package]]
-name = "document_sync_router"
-version = "0.1.0"
-dependencies = [
- "document_sync_router_core",
- "document_sync_router_inbound",
- "document_sync_router_outbound",
  "workspace-hack",
 ]
 
@@ -10242,9 +10184,9 @@ dependencies = [
  "aws-sdk-s3",
  "aws-sdk-sqs",
  "aws_lambda_events",
- "bots",
+ "bots_outbound",
  "documents",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
  "lambda_runtime",
  "lexical_client",
@@ -10285,7 +10227,8 @@ dependencies = [
  "macro_aws_config",
  "macro_entrypoint",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "rdkafka",
  "rootcause",
  "serde_json",
@@ -10362,11 +10305,12 @@ dependencies = [
 name = "documents_inbound"
 version = "0.1.0"
 dependencies = [
- "activity",
- "agent_correlation",
- "ai_billing",
+ "activity_core",
+ "agent_attribution",
+ "ai_billing_core",
+ "ai_billing_inbound",
  "ai_toolset",
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "attachment",
@@ -10381,18 +10325,22 @@ dependencies = [
  "documents_core",
  "documents_outbound",
  "embedding",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
- "entity_registry",
+ "entity_registry_core",
+ "entity_registry_inbound",
  "futures",
  "http-body-util",
  "lexical_client",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_aws_config",
  "macro_sync_service_jwt",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_core",
+ "messages_inbound",
  "model_error_response",
  "model_file_type",
  "model_owner",
@@ -10424,8 +10372,9 @@ dependencies = [
 name = "documents_outbound"
 version = "0.1.0"
 dependencies = [
- "activity",
- "agent_correlation",
+ "activity_core",
+ "activity_outbound",
+ "agent_attribution",
  "anyhow",
  "async-trait",
  "aws-sdk-s3",
@@ -10438,8 +10387,9 @@ dependencies = [
  "documents_core",
  "entity_access_db_utils",
  "entity_kind",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
+ "entity_registry_inbound",
  "futures",
  "hex",
  "lexical_client",
@@ -10447,7 +10397,7 @@ dependencies = [
  "macro_db_client",
  "macro_db_migrator",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_sha_count_client",
  "macro_sync_service_jwt",
  "macro_tower_layers",
@@ -10804,21 +10754,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "email"
-version = "0.1.0"
-dependencies = [
- "activity",
- "crm",
- "email_core",
- "email_inbound",
- "email_outbound",
- "entity_access",
- "entity_access_management",
- "macro_event_broker",
- "workspace-hack",
-]
-
-[[package]]
 name = "email-encoding"
 version = "0.4.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10835,15 +10770,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e079f19b08ca6239f47f8ba8509c11cf3ea30095831f7fed61441475edd8c449"
 dependencies = [
  "serde",
-]
-
-[[package]]
-name = "email_api_client"
-version = "0.1.0"
-dependencies = [
- "email_api_client_core",
- "email_api_client_outbound",
- "workspace-hack",
 ]
 
 [[package]]
@@ -10866,7 +10792,8 @@ name = "email_api_client_outbound"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
- "calendar_events",
+ "calendar_events_core",
+ "calendar_events_outbound",
  "chrono",
  "chrono-tz",
  "email_api_client_core",
@@ -10878,7 +10805,7 @@ dependencies = [
  "http 1.4.0",
  "httpdate",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "mailparse",
  "microsoft_graph_url",
  "redis",
@@ -10979,25 +10906,36 @@ dependencies = [
 name = "email_e2e"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
+ "activity_outbound",
  "ai_toolset",
  "aws-sdk-sqs",
  "axum",
  "base64 0.22.1",
- "calendar_events",
+ "calendar_events_core",
+ "calendar_events_inbound",
+ "calendar_events_outbound",
  "chrono",
- "crm",
- "email",
- "entity_access",
- "entity_access_management",
+ "crm_core",
+ "crm_outbound",
+ "email_core",
+ "email_inbound",
+ "email_outbound",
+ "entity_access_core",
+ "entity_access_management_core",
+ "entity_access_management_outbound",
  "entity_access_outbound",
- "feature_flags",
- "frecency",
+ "feature_flags_core",
+ "feature_flags_outbound",
+ "frecency_core",
+ "frecency_outbound",
  "gmail_emulator",
  "hex",
  "lexical_client",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_db_migrator",
  "macro_env",
@@ -11027,33 +10965,41 @@ dependencies = [
 name = "email_focus_worker"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
+ "activity_outbound",
  "agent_harness_service_url",
- "ai_usage",
+ "ai_usage_core",
+ "ai_usage_outbound",
  "aws-sdk-cloudwatch",
- "calendar_events",
+ "calendar_events_core",
+ "calendar_events_outbound",
  "chrono",
  "connection_gateway_client",
  "connection_gateway_url",
  "doppler-config",
- "email",
+ "email_core",
+ "email_outbound",
  "email_types",
- "feature_flags",
+ "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
- "jev_classifier",
+ "jev_classifier_core",
+ "jev_classifier_outbound",
  "kafka_util",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_inbound",
  "macro_aws_config",
  "macro_config",
  "macro_db_migrator",
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_tower_layers",
  "macro_user_id",
- "memory",
+ "memory_core",
+ "memory_outbound",
  "opentelemetry",
  "rdkafka",
  "reqwest 0.13.4",
@@ -11066,7 +11012,7 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "typesafe_api_url",
- "universal_input",
+ "universal_input_core",
  "uuid",
  "wiremock",
  "workspace-hack",
@@ -11082,7 +11028,7 @@ dependencies = [
  "macro_env",
  "macro_user_id",
  "model_notifications",
- "notification",
+ "notification_core",
  "notification_service_url",
  "rootcause",
  "serde",
@@ -11095,7 +11041,7 @@ dependencies = [
 name = "email_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "async-trait",
@@ -11104,17 +11050,19 @@ dependencies = [
  "axum-extra",
  "base64 0.22.1",
  "chrono",
- "crm",
+ "crm_core",
  "doppleganger",
  "email_core",
  "email_thread_id",
  "email_validator",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "frecency_core",
  "futures",
  "lexical_client",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "non_empty",
@@ -11136,15 +11084,16 @@ dependencies = [
 name = "email_outbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "anyhow",
  "async-trait",
  "authentication_service_client",
  "aws-sdk-s3",
  "base64 0.22.1",
- "calendar_events",
+ "calendar_events_core",
  "chrono",
- "crm",
+ "crm_core",
+ "crm_outbound",
  "doppleganger",
  "either",
  "email_api_client_core",
@@ -11153,20 +11102,20 @@ dependencies = [
  "email_db_client",
  "email_types",
  "email_utils",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
- "entity_access_management",
+ "entity_access_management_core",
  "entity_access_outbound",
  "entity_kind",
  "filter_ast",
- "frecency",
  "frecency_core",
+ "frecency_outbound",
  "futures",
  "gmail_client",
  "google_token",
  "item_filters",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_user_id",
  "macro_uuid",
  "microsoft_graph_url",
@@ -11226,7 +11175,7 @@ dependencies = [
  "anyhow",
  "aws-sdk-sqs",
  "aws_lambda_events",
- "email",
+ "email_core",
  "email_types",
  "futures",
  "lambda_runtime",
@@ -11247,7 +11196,9 @@ dependencies = [
 name = "email_service"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
+ "agent_correlation_inbound",
+ "agent_correlation_outbound",
  "agent_credentials",
  "agent_harness_service_url",
  "agent_mailbox",
@@ -11261,35 +11212,45 @@ dependencies = [
  "axum-extra",
  "base64 0.22.1",
  "bytes",
- "calendar_events",
- "channels",
+ "calendar_events_core",
+ "calendar_events_inbound",
+ "calendar_events_outbound",
+ "channels_core",
  "channels_outbound",
  "chrono",
  "cloudfront_sign",
  "computer_wake_client",
  "connection_gateway_client",
  "connection_gateway_url",
- "contacts",
- "crm",
+ "contacts_core",
+ "contacts_outbound",
+ "crm_core",
+ "crm_outbound",
  "dead_simple_api_url",
  "document_storage_service_client",
  "document_storage_service_url",
  "doppler-config",
  "ego-tree",
- "email",
  "email_api_client_core",
  "email_api_client_outbound",
+ "email_core",
  "email_db_client",
+ "email_inbound",
+ "email_outbound",
  "email_service_url",
  "email_thread_id",
  "email_types",
  "email_utils",
- "entity_access",
- "entity_access_management",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_access_management_core",
+ "entity_access_management_outbound",
  "entity_access_outbound",
  "entity_kind",
- "feature_flags",
- "frecency",
+ "feature_flags_core",
+ "feature_flags_outbound",
+ "frecency_core",
+ "frecency_outbound",
  "futures",
  "generic_email_domains",
  "gmail_client",
@@ -11300,7 +11261,9 @@ dependencies = [
  "infer 0.19.0",
  "lol_html",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
@@ -11309,7 +11272,8 @@ dependencies = [
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_middleware",
  "macro_queues",
  "macro_tower_layers",
@@ -11319,7 +11283,7 @@ dependencies = [
  "model_file_type",
  "model_notifications",
  "nom 8.0.0",
- "notification",
+ "notification_core",
  "notification_outbound",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -11344,7 +11308,8 @@ dependencies = [
  "static_file_service_url",
  "strum 0.27.2",
  "strum_macros 0.27.2",
- "system_properties",
+ "system_properties_core",
+ "system_properties_outbound",
  "thiserror 2.0.18",
  "tokio",
  "tokio-retry",
@@ -11354,7 +11319,8 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
- "unfurl",
+ "unfurl_core",
+ "unfurl_outbound",
  "unicode-segmentation",
  "url",
  "urlencoding",
@@ -11370,7 +11336,7 @@ name = "email_service_client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "email",
+ "email_inbound",
  "email_types",
  "macro_tower_layers",
  "reqwest 0.13.4",
@@ -11560,16 +11526,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "entity_access"
-version = "0.1.0"
-dependencies = [
- "entity_access_core",
- "entity_access_inbound",
- "entity_access_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "entity_access_core"
 version = "0.1.0"
 dependencies = [
@@ -11596,7 +11552,8 @@ dependencies = [
 name = "entity_access_db_utils"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
+ "agent_correlation_inbound",
  "anyhow",
  "entity_access_management_types",
  "entity_kind",
@@ -11619,7 +11576,8 @@ dependencies = [
  "entity_access_core",
  "entity_basic_types",
  "harness_id",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_owner",
@@ -11632,15 +11590,6 @@ dependencies = [
  "tower 0.5.3",
  "tracing",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "entity_access_management"
-version = "0.1.0"
-dependencies = [
- "entity_access_management_core",
- "entity_access_management_outbound",
  "workspace-hack",
 ]
 
@@ -11661,7 +11610,7 @@ dependencies = [
 name = "entity_access_management_outbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "entity_access_db_utils",
  "entity_access_management_core",
  "entity_kind",
@@ -11738,14 +11687,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "entity_mutation"
-version = "0.1.0"
-dependencies = [
- "entity_mutation_core",
- "workspace-hack",
-]
-
-[[package]]
 name = "entity_mutation_core"
 version = "0.1.0"
 dependencies = [
@@ -11755,20 +11696,6 @@ dependencies = [
  "permissions_types",
  "rootcause",
  "tracing",
- "workspace-hack",
-]
-
-[[package]]
-name = "entity_registry"
-version = "0.1.0"
-dependencies = [
- "entity_kind",
- "entity_registry_core",
- "entity_registry_inbound",
- "entity_registry_outbound",
- "model_owner",
- "shared_entity_registry",
- "uuid",
  "workspace-hack",
 ]
 
@@ -11797,7 +11724,7 @@ dependencies = [
  "bot_id",
  "chrono",
  "entity_access_db_utils",
- "entity_registry",
+ "entity_registry_core",
  "macro_db_migrator",
  "model_owner",
  "rootcause",
@@ -11814,7 +11741,8 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "entity_registry_core",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_owner",
  "tracing",
  "workspace-hack",
@@ -11999,17 +11927,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "af9673d8203fcb076b19dfd17e38b3d4ae9f44959416ea532ce72415a6020365"
 
 [[package]]
-name = "external_chat"
-version = "0.1.0"
-dependencies = [
- "entity_access",
- "external_chat_core",
- "external_chat_inbound",
- "external_chat_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "external_chat_core"
 version = "0.1.0"
 dependencies = [
@@ -12038,9 +11955,11 @@ name = "external_chat_inbound"
 version = "0.1.0"
 dependencies = [
  "axum",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "external_chat_core",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "permissions_types",
  "rootcause",
  "serde",
@@ -12144,16 +12063,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f1f227452a390804cdb637b74a86990f2a7d7ba4b7d5693aac9b4dd6defd8d6"
 
 [[package]]
-name = "favorites"
-version = "0.1.0"
-dependencies = [
- "favorites_core",
- "favorites_inbound",
- "favorites_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "favorites_core"
 version = "0.1.0"
 dependencies = [
@@ -12181,11 +12090,13 @@ dependencies = [
  "axum",
  "axum-extra",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "favorites_core",
  "http-body-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -12232,18 +12143,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1e6853b52649d4ac5c0bd02320cddc5ba956bdb407c4b75a2c6b75bf51500f8c"
 dependencies = [
  "simd-adler32",
-]
-
-[[package]]
-name = "feature_flags"
-version = "0.1.0"
-dependencies = [
- "feature_flags_core",
- "feature_flags_outbound",
- "macro_env",
- "macro_user_id",
- "rootcause",
- "workspace-hack",
 ]
 
 [[package]]
@@ -12493,25 +12392,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
-name = "folder"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "folder_core",
- "folder_inbound",
- "folder_outbound",
- "kafka_util",
- "macro_env_var",
- "macro_event_broker",
- "rdkafka",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "workspace-hack",
-]
-
-[[package]]
 name = "folder_core"
 version = "0.1.0"
 dependencies = [
@@ -12550,7 +12430,7 @@ dependencies = [
 name = "folder_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "async-trait",
@@ -12558,18 +12438,26 @@ dependencies = [
  "bot_id",
  "bulk_upload_types",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "entity_mutation_core",
- "entity_registry",
+ "entity_registry_core",
+ "entity_registry_inbound",
  "folder_core",
  "http-body-util",
- "macro_authorization",
+ "kafka_util",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_env_var",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
  "model_owner",
  "model_user",
  "permissions_types",
  "project_id",
+ "rdkafka",
  "rootcause",
  "schemars 1.2.1",
  "serde",
@@ -12578,6 +12466,7 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
+ "tracing-subscriber",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -12587,7 +12476,7 @@ dependencies = [
 name = "folder_outbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "anyhow",
  "async-recursion",
  "aws-sdk-s3",
@@ -12601,18 +12490,18 @@ dependencies = [
  "dynamodb_client",
  "entity_access_core",
  "entity_access_db_utils",
- "entity_access_management",
  "entity_access_management_core",
+ "entity_access_management_outbound",
  "entity_kind",
  "entity_mutation_core",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
  "folder_core",
  "futures",
  "hex",
  "macro_aws_config",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_sha_count_client",
  "macro_user_id",
  "model_owner",
@@ -12624,7 +12513,7 @@ dependencies = [
  "shared_types",
  "sqlx",
  "sqs_client",
- "system_properties",
+ "system_properties_core",
  "tokio",
  "tracing",
  "uuid",
@@ -12668,18 +12557,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00b0228411908ca8685dba7fc2cdd70ec9990a6e753e89b6ac91a84c40fbaf4b"
 
 [[package]]
-name = "foreign_entity"
-version = "0.1.0"
-dependencies = [
- "foreign_entity_core",
- "foreign_entity_inbound",
- "foreign_entity_outbound",
- "item_filters",
- "tokio",
- "workspace-hack",
-]
-
-[[package]]
 name = "foreign_entity_core"
 version = "0.1.0"
 dependencies = [
@@ -12706,10 +12583,12 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "foreign_entity_core",
  "http-body-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -12764,16 +12643,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "forms"
-version = "0.1.0"
-dependencies = [
- "forms_core",
- "forms_inbound",
- "forms_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "forms_core"
 version = "0.1.0"
 dependencies = [
@@ -12818,11 +12687,13 @@ dependencies = [
  "chrono",
  "databases",
  "databases_types",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "forms_core",
  "forms_types",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "permissions_types",
  "rootcause",
@@ -12842,22 +12713,24 @@ dependencies = [
 name = "forms_outbound"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
+ "activity_outbound",
  "anyhow",
  "base64 0.22.1",
- "calendar_scheduling",
+ "calendar_scheduling_core",
  "chrono",
  "collab_surface_core",
  "connection_gateway_client",
  "databases",
  "databases_types",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
+ "entity_access_inbound",
  "entity_kind",
  "forms_core",
  "forms_types",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_tower_layers",
  "macro_user_id",
  "permissions_types",
@@ -12917,16 +12790,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8878864ba14bb86e818a412bfd6f18f9eabd4ec0f008a28e8f7eb61db532fcf9"
 dependencies = [
  "futures-core",
-]
-
-[[package]]
-name = "frecency"
-version = "0.1.0"
-dependencies = [
- "frecency_core",
- "frecency_inbound",
- "frecency_outbound",
- "workspace-hack",
 ]
 
 [[package]]
@@ -13406,17 +13269,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "github"
-version = "0.1.0"
-dependencies = [
- "documents",
- "github_core",
- "github_inbound",
- "github_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "github_core"
 version = "0.1.0"
 dependencies = [
@@ -13467,9 +13319,11 @@ dependencies = [
  "app_service_url",
  "axum",
  "base64 0.22.1",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "github_core",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -13495,10 +13349,10 @@ dependencies = [
  "chrono",
  "connection_gateway_client",
  "entity_kind",
- "foreign_entity",
+ "foreign_entity_core",
  "fusionauth",
  "github_core",
- "github_pull_requests",
+ "github_pull_requests_core",
  "macro_db_migrator",
  "macro_env",
  "macro_env_var",
@@ -13533,16 +13387,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "github_pull_requests"
-version = "0.1.0"
-dependencies = [
- "github_pull_requests_core",
- "github_pull_requests_inbound",
- "github_pull_requests_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "github_pull_requests_core"
 version = "0.1.0"
 dependencies = [
@@ -13574,11 +13418,13 @@ name = "github_pull_requests_inbound"
 version = "0.1.0"
 dependencies = [
  "axum",
- "entity_access",
- "foreign_entity",
+ "entity_access_core",
+ "entity_access_inbound",
+ "foreign_entity_core",
  "git_patch",
  "github_pull_requests_core",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_error_response",
  "serde",
  "tracing",
@@ -13595,7 +13441,8 @@ dependencies = [
  "aws-sdk-s3",
  "chrono",
  "filter_ast",
- "foreign_entity",
+ "foreign_entity_core",
+ "foreign_entity_outbound",
  "git_patch",
  "github_pull_requests_core",
  "item_filters",
@@ -13679,7 +13526,8 @@ dependencies = [
  "askama",
  "axum",
  "base64 0.22.1",
- "calendar_events",
+ "calendar_events_core",
+ "calendar_events_outbound",
  "chrono",
  "chrono-tz",
  "clap",
@@ -13790,16 +13638,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "granola_sync"
-version = "0.1.0"
-dependencies = [
- "granola_sync_core",
- "granola_sync_inbound",
- "granola_sync_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "granola_sync_core"
 version = "0.1.0"
 dependencies = [
@@ -13826,7 +13664,8 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
- "connectors",
+ "connectors_core",
+ "connectors_inbound",
  "granola_sync_core",
  "macro_user_id",
  "tokio",
@@ -13842,10 +13681,12 @@ dependencies = [
  "aes-gcm 0.10.3",
  "async-trait",
  "base64 0.22.1",
- "call",
+ "call_core",
  "chrono",
- "connectors",
- "feature_flags",
+ "connectors_core",
+ "connectors_outbound",
+ "feature_flags_core",
+ "feature_flags_outbound",
  "granola_sync_core",
  "hmac 0.12.1",
  "http 1.4.0",
@@ -13871,13 +13712,13 @@ dependencies = [
 name = "graphql_activity"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
  "async-graphql",
  "async-stream",
  "axum",
  "chrono",
  "chrono-tz",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
  "futures",
  "graphql_common",
@@ -13898,7 +13739,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "calendar_event_id",
- "calendar_events",
+ "calendar_events_core",
  "chrono",
  "futures",
  "graphql_common",
@@ -13917,9 +13758,9 @@ name = "graphql_channel"
 version = "0.1.0"
 dependencies = [
  "async-graphql",
- "channels",
+ "channels_core",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "graphql_common",
  "macro_user_id",
  "tokio",
@@ -13939,7 +13780,8 @@ dependencies = [
  "entity_kind",
  "filter_ast",
  "item_filters",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_owner",
  "model_user",
@@ -13973,10 +13815,10 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
- "crm",
+ "crm_core",
  "databases",
  "databases_types",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
  "graphql_common",
  "graphql_entity_mutation",
@@ -13997,10 +13839,10 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
- "database_sql_runner",
+ "database_sql_runner_core",
  "databases",
  "databases_types",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
  "futures",
  "graphql_common",
@@ -14019,10 +13861,10 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
- "email",
+ "email_core",
  "email_thread_id",
  "email_utils",
- "entity_access",
+ "entity_access_core",
  "futures",
  "graphql_common",
  "macro_user_id",
@@ -14063,7 +13905,7 @@ dependencies = [
  "chrono",
  "entity_kind",
  "entity_mutation_core",
- "favorites",
+ "favorites_core",
  "graphql_common",
  "graphql_entity_mutation",
  "graphql_permission",
@@ -14082,7 +13924,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
  "futures",
  "graphql_common",
@@ -14093,11 +13935,11 @@ dependencies = [
  "model_owner",
  "pagination_types",
  "permissions_types",
- "project",
+ "project_core",
  "properties_types",
  "rootcause",
  "serde",
- "soup",
+ "soup_core",
  "soup_types",
  "tokio",
  "tracing",
@@ -14118,7 +13960,7 @@ dependencies = [
  "graphql_common",
  "macro_user_id",
  "model_notifications",
- "notification",
+ "notification_core",
  "notification_state",
  "rootcause",
  "serde_json",
@@ -14135,15 +13977,16 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "async-stream",
- "attention_feed",
+ "attention_feed_core",
+ "attention_feed_inbound",
  "chrono",
  "futures",
  "graphql_common",
  "graphql_notification",
  "graphql_soup",
  "macro_user_id",
- "notification_inbox",
- "soup",
+ "notification_inbox_core",
+ "soup_core",
  "tokio",
  "tokio-util",
  "tracing",
@@ -14156,7 +13999,7 @@ name = "graphql_permission"
 version = "0.1.0"
 dependencies = [
  "async-graphql",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
  "macro_user_id",
  "rootcause",
@@ -14171,12 +14014,12 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
  "futures",
  "graphql_common",
  "macro_user_id",
- "properties",
+ "properties_core",
  "properties_types",
  "rootcause",
  "serde",
@@ -14194,7 +14037,7 @@ dependencies = [
  "agent_session",
  "async-graphql",
  "async-stream",
- "attention_feed",
+ "attention_feed_core",
  "chrono",
  "entity_kind",
  "futures",
@@ -14219,7 +14062,7 @@ dependencies = [
  "model_owner",
  "rootcause",
  "routine_program",
- "scheduled_action",
+ "scheduled_action_core",
  "serde_json",
  "tokio",
  "tracing",
@@ -14237,8 +14080,10 @@ dependencies = [
  "axum",
  "axum-extra",
  "chrono",
- "email",
- "entity_access",
+ "email_core",
+ "email_inbound",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "filter_ast",
  "futures",
@@ -14248,7 +14093,8 @@ dependencies = [
  "graphql_soup_filter_input",
  "grouping_types",
  "item_filters",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_owner",
  "pagination_types",
@@ -14257,8 +14103,8 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
- "soup",
  "soup-filter-projection",
+ "soup_core",
  "soup_realtime_core",
  "soup_types",
  "thiserror 2.0.18",
@@ -14294,7 +14140,7 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
  "futures",
  "graphql_common",
@@ -14302,7 +14148,7 @@ dependencies = [
  "graphql_soup",
  "macro_user_id",
  "serde_json",
- "time_tracking",
+ "time_tracking_core",
  "tokio",
  "tracing",
  "uuid",
@@ -14315,15 +14161,16 @@ version = "0.1.0"
 dependencies = [
  "async-graphql",
  "async-stream",
- "attention_feed",
+ "attention_feed_core",
+ "attention_feed_inbound",
  "futures",
  "graphql_common",
  "graphql_notification",
  "graphql_soup",
  "macro_user_id",
- "soup",
+ "soup_core",
  "tracing",
- "work_feed",
+ "work_feed_core",
  "workspace-hack",
 ]
 
@@ -14361,16 +14208,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "gtm_invite"
-version = "0.1.0"
-dependencies = [
- "gtm_invite_core",
- "gtm_invite_inbound",
- "gtm_invite_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "gtm_invite_core"
 version = "0.1.0"
 dependencies = [
@@ -14398,11 +14235,13 @@ dependencies = [
  "gtm_invite_core",
  "http-body-util",
  "ip_extractor",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_inbound",
  "rootcause",
  "serde",
  "serde_json",
@@ -14631,17 +14470,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "harnesses"
-version = "0.1.0"
-dependencies = [
- "harnesses",
- "harnesses_core",
- "harnesses_inbound",
- "harnesses_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "harnesses_core"
 version = "0.1.0"
 dependencies = [
@@ -14677,7 +14505,8 @@ dependencies = [
  "chrono",
  "harness_id",
  "harnesses_core",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_error_response",
  "pairing_id",
  "rootcause",
@@ -15026,8 +14855,8 @@ dependencies = [
  "chrono",
  "computer_id",
  "computer_types",
- "feature_flags",
  "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
  "harness_id",
  "macro_env",
@@ -15061,10 +14890,13 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "entity_access",
- "feature_flags",
+ "entity_access_core",
+ "entity_access_inbound",
+ "feature_flags_core",
+ "feature_flags_outbound",
  "hosted_runtimes_core",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -15090,7 +14922,8 @@ dependencies = [
  "firecracker_host_api",
  "futures",
  "harness_id",
- "harnesses",
+ "harnesses_core",
+ "harnesses_outbound",
  "hosted_runtimes_core",
  "macro_aws_config",
  "macro_db_migrator",
@@ -15711,16 +15544,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "image_generation"
-version = "0.1.0"
-dependencies = [
- "image_generation_core",
- "image_generation_inbound",
- "image_generation_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "image_generation_core"
 version = "0.1.0"
 dependencies = [
@@ -15744,15 +15567,18 @@ dependencies = [
 name = "image_generation_inbound"
 version = "0.1.0"
 dependencies = [
- "ai_billing",
+ "ai_billing_core",
+ "ai_billing_inbound",
  "ai_toolset",
  "anyhow",
  "async-trait",
  "axum",
  "bot_id",
- "entity_registry",
+ "entity_registry_core",
+ "entity_registry_inbound",
  "image_generation_core",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_owner",
  "model_user",
  "rootcause",
@@ -15771,7 +15597,7 @@ dependencies = [
 name = "image_generation_outbound"
 version = "0.1.0"
 dependencies = [
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "attachment",
@@ -15822,7 +15648,7 @@ dependencies = [
 name = "image_proxy_service"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_correlation_inbound",
  "anyhow",
  "aws-sdk-secretsmanager",
  "axum",
@@ -15833,7 +15659,9 @@ dependencies = [
  "jsonwebtoken 10.3.0",
  "lazy-regex",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
@@ -15894,46 +15722,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40fac9d56ed6437b198fddba683305e8e2d651aa42647f00f5ae542e7f5c94a2"
 
 [[package]]
-name = "import"
-version = "0.1.0"
-dependencies = [
- "agent_session",
- "ai_billing",
- "ai_usage",
- "connectors",
- "import_core",
- "import_hubspot",
- "import_inbound",
- "import_notion",
- "import_outbound",
- "import_tracker",
- "workspace-hack",
-]
-
-[[package]]
 name = "import_asana"
 version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "http 1.4.0",
- "import_tracker",
+ "import_tracker_core",
+ "import_tracker_outbound",
  "macro_user_id",
  "serde",
  "serde_json",
  "tokio",
  "tracing",
  "url",
- "workspace-hack",
-]
-
-[[package]]
-name = "import_attio"
-version = "0.1.0"
-dependencies = [
- "import_attio_core",
- "import_attio_outbound",
  "workspace-hack",
 ]
 
@@ -15956,10 +15760,12 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "http 1.4.0",
  "import_attio_core",
- "import_tracker",
+ "import_tracker_core",
+ "import_tracker_outbound",
  "macro_user_id",
  "rootcause",
  "serde",
@@ -15978,9 +15784,11 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "http 1.4.0",
- "import_tracker",
+ "import_tracker_core",
+ "import_tracker_outbound",
  "lazy-regex",
  "macro_user_id",
  "serde",
@@ -16003,8 +15811,8 @@ dependencies = [
  "anyhow",
  "async-trait",
  "chrono",
- "connectors",
  "connectors_core",
+ "connectors_outbound",
  "databases_types",
  "futures",
  "import_attio_core",
@@ -16033,15 +15841,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "import_hubspot"
-version = "0.1.0"
-dependencies = [
- "import_hubspot_core",
- "import_hubspot_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "import_hubspot_core"
 version = "0.1.0"
 dependencies = [
@@ -16059,10 +15858,12 @@ name = "import_hubspot_outbound"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "http 1.4.0",
  "import_hubspot_core",
- "import_tracker",
+ "import_tracker_core",
+ "import_tracker_outbound",
  "macro_user_id",
  "serde",
  "serde_json",
@@ -16079,13 +15880,14 @@ version = "0.1.0"
 dependencies = [
  "agent_session",
  "ai_admission",
- "ai_billing",
+ "ai_billing_core",
  "anyhow",
  "axum",
  "chrono",
  "import_core",
- "import_notion",
- "macro_authorization",
+ "import_notion_core",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_user",
  "rootcause",
@@ -16106,9 +15908,11 @@ name = "import_jira"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "http 1.4.0",
- "import_tracker",
+ "import_tracker_core",
+ "import_tracker_outbound",
  "macro_user_id",
  "serde",
  "serde_json",
@@ -16122,24 +15926,17 @@ name = "import_linear"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "http 1.4.0",
- "import_tracker",
+ "import_tracker_core",
+ "import_tracker_outbound",
  "macro_user_id",
  "serde",
  "serde_json",
  "strum 0.27.2",
  "tokio",
  "tracing",
- "workspace-hack",
-]
-
-[[package]]
-name = "import_notion"
-version = "0.1.0"
-dependencies = [
- "import_notion_core",
- "import_notion_outbound",
  "workspace-hack",
 ]
 
@@ -16173,7 +15970,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "futures",
  "http 1.4.0",
  "import_notion_core",
@@ -16205,21 +16003,23 @@ dependencies = [
  "async-trait",
  "chrono",
  "connection_gateway_client",
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "databases_types",
  "dateparser",
  "entity_kind",
- "feature_flags",
+ "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
- "import_attio",
+ "import_attio_core",
+ "import_attio_outbound",
  "import_core",
  "import_hubspot_core",
- "import_notion",
  "import_notion_core",
  "import_tracker_core",
  "macro_db_migrator",
  "macro_user_id",
- "properties",
+ "properties_core",
  "properties_types",
  "regex",
  "rootcause",
@@ -16230,15 +16030,6 @@ dependencies = [
  "tokio-util",
  "tracing",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "import_tracker"
-version = "0.1.0"
-dependencies = [
- "import_tracker_core",
- "import_tracker_outbound",
  "workspace-hack",
 ]
 
@@ -16259,7 +16050,8 @@ dependencies = [
 name = "import_tracker_outbound"
 version = "0.1.0"
 dependencies = [
- "connectors",
+ "connectors_core",
+ "connectors_outbound",
  "futures",
  "http 1.4.0",
  "import_tracker_core",
@@ -16368,9 +16160,9 @@ name = "initiative_description"
 version = "0.1.0"
 dependencies = [
  "chrono",
- "collab_surface",
+ "collab_surface_core",
  "entity_kind",
- "project",
+ "project_core",
  "rootcause",
  "tokio",
  "tracing",
@@ -16480,7 +16272,7 @@ dependencies = [
  "entity_kind",
  "macro_env",
  "macro_user_id",
- "notification",
+ "notification_core",
  "rootcause",
  "serde",
  "serde_json",
@@ -16559,7 +16351,7 @@ dependencies = [
  "item_filters",
  "model_owner",
  "predicate-index",
- "system_properties",
+ "system_properties_core",
  "thiserror 2.0.18",
  "uuid",
 ]
@@ -16639,15 +16431,6 @@ name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
-
-[[package]]
-name = "jev_classifier"
-version = "0.1.0"
-dependencies = [
- "jev_classifier_core",
- "jev_classifier_outbound",
- "workspace-hack",
-]
 
 [[package]]
 name = "jev_classifier_core"
@@ -17015,16 +16798,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "last_online_tracker"
-version = "0.1.0"
-dependencies = [
- "last_online_tracker_core",
- "last_online_tracker_inbound",
- "last_online_tracker_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "last_online_tracker_core"
 version = "0.1.0"
 dependencies = [
@@ -17161,7 +16934,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "lexical_client",
- "messages",
+ "messages_core",
  "rootcause",
  "workspace-hack",
 ]
@@ -17732,16 +17505,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "macro_authorization"
-version = "0.1.0"
-dependencies = [
- "macro_authorization_core",
- "macro_authorization_inbound",
- "macro_authorization_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "macro_authorization_core"
 version = "0.1.0"
 dependencies = [
@@ -17896,7 +17659,8 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "message_id",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "model_owner",
  "non_empty",
  "opensearch_types",
@@ -17908,7 +17672,7 @@ dependencies = [
  "shared_types",
  "single_flight",
  "sqlx",
- "system_properties",
+ "system_properties_core",
  "team_types",
  "thiserror 2.0.18",
  "tracing",
@@ -17975,20 +17739,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "macro_event_broker"
-version = "0.1.0"
-dependencies = [
- "agent_correlation",
- "macro_event_broker_core",
- "macro_event_broker_outbound",
- "macro_event_topics",
- "serde",
- "tokio",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "macro_event_broker_core"
 version = "0.1.0"
 dependencies = [
@@ -18012,12 +17762,13 @@ dependencies = [
 name = "macro_event_broker_outbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "kafka_util",
  "macro_event_broker_core",
  "macro_event_topics",
  "rdkafka",
  "rootcause",
+ "serde",
  "tokio",
  "tokio-util",
  "tracing",
@@ -18201,12 +17952,12 @@ dependencies = [
  "agent_fold",
  "agent_runtime_protocol",
  "agent_session",
- "agent_trigger",
+ "agent_trigger_core",
  "arboard",
  "base64 0.22.1",
  "bot_id",
  "channel_sender",
- "channels",
+ "channels_core",
  "chrono",
  "clap",
  "claude_fold",
@@ -18217,16 +17968,16 @@ dependencies = [
  "flate2",
  "futures",
  "harness_id",
- "harnesses",
+ "harnesses_core",
  "hex",
  "hosted_runtimes",
  "lazy-regex",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_core",
  "mimalloc",
  "nom 8.0.0",
  "openssl-sys",
@@ -18262,7 +18013,7 @@ dependencies = [
  "tui-input",
  "uuid",
  "webbrowser",
- "webhook",
+ "webhook_core",
  "windows-sys 0.61.2",
  "wiremock",
  "workspace-hack",
@@ -18412,7 +18163,8 @@ dependencies = [
  "fusionauth",
  "jsonwebtoken 10.3.0",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_db_migrator",
  "macro_tower_layers",
  "macro_user_id",
@@ -18544,16 +18296,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "memory"
-version = "0.1.0"
-dependencies = [
- "memory_core",
- "memory_inbound",
- "memory_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "memory_core"
 version = "0.1.0"
 dependencies = [
@@ -18583,7 +18325,8 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "memory_core",
  "model_user",
@@ -18603,14 +18346,17 @@ version = "0.1.0"
 dependencies = [
  "agent_loop",
  "agent_prompts",
- "ai_billing",
+ "ai_billing_core",
+ "ai_billing_outbound",
  "ai_toolset",
- "ai_usage",
+ "ai_usage_core",
+ "ai_usage_outbound",
  "anyhow",
  "async-trait",
  "chrono",
  "futures",
- "jev_classifier",
+ "jev_classifier_core",
+ "jev_classifier_outbound",
  "macro_db_migrator",
  "macro_env",
  "macro_env_var",
@@ -18692,18 +18438,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "messages"
-version = "0.1.0"
-dependencies = [
- "activity",
- "entity_access",
- "messages_core",
- "messages_inbound",
- "messages_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "messages_core"
 version = "0.1.0"
 dependencies = [
@@ -18747,13 +18481,16 @@ dependencies = [
  "bot_id",
  "channel_sender",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "ip_extractor",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "messages_core",
  "permissions_types",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_inbound",
  "schemars 1.2.1",
  "serde",
  "serde_json",
@@ -18774,13 +18511,14 @@ dependencies = [
  "channel_sender",
  "chrono",
  "connection_gateway_client",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_access_outbound",
  "entity_kind",
  "image",
  "macro_db_client",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_user_id",
  "macro_uuid",
  "media_shape",
@@ -18788,9 +18526,10 @@ dependencies = [
  "messages_core",
  "model_notifications",
  "model_owner",
- "notification",
- "project",
- "properties",
+ "notification_core",
+ "project_core",
+ "project_outbound",
+ "properties_core",
  "properties_types",
  "rootcause",
  "serde",
@@ -18798,7 +18537,7 @@ dependencies = [
  "shared_types",
  "sqlx",
  "static_file_service_client",
- "system_properties",
+ "system_properties_core",
  "tokio",
  "tracing",
  "uuid",
@@ -19085,7 +18824,7 @@ dependencies = [
  "macro_user_id",
  "mention_utils",
  "model_owner",
- "notification",
+ "notification_core",
  "paste",
  "rootcause",
  "serde",
@@ -19197,7 +18936,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "cached",
- "channels",
+ "channels_core",
  "channels_outbound",
  "chrono",
  "macro_db_migrator",
@@ -19237,7 +18976,8 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "macro_env_var",
- "native_app_service",
+ "native_app_service_core",
+ "native_app_service_inbound",
  "rootcause",
  "serde_json",
  "sha2 0.10.9",
@@ -19249,24 +18989,6 @@ dependencies = [
  "url",
  "workspace-hack",
  "zip",
-]
-
-[[package]]
-name = "native_app_service"
-version = "0.1.0"
-dependencies = [
- "axum",
- "cool_asserts",
- "native_app_service_core",
- "native_app_service_inbound",
- "native_app_service_outbound",
- "reqwest 0.13.4",
- "rootcause",
- "serde_json",
- "strum 0.27.2",
- "tokio",
- "tower 0.5.3",
- "workspace-hack",
 ]
 
 [[package]]
@@ -19288,11 +19010,17 @@ name = "native_app_service_inbound"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "cool_asserts",
  "native_app_service_core",
+ "native_app_service_outbound",
  "reqwest 0.13.4",
+ "rootcause",
  "semver",
  "serde",
  "serde_json",
+ "strum 0.27.2",
+ "tokio",
+ "tower 0.5.3",
  "tracing",
  "workspace-hack",
 ]
@@ -19428,16 +19156,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0676bb32a98c1a483ce53e500a81ad9c3d5b3f7c920c28c24e9cb0980d0b5bc8"
 
 [[package]]
-name = "notification"
-version = "0.1.0"
-dependencies = [
- "notification_core",
- "notification_inbound",
- "notification_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "notification_core"
 version = "0.1.0"
 dependencies = [
@@ -19507,7 +19225,8 @@ dependencies = [
  "entity_kind",
  "hmac 0.12.1",
  "http-body-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -19527,15 +19246,6 @@ dependencies = [
  "url",
  "utoipa",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "notification_inbox"
-version = "0.1.0"
-dependencies = [
- "notification_inbox_core",
- "notification_inbox_outbound",
  "workspace-hack",
 ]
 
@@ -19566,7 +19276,7 @@ dependencies = [
 name = "notification_inbox_outbound"
 version = "0.1.0"
 dependencies = [
- "attention_feed",
+ "attention_feed_core",
  "connection_gateway_client",
  "entity_kind",
  "macro_user_id",
@@ -19590,9 +19300,10 @@ dependencies = [
  "futures",
  "hmac 0.12.1",
  "kafka_util",
- "last_online_tracker",
+ "last_online_tracker_core",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_event_topics",
  "macro_user_id",
  "macro_uuid",
@@ -19602,7 +19313,7 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "pagination_types",
- "rate_limit",
+ "rate_limit_outbound",
  "rdkafka",
  "redis",
  "reqwest 0.13.4",
@@ -19630,7 +19341,7 @@ dependencies = [
  "lambda_runtime",
  "macro_entrypoint",
  "macro_env_var",
- "notification",
+ "notification_core",
  "notification_outbound",
  "serde",
  "serde_json",
@@ -19654,10 +19365,10 @@ dependencies = [
  "macro_env",
  "macro_user_id",
  "model_notifications",
- "notification",
+ "notification_core",
  "notification_outbound",
  "pagination_types",
- "rate_limit",
+ "rate_limit_core",
  "redis",
  "rootcause",
  "serde",
@@ -19674,42 +19385,57 @@ dependencies = [
 name = "notification_service"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_correlation_inbound",
+ "agent_correlation_outbound",
  "anyhow",
- "attention_feed",
+ "attention_feed_core",
+ "attention_feed_inbound",
+ "attention_feed_outbound",
  "aws-sdk-secretsmanager",
  "aws-sdk-sesv2",
  "aws-sdk-sns",
  "aws-sdk-sqs",
  "axum",
  "bot_id",
- "bots",
- "call",
- "channel_labels",
- "channels",
+ "bots_core",
+ "bots_outbound",
+ "call_core",
+ "call_outbound",
+ "channel_labels_outbound",
+ "channels_core",
  "channels_outbound",
  "chrono",
  "connection_gateway_url",
- "crm",
+ "crm_core",
+ "crm_outbound",
  "datastore_env_vars",
  "doppler-config",
- "email",
+ "email_core",
  "email_formatting",
- "entity_access",
- "entity_access_management",
+ "email_outbound",
+ "entity_access_core",
+ "entity_access_management_core",
+ "entity_access_management_outbound",
  "entity_access_outbound",
  "entity_kind",
- "feature_flags",
- "foreign_entity",
- "frecency",
+ "feature_flags_core",
+ "feature_flags_outbound",
+ "foreign_entity_core",
+ "foreign_entity_outbound",
+ "frecency_core",
+ "frecency_outbound",
  "futures",
- "github_pull_requests",
+ "github_pull_requests_core",
+ "github_pull_requests_outbound",
  "hmac 0.12.1",
  "http-body-util",
  "itertools 0.14.0",
- "last_online_tracker",
+ "last_online_tracker_core",
+ "last_online_tracker_outbound",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
@@ -19717,22 +19443,24 @@ dependencies = [
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_middleware",
  "macro_queues",
  "macro_tower_layers",
  "macro_user_id",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "model_error_response",
  "model_notifications",
- "notification",
+ "notification_core",
  "notification_db_client",
  "notification_inbound",
- "notification_inbox",
+ "notification_inbox_core",
  "notification_outbound",
  "notification_service_url",
  "pagination_types",
- "rate_limit",
+ "rate_limit_core",
  "readonly_pool",
  "redis",
  "rootcause",
@@ -19742,7 +19470,8 @@ dependencies = [
  "sha2 0.10.9",
  "shared_types",
  "sns_client",
- "soup",
+ "soup_core",
+ "soup_outbound",
  "soup_types",
  "sqlx",
  "thiserror 2.0.18",
@@ -19753,7 +19482,7 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
- "work_feed",
+ "work_feed_core",
  "workspace-hack",
 ]
 
@@ -20173,23 +19902,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "onboarding"
-version = "0.1.0"
-dependencies = [
- "onboarding_core",
- "onboarding_inbound",
- "onboarding_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "onboarding_core"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "chrono",
- "connectors",
  "connectors_core",
+ "connectors_outbound",
  "generic_email_domains",
  "macro_user_id",
  "rootcause",
@@ -20207,7 +19926,8 @@ name = "onboarding_inbound"
 version = "0.1.0"
 dependencies = [
  "axum",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "onboarding_core",
  "serde",
  "tracing",
@@ -20587,7 +20307,7 @@ dependencies = [
  "askama",
  "axum",
  "base64 0.22.1",
- "calendar_events",
+ "calendar_events_core",
  "chrono",
  "chrono-tz",
  "clap",
@@ -20837,16 +20557,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "passwords"
-version = "0.1.0"
-dependencies = [
- "passwords_core",
- "passwords_inbound",
- "passwords_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "passwords_core"
 version = "0.1.0"
 dependencies = [
@@ -20878,8 +20588,10 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
- "feature_flags",
- "macro_authorization",
+ "feature_flags_core",
+ "feature_flags_outbound",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_db_migrator",
  "macro_user_id",
  "model_user",
@@ -20908,7 +20620,7 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
- "feature_flags",
+ "feature_flags_core",
  "futures",
  "jsonwebtoken 10.3.0",
  "log",
@@ -21835,16 +21547,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "project"
-version = "0.1.0"
-dependencies = [
- "project_core",
- "project_inbound",
- "project_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "project_core"
 version = "0.1.0"
 dependencies = [
@@ -21888,17 +21590,19 @@ dependencies = [
 name = "project_inbound"
 version = "0.1.0"
 dependencies = [
- "activity",
- "agent_correlation",
+ "activity_core",
+ "agent_attribution",
  "ai_toolset",
  "async-trait",
  "axum",
  "bot_id",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "http-body-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -21920,43 +21624,37 @@ dependencies = [
 name = "project_outbound"
 version = "0.1.0"
 dependencies = [
- "activity",
- "agent_correlation",
+ "activity_core",
+ "activity_outbound",
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "bot_id",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
  "entity_access_outbound",
  "entity_kind",
  "log",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_user_id",
- "messages",
+ "messages_core",
  "permissions_types",
  "project_core",
  "project_inbound",
- "properties",
+ "properties_core",
+ "properties_outbound",
  "properties_types",
  "rootcause",
  "serde_json",
  "share_permission_db_utils",
  "sqlx",
- "system_properties",
+ "system_properties_core",
+ "system_properties_outbound",
  "tokio",
  "tracing",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "project_templates"
-version = "0.1.0"
-dependencies = [
- "project_templates_core",
- "project_templates_outbound",
  "workspace-hack",
 ]
 
@@ -21998,16 +21696,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "properties"
-version = "0.1.0"
-dependencies = [
- "properties_core",
- "properties_inbound",
- "properties_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "properties_core"
 version = "0.1.0"
 dependencies = [
@@ -22044,9 +21732,12 @@ dependencies = [
  "axum",
  "bot_id",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_access_outbound",
  "entity_kind",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_db_migrator",
  "macro_user_id",
  "properties_core",
@@ -22074,7 +21765,7 @@ dependencies = [
  "bot_id",
  "chrono",
  "document_sub_type",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
  "entity_kind",
  "futures",
@@ -22083,13 +21774,13 @@ dependencies = [
  "macro_uuid",
  "model_notifications",
  "model_owner",
- "notification",
+ "notification_core",
  "permissions_types",
  "properties_core",
  "properties_types",
  "serde_json",
  "sqlx",
- "system_properties",
+ "system_properties_core",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -22102,13 +21793,15 @@ name = "properties_service"
 version = "0.1.0"
 dependencies = [
  "axum",
- "entity_access",
+ "entity_access_core",
  "entity_access_outbound",
- "macro_authorization",
- "notification",
+ "macro_authorization_core",
+ "macro_authorization_outbound",
+ "notification_core",
  "notification_outbound",
- "properties",
+ "properties_core",
  "properties_inbound",
+ "properties_outbound",
  "properties_types",
  "serde_json",
  "utoipa",
@@ -22636,16 +22329,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rate_limit"
-version = "0.1.0"
-dependencies = [
- "rate_limit_core",
- "rate_limit_inbound",
- "rate_limit_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "rate_limit_core"
 version = "0.1.0"
 dependencies = [
@@ -22921,16 +22604,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "referral"
-version = "0.1.0"
-dependencies = [
- "referral_core",
- "referral_inbound",
- "referral_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "referral_core"
 version = "0.1.0"
 dependencies = [
@@ -22961,11 +22634,13 @@ dependencies = [
  "axum-extra",
  "http-body-util",
  "ip_extractor",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_inbound",
  "referral_core",
  "rootcause",
  "serde",
@@ -23028,17 +22703,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
-name = "reminders"
-version = "0.1.0"
-dependencies = [
- "entity_access",
- "reminders_core",
- "reminders_inbound",
- "reminders_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "reminders_core"
 version = "0.1.0"
 dependencies = [
@@ -23065,10 +22729,12 @@ dependencies = [
  "axum",
  "axum-extra",
  "chrono",
- "email",
- "entity_access",
+ "email_core",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_db_migrator",
  "macro_user_id",
  "model_error_response",
@@ -23095,18 +22761,21 @@ version = "0.1.0"
 dependencies = [
  "aws-sdk-sqs",
  "chrono",
- "crm",
- "email",
- "entity_access",
- "entity_access_management",
+ "crm_core",
+ "email_core",
+ "email_outbound",
+ "entity_access_core",
+ "entity_access_management_core",
+ "entity_access_management_outbound",
  "entity_access_outbound",
  "entity_kind",
- "frecency",
+ "frecency_core",
+ "frecency_outbound",
  "macro_db_migrator",
  "macro_user_id",
  "macro_uuid",
  "model_notifications",
- "notification",
+ "notification_core",
  "reminders_core",
  "rootcause",
  "serde",
@@ -23396,15 +23065,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "roles_and_permissions"
-version = "0.1.0"
-dependencies = [
- "roles_and_permissions_core",
- "roles_and_permissions_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "roles_and_permissions_core"
 version = "0.1.0"
 dependencies = [
@@ -23468,7 +23128,7 @@ dependencies = [
 name = "routine_program"
 version = "0.1.0"
 dependencies = [
- "bots",
+ "bots_core",
  "nom 8.0.0",
  "serde",
  "serde_json",
@@ -23476,16 +23136,6 @@ dependencies = [
  "thiserror 2.0.18",
  "utoipa",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "routines"
-version = "0.1.0"
-dependencies = [
- "routines_core",
- "routines_inbound",
- "routines_outbound",
  "workspace-hack",
 ]
 
@@ -23530,7 +23180,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "chrono",
- "macro_authorization",
+ "macro_authorization_inbound",
  "macro_tower_layers",
  "macro_user_id",
  "reqwest 0.13.4",
@@ -23930,15 +23580,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "saved_views"
-version = "0.1.0"
-dependencies = [
- "saved_views_core",
- "saved_views_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "saved_views_core"
 version = "0.1.0"
 dependencies = [
@@ -23990,39 +23631,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "scheduled_action"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "axum",
- "bots",
- "chrono",
- "email",
- "entity_access",
- "entity_access_outbound",
- "entity_registry",
- "entity_registry_db_utils",
- "macro_authorization",
- "macro_db_migrator",
- "macro_user_id",
- "macro_uuid",
- "messages",
- "model_owner",
- "rootcause",
- "scheduled_action_core",
- "scheduled_action_inbound",
- "scheduled_action_outbound",
- "serde_json",
- "shared_types",
- "sqlx",
- "task_date_firings",
- "tokio",
- "tokio-util",
- "tower 0.5.3",
- "workspace-hack",
-]
-
-[[package]]
 name = "scheduled_action_core"
 version = "0.1.0"
 dependencies = [
@@ -24045,8 +23653,8 @@ dependencies = [
  "email_core",
  "entity_access_core",
  "entity_kind",
- "feature_flags",
  "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
  "genai_telemetry",
  "github_core",
@@ -24056,8 +23664,8 @@ dependencies = [
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
- "messages",
  "messages_core",
+ "messages_outbound",
  "model_owner",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -24088,39 +23696,51 @@ dependencies = [
 name = "scheduled_action_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "agent_session",
- "ai_billing",
+ "ai_billing_core",
+ "ai_billing_inbound",
  "anyhow",
  "axum",
  "bot_id",
- "bots",
- "call",
- "channels",
+ "bots_core",
+ "bots_outbound",
+ "call_core",
+ "channels_core",
  "chrono",
  "chrono-tz",
  "documents",
- "email",
- "entity_access",
+ "email_core",
+ "email_outbound",
+ "entity_access_core",
+ "entity_access_inbound",
+ "entity_access_outbound",
  "entity_kind",
- "entity_registry",
- "github",
+ "entity_registry_core",
+ "entity_registry_db_utils",
+ "entity_registry_inbound",
+ "github_core",
  "kafka_util",
- "macro_authorization",
- "macro_event_broker",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_db_migrator",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_outbound",
  "model_owner",
- "properties",
+ "properties_core",
  "rdkafka",
  "rootcause",
  "routine_program",
  "scheduled_action_core",
+ "scheduled_action_outbound",
  "serde",
  "serde_json",
  "shared_types",
- "suggestions",
+ "sqlx",
+ "suggestions_core",
  "task_date_firings_core",
  "tokio",
  "tokio-util",
@@ -24134,42 +23754,44 @@ dependencies = [
 name = "scheduled_action_outbound"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
+ "activity_outbound",
  "agent_runtime_protocol",
  "agent_session",
- "ai_billing",
+ "ai_billing_core",
  "anyhow",
  "async-trait",
  "bot_id",
- "bots",
- "call",
+ "bots_core",
+ "call_core",
  "channel_id",
  "channel_sender",
- "channels",
+ "channels_core",
  "chrono",
  "chrono-tz",
  "connection_gateway_client",
  "document_sub_type",
  "documents",
- "email",
- "entity_access",
+ "email_core",
+ "email_outbound",
+ "entity_access_core",
  "entity_access_db_utils",
  "entity_access_outbound",
  "entity_kind",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
  "futures",
- "github",
+ "github_core",
  "lexical_client",
- "macro_authorization",
+ "macro_authorization_inbound",
  "macro_db_migrator",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
  "mention_utils",
- "messages",
+ "messages_core",
  "model_owner",
- "properties",
+ "properties_core",
  "properties_types",
  "reqwest 0.13.4",
  "rootcause",
@@ -24180,9 +23802,9 @@ dependencies = [
  "shared_types",
  "sqlx",
  "strum 0.27.2",
- "suggestions",
+ "suggestions_core",
  "suggestions_db_utils",
- "system_properties",
+ "system_properties_core",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -24314,7 +23936,7 @@ version = "0.1.0"
 dependencies = [
  "api_gateway_url",
  "axum",
- "channels",
+ "channels_core",
  "chrono",
  "doppler-config",
  "futures",
@@ -24324,7 +23946,7 @@ dependencies = [
  "macro_env",
  "macro_env_var",
  "macro_tower_layers",
- "messages",
+ "messages_core",
  "opentelemetry",
  "opentelemetry_sdk",
  "permissions_types",
@@ -24352,31 +23974,31 @@ version = "0.1.0"
 dependencies = [
  "agent_fold",
  "agent_session",
- "ai_chat",
+ "ai_chat_core",
  "anyhow",
  "aws-sdk-cloudwatch",
  "aws-sdk-dynamodb",
  "aws-sdk-s3",
  "aws-sdk-sqs",
  "axum",
- "bots",
- "calendar_events",
- "call",
- "channels",
+ "bots_outbound",
+ "calendar_events_core",
+ "call_core",
+ "channels_core",
  "chrono",
  "comms_db_client",
  "document_sub_type",
  "documents",
  "doppler-config",
- "email",
+ "email_core",
  "email_db_client",
  "email_types",
  "encoding_rs",
  "ensure_exists",
- "entity_registry",
+ "entity_registry_core",
  "entity_registry_db_utils",
  "fig_engine",
- "folder",
+ "folder_core",
  "futures",
  "http-body-util",
  "illustrator_engine",
@@ -24384,7 +24006,9 @@ dependencies = [
  "lexical_client",
  "lexical_service_url",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
@@ -24392,13 +24016,15 @@ dependencies = [
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_event_topics",
  "macro_middleware",
  "macro_queues",
  "macro_user_id",
  "mention_utils",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "model_file_type",
  "model_owner",
  "nom 8.0.0",
@@ -24406,7 +24032,8 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "pdfium-render",
- "properties",
+ "properties_core",
+ "properties_outbound",
  "properties_types",
  "psd_engine",
  "rand 0.9.4",
@@ -24454,18 +24081,20 @@ dependencies = [
  "anyhow",
  "async-trait",
  "axum",
- "calendar_events",
+ "calendar_events_core",
  "channels_outbound",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "entity_access_outbound",
  "item_filters",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_db_migrator",
  "macro_user_id",
  "opensearch_client",
- "rate_limit",
+ "rate_limit_core",
  "readonly_pool",
  "rootcause",
  "search_service_core",
@@ -24522,29 +24151,32 @@ dependencies = [
  "async-trait",
  "axum",
  "bot_id",
- "calendar_events",
- "channels",
+ "calendar_events_core",
+ "channels_core",
  "chrono",
  "chrono-tz",
  "comms_db_client",
- "crm",
+ "crm_core",
+ "crm_outbound",
  "document_sub_type",
  "email_db_client",
  "email_types",
- "entity_access",
+ "entity_access_core",
  "indexmap 2.14.0",
  "item_filters",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_db_client",
  "macro_user_id",
  "name_search",
  "nom 8.0.0",
  "opensearch_client",
  "opensearch_types",
- "properties",
+ "properties_outbound",
  "properties_types",
- "rate_limit",
+ "rate_limit_core",
  "readonly_pool",
  "rootcause",
  "search_cursor_types",
@@ -24556,7 +24188,7 @@ dependencies = [
  "shared_types",
  "soup_types",
  "sqlx",
- "system_properties",
+ "system_properties_core",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -24573,14 +24205,16 @@ dependencies = [
  "agent_session",
  "async-trait",
  "calendar_events_core",
- "channels",
+ "channels_core",
+ "channels_outbound",
  "contacts_core",
  "email_db_client",
  "entity_access_core",
  "entity_access_outbound",
  "entity_kind",
- "favorites",
- "feature_flags",
+ "favorites_core",
+ "favorites_outbound",
+ "feature_flags_core",
  "futures",
  "item_filters",
  "macro_db_migrator",
@@ -24588,7 +24222,7 @@ dependencies = [
  "name_search",
  "opensearch_client",
  "opensearch_types",
- "properties",
+ "properties_outbound",
  "properties_types",
  "readonly_pool",
  "rootcause",
@@ -24717,15 +24351,16 @@ dependencies = [
  "anyhow",
  "aws-sdk-s3",
  "base64 0.22.1",
- "channels",
+ "channels_core",
  "chrono",
  "clap",
  "comms_db_client",
- "email",
+ "email_core",
  "email_db_client",
+ "email_outbound",
  "email_types",
  "email_utils",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
  "entity_access_outbound",
  "entity_kind",
@@ -24744,11 +24379,11 @@ dependencies = [
  "mockall",
  "model_owner",
  "permissions_types",
- "properties",
+ "properties_outbound",
  "properties_types",
  "rand 0.9.4",
  "reqwest 0.13.4",
- "roles_and_permissions",
+ "roles_and_permissions_core",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -24756,7 +24391,7 @@ dependencies = [
  "shared_types",
  "sqlx",
  "sync_service_client",
- "system_properties",
+ "system_properties_core",
  "tempfile",
  "tokio",
  "tracing",
@@ -25511,16 +25146,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ee5873ec9cce0195efcb7a4e9507a04cd49aec9c83d0389df45b1ef7ba2e649"
 
 [[package]]
-name = "skills"
-version = "0.1.0"
-dependencies = [
- "skills_core",
- "skills_inbound",
- "skills_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "skills_core"
 version = "0.1.0"
 dependencies = [
@@ -25552,8 +25177,9 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
- "entity_access",
- "macro_authorization",
+ "entity_access_core",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_user",
  "rootcause",
@@ -25577,8 +25203,8 @@ dependencies = [
  "cowlike",
  "document_sub_type",
  "documents",
- "email",
- "entity_access",
+ "email_core",
+ "entity_access_core",
  "filter_ast",
  "item_filters",
  "lexical_client",
@@ -25587,7 +25213,7 @@ dependencies = [
  "search_service_client",
  "search_types",
  "skills_core",
- "soup",
+ "soup_core",
  "soup_types",
  "tracing",
  "uuid",
@@ -25618,41 +25244,33 @@ dependencies = [
  "aws-sdk-sqs",
  "bot_id",
  "channel_sender",
- "channels",
+ "channels_core",
  "channels_outbound",
  "chrono",
  "datastore_env_vars",
- "entity_access",
+ "entity_access_core",
  "entity_access_outbound",
- "import",
+ "import_core",
+ "import_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_entrypoint",
  "macro_queues",
  "macro_user_id",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "reqwest 0.13.4",
  "rootcause",
  "search_processing_service_url",
  "serde_json",
  "sha2 0.10.9",
- "slack_integration",
- "sqlx",
- "tokio",
- "tokio-util",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "slack_integration"
-version = "0.1.0"
-dependencies = [
- "entity_access",
  "slack_integration_core",
  "slack_integration_inbound",
  "slack_integration_outbound",
  "sqlx",
+ "tokio",
+ "tokio-util",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -25684,15 +25302,18 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "futures",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_user",
  "rootcause",
  "serde",
  "serde_json",
  "slack_integration_core",
+ "sqlx",
  "tokio",
  "tokio-util",
  "tower 0.5.3",
@@ -25711,9 +25332,11 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "connection_gateway_client",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "futures",
- "import",
+ "import_core",
+ "import_outbound",
  "macro_aws_config",
  "macro_queues",
  "macro_user_id",
@@ -25808,16 +25431,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "45e14297decde697ddf377c25752aead0927d5cfc89c2684d2af96901a4ceeea"
 
 [[package]]
-name = "soup"
-version = "0.1.0"
-dependencies = [
- "soup_core",
- "soup_inbound",
- "soup_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "soup-filter-cache-adapter"
 version = "0.1.0"
 dependencies = [
@@ -25852,7 +25465,7 @@ dependencies = [
  "postcard",
  "predicate-index",
  "serde",
- "soup",
+ "soup_core",
  "soup_types",
  "thiserror 2.0.18",
  "uuid",
@@ -25878,8 +25491,8 @@ dependencies = [
  "favorites_core",
  "filter_ast",
  "foreign_entity_core",
- "frecency",
  "frecency_core",
+ "frecency_outbound",
  "github_pull_requests_core",
  "grouping_types",
  "indexmap 2.14.0",
@@ -25915,23 +25528,25 @@ dependencies = [
  "axum-extra",
  "chrono",
  "cowlike",
- "crm",
- "email",
+ "crm_core",
+ "email_core",
+ "email_inbound",
  "email_thread_id",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "filter_ast",
  "grouping_types",
  "http-body-util",
  "item_filters",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_owner",
  "model_user",
  "non_empty",
  "pagination_types",
- "properties",
  "properties_types",
  "recursion",
  "rootcause",
@@ -25953,23 +25568,23 @@ dependencies = [
 name = "soup_outbound"
 version = "0.1.0"
 dependencies = [
- "activity",
+ "activity_core",
  "anyhow",
  "bot_id",
  "chrono",
  "cowlike",
  "document_sub_type",
- "email",
+ "email_core",
  "entity_kind",
  "filter_ast",
- "foreign_entity",
+ "foreign_entity_core",
  "grouping_types",
  "item_filters",
  "macro_db_migrator",
  "macro_user_id",
  "model_owner",
  "pagination_types",
- "properties",
+ "properties_outbound",
  "properties_types",
  "readonly_pool",
  "recursion",
@@ -25979,7 +25594,7 @@ dependencies = [
  "soup_types",
  "source_items",
  "sqlx",
- "system_properties",
+ "system_properties_core",
  "tokio",
  "tracing",
  "uuid",
@@ -25994,16 +25609,6 @@ dependencies = [
  "serde",
  "utoipa",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "soup_realtime"
-version = "0.1.0"
-dependencies = [
- "soup_realtime_core",
- "soup_realtime_inbound",
- "soup_realtime_outbound",
  "workspace-hack",
 ]
 
@@ -26030,32 +25635,34 @@ name = "soup_realtime_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_session",
- "ai_chat",
- "call",
- "channels",
+ "ai_chat_core",
+ "call_core",
+ "channels_core",
  "chrono",
  "documents",
- "email",
- "entity_access",
+ "email_core",
+ "entity_access_core",
  "entity_kind",
- "folder",
+ "folder_core",
  "futures",
- "github_pull_requests",
+ "github_pull_requests_core",
  "kafka_util",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "model_owner",
- "project",
- "properties",
+ "project_core",
+ "properties_core",
  "properties_types",
  "rdkafka",
  "rootcause",
  "serde_json",
  "soup_realtime_core",
  "soup_realtime_outbound",
- "system_properties",
- "time_tracking",
+ "system_properties_core",
+ "time_tracking_core",
  "tokio",
  "tokio-retry",
  "tracing",
@@ -26068,10 +25675,11 @@ name = "soup_realtime_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_session",
- "entity_access",
+ "entity_access_core",
  "entity_kind",
  "kafka_util",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
  "rdkafka",
  "rootcause",
@@ -26560,16 +26168,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d7beae5182595e9a8b683fa98c4317f956c9a2dec3b9716990d20023cc60c766"
 
 [[package]]
-name = "static_file"
-version = "0.1.0"
-dependencies = [
- "static_file_core",
- "static_file_inbound",
- "static_file_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "static_file_core"
 version = "0.1.0"
 dependencies = [
@@ -26617,7 +26215,7 @@ dependencies = [
 name = "static_file_service"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_correlation_inbound",
  "anyhow",
  "aws-sdk-dynamodb",
  "aws-sdk-s3",
@@ -26627,7 +26225,9 @@ dependencies = [
  "chrono",
  "doppler-config",
  "macro_auth",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
  "macro_aws_config",
  "macro_config",
  "macro_cors",
@@ -26810,17 +26410,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "stripe_inbox"
-version = "0.1.0"
-dependencies = [
- "stripe_inbox_core",
- "stripe_inbox_inbound",
- "stripe_inbox_outbound",
- "stripe_sdk_types",
- "workspace-hack",
-]
-
-[[package]]
 name = "stripe_inbox_core"
 version = "0.1.0"
 dependencies = [
@@ -26978,16 +26567,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 
 [[package]]
-name = "suggestion_generation"
-version = "0.1.0"
-dependencies = [
- "suggestion_generation_core",
- "suggestion_generation_inbound",
- "suggestion_generation_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "suggestion_generation_core"
 version = "0.1.0"
 dependencies = [
@@ -26998,8 +26577,8 @@ dependencies = [
  "bot_id",
  "chrono",
  "chrono-tz",
- "feature_flags",
  "feature_flags_core",
+ "feature_flags_outbound",
  "futures",
  "macro_tower_layers",
  "macro_user_id",
@@ -27029,16 +26608,17 @@ dependencies = [
  "axum",
  "chrono",
  "chrono-tz",
- "feature_flags",
+ "feature_flags_core",
  "http-body-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "rootcause",
- "scheduled_action",
+ "scheduled_action_core",
  "serde",
  "serde_json",
  "suggestion_generation_core",
- "suggestions",
+ "suggestions_core",
  "tokio",
  "tower 0.5.3",
  "tracing",
@@ -27059,43 +26639,13 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "rootcause",
- "scheduled_action",
+ "scheduled_action_core",
  "sqlx",
  "strum 0.27.2",
  "suggestion_generation_core",
- "suggestions",
+ "suggestions_core",
  "thiserror 2.0.18",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "suggestions"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "chrono",
- "chrono-tz",
- "entity_kind",
- "feature_flags",
- "futures",
- "macro_authorization",
- "macro_db_migrator",
- "macro_user_id",
- "macro_uuid",
- "model_owner",
- "model_user",
- "rootcause",
- "serde_json",
- "sqlx",
- "suggestions_core",
- "suggestions_db_utils",
- "suggestions_inbound",
- "suggestions_outbound",
- "thiserror 2.0.18",
- "tokio",
- "tower 0.5.3",
  "workspace-hack",
 ]
 
@@ -27140,28 +26690,33 @@ dependencies = [
 name = "suggestions_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_correlation",
+ "agent_attribution",
  "agent_session",
  "async-trait",
  "axum",
  "bot_id",
- "channels",
+ "channels_core",
  "chrono",
  "chrono-tz",
  "documents",
- "email",
+ "email_core",
  "entity_kind",
- "entity_registry",
- "feature_flags",
- "folder",
+ "entity_registry_core",
+ "entity_registry_inbound",
+ "feature_flags_core",
+ "feature_flags_outbound",
+ "folder_core",
  "futures",
  "kafka_util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
  "macro_uuid",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "model_owner",
  "model_user",
  "rdkafka",
@@ -27187,9 +26742,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
- "email",
+ "email_core",
+ "email_outbound",
  "email_utils",
- "entity_access",
+ "entity_access_core",
  "entity_access_outbound",
  "entity_kind",
  "futures",
@@ -27384,7 +26940,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
- "document_sync",
+ "document_sync_core",
  "macro_sync_service_jwt",
  "reqwest 0.13.4",
  "serde",
@@ -27447,15 +27003,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "system_properties"
-version = "0.1.0"
-dependencies = [
- "system_properties_core",
- "system_properties_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "system_properties_core"
 version = "0.1.0"
 dependencies = [
@@ -27502,16 +27049,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "system_status"
-version = "0.1.0"
-dependencies = [
- "system_status_core",
- "system_status_inbound",
- "system_status_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "system_status_core"
 version = "0.1.0"
 dependencies = [
@@ -27535,7 +27072,8 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "http-body-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_error_response",
  "model_user",
  "rootcause",
@@ -27619,16 +27157,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "task_date_firings"
-version = "0.1.0"
-dependencies = [
- "task_date_firings_core",
- "task_date_firings_inbound",
- "task_date_firings_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "task_date_firings_core"
 version = "0.1.0"
 dependencies = [
@@ -27652,12 +27180,13 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "kafka_util",
- "macro_event_broker",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "properties_core",
  "properties_types",
  "rdkafka",
  "rootcause",
- "system_properties",
+ "system_properties_core",
  "task_date_firings_core",
  "tokio",
  "tokio-util",
@@ -27688,7 +27217,8 @@ name = "task_dedup"
 version = "0.1.0"
 dependencies = [
  "agent_loop",
- "ai_usage",
+ "ai_usage_core",
+ "ai_usage_outbound",
  "anyhow",
  "async-trait",
  "automod",
@@ -27738,7 +27268,7 @@ name = "task_dedup_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_loop",
- "ai_usage",
+ "ai_usage_core",
  "anyhow",
  "async-trait",
  "connection_gateway_client",
@@ -27752,19 +27282,10 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
- "system_properties",
+ "system_properties_core",
  "task_dedup_core",
  "tracing",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "task_templates"
-version = "0.1.0"
-dependencies = [
- "task_templates_core",
- "task_templates_outbound",
  "workspace-hack",
 ]
 
@@ -27794,17 +27315,6 @@ dependencies = [
  "task_templates_core",
  "thiserror 2.0.18",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "team_agents"
-version = "0.1.0"
-dependencies = [
- "team_agents",
- "team_agents_core",
- "team_agents_inbound",
- "team_agents_outbound",
  "workspace-hack",
 ]
 
@@ -27848,9 +27358,11 @@ dependencies = [
  "axum",
  "bot_id",
  "chrono",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "hosted_runtimes",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -27885,7 +27397,8 @@ dependencies = [
  "connection_gateway_websocket_url",
  "document_cognition_service_url",
  "document_storage_service_url",
- "entity_access",
+ "entity_access_core",
+ "entity_access_inbound",
  "entity_kind",
  "harness_id",
  "hosted_runtimes",
@@ -27896,7 +27409,7 @@ dependencies = [
  "mcp_service_url",
  "model_notifications",
  "nom 8.0.0",
- "notification",
+ "notification_core",
  "reqwest 0.13.4",
  "rootcause",
  "scheduled_action_service_url",
@@ -27904,16 +27417,18 @@ dependencies = [
  "serde_json",
  "service_url",
  "sqlx",
+ "stripe_sdk_types",
  "strum 0.27.2",
  "team_agents_core",
- "teams",
+ "teams_core",
  "telemetry_intake_url",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
  "tracing",
  "url",
- "user_api_key",
+ "user_api_key_core",
+ "user_api_key_outbound",
  "uuid",
  "workspace-hack",
  "zeroize",
@@ -27940,15 +27455,6 @@ dependencies = [
  "sqlx",
  "strum 0.27.2",
  "utoipa",
- "workspace-hack",
-]
-
-[[package]]
-name = "teammate_billing"
-version = "0.1.0"
-dependencies = [
- "teammate_billing_core",
- "teammate_billing_outbound",
  "workspace-hack",
 ]
 
@@ -27995,24 +27501,16 @@ name = "teammate_dm_backfill"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "channels",
+ "channels_core",
  "channels_outbound",
  "datastore_env_vars",
  "macro_entrypoint",
  "macro_user_id",
  "sqlx",
- "teams",
+ "teams_core",
+ "teams_outbound",
  "tokio",
  "tracing",
- "workspace-hack",
-]
-
-[[package]]
-name = "teammate_work_log"
-version = "0.1.0"
-dependencies = [
- "teammate_work_log_core",
- "teammate_work_log_outbound",
  "workspace-hack",
 ]
 
@@ -28058,8 +27556,8 @@ dependencies = [
  "agent_mailbox",
  "chrono",
  "clap",
- "feature_flags",
- "macro_authorization",
+ "feature_flags_outbound",
+ "macro_authorization_inbound",
  "macro_env_var",
  "macro_service_urls",
  "macro_tower_layers",
@@ -28068,28 +27566,12 @@ dependencies = [
  "rootcause",
  "serde",
  "sqlx",
- "team_agents",
+ "team_agents_core",
+ "team_agents_inbound",
  "tokio",
  "tracing",
  "workspace-hack",
  "zeroize",
-]
-
-[[package]]
-name = "teams"
-version = "0.1.0"
-dependencies = [
- "entity_access",
- "macro_event_broker",
- "model_user",
- "notification",
- "roles_and_permissions",
- "stripe_sdk_types",
- "teams_core",
- "teams_inbound",
- "teams_outbound",
- "tokio",
- "workspace-hack",
 ]
 
 [[package]]
@@ -28139,13 +27621,15 @@ dependencies = [
  "async-trait",
  "axum",
  "bot_id",
- "entity_access",
- "macro_authorization",
+ "entity_access_core",
+ "entity_access_inbound",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
  "non_empty",
- "roles_and_permissions",
+ "roles_and_permissions_core",
  "rootcause",
  "schemars 1.2.1",
  "serde",
@@ -28168,7 +27652,8 @@ dependencies = [
 name = "teams_outbound"
 version = "0.1.0"
 dependencies = [
- "ai_billing",
+ "ai_billing_core",
+ "ai_billing_outbound",
  "analytics_client",
  "anyhow",
  "async-stripe",
@@ -28176,9 +27661,11 @@ dependencies = [
  "chrono",
  "contacts_core",
  "email_types",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
- "entity_registry",
+ "entity_access_inbound",
+ "entity_registry_core",
+ "entity_registry_outbound",
  "macro_db_migrator",
  "macro_event_broker_core",
  "macro_user_id",
@@ -28187,7 +27674,8 @@ dependencies = [
  "model_user",
  "non_empty",
  "permissions_types",
- "roles_and_permissions",
+ "roles_and_permissions_core",
+ "roles_and_permissions_outbound",
  "rootcause",
  "serde",
  "serde_json",
@@ -28389,19 +27877,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "time_tracking"
-version = "0.1.0"
-dependencies = [
- "activity",
- "entity_access",
- "macro_event_broker",
- "time_tracking_core",
- "time_tracking_inbound",
- "time_tracking_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "time_tracking_core"
 version = "0.1.0"
 dependencies = [
@@ -28434,9 +27909,10 @@ dependencies = [
  "async-trait",
  "axum",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "http-body-util",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "model_error_response",
  "model_user",
@@ -28464,13 +27940,15 @@ dependencies = [
  "connection_gateway_client",
  "entity_access_core",
  "entity_kind",
- "feature_flags",
+ "feature_flags_core",
+ "feature_flags_outbound",
  "macro_db_migrator",
- "macro_event_broker",
+ "macro_event_broker_core",
  "macro_user_id",
  "serde_json",
  "sqlx",
- "system_properties",
+ "system_properties_core",
+ "system_properties_outbound",
  "thiserror 2.0.18",
  "time_tracking_core",
  "tokio",
@@ -29304,16 +28782,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "unfurl"
-version = "0.1.0"
-dependencies = [
- "unfurl_core",
- "unfurl_inbound",
- "unfurl_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "unfurl_core"
 version = "0.1.0"
 dependencies = [
@@ -29378,7 +28846,9 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
- "unfurl",
+ "unfurl_core",
+ "unfurl_inbound",
+ "unfurl_outbound",
  "url",
  "utoipa",
  "utoipa-swagger-ui",
@@ -29494,24 +28964,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "universal_input"
-version = "0.1.0"
-dependencies = [
- "ai_billing",
- "ai_usage",
- "chrono",
- "macro_user_id",
- "serde",
- "serde_json",
- "tokio",
- "universal_input_core",
- "universal_input_inbound",
- "universal_input_outbound",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "universal_input_core"
 version = "0.1.0"
 dependencies = [
@@ -29539,19 +28991,24 @@ dependencies = [
 name = "universal_input_inbound"
 version = "0.1.0"
 dependencies = [
- "ai_billing",
- "ai_usage",
+ "ai_billing_core",
+ "ai_usage_core",
  "axum",
  "chrono",
- "jev_classifier",
- "macro_authorization",
+ "jev_classifier_core",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_user_id",
  "model_user",
  "rootcause",
+ "serde",
  "serde_json",
  "tokio",
  "tower 0.5.3",
  "universal_input_core",
+ "universal_input_outbound",
  "utoipa",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -29560,7 +29017,7 @@ name = "universal_input_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_loop",
- "ai_usage",
+ "ai_usage_core",
  "chrono",
  "macro_env_var",
  "macro_tower_layers",
@@ -29690,16 +29147,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
-name = "user_api_key"
-version = "0.1.0"
-dependencies = [
- "user_api_key_core",
- "user_api_key_inbound",
- "user_api_key_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "user_api_key_core"
 version = "0.1.0"
 dependencies = [
@@ -29724,7 +29171,8 @@ name = "user_api_key_inbound"
 version = "0.1.0"
 dependencies = [
  "axum",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_error_response",
  "serde",
  "thiserror 2.0.18",
@@ -29764,16 +29212,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "user_language"
-version = "0.1.0"
-dependencies = [
- "user_language_core",
- "user_language_inbound",
- "user_language_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "user_language_core"
 version = "0.1.0"
 dependencies = [
@@ -29791,7 +29229,8 @@ name = "user_language_inbound"
 version = "0.1.0"
 dependencies = [
  "axum",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "model_error_response",
  "model_user",
  "thiserror 2.0.18",
@@ -30359,16 +29798,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "web_search"
-version = "0.1.0"
-dependencies = [
- "web_search_core",
- "web_search_inbound",
- "web_search_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "web_search_core"
 version = "0.1.0"
 dependencies = [
@@ -30394,17 +29823,20 @@ dependencies = [
 name = "web_search_inbound"
 version = "0.1.0"
 dependencies = [
- "ai_billing",
+ "ai_billing_core",
+ "ai_billing_inbound",
  "ai_toolset",
- "ai_usage",
+ "ai_usage_core",
  "async-trait",
  "axum",
  "axum-extra",
- "macro_authorization",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
  "macro_user_id",
  "macro_uuid",
  "model_user",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_inbound",
  "rootcause",
  "serde",
  "serde_json",
@@ -30448,18 +29880,6 @@ dependencies = [
  "objc2-foundation",
  "url",
  "web-sys",
-]
-
-[[package]]
-name = "webhook"
-version = "0.1.0"
-dependencies = [
- "call",
- "documents",
- "webhook_core",
- "webhook_inbound",
- "webhook_outbound",
- "workspace-hack",
 ]
 
 [[package]]
@@ -30511,28 +29931,32 @@ version = "0.1.0"
 dependencies = [
  "agent_mail_events",
  "agent_session",
- "agent_trigger",
+ "agent_trigger_core",
  "anyhow",
  "axum",
  "axum-extra",
  "bot_id",
- "call",
+ "call_core",
  "channel_sender",
- "channels",
+ "channels_core",
  "chrono",
  "documents",
  "futures",
  "kafka_util",
- "macro_authorization",
- "macro_event_broker",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_event_broker_core",
+ "macro_event_broker_outbound",
  "macro_user_id",
- "messages",
+ "messages_core",
+ "messages_outbound",
  "model_error_response",
  "model_user",
  "opentelemetry",
  "opentelemetry_sdk",
  "password_events",
- "rate_limit",
+ "rate_limit_core",
+ "rate_limit_inbound",
  "rdkafka",
  "rootcause",
  "serde",
@@ -30628,9 +30052,10 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
- "external_chat",
+ "external_chat_core",
+ "external_chat_outbound",
  "macro_db_migrator",
  "macro_user_id",
  "sqlx",
@@ -30638,7 +30063,8 @@ dependencies = [
  "tokio-util",
  "uuid",
  "whatsapp_fake_server",
- "whatsapp_linked",
+ "whatsapp_linked_core",
+ "whatsapp_linked_outbound",
  "whatsapp_session_service",
  "whatsapp_store_pg",
  "whatsmeow",
@@ -30676,35 +30102,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "whatsapp_linked"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "bot_id",
- "chrono",
- "entity_access",
- "entity_access_db_utils",
- "entity_access_outbound",
- "external_chat",
- "harness_id",
- "macro_authorization",
- "macro_db_migrator",
- "macro_user_id",
- "model_user",
- "permissions_types",
- "rootcause",
- "serde_json",
- "sqlx",
- "tower 0.5.3",
- "uuid",
- "whatsapp_linked_core",
- "whatsapp_linked_inbound",
- "whatsapp_linked_outbound",
- "workspace-hack",
-]
-
-[[package]]
 name = "whatsapp_linked_core"
 version = "0.1.0"
 dependencies = [
@@ -30727,15 +30124,33 @@ dependencies = [
 name = "whatsapp_linked_inbound"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "axum",
- "external_chat",
- "macro_authorization",
+ "bot_id",
+ "chrono",
+ "entity_access_core",
+ "entity_access_db_utils",
+ "entity_access_outbound",
+ "external_chat_core",
+ "external_chat_inbound",
+ "external_chat_outbound",
+ "harness_id",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_db_migrator",
+ "macro_user_id",
+ "model_user",
+ "permissions_types",
+ "rootcause",
  "serde",
  "serde_json",
+ "sqlx",
+ "tower 0.5.3",
  "tracing",
  "utoipa",
  "uuid",
  "whatsapp_linked_core",
+ "whatsapp_linked_outbound",
  "workspace-hack",
 ]
 
@@ -30745,12 +30160,13 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "chrono",
- "entity_access",
+ "entity_access_core",
  "entity_access_db_utils",
  "entity_access_outbound",
  "entity_kind",
  "entity_registry_db_utils",
- "external_chat",
+ "external_chat_core",
+ "external_chat_outbound",
  "image",
  "macro_db_migrator",
  "macro_user_id",
@@ -30778,7 +30194,8 @@ dependencies = [
  "chrono",
  "datastore_env_vars",
  "doppler-config",
- "external_chat",
+ "external_chat_core",
+ "external_chat_outbound",
  "futures",
  "macro_aws_config",
  "macro_config",
@@ -30801,7 +30218,8 @@ dependencies = [
  "tracing-subscriber",
  "uuid",
  "whatsapp_fake_server",
- "whatsapp_linked",
+ "whatsapp_linked_core",
+ "whatsapp_linked_outbound",
  "whatsapp_store_pg",
  "whatsmeow",
  "whatsmeow_signal",
@@ -31479,14 +30897,6 @@ dependencies = [
  "group 0.14.0",
  "hybrid-array",
  "primefield",
-]
-
-[[package]]
-name = "work_feed"
-version = "0.1.0"
-dependencies = [
- "work_feed_core",
- "workspace-hack",
 ]
 
 [[package]]

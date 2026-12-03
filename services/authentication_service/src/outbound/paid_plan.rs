@@ -2,10 +2,7 @@
 //! paid plan. The plan is the team subscription's, read through `teams`.
 
 use hosted_runtimes::domain::ports::{PaidPlan, PaidPlanError};
-use teams::domain::{
-    model::CustomerError,
-    subscription_terms::{TeamSubscriptionError, TeamSubscriptionTerms},
-};
+use {teams_core::model::CustomerError, teams_core::subscription_terms::TeamSubscriptionError, teams_core::subscription_terms::TeamSubscriptionTerms};
 use uuid::Uuid;
 
 #[cfg(test)]

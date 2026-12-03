@@ -5,7 +5,7 @@
 //! credential, so there is nothing left to decide and nothing here should look
 //! like a decision.
 
-use connectors::guarded_http::{self, AddressPolicy};
+use {connectors_outbound::guarded_http, connectors_outbound::guarded_http::AddressPolicy};
 use http_body_util::{BodyDataStream, BodyExt};
 
 use agent_egress_core::error::EgressError;

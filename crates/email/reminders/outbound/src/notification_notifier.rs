@@ -8,8 +8,8 @@ use std::collections::HashSet;
 use entity_kind::EntityType;
 use macro_user_id::cowlike::CowLike;
 use model_notifications::ReminderMetadata;
-use notification::domain::models::SendNotificationRequestBuilder;
-use notification::domain::service::NotificationIngress;
+use notification_core::models::SendNotificationRequestBuilder;
+use notification_core::service::NotificationIngress;
 
 use reminders_core::models::DueReminder;
 use reminders_core::ports::ReminderNotifier;

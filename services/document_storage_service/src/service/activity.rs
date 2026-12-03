@@ -5,27 +5,27 @@
 //! owning domain's mapping. All semantics live in the domain crates; all
 //! machinery lives in the `activity` crate. These arms are pure wiring.
 
-use activity::Ingest;
+use activity_core::Ingest;
 use agent_session::domain::events::AgentSessionLifecycleMacroEvent;
-use ai_chat::domain::events::ChatMacroEvent;
-use call::domain::events::CallMacroEvent;
-use channels::domain::broker_events::ChannelMacroEvent;
+use ai_chat_core::events::ChatMacroEvent;
+use call_core::events::CallMacroEvent;
+use channels_core::broker_events::ChannelMacroEvent;
 use databases::domain::events::DatabaseMacroEvent;
 use documents_hex::domain::events::DocumentMacroEvent;
-use email::domain::events::EmailMacroEvent;
-use forms::domain::events::FormMacroEvent;
-use macro_event_broker::MacroEvent as _;
-use messages::outbound::broker::MessageMacroEvent;
-use project::domain::events::InitiativeMacroEvent;
-use projects_hex::domain::events::ProjectMacroEvent;
-use properties::domain::events::PropertyMacroEvent;
-use time_tracking::domain::events::TimeEntryMacroEvent;
+use email_core::events::EmailMacroEvent;
+use forms_core::events::FormMacroEvent;
+use macro_event_broker_core::MacroEvent as _;
+use messages_outbound::broker::MessageMacroEvent;
+use project_core::events::InitiativeMacroEvent;
+use folder_core::events::ProjectMacroEvent;
+use properties_core::events::PropertyMacroEvent;
+use time_tracking_core::events::TimeEntryMacroEvent;
 
 #[allow(clippy::enum_variant_names)]
 mod source {
     use super::*;
 
-    macro_event_broker::declare_topics!(
+    macro_event_broker_core::declare_topics!(
         ActivitySourceEvent:
             DocumentMacroEvent,
             ChannelMacroEvent,
@@ -54,12 +54,12 @@ pub(crate) async fn ingest(
     event: ActivitySourceEvent,
     editing_activity: &impl documents_hex::domain::ports::EditingActivityStore,
 ) -> Ingest {
-    fn arm<E: activity::ActivitySource>(envelope: &macro_event_broker::Event<E>) -> Ingest {
+    fn arm<E: activity_core::ActivitySource>(envelope: &macro_event_broker_core::Event<E>) -> Ingest {
         envelope.event.ingest(envelope.event_id)
     }
 
     let correlation = event.agent_correlation_id();
-    agent_correlation::context::scope(correlation, async {
+    agent_attribution::context::scope(correlation, async {
         match event {
             ActivitySourceEvent::DocumentMacroEvent(e) => {
                 let envelope = e.event();
@@ -73,7 +73,7 @@ pub(crate) async fn ingest(
             ActivitySourceEvent::ChannelMacroEvent(e) => arm(e.event()),
             ActivitySourceEvent::MessageMacroEvent(e) => {
                 let envelope = e.event();
-                channels::domain::activity::ingest_message_event(envelope.event_id, &envelope.event)
+                channels_core::activity::ingest_message_event(envelope.event_id, &envelope.event)
             }
             ActivitySourceEvent::ChatMacroEvent(e) => arm(e.event()),
             ActivitySourceEvent::ProjectMacroEvent(e) => arm(e.event()),
@@ -90,4 +90,4 @@ pub(crate) async fn ingest(
     .await
 }
 
-pub(crate) use activity::outbound::entity_access_audience::EntityAccessActivityAudience;
+pub(crate) use activity_outbound::entity_access_audience::EntityAccessActivityAudience;

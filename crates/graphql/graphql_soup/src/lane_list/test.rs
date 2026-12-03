@@ -1,18 +1,12 @@
 use std::{collections::VecDeque, sync::Mutex as StdMutex, time::Duration};
 
 use chrono::{DateTime, TimeZone, Utc};
-use email::domain::models::{PreviewView, PreviewViewStandardLabel};
+use {email_core::models::PreviewView, email_core::models::PreviewViewStandardLabel};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
 use pagination_types::{Base64Str, Cursor, CursorWithValAndFilter, Paginated, PaginatedCursor};
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
-use soup::domain::{
-    models::{
-        EnrichedSoupItem, GroupedSortRequest, IntoSoupReqAst, SoupDocumentServerFacts, SoupErr,
-        SoupPropertiesField, SoupType, grouping::ItemGroupingInfo,
-    },
-    ports::SoupOutput,
-};
+use {soup_core::models::EnrichedSoupItem, soup_core::models::GroupedSortRequest, soup_core::models::IntoSoupReqAst, soup_core::models::SoupDocumentServerFacts, soup_core::models::SoupErr, soup_core::models::SoupPropertiesField, soup_core::models::SoupType, soup_core::models::grouping::ItemGroupingInfo, soup_core::ports::SoupOutput};
 use soup_types::document::SoupDocument;
 use uuid::Uuid;
 
@@ -138,9 +132,9 @@ impl SoupService for ChunkedSoup {
     async fn group_labels<'a>(
         &'a self,
         _user_id: MacroUserIdStr<'a>,
-        _group_by: &'a soup::domain::models::grouping::GroupByField,
+        _group_by: &'a soup_core::models::grouping::GroupByField,
         _keys: &'a [String],
-    ) -> Result<soup::domain::models::grouping::GroupLabels, SoupErr> {
+    ) -> Result<soup_core::models::grouping::GroupLabels, SoupErr> {
         Ok(Default::default())
     }
 

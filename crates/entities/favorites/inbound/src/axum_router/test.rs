@@ -3,12 +3,10 @@ use std::sync::{Arc, Mutex};
 
 use axum::http::header;
 use chrono::{TimeZone, Utc};
-use entity_access::domain::ports::NoOpEntityAccessService;
+use entity_access_core::ports::NoOpEntityAccessService;
 use entity_kind::Entity;
 use http_body_util::BodyExt;
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
 use rootcause::Report;
@@ -38,10 +36,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
@@ -88,7 +86,7 @@ fn collection() -> Vec<Favorite> {
 impl FavoritesService for FakeFavoritesService {
     async fn add_favorite(
         &self,
-        _receipt: &entity_access::domain::models::EntityAccessReceipt<FavoriteView>,
+        _receipt: &entity_access_core::models::EntityAccessReceipt<FavoriteView>,
     ) -> Result<Favorite, FavoritesError> {
         unimplemented!("the list boundary does not add favorites")
     }
@@ -150,7 +148,7 @@ fn build_router(service: FakeFavoritesService) -> axum::Router {
     favorites_router(FavoritesRouterState::new(
         Arc::new(service),
         Arc::new(NoOpEntityAccessService),
-        macro_authorization::MacroAuthorizationState::new(Arc::new(FakeAuthorizationService)),
+        macro_authorization_inbound::MacroAuthorizationState::new(Arc::new(FakeAuthorizationService)),
     ))
 }
 

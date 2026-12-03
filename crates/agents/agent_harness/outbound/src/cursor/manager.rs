@@ -160,8 +160,8 @@ pub struct CursorContainerManager<Sessions, Keys, Repositories, Store> {
     base_url: String,
     sessions: Sessions,
     repositories: Arc<Repositories>,
-    usage: Arc<dyn ai_usage::UsageRecorder>,
-    admission: Arc<dyn ai_billing::AiAdmissionService>,
+    usage: Arc<dyn ai_usage_core::UsageRecorder>,
+    admission: Arc<dyn ai_billing_core::AiAdmissionService>,
     pull_requests: Option<Arc<dyn agent_session::domain::pull_request::SessionPullRequests>>,
     working_branches:
         Option<Arc<dyn agent_session::domain::working_branch::SessionWorkingBranches>>,
@@ -232,7 +232,7 @@ where
         base_url: String,
         sessions: Sessions,
         repositories: Arc<Repositories>,
-        usage: Arc<dyn ai_usage::UsageRecorder>,
+        usage: Arc<dyn ai_usage_core::UsageRecorder>,
         journal: PostgresJournal,
         pending: PendingCommands,
     ) -> Self {
@@ -243,7 +243,7 @@ where
             sessions,
             repositories,
             usage,
-            admission: Arc::new(ai_billing::DisabledAiAdmissionService),
+            admission: Arc::new(ai_billing_core::DisabledAiAdmissionService),
             pull_requests: None,
             working_branches: None,
             journal_storage: JournalStorage::Postgres {
@@ -302,8 +302,8 @@ where
             base_url,
             sessions,
             repositories,
-            usage: Arc::new(ai_usage::NoOpUsageRecorder),
-            admission: Arc::new(ai_billing::DisabledAiAdmissionService),
+            usage: Arc::new(ai_usage_core::NoOpUsageRecorder),
+            admission: Arc::new(ai_billing_core::DisabledAiAdmissionService),
             pull_requests: None,
             working_branches: None,
             journal_storage: JournalStorage::Memory,
@@ -312,7 +312,7 @@ where
     }
 
     /// Configure admission for Macro-funded helpers, not the owner's Cursor runtime.
-    pub fn with_admission(mut self, admission: Arc<dyn ai_billing::AiAdmissionService>) -> Self {
+    pub fn with_admission(mut self, admission: Arc<dyn ai_billing_core::AiAdmissionService>) -> Self {
         self.admission = admission;
         self
     }

@@ -8,8 +8,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use connectors::inbound::{ConnectorChange, ConnectorHook};
-use connectors::{ConnectorId, ConnectorKey};
+use {connectors_inbound::ConnectorChange, connectors_inbound::ConnectorHook};
+use {connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey};
 use granola_sync_core::{models::*, service::SyncService};
 use std::sync::Arc;
 use tracing::Instrument as _;

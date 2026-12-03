@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use bots::domain::models::AgentMcpServer;
+use bots_core::models::AgentMcpServer;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;

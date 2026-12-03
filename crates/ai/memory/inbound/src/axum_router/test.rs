@@ -1,6 +1,6 @@
 use super::*;
 use axum::{body::Body, http::Request};
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use memory_core::{Memory, Result, models::Activity};
 use model_user::UserContext;
 use rootcause::Report;
@@ -32,12 +32,12 @@ impl MacroAuthorizationService for FakeAuthorization {
         &self,
         jwt: &str,
     ) -> std::result::Result<
-        macro_authorization::ValidatedCredential,
+        macro_authorization_core::models::ValidatedCredential,
         Report<MacroAuthorizationError>,
     > {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(

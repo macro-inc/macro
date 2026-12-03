@@ -17,7 +17,7 @@ use embedding::{Content, KeyedEmbedding, LabeledEmbedding, Match, SearchResults,
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use system_properties::{StatusOption, SystemPropertyKey};
+use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 
 use task_dedup_core::models::{TaskDedupError, TaskDuplicate, TaskSearchParameters};
 use task_dedup_core::ports::TaskMatchRepo;

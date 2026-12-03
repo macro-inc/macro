@@ -4,7 +4,7 @@ use opensearch_client::{
     date_format::EpochMillis,
     upsert::{project::UpsertProjectArgs, properties::IndexedProperty},
 };
-use properties::outbound::entity_properties_get_query::get_entity_properties_for_index;
+use properties_outbound::entity_properties_get_query::get_entity_properties_for_index;
 use properties_types::EntityType;
 use sqs_client::search::project::UpsertProject;
 

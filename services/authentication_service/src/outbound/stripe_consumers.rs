@@ -6,30 +6,25 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use ai_billing::BillingService;
-use ai_billing::outbound::stripe_gateway::{
-    PAYER_METADATA_KEY, PURPOSE_AI_CREDIT_RELOAD, PURPOSE_AI_CREDITS, PURPOSE_AI_OVERAGE,
-    PURPOSE_METADATA_KEY, RELOAD_METADATA_KEY,
-};
+use ai_billing_core::BillingService;
+use {ai_billing_outbound::stripe_gateway::PAYER_METADATA_KEY, ai_billing_outbound::stripe_gateway::PURPOSE_AI_CREDIT_RELOAD, ai_billing_outbound::stripe_gateway::PURPOSE_AI_CREDITS, ai_billing_outbound::stripe_gateway::PURPOSE_AI_OVERAGE, ai_billing_outbound::stripe_gateway::PURPOSE_METADATA_KEY, ai_billing_outbound::stripe_gateway::RELOAD_METADATA_KEY};
 use analytics_client::{AnalyticsClient, MetaActionSource, MetaUserData};
-use gtm_invite::domain::ports::GtmInviteService;
+use gtm_invite_core::ports::GtmInviteService;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use roles_and_permissions::domain::model::SubscriptionStatus as RoleStatus;
-use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
+use roles_and_permissions_core::model::SubscriptionStatus as RoleStatus;
+use roles_and_permissions_core::port::UserRolesAndPermissionsService;
 use serde::Serialize;
 use stripe::{CustomerId, EventId};
-use stripe_inbox::StripeSdk;
-use stripe_inbox::domain::model::{ApplyError, Consumer};
-use stripe_inbox::domain::ports::{EventConsumers, InboxRepo, StripeReader};
-use stripe_inbox::outbound::sdk::customers::StripeCustomers;
-use stripe_inbox::outbound::sdk::model::{
-    BillingInboxEvent, CheckoutFacts, Delivery, InvoiceFacts, SubscriptionChange, SubscriptionFacts,
-};
+use stripe_sdk_types::StripeSdk;
+use {stripe_inbox_core::model::ApplyError, stripe_inbox_core::model::Consumer};
+use {stripe_inbox_core::ports::EventConsumers, stripe_inbox_core::ports::InboxRepo, stripe_inbox_core::ports::StripeReader};
+use stripe_inbox_outbound::sdk::customers::StripeCustomers;
+use {stripe_inbox_outbound::sdk::model::BillingInboxEvent, stripe_inbox_outbound::sdk::model::CheckoutFacts, stripe_inbox_outbound::sdk::model::Delivery, stripe_inbox_outbound::sdk::model::InvoiceFacts, stripe_inbox_outbound::sdk::model::SubscriptionChange, stripe_inbox_outbound::sdk::model::SubscriptionFacts};
 use team_id::TeamId;
-use teams::domain::model::TeamError;
-use teams::domain::team_repo::TeamService;
-use teams::outbound::sdk::SeatPrices;
+use teams_core::model::TeamError;
+use teams_core::team_repo::TeamService;
+use teams_outbound::sdk::SeatPrices;
 
 use crate::domain::stripe_consumers::{
     Conversion, PersonalAccess, PersonalDecision, PersonalUpdate, TeamBinding, TeamState,
@@ -72,7 +67,7 @@ impl<Roles, Teams, Billing, Gtm, Repo, Reader> EventConsumers<StripeSdk>
     for StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader>
 where
     Roles: UserRolesAndPermissionsService,
-    Teams: TeamService<teams::StripeSdk>,
+    Teams: TeamService<stripe_sdk_types::StripeSdk>,
     Billing: BillingService,
     Gtm: GtmInviteService,
     Repo: InboxRepo<StripeSdk>,
@@ -146,7 +141,7 @@ impl<Roles, Teams, Billing, Gtm, Repo, Reader>
     StripeConsumers<Roles, Teams, Billing, Gtm, Repo, Reader>
 where
     Roles: UserRolesAndPermissionsService,
-    Teams: TeamService<teams::StripeSdk>,
+    Teams: TeamService<stripe_sdk_types::StripeSdk>,
     Billing: BillingService,
     Gtm: GtmInviteService,
     Repo: InboxRepo<StripeSdk>,
@@ -373,8 +368,8 @@ where
     async fn sync_periods(
         &self,
         payer: &MacroUserIdStr<'_>,
-        period: Option<ai_billing::domain::BillingPeriod>,
-        verified: Vec<ai_billing::domain::period::SubscriptionPeriod>,
+        period: Option<ai_billing_core::BillingPeriod>,
+        verified: Vec<ai_billing_core::period::SubscriptionPeriod>,
     ) -> Result<(), ApplyError> {
         if let Some(period) = period {
             self.billing

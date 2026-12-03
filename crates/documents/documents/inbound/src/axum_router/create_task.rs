@@ -4,13 +4,11 @@ use super::DocumentRejection;
 use axum::{Json, extract::State};
 use base64::Engine;
 use documents_core::adapters::DocumentAdapters;
-use entity_access::domain::models::MemberTeamRole;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::{
-    OptionalMacroUserTeamExtractorV2, ProjectBodyAccessLevelExtractorV2,
-};
-use entity_registry::CreationPrincipalExtractor;
-use macro_authorization::MacroAuthorizationService;
+use entity_access_core::models::MemberTeamRole;
+use entity_access_core::ports::EntityAccessService;
+use {entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2, entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2};
+use entity_registry_inbound::CreationPrincipalExtractor;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use permissions_types::share_permission::access_level::{AccessLevel, EditAccessLevel};
 
 use super::DocumentRouterState;
@@ -61,7 +59,7 @@ pub async fn create_task_handler<
 
         // A session that may not share gets a private task by default
         // (`CreateTaskRequest::share_with_team`) that is still numbered in its team.
-        let team_id = if req.share_with_team || !agent_correlation::context::may_share() {
+        let team_id = if req.share_with_team || !agent_attribution::context::may_share() {
             optional_team
                 .entity_access_receipt
                 .map(|team| macro_uuid::string_to_uuid(&team.entity().entity_id).unwrap())

@@ -1,4 +1,4 @@
-use entity_access::domain::models::AccessError;
+use entity_access_core::models::AccessError;
 
 use super::can_view_from;
 

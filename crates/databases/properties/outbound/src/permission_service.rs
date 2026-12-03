@@ -2,11 +2,8 @@
 
 use std::sync::Arc;
 
-use entity_access::domain::models::{
-    AccessError, Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission,
-    EntityType as AccessEntityType,
-};
-use entity_access::domain::ports::EntityAccessService;
+use {entity_access_core::models::AccessError, entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType as AccessEntityType};
+use entity_access_core::ports::EntityAccessService;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
@@ -100,7 +97,7 @@ fn storage_entity_type(entity_type: AccessEntityType) -> anyhow::Result<StorageE
         .ok_or_else(|| anyhow::anyhow!("Unsupported property target type"))
 }
 
-fn access_receipt<T: entity_access::domain::models::RequiredPermission>(
+fn access_receipt<T: entity_access_core::models::RequiredPermission>(
     auth: EntityAccessAuth,
     entity_id: &str,
     entity_type: AccessEntityType,

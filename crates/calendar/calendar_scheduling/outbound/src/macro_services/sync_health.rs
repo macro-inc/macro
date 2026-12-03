@@ -1,7 +1,5 @@
 //! Whether a host's calendars are current enough to offer their free time.
-use calendar_events::domain::models::{
-    CalendarFreshness, CalendarSyncFailure, CalendarSyncHealth, VisibleCalendar,
-};
+use {calendar_events_core::models::CalendarFreshness, calendar_events_core::models::CalendarSyncFailure, calendar_events_core::models::CalendarSyncHealth, calendar_events_core::models::VisibleCalendar};
 use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 

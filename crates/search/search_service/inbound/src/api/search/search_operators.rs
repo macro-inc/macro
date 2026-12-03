@@ -41,7 +41,7 @@ use opensearch_client::search::documents::PropertyFilterArg;
 use search_types::MatchType;
 use search_types::unified::SearchEntityFilters;
 use search_types::unified::is_searchable_file_type;
-use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
+use {system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
 
 use item_filters::{EmailLabelMatch, EmailTextMatch, EmailTextPart};

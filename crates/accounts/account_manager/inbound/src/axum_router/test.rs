@@ -4,11 +4,7 @@ use account_manager_core::{
     ports::ClaimedCredential,
 };
 use axum::{body::Body, http::Request};
-use macro_authorization::{
-    CredentialOrigin, InternalAuthConfig, JwtValidator, MacroAuthorizationError,
-    MacroAuthorizationServiceImpl, NoBotAuthorizer, NoUserApiKeyAuthorizer, ValidatedCredential,
-    ValidatedIdentity,
-};
+use {macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
 use rootcause::Report;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tower::ServiceExt;
@@ -137,7 +133,7 @@ fn requests(bearer: &str, code_execution: bool) -> Vec<(&'static str, Request<Bo
             .header("authorization", format!("Bearer {bearer}"))
             .header("content-type", "application/json");
         if code_execution {
-            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+            request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
         }
         request.body(Body::from(body)).unwrap()
     };

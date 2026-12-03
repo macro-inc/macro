@@ -124,7 +124,7 @@ async fn gemini_4_json_uses_a_sensitive_header_and_excludes_shared_models() {
 async fn every_gemini_model_replays_parallel_tools_through_one_path() {
     use crate::model::{gemini::GeminiModel, types::Model};
     use crate::{AgentLoop, StreamPart};
-    use ai_usage::NoOpUsageRecorder;
+    use ai_usage_core::NoOpUsageRecorder;
 
     for slug in ["gemini-4-hydrogen", "gemini-4-neon", "gemini-4-carbon"] {
         let owner =
@@ -348,7 +348,7 @@ async fn every_gemini_model_replays_parallel_tools_through_one_path() {
 async fn the_chat_span_records_the_final_chunks_cache_read_for_gemini() {
     use crate::{AgentLoop, StreamPart};
     use ai_toolset::AsyncToolCollection;
-    use ai_usage::NoOpUsageRecorder;
+    use ai_usage_core::NoOpUsageRecorder;
     use opentelemetry::trace::TracerProvider as _;
     use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
     use rig_core::client::CompletionClient;
@@ -476,7 +476,7 @@ fn replay_client(
 async fn gemini_tools_are_held_back_only_when_their_signatures_were_lost() {
     use crate::AgentLoop;
     use crate::model::{gemini::GeminiModel, types::Model};
-    use ai_usage::NoOpUsageRecorder;
+    use ai_usage_core::NoOpUsageRecorder;
 
     let signed_call = json!({"functionCall":{"id":"call-a","name":"lookup","args":{"name":"a"}},"thoughtSignature":"YQ=="});
     let unsigned_call = json!({"functionCall":{"id":"call-a","name":"lookup","args":{"name":"a"}}});
@@ -604,7 +604,7 @@ async fn gemini_tools_are_held_back_only_when_their_signatures_were_lost() {
 async fn a_response_rolled_back_at_an_unknown_tool_keeps_its_signature() {
     use crate::AgentLoop;
     use crate::model::{gemini::GeminiModel, types::Model};
-    use ai_usage::NoOpUsageRecorder;
+    use ai_usage_core::NoOpUsageRecorder;
 
     let missing = |id: &str| json!({"id": id, "name": "missing", "args": {"name": "x"}});
     let lookup = |id: &str| json!({"id": id, "name": "lookup", "args": {"name": "x"}});

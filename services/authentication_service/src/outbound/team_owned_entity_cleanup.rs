@@ -7,14 +7,12 @@ mod test;
 use std::{sync::Arc, time::Duration};
 
 use bot_id::BotId;
-use bots::domain::ports::TeamBotRoster;
+use bots_core::ports::TeamBotRoster;
 use document_storage_service_client::DocumentStorageServiceClient;
-use entity_registry::{EntityRecord, EntityRegistryService, Owner, RegisteredEntityType};
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use {entity_registry_core::EntityRecord, entity_registry_core::EntityRegistryService, entity_registry_core::Owner, entity_registry_core::RegisteredEntityType};
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use rootcause::{Report, compat::ReportAsError, prelude::*};
-use teams::domain::owned_entity_cleanup::{
-    OwnedEntityCleanup, OwnedEntityRef, TeamDeletionGuard, TeamDeletionOwner,
-};
+use {teams_core::owned_entity_cleanup::OwnedEntityCleanup, teams_core::owned_entity_cleanup::OwnedEntityRef, teams_core::owned_entity_cleanup::TeamDeletionGuard, teams_core::owned_entity_cleanup::TeamDeletionOwner};
 use uuid::Uuid;
 
 /// Internal service endpoints and the shared credential used for team cleanup.
@@ -27,7 +25,7 @@ pub struct TeamOwnedEntityCleanupConfig {
 /// [`OwnedEntityCleanup`] over the bot roster and the entity registry.
 #[derive(Clone)]
 pub struct TeamOwnedEntityCleanupAdapter<B, R> {
-    vault_metadata: Arc<dyn passwords::domain::ports::Repository>,
+    vault_metadata: Arc<dyn passwords_core::ports::Repository>,
     bots: B,
     registry: R,
     documents: Arc<DocumentStorageServiceClient>,
@@ -45,7 +43,7 @@ impl<B, R> TeamOwnedEntityCleanupAdapter<B, R> {
     /// The config's internal key is the fleet-wide service key validated by the
     /// agent harness and scheduled-action services.
     pub fn new(
-        vault_metadata: Arc<dyn passwords::domain::ports::Repository>,
+        vault_metadata: Arc<dyn passwords_core::ports::Repository>,
         bots: B,
         registry: R,
         documents: Arc<DocumentStorageServiceClient>,
@@ -97,7 +95,7 @@ impl<B, R> TeamOwnedEntityCleanupAdapter<B, R> {
 }
 
 struct PasswordsTeamDeletionGuard {
-    _lease: Box<dyn passwords::domain::ports::ItemLock>,
+    _lease: Box<dyn passwords_core::ports::ItemLock>,
 }
 impl std::fmt::Debug for PasswordsTeamDeletionGuard {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -118,7 +116,7 @@ where
         &self,
         team_id: Uuid,
     ) -> Result<Option<Box<dyn TeamDeletionGuard>>, Self::Err> {
-        use passwords::domain::models::{ItemId, TeamId};
+        use {passwords_core::models::ItemId, passwords_core::models::TeamId};
         let team = TeamId(team_id);
         if !self
             .vault_metadata

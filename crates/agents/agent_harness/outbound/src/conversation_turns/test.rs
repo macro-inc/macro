@@ -7,8 +7,8 @@ use agent_harness_core::model::{
     AgentKind, AgentRuntimeConfig, AnnounceOrigin, MentionOrigin, ReplyPlacement,
 };
 use agent_session::domain::agent_conversation::{AgentConversation, AgentConversationRepo};
-use bots::domain::ports::{AgentDmEligibility, BotError, MockBotRepo};
-use channels::domain::agent_dm::AgentDmRepo;
+use {bots_core::ports::AgentDmEligibility, bots_core::ports::BotError, bots_core::ports::MockBotRepo};
+use channels_core::agent_dm::AgentDmRepo;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -75,7 +75,7 @@ async fn setup(pool: PgPool) -> (PgConversationTurnStore, AgentSessionId, Uuid, 
         origin: agent_harness_core::model::SessionOrigin::Mention(MentionOrigin {
             trigger_origin: trigger_context::TriggerOrigin::Unknown,
             reply_placement: ReplyPlacement::Timeline,
-            parent: messages::domain::models::MessageParent::Channel(channel),
+            parent: messages_core::models::MessageParent::Channel(channel),
             thread_id: source,
             message_id: source,
             sender: user,

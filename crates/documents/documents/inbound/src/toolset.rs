@@ -54,15 +54,10 @@ use documents_core::{
     presentation::{NoPresentationFiles, PresentationFiles, PresentationService},
     word_document::WordDocumentFiles,
 };
-use entity_access::domain::{
-    models::{AccessError, BotAccessScope, EntityAccessReceipt, EntityType},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::BotAccessScope, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use lexical_client::LexicalClient;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::{
-    api::MessageServiceApi, models::MessageAttribution, ports::MessageError, service::MessageWrite,
-};
+use {messages_core::api::MessageServiceApi, messages_core::models::MessageAttribution, messages_core::ports::MessageError, messages_core::service::MessageWrite};
 use model_owner::CreationPrincipal;
 use std::sync::Arc;
 use sync_service_client::SyncServiceClient;
@@ -142,11 +137,11 @@ pub struct DocumentToolContext<
     pub document_permission_jwt_secret: String,
 
     /// Shared admission used by the domain AI-editing use case.
-    pub admission: Arc<dyn ai_billing::domain::admission::AiAdmissionService>,
+    pub admission: Arc<dyn ai_billing_core::admission::AiAdmissionService>,
 
     /// Records the token usage the editing worker reports. Defaults to a no-op;
     /// the chat path injects the real (Postgres-backed) recorder per request.
-    pub recorder: Arc<dyn ai_usage::UsageRecorder>,
+    pub recorder: Arc<dyn ai_usage_core::UsageRecorder>,
 
     /// The bot these tools act as, on behalf of the requesting user. Defaults
     /// to Macro AI; hosts running a specific agent set it with [`Self::with_actor`].
@@ -263,8 +258,8 @@ impl<
             photoshop_documents: Arc::new(PhotoshopService::new(Arc::new(NoPhotoshopFiles))),
             illustrator_documents: Arc::new(IllustratorService::new(Arc::new(NoIllustratorFiles))),
             document_permission_jwt_secret,
-            admission: Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
-            recorder: Arc::new(ai_usage::NoOpUsageRecorder),
+            admission: Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+            recorder: Arc::new(ai_usage_core::NoOpUsageRecorder),
             actor: bot_id::MACRO_AI_BOT_ID,
             actor_name: None,
             via: None,
@@ -275,7 +270,7 @@ impl<
     /// Configure admission for AI edits; deterministic operations do not use it.
     pub fn with_admission(
         mut self,
-        admission: Arc<dyn ai_billing::domain::admission::AiAdmissionService>,
+        admission: Arc<dyn ai_billing_core::admission::AiAdmissionService>,
     ) -> Self {
         self.admission = admission;
         self
@@ -330,7 +325,7 @@ impl<
     }
 
     /// Set the usage recorder the EditDocument tool logs worker token usage to.
-    pub fn with_recorder(mut self, recorder: Arc<dyn ai_usage::UsageRecorder>) -> Self {
+    pub fn with_recorder(mut self, recorder: Arc<dyn ai_usage_core::UsageRecorder>) -> Self {
         self.recorder = recorder;
         self
     }

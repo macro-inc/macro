@@ -16,10 +16,9 @@ outbound-gmail = [
   "dep:serde_json",
 ]
 microsoft-gate = ["dep:redis"]
-outbound-outlook = ["dep:microsoft_graph_url", "dep:scraper", "dep:html-escape", "dep:calendar_events", "dep:chrono-tz", "dep:sha2", "dep:base64", "dep:reqwest", "dep:serde_json", "dep:url", "dep:httpdate", "dep:mailparse", "dep:serde_path_to_error"]
+outbound-outlook = ["dep:microsoft_graph_url", "dep:scraper", "dep:html-escape", "dep:calendar_events_core", "dep:calendar_events_outbound", "dep:chrono-tz", "dep:sha2", "dep:base64", "dep:reqwest", "dep:serde_json", "dep:url", "dep:httpdate", "dep:mailparse", "dep:serde_path_to_error"]
 [dependencies]
 scraper = { workspace = true, optional = true }
-calendar_events = { workspace = true, features = ["outlook"], optional = true }
 chrono-tz = { workspace = true, optional = true }
 redis = { workspace = true, features = ["tokio-rustls-comp"], optional = true }
 sha2 = { workspace = true, optional = true }
@@ -44,11 +43,12 @@ tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+calendar_events_core = {workspace = true, features = ["outlook"], default-features = false, optional = true}
+calendar_events_outbound = {workspace = true, default-features = false, optional = true}
 [dev-dependencies]
-calendar_events = { workspace = true, features = ["outlook", "postgres"] }
 macro_db_migrator = { workspace = true }
-macro_event_broker = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }
 tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }
+macro_event_broker_core = {workspace = true, default-features = false}

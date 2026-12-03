@@ -4,15 +4,15 @@ use agent_session::domain::error::{AgentSessionError, Result};
 use chrono::{DateTime, Utc};
 use document_storage_service_client::DocumentStorageServiceClient;
 use document_sub_type::DocumentSubType;
-use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
 use lexical_client::LexicalClient;
-use messages::domain::service::MessageWrite;
-use properties::{EntityPropertyInfo, PropertiesErr, PropertiesService, ViewReceipt};
+use messages_core::service::MessageWrite;
+use {properties_core::EntityPropertyInfo, properties_core::PropertiesErr, properties_core::PropertiesService, properties_core::ViewReceipt};
 use properties_types::{
     EntityType as PropertyEntityType,
     service::{property_option::PropertyOptionValue, property_value::PropertyValue},
 };
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 use agent_trigger_core::task_assignment::{TaskAssignmentContext, TaskBrief};
 

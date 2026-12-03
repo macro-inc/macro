@@ -12,6 +12,18 @@
 //! `entity_kind::EntityType`.
 //!
 //! Domain models, ports, and the service implementation.
+//!
+//! ```
+//! use entity_registry_core::{NewEntityRecord, Owner, RegisteredEntityType};
+//! use entity_kind::EntityType;
+//! use model_owner::OwnerType;
+//! use uuid::Uuid;
+//!
+//! let owner = Owner::parse(OwnerType::User, "macro|hutch@macro.com").unwrap();
+//! let record = NewEntityRecord::try_new(Uuid::nil(), EntityType::Chat, owner.clone()).unwrap();
+//! assert_eq!(record.entity_type, RegisteredEntityType::Chat);
+//! assert!(NewEntityRecord::try_new(Uuid::nil(), EntityType::Initiative, owner).is_err());
+//! ```
 
 pub mod creation_principal;
 pub mod models;

@@ -42,7 +42,7 @@ async fn serialization_preserves_graphql_errors() {
 /// version. A moved mount fails here until the scope names it.
 #[test]
 fn no_scope_reaches_graphql_where_it_is_mounted() {
-    use agent_correlation::scope::SessionScope;
+    use agent_attribution::scope::SessionScope;
     for prefix in ["", "/dss"] {
         for version in ["", "/v1"] {
             for (method, path) in [
@@ -64,7 +64,7 @@ fn no_scope_reaches_graphql_where_it_is_mounted() {
 /// the POSTs its scope lists, which leave the stream out.
 #[test]
 fn only_no_send_reaches_the_sync_stream_where_it_is_mounted() {
-    use agent_correlation::scope::SessionScope;
+    use agent_attribution::scope::SessionScope;
     for prefix in ["", "/dss"] {
         for version in ["", "/v1"] {
             let path = format!(

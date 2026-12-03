@@ -254,7 +254,7 @@ impl agent_session_core::audience::SessionSubscriptions for ConnectionGatewaySes
     async fn candidates(
         &self,
         id: AgentSessionId,
-        parent: Option<&messages::domain::models::MessageParent>,
+        parent: Option<&messages_core::models::MessageParent>,
     ) -> Result<std::collections::HashSet<String>, rootcause::Report> {
         let mut users: std::collections::HashSet<_> = self
             .0
@@ -264,7 +264,7 @@ impl agent_session_core::audience::SessionSubscriptions for ConnectionGatewaySes
             .into_iter()
             .collect();
         if let Some(parent) = parent {
-            use messages::domain::models::MessageParent;
+            use messages_core::models::MessageParent;
             let kind = match parent {
                 MessageParent::Channel(_) => GatewayEntityType::Channel,
                 MessageParent::Document(_) => GatewayEntityType::Document,

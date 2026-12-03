@@ -329,7 +329,7 @@ fn notion_database_heavy_pages_are_detected() {
 /// count for its app, and from nothing else.
 #[tokio::test]
 async fn source_tools_load_only_the_counted_connection() {
-    use connectors::fake::{FakeConnection, FakeConnectors};
+    use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
     let user = admission::user();
     let tools = |fake: FakeConnectors| async move {
         source_tools(&fake.build(), &admission::user(), ImportSource::Notion)

@@ -1,13 +1,9 @@
-//! What a host builds its one [`connectors::outbound::composition::Connectors`]
+//! What a host builds its one [`connectors_outbound::composition::Connectors`]
 //! from: [`connectors_config_from_env`] for hosts that read the shared
 //! AI-tools environment, and the pieces every host's configuration shares.
 
 use anyhow::Context;
-use connectors::composition::{
-    AesKey, ConnectConfig, ConnectorsConfig, FeatureFlagsConfig, OAuthClientMetadata,
-    PIPEDREAM_DEFAULT_API_URL, PIPEDREAM_DEFAULT_MCP_URL, PipedreamConfig, PipedreamSettings,
-    PreRegisteredProviders,
-};
+use {connectors_outbound::composition::AesKey, connectors_outbound::composition::ConnectConfig, connectors_outbound::composition::ConnectorsConfig, connectors_outbound::composition::FeatureFlagsConfig, connectors_outbound::composition::OAuthClientMetadata, connectors_outbound::composition::PIPEDREAM_DEFAULT_API_URL, connectors_outbound::composition::PIPEDREAM_DEFAULT_MCP_URL, connectors_outbound::composition::PipedreamConfig, connectors_outbound::composition::PipedreamSettings, connectors_outbound::composition::PreRegisteredProviders};
 use macro_env::Environment;
 use macro_env_var::maybe_env_var;
 use secretsmanager_client::{SecretManager, SecretsManager};

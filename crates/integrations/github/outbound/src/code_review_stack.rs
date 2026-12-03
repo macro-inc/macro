@@ -5,13 +5,7 @@ use github_core::{
     ports::{GithubSyncClient, GithubSyncRepo},
     service::InstallationTokenService,
 };
-use github_pull_requests::domain::{
-    models::{
-        CodeReviewReference, CodeReviewStack, CodeReviewStackError, CodeReviewStackItem,
-        CodeReviewStackSource, CodeReviewStackStatus, RepositorySlug,
-    },
-    ports::CodeReviewStackProvider,
-};
+use {github_pull_requests_core::models::CodeReviewReference, github_pull_requests_core::models::CodeReviewStack, github_pull_requests_core::models::CodeReviewStackError, github_pull_requests_core::models::CodeReviewStackItem, github_pull_requests_core::models::CodeReviewStackSource, github_pull_requests_core::models::CodeReviewStackStatus, github_pull_requests_core::models::RepositorySlug, github_pull_requests_core::ports::CodeReviewStackProvider};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use std::{collections::BTreeSet, future::Future, pin::Pin, time::Duration};

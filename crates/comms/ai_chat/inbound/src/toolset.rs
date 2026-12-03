@@ -7,7 +7,7 @@ mod test;
 
 use ai_chat_core::ports::ChatService;
 use ai_toolset::AsyncToolCollection;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use read_chat::ReadChat;
 use std::sync::Arc;
 use uuid::Uuid;

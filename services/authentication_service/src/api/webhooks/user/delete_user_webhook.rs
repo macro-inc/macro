@@ -7,9 +7,9 @@ use comms_db_client::{
     channels::get_channels::get_org_channels,
     participants::remove_participant::{RemoveParticipantOptions, remove_participant},
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::ports::NotificationRepository;
+use notification_core::ports::NotificationRepository;
 use notification_outbound::repository::DbNotificationRepository;
 use shared_types::{authentication::webhooks::FusionAuthUserWebhook, user::UserInfo};
 use sqlx::{Pool, Postgres};

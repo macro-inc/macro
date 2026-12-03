@@ -12,9 +12,9 @@ use agent_session::domain::model::{AgentSession, SessionSource};
 use agent_session::domain::ports::{
     AgentSessionRepo, ExternalSessionRequester, RequestedExternalSession,
 };
-use agent_trigger::domain::broker_events::{AgentSessionMacroEvent, AgentSessionRequestedEvent};
-use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
-use macro_event_broker::MacroEventBroker;
+use {agent_trigger_core::broker_events::AgentSessionMacroEvent, agent_trigger_core::broker_events::AgentSessionRequestedEvent};
+use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
+use macro_event_broker_core::MacroEventBroker;
 use model_owner::Owner;
 
 /// How long a runtime gets to create the session before the request is

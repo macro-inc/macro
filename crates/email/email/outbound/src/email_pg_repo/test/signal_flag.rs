@@ -1,16 +1,14 @@
 use super::*;
-use crm::domain::service::NoOpCrmService;
+use crm_core::service::NoOpCrmService;
 use email_core::{
     models::UpsertEmailFilterInput,
     ports::{EmailService, NoOpEnqueuer},
     service::EmailServiceImpl,
 };
-use entity_access_management::domain::{
-    models::EntityAccessManagementError, ports::EntityAccessManagementService,
-};
+use {entity_access_management_core::models::EntityAccessManagementError, entity_access_management_core::ports::EntityAccessManagementService};
 use entity_kind::EntityType;
-use frecency::{domain::services::FrecencyQueryServiceImpl, outbound::postgres::FrecencyPgStorage};
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
+use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 use std::sync::{Arc, Mutex};
 
 const LINK_ID: &str = "00000000-0000-0000-0000-000000000e01";

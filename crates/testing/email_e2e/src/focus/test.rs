@@ -1,7 +1,7 @@
 use std::time::Duration;
 
-use feature_flags::FeatureFlags;
-use feature_flags::outbound::posthog_local::PostHogLocalFeatureFlags;
+use feature_flags_core::FeatureFlags;
+use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
 

@@ -10,11 +10,9 @@ agent_preview_core = { workspace = true, default-features = false }
 ai_toolset = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true, features = ["ws", "form"] }
-entity_access = { workspace = true, features = ["ports", "inbound"] }
 http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_tower_layers = { workspace = true }
 rmcp = { workspace = true, features = ["transport-streamable-http-server"] }
 rootcause = { workspace = true }
@@ -26,6 +24,10 @@ tokio = { workspace = true, features = ["net", "io-util", "sync", "time", "proce
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 url = { workspace = true }
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 uuid = { workspace = true, features = ["v7"] }

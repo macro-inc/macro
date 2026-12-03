@@ -59,7 +59,7 @@ fn an_agent_can_deny_a_held_call() {
 #[test]
 fn both_agent_run_markers_refuse_approvals_but_allow_denial_and_cancellation() {
     let execution_headers = HeaderMap::from_iter([(
-        axum::http::HeaderName::from_static(macro_authorization::CODE_EXECUTION_HEADER),
+        axum::http::HeaderName::from_static(macro_authorization_inbound::CODE_EXECUTION_HEADER),
         axum::http::HeaderValue::from_static("execution"),
     )]);
 
@@ -99,8 +99,8 @@ fn a_person_can_approve_or_remember_a_held_call() {
 /// `agent_id`; the token alone must refuse its approval.
 #[test]
 fn a_routine_owner_token_cannot_approve_a_held_call_without_the_marker() {
-    let routine_step = macro_authorization::MacroUserAuthentication {
-        origin: macro_authorization::CredentialOrigin::MacroApiJwt,
+    let routine_step = macro_authorization_core::models::MacroUserAuthentication {
+        origin: macro_authorization_core::models::CredentialOrigin::MacroApiJwt,
         agent_id: None,
         agent_via: None,
         routine_id: Some(Uuid::from_u128(0x7001)),

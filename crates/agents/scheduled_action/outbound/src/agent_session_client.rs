@@ -8,7 +8,7 @@ use agent_session::domain::routines::{
     RoutineSessions, ValidateRoutineSession, ValidatedRoutineSession,
 };
 use anyhow::{Context, Result};
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use reqwest::{Client, Response, StatusCode, Url, header::HeaderValue};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 

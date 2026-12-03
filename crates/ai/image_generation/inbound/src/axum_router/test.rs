@@ -1,9 +1,9 @@
 use super::*;
-use ai_billing::{AiAdmissionError, DenyReason};
+use {ai_billing_core::AiAdmissionError, ai_billing_core::DenyReason};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use image_generation_core::models::{ImageAspectRatio, StoredImage};
-use macro_authorization::{InternalIdentityClaims, MacroAuthorizationError};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError};
 use model_owner::CreationPrincipal;
 use model_user::UserContext;
 use rootcause::Report;
@@ -35,10 +35,10 @@ impl MacroAuthorizationService for TestAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(

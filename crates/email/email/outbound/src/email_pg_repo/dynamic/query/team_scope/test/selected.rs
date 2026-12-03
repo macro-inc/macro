@@ -51,7 +51,7 @@ async fn parity(pool: &sqlx::PgPool, expected: bool) -> anyhow::Result<()> {
         .fetch(
             &mut tx,
             Instant::now() + std::time::Duration::from_secs(10),
-            Some(&crm::outbound::email_rule_discovery::PgEmailRuleDiscovery),
+            Some(&crm_outbound::email_rule_discovery::PgEmailRuleDiscovery),
         )
         .await?;
     tx.rollback().await?;
@@ -574,18 +574,18 @@ async fn general_all_to_selected_keeps_resolution_and_page_in_one_snapshot(
 struct PauseDiscovery;
 
 #[async_trait::async_trait]
-impl crm::domain::email_rule_discovery::EmailRuleDiscoveryService<sqlx::PgConnection>
+impl crm_core::email_rule_discovery::EmailRuleDiscoveryService<sqlx::PgConnection>
     for PauseDiscovery
 {
     async fn discover(
         &self,
         connection: &mut sqlx::PgConnection,
-        request: crm::domain::email_rule_discovery::EmailRuleDiscoveryRequest,
+        request: crm_core::email_rule_discovery::EmailRuleDiscoveryRequest,
         deadline: Instant,
-    ) -> Result<crm::domain::email_rule_discovery::EmailRuleDiscovery, crm::domain::model::CrmError>
+    ) -> Result<crm_core::email_rule_discovery::EmailRuleDiscovery, crm_core::model::CrmError>
     {
-        let complete = crm::domain::email_rule_discovery::EmailRuleDiscoveryService::discover(
-            &crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
+        let complete = crm_core::email_rule_discovery::EmailRuleDiscoveryService::discover(
+            &crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
             connection,
             request,
             deadline,
@@ -652,7 +652,7 @@ async fn general_page_keeps_the_live_sources_checked_by_discovery(
         )),
     )
     .with_rule_discovery(Arc::new(
-        crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
+        crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
     ));
     let expected = normal
         .previews_for_view_cursor(query(), user.clone())
@@ -715,8 +715,8 @@ async fn general_page_keeps_the_live_sources_checked_by_discovery(
     assert!(matches!(
         next,
         EmailErr::EmailRuleLimitExceeded(
-            crm::domain::email_rule_discovery::EmailRuleLimitExceeded {
-                limit: crm::domain::email_rule_discovery::EmailRuleWorkLimit::SourceValueBytes,
+            crm_core::email_rule_discovery::EmailRuleLimitExceeded {
+                limit: crm_core::email_rule_discovery::EmailRuleWorkLimit::SourceValueBytes,
                 ..
             }
         )
@@ -786,19 +786,19 @@ async fn general_withdrawal_and_exclusion_apply_to_the_next_request(
 #[derive(Debug, Default)]
 struct CountDiscovery(std::sync::atomic::AtomicUsize);
 #[async_trait::async_trait]
-impl crm::domain::email_rule_discovery::EmailRuleDiscoveryService<sqlx::PgConnection>
+impl crm_core::email_rule_discovery::EmailRuleDiscoveryService<sqlx::PgConnection>
     for CountDiscovery
 {
     async fn discover(
         &self,
         connection: &mut sqlx::PgConnection,
-        request: crm::domain::email_rule_discovery::EmailRuleDiscoveryRequest,
+        request: crm_core::email_rule_discovery::EmailRuleDiscoveryRequest,
         deadline: Instant,
-    ) -> Result<crm::domain::email_rule_discovery::EmailRuleDiscovery, crm::domain::model::CrmError>
+    ) -> Result<crm_core::email_rule_discovery::EmailRuleDiscovery, crm_core::model::CrmError>
     {
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        crm::domain::email_rule_discovery::EmailRuleDiscoveryService::discover(
-            &crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
+        crm_core::email_rule_discovery::EmailRuleDiscoveryService::discover(
+            &crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
             connection,
             request,
             deadline,
@@ -930,7 +930,7 @@ async fn live_growth_returns_a_typed_limit_instead_of_a_partial_email_page(
         )),
     )
     .with_rule_discovery(Arc::new(
-        crm::outbound::email_rule_discovery::PgEmailRuleDiscovery,
+        crm_outbound::email_rule_discovery::PgEmailRuleDiscovery,
     ));
     let query = || PreviewCursorQuery {
         view: all_mail(),
@@ -963,8 +963,8 @@ async fn live_growth_returns_a_typed_limit_instead_of_a_partial_email_page(
     assert!(matches!(
         error,
         EmailErr::EmailRuleLimitExceeded(
-            crm::domain::email_rule_discovery::EmailRuleLimitExceeded {
-                limit: crm::domain::email_rule_discovery::EmailRuleWorkLimit::SourceValueBytes,
+            crm_core::email_rule_discovery::EmailRuleLimitExceeded {
+                limit: crm_core::email_rule_discovery::EmailRuleWorkLimit::SourceValueBytes,
                 ..
             }
         )

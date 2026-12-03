@@ -1,6 +1,6 @@
 use super::*;
 use async_graphql::{EmptySubscription, Schema, SimpleObject};
-use email::domain::models::EmailErr;
+use email_core::models::EmailErr;
 use std::{pin::Pin, sync::Mutex};
 use uuid::Uuid;
 
@@ -24,15 +24,15 @@ impl EmailSendService for Service {
     async fn pending_email_sends(
         &self,
         actor: MacroUserIdStr<'static>,
-        _after: Option<email::domain::send_attempt::SendAttemptCursor>,
-    ) -> Result<email::domain::send_attempt::SendAttemptPage, EmailErr> {
+        _after: Option<email_core::send_attempt::SendAttemptCursor>,
+    ) -> Result<email_core::send_attempt::SendAttemptPage, EmailErr> {
         self.calls.lock().unwrap().push((
             actor.to_string(),
             Uuid::nil(),
             SendAttemptId(Uuid::nil()),
             None,
         ));
-        Ok(email::domain::send_attempt::SendAttemptPage {
+        Ok(email_core::send_attempt::SendAttemptPage {
             attempts: vec![],
             next_cursor: None,
         })

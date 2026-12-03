@@ -7,14 +7,12 @@ use std::sync::Arc;
 use databases_types::{
     CellValue, CellWrite, DatabaseId, DatabaseOp, OpResult, RowsChange, RowsResult,
 };
-use entity_access::domain::models::{
-    AccessLevel, EditAccessLevel, EntityType, OwnerAccessLevel, ViewAccessLevel,
-};
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::domain::service::EntityAccessServiceImpl;
+use {entity_access_core::models::AccessLevel, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityType, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use permissions_types::share_permission::UpdateSharePermissionRequestV2;
 use permissions_types::share_permission::access_level::AccessLevel as ShareAccessLevel;
@@ -28,7 +26,7 @@ use databases_core::models::{CreateDatabase, DatabaseError, Viewer};
 use databases_core::ports::{DatabasesProjectService, DatabasesRepo, DatabasesService};
 use databases_core::receipt::database_receipt;
 use databases_core::sharing::DatabaseSharingService;
-use properties::outbound::properties_pg_repo::PropertiesPgRepo;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 
 async fn insert_user(pool: &PgPool, user_id: &str) -> Viewer {
     let macro_user_id = macro_uuid::generate_uuid_v7();

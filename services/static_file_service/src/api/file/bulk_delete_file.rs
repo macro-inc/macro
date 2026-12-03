@@ -6,7 +6,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal, UserOrInternalCaller};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::UserOrInternalCaller};
 use shared_types::response::ErrorResponse;
 use std::sync::Arc;
 use strum_macros::AsRefStr;

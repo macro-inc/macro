@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use ai_billing::AiAdmissionError;
+use ai_billing_core::AiAdmissionError;
 use anyhow::Result;
 use axum::Router;
 use axum::http::StatusCode;
 use chrono::Utc;
-use macro_authorization::MacroAuthorizationState;
+use macro_authorization_inbound::MacroAuthorizationState;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use serde_json::{Value, json};

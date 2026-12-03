@@ -9,16 +9,12 @@ toolset = ["dep:ai_toolset", "dep:async-trait", "dep:bot_id", "dep:schemars", "p
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true }
-agent_correlation = { workspace = true }
 ai_toolset = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true }
 bot_id = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
-entity_access = { workspace = true, features = ["ports", "inbound"] }
 entity_kind = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 model_error_response = { workspace = true }
 permissions_types = { workspace = true }
 project_core = { workspace = true, default-features = false, features = ["ports", "schema"] }
@@ -27,11 +23,14 @@ serde = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
+activity_core = {workspace = true, default-features = false}
+agent_attribution = {workspace = true}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-activity = { workspace = true, features = ["outbound"] }
-agent_correlation = { workspace = true }
-entity_access = { workspace = true }
 http-body-util = { workspace = true }
 macro_user_id = { workspace = true }
 model_user = { workspace = true }

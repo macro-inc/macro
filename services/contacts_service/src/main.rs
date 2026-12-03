@@ -7,18 +7,15 @@ use anyhow::Context;
 use axum::Router;
 use config::{Config, Environment};
 use connection_gateway_url::ConnectionGatewayUrl;
-use contacts::domain::list_reads::{ContactListReads, FlaggedContactReads};
-use contacts::domain::service::{ContactsDomainService, ContactsOutboxServiceImpl};
-use contacts::inbound::http::{ApiDoc, ContactsRouterState, contacts_router};
-use contacts::inbound::worker::{ContactsWorker, OutboxWorker};
-use contacts::outbound::gateway::ConnectionGatewayNotifier;
-use contacts::outbound::repository::DbContactsRepository;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use {contacts_core::list_reads::ContactListReads, contacts_core::list_reads::FlaggedContactReads};
+use {contacts_core::service::ContactsDomainService, contacts_core::service::ContactsOutboxServiceImpl};
+use {contacts_inbound::http::ApiDoc, contacts_inbound::http::ContactsRouterState, contacts_inbound::http::contacts_router};
+use {contacts_inbound::worker::ContactsWorker, contacts_inbound::worker::OutboxWorker};
+use contacts_outbound::gateway::ConnectionGatewayNotifier;
+use contacts_outbound::repository::DbContactsRepository;
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
-use rate_limit::{RateLimitServiceImpl, RedisRateLimitAdapter};
+use {rate_limit_core::RateLimitServiceImpl, rate_limit_outbound::redis::RedisRateLimitAdapter};
 use sqlx::postgres::PgPoolOptions;
 use sqs_worker::SQSWorker;
 use std::time::Duration;
@@ -102,7 +99,7 @@ async fn main() -> anyhow::Result<()> {
     let flags = config
         .posthog_api_key()
         .map(|key| {
-            feature_flags::outbound::posthog::PostHogFeatureFlags::new(
+            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
                 config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
                 key.to_owned(),
                 // Interactive reads fall back to the legacy graph promptly.
@@ -144,7 +141,7 @@ async fn main() -> anyhow::Result<()> {
             api_key: config.internal_api_key.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     );
     let authorization_state = MacroAuthorizationState::new(Arc::new(authorization_service));
@@ -161,8 +158,8 @@ async fn main() -> anyhow::Result<()> {
     let cors = macro_cors::cors_layer();
     let port = config.port;
 
-    let correlation = agent_correlation::inbound::CorrelationState::new(
-        agent_correlation::outbound::PgCorrelationRepository(db.clone()),
+    let correlation = agent_correlation_inbound::CorrelationState::new(
+        agent_correlation_outbound::PgCorrelationRepository(db.clone()),
         jwt_args,
     );
     let app = mount_at_root_and_prefix(
@@ -181,7 +178,7 @@ async fn main() -> anyhow::Result<()> {
 
     let app = app.layer(axum::middleware::from_fn_with_state(
         correlation,
-        agent_correlation::inbound::propagate,
+        agent_correlation_inbound::propagate,
     ));
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port))
         .await

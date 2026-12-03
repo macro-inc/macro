@@ -1,8 +1,6 @@
 use super::*;
 use crate::NotifEvent;
-use notification::domain::models::apple::{
-    APNSPushNotification, Alert, AlertDictionary, PushNotificationData,
-};
+use {notification_core::models::apple::APNSPushNotification, notification_core::models::apple::Alert, notification_core::models::apple::AlertDictionary, notification_core::models::apple::PushNotificationData};
 
 fn uid(value: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(value).unwrap().into_owned()
@@ -345,7 +343,7 @@ fn github_pr_status_changed_tagged_content_serializes_with_type_name() {
     let foreign_entity_id = event.common.foreign_entity_id.to_string();
 
     let value =
-        serde_json::to_value(notification::domain::models::TaggedContent::new(event)).unwrap();
+        serde_json::to_value(notification_core::models::TaggedContent::new(event)).unwrap();
 
     assert_eq!(value["tag"], "github_pr_status_changed");
     assert_eq!(
@@ -473,7 +471,7 @@ fn github_pr_check_run_tagged_content_serializes_with_type_name() {
     let foreign_entity_id = event.common.foreign_entity_id.to_string();
 
     let value =
-        serde_json::to_value(notification::domain::models::TaggedContent::new(event)).unwrap();
+        serde_json::to_value(notification_core::models::TaggedContent::new(event)).unwrap();
 
     assert_eq!(value["tag"], "github_pr_check_run");
     assert_eq!(value["content"]["checkRunGithubId"], 987_654_321);
@@ -542,7 +540,7 @@ fn github_review_requested_serializes_flat_and_formats() {
     assert_eq!(value["githubKey"], "macro/app/pull/42");
     assert_eq!(value["requestedReviewerGithubLogin"], "hubot");
 
-    let tagged = serde_json::to_value(notification::domain::models::TaggedContent::new(
+    let tagged = serde_json::to_value(notification_core::models::TaggedContent::new(
         notification,
     ))
     .unwrap();
@@ -593,7 +591,7 @@ fn github_pr_comment_serializes_and_formats_with_snippet() {
     assert_eq!(value["displayName"], "macro/app#42");
 
     assert_eq!(
-        serde_json::to_value(notification::domain::models::TaggedContent::new(
+        serde_json::to_value(notification_core::models::TaggedContent::new(
             notification.clone()
         ))
         .unwrap()["tag"],
@@ -634,7 +632,7 @@ fn github_pr_mention_serializes_and_formats() {
     assert_eq!(value["location"], "review_comment");
 
     assert_eq!(
-        serde_json::to_value(notification::domain::models::TaggedContent::new(
+        serde_json::to_value(notification_core::models::TaggedContent::new(
             notification.clone()
         ))
         .unwrap()["tag"],
@@ -666,7 +664,7 @@ fn github_pr_review_serializes_and_formats_by_state() {
     assert_eq!(value["state"], "changes_requested");
 
     assert_eq!(
-        serde_json::to_value(notification::domain::models::TaggedContent::new(
+        serde_json::to_value(notification_core::models::TaggedContent::new(
             notification.clone()
         ))
         .unwrap()["tag"],
@@ -930,7 +928,7 @@ fn call_started_tagged_content_serializes_with_snake_case_type_name() {
     };
 
     let value =
-        serde_json::to_value(notification::domain::models::TaggedContent::new(event)).unwrap();
+        serde_json::to_value(notification_core::models::TaggedContent::new(event)).unwrap();
 
     assert_eq!(value["tag"], "call_started");
     assert_eq!(value["content"]["channel_name"], "general");
@@ -1196,9 +1194,7 @@ fn reminder_metadata_reads_back_without_a_firing() {
 fn notification_status_patch_decodes_notif_event_metadata() {
     use std::borrow::Cow;
 
-    use notification::domain::models::{
-        PatchDelete, UserNotificationRow, websocket_notification_event::NotificationTopicEvent,
-    };
+    use {notification_core::models::PatchDelete, notification_core::models::UserNotificationRow, notification_core::models::websocket_notification_event::NotificationTopicEvent};
 
     let user = uid("macro|recipient@example.com");
     let assigned_by = uid("macro|assigner@example.com");
@@ -1208,7 +1204,7 @@ fn notification_status_patch_decodes_notif_event_metadata() {
         notification_event_type: "task_assigned".to_string(),
         entity: EntityType::Document.with_entity_string("document-id".to_string()),
         sent: true,
-        state: notification::domain::models::NotificationState::Unseen,
+        state: notification_core::models::NotificationState::Unseen,
         created_at: Utc::now(),
         viewed_at: None,
         updated_at: Utc::now(),
@@ -1482,7 +1478,7 @@ fn agent_session_settled_with_only_hidden_tags_falls_back_to_the_session_name() 
 
 #[test]
 fn calendar_email_reminder_escapes_content_and_limits_each_distinct_alarm() {
-    use notification::domain::models::NotificationExtEmail;
+    use notification_core::models::NotificationExtEmail;
     let metadata = CalendarEventReminderMetadata {
         event_id: Uuid::now_v7(),
         occurrence_key: "one".into(),

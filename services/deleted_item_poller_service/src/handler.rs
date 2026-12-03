@@ -4,11 +4,11 @@ mod test;
 use std::time::{Duration, SystemTime};
 
 use crate::context::{self};
-use ai_chat::domain::events::{ChatMacroEvent, ChatPermanentlyDeletedMetadata};
+use {ai_chat_core::events::ChatMacroEvent, ai_chat_core::events::ChatPermanentlyDeletedMetadata};
 use anyhow::Context;
 use aws_lambda_events::eventbridge::EventBridgeEvent;
 use documents::domain::events::{DocumentMacroEvent, DocumentPurgedMetadata};
-use folder::domain::events::{ProjectMacroEvent, ProjectPermanentlyDeletedMetadata};
+use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectPermanentlyDeletedMetadata};
 use futures::{StreamExt, future::join_all};
 use lambda_runtime::{
     Error, LambdaEvent,
@@ -16,7 +16,7 @@ use lambda_runtime::{
 };
 use macro_db_client::document::get_all_documents::{ExpiredDocument, get_documents_to_delete};
 use macro_db_client::projects::ProjectToDelete;
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use model_owner::Owner;
 
 /// How many expired documents one run purges, and in what steps.
@@ -430,7 +430,7 @@ const CRM_TRASH_PURGE_LIMIT: i64 = 20;
 /// of the removed records.
 #[tracing::instrument(skip(ctx), err)]
 async fn handle_crm_trash(ctx: &context::Context) -> anyhow::Result<()> {
-    crm::outbound::crm_trash::purge_expired_removals(
+    crm_outbound::crm_trash::purge_expired_removals(
         &ctx.db,
         chrono::Utc::now(),
         CRM_TRASH_PURGE_LIMIT,

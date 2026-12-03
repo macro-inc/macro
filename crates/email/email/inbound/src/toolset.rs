@@ -20,7 +20,7 @@ use email_core::{
         EmailAttachmentSendService, EmailService, GmailTokenProvider, NoOpEmailAttachmentSender,
     },
 };
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 

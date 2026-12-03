@@ -1,22 +1,10 @@
 use std::sync::Arc;
 
-use attention_feed::{
-    domain::{
-        models::{DoneReceipt, FeedError, FeedKey, FeedViewer},
-        ports::FeedTriggers,
-    },
-    inbound::viewers::{FeedViewerResolver, resolve_viewer},
-};
+use {attention_feed_core::models::DoneReceipt, attention_feed_core::models::FeedError, attention_feed_core::models::FeedKey, attention_feed_core::models::FeedViewer, attention_feed_core::ports::FeedTriggers, attention_feed_inbound::viewers::FeedViewerResolver, attention_feed_inbound::viewers::resolve_viewer};
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
-use soup::domain::models::SoupProjectionHydration;
-use work_feed::domain::{
-    models::{
-        WorkFeedChange, WorkFeedDoneOutcome, WorkFeedDoneTarget, WorkFeedPage, WorkFeedQuery,
-        WorkFeedScope,
-    },
-    service::WorkFeedService,
-};
+use soup_core::models::SoupProjectionHydration;
+use {work_feed_core::models::WorkFeedChange, work_feed_core::models::WorkFeedDoneOutcome, work_feed_core::models::WorkFeedDoneTarget, work_feed_core::models::WorkFeedPage, work_feed_core::models::WorkFeedQuery, work_feed_core::models::WorkFeedScope, work_feed_core::service::WorkFeedService};
 
 /// The work feed use cases over Soup-hydrated items, object-safe so request
 /// data can carry them without a schema type parameter.

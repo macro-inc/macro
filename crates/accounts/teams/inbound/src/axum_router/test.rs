@@ -9,26 +9,15 @@ use axum::{
     http::{Request, StatusCode, header},
     response::IntoResponse,
 };
-use entity_access::domain::{
-    models::{
-        AccessError, AccessLevel, AdminTeamRole, BotAccessScope, BotId, CallChannelInfo,
-        EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole, RequiredPermission,
-        TeamRole, UserTeamInfo,
-    },
-    ports::EntityAccessService,
-};
-use macro_authorization::{
-    INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER, InternalIdentityClaims,
-    MacroAuthorizationError, MacroAuthorizationRejection, MacroAuthorizationService,
-    MacroAuthorizationState,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::AdminTeamRole, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_inbound::MacroAuthorizationRejection, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::{
     email::Email,
     lowercased::Lowercase,
     user_id::{MacroUserId, MacroUserIdStr},
 };
 use model_user::UserContext;
-use roles_and_permissions::domain::model::PermissionId;
+use roles_and_permissions_core::model::PermissionId;
 use rootcause::Report;
 use serde_json::{Value, json};
 use shared_entity_registry::RegisteredEntityType;
@@ -477,7 +466,7 @@ impl TeamService<stripe_sdk_types::StripeSdk> for FakeTeamService {
 
     async fn delete_team(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::OwnerTeamRole>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::OwnerTeamRole>,
     ) -> Result<(), DeleteTeamError> {
         panic!("unexpected delete_team call")
     }
@@ -530,7 +519,7 @@ impl TeamService<stripe_sdk_types::StripeSdk> for FakeTeamService {
 
     async fn get_team(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::MemberTeamRole>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::MemberTeamRole>,
     ) -> Result<TeamWithMembers, TeamError> {
         panic!("unexpected get_team call")
     }
@@ -854,7 +843,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         // `agent` and `routine` stand for a Macro API JWT signed for an agent
         // or a routine run, acting as the same user as `valid`.
         let (credential, agent, routine) = match jwt {
@@ -863,9 +852,9 @@ impl MacroAuthorizationService for FakeAuthorizationService {
             other => (other, None, None),
         };
         self.authorize(credential).await.map(|context| {
-            let mut credential = macro_authorization::ValidatedCredential::session(context);
+            let mut credential = macro_authorization_core::models::ValidatedCredential::session(context);
             if agent.is_some() || routine.is_some() {
-                credential.origin = macro_authorization::CredentialOrigin::MacroApiJwt;
+                credential.origin = macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
             }
             credential.identity.agent_id = agent;
             credential.identity.routine_id = routine;
@@ -1174,7 +1163,7 @@ async fn a_program_cannot_invite_or_change_who_is_on_the_team() {
                 .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
                 .header(header::CONTENT_TYPE, "application/json");
             if code_execution {
-                request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+                request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
             }
             let response = router(
                 FakeTeamService::default(),

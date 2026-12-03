@@ -13,13 +13,14 @@ connection_gateway = ["outbound", "system_status_core/connection_gateway"]
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 model_error_response = { workspace = true }
 serde = { workspace = true }
 system_status_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 http-body-util = { workspace = true }

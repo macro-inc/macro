@@ -7,17 +7,22 @@ publish = false
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
-jev_classifier = { workspace = true }
-macro_authorization = { workspace = true, default-features = true }
 serde_json = { workspace = true, features = ["preserve_order"] }
 universal_input_core = { workspace = true, default-features = false }
 utoipa = { workspace = true }
+jev_classifier_core = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-ai_billing = { workspace = true }
-ai_usage = { workspace = true }
-chrono = { workspace = true }
+chrono = {workspace = true, features = ["serde"]}
 model_user = { workspace = true }
 rootcause = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
 tower = { workspace = true, features = ["util"] }
+ai_billing_core = {workspace = true, default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+macro_user_id = {workspace = true}
+serde = {workspace = true, features = ["derive"]}
+universal_input_outbound = {workspace = true}
+uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}

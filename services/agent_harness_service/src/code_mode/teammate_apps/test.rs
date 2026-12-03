@@ -1,6 +1,6 @@
 use super::*;
-use agent_egress::domain::error::EgressError;
-use connectors::fake::{FakeConnection, FakeConnectors};
+use agent_egress_core::error::EgressError;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use std::sync::Mutex;
 
 fn teammate() -> MacroUserIdStr<'static> {
@@ -35,7 +35,7 @@ impl AccountMcpExchange for Egress {
 /// The teammate holds Linear, a server added by URL, and a disabled Asana.
 fn apps(
     egress: Arc<Egress>,
-) -> AccountConnectedApps<Egress, connectors::outbound::composition::Connectors> {
+) -> AccountConnectedApps<Egress, connectors_outbound::composition::Connectors> {
     let connections = FakeConnectors::new()
         .with_connection(&teammate(), FakeConnection::app("linear"))
         .with_connection(&teammate(), FakeConnection::app("asana").disabled())

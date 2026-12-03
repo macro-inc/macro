@@ -26,12 +26,8 @@ mod self_read_guard {
     use ai_chat_core::ports::ChatService;
     use ai_toolset::tool_object::UserToolResponse;
     use ai_toolset::{AsyncTool, RequestContext, ServiceContext};
-    use entity_access::domain::models::{
-        AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity,
-        EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission, TeamRole,
-        UserTeamInfo,
-    };
-    use entity_access::domain::ports::EntityAccessService;
+    use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+    use entity_access_core::ports::EntityAccessService;
     use macro_user_id::lowercased::Lowercase;
     use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
     use uuid::Uuid;
@@ -52,7 +48,7 @@ mod self_read_guard {
         async fn get_chat(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::ViewAccessLevel,
+                entity_access_core::models::ViewAccessLevel,
             >,
         ) -> Result<GetChatResponse> {
             unreachable!("guard should short-circuit before calling the chat service")
@@ -61,7 +57,7 @@ mod self_read_guard {
         async fn get_metadata(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::ViewAccessLevel,
+                entity_access_core::models::ViewAccessLevel,
             >,
         ) -> Result<shared_types::chat::Chat> {
             unreachable!("guard should short-circuit before calling the chat service")
@@ -70,7 +66,7 @@ mod self_read_guard {
         async fn copy_chat(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::ViewAccessLevel,
+                entity_access_core::models::ViewAccessLevel,
             >,
         ) -> Result<String> {
             unreachable!("guard should short-circuit before calling the chat service")
@@ -79,7 +75,7 @@ mod self_read_guard {
         async fn delete(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
         ) -> Result<()> {
             unreachable!("guard should short-circuit before calling the chat service")
@@ -88,7 +84,7 @@ mod self_read_guard {
         async fn permanently_delete(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
         ) -> Result<()> {
             unreachable!("guard should short-circuit before calling the chat service")
@@ -97,7 +93,7 @@ mod self_read_guard {
         async fn patch(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _args: PatchChatArgs,
         ) -> Result<()> {
@@ -107,7 +103,7 @@ mod self_read_guard {
         async fn revert_delete(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
         ) -> Result<()> {
             unreachable!("guard should short-circuit before calling the chat service")
@@ -116,7 +112,7 @@ mod self_read_guard {
         async fn get_permissions(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::EditAccessLevel,
+                entity_access_core::models::EditAccessLevel,
             >,
         ) -> Result<permissions_types::share_permission::SharePermissionV2> {
             unreachable!("guard should short-circuit before calling the chat service")
@@ -125,7 +121,7 @@ mod self_read_guard {
         async fn update_tool_call(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _message_id: &str,
             _tool_call_id: &str,
@@ -137,7 +133,7 @@ mod self_read_guard {
         async fn update_tool_response(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _message_id: &str,
             _tool_call_id: &str,
@@ -149,7 +145,7 @@ mod self_read_guard {
         async fn call_tool(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _message_id: &str,
             _tool_call_id: &str,
@@ -161,7 +157,7 @@ mod self_read_guard {
         async fn reject_tool_call(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _message_id: &str,
             _tool_call_id: &str,
@@ -289,7 +285,7 @@ mod self_read_guard {
         async fn get_metadata(
             &self,
             entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::ViewAccessLevel,
+                entity_access_core::models::ViewAccessLevel,
             >,
         ) -> Result<shared_types::chat::Chat> {
             #[allow(deprecated)]
@@ -311,7 +307,7 @@ mod self_read_guard {
         async fn get_chat(
             &self,
             entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::ViewAccessLevel,
+                entity_access_core::models::ViewAccessLevel,
             >,
         ) -> Result<GetChatResponse> {
             #[allow(deprecated)]
@@ -335,7 +331,7 @@ mod self_read_guard {
         async fn copy_chat(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::ViewAccessLevel,
+                entity_access_core::models::ViewAccessLevel,
             >,
         ) -> Result<String> {
             Err(ChatErr::Unknown(anyhow::anyhow!("not used by this test")))
@@ -344,7 +340,7 @@ mod self_read_guard {
         async fn delete(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
         ) -> Result<()> {
             Err(ChatErr::Unknown(anyhow::anyhow!("not used by this test")))
@@ -353,7 +349,7 @@ mod self_read_guard {
         async fn permanently_delete(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
         ) -> Result<()> {
             Err(ChatErr::Unknown(anyhow::anyhow!("not used by this test")))
@@ -362,7 +358,7 @@ mod self_read_guard {
         async fn patch(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _args: PatchChatArgs,
         ) -> Result<()> {
@@ -372,7 +368,7 @@ mod self_read_guard {
         async fn revert_delete(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
         ) -> Result<()> {
             Err(ChatErr::Unknown(anyhow::anyhow!("not used by this test")))
@@ -381,7 +377,7 @@ mod self_read_guard {
         async fn get_permissions(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::EditAccessLevel,
+                entity_access_core::models::EditAccessLevel,
             >,
         ) -> Result<permissions_types::share_permission::SharePermissionV2> {
             Err(ChatErr::Unknown(anyhow::anyhow!("not used by this test")))
@@ -390,7 +386,7 @@ mod self_read_guard {
         async fn update_tool_call(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _message_id: &str,
             _tool_call_id: &str,
@@ -402,7 +398,7 @@ mod self_read_guard {
         async fn update_tool_response(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _message_id: &str,
             _tool_call_id: &str,
@@ -414,7 +410,7 @@ mod self_read_guard {
         async fn call_tool(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _message_id: &str,
             _tool_call_id: &str,
@@ -426,7 +422,7 @@ mod self_read_guard {
         async fn reject_tool_call(
             &self,
             _entity_access_receipt: EntityAccessReceipt<
-                entity_access::domain::models::OwnerAccessLevel,
+                entity_access_core::models::OwnerAccessLevel,
             >,
             _message_id: &str,
             _tool_call_id: &str,

@@ -3,7 +3,7 @@ use either::Either;
 use email_core::models::{
     Attachment, Contact, Label, PreviewCursorQuery, PreviewView, PreviewViewStandardLabel,
 };
-use entity_access::domain::ports::UserSourceIds;
+use entity_access_core::ports::UserSourceIds;
 use filter_ast::Expr;
 use item_filters::ast::email::EmailLiteral;
 use macro_user_id::user_id::MacroUserIdStr;

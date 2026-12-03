@@ -2,9 +2,7 @@
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
-use crm::domain::pipelines::{
-    PipelineEntry, PipelineError, PipelineRecordType, PipelineRowReference, PipelineService,
-};
+use {crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineError, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineRowReference, crm_core::pipelines::PipelineService};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

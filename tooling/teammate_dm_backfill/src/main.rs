@@ -1,15 +1,13 @@
 use std::collections::HashSet;
 
 use anyhow::Context;
-use channels::domain::{
-    dm::ensure_dms_for_roster, ports::ChannelService, service::ChannelServiceImpl,
-};
+use {channels_core::dm::ensure_dms_for_roster, channels_core::ports::ChannelService, channels_core::service::ChannelServiceImpl};
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use datastore_env_vars::DatabaseUrl;
 use macro_entrypoint::MacroEntrypoint;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::postgres::PgPoolOptions;
-use teams::{domain::team_repo::TeamRepository, outbound::team_repo::TeamRepositoryImpl};
+use {teams_core::team_repo::TeamRepository, teams_outbound::team_repo::TeamRepositoryImpl};
 
 const PAGE_SIZE: u32 = 100;
 

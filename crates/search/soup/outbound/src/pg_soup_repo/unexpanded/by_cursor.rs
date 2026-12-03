@@ -5,7 +5,7 @@ use pagination_types::{Query, SimpleSortMethod};
 use soup_types::item::SoupItem;
 use sqlx::PgPool;
 use std::str::FromStr;
-use system_properties::{StatusOption, SystemPropertyKey};
+use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 use uuid::Uuid;
 
 /// Returns objects that a user has EXPLICIT access to, including project items.

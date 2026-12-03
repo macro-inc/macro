@@ -1,9 +1,6 @@
 use super::*;
 use crate::outbound::backfill_jobs::PgBackfillJobs;
-use email::domain::mailbox::inbox_sync::{
-    ensure_recovery_backfill_job, process_and_insert_message, repair_stale_cursor,
-    upload_claimed_attachments,
-};
+use {email_core::mailbox::inbox_sync::ensure_recovery_backfill_job, email_core::mailbox::inbox_sync::process_and_insert_message, email_core::mailbox::inbox_sync::repair_stale_cursor, email_core::mailbox::inbox_sync::upload_claimed_attachments};
 use email_api_client_core::models::{CalendarPart, RateLimitOrigin};
 use email_db_client::attachments::provider::upload::new_email_media_atts;
 use email_types::service::attachment::{AttachmentUploadArgs, AttachmentUploadDestination};

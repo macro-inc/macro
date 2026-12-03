@@ -1,10 +1,7 @@
 use super::*;
-use bots::{
-    domain::{models::CreateBotRequest, service::BotServiceImpl},
-    outbound::pg_bots_repo::PgBotsRepo,
-};
+use {bots_core::models::CreateBotRequest, bots_core::service::BotServiceImpl, bots_outbound::pg_bots_repo::PgBotsRepo};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 
@@ -28,7 +25,7 @@ async fn agents_are_named_by_their_own_bot_rows(pool: PgPool) -> anyhow::Result<
     let bots = BotServiceImpl::new(
         PgBotsRepo::new(pool.clone()),
         NoopMacroEventBroker,
-        harnesses::domain::ports::MockHarnessTeamAgents::new(),
+        harnesses_core::ports::MockHarnessTeamAgents::new(),
     );
     let grunk = bots
         .create_bot(

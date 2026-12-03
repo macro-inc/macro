@@ -4,7 +4,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json},
 };
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 use permissions_types::share_permission::access_level::ViewAccessLevel;
 use shared_types::response::GenericErrorResponse;
 use sqlx::PgPool;

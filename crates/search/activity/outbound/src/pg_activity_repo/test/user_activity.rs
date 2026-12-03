@@ -142,7 +142,7 @@ async fn work_an_agent_does_for_a_person_does_not_make_them_active(pool: PgPool)
     // A code-mode run under Ada's own identity: her actor, with the run's
     // correlation.
     let correlated =
-        agent_correlation::context::scope(Some(Uuid::now_v7()), async { ada_edits(2, yesterday) })
+        agent_attribution::context::scope(Some(Uuid::now_v7()), async { ada_edits(2, yesterday) })
             .await;
     assert!(correlated.agent_correlation_id.is_some());
     repo.insert_activities(&[delegated, correlated])

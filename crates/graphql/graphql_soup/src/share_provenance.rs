@@ -12,10 +12,7 @@ use async_graphql::{
     extensions::{Extension, ExtensionContext, ExtensionFactory, NextPrepareRequest},
 };
 use async_trait::async_trait;
-use entity_access::domain::{
-    models::{EntityShareProvenance, MAX_SHARE_PROVENANCE_ENTITIES, ShareProvenanceKind},
-    ports::EntityShareProvenanceLookup,
-};
+use {entity_access_core::models::EntityShareProvenance, entity_access_core::models::MAX_SHARE_PROVENANCE_ENTITIES, entity_access_core::models::ShareProvenanceKind, entity_access_core::ports::EntityShareProvenanceLookup};
 use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::markers::{Cloneable, Dynamic};

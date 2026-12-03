@@ -2,7 +2,7 @@ use super::{EmailLinkErr, MultiEmailLinkExtractor, resolve_target_link};
 use axum::{body::to_bytes, http::StatusCode, response::IntoResponse};
 use chrono::Utc;
 use email_core::models::{Link, UserProvider};
-use macro_authorization::MacroAuthorizationRejection;
+use macro_authorization_inbound::MacroAuthorizationRejection;
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
 use std::{borrow::Cow, marker::PhantomData};
 use uuid::Uuid;
@@ -128,7 +128,7 @@ fn no_links_at_all_is_rejected() {
 #[tokio::test]
 async fn email_rule_resource_failure_names_the_limit_without_exposing_observed_usage() {
     use super::{EmailErr, GetPreviewsCursorError};
-    use crm::domain::email_rule_discovery::{EmailRuleLimitExceeded, EmailRuleWorkLimit};
+    use {crm_core::email_rule_discovery::EmailRuleLimitExceeded, crm_core::email_rule_discovery::EmailRuleWorkLimit};
     let error = EmailErr::EmailRuleLimitExceeded(EmailRuleLimitExceeded {
         limit: EmailRuleWorkLimit::SourceAddresses,
         maximum: 50_000,

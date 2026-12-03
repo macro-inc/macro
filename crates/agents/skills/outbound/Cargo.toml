@@ -12,8 +12,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 cowlike = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 documents = { workspace = true, features = ["ports"] }
-email = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 filter_ast = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 lexical_client = { workspace = true }
@@ -22,7 +20,9 @@ pagination_types = { workspace = true }
 search_service_client = { workspace = true }
 search_types = { workspace = true }
 skills_core = { workspace = true, default-features = false }
-soup = { workspace = true, features = ["ports"] }
 soup_types = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+email_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+soup_core = {workspace = true, features = ["ports"], default-features = false}

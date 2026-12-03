@@ -4,10 +4,10 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json, extract};
-use entity_access::domain::models::EntityPermission;
-use entity_access::inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
-use entity_access::inbound::axum_extractors::ThreadAccessLevelExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use entity_access_core::models::EntityPermission;
+use entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
+use entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::share_permission::edit::edit_thread_permission;
 use permissions_types::share_permission::access_level::{
     AccessLevel, EditAccessLevel, OwnerAccessLevel,
@@ -70,7 +70,7 @@ pub async fn edit_thread_handler(
 
     // A scoped session shares nothing; this route's path can't say whether
     // its body does.
-    if let Err(refused) = agent_correlation::context::refuse_sharing(req.share_permission.is_some())
+    if let Err(refused) = agent_attribution::context::refuse_sharing(req.share_permission.is_some())
     {
         return Err((
             StatusCode::FORBIDDEN,

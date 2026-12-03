@@ -2,7 +2,7 @@
 use super::temporal::require_explicit_fields;
 use agent_loop::structured_output::{DynamicSchema, validate_schema};
 use agent_loop::{Message, complete_with_history_and_params};
-use ai_usage::{UsageAmount, UsageContext, UsageEvent, UsageRecorder, UsageTracking};
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageContext, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder, ai_usage_core::UsageTracking};
 use schemars::generate::SchemaSettings;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};

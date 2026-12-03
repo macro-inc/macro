@@ -1,7 +1,7 @@
 use ai_toolset::{ToolCallError, ToolResult};
-use calendar_events::domain::labels::off_schedule_summary;
+use calendar_events_core::labels::off_schedule_summary;
 use item_filters::TagFilterMode;
-use properties::PropertiesService as _;
+use properties_core::PropertiesService as _;
 use properties_types::DataType;
 use properties_types::service::property_value::PropertyValue;
 use properties_types::service::tag_sets::{AppliedTag, CallerTagSets, TagFilter, TagMatch};

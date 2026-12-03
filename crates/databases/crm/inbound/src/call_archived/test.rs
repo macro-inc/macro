@@ -1,9 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use call::domain::{
-    events::{CallArchiveReason, CallRecordArchivedMetadata, CallRecordDeletedMetadata},
-    models::{CallError, CallPeople, CallRecord, GetCallRecordsRequest},
-};
+use {call_core::events::CallArchiveReason, call_core::events::CallRecordArchivedMetadata, call_core::events::CallRecordDeletedMetadata, call_core::models::CallError, call_core::models::CallPeople, call_core::models::CallRecord, call_core::models::GetCallRecordsRequest};
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;

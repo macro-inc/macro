@@ -1,7 +1,7 @@
 //! Reads stored scheduled drafts in the existing creation-time order.
 
 use super::persistence_error::InboxPersistenceError;
-use email::domain::scheduled::drafts::ScheduledDraftRepository;
+use email_core::scheduled::drafts::ScheduledDraftRepository;
 use email_types::service::message::Message;
 use uuid::Uuid;
 
@@ -17,8 +17,8 @@ impl ScheduledDraftRepository for PgScheduledDrafts {
         limit: u32,
     ) -> Result<Vec<Message>, Self::Err> {
         Ok(
-            email::domain::scheduled::drafts::get_scheduled_messages_by_link_id(
-                &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&self.0),
+            email_core::scheduled::drafts::get_scheduled_messages_by_link_id(
+                &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&self.0),
                 link,
                 offset,
                 limit,

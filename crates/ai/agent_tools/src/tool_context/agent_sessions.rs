@@ -5,8 +5,8 @@ use agent_session::{
     domain::read::SessionReader, inbound::toolset::ReadAgentSessionContext,
     outbound::postgres::PgAgentSessionRepo,
 };
-use bots::outbound::pg_bots_repo::PgBotsRepo;
-use entity_registry::OwnerGrantPolicy;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use std::sync::Arc;
 

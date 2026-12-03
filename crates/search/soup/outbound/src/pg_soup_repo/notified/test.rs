@@ -1,5 +1,5 @@
 use super::*;
-use foreign_entity::domain::models::SourceId;
+use foreign_entity_core::models::SourceId;
 use item_filters::ast::EntityFilterAst;
 use item_filters::ast::agent_session::AgentSessionLiteral;
 use item_filters::ast::chat::ChatLiteral;

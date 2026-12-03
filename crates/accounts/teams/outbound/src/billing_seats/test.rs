@@ -1,13 +1,11 @@
 use super::*;
-use ai_billing::domain::period::{
-    PeriodBindingSource, PeriodEvidence, SubscriptionActivity, SubscriptionPeriod,
-};
-use ai_billing::domain::{BillingPeriod, Entitlement, EntitlementSource, PayerScope, UserPlan};
-use ai_billing::outbound::RolesTeamsEntitlementSource;
+use {ai_billing_core::period::PeriodBindingSource, ai_billing_core::period::PeriodEvidence, ai_billing_core::period::SubscriptionActivity, ai_billing_core::period::SubscriptionPeriod};
+use {ai_billing_core::BillingPeriod, ai_billing_core::Entitlement, ai_billing_core::EntitlementSource, ai_billing_core::PayerScope, ai_billing_core::UserPlan};
+use ai_billing_outbound::RolesTeamsEntitlementSource;
 use chrono::{DateTime, Duration};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl;
-use roles_and_permissions::outbound::pgpool::MacroDB;
+use roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl;
+use roles_and_permissions_outbound::pgpool::MacroDB;
 use sqlx::PgPool;
 
 #[test]

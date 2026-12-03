@@ -1,7 +1,7 @@
 //! Handler for sync-content notifications from the synchronization service.
 
 use super::DocumentRejection;
-use activity::Actor;
+use activity_core::Actor;
 use axum::{
     Json,
     extract::{Path, State},
@@ -9,8 +9,8 @@ use axum::{
 };
 use document_id::DocumentId;
 use documents_core::adapters::DocumentAdapters;
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService};
+use entity_access_core::ports::EntityAccessService;
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 

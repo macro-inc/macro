@@ -1,12 +1,10 @@
 use axum::{
     Json, Router, extract::State, http::StatusCode, response::IntoResponse, routing::patch,
 };
-use entity_access::domain::models::EditAccessLevel;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::{
-    ProjectBodyAccessLevelExtractorV2, ThreadAccessLevelExtractor,
-};
-use macro_authorization::MacroAuthorizationService;
+use entity_access_core::models::EditAccessLevel;
+use entity_access_core::ports::EntityAccessService;
+use {entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2, entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use thiserror::Error;
 

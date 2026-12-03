@@ -6,13 +6,13 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use external_chat::domain::models::ExternalChatError;
-use external_chat::domain::ports::ExternalChatResult;
+use external_chat_core::models::ExternalChatError;
+use external_chat_core::ports::ExternalChatResult;
 use tokio::sync::{Mutex, Notify};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
-use whatsapp_linked::domain::events::{InboundEvent, InboundKind, SessionScope};
-use whatsapp_linked::domain::session::SessionService;
+use {whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::InboundKind, whatsapp_linked_core::events::SessionScope};
+use whatsapp_linked_core::session::SessionService;
 
 use super::ports::InboundSink;
 

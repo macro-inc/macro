@@ -36,7 +36,7 @@
 //! emits; the window is not a physical-work bound.
 
 use crate::email_pg_repo::{PreviewReadError, RuleDiscoveryPort};
-use crm::domain::email_rule_discovery::EmailRuleDiscoveryRequest;
+use crm_core::email_rule_discovery::EmailRuleDiscoveryRequest;
 use std::time::{Duration, Instant};
 
 use filter_ast::Expr;

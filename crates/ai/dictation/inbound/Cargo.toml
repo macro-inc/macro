@@ -5,27 +5,31 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["rate_limit/axum"]
+inbound = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 axum-extra = { workspace = true }
 dictation_core = { workspace = true, default-features = false }
-macro_authorization = { workspace = true, features = ["axum"] }
 model_error_response = { workspace = true }
-rate_limit = { workspace = true, features = ["axum"] }
 rootcause = { workspace = true }
 serde = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+rate_limit_core = {workspace = true, default-features = false}
+rate_limit_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-bytes = { workspace = true }
+bytes = {workspace = true}
 macro_user_id = { workspace = true }
 model_user = { workspace = true }
-rate_limit = { workspace = true, features = ["axum", "testing"] }
 rootcause = { workspace = true }
-serde_json = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+serde_json = {workspace = true}
+tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
 tower = { workspace = true }
+dictation_outbound = {workspace = true}
+tracing-subscriber = {workspace = true, features = ["env-filter", "json"]}
+wiremock = {workspace = true}

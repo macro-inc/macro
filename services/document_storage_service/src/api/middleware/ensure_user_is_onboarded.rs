@@ -5,7 +5,7 @@ use axum::{
     middleware::Next,
     response::Response,
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::user::onboarding_status::get_onboarding_status;
 use sqlx::PgPool;
 

@@ -9,14 +9,12 @@ use std::sync::Arc;
 
 use documents::domain::models::{DocumentError, GithubPullRequest};
 use documents::domain::ports::DocumentService;
-use entity_access::domain::models::{AccessError, EntityType, ViewAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
-use github::domain::models::{
-    GithubPullRequestNumber, MacroTaskId, TeamTaskReference, pull_request_task_reference,
-};
-use github::domain::ports::{GithubSyncClient, GithubSyncRealtime, GithubSyncRepo};
-use github::domain::service::PullRequestTaskLinkService;
-use github_pull_requests::domain::ports::GithubPullRequestService;
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
+use {github_core::models::GithubPullRequestNumber, github_core::models::MacroTaskId, github_core::models::TeamTaskReference, github_core::models::pull_request_task_reference};
+use {github_core::ports::GithubSyncClient, github_core::ports::GithubSyncRealtime, github_core::ports::GithubSyncRepo};
+use github_core::service::PullRequestTaskLinkService;
+use github_pull_requests_core::ports::GithubPullRequestService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use agent_session::domain::session_task::{
@@ -51,7 +49,7 @@ where
         task: &TaskDocumentId,
     ) -> Result<
         (
-            entity_access::domain::models::EntityAccessReceipt<ViewAccessLevel>,
+            entity_access_core::models::EntityAccessReceipt<ViewAccessLevel>,
             shared_types::document::DocumentBasic,
         ),
         SessionTaskError,

@@ -5,15 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = [
-  "email/ai_tools",
-  "email/inbound",
-  "email/outbound",
-  "soup_types/schema",
-  "outbound",
-  "soup_core/ports",
-  "soup_core/ai_tools",
-]
+ai_tools = ["email_core/ai_tools", "email_core/ports", "email_core/inbound", "email_core/outbound", "soup_types/schema", "outbound", "soup_core/ports", "soup_core/ai_tools"]
 all = [
   "ai_tools",
   "axum",
@@ -22,34 +14,23 @@ all = [
   "soup_core/ports",
   "soup_core/all",
 ]
-axum = [
-  "email/axum",
-  "email/inbound",
-  "item_filters/schema",
-  "pagination_types/axum",
-  "soup_types/schema",
-  "soup_core/axum",
-]
-inbound = ["email/inbound", "soup_core/ports", "soup_core/inbound"]
-outbound = ["soup_core/ports", "properties/outbound", "soup_core/outbound"]
+axum = ["email_core/axum", "email_core/inbound", "email_core/ports", "item_filters/schema", "pagination_types/axum", "soup_types/schema", "soup_core/axum"]
+inbound = ["email_core/inbound", "email_core/ports", "soup_core/ports", "soup_core/inbound"]
+outbound = ["soup_core/ports", "soup_core/outbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true }
 bot_id = { workspace = true }
 chrono = { workspace = true }
 cowlike = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
-email = { workspace = true, features = ["ports"] }
 entity_kind = { workspace = true }
 filter_ast = { workspace = true }
-foreign_entity = { workspace = true, features = ["ports"] }
 grouping_types = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 macro_user_id = { workspace = true }
 model_owner = { workspace = true }
 pagination_types = { workspace = true }
-properties = { workspace = true, features = ["outbound"] }
 properties_types = { workspace = true }
 readonly_pool = { workspace = true }
 recursion = { workspace = true }
@@ -58,9 +39,13 @@ serde_json = { workspace = true }
 soup_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
 soup_types = { workspace = true }
 sqlx = { workspace = true }
-system_properties = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+activity_core = {workspace = true, default-features = false}
+email_core = {workspace = true, features = ["ports"], default-features = false}
+foreign_entity_core = {workspace = true, features = ["ports"], default-features = false}
+properties_outbound = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 anyhow = { workspace = true }

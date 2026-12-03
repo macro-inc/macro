@@ -6,7 +6,7 @@ use async_graphql::{
     Context,
     dataloader::{DataLoader, Loader},
 };
-use crm::domain::pipelines::{PipelineEntry, PipelineRecordType, PipelineRowReference};
+use {crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineRowReference};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;

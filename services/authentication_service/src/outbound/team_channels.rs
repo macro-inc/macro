@@ -2,12 +2,9 @@
 
 use std::collections::HashSet;
 
-use channels::domain::{
-    models::{ChannelType, CreateChannelRequest, Sender},
-    ports::{ChannelMutationErr, ChannelService},
-};
+use {channels_core::models::ChannelType, channels_core::models::CreateChannelRequest, channels_core::models::Sender, channels_core::ports::ChannelMutationErr, channels_core::ports::ChannelService};
 use macro_user_id::user_id::MacroUserIdStr;
-use teams::domain::team_channels::TeamChannels;
+use teams_core::team_channels::TeamChannels;
 use uuid::Uuid;
 
 #[cfg(test)]

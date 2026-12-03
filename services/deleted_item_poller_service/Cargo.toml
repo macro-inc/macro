@@ -9,9 +9,7 @@ anyhow = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 macro_aws_config = { workspace = true }
 aws_lambda_events = { workspace = true, features = ["eventbridge"] }
-ai_chat = { workspace = true }
 chrono = { workspace = true }
-crm = { workspace = true, features = ["trash_purge"] }
 documents = { workspace = true }
 futures = { workspace = true }
 lambda_runtime = { workspace = true }
@@ -19,10 +17,8 @@ macro_db_client = { workspace = true, default-features = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
-macro_event_broker = { workspace = true, default-features = true }
 macro_queues = { workspace = true }
 model_owner = { workspace = true }
-folder = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 sqs_client = { workspace = true, features = [
@@ -32,6 +28,11 @@ sqs_client = { workspace = true, features = [
 tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+ai_chat_core = {workspace = true, default-features = false}
+crm_outbound = {workspace = true, features = ["trash_purge"], default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+folder_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

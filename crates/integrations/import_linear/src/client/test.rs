@@ -1,6 +1,6 @@
 use super::*;
-use connectors::fake::{FakeConnection, FakeConnectors};
-use connectors::outbound::composition::Connectors;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use connectors_outbound::composition::Connectors;
 use strum::IntoEnumIterator;
 #[path = "../../../import_tracker/test_support.rs"]
 mod support;
@@ -42,7 +42,7 @@ async fn cursors_are_followed_and_repeated_cursors_fail() {
     );
     let client = client(service).await;
     let users = client
-        .all::<import_tracker::domain::model::User>(LinearRead::Users, None)
+        .all::<import_tracker_core::model::User>(LinearRead::Users, None)
         .await
         .unwrap();
     assert_eq!(users.len(), 2);
@@ -81,7 +81,7 @@ async fn an_unreadable_node_is_reported_without_losing_its_neighbors() {
     );
     let client = client(service).await;
     let users = client
-        .all::<import_tracker::domain::model::User>(LinearRead::Users, None)
+        .all::<import_tracker_core::model::User>(LinearRead::Users, None)
         .await
         .unwrap();
     assert_eq!(users.len(), 2);

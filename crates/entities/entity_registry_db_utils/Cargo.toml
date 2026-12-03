@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [dependencies]
 entity_access_db_utils = { workspace = true }
-entity_registry = { workspace = true }
 chrono = { workspace = true }
 model_owner = { workspace = true, features = ["sqlx"] }
 rootcause = { workspace = true }
@@ -15,6 +14,7 @@ sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+entity_registry_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true }

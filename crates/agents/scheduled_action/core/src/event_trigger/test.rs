@@ -63,12 +63,12 @@ fn message_fact(name: &str, mut metadata: Value) -> MessageFact {
     metadata["root_id"] = metadata["message_id"].clone();
     let value = json!({"event_type": name, "metadata": metadata});
     match serde_json::from_value(value).unwrap() {
-        messages::outbound::broker::MessageTopicEvent::Posted(data) => MessageFact::Posted(data),
-        messages::outbound::broker::MessageTopicEvent::Mentioned(data) => {
+        messages_outbound::broker::MessageTopicEvent::Posted(data) => MessageFact::Posted(data),
+        messages_outbound::broker::MessageTopicEvent::Mentioned(data) => {
             MessageFact::Mentioned(data)
         }
-        messages::outbound::broker::MessageTopicEvent::Patched(data) => MessageFact::Patched(data),
-        messages::outbound::broker::MessageTopicEvent::AttachmentCreated(data) => {
+        messages_outbound::broker::MessageTopicEvent::Patched(data) => MessageFact::Patched(data),
+        messages_outbound::broker::MessageTopicEvent::AttachmentCreated(data) => {
             MessageFact::AttachmentCreated(data)
         }
         _ => MessageFact::Other,

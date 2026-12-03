@@ -1,9 +1,9 @@
 use std::sync::Mutex;
 
 use agent_client_protocol::RawJsonRpcMessage;
-use agent_egress::domain::approval::{ApprovalAnswer, ToolApprovalError, ToolApprovalId};
-use agent_egress::domain::error::EgressError;
-use agent_egress::domain::model::AgentSessionId;
+use {agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApprovalError, agent_egress_core::approval::ToolApprovalId};
+use agent_egress_core::error::EgressError;
+use agent_egress_core::model::AgentSessionId;
 use agent_runtime_protocol::domain::action::AgentActionId;
 use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToServerMessage};
 use agent_runtime_protocol::domain::tool_approval::{ToolApprovalNotice, ToolApprovalStatus};

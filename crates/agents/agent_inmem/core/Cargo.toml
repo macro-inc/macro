@@ -50,10 +50,8 @@ uuid = { workspace = true }
 [dev-dependencies]
 agent_fold_core = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
-feature_flags = { workspace = true }
 futures = { workspace = true }
 http = { workspace = true }
-jev_classifier = { workspace = true, features = ["outbound"] }
 jev_classifier_core = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
@@ -63,3 +61,5 @@ sha2 = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
+feature_flags_outbound = {workspace = true, default-features = false}
+jev_classifier_outbound = {workspace = true, default-features = false}

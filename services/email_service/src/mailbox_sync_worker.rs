@@ -1,11 +1,9 @@
 //! Poll durable mailbox work. Notifications only change when that work is due.
 
 use crate::util::redis::RedisClient;
-use email::domain::mailbox::progress::{MailboxProgressRepository, MailboxProgressService};
-use email::domain::mailbox::telemetry::defer_reason;
-use email::domain::mailbox::{
-    MailboxError, MailboxGateway, MailboxIngest, MailboxSyncRepository, MailboxSyncService,
-};
+use {email_core::mailbox::progress::MailboxProgressRepository, email_core::mailbox::progress::MailboxProgressService};
+use email_core::mailbox::telemetry::defer_reason;
+use {email_core::mailbox::MailboxError, email_core::mailbox::MailboxGateway, email_core::mailbox::MailboxIngest, email_core::mailbox::MailboxSyncRepository, email_core::mailbox::MailboxSyncService};
 use email_api_client_core::models::{EmailApiError, RateLimitOrigin};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
@@ -124,11 +122,11 @@ pub async fn run_health<R: MailboxProgressRepository>(
 }
 
 pub async fn run_lifecycle<R, E>(
-    service: email::domain::mailbox::lifecycle::InboxLifecycleService<R, E>,
+    service: email_core::mailbox::lifecycle::InboxLifecycleService<R, E>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::mailbox::lifecycle::InboxLifecycleRepository,
-    E: email::domain::mailbox::lifecycle::InboxLifecycleEffects,
+    R: email_core::mailbox::lifecycle::InboxLifecycleRepository,
+    E: email_core::mailbox::lifecycle::InboxLifecycleEffects,
 {
     use futures::{StreamExt, stream};
     loop {
@@ -151,12 +149,12 @@ pub async fn run_lifecycle<R, E>(
 }
 
 pub async fn run_contacts<R, G, S>(
-    service: email::domain::mailbox::contacts::AddressBookService<R, G, S>,
+    service: email_core::mailbox::contacts::AddressBookService<R, G, S>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::mailbox::contacts::AddressBookRepository,
-    G: email::domain::mailbox::contacts::AddressBookGateway,
-    S: email::domain::mailbox::contacts::ContactPhotoStorage,
+    R: email_core::mailbox::contacts::AddressBookRepository,
+    G: email_core::mailbox::contacts::AddressBookGateway,
+    S: email_core::mailbox::contacts::ContactPhotoStorage,
 {
     loop {
         let cycle = async {
@@ -178,12 +176,12 @@ pub async fn run_contacts<R, G, S>(
 
 /// Draft synchronization and sends run independently of bulk mailbox imports.
 pub async fn run_drafts<R, G, M>(
-    service: email::domain::mailbox::drafts::MailboxDraftService<R, G, M>,
+    service: email_core::mailbox::drafts::MailboxDraftService<R, G, M>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::mailbox::drafts::ports::DraftRepository,
-    G: email::domain::mailbox::drafts::ports::DraftGateway,
-    M: email::domain::mailbox::drafts::ports::DraftMaterializer,
+    R: email_core::mailbox::drafts::ports::DraftRepository,
+    G: email_core::mailbox::drafts::ports::DraftGateway,
+    M: email_core::mailbox::drafts::ports::DraftMaterializer,
 {
     loop {
         let worked = tokio::select! { biased; _ = cancellation.cancelled() => return, result = service.execute_once() => reported(result) };
@@ -195,11 +193,11 @@ pub async fn run_drafts<R, G, M>(
 
 /// Run downstream projections independently so slow uploads do not hold sync pages.
 pub async fn run_projections<R, E>(
-    service: email::domain::mailbox::projection::MailboxProjectionService<R, E>,
+    service: email_core::mailbox::projection::MailboxProjectionService<R, E>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::mailbox::projection::MailboxProjectionRepository,
-    E: email::domain::mailbox::projection::MailboxProjectionEffects,
+    R: email_core::mailbox::projection::MailboxProjectionRepository,
+    E: email_core::mailbox::projection::MailboxProjectionEffects,
 {
     loop {
         let worked = tokio::select! {
@@ -219,11 +217,11 @@ pub async fn run_projections<R, E>(
 
 /// Commands have their own scheduling loop so imports cannot starve user actions.
 pub async fn run_commands<R, G>(
-    service: email::domain::mailbox::commands::MailboxCommandService<R, G>,
+    service: email_core::mailbox::commands::MailboxCommandService<R, G>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::mailbox::commands::MailboxCommandRepository,
-    G: email::domain::mailbox::commands::MailboxCommandGateway,
+    R: email_core::mailbox::commands::MailboxCommandRepository,
+    G: email_core::mailbox::commands::MailboxCommandGateway,
 {
     loop {
         let worked = tokio::select! { biased; _ = cancellation.cancelled() => return, result = service.execute_once() => reported(result) };
@@ -235,11 +233,11 @@ pub async fn run_commands<R, G>(
 
 /// S3 deletions are safe to repeat; failed work retains its expiring claim.
 pub async fn run_attachment_cleanup<R, S>(
-    service: email::domain::attachment_cleanup::DraftObjectCleanup<R, S>,
+    service: email_core::attachment_cleanup::DraftObjectCleanup<R, S>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::attachment_cleanup::DraftObjectCleanupRepository,
-    S: email::domain::attachment_cleanup::DraftObjectDeletion,
+    R: email_core::attachment_cleanup::DraftObjectCleanupRepository,
+    S: email_core::attachment_cleanup::DraftObjectDeletion,
 {
     loop {
         let result = tokio::select! {biased;_ = cancellation.cancelled()=>return,result=service.execute_once()=>result};
@@ -257,11 +255,11 @@ pub async fn run_attachment_cleanup<R, S>(
 }
 
 pub async fn run_settings<R, G>(
-    service: email::domain::mailbox::settings::MailboxSettingsService<R, G>,
+    service: email_core::mailbox::settings::MailboxSettingsService<R, G>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::mailbox::settings::MailboxSettingsRepository,
-    G: email::domain::mailbox::settings::MailboxSettingsGateway,
+    R: email_core::mailbox::settings::MailboxSettingsRepository,
+    G: email_core::mailbox::settings::MailboxSettingsGateway,
 {
     loop {
         let worked = tokio::select! {biased;_ = cancellation.cancelled()=>return,result=service.execute_once()=>reported(result)};
@@ -272,11 +270,11 @@ pub async fn run_settings<R, G>(
 }
 
 pub async fn run_watches<R, G>(
-    service: email::domain::mailbox::watches::MailboxWatchService<R, G>,
+    service: email_core::mailbox::watches::MailboxWatchService<R, G>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::mailbox::watches::MailboxWatchRepository,
-    G: email::domain::mailbox::watches::MailboxWatchGateway,
+    R: email_core::mailbox::watches::MailboxWatchRepository,
+    G: email_core::mailbox::watches::MailboxWatchGateway,
 {
     loop {
         let worked = tokio::select! {biased;_ = cancellation.cancelled()=>return,result=service.execute_once()=>reported(result)};
@@ -288,11 +286,11 @@ pub async fn run_watches<R, G>(
 
 /// Resolve the retired delivery identity independently of destination saves.
 pub async fn run_transfers<R, G>(
-    service: email::domain::draft_transfer::DraftRetirementService<R, G>,
+    service: email_core::draft_transfer::DraftRetirementService<R, G>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::draft_transfer::DraftTransferRepository,
-    G: email::domain::draft_transfer::DraftRetirementGateway,
+    R: email_core::draft_transfer::DraftTransferRepository,
+    G: email_core::draft_transfer::DraftRetirementGateway,
 {
     loop {
         let worked = tokio::select! {biased;_ = cancellation.cancelled()=>return,result=service.execute_once()=>record(result)};

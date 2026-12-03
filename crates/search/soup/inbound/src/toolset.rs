@@ -6,7 +6,7 @@ mod list_entities;
 mod test;
 
 use ai_toolset::AsyncToolCollection;
-use email::domain::ports::EmailService;
+use email_core::ports::EmailService;
 use soup_core::ports::SoupService;
 use std::sync::Arc;
 use uuid::Uuid;

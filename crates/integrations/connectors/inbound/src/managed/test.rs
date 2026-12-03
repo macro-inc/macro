@@ -268,7 +268,7 @@ async fn a_program_cannot_manage_a_teammates_connections_for_its_owner() {
         &format!("{TEAMMATE}/app/linear"),
         "owner",
         None,
-        &[(macro_authorization::CODE_EXECUTION_HEADER, "1")],
+        &[(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1")],
     )
     .await;
 

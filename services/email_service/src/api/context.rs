@@ -2,80 +2,68 @@ pub(crate) use super::email::init::InitFailureObserver;
 use crate::calendar_request_gate::RedisCalendarRequestGate;
 use crate::calendar_tokens::CalendarTokenProviderAdapter;
 use axum::extract::FromRef;
-use calendar_events::{
-    domain::{mutations::CalendarMutationServiceImpl, service::CalendarService},
-    outbound::{google::GoogleCalendarClient, pg::PgCalendarRepository},
-};
-use email::{
-    domain::service::EmailServiceImpl,
-    inbound::axum::{
-        axum_impls::GmailTokenState, get_thread_router::EmailThreadRouterState,
-        previews_router::EmailRouterState,
-    },
-    outbound::{EmailPgRepo, GmailTokenProviderImpl},
-};
+use {calendar_events_core::mutations::CalendarMutationServiceImpl, calendar_events_core::service::CalendarService, calendar_events_outbound::google::GoogleCalendarClient, calendar_events_outbound::pg::PgCalendarRepository};
+use {email_core::service::EmailServiceImpl, email_inbound::axum::axum_impls::GmailTokenState, email_inbound::axum::get_thread_router::EmailThreadRouterState, email_inbound::axum::previews_router::EmailRouterState, email_outbound::EmailPgRepo, email_outbound::GmailTokenProviderImpl};
 
 use crate::config::Config;
 use crate::outbound::mailbox_init::{MicrosoftGrantSource, PgMailboxInitialization};
-use entity_access::domain::service::EntityAccessServiceImpl;
-use entity_access_management::domain::service::EntityAccessManagementServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
+use entity_access_management_core::service::EntityAccessManagementServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use frecency::{domain::services::FrecencyQueryServiceImpl, outbound::postgres::FrecencyPgStorage};
+use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 use macro_auth::InternalApiKey;
-use macro_authorization::{
-    MacroAuthJwtValidator, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-};
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
+use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use std::sync::Arc;
 
 pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 pub(crate) type CalendarGrantService = CalendarService<PgCalendarRepository>;
 pub(crate) type CalendarMutationSvc = CalendarMutationServiceImpl<
     PgCalendarRepository,
-    calendar_events::domain::providers::CalendarProviders<
+    calendar_events_core::providers::CalendarProviders<
         GoogleCalendarClient<RedisCalendarRequestGate>,
         email_api_client_outbound::OutlookApiClientRepository,
     >,
     CalendarTokenProviderAdapter,
     EmailEventBroker,
-    calendar_events::outbound::gateway_refresh::GatewayCalendarRefresh,
+    calendar_events_outbound::gateway_refresh::GatewayCalendarRefresh,
 >;
 pub(crate) type EmailEntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;
 pub(crate) type EmailEntityAccessManagementService =
-    EntityAccessManagementServiceImpl<entity_access_management::outbound::PgRepository>;
+    EntityAccessManagementServiceImpl<entity_access_management_outbound::PgRepository>;
 pub(crate) type EmailEventBroker =
-    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker::TrackedSpawner>;
+    MacroEventBrokerService<KafkaEventPublisher, macro_event_broker_outbound::spawner::TrackedSpawner>;
 pub(crate) type MailboxInitializer =
-    email::domain::mailbox::initialization::MailboxInitializationService<
+    email_core::mailbox::initialization::MailboxInitializationService<
         PgMailboxInitialization,
         MicrosoftGrantSource,
     >;
 pub(crate) type EmailSvc = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
-    email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
-    crm::domain::service::CrmServiceImpl<
-        crm::outbound::companies_repo::CompaniesRepositoryImpl,
-        crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+    email_outbound::sqs_enqueuer::SqsEmailEnqueuer,
+    crm_core::service::CrmServiceImpl<
+        crm_outbound::companies_repo::CompaniesRepositoryImpl,
+        crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
     >,
     EmailEntityAccessManagementService,
     EmailEventBroker,
 >;
 
-pub(crate) type EventForwardSender = email::domain::service::attachments::StagedAttachmentSender<
+pub(crate) type EventForwardSender = email_core::service::attachments::StagedAttachmentSender<
     EmailSvc,
     EmailPgRepo,
     crate::outbound::draft_attachment_storage::DraftAttachmentS3,
 >;
 
-pub(crate) type DraftAttachmentSvc = email::domain::draft_attachments::DraftAttachmentService<
+pub(crate) type DraftAttachmentSvc = email_core::draft_attachments::DraftAttachmentService<
     EmailPgRepo,
     crate::outbound::draft_attachment_storage::DraftAttachmentS3,
     EmailEntityAccessService,
 >;
 
-pub(crate) type MicrosoftTokens = email::domain::mailbox::credentials::MailboxCredentials<
-    email::outbound::mailbox_pg::PgMailboxSync,
+pub(crate) type MicrosoftTokens = email_core::mailbox::credentials::MailboxCredentials<
+    email_outbound::mailbox_pg::PgMailboxSync,
     crate::outbound::email_api::MicrosoftCredentialsClient,
 >;
 
@@ -84,7 +72,7 @@ pub(crate) type OutlookApi = email_api_client_core::service::mailbox::MailboxApi
     MicrosoftTokens,
     email_api_client_core::ports::AlwaysAllowRateLimiter,
 >;
-pub(crate) type AttachmentReadSvc = email::domain::attachment_access::AttachmentReadService<
+pub(crate) type AttachmentReadSvc = email_core::attachment_access::AttachmentReadService<
     EmailPgRepo,
     crate::outbound::attachment_access::ProviderAttachmentBytes<
         crate::outbound::email_api::ProviderMailboxGateway<
@@ -97,7 +85,7 @@ pub(crate) type AttachmentReadSvc = email::domain::attachment_access::Attachment
     EmailEntityAccessService,
 >;
 
-pub(crate) type MessageSourceSvc = email::domain::message_source::MessageSourceService<
+pub(crate) type MessageSourceSvc = email_core::message_source::MessageSourceService<
     EmailPgRepo,
     crate::outbound::message_source::ProviderMessageSource<
         email_api_client_outbound::OutlookApiClientRepository,
@@ -107,7 +95,7 @@ pub(crate) type MessageSourceSvc = email::domain::message_source::MessageSourceS
     EmailEntityAccessService,
 >;
 
-pub(crate) type RecentInboxSvc = email::domain::recent_inbox::RecentInboxService<
+pub(crate) type RecentInboxSvc = email_core::recent_inbox::RecentInboxService<
     crate::outbound::recent_inbox::PgRecentInboxes,
     crate::outbound::recent_inbox::ProviderRecentInbox<
         email_api_client_outbound::OutlookApiClientRepository,
@@ -117,24 +105,24 @@ pub(crate) type RecentInboxSvc = email::domain::recent_inbox::RecentInboxService
 >;
 
 pub(crate) type CalendarDisconnectSvc =
-    email::domain::mailbox::calendar_disconnect::CalendarDisconnectService<
+    email_core::mailbox::calendar_disconnect::CalendarDisconnectService<
         crate::outbound::inbox_catalog::PgInboxCatalog,
         crate::outbound::calendar_disconnect::CalendarDisconnect<CalendarMutationSvc>,
     >;
-pub(crate) type ContactListSvc = email::domain::mailbox::contacts::list::ContactListService<
+pub(crate) type ContactListSvc = email_core::mailbox::contacts::list::ContactListService<
     crate::outbound::inbox_catalog::PgInboxCatalog,
     crate::outbound::inbox_contacts::PgInboxContacts,
 >;
-pub(crate) type ScheduledDraftSvc = email::domain::scheduled::drafts::ScheduledDraftService<
+pub(crate) type ScheduledDraftSvc = email_core::scheduled::drafts::ScheduledDraftService<
     crate::outbound::scheduled_drafts::PgScheduledDrafts,
 >;
-pub(crate) type SignatureSettingsSvc = email::domain::signature_settings::SignatureSettingsService<
+pub(crate) type SignatureSettingsSvc = email_core::signature_settings::SignatureSettingsService<
     crate::outbound::signature_settings::PgSignatureSettings,
     crate::outbound::signature_settings::SignatureImageRehoster,
     crate::outbound::signature_settings::GmailSignatures,
 >;
 
-pub(crate) type BackfillJobSvc = email::domain::backfill_jobs::BackfillJobService<
+pub(crate) type BackfillJobSvc = email_core::backfill_jobs::BackfillJobService<
     crate::outbound::backfill_jobs::PgBackfillJobs,
     crate::outbound::backfill_jobs::BackfillInitializationQueue,
 >;
@@ -146,7 +134,7 @@ pub(crate) type InitialConnectionBackfill =
         crate::outbound::inbox_connection::ConnectionHistory,
         crate::outbound::inbox_connection::ConnectionEvents<EmailEventBroker>,
     >;
-pub(crate) type InboxConnectionSvc = email::domain::mailbox::connection::InboxConnectionService<
+pub(crate) type InboxConnectionSvc = email_core::mailbox::connection::InboxConnectionService<
     crate::outbound::inbox_connection::PgConnectionLinks<EmailPgRepo>,
     crate::outbound::inbox_connection::PgConnectionTransactions,
     crate::outbound::inbox_connection::GoogleConnectionProvider,
@@ -157,24 +145,24 @@ pub(crate) type InboxConnectionSvc = email::domain::mailbox::connection::InboxCo
     InitFailureObserver,
 >;
 
-pub(crate) type GmailPushAuth = email::domain::mailbox::gmail_push::GooglePushAuthentication<
+pub(crate) type GmailPushAuth = email_core::mailbox::gmail_push::GooglePushAuthentication<
     crate::outbound::gmail_push::GooglePushKeyCache,
     crate::outbound::gmail_push::GooglePushKeySource,
     crate::outbound::gmail_push::GooglePushTokenVerifier,
 >;
-pub(crate) type GmailPushSvc = email::domain::mailbox::gmail_push::GmailPushService<
+pub(crate) type GmailPushSvc = email_core::mailbox::gmail_push::GmailPushService<
     GmailPushAuth,
     crate::outbound::gmail_push::PgPushInboxes,
     crate::outbound::gmail_push::GmailPushNotifications,
 >;
-pub(crate) type UserInboxDeletionSvc = email::domain::mailbox::lifecycle::InboxLifecycleService<
+pub(crate) type UserInboxDeletionSvc = email_core::mailbox::lifecycle::InboxLifecycleService<
     crate::outbound::user_deletion::PgDeletedUserInboxes,
     crate::outbound::user_deletion::DeletedUserNotifications,
 >;
 
-pub(crate) type InvitationSvc = email::domain::invitations::InvitationService<
-    email::outbound::invitation_pg::InvitationPgRepository,
-    calendar_events::domain::invitations::CalendarInvitationResolver<PgCalendarRepository>,
+pub(crate) type InvitationSvc = email_core::invitations::InvitationService<
+    email_outbound::invitation_pg::InvitationPgRepository,
+    calendar_events_core::invitations::CalendarInvitationResolver<PgCalendarRepository>,
     CalendarMutationSvc,
 >;
 
@@ -194,14 +182,14 @@ pub(crate) struct ApiContext {
     pub scheduled_drafts: Arc<ScheduledDraftSvc>,
     pub signature_settings: Arc<SignatureSettingsSvc>,
     pub mailbox_notifications: Arc<
-        email::domain::mailbox::watches::MailboxWatchNotifications<
-            email::outbound::mailbox_pg::PgMailboxSync,
+        email_core::mailbox::watches::MailboxWatchNotifications<
+            email_outbound::mailbox_pg::PgMailboxSync,
         >,
     >,
 
     pub mailbox_settings: Arc<
-        email::domain::mailbox::settings::MailboxSettingsService<
-            email::outbound::mailbox_pg::PgMailboxSync,
+        email_core::mailbox::settings::MailboxSettingsService<
+            email_outbound::mailbox_pg::PgMailboxSync,
             crate::outbound::mailbox_settings::ProviderMailboxSettings<
                 email_api_client_outbound::OutlookApiClientRepository,
                 MicrosoftTokens,
@@ -212,7 +200,7 @@ pub(crate) struct ApiContext {
 
     pub inbox_lifecycle: Arc<crate::composition::InboxLifecycle>,
     pub inbox_catalog: Arc<
-        email::domain::mailbox::catalog::InboxCatalogService<
+        email_core::mailbox::catalog::InboxCatalogService<
             crate::outbound::inbox_catalog::PgInboxCatalog,
         >,
     >,
@@ -220,14 +208,14 @@ pub(crate) struct ApiContext {
     pub attachment_reads: Arc<AttachmentReadSvc>,
     pub message_sources: Arc<MessageSourceSvc>,
     pub message_labels: Arc<
-        email::domain::message_labels::MessageLabelService<
-            crate::outbound::message_labels::PgMessageLabels<email::outbound::EmailPgRepo>,
-            email::outbound::sqs_enqueuer::SqsEmailEnqueuer,
+        email_core::message_labels::MessageLabelService<
+            crate::outbound::message_labels::PgMessageLabels<email_outbound::EmailPgRepo>,
+            email_outbound::sqs_enqueuer::SqsEmailEnqueuer,
             EmailEventBroker,
         >,
     >,
     pub message_reads: Arc<
-        email::domain::message_reads::MessageReadService<
+        email_core::message_reads::MessageReadService<
             crate::outbound::message_reads::PgMessageReads,
         >,
     >,
@@ -236,7 +224,7 @@ pub(crate) struct ApiContext {
     pub draft_attachments: Arc<DraftAttachmentSvc>,
     pub event_forward_sender: Arc<EventForwardSender>,
     pub draft_transfers: Arc<
-        email::domain::draft_transfer::DraftTransferService<
+        email_core::draft_transfer::DraftTransferService<
             EmailPgRepo,
             crate::outbound::draft_attachment_storage::DraftAttachmentS3,
         >,
@@ -244,7 +232,7 @@ pub(crate) struct ApiContext {
     pub mailbox_initializer: Arc<MailboxInitializer>,
     pub read_receipts: crate::composition::ReadReceipts,
     pub invitations: Arc<InvitationSvc>,
-    pub correlation: agent_correlation::inbound::CorrelationState,
+    pub correlation: agent_correlation_inbound::CorrelationState,
     pub authorization_state: MacroAuthorizationState<AuthorizationService>,
     pub config: Arc<Config>,
     pub internal_api_key: InternalApiKey,

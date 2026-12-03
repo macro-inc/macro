@@ -8,12 +8,12 @@ publish = false
 tracing = { workspace = true }
 chrono = { workspace = true }
 async-graphql = { workspace = true }
-channels = { workspace = true, default-features = true, features = ["ports"] }
-entity_access = { workspace = true, features = ["ports"] }
 graphql_common = { workspace = true }
 macro_user_id = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+channels_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }

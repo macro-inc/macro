@@ -8,8 +8,8 @@ pub mod references;
 #[cfg(test)]
 mod test;
 
-use import::domain::models::{ImportTargetKey, ImportTargetKind, SlackConversationId};
-use slack_integration::domain::{models::*, ports::PortResult};
+use {import_core::models::ImportTargetKey, import_core::models::ImportTargetKind, import_core::models::SlackConversationId};
+use {slack_integration_core::models::*, slack_integration_core::ports::PortResult};
 
 fn target_key(team: TeamId, source: &ConversationId) -> PortResult<ImportTargetKey> {
     Ok(ImportTargetKey {
@@ -35,8 +35,8 @@ fn retry(
         .context(ImportError::Retryable)
 }
 
-fn ledger_error(error: import::domain::ports::ImportError) -> rootcause::Report<ImportError> {
-    use import::domain::ports::ImportError as E;
+fn ledger_error(error: import_core::ports::ImportError) -> rootcause::Report<ImportError> {
+    use import_core::ports::ImportError as E;
     match error {
         E::TargetConflict | E::TargetNotReserved => ImportError::Unavailable.into(),
         other => retry(other),

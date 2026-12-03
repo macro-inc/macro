@@ -10,14 +10,9 @@
 
 use std::{future::Future, time::Duration};
 
-use call::domain::{
-    events::{CallMacroEvent, CallTopicEvent},
-    ports::CallRecordQueryService,
-};
+use {call_core::events::CallMacroEvent, call_core::events::CallTopicEvent, call_core::ports::CallRecordQueryService};
 use kafka_util::{GroupName, KafkaEventConsumer};
-use macro_event_broker::{
-    KafkaConsumerAdapter, MacroEvent as _, MacroEventCollection, MacroEventConsumerService,
-};
+use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use rootcause::prelude::{Report, ResultExt as _};
@@ -33,7 +28,7 @@ mod test;
 mod source {
     use super::CallMacroEvent;
 
-    macro_event_broker::declare_topics!(CallSourceEvent: CallMacroEvent);
+    macro_event_broker_core::declare_topics!(CallSourceEvent: CallMacroEvent);
 }
 use source::CallSourceEvent;
 

@@ -1,9 +1,9 @@
 use super::*;
-use email::domain::message_labels::state as label_state;
-use email::domain::models::{EmailThreadPreview, PreviewCursorQuery};
-use email::domain::ports::EmailRepo;
-use email::outbound::EmailPgRepo;
-use email::outbound::label_state_pg::PgLabelCatalog;
+use email_core::message_labels::state as label_state;
+use {email_core::models::EmailThreadPreview, email_core::models::PreviewCursorQuery};
+use email_core::ports::EmailRepo;
+use email_outbound::EmailPgRepo;
+use email_outbound::label_state_pg::PgLabelCatalog;
 use email_types::service;
 use email_types::service::attachment::AttachmentUploadMetadata;
 use macro_user_id::user_id::MacroUserIdStr;

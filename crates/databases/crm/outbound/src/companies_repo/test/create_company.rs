@@ -287,7 +287,7 @@ async fn name_only_company_accepts_personal_email_without_inference(
 ) -> anyhow::Result<()> {
     use crate::no_op_resolver::NoOpCompanyMetadataResolver;
     use crm_core::service::{CrmService, CrmServiceImpl};
-    use entity_access::domain::models::MemberTeamRole;
+    use entity_access_core::models::MemberTeamRole;
 
     let team_id = Uuid::now_v7();
     seed_team(&pool, team_id, "macro|owner@example.com").await?;

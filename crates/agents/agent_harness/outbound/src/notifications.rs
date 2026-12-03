@@ -13,7 +13,7 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use notification::domain::service::NotificationIngress;
+use notification_core::service::NotificationIngress;
 
 use agent_harness_core::notifications::PlannedNotification;
 use agent_harness_core::ports::AgentSessionNotifier;

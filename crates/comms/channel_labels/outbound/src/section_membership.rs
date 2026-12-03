@@ -2,9 +2,7 @@
 
 use cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::section_settings::{
-    ChannelSection, ChannelSectionMembership, ChannelSectionMembershipReader,
-};
+use {notification_core::section_settings::ChannelSection, notification_core::section_settings::ChannelSectionMembership, notification_core::section_settings::ChannelSectionMembershipReader};
 use rootcause::Report;
 use sqlx::PgPool;
 use std::collections::{HashMap, HashSet};

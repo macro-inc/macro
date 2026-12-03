@@ -24,10 +24,7 @@ use entity_access_core::{
     },
     ports::EntityAccessService,
 };
-use macro_authorization::{
-    AnyPrincipal, BotAuthentication, MacroAuthorization, MacroAuthorizationExtractor,
-    MacroAuthorizationService, MacroAuthorizationState,
-};
+use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Level;
 

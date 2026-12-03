@@ -1,8 +1,8 @@
 use super::*;
-use agent_harness::domain::error::{HarnessError, Result};
-use agent_harness::domain::model::{CommandOutcome, HarnessCommand};
-use agent_harness::domain::ports::{CommandForwarder as _, CommandTarget};
-use agent_harness::outbound::forward::RedisCommandForwarder;
+use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
+use {agent_harness_core::model::CommandOutcome, agent_harness_core::model::HarnessCommand};
+use {agent_harness_core::ports::CommandForwarder as _, agent_harness_core::ports::CommandTarget};
+use agent_harness_outbound::forward::RedisCommandForwarder;
 use agent_session::domain::model::AgentSessionId;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -227,7 +227,7 @@ async fn overlapping_harness_connections_execute_once() {
 
 fn empty_models(redis: redis::Client) -> MacrodModels {
     MacrodModels::new(
-        agent_harness::outbound::runtime_registry::RuntimeRegistry::new(),
+        agent_harness_outbound::runtime_registry::RuntimeRegistry::new(),
         redis,
         std::time::Duration::from_secs(2),
     )
@@ -298,9 +298,9 @@ fn recording_send(sent: Sent) -> SendAgent {
 }
 
 /// The dial macrod holds open on this replica throughout a test.
-fn dial() -> agent_harness::domain::ports::RuntimeConnectionId {
-    static DIAL: std::sync::LazyLock<agent_harness::domain::ports::RuntimeConnectionId> =
-        std::sync::LazyLock::new(agent_harness::domain::ports::RuntimeConnectionId::generate);
+fn dial() -> agent_harness_core::ports::RuntimeConnectionId {
+    static DIAL: std::sync::LazyLock<agent_harness_core::ports::RuntimeConnectionId> =
+        std::sync::LazyLock::new(agent_harness_core::ports::RuntimeConnectionId::generate);
     *DIAL
 }
 
@@ -503,7 +503,7 @@ async fn a_hand_off_on_a_new_dial_issues_again() {
     let agents = Arc::new(AdaAgent::default());
     let issued = Arc::new(IssuedAgents::default());
     let sent = Sent::default();
-    let redial = agent_harness::domain::ports::RuntimeConnectionId::generate();
+    let redial = agent_harness_core::ports::RuntimeConnectionId::generate();
 
     for connection in [dial(), redial] {
         deliver_agent_to_runtime(

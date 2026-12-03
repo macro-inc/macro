@@ -873,8 +873,8 @@ async fn returned_sent_only_metadata_preserves_visibility_without_rewriting(
 async fn a_scoped_session_cant_move_a_thread_into_a_shared_folder(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
-    use agent_correlation::context::{Attribution, SharingRefused, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::SharingRefused, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let thread_id = Uuid::parse_str("20000001-0000-0000-0000-000000000001")?;
     let shared_project = Uuid::from_u128(0x5c0);

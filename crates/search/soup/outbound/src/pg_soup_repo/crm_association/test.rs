@@ -1,7 +1,7 @@
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::{Value, json};
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 
 const COMPANY: Uuid = Uuid::from_u128(0xc0);
 const CONTACT: Uuid = Uuid::from_u128(0xc1);

@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 use model_owner::Owner;
 use sqlx::PgPool;
 use uuid::Uuid;

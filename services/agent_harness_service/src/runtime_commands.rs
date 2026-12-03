@@ -4,10 +4,8 @@ use std::sync::Arc;
 
 use crate::model_providers::{MacrodModels, ModelProbeEvent};
 
-use agent_harness::domain::service::ForwardedCommands;
-use agent_harness::outbound::forward::{
-    COMMAND_CHANNEL, RuntimeCommandRequest, RuntimeCommandTarget,
-};
+use agent_harness_core::service::ForwardedCommands;
+use {agent_harness_outbound::forward::COMMAND_CHANNEL, agent_harness_outbound::forward::RuntimeCommandRequest, agent_harness_outbound::forward::RuntimeCommandTarget};
 use agent_session::domain::model::ReplicaId;
 use futures::StreamExt as _;
 use harness_id::HarnessId;
@@ -43,7 +41,7 @@ impl DeliverAgent {
             deliver_agent_harness: harness,
             computer_id,
             generation,
-            trace_context: agent_harness::outbound::forward::current_trace_context(),
+            trace_context: agent_harness_outbound::forward::current_trace_context(),
         }
     }
 
@@ -57,7 +55,7 @@ impl DeliverAgent {
             generation = i64::from(self.generation.get()),
             delivered = tracing::field::Empty,
         );
-        agent_harness::outbound::forward::adopt_trace_context(&span, &self.trace_context);
+        agent_harness_outbound::forward::adopt_trace_context(&span, &self.trace_context);
         span
     }
 }
@@ -105,7 +103,7 @@ pub(crate) async fn deliver_agent_to_runtime(
     agents: Arc<dyn hosted_runtimes::domain::agent::AgentEnrollmentSource>,
     issued: Arc<IssuedAgents>,
     connection_of: Arc<
-        dyn Fn(HarnessId) -> Option<agent_harness::domain::ports::RuntimeConnectionId>
+        dyn Fn(HarnessId) -> Option<agent_harness_core::ports::RuntimeConnectionId>
             + Send
             + Sync,
     >,
@@ -159,7 +157,7 @@ type Enrollment = (
 /// When and on which dial an environment was issued, and the environment.
 type Issued = (
     std::time::Instant,
-    agent_harness::domain::ports::RuntimeConnectionId,
+    agent_harness_core::ports::RuntimeConnectionId,
     agent_runtime_protocol::domain::schema::v0::AgentEnvironment,
 );
 
@@ -172,7 +170,7 @@ impl IssuedAgents {
         &self,
         computer_id: hosted_runtimes::domain::ids::ComputerId,
         generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-        connection: agent_harness::domain::ports::RuntimeConnectionId,
+        connection: agent_harness_core::ports::RuntimeConnectionId,
         agents: &dyn hosted_runtimes::domain::agent::AgentEnrollmentSource,
     ) -> Option<agent_runtime_protocol::domain::schema::v0::AgentEnvironment> {
         let mut issued = self.0.lock().await;

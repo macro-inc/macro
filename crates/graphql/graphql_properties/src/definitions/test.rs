@@ -99,7 +99,7 @@ impl EntityPropertyReader for TestReader {
     async fn get_tag_sets(
         &self,
         _user_id: &MacroUserIdStr<'static>,
-    ) -> Result<Vec<properties::domain::model::TagSet>, rootcause::Report> {
+    ) -> Result<Vec<properties_core::model::TagSet>, rootcause::Report> {
         Ok(Vec::new())
     }
 

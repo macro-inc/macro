@@ -9,15 +9,15 @@ use agent_code_mode::domain::connected_apps::{
     ConnectedToolResult,
 };
 use agent_code_mode::domain::teammate_apps::{OwnConnectedApps, Teammates};
-use agent_egress::domain::model::{CustomMcpServerKey, McpDestination, McpServerSlug};
-use agent_egress::domain::service::AccountMcpExchange;
+use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination, agent_egress_core::model::McpServerSlug};
+use agent_egress_core::service::AccountMcpExchange;
 use async_trait::async_trait;
-use connectors::{ConnectorKey, McpConnectionsService};
+use {connectors_core::models::ConnectorKey, connectors_core::service::McpConnectionsService};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use team_agents::domain::models::TeamAgentManager;
-use team_agents::domain::ports::TeamAgentManagers;
+use team_agents_core::models::TeamAgentManager;
+use team_agents_core::ports::TeamAgentManagers;
 
 use super::connected_apps::{MAX_TOOL_PAGES, egress_error, listed_tools};
 

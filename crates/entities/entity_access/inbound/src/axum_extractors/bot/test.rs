@@ -3,7 +3,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::BotScope;
+use macro_authorization_core::models::BotScope;
 
 use super::*;
 use crate::axum_extractors::test_support::{

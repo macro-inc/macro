@@ -16,7 +16,7 @@ pub(crate) async fn begin(pool: &PgPool) -> Result<Transaction<'static, Postgres
 
 /// Whether a statement gave up waiting for a lock.
 pub(crate) fn is_lock_timeout(error: &sqlx::Error) -> bool {
-    email::outbound::mailbox_pg::database_failure(error).is_lock_timeout()
+    email_outbound::mailbox_pg::database_failure(error).is_lock_timeout()
 }
 
 /// Whether a lock timeout is anywhere in the error's chain.

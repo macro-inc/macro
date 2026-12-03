@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use entity_access::domain::models::{AdminTeamRole, EntityAccessReceipt};
+use {entity_access_core::models::AdminTeamRole, entity_access_core::models::EntityAccessReceipt};
 use macro_user_id::user_id::MacroUserIdStr;
-use teams::domain::model::RemoveUserFromTeamError;
-use teams::domain::team_repo::TeamService;
+use teams_core::model::RemoveUserFromTeamError;
+use teams_core::team_repo::TeamService;
 
 use team_agents_core::models::TeamAgentError;
 use team_agents_core::ports::TeamMembership;
@@ -22,7 +22,7 @@ impl<Teams> TeamsMembership<Teams> {
     }
 }
 
-impl<Teams: TeamService<teams::StripeSdk>> TeamMembership for TeamsMembership<Teams> {
+impl<Teams: TeamService<stripe_sdk_types::StripeSdk>> TeamMembership for TeamsMembership<Teams> {
     #[tracing::instrument(name = "team_agents.membership.add_agent", skip_all, err)]
     async fn add_agent(
         &self,

@@ -17,11 +17,11 @@ use hosted_runtimes::domain::claude_sign_in::{
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::{AgentProvider, AgentSignInExpiryMetadata, AgentSignInExpiryStage};
-use notification::domain::models::SendNotificationRequestBuilder;
-use notification::domain::service::NotificationIngress;
-use teams::domain::model::{TeamError, TeamRole};
-use teams::domain::team_repo::TeamRepository;
-use teams::outbound::team_repo::TeamRepositoryImpl;
+use notification_core::models::SendNotificationRequestBuilder;
+use notification_core::service::NotificationIngress;
+use {teams_core::model::TeamError, teams_core::model::TeamRole};
+use teams_core::team_repo::TeamRepository;
+use teams_outbound::team_repo::TeamRepositoryImpl;
 use uuid::Uuid;
 
 /// The namespace expiry notification ids are derived in, so every replica

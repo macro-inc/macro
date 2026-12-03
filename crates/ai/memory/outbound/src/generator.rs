@@ -20,7 +20,7 @@ pub struct AgentMemoryGenerator<C> {
     pub context: C,
     pub tools: Arc<dyn ai_toolset::ToolSet<C> + Send + Sync>,
     pub tool_prompt: String,
-    pub recorder: Arc<dyn ai_usage::UsageRecorder>,
+    pub recorder: Arc<dyn ai_usage_core::UsageRecorder>,
 }
 
 #[async_trait::async_trait]
@@ -44,7 +44,7 @@ impl<C: Clone + Send + Sync + 'static> MemoryGenerator for AgentMemoryGenerator<
                 self.tools.clone(),
                 Arc::new(self.context.clone()),
                 system,
-                ai_usage::UsageContext::new(ai_usage::AiFeature::Memory, user),
+                ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::Memory, user),
             )
             .await;
         let request = agent_prompts::compose(&[
@@ -100,7 +100,7 @@ impl<C: Clone + Send + Sync + 'static> MemoryGenerator for AgentMemoryGenerator<
             messages,
             Some(params),
             self.recorder.as_ref(),
-            ai_usage::UsageContext::new(ai_usage::AiFeature::Memory, user),
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::Memory, user),
         )
         .await
         .map_err(|e| MemoryError::Other(anyhow::anyhow!(e)))

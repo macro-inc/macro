@@ -1,11 +1,9 @@
 use super::*;
-use crm::domain::service::NoOpCrmService;
-use email::domain::{ports::NoOpEnqueuer, service::EmailServiceImpl};
-use email::outbound::EmailPgRepo;
-use entity_access_management::{
-    domain::service::EntityAccessManagementServiceImpl, outbound::PgRepository,
-};
-use frecency::{domain::services::FrecencyQueryServiceImpl, outbound::postgres::FrecencyPgStorage};
+use crm_core::service::NoOpCrmService;
+use {email_core::ports::NoOpEnqueuer, email_core::service::EmailServiceImpl};
+use email_outbound::EmailPgRepo;
+use {entity_access_management_core::service::EntityAccessManagementServiceImpl, entity_access_management_outbound::PgRepository};
+use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 
 type Email = EmailServiceImpl<
     EmailPgRepo,

@@ -34,7 +34,7 @@ mod subscriptions;
 /// The access-checked timeline of one database or form.
 mod timeline;
 
-pub use activity::{ActivitySubscriptionService, NoOpActivitySubscriptionService};
+pub use {activity_core::ActivitySubscriptionService, activity_core::NoOpActivitySubscriptionService};
 pub use feed::{
     ActivityFeedInput, ActivityFeedScope, DEFAULT_ACTIVITY_FEED_LIMIT, GraphqlActivityPage,
     MAX_ACTIVITY_FEED_LIMIT, resolve_activity_feed,

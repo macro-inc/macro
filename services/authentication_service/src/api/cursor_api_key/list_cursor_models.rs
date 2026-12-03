@@ -1,7 +1,7 @@
 use axum::{Json, extract::State};
 use cursor_cloud_agents::api::{ApiKey, CursorClient, CursorConfig};
 use cursor_cloud_agents::domain::ports::CursorAgents;
-use macro_authorization::{MacroAuthorizationExtractor, UserOnly};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOnly};
 use utoipa::ToSchema;
 
 use super::CursorApiKeyError;

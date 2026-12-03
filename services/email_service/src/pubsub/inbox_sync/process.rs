@@ -1,7 +1,7 @@
 use crate::pubsub::inbox_sync::error_handlers;
 use crate::pubsub::inbox_sync::worker::InboxSyncContext;
 use anyhow::{Context, Result};
-use email::domain::mailbox::inbox_sync::InboxSyncDisposition;
+use email_core::mailbox::inbox_sync::InboxSyncDisposition;
 use email_types::gmail::inbox_sync::InboxSyncPubsubMessage;
 use sqs_worker::cleanup_message;
 use tracing::Instrument as _;

@@ -35,7 +35,6 @@ url = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
 [dev-dependencies]
-calendar_events = { workspace = true, features = ["google"] }
 email_api_client_core = { workspace = true, features = ["ports"] }
 email_api_client_outbound = { workspace = true, features = ["outbound-gmail"] }
 fusionauth = { workspace = true }
@@ -43,3 +42,5 @@ gmail_client = { workspace = true }
 email_types = { workspace = true }
 tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
+calendar_events_core = {workspace = true, default-features = false}
+calendar_events_outbound = {workspace = true, features = ["google"], default-features = false}

@@ -7,14 +7,12 @@
 
 use std::{sync::Arc, time::Duration};
 
-use email::domain::focus::{DueDateExtractor, DueDateInput, ThreadDates};
-use macro_authorization::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
+use {email_core::focus::DueDateExtractor, email_core::focus::DueDateInput, email_core::focus::ThreadDates};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::{Client, Url, header::HeaderValue};
 use rootcause::Report;
-use universal_input::domain::temporal::thread_due_date::{
-    DueDateUsage, ThreadDueDateRequest, ThreadDueDateResponse, ThreadMessage,
-};
+use {universal_input_core::temporal::thread_due_date::DueDateUsage, universal_input_core::temporal::thread_due_date::ThreadDueDateRequest, universal_input_core::temporal::thread_due_date::ThreadDueDateResponse, universal_input_core::temporal::thread_due_date::ThreadMessage};
 use uuid::Uuid;
 
 use crate::{
@@ -71,7 +69,7 @@ impl HarnessDueDates {
 
     /// Count what one read reports it took, without waiting on anything.
     fn count_usage(&self, usage: &DueDateUsage) {
-        let amount = ai_usage::UsageAmount::Tokens {
+        let amount = ai_usage_core::UsageAmount::Tokens {
             input: usage.input_tokens,
             output: usage.output_tokens,
             cache_read: usage.cache_read_tokens,

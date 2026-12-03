@@ -8,7 +8,7 @@ use ai_billing_core::{
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use roles_and_permissions::domain::port::UserRolesAndPermissionsService;
+use roles_and_permissions_core::port::UserRolesAndPermissionsService;
 
 /// [`EntitlementSource`] over the roles service and team membership ([`TeamSeats`]).
 ///

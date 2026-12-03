@@ -1,10 +1,10 @@
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use macro_authorization::{MacroAuthJwtValidator, MacroAuthorizationServiceImpl};
-use notification::domain::service::SqsNotificationIngress;
+use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl};
+use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 
-use properties::PropertiesServiceImpl;
+use properties_core::PropertiesServiceImpl;
 use properties_inbound::axum_router::PropertiesRouterState;
 
 /// The concrete notification ingress service type.
@@ -18,9 +18,9 @@ pub type AuthorizationServiceType = MacroAuthorizationServiceImpl<MacroAuthJwtVa
 
 /// Type alias for the properties service implementation used throughout the service.
 pub type PropertiesService = PropertiesServiceImpl<
-    properties::PropertiesPgRepo,
-    properties::PermissionServiceImpl<EntityAccessServiceType>,
-    properties::NotificationServiceImpl<NotificationIngressType>,
+    properties_outbound::properties_pg_repo::PropertiesPgRepo,
+    properties_outbound::permission_service::PermissionServiceImpl<EntityAccessServiceType>,
+    properties_outbound::notification_service::NotificationServiceImpl<NotificationIngressType>,
 >;
 
 /// Minimal state required by properties handlers.

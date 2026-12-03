@@ -5,18 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = [
-  "dep:ai_toolset",
-  "dep:async-trait",
-  "dep:schemars",
-  "email/ai_tools",
-  "email/inbound",
-  "email/outbound",
-  "soup_types/schema",
-  "outbound",
-  "soup_core/ports",
-  "soup_core/ai_tools",
-]
+ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars", "email_core/ai_tools", "email_core/ports", "email_core/inbound", "email_inbound/inbound", "email_inbound/ports", "email_core/outbound", "soup_types/schema", "outbound", "soup_core/ports", "soup_core/ai_tools"]
 all = [
   "ai_tools",
   "axum",
@@ -25,26 +14,9 @@ all = [
   "soup_core/ports",
   "soup_core/all",
 ]
-axum = [
-  "dep:axum",
-  "dep:axum-extra",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:utoipa",
-  "email/axum",
-  "email/inbound",
-  "item_filters/schema",
-  "pagination_types/axum",
-  "soup_types/schema",
-  "soup_core/axum",
-]
-inbound = [
-  "email/inbound",
-  "entity_access/inbound",
-  "soup_core/ports",
-  "soup_core/inbound",
-]
-outbound = ["soup_core/ports", "properties/outbound", "soup_core/outbound"]
+axum = ["dep:axum", "dep:axum-extra", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:utoipa", "email_core/axum", "email_core/inbound", "email_core/ports", "email_inbound/inbound", "email_inbound/ports", "item_filters/schema", "pagination_types/axum", "soup_types/schema", "soup_core/axum"]
+inbound = ["email_core/inbound", "email_core/ports", "email_inbound/inbound", "email_inbound/ports", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "soup_core/ports", "soup_core/inbound"]
+outbound = ["soup_core/ports", "soup_core/outbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -55,18 +27,14 @@ axum = { workspace = true, optional = true }
 axum-extra = { workspace = true, optional = true }
 chrono = { workspace = true }
 cowlike = { workspace = true }
-email = { workspace = true, features = ["ports", "inbound"] }
-entity_access = { workspace = true }
 entity_kind = { workspace = true }
 filter_ast = { workspace = true }
 grouping_types = { workspace = true }
 item_filters = { workspace = true, default-features = true }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true, optional = true }
 non_empty = { workspace = true }
 pagination_types = { workspace = true }
-properties = { workspace = true }
 properties_types = { workspace = true }
 recursion = { workspace = true }
 rootcause = { workspace = true }
@@ -79,10 +47,15 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+email_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+email_inbound = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_core = {workspace = true, default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 ai_toolset = { workspace = true }
-crm = { workspace = true }
 email_thread_id = { workspace = true }
 filter_ast = { workspace = true }
 http-body-util = { workspace = true }
@@ -92,3 +65,4 @@ model_user = { workspace = true }
 rootcause = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
+crm_core = {workspace = true, default-features = false}

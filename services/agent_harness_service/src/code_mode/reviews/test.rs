@@ -1,7 +1,7 @@
 use super::{attach_error, plan_approvable, refused, start_error};
 use agent_code_mode::domain::CodeModeError;
-use import::domain::models::{ImportSource, RunErrorKind};
-use import::domain::ports::{ImportError, UnreviewableRun};
+use {import_core::models::ImportSource, import_core::models::RunErrorKind};
+use {import_core::ports::ImportError, import_core::ports::UnreviewableRun};
 
 #[test]
 fn a_review_on_a_failed_plan_is_refused_with_its_kind_not_the_raw_error() {
@@ -110,7 +110,7 @@ fn an_approval_refused_by_the_rollout_is_approvable_again() {
 
 #[test]
 fn only_a_ready_plan_the_review_holds_can_be_approved() {
-    use import::domain::models::{NotionImportReport, RunStatus};
+    use {import_core::models::NotionImportReport, import_core::models::RunStatus};
 
     let review = uuid::Uuid::now_v7();
     let report = |status, review_id| NotionImportReport {
@@ -149,8 +149,8 @@ fn review_drafts_and_outcomes_share_the_tools_wire_shape() {
     use agent_code_mode::domain::reviews::{
         CalendarDraft, CalendarResult, EmailDraft, EmailResult,
     };
-    use calendar_events::inbound::toolset::{CreateCalendarEvent, ToolCalendarEvent};
-    use email::inbound::toolset::{SendEmail, SendEmailResponse};
+    use {calendar_events_inbound::toolset::CreateCalendarEvent, calendar_events_inbound::toolset::ToolCalendarEvent};
+    use {email_inbound::toolset::SendEmail, email_inbound::toolset::SendEmailResponse};
 
     assert_eq!(
         schemars::schema_for!(EmailDraft),

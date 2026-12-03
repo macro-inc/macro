@@ -15,7 +15,7 @@ mod sql_types;
 
 use self::sql_types::LinkShare;
 use document_sub_type::DocumentSubType;
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 use entity_registry_db_utils::{NewEntityRecord, OwnedEntityRegistrar, RegisteredEntityType};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use model_owner::Owner;
@@ -152,7 +152,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
     async fn set_appearance(
         &self,
         document_id: &str,
-        update: &activity::AppearanceUpdate,
+        update: &activity_core::AppearanceUpdate,
     ) -> Result<Option<entity_kind::EntityAppearance>, Self::Err> {
         let mut tx = self.pool.begin().await?;
         let row = sqlx::query!(
@@ -181,7 +181,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         if let Some(activity) =
             update.activity(entity_kind::EntityType::Document, document_id, &previous)
         {
-            activity::outbound::pg_activity_repo::insert_activities(&mut *tx, &[activity]).await?;
+            activity_outbound::pg_activity_repo::insert_activities(&mut *tx, &[activity]).await?;
         }
         tx.commit().await?;
         Ok(Some(previous))
@@ -725,7 +725,7 @@ impl<B: BotFacts + 'static> DocumentRepo for PgDocumentRepo<B> {
         let document_uuid = macro_uuid::string_to_uuid(&args.document_id).ok();
         if document_uuid.is_none()
             && args.project_id.is_some()
-            && !agent_correlation::context::may_share()
+            && !agent_attribution::context::may_share()
         {
             let (owner, from) =
                 edit::get_document_owner_and_folder(&mut transaction, &args.document_id)

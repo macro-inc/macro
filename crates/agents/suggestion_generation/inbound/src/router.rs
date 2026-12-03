@@ -9,14 +9,12 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOnly,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use serde::Deserialize;
-use suggestions::domain::model::GenerationTrigger;
+use suggestions_core::model::GenerationTrigger;
 use utoipa::IntoParams;
 
-use scheduled_action::domain::suggestions::model::RoutineSuggestions;
+use scheduled_action_core::suggestions::model::RoutineSuggestions;
 
 use suggestion_generation_core::generation::GenerationOverview;
 use suggestion_generation_core::model::{
@@ -192,9 +190,9 @@ impl<Repo, Sessions, Routines, SuggestionFeed, Flags> StartGeneration
 where
     Repo: suggestion_generation_core::ports::GenerationRepo,
     Sessions: agent_session::domain::routines::RoutineSessions,
-    Routines: scheduled_action::domain::suggestions::ports::RoutineSuggestionApi,
-    SuggestionFeed: suggestions::domain::ports::SuggestionApi,
-    Flags: feature_flags::FeatureFlags + 'static,
+    Routines: scheduled_action_core::suggestions::ports::RoutineSuggestionApi,
+    SuggestionFeed: suggestions_core::ports::SuggestionApi,
+    Flags: feature_flags_core::FeatureFlags + 'static,
 {
     async fn start_onboarding(
         &self,

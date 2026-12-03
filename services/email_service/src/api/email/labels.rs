@@ -7,7 +7,7 @@ use axum::routing::{delete, post};
 use crate::api::ApiContext;
 
 pub fn router(state: ApiContext) -> Router<ApiContext> {
-    let hex_list_labels_routes = email::inbound::axum::list_labels_router::list_labels_router::<
+    let hex_list_labels_routes = email_inbound::axum::list_labels_router::list_labels_router::<
         ApiContext,
         crate::api::context::EmailSvc,
         crate::api::context::AuthorizationService,
@@ -24,18 +24,18 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
 }
 
 pub(crate) fn settings_error(
-    error: email::domain::mailbox::MailboxError,
+    error: email_core::mailbox::MailboxError,
 ) -> axum::response::Response {
     use axum::response::IntoResponse;
     let (status, headers) = match &error {
-        email::domain::mailbox::MailboxError::InvalidInput(_) => {
+        email_core::mailbox::MailboxError::InvalidInput(_) => {
             (axum::http::StatusCode::BAD_REQUEST, Default::default())
         }
-        email::domain::mailbox::MailboxError::Provider(error) => (
+        email_core::mailbox::MailboxError::Provider(error) => (
             super::provider_error::provider_error_status(error),
             super::provider_error::provider_error_headers(error),
         ),
-        email::domain::mailbox::MailboxError::Stale => {
+        email_core::mailbox::MailboxError::Stale => {
             (axum::http::StatusCode::CONFLICT, Default::default())
         }
         error if error.is_lock_timeout() => (axum::http::StatusCode::CONFLICT, Default::default()),
@@ -46,7 +46,7 @@ pub(crate) fn settings_error(
     };
     // A lock timeout is a busy inbox the user can retry, not an outage.
     let message = if error.is_lock_timeout() {
-        email::domain::mailbox::lifecycle::InboxLifecycleError::Contended.to_string()
+        email_core::mailbox::lifecycle::InboxLifecycleError::Contended.to_string()
     } else {
         error.to_string()
     };

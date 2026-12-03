@@ -15,14 +15,7 @@ ai_tools = [
   "databases_core/ai_tools",
 ]
 backfill_binary = ["postgres", "databases_core/backfill_binary"]
-inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "entity_access/inbound",
-  "databases_core/ports",
-  "databases_core/inbound",
-]
+inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "databases_core/ports", "databases_core/inbound"]
 entity_mutation = ["databases_core/ports", "databases_core/entity_mutation"]
 gateway = ["dep:anyhow", "outbound", "databases_core/gateway"]
 outbound = ["databases_core/ports", "databases_core/outbound"]
@@ -39,9 +32,7 @@ bot_id = { workspace = true }
 database_sql_engine = { workspace = true }
 databases_core = { workspace = true, default-features = false, features = ["ports"] }
 databases_types = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 entity_kind = { workspace = true }
-macro_authorization = { workspace = true, optional = true, features = ["axum"] }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true, optional = true }
 permissions_types = { workspace = true }
@@ -52,10 +43,13 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 chrono = { workspace = true, features = ["serde"] }
-entity_access = { workspace = true }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true }

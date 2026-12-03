@@ -1,7 +1,7 @@
 //! Authenticated adapter for the caller's renewal and pending seat change.
 
 use axum::{Json, extract::State};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 
 use super::StripeOperationError;
 use crate::api::context::{ApiContext, AuthorizationService};

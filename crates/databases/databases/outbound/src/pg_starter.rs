@@ -5,10 +5,8 @@
 mod test;
 use databases_types::position::{PositionError, keys_between};
 use databases_types::{ColumnId, DatabaseId, OptionId, RowId};
-use properties::domain::database_cell_writer::DatabaseCellWriter;
-use properties::domain::database_definition_writer::{
-    DatabaseDefinitionWriter, NewDatabaseDefinition,
-};
+use properties_core::database_cell_writer::DatabaseCellWriter;
+use {properties_core::database_definition_writer::DatabaseDefinitionWriter, properties_core::database_definition_writer::NewDatabaseDefinition};
 use properties_types::DataType;
 use properties_types::EntityReference;
 use properties_types::service::property_option::PropertyOptionValue;

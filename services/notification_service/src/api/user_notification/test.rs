@@ -4,7 +4,7 @@ use entity_kind::EntityType;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::{ChannelMentionMetadata, GithubPrEventAction, GithubPrEventStatus};
-use notification::domain::models::UserNotificationRow;
+use notification_core::models::UserNotificationRow;
 
 /// Build a [`UserNotificationRow<serde_json::Value>`] with the given event type
 /// and raw JSON metadata, suitable for passing through [`to_typed_row`].
@@ -18,7 +18,7 @@ fn make_row(
         notification_event_type: event_type.to_string(),
         entity: EntityType::Document.with_entity_string("entity-1".to_string()),
         sent: true,
-        state: notification::domain::models::NotificationState::Unseen,
+        state: notification_core::models::NotificationState::Unseen,
         created_at: Utc::now(),
         viewed_at: None,
         updated_at: Utc::now(),
@@ -389,7 +389,7 @@ fn to_typed_row_preserves_row_fields() {
     assert!(typed.sent);
     assert_eq!(
         typed.state,
-        notification::domain::models::NotificationState::Unseen
+        notification_core::models::NotificationState::Unseen
     );
 
     match typed.notification_metadata {
@@ -407,8 +407,8 @@ fn to_typed_row_preserves_row_fields() {
 #[test]
 fn api_user_notification_and_realtime_notif_metadata_serialize_identically() {
     use chrono::{TimeZone, Utc};
-    use notification::domain::models::TaggedContent;
-    use notification::domain::models::queue_message::RealtimeNotif;
+    use notification_core::models::TaggedContent;
+    use notification_core::models::queue_message::RealtimeNotif;
 
     let created_at = Utc.with_ymd_and_hms(2025, 1, 15, 12, 0, 0).unwrap();
     let notification_id = uuid::Uuid::parse_str("550e8400-e29b-41d4-a716-446655440000").unwrap();
@@ -436,7 +436,7 @@ fn api_user_notification_and_realtime_notif_metadata_serialize_identically() {
         notification_event_type: "channel_mention".to_string(),
         entity: entity.clone(),
         sent: true,
-        state: notification::domain::models::NotificationState::Unseen,
+        state: notification_core::models::NotificationState::Unseen,
         created_at,
         viewed_at: None,
         updated_at: created_at,
@@ -455,7 +455,7 @@ fn api_user_notification_and_realtime_notif_metadata_serialize_identically() {
         notification_event_type: "channel_mention".to_string(),
         entity,
         sent: true,
-        state: notification::domain::models::NotificationState::Unseen,
+        state: notification_core::models::NotificationState::Unseen,
         created_at,
         viewed_at: None,
         updated_at: created_at,
@@ -491,7 +491,7 @@ fn api_user_notification_and_realtime_notif_metadata_serialize_identically() {
 /// This ensures frontend code can use the same parsing logic for both delivery methods.
 #[test]
 fn realtime_notif_has_identical_serialization() {
-    use notification::domain::models::TaggedContent;
+    use notification_core::models::TaggedContent;
 
     // Create test notification metadata
     let notif_metadata = ChannelMentionMetadata {

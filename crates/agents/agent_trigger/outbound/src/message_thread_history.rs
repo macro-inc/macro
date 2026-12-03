@@ -9,15 +9,10 @@ use agent_trigger_core::{
     service::{AuthorizedInvocation, ThreadHistory},
     thread_window::ThreadMessage,
 };
-use entity_access::domain::{
-    models::{AccessError, EntityAccessReceipt, EntityType},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
-use messages::domain::{
-    api::MessageReader, models::MessageParent, ports::MessageError, service::MessageWrite,
-};
+use {messages_core::api::MessageReader, messages_core::models::MessageParent, messages_core::ports::MessageError, messages_core::service::MessageWrite};
 use std::collections::HashMap;
 use std::sync::Arc;
 use trigger_context::ContextPerson;

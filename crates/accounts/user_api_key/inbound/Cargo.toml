@@ -12,10 +12,11 @@ postgres = ["outbound", "user_api_key_core/postgres"]
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 model_error_response = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 user_api_key_core = { workspace = true, default-features = false, features = ["inbound", "ports"] }
 utoipa = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}

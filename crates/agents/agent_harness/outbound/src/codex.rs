@@ -18,7 +18,7 @@ use codex_cloud_agents::domain::{
     cloud::CloudConversation,
     runtime::RuntimeIdentity,
 };
-use codex_connection::domain::ConnectionService;
+use codex_connection_core::ConnectionService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 

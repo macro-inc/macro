@@ -4,19 +4,16 @@
 //! or harness - the same shape as the harness service's own Kafka inbound.
 
 use agent_session::domain::model::AgentSessionId;
-use agent_trigger::domain::broker_events::{
-    AgentSessionRequestedEvent, AgentTriggerEventName, AgentTriggerTopicEvent,
-    NewAgentSessionEvent, OpeningMention, SessionMessage,
-};
-use agent_trigger::domain::task_assignment::assignment_instructions;
+use {agent_trigger_core::broker_events::AgentSessionRequestedEvent, agent_trigger_core::broker_events::AgentTriggerEventName, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::NewAgentSessionEvent, agent_trigger_core::broker_events::OpeningMention, agent_trigger_core::broker_events::SessionMessage};
+use agent_trigger_core::task_assignment::assignment_instructions;
 use bot_id::BotId;
-use macro_event_broker::Event;
+use macro_event_broker_core::Event;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use strum::IntoEnumIterator as _;
 use trigger_context::{TriggerContext, TriggerOrigin};
-use webhook::domain::models::WebhookFilter;
+use webhook_core::models::WebhookFilter;
 
 use crate::telemetry::operational::{self, OperationalLogs, Record, TriggerDetails};
 
@@ -41,7 +38,7 @@ pub enum TriggerWork {
         /// Who asked; owns the session and authors the prompt.
         sender: MacroUserIdStr<'static>,
         /// Channel or document the mention was posted in.
-        parent: messages::domain::models::MessageParent,
+        parent: messages_core::models::MessageParent,
         /// Thread the mention roots.
         thread_id: Uuid,
         /// The mentioning message.

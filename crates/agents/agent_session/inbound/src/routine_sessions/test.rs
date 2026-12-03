@@ -3,13 +3,7 @@ use agent_session_core::routines::RoutinePendingReason;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use bot_id::BotId;
-use macro_authorization::{
-    BOT_SCOPE_HEADER, BOT_TOKEN_HEADER, BotActingUserClaims, BotAuthentication, BotAuthorizer,
-    BotScope, HARNESS_TOKEN_HEADER, HarnessAuthentication, HarnessAuthorizationOwner,
-    HarnessAuthorizer, INTERNAL_API_KEY_HEADER, InternalAuthConfig, JwtValidator,
-    MacroAuthorizationError, MacroAuthorizationServiceImpl, MacroUserAuthentication,
-    NoUserApiKeyAuthorizer, ValidatedIdentity,
-};
+use {macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::ports::BotAuthorizer, macro_authorization_core::models::BotScope, macro_authorization_inbound::HARNESS_TOKEN_HEADER, macro_authorization_core::models::HarnessAuthentication, macro_authorization_core::models::HarnessAuthorizationOwner, macro_authorization_core::ports::HarnessAuthorizer, macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde_json::{Value, json};
@@ -30,9 +24,9 @@ impl JwtValidator for Credentials {
     fn validate_credential(
         &self,
         _: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
-        Ok(macro_authorization::ValidatedCredential {
-            origin: macro_authorization::CredentialOrigin::Session,
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+        Ok(macro_authorization_core::models::ValidatedCredential {
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
@@ -76,7 +70,7 @@ impl HarnessAuthorizer for Credentials {
                 user_id: OWNER.into(),
             },
             acting_user: MacroUserAuthentication {
-                origin: macro_authorization::CredentialOrigin::Harness,
+                origin: macro_authorization_core::models::CredentialOrigin::Harness,
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
@@ -317,13 +311,13 @@ async fn owner_is_required_and_validated_in_every_command() {
 async fn domain_denials_are_preserved_as_content_free_error_codes() {
     for (error, status) in [
         (
-            RoutineSessionError::Admission(ai_billing::AiAdmissionError::Denied(
-                ai_billing::DenyReason::AllowanceExhausted,
+            RoutineSessionError::Admission(ai_billing_core::AiAdmissionError::Denied(
+                ai_billing_core::DenyReason::AllowanceExhausted,
             )),
             StatusCode::PAYMENT_REQUIRED,
         ),
         (
-            RoutineSessionError::Admission(ai_billing::AiAdmissionError::Unavailable),
+            RoutineSessionError::Admission(ai_billing_core::AiAdmissionError::Unavailable),
             StatusCode::SERVICE_UNAVAILABLE,
         ),
         (RoutineSessionError::InvalidCommand, StatusCode::BAD_REQUEST),

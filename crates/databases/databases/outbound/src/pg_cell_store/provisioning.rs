@@ -2,7 +2,7 @@ use super::*;
 use crate::pg_databases_repo::insert_column;
 use databases_core::provisioning::{DatabaseStorageProvisioner, StorageBlueprint};
 use databases_types::position::key_between;
-use properties::domain::database_cell_writer::DatabaseCellWriter;
+use properties_core::database_cell_writer::DatabaseCellWriter;
 
 impl<Properties> DatabaseStorageProvisioner for PgCellStore<Properties>
 where

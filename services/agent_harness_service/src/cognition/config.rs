@@ -1,6 +1,6 @@
 use ai_editing_worker_url::AiEditingWorkerUrl;
 use anyhow::Context;
-use entity_registry::NonUserOwners;
+use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::{env_vars, maybe_env_vars};
@@ -78,31 +78,31 @@ maybe_env_vars!(
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
     /// Default-off quota admission and prospective usage counting.
-    #[macro_config_default(ai_usage::AiUsageEnforcement::Disabled)]
-    pub enable_ai_usage_enforcement: ai_usage::AiUsageEnforcement,
+    #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
+    pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,
     /// Default-off settlement of usage past allowances. When enabled, counted
     /// usage recorded here asks the authentication service to settle; that
     /// service's own policy decides whether it does.
-    #[macro_config_default(ai_billing::AiUsageBilling::Disabled)]
-    pub enable_ai_usage_billing: ai_billing::AiUsageBilling,
+    #[macro_config_default(ai_billing_core::AiUsageBilling::Disabled)]
+    pub enable_ai_usage_billing: ai_billing_core::AiUsageBilling,
     /// Optional TypeSafe credential for named decisions.
     /// Without it, these endpoints respond with 503.
-    pub typesafe_api_key: jev_classifier::outbound::TypesafeApiKey,
+    pub typesafe_api_key: jev_classifier_outbound::TypesafeApiKey,
     /// The free plan's hard monthly AI cap, in cents at provider cost.
     /// Mandatory; set in Doppler.
-    pub ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Business seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_business_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// Markup on paid AI usage past the allowance, as a whole percent of
     /// provider cost. Mandatory; set in Doppler.
-    pub ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent,
+    pub ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent,
     /// The connection URL for the Postgres database this application should use.
     pub database_url: DatabaseUrl,
     /// The port to listen for HTTP requests on.
@@ -177,9 +177,9 @@ pub struct Config {
 impl Config {
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
-    pub fn ai_pricing(&self) -> ai_billing::AiPricing {
-        ai_billing::AiPricing::new(
-            ai_billing::PlanAllowances {
+    pub fn ai_pricing(&self) -> ai_billing_core::AiPricing {
+        ai_billing_core::AiPricing::new(
+            ai_billing_core::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
                 business: self.ai_usage_business_included_allowance_cents,
@@ -191,9 +191,9 @@ impl Config {
 
     #[tracing::instrument(err, skip_all)]
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::outbound::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
-        let billing = ai_billing::outbound::config::load_ai_usage_billing()
+        let billing = ai_billing_outbound::config::load_ai_usage_billing()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config =
             macro_config::ConfigLoader::load::<Config>().context("failed to load config")?;
@@ -204,8 +204,8 @@ impl Config {
 
     /// What this process's one connectors composition is built from. Call
     /// it on a configuration whose secrets are resolved.
-    pub fn connectors_config(&self) -> anyhow::Result<connectors::composition::ConnectorsConfig> {
-        let mcp_credentials_key = connectors::composition::AesKey::try_from(
+    pub fn connectors_config(&self) -> anyhow::Result<connectors_outbound::composition::ConnectorsConfig> {
+        let mcp_credentials_key = connectors_outbound::composition::AesKey::try_from(
             self.mcp_credentials_key_secret_name.as_ref(),
         )
         .context("invalid MCP credentials encryption key")?;
@@ -228,12 +228,12 @@ impl Config {
             self.pipedream_webhook_uri(),
         );
 
-        Ok(connectors::composition::ConnectorsConfig {
+        Ok(connectors_outbound::composition::ConnectorsConfig {
             environment: self.environment,
             app_origin: agent_tools::connectors_config::app_origin()?,
             mcp_credentials_key,
             mcp_oauth_client: agent_tools::connectors_config::mcp_oauth_client()?,
-            mcp_pre_registered: connectors::composition::PreRegisteredProviders::from_env()?,
+            mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::from_env()?,
             pipedream,
             connect: agent_tools::connectors_config::connect_config(
                 self.connect_customer_key.value(),
@@ -292,20 +292,20 @@ impl Config {
     #[cfg(test)]
     pub fn new_empty_for_test() -> Self {
         Config {
-            enable_ai_usage_enforcement: ai_usage::AiUsageEnforcement::Disabled,
-            enable_ai_usage_billing: ai_billing::AiUsageBilling::Disabled,
-            typesafe_api_key: jev_classifier::outbound::TypesafeApiKey::Unset,
-            ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents::new(500)
+            enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement::Disabled,
+            enable_ai_usage_billing: ai_billing_core::AiUsageBilling::Disabled,
+            typesafe_api_key: jev_classifier_outbound::TypesafeApiKey::Unset,
+            ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(500)
                 .unwrap(),
-            ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents::new(2_000)
+            ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(2_000)
                 .unwrap(),
-            ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents::new(
+            ai_usage_business_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(
                 6_000,
             )
             .unwrap(),
-            ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents::new(10_000)
+            ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents::new(10_000)
                 .unwrap(),
-            ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent::new(5).unwrap(),
+            ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent::new(5).unwrap(),
             environment: Environment::Local,
             database_url: DatabaseUrl::Comptime("DATABASE_URL"),
             port: Default::default(),

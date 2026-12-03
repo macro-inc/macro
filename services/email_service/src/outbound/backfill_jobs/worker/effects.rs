@@ -6,23 +6,11 @@ use crate::outbound::inbox_source::inbox_source;
 use crate::util::upload_attachment::{
     UploadAttachmentContext, UploadAttachmentError, upload_attachment,
 };
-use contacts::domain::{
-    models::messages::ContactConnection,
-    ports::{ContactListIngress, ContactsIngress},
-};
-use crm::domain::{
-    email_policy::EmailPolicyGeneration,
-    email_policy_work::{
-        EmailHistoryAuthority, EmailPolicyHistoryContact, EmailPolicyHistoryPage,
-        EmailPolicyWorkRequest, EmailPolicyWorkService,
-    },
-    email_privacy::EmailContributionMailbox,
-    model::{CrmError, DepopulateContactOutcome},
-    service::CrmService,
-};
+use {contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress};
+use {crm_core::email_policy::EmailPolicyGeneration, crm_core::email_policy_work::EmailHistoryAuthority, crm_core::email_policy_work::EmailPolicyHistoryContact, crm_core::email_policy_work::EmailPolicyHistoryPage, crm_core::email_policy_work::EmailPolicyWorkRequest, crm_core::email_policy_work::EmailPolicyWorkService, crm_core::email_privacy::EmailContributionMailbox, crm_core::model::CrmError, crm_core::model::DepopulateContactOutcome, crm_core::service::CrmService};
 use email_types::api::refresh::{BackfillStatus, RefreshEmailEvent};
 use email_types::service::{backfill::*, link::Link};
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashSet;
 
@@ -221,7 +209,7 @@ impl BackfillCrm for BackfillWorkerCrm {
     }
 }
 
-impl email::domain::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorkerEffects {
+impl email_core::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorkerEffects {
     fn prepare_message<'a>(
         &'a self,
         message: &'a mut email_types::service::message::Message,

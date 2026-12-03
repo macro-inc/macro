@@ -5,10 +5,8 @@ use std::future::Future;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use email::domain::mailbox::{MailboxError, MailboxKey};
-use email::domain::recent_inbox::{
-    RecentInboxMailbox, RecentInboxMailboxes, RecentInboxReader, RecentMailFolder, RecentRead,
-};
+use {email_core::mailbox::MailboxError, email_core::mailbox::MailboxKey};
+use {email_core::recent_inbox::RecentInboxMailbox, email_core::recent_inbox::RecentInboxMailboxes, email_core::recent_inbox::RecentInboxReader, email_core::recent_inbox::RecentMailFolder, email_core::recent_inbox::RecentRead};
 use email_api_client_core::{
     models::{EmailApiError, MailboxAccess, RateLimitOrigin},
     ports::{

@@ -4,12 +4,12 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, patch, post};
 use axum::{Router, routing::get};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use saved_views::domain::Error as DomainError;
-use saved_views::{ExcludedDefaultViewStorage, PgViewStorage};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
+use saved_views_core::Error as DomainError;
+use {saved_views_core::ExcludedDefaultViewStorage, saved_views_outbound::PgViewStorage};
 use shared_types::response::ErrorResponse;
 
-pub use saved_views::{ExcludedDefaultView, View, ViewPatch};
+pub use {saved_views_core::ExcludedDefaultView, saved_views_core::View, saved_views_core::ViewPatch};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use utoipa::ToSchema;

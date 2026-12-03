@@ -8,8 +8,6 @@ publish = false
 async-graphql = { workspace = true, features = ["dataloader", "chrono"] }
 chrono = { workspace = true }
 databases = { workspace = true, features = ["ports", "view_rows"] }
-database_sql_runner = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 futures = { workspace = true }
 graphql_common = { workspace = true }
 graphql_soup = { workspace = true }
@@ -20,6 +18,8 @@ tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 tokio = { workspace = true }
 uuid = { workspace = true }
+database_sql_runner_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 rootcause = { workspace = true }

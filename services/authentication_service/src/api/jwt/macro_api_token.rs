@@ -6,7 +6,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use macro_auth::macro_api_token::EncodeMacroApiTokenArgs;
-use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor, is_program_run};
+use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::is_program_run};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
@@ -108,7 +108,7 @@ pub async fn handler(
             agent_session_id: None,
             // Programs are refused above, so these claims are empty here; they
             // are still copied so a relaxed refusal could never shed them.
-            routine_id: agent_correlation::context::current_routine(),
+            routine_id: agent_attribution::context::current_routine(),
             // No scope to keep: `AccountHolderOrInternal` refuses this route
             // to every credential that signs one (`ScopedMacroApiJwt`).
             agent_scope: None,

@@ -17,7 +17,7 @@ use std::future::Future;
 use std::marker::PhantomData;
 
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
-use macro_event_broker::{KafkaConsumerAdapter, MacroEventCollection, MacroEventConsumerService};
+use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEventCollection, macro_event_broker_core::MacroEventConsumerService};
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use rootcause::prelude::{Report, ResultExt as _};
@@ -77,7 +77,7 @@ where
     async fn apply(&self, event: C) -> Result<(), R::Err> {
         let correlation = event.agent_correlation_id();
         let verb = event.agent_verb();
-        agent_correlation::context::scope_with_verb(correlation, verb, async {
+        agent_attribution::context::scope_with_verb(correlation, verb, async {
             self.materializer.apply((self.ingest)(event).await).await
         })
         .await

@@ -10,7 +10,7 @@ use document_storage_service_client::DocumentStorageServiceClient;
 use document_storage_service_url::DocumentStorageServiceUrl;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_env::Environment;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
+use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
 use static_file_service_url::StaticFileServiceUrl;
@@ -117,7 +117,7 @@ async fn run_server() -> anyhow::Result<()> {
     let macro_event_broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        macro_event_broker::TrackedSpawner::new(event_broker_tracker.clone()),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
     let connection_gateway_client = connection_gateway_client::client::ConnectionGatewayClient::new(
         config.internal_api_key.to_string(),
@@ -147,7 +147,7 @@ async fn run_server() -> anyhow::Result<()> {
     // The webhook reads the message a notification names once
     // `enable-outlook-notified-message-reads` is on; without a PostHog key
     // it stays off.
-    let notified_message_reads = email::domain::mailbox::watches::NotifiedMessageReads::default();
+    let notified_message_reads = email_core::mailbox::watches::NotifiedMessageReads::default();
     let background_cancellation = tokio_util::sync::CancellationToken::new();
     let background_tracker = TaskTracker::new();
     background_tracker.spawn(crate::db_pool_usage::report(

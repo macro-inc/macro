@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use foreign_entity::domain::models::ForeignEntity;
+use foreign_entity_core::models::ForeignEntity;
 
 use super::PgGithubPullRequestRepo;
 

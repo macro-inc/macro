@@ -1,16 +1,16 @@
 use std::sync::{Arc, Mutex};
 
 use databases_types::EntityKind;
-use notification::domain::models::request::NotificationResult;
-use notification::domain::models::{Notification, SendNotificationRequest};
-use notification::domain::service::{NotificationIngress, SendNotificationError};
+use notification_core::models::request::NotificationResult;
+use {notification_core::models::Notification, notification_core::models::SendNotificationRequest};
+use {notification_core::service::NotificationIngress, notification_core::service::SendNotificationError};
 use rootcause::Report;
 use serde::Serialize;
 use serde_json::json;
 use uuid::Uuid;
 
-use feature_flags::outbound::fake::FakeFeatureFlags;
-use feature_flags::{FlagSnapshot, FlagValue};
+use feature_flags_outbound::fake::FakeFeatureFlags;
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::{FlaggedMerge, SharingNotices, names_any, retargeted};

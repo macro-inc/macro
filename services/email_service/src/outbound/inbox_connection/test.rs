@@ -51,7 +51,7 @@ async fn held_inbox(db: &PgPool, owner: &str) -> Link {
 async fn a_link_departs_when_its_removal_starts_or_its_owner_account_is_gone(db: PgPool) {
     let links = PgConnectionLinks {
         db: db.clone(),
-        lookup: email::outbound::EmailPgRepo::new(
+        lookup: email_outbound::EmailPgRepo::new(
             db.clone(),
             std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
         ),
@@ -120,7 +120,7 @@ async fn promotion_refuses_a_departing_inbox_and_writes_nothing(db: PgPool) {
             matches!(
                 promoted,
                 Err(ConnectionError::MailboxInitialization(
-                    email::domain::mailbox::initialization::InitializationError::InboxBeingRemoved
+                    email_core::mailbox::initialization::InitializationError::InboxBeingRemoved
                 ))
             ),
             "{removal}"
@@ -165,7 +165,7 @@ fn is_busy<T>(result: &Result<T, ConnectionError>) -> bool {
     matches!(
         result,
         Err(ConnectionError::MailboxInitialization(
-            email::domain::mailbox::initialization::InitializationError::Contended
+            email_core::mailbox::initialization::InitializationError::Contended
         ))
     )
 }

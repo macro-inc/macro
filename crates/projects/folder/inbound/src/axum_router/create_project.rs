@@ -1,12 +1,9 @@
 //! Handler for creating projects.
 
 use axum::{Json, extract::State};
-use entity_access::{
-    domain::{models::EditAccessLevel, ports::EntityAccessService},
-    inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2,
-};
-use entity_registry::CreationPrincipalExtractor;
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2};
+use entity_registry_inbound::CreationPrincipalExtractor;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use shared_types::project::{request::CreateProjectRequest, response::CreateProjectResponse};
 
 use super::ProjectRouterState;

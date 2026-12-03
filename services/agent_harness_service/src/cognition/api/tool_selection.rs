@@ -1,7 +1,7 @@
 use crate::cognition::model::stream::ToolSet;
 use agent_tools::{AiToolSet, ToolServiceContext};
-use connectors::outbound::composition::McpHandle;
-use connectors::{McpConnectionsService, UserMcpTools};
+use connectors_outbound::composition::McpHandle;
+use {connectors_core::service::McpConnectionsService, connectors_outbound::mcp_runtime::UserMcpTools};
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use std::sync::{Arc, LazyLock};
@@ -27,7 +27,7 @@ static DATABASE_TOOL_USE_PROMPT: LazyLock<String> = LazyLock::new(|| {
 /// none: tools run here with the person's full access, past the scope its
 /// credential carries.
 pub(crate) fn tools_refused_to_current_session(selection: &ToolSet) -> bool {
-    agent_correlation::context::current_scope().is_some() && !matches!(selection, ToolSet::None)
+    agent_attribution::context::current_scope().is_some() && !matches!(selection, ToolSet::None)
 }
 
 /// The system prompt that describes the tools `selection` grants.

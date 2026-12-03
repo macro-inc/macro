@@ -2,10 +2,7 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 use async_graphql::{Context, ErrorExtensions, ID};
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::active_notification_ids::{
-    ActiveNotificationIdRepository, ActiveNotificationIdService, ActiveNotificationIdStorageError,
-    ActiveNotificationIdsError,
-};
+use {notification_core::active_notification_ids::ActiveNotificationIdRepository, notification_core::active_notification_ids::ActiveNotificationIdService, notification_core::active_notification_ids::ActiveNotificationIdStorageError, notification_core::active_notification_ids::ActiveNotificationIdsError};
 use uuid::Uuid;
 
 /// Future returned by the type-erased active notification id reader.

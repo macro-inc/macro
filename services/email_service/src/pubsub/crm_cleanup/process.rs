@@ -1,6 +1,6 @@
 use crate::pubsub::crm_cleanup::worker::CrmCleanupContext;
 use anyhow::Context;
-use email::domain::crm_cleanup::CrmCleanupDisposition;
+use email_core::crm_cleanup::CrmCleanupDisposition;
 use email_types::service::crm_cleanup::CrmCleanupPubsubMessage;
 use sqs_worker::cleanup_message;
 

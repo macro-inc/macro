@@ -12,14 +12,12 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_harness::domain::ports::{
-    ConnectionRecorded, HarnessConnection, HarnessPresence, RuntimeAccepts, RuntimeConnectionId,
-};
+use {agent_harness_core::ports::ConnectionRecorded, agent_harness_core::ports::HarnessConnection, agent_harness_core::ports::HarnessPresence, agent_harness_core::ports::RuntimeAccepts, agent_harness_core::ports::RuntimeConnectionId};
 use anyhow::Context;
 use harness_id::HarnessId;
-use harnesses::domain::models::CreateHostedPairing;
-use harnesses::domain::ports::{HarnessError, HarnessService};
-use harnesses::domain::service::HarnessServiceImpl;
+use harnesses_core::models::CreateHostedPairing;
+use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
+use harnesses_core::service::HarnessServiceImpl;
 use hosted_runtimes::domain::enrollment::{Deployment, DeploymentSource, DeploymentUnavailable};
 use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
 use hosted_runtimes::domain::operator::ComputerOperator;
@@ -33,7 +31,7 @@ use hosted_runtimes::outbound::host_fleets::{FirecrackerSettings, HostFleets};
 use hosted_runtimes::outbound::pg::{PgComputerAgents, PgComputerRepo, PgEffectSignals};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
-use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
+use team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -84,26 +82,26 @@ const CLAUDE_STATUS_TICK: Duration = Duration::from_secs(60);
 /// The harness service over the harness table, marking agent teammates'
 /// computers from the computer table.
 pub type PgHarnessService =
-    HarnessServiceImpl<harnesses::outbound::pg_harness_repo::PgHarnessRepo, PgComputerAgents>;
+    HarnessServiceImpl<harnesses_outbound::pg_harness_repo::PgHarnessRepo, PgComputerAgents>;
 
 /// [`PgHarnessService`] over `pool`.
 pub fn harness_service(pool: &PgPool) -> PgHarnessService {
     HarnessServiceImpl::new(
-        harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
+        harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
         PgComputerAgents::new(pool.clone()),
     )
 }
 
 /// The notification ingress the operator's setup notices go through.
 pub type SetupNotifications =
-    notification::domain::service::SqsNotificationIngress<notification_outbound::queue::SqsQueue>;
+    notification_core::service::SqsNotificationIngress<notification_outbound::queue::SqsQueue>;
 
 pub type Operator = ComputerOperator<
     PgComputerRepo,
     HostFleets,
     HostedHarnesses,
     SystemClock,
-    team_agents::outbound::setup_notices::IngressSetupNotices<SetupNotifications, PgTeamAgentsRepo>,
+    team_agents_outbound::setup_notices::IngressSetupNotices<SetupNotifications, PgTeamAgentsRepo>,
 >;
 
 /// How long a screen waits for its hibernated computer to wake before it
@@ -306,7 +304,7 @@ pub(crate) async fn operator(
             default_agents,
             runtime_bus,
         },
-        team_agents::outbound::setup_notices::IngressSetupNotices::new(
+        team_agents_outbound::setup_notices::IngressSetupNotices::new(
             notifications,
             PgTeamAgentsRepo::new(pool.clone()),
         ),
@@ -443,7 +441,7 @@ pub type HostedHarnessd = harnessd::Harnessd<PgHarnessService>;
 /// Run the operator's passes until `shutdown`. The effect pass also runs as
 /// soon as `effect_signals` hears of a queued fleet effect, so a purchase
 /// does not wait out [`EFFECT_TICK`].
-pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
+pub fn spawn_loops<Ingress: notification_core::service::NotificationIngress>(
     operator: Arc<Operator>,
     claude_sign_ins: ClaudeSignInWatch<Ingress>,
     effect_signals: PgEffectSignals,
@@ -478,7 +476,7 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
     }
 }
 
-async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
+async fn run_pass<Ingress: notification_core::service::NotificationIngress>(
     pass: Pass,
     operator: Arc<Operator>,
     claude_sign_ins: Arc<ClaudeSignInWatch<Ingress>>,
@@ -622,7 +620,7 @@ pub trait HostedHarnessService: Send + Sync + 'static {
         request: CreateHostedPairing,
     ) -> Pin<
         Box<
-            dyn Future<Output = Result<harnesses::domain::models::HostedPairing, HarnessError>>
+            dyn Future<Output = Result<harnesses_core::models::HostedPairing, HarnessError>>
                 + Send
                 + '_,
         >,
@@ -655,7 +653,7 @@ impl<Service: HarnessService + Send + Sync + 'static> HostedHarnessService for S
         request: CreateHostedPairing,
     ) -> Pin<
         Box<
-            dyn Future<Output = Result<harnesses::domain::models::HostedPairing, HarnessError>>
+            dyn Future<Output = Result<harnesses_core::models::HostedPairing, HarnessError>>
                 + Send
                 + '_,
         >,

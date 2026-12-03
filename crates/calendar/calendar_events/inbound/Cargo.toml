@@ -19,14 +19,7 @@ dispatch = ["dep:tokio", "dep:tokio-util", "calendar_events_core/dispatch"]
 dispatch-sqs = ["dispatch", "calendar_events_core/dispatch-sqs"]
 gateway-refresh = ["dep:tokio-util", "postgres", "calendar_events_core/gateway-refresh"]
 google = ["dep:urlencoding"]
-inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:pagination_types",
-  "dep:urlencoding",
-  "schema",
-  "calendar_events_core/inbound",
-]
+inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:pagination_types", "dep:urlencoding", "schema", "calendar_events_core/inbound"]
 postgres = ["dep:tokio", "calendar_events_core/postgres"]
 schema = ["dep:utoipa", "calendar_events_core/schema"]
 
@@ -41,7 +34,6 @@ calendar_events_core = { workspace = true, default-features = false }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 email_validator = { workspace = true, optional = true }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
 pagination_types = { workspace = true, optional = true }
 rootcause = { workspace = true }
 schemars = { workspace = true, optional = true }
@@ -54,6 +46,8 @@ tracing = { workspace = true }
 urlencoding = { workspace = true, optional = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 http-body-util = { workspace = true }
@@ -61,3 +55,5 @@ macro_user_id = { workspace = true }
 model_user = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
+calendar_events_outbound = {workspace = true}
+reqwest = {workspace = true, features = ["form", "hickory-dns", "json", "rustls"]}

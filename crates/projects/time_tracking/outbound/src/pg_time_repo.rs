@@ -19,7 +19,7 @@ mod test;
 use chrono::{DateTime, NaiveDate, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::{PgPool, Postgres, Transaction};
-use system_properties::time_logged;
+use system_properties_outbound::time_logged;
 use uuid::Uuid;
 
 use crate::source::TimeEntrySource;
@@ -60,7 +60,7 @@ pub enum PgTimeTrackingError {
     Contended(sqlx::Error),
     /// Reading or writing the task's Time logged failed.
     #[error("time logged total failed: {0}")]
-    Total(#[from] system_properties::SystemPropertyError),
+    Total(#[from] system_properties_core::model::SystemPropertyError),
     /// A stored row breaks the domain's types.
     #[error("invalid stored time entry: {0}")]
     InvalidRow(String),
@@ -93,7 +93,7 @@ impl RepositoryError for PgTimeTrackingError {
     fn is_contended(&self) -> bool {
         match self {
             Self::Contended(_) => true,
-            Self::Total(system_properties::SystemPropertyError::Database(report)) => report
+            Self::Total(system_properties_core::model::SystemPropertyError::Database(report)) => report
                 .downcast_current_context::<sqlx::Error>()
                 .is_some_and(is_lock_timeout),
             Self::Database(_) | Self::Total(_) | Self::InvalidRow(_) => false,

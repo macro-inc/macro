@@ -1,5 +1,5 @@
 use crm_core::email_privacy::ThreadExclusionGate;
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 
 /// Shared with the web registry; missing flags remain off in every environment.

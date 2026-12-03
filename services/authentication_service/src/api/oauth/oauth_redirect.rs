@@ -19,7 +19,7 @@ use axum::{
 };
 use macro_auth::middleware::decode_jwt::decode_macro_access_token_allow_expired;
 use maud::{DOCTYPE, Markup, html};
-use referral::domain::{models::ReferralCode, ports::ReferralService};
+use {referral_core::models::ReferralCode, referral_core::ports::ReferralService};
 use reqwest::{Url, header::CONTENT_TYPE};
 use serde::Deserialize;
 use serde_utils::JsonEncoded;

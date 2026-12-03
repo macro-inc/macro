@@ -1,11 +1,7 @@
 use std::sync::Arc;
 
 use async_graphql::{Context, ID, Object, SimpleObject, dataloader::DataLoader};
-use email::domain::models::{
-    AttachmentDraft, AttachmentForwarded, ContactInfo, EmailThreadMailProjection,
-    EmailThreadMetadata, Message, MessageAttachment, ParsedLabel, ParsedMessage,
-    ScheduledSendStatus,
-};
+use {email_core::models::AttachmentDraft, email_core::models::AttachmentForwarded, email_core::models::ContactInfo, email_core::models::EmailThreadMailProjection, email_core::models::EmailThreadMetadata, email_core::models::Message, email_core::models::MessageAttachment, email_core::models::ParsedLabel, email_core::models::ParsedMessage, email_core::models::ScheduledSendStatus};
 
 use crate::loaders::{
     EmailContentKey, EmailContentLoad, EmailContentLoader, EmailContentMessage,
@@ -54,8 +50,8 @@ pub struct GraphqlMailPreviewMessage {
     sender_photo_url: Option<String>,
 }
 
-impl From<email::domain::models::EmailPreview> for GraphqlMailPreviewMessage {
-    fn from(preview: email::domain::models::EmailPreview) -> Self {
+impl From<email_core::models::EmailPreview> for GraphqlMailPreviewMessage {
+    fn from(preview: email_core::models::EmailPreview) -> Self {
         Self {
             id: ID(preview.id.to_string()),
             subject: preview.subject,
@@ -124,7 +120,7 @@ impl GraphqlSoupEmailMessage {
     async fn calendar_invitations(
         &self,
     ) -> async_graphql::Result<
-        async_graphql::Json<Vec<email::domain::models::calendar_invitation::CalendarInvitation>>,
+        async_graphql::Json<Vec<email_core::models::calendar_invitation::CalendarInvitation>>,
     > {
         Ok(async_graphql::Json(
             self.full()?.calendar_invitations.clone(),
@@ -747,8 +743,8 @@ pub struct GraphqlMailDraftState {
     drafts: Vec<GraphqlMailDraftEntry>,
 }
 
-impl From<email::domain::models::EmailThreadDraftState> for GraphqlMailDraftState {
-    fn from(state: email::domain::models::EmailThreadDraftState) -> Self {
+impl From<email_core::models::EmailThreadDraftState> for GraphqlMailDraftState {
+    fn from(state: email_core::models::EmailThreadDraftState) -> Self {
         Self {
             baseline: state.baseline.into(),
             drafts: state
@@ -800,8 +796,8 @@ pub struct GraphqlMailDraftAggregate {
     preview_ts: Option<String>,
 }
 
-impl From<email::domain::models::EmailDraftAggregate> for GraphqlMailDraftAggregate {
-    fn from(facts: email::domain::models::EmailDraftAggregate) -> Self {
+impl From<email_core::models::EmailDraftAggregate> for GraphqlMailDraftAggregate {
+    fn from(facts: email_core::models::EmailDraftAggregate) -> Self {
         Self {
             message_count: facts.message_count,
             inbox_visible: facts.inbox_visible,

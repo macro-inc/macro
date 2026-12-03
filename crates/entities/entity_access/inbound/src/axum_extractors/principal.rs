@@ -7,7 +7,7 @@ use entity_access_core::{
     models::{AccessError, BotAccessScope, EntityAccessReceipt, EntityType, RequiredPermission},
     ports::EntityAccessService,
 };
-use macro_authorization::MacroAuthorization;
+use macro_authorization_core::models::MacroAuthorization;
 
 /// Mint a parent capability while preserving bot identity and its verified scope.
 /// Identity-less internal services and harness credentials cannot impersonate a message author.

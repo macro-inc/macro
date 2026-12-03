@@ -1,23 +1,20 @@
 use std::sync::Arc;
 
 use agent_session::domain::routines::RoutineSessionError;
-use ai_billing::{AiAdmissionError, PlanTier, inbound::admission::AiAdmissionErrorBody};
+use {ai_billing_core::AiAdmissionError, ai_billing_core::PlanTier, ai_billing_inbound::admission::AiAdmissionErrorBody};
 use axum::extract::{FromRef, Path, Query, State, rejection::JsonRejection};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use bots::domain::models::AgentMcpServer;
+use bots_core::models::AgentMcpServer;
 use chrono_tz::Tz;
-use entity_access::domain::models::{EditAccessLevel, OwnerAccessLevel, ViewAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::ScheduledActionAccessExtractor;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::ScheduledActionAccessExtractor;
 use entity_kind::EntityAppearance;
-use entity_registry::{CreationPrincipalExtractor, NonUserOwners, OwnedPurgeOutcome};
-use macro_authorization::{
-    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-    UserOnly, UserOrInternal, UserOrInternalAuthorization, UserOrInternalCaller, is_program_run,
-};
+use {entity_registry_inbound::CreationPrincipalExtractor, entity_registry_core::NonUserOwners, entity_registry_core::OwnedPurgeOutcome};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::UserOrInternalAuthorization, macro_authorization_inbound::UserOrInternalCaller, macro_authorization_inbound::is_program_run};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use model_owner::Owner;
@@ -363,7 +360,7 @@ where
     }) = body.map_err(ScheduledActionApiError::InvalidRequest)?;
     // The code-mode invocation the credential names, already validated
     // against its session at the router's boundary.
-    let correlation = agent_correlation::context::current();
+    let correlation = agent_attribution::context::current();
     Ok(Json(
         state
             .service
@@ -398,7 +395,7 @@ pub async fn create_action<S, Svc, Auth>(
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     user: Result<
         MacroAuthorizationExtractor<Auth, UserOrInternal>,
-        macro_authorization::MacroAuthorizationRejection,
+        macro_authorization_inbound::MacroAuthorizationRejection,
     >,
     headers: axum::http::HeaderMap,
     Query(query): Query<CreateActionQuery>,
@@ -427,8 +424,8 @@ where
             // a code step's token is signed for, and the code-mode
             // invocation of an agent session.
             let caller = RunCaller {
-                routine: agent_correlation::context::current_routine(),
-                correlation: agent_correlation::context::current(),
+                routine: agent_attribution::context::current_routine(),
+                correlation: agent_attribution::context::current(),
                 requester: requester(user.as_ref().ok().map(|user| &user.authorization), &headers),
             };
             let key = query
@@ -553,7 +550,7 @@ pub async fn update_action<S, Svc, Auth>(
     }: ScheduledActionAccessExtractor<EditAccessLevel, Svc, Auth>,
     user: Result<
         MacroAuthorizationExtractor<Auth, UserOrInternal>,
-        macro_authorization::MacroAuthorizationRejection,
+        macro_authorization_inbound::MacroAuthorizationRejection,
     >,
     headers: axum::http::HeaderMap,
     body: Result<Json<ActionConfigurationUpdate>, JsonRejection>,
@@ -649,7 +646,7 @@ pub async fn set_action_enabled<S, Svc, Auth>(
     }: ScheduledActionAccessExtractor<EditAccessLevel, Svc, Auth>,
     user: Result<
         MacroAuthorizationExtractor<Auth, UserOrInternal>,
-        macro_authorization::MacroAuthorizationRejection,
+        macro_authorization_inbound::MacroAuthorizationRejection,
     >,
     headers: axum::http::HeaderMap,
     body: Result<Json<SetScheduledActionEnabled>, JsonRejection>,

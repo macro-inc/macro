@@ -2,7 +2,7 @@
 //! `enable-agent-teammates`, read through `agent_credentials`.
 
 use agent_credentials::AgentCreators;
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use agent_mailbox_core::ports::TeammatesRollout;

@@ -33,7 +33,7 @@ fn a_history_group_create_stub_names_the_subject_not_the_metadata() {
 
     assert_eq!(
         metadata.action,
-        external_chat::domain::rich::SystemAction::GroupCreated
+        external_chat_core::rich::SystemAction::GroupCreated
     );
     assert_eq!(metadata.value, None);
     assert_eq!(subject.value.as_deref(), Some("Launch"));

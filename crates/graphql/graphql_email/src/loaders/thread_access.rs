@@ -3,10 +3,7 @@
 use std::{collections::HashMap, convert::Infallible, sync::Arc};
 
 use async_graphql::dataloader::{DataLoader, Loader};
-use entity_access::domain::{
-    models::{AccessError, EntityAccessReceipt, ViewAccessLevel},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

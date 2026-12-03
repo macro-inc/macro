@@ -2,10 +2,10 @@
 
 use axum::Json;
 use axum::extract::State;
-use entity_access::domain::models::OwnerAccessLevel;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::models::OwnerAccessLevel;
+use entity_access_core::ports::EntityAccessService;
 use forms_types::FormErrorResponse;
-use macro_authorization::MacroAuthorizationService;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
 
 use super::access::FormReceipt;

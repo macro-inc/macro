@@ -7,10 +7,10 @@ use axum::{
     response::IntoResponse,
     routing::get,
 };
-use entity_access::domain::models::{EntityPermission, ViewAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::ThreadAccessLevelExtractor;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use {entity_access_core::models::EntityPermission, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor;
+use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use model_error_response::ErrorResponse;
 use thiserror::Error;
 

@@ -69,7 +69,7 @@ fn task_router(tasks: Arc<OwnerOnlyTasks>) -> Router {
     );
     crate::axum_router::task::agent_session_task_router(AgentSessionRouterState::new(
         tasks as Arc<dyn SessionTasks>,
-        Arc::new(entity_access::domain::ports::NoOpEntityAccessService),
+        Arc::new(entity_access_core::ports::NoOpEntityAccessService),
         MacroAuthorizationState::new(Arc::new(auth)),
     ))
 }

@@ -371,10 +371,10 @@ impl ImportRepo for Repo {
 }
 
 /// Connectors for a user with no connections: these paths never read one.
-pub(in crate::service) type NoConnector = connectors::outbound::composition::Connectors;
+pub(in crate::service) type NoConnector = connectors_outbound::composition::Connectors;
 
 pub(in crate::service) fn no_connections() -> Arc<NoConnector> {
-    Arc::new(connectors::fake::FakeConnectors::new().build())
+    Arc::new(connectors_outbound::fake::FakeConnectors::new().build())
 }
 
 #[derive(Default)]

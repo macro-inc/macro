@@ -5,9 +5,9 @@
 mod test;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use referral::domain::{models::ReferralCode, ports::ReferralService};
+use {referral_core::models::ReferralCode, referral_core::ports::ReferralService};
 use sqlx::PgPool;
-use teams::domain::team_repo::TeamService;
+use teams_core::team_repo::TeamService;
 
 use crate::service::user::email_code_signup::EmailCodeSignupPort;
 
@@ -44,7 +44,7 @@ pub(crate) async fn claim_first_proof(
 
 impl<T, R> EmailCodeSignupPort for EmailCodeSignupEffects<'_, T, R>
 where
-    T: TeamService<teams::StripeSdk> + Sync,
+    T: TeamService<stripe_sdk_types::StripeSdk> + Sync,
     R: ReferralService + Sync,
 {
     async fn claim_first_proof(

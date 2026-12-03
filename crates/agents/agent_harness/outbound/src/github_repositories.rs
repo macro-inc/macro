@@ -5,8 +5,8 @@
 //! crate. This adapter only narrows its answer to what the harness asked for:
 //! each repository's url and default branch, for one user.
 
-use github::domain::ports::{GithubRepositoryClient, GithubSyncRepo};
-use github::domain::service::ReachableRepositoriesService;
+use {github_core::ports::GithubRepositoryClient, github_core::ports::GithubSyncRepo};
+use github_core::service::ReachableRepositoriesService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use agent_harness_core::error::{HarnessError, Result};

@@ -6,8 +6,8 @@ use std::collections::HashSet;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::{CalendarEventJoinRequestMetadata, CalendarEventReminderMetadata};
-use notification::domain::models::SendNotificationRequestBuilder;
-use notification::domain::service::NotificationIngress;
+use notification_core::models::SendNotificationRequestBuilder;
+use notification_core::service::NotificationIngress;
 use rootcause::Report;
 
 use calendar_events_core::join_requests::CalendarJoinRequest;

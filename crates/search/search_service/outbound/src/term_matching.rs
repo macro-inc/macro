@@ -6,7 +6,7 @@ use std::{
     time::Duration,
 };
 
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use tokio::time::Instant;
 use tracing::Instrument;

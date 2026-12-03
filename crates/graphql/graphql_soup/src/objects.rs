@@ -14,7 +14,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::PaginatedOpaqueCursor;
 use predicate_index::RecordKey;
 use serde_json::Value;
-use soup::domain::models::{EnrichedSoupItem, SoupProjectionHydration, grouping::GroupedResponse};
+use {soup_core::models::EnrichedSoupItem, soup_core::models::SoupProjectionHydration, soup_core::models::grouping::GroupedResponse};
 use soup_filter_projection::{encode_cache_projection_supplement, project_soup_cache_supplement};
 use soup_types::{
     agent_session::{AgentPullRequestState, AgentSessionArchiveCause, SoupAgentSession},
@@ -2411,26 +2411,26 @@ where
                     label.created_at,
                     match label.message_list_visibility {
                         SoupMessageListVisibility::Show => {
-                            email::domain::models::MessageListVisibility::Show
+                            email_core::models::MessageListVisibility::Show
                         }
                         SoupMessageListVisibility::Hide => {
-                            email::domain::models::MessageListVisibility::Hide
+                            email_core::models::MessageListVisibility::Hide
                         }
                     },
                     match label.label_list_visibility {
                         SoupLabelListVisibility::LabelShow => {
-                            email::domain::models::LabelListVisibility::LabelShow
+                            email_core::models::LabelListVisibility::LabelShow
                         }
                         SoupLabelListVisibility::LabelShowIfUnread => {
-                            email::domain::models::LabelListVisibility::LabelShowIfUnread
+                            email_core::models::LabelListVisibility::LabelShowIfUnread
                         }
                         SoupLabelListVisibility::LabelHide => {
-                            email::domain::models::LabelListVisibility::LabelHide
+                            email_core::models::LabelListVisibility::LabelHide
                         }
                     },
                     match label.type_ {
-                        SoupLabelType::System => email::domain::models::LabelType::System,
-                        SoupLabelType::User => email::domain::models::LabelType::User,
+                        SoupLabelType::System => email_core::models::LabelType::System,
+                        SoupLabelType::User => email_core::models::LabelType::User,
                     },
                 )
             })

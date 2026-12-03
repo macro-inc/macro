@@ -6,9 +6,7 @@ use axum::{
     response::Json,
     routing::get,
 };
-use macro_authorization::{
-    OptionalMacroAuthorizationExtractor, UserOrInternalService, UserOrInternalServiceAuthorization,
-};
+use {macro_authorization_inbound::OptionalMacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternalService, macro_authorization_inbound::UserOrInternalServiceAuthorization};
 use macro_db_client::dcs::get_part_by_id::get_part_by_id;
 use shared_types::citations::DocumentTextPart;
 use sqlx::PgPool;

@@ -13,13 +13,9 @@ use axum::{
     routing::{delete, get, patch, post},
 };
 use axum_extra::extract::Query;
-use entity_access::{
-    domain::ports::EntityAccessService, inbound::axum_extractors::EntityBodyAccessLevelExtractor,
-};
+use {entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::EntityBodyAccessLevelExtractor};
 use entity_kind::EntityType;
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 

@@ -13,17 +13,8 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use entity_access::{
-    domain::{
-        models::{EditAccessLevel, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::AgentSessionAccessLevelExtractor,
-};
-use macro_authorization::{
-    ActingUser, CredentialAttribution, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, UserOnly, is_program_run,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::AgentSessionAccessLevelExtractor};
+use {macro_authorization_inbound::ActingUser, macro_authorization_core::models::CredentialAttribution, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly, macro_authorization_inbound::is_program_run};
 use macro_uuid::Uuid;
 use std::sync::Arc;
 
@@ -412,8 +403,8 @@ pub async fn call_connected_app_tool<
 
 #[utoipa::path(post, path = "/agent-sessions/{session_id}/code-executions/{execution_id}/connected-apps/discover", tag = "agent-sessions", operation_id = "discover_connected_apps",
     params(("session_id" = Uuid, Path), ("execution_id" = Uuid, Path)),
-    request_body = connectors::inbound::toolset::DiscoveryRequest,
-    responses((status = 200, body = connectors::inbound::toolset::DiscoverConnectorsResponse), (status = 400), (status = 403), (status = 404)))]
+    request_body = connectors_inbound::toolset::DiscoveryRequest,
+    responses((status = 200, body = connectors_inbound::toolset::DiscoverConnectorsResponse), (status = 400), (status = 403), (status = 404)))]
 /// Search the connectable app catalog, or inspect one app's tools and connection status.
 pub async fn discover_connected_apps<
     Access: EntityAccessService,
@@ -424,7 +415,7 @@ pub async fn discover_connected_apps<
     State(state): State<CodeExecutionRouterState<Access, Auth>>,
     Path((_session, execution)): Path<(Uuid, Uuid)>,
     body: Bytes,
-) -> Result<Json<connectors::inbound::toolset::DiscoverConnectorsResponse>, CodeExecutionApiError> {
+) -> Result<Json<connectors_inbound::toolset::DiscoverConnectorsResponse>, CodeExecutionApiError> {
     let request = decode(&body).map_err(CodeExecutionApiError)?;
     state
         .connected_apps
@@ -441,8 +432,8 @@ pub async fn discover_connected_apps<
 
 #[utoipa::path(post, path = "/agent-sessions/{session_id}/code-executions/{execution_id}/connected-apps/servers", tag = "agent-sessions", operation_id = "add_connected_mcp_server",
     params(("session_id" = Uuid, Path), ("execution_id" = Uuid, Path)),
-    request_body = connectors::inbound::toolset::ConnectMcpServer,
-    responses((status = 200, body = connectors::inbound::toolset::ConnectMcpServerResponse), (status = 400), (status = 403), (status = 404)))]
+    request_body = connectors_inbound::toolset::ConnectMcpServer,
+    responses((status = 200, body = connectors_inbound::toolset::ConnectMcpServerResponse), (status = 400), (status = 403), (status = 404)))]
 /// Add a custom MCP server to the execution account's connections.
 pub async fn add_connected_mcp_server<
     Access: EntityAccessService,
@@ -453,7 +444,7 @@ pub async fn add_connected_mcp_server<
     State(state): State<CodeExecutionRouterState<Access, Auth>>,
     Path((_session, execution)): Path<(Uuid, Uuid)>,
     body: Bytes,
-) -> Result<Json<connectors::inbound::toolset::ConnectMcpServerResponse>, CodeExecutionApiError> {
+) -> Result<Json<connectors_inbound::toolset::ConnectMcpServerResponse>, CodeExecutionApiError> {
     let server = decode(&body).map_err(CodeExecutionApiError)?;
     state
         .connected_apps

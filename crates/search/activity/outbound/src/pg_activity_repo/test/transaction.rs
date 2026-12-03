@@ -5,9 +5,9 @@ use activity_core::models::AppearanceChange;
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn transactional_activity_writes_follow_commit_and_rollback(pool: PgPool) {
     let correlation = Uuid::now_v7();
-    let event = agent_correlation::context::scope_with_verb(
+    let event = agent_attribution::context::scope_with_verb(
         Some(correlation),
-        Some(agent_correlation::AgentVerb::Edited),
+        Some(agent_attribution::AgentVerb::Edited),
         async { seed(71, CommonAction::Edited, "transactional-document") },
     )
     .await;
@@ -38,7 +38,7 @@ async fn transactional_activity_writes_follow_commit_and_rollback(pool: PgPool) 
     assert_eq!(page.records[0].agent_correlation_id, Some(correlation));
     assert_eq!(
         page.records[0].agent_verb,
-        Some(agent_correlation::AgentVerb::Edited)
+        Some(agent_attribution::AgentVerb::Edited)
     );
     let keys = [(EntityType::Document, "transactional-document".to_string())];
     let mut transaction = pool.begin().await.unwrap();

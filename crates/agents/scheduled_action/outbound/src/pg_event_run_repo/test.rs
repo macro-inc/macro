@@ -1,4 +1,4 @@
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel};
 use entity_kind::EntityType;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;

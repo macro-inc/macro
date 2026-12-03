@@ -5,7 +5,7 @@ mod test;
 
 use std::time::Duration;
 
-use harnesses::domain::models::{Harness, HarnessAgent, HarnessSession};
+use {harnesses_core::models::Harness, harnesses_core::models::HarnessAgent, harnesses_core::models::HarnessSession};
 use reqwest::StatusCode;
 use rootcause::prelude::ResultExt as _;
 

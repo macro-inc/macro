@@ -3,7 +3,7 @@
 use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use entity_access::domain::models::AccessError;
+use entity_access_core::models::AccessError;
 use forms_types::{FormErrorCode, FormErrorResponse};
 
 use super::access::AccessRefusal;

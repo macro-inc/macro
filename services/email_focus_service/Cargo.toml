@@ -13,29 +13,20 @@ name = "email_focus_worker_doppler_config"
 path = "src/doppler_config.rs"
 
 [dependencies]
-activity = { workspace = true, default-features = false, features = ["outbound"] }
-ai_usage = { workspace = true }
 aws-sdk-cloudwatch = { workspace = true }
-calendar_events = { workspace = true, features = ["postgres"] }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true }
 doppler-config = { workspace = true }
-email = { workspace = true, features = ["outbound", "ports"] }
-feature_flags = { workspace = true }
 futures = { workspace = true }
-jev_classifier = { workspace = true, features = ["outbound"] }
 kafka_util = { workspace = true }
 macro_auth = { workspace = true }
 macro_aws_config = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"] }
 macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
-macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
-memory = { workspace = true }
 email_types = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 rdkafka = { workspace = true }
@@ -48,12 +39,29 @@ tokio = { workspace = true, features = ["signal", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
-universal_input = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 agent_harness_service_url = { workspace = true }
 connection_gateway_url = { workspace = true }
 typesafe_api_url = { workspace = true }
+activity_core = {workspace = true, features = ["outbound"], default-features = false}
+activity_outbound = {workspace = true, features = ["outbound"], default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+ai_usage_outbound = {workspace = true, default-features = false}
+calendar_events_core = {workspace = true, features = ["postgres"], default-features = false}
+calendar_events_outbound = {workspace = true, features = ["postgres"], default-features = false}
+email_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+email_outbound = {workspace = true, features = ["outbound", "ports"], default-features = false}
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+jev_classifier_core = {workspace = true, features = ["outbound"], default-features = false}
+jev_classifier_outbound = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
+memory_core = {workspace = true, default-features = false}
+memory_outbound = {workspace = true, default-features = false}
+universal_input_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

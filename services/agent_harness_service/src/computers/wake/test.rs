@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use agent_harness::testing::helpers::containers::ContainerMock;
+use agent_harness_core::testing::helpers::containers::ContainerMock;
 use uuid::Uuid;
 
 use super::*;

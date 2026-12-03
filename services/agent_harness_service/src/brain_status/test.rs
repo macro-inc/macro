@@ -2,12 +2,12 @@ use std::sync::Mutex;
 
 use axum::{body::Body, http::Request};
 use chrono::DateTime;
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use team_agents::domain::activity::{Activity, DmPush};
+use {team_agents_core::activity::Activity, team_agents_core::activity::DmPush};
 use tower::ServiceExt;
 use uuid::Uuid;
 
@@ -363,8 +363,8 @@ async fn an_agent_whose_creator_has_teammates_off_is_refused() {
 /// would wait for the hand-back.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_report_is_not_held_while_a_person_drives(pool: PgPool) {
-    use user_api_key::domain::models::{UserApiKey, UserApiKeyId};
-    use user_api_key::domain::ports::UserApiKeysRepo as _;
+    use {user_api_key_core::models::UserApiKey, user_api_key_core::models::UserApiKeyId};
+    use user_api_key_core::ports::UserApiKeysRepo as _;
 
     let admin = Uuid::from_u128(0x11);
     let bot = Uuid::from_u128(0x22);
@@ -410,7 +410,7 @@ async fn a_report_is_not_held_while_a_person_drives(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    user_api_key::outbound::pg_user_api_keys_repo::PgUserApiKeysRepo::new(pool.clone())
+    user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo::new(pool.clone())
         .insert_key(
             &MacroUserIdStr::parse_from_str(AGENT).unwrap(),
             UserApiKeyId::generate(),

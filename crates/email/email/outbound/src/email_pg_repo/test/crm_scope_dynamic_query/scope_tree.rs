@@ -2,20 +2,12 @@
 //! service matches the scope's domains or addresses in any direction,
 //! whatever tree the request carries beside the tag.
 use super::*;
-use crm::{
-    domain::service::CrmServiceImpl,
-    outbound::{
-        companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
-    },
-};
+use {crm_core::service::CrmServiceImpl, crm_outbound::companies_repo::CompaniesRepositoryImpl, crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver};
 use email_core::{models::GetEmailsRequest, ports::NoOpEnqueuer, service::EmailServiceImpl};
-use entity_access::domain::models::{
-    Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole,
-    TeamRole,
-};
-use frecency::{domain::services::FrecencyQueryServiceImpl, outbound::postgres::FrecencyPgStorage};
+use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::TeamRole};
+use {frecency_core::services::FrecencyQueryServiceImpl, frecency_outbound::postgres::FrecencyPgStorage};
 use item_filters::ast::{CrmScope, LiteralTree};
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 use pagination_types::{CursorVal, CursorWithValAndFilter};
 
 const ALICE: &str = "macro|alice@team.example.com";

@@ -1,5 +1,5 @@
 use super::*;
-use channels::domain::models::ChannelType;
+use channels_core::models::ChannelType;
 use comms_db_client::messages::get_channel_message::ChannelMessageInfo;
 
 #[test]

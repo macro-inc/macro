@@ -14,7 +14,7 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
     let routes = Router::new()
         .nest(
             "/previews",
-            email::inbound::axum::previews_router::router::<
+            email_inbound::axum::previews_router::router::<
                 ApiContext,
                 crate::api::context::EmailSvc,
                 crate::api::context::AuthorizationService,
@@ -26,16 +26,16 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route("/archived", patch(archived::archived_batch_handler));
 
     let hex_thread_routes =
-        email::inbound::axum::get_thread_router::thread_router(state.email_thread_state.clone());
+        email_inbound::axum::get_thread_router::thread_router(state.email_thread_state.clone());
 
-    let hex_thread_labels_routes = email::inbound::axum::thread_labels_router::thread_labels_router::<
+    let hex_thread_labels_routes = email_inbound::axum::thread_labels_router::thread_labels_router::<
         ApiContext,
         crate::api::context::EmailSvc,
         crate::api::context::AuthorizationService,
     >();
 
     let hex_thread_project_routes =
-        email::inbound::axum::thread_project_router::thread_project_router(
+        email_inbound::axum::thread_project_router::thread_project_router(
             state.email_thread_state.clone(),
         );
 

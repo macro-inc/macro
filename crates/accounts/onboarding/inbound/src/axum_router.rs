@@ -7,9 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use onboarding_core::models::{DismissedPrompts, OnboardingRow, OnboardingState, PromptId};
 use onboarding_core::ports::OnboardingError;
 use onboarding_core::service::OnboardingService;

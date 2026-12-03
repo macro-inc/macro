@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use rootcause::Report;
-use scheduled_action::domain::{models::ScheduledAction, ports::ScheduledActionReadService};
+use {scheduled_action_core::models::ScheduledAction, scheduled_action_core::ports::ScheduledActionReadService};
 
 use super::*;
 

@@ -8,13 +8,11 @@ use axum::{
     Extension, Json,
     extract::{Path, State},
 };
-use entity_access::domain::models::MemberTeamRole;
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::{
-    DocumentAccessExtractor, OptionalMacroUserTeamExtractorV2,
-};
+use entity_access_core::models::MemberTeamRole;
+use entity_access_core::ports::EntityAccessService;
+use {entity_access_inbound::axum_extractors::DocumentAccessExtractor, entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2};
 use lexical_client::LexicalClient;
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::{OwnerAccessLevel, ViewAccessLevel};
 use serde::{Deserialize, Serialize};
 use shared_types::document::DocumentBasic;

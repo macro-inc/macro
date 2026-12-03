@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_graphql::{Context, ID, Object, dataloader::DataLoader};
 use graphql_common::{GraphqlEntityType, GraphqlSoupEntityType};
 use model_notifications::NotifEvent;
-use notification::domain::models::UserNotificationRow;
+use notification_core::models::UserNotificationRow;
 
 use notification_state::graphql::GraphqlNotificationState;
 

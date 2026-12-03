@@ -3,11 +3,9 @@
 use std::sync::Arc;
 
 use async_graphql::{Enum, ID, Object};
-use crm::domain::pipelines::{
-    AccessiblePipeline, PipelineEntry, PipelineRecordType, PipelineRowReference, PipelineSharing,
-};
+use {crm_core::pipelines::AccessiblePipeline, crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineRowReference, crm_core::pipelines::PipelineSharing};
 use databases::domain::models::ColumnDetail;
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use graphql_common::GraphqlPropertyEntityType;
 use graphql_properties::{GraphqlPropertyDataType, GraphqlPropertyOption, GraphqlPropertyValue};
 use properties_types::service::property_value::PropertyValue;

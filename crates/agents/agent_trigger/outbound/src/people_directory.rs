@@ -7,7 +7,7 @@ use std::collections::HashMap;
 
 use agent_session::domain::error::{AgentSessionError, Result};
 use bot_id::BotId;
-use bots::domain::ports::BotRepo;
+use bots_core::ports::BotRepo;
 use channel_sender::ChannelSender;
 use sqlx::PgPool;
 use trigger_context::ContextPerson;

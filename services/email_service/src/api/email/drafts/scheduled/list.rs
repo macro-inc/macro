@@ -3,7 +3,7 @@ use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json};
-use email::domain::scheduled::drafts::{DEFAULT_SCHEDULED_LIMIT, ScheduledDraftError};
+use {email_core::scheduled::drafts::DEFAULT_SCHEDULED_LIMIT, email_core::scheduled::drafts::ScheduledDraftError};
 use email_types::service::link::Link;
 use email_types::service::message::Message;
 use shared_types::response::ErrorResponse;

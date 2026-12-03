@@ -17,7 +17,7 @@ pub fn context(
     db: PgPool,
     email_api: GmailApi,
     attachment_bytes: std::sync::Arc<
-        dyn email::domain::attachment_access::AuthorizedAttachmentBytes,
+        dyn email_core::attachment_access::AuthorizedAttachmentBytes,
     >,
     s3_client: s3_client::S3,
     attachment_bucket: String,
@@ -28,7 +28,7 @@ pub fn context(
     let adapter = crate::outbound::scheduled_delivery::ScheduledDeliveryAdapter {
         db: db.clone(),
         forwarded_attachments:
-            email::domain::forwarded_attachments::ForwardedAttachmentService::new(
+            email_core::forwarded_attachments::ForwardedAttachmentService::new(
                 crate::outbound::forwarded_attachments::PgForwardedAttachmentRepo(db),
             ),
         email_api,
@@ -42,7 +42,7 @@ pub fn context(
     ScheduledContext {
         sqs_worker: worker,
         service: std::sync::Arc::new(
-            email::domain::scheduled_delivery::ScheduledDeliveryService::new(adapter),
+            email_core::scheduled_delivery::ScheduledDeliveryService::new(adapter),
         ),
     }
 }

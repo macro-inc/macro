@@ -2,7 +2,7 @@
 //! end: added, kept and sent to like any other group; the community itself
 //! can't be added.
 
-use external_chat::domain::models::{CannotAdd, CommunityReference, ExternalChatError, ReplyBlock};
+use {external_chat_core::models::CannotAdd, external_chat_core::models::CommunityReference, external_chat_core::models::ExternalChatError, external_chat_core::models::ReplyBlock};
 use whatsapp_fake_server::GroupChange;
 use whatsmeow::proto::wa_e2e::{ContextInfo, ExtendedTextMessage, FutureProofMessage, Message};
 

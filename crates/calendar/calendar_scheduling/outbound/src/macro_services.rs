@@ -1,17 +1,5 @@
 //! Reuses calendar writes, sync projections, and current team membership.
-use calendar_events::domain::{
-    labels::{CalendarLabels, attends_meeting},
-    meeting_links::{MacroCallEventError, create_event_with_macro_call, first_macro_call_url},
-    models::{
-        CalendarAttendeeInput, CalendarEvent, CalendarEventDraft, ConferenceChange, EventTime,
-        EventTransparency, OccurrenceRange, VisibleCalendar,
-    },
-    ports::{
-        CalendarCreationRecoveryService, CalendarDeletionScope, CalendarMutationError,
-        CalendarOccurrenceService, CalendarSyncHealthReader, MeetingLinkProvider,
-        UnavailableMeetingLinks,
-    },
-};
+use {calendar_events_core::labels::CalendarLabels, calendar_events_core::labels::attends_meeting, calendar_events_core::meeting_links::MacroCallEventError, calendar_events_core::meeting_links::create_event_with_macro_call, calendar_events_core::meeting_links::first_macro_call_url, calendar_events_core::models::CalendarAttendeeInput, calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventDraft, calendar_events_core::models::ConferenceChange, calendar_events_core::models::EventTime, calendar_events_core::models::EventTransparency, calendar_events_core::models::OccurrenceRange, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarCreationRecoveryService, calendar_events_core::ports::CalendarDeletionScope, calendar_events_core::ports::CalendarMutationError, calendar_events_core::ports::CalendarOccurrenceService, calendar_events_core::ports::CalendarSyncHealthReader, calendar_events_core::ports::MeetingLinkProvider, calendar_events_core::ports::UnavailableMeetingLinks};
 use calendar_scheduling_core::{
     booking_link_models::BookingAccount,
     models::*,
@@ -20,7 +8,7 @@ use calendar_scheduling_core::{
 use chrono::{DateTime, Duration, Utc};
 use std::sync::Arc;
 use sync_health::HostCalendars;
-use teams::domain::{model::TeamRole, team_repo::TeamRepository};
+use {teams_core::model::TeamRole, teams_core::team_repo::TeamRepository};
 use uuid::Uuid;
 
 /// Adapter composed from existing domain services, never their outbound implementations.
@@ -257,7 +245,7 @@ where
             let declined = owned.peek().is_some()
                 && owned.all(|a| {
                     a.response_status
-                        == calendar_events::domain::models::AttendeeResponseStatus::Declined
+                        == calendar_events_core::models::AttendeeResponseStatus::Declined
                 });
             if occurrence.is_cancelled
                 || Some(event.id) == exclude_event
@@ -450,7 +438,7 @@ where
                         .ok_or(Error::CalendarUnavailable)?,
                     id,
                     None,
-                    calendar_events::domain::models::CalendarEventPatch {
+                    calendar_events_core::models::CalendarEventPatch {
                         time: Some(EventTime::Timed {
                             starts_at: record.booking.starts_at,
                             ends_at: record.booking.ends_at,
@@ -458,7 +446,7 @@ where
                         }),
                         ..Default::default()
                     },
-                    calendar_events::domain::ports::CalendarUpdateScope::All,
+                    calendar_events_core::ports::CalendarUpdateScope::All,
                 )
                 .await
                 .map_err(|error| calendar_failure(&error))?;
@@ -495,7 +483,7 @@ fn calendar_failure(error: &CalendarMutationError) -> Error {
 }
 /// Membership adapter over the owning teams repository port.
 pub struct MacroDirectory<T>(pub T);
-impl<T: TeamRepository<teams::StripeSdk>> Directory for MacroDirectory<T> {
+impl<T: TeamRepository<stripe_sdk_types::StripeSdk>> Directory for MacroDirectory<T> {
     async fn user_teams(&self, user: &str) -> Result<Vec<Uuid>, Error> {
         let user = user.try_into().map_err(|_| Error::Forbidden)?;
         self.0
@@ -522,7 +510,7 @@ impl<T: TeamRepository<teams::StripeSdk>> Directory for MacroDirectory<T> {
 impl<O, M, L> calendar_scheduling_core::ports::AttachmentReadiness for MacroCalendars<O, M, L>
 where
     O: CalendarSyncHealthReader,
-    M: calendar_events::domain::ports::CalendarMutationService,
+    M: calendar_events_core::ports::CalendarMutationService,
     L: Send + Sync + 'static,
 {
     #[tracing::instrument(

@@ -1,5 +1,5 @@
 use crate::pubsub::inbox_sync::worker::InboxSyncContext;
-use email::domain::mailbox::inbox_sync::{InboxSyncFailureLog, record_retryable_error};
+use {email_core::mailbox::inbox_sync::InboxSyncFailureLog, email_core::mailbox::inbox_sync::record_retryable_error};
 use email_types::gmail::inbox_sync::InboxSyncPubsubMessage;
 use email_types::service::pubsub::DetailedError;
 use sqs_worker::cleanup_message;

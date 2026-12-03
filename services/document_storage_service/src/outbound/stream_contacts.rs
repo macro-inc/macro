@@ -1,10 +1,10 @@
 //! Live-stream contact audience backed by the contacts crate's exact lookup.
 
-use contacts::domain::models::query::ContactLookup;
-use contacts::domain::ports::ContactsPageService;
+use contacts_core::models::query::ContactLookup;
+use contacts_core::ports::ContactsPageService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
-use webhook::domain::ports::WebhookContactChecker;
+use webhook_core::ports::WebhookContactChecker;
 
 /// Answers "is `other` in `user`'s directory" with one indexed point lookup
 /// (`lookup.sql`), never by paging the user's contact list.

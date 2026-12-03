@@ -1,14 +1,8 @@
 //! Handlers for project permissions and caller access levels.
 
 use axum::{Json, extract::State};
-use entity_access::{
-    domain::{
-        models::{OwnerAccessLevel, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::ProjectAccessLevelExtractor,
-};
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use {entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ProjectAccessLevelExtractor};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::{SharePermissionV2, access_level::AccessLevel};
 
 use super::ProjectRouterState;

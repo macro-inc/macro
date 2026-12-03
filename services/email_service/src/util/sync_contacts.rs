@@ -2,20 +2,15 @@ use crate::outbound::email_api::GmailApi;
 use crate::outbound::inbox_source::inbox_source;
 use crate::pubsub::util::publish_email_event;
 use anyhow::{Context, anyhow};
-use contacts::domain::{
-    models::messages::ContactConnection,
-    ports::{ContactListIngress, ContactsIngress},
-};
-use email::domain::events::{
-    EmailMacroEvent, ThreadsReindexReason, ThreadsReindexRequestedMetadata,
-};
+use {contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress};
+use {email_core::events::EmailMacroEvent, email_core::events::ThreadsReindexReason, email_core::events::ThreadsReindexRequestedMetadata};
 use email_api_client_core::models::EmailApiError;
 use email_types::service::contact::{Contact, ContactList};
 use email_types::service::link::Link;
 use email_types::service::pubsub::SFSUploaderMessage;
 use email_types::service::sync_token::SyncTokens;
 use futures::{StreamExt, stream};
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use sqs_client::SQS;

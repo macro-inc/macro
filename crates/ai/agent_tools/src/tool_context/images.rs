@@ -14,31 +14,31 @@ macro_env_var::env_var! {
 
 /// Reference photos resolved by their owning domains.
 pub type ToolImageReferenceReader =
-    image_generation::outbound::references::AttachmentImageReferenceReader<
+    image_generation_outbound::references::AttachmentImageReferenceReader<
         documents::inbound::attachment::DocumentAttachmentService<
             ToolDocumentService,
             ToolEntityAccessService,
         >,
-        static_file::inbound::attachment::StaticFileAttachmentService<
-            static_file::outbound::CdnStaticFileRepo,
+        static_file_inbound::attachment::StaticFileAttachmentService<
+            static_file_outbound::CdnStaticFileRepo,
         >,
     >;
 
 /// Image generation service composed with the static file upload capability.
-pub type ToolImageGenerationService = image_generation::domain::service::ImageGenerationServiceImpl<
-    image_generation::outbound::static_files::StaticFileImageStore,
+pub type ToolImageGenerationService = image_generation_core::service::ImageGenerationServiceImpl<
+    image_generation_outbound::static_files::StaticFileImageStore,
     ToolImageReferenceReader,
 >;
 
 /// Image-generation context shared by all AI hosts.
 pub type ToolImageGenerationToolContext =
-    image_generation::inbound::toolset::ImageGenerationToolContext<ToolImageGenerationService>;
+    image_generation_inbound::toolset::ImageGenerationToolContext<ToolImageGenerationService>;
 
 /// Compose static file uploads and document reference reads for image generation.
 pub fn build_image_generation_tool_context(
     documents: &ToolDocumentToolContext,
-    generator: Arc<dyn image_generation::domain::ports::ImageGenerator>,
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
+    generator: Arc<dyn image_generation_core::ports::ImageGenerator>,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
 ) -> anyhow::Result<ToolImageGenerationToolContext> {
     // Local service URLs address the API container, while public file bytes
     // live in the static-file bucket. Providers receive bytes from this reader.
@@ -62,27 +62,27 @@ pub fn build_image_generation_tool_context(
 
 fn build_with_cdn(
     documents: &ToolDocumentToolContext,
-    generator: Arc<dyn image_generation::domain::ports::ImageGenerator>,
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
+    generator: Arc<dyn image_generation_core::ports::ImageGenerator>,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
     cdn_base: String,
     storage: static_file_service_client::StaticFileServiceClient,
 ) -> ToolImageGenerationToolContext {
-    let references = image_generation::outbound::references::AttachmentImageReferenceReader::new(
+    let references = image_generation_outbound::references::AttachmentImageReferenceReader::new(
         documents::inbound::attachment::DocumentAttachmentService::new(
             documents.service.clone(),
             documents.entity_access_service.clone(),
             documents.lexical_client.clone(),
         ),
-        static_file::inbound::attachment::StaticFileAttachmentService::new(Arc::new(
-            static_file::outbound::CdnStaticFileRepo::new(cdn_base),
+        static_file_inbound::attachment::StaticFileAttachmentService::new(Arc::new(
+            static_file_outbound::CdnStaticFileRepo::new(cdn_base),
         )),
     );
-    image_generation::inbound::toolset::ImageGenerationToolContext::new(
-        image_generation::domain::service::ImageGenerationServiceImpl::new(
+    image_generation_inbound::toolset::ImageGenerationToolContext::new(
+        image_generation_core::service::ImageGenerationServiceImpl::new(
             generator,
-            image_generation::outbound::static_files::StaticFileImageStore::new(storage),
+            image_generation_outbound::static_files::StaticFileImageStore::new(storage),
             Arc::new(
-                image_generation::outbound::lexical::LexicalImageMarkdownComposer::new(
+                image_generation_outbound::lexical::LexicalImageMarkdownComposer::new(
                     documents.lexical_client.clone(),
                 ),
             ),
@@ -100,8 +100,8 @@ pub fn build_image_generation_tool_context_test(
 ) -> ToolImageGenerationToolContext {
     build_with_cdn(
         documents,
-        Arc::new(image_generation::domain::ports::UnconfiguredImageGenerator),
-        Arc::new(ai_usage::NoOpUsageRecorder),
+        Arc::new(image_generation_core::ports::UnconfiguredImageGenerator),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
         "https://static.example.test".to_string(),
         static_file_service_client::StaticFileServiceClient::new(
             "test-key".to_string(),

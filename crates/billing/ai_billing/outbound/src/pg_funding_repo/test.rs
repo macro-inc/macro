@@ -2,8 +2,8 @@ use super::*;
 use crate::pg_billing_repo::PgBillingRepo;
 use ai_billing_core::ports::BillingRepo;
 use ai_billing_core::{SeatAllowance, SettlementPolicy};
-use ai_usage::AiFeature;
-use ai_usage::domain::ports::InvocationFunding;
+use ai_usage_core::AiFeature;
+use ai_usage_core::ports::InvocationFunding;
 use chrono::Duration;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 

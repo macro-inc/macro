@@ -1,7 +1,7 @@
 use super::*;
 use crate::config::{HarnessCredentials, MacroApi};
 use harness_id::HarnessId;
-use webhook::domain::models::WebhookFilter;
+use webhook_core::models::WebhookFilter;
 
 fn test_client(storage_url: &str) -> EventStreamClient {
     EventStreamClient::new(
@@ -321,12 +321,10 @@ async fn a_heartbeat_that_arrived_while_the_caller_was_busy_is_not_a_stall() {
 /// events; macrod reads the trigger envelope around it unchanged.
 #[tokio::test]
 async fn a_trigger_with_a_traceparent_still_decodes() {
-    use agent_trigger::domain::broker_events::{
-        AgentSessionRequestedEvent, AgentTriggerTopicEvent, NewAgentSessionEvent,
-    };
+    use {agent_trigger_core::broker_events::AgentSessionRequestedEvent, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::NewAgentSessionEvent};
 
     let event: crate::trigger::TriggerEvent =
-        macro_event_broker::Event::new(AgentTriggerTopicEvent::New(
+        macro_event_broker_core::Event::new(AgentTriggerTopicEvent::New(
             NewAgentSessionEvent::Requested(AgentSessionRequestedEvent {
                 repo_url: None,
                 bot_id: bot_id::BotId::TEST_A,

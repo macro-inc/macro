@@ -24,7 +24,6 @@ macro_uuid = { workspace = true }
 entity_kind = { workspace = true }
 model_notifications = { workspace = true }
 permissions_types = { workspace = true }
-notification_hex = { workspace = true }
 recursion = { workspace = true }
 share_permission_db_utils = { workspace = true }
 sqlx = { workspace = true }
@@ -44,6 +43,7 @@ tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+notification_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }

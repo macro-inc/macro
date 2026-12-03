@@ -1,7 +1,7 @@
 //! Handler for `POST /system-status`.
 
 use axum::{Json, extract::State};
-use macro_authorization::{MacroAuthorizationExtractor, MacroAuthorizationService, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 
 use super::SystemStatusRouterState;
 use crate::axum_router::SystemStatusApiError;

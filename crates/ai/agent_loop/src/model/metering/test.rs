@@ -59,13 +59,13 @@ async fn request_scopes_do_not_share_attribution() {
     let first = MeteringContext::new(
         FinancialMode::Activated,
         FinancialCapability::Unavailable,
-        UsageContext::system(ai_usage::AiFeature::Chat),
+        UsageContext::system(ai_usage_core::AiFeature::Chat),
         vec![],
     );
     let second = MeteringContext::new(
         FinancialMode::Legacy,
         FinancialCapability::Unavailable,
-        UsageContext::system(ai_usage::AiFeature::Memory),
+        UsageContext::system(ai_usage_core::AiFeature::Memory),
         vec![],
     );
     let a = first.run_id;

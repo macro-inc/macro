@@ -1,5 +1,5 @@
 use chrono::NaiveDate;
-use email::domain::focus::DueDateMessage;
+use email_core::focus::DueDateMessage;
 use serde_json::json;
 use wiremock::{Mock, MockServer, ResponseTemplate, matchers};
 
@@ -143,7 +143,7 @@ fn harness_at(base: &str) -> (HarnessDueDates, FocusMetrics) {
     let metrics = FocusMetrics::default();
     let prices = Prices::fixed([(
         "nemotron",
-        ai_usage::ModelPricing::Tokens {
+        ai_usage_core::ModelPricing::Tokens {
             input: 0.05,
             output: 0.2,
             cache_read: Some(0.01),

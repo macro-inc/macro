@@ -1,7 +1,7 @@
 use crate::pubsub::gmail_ops::error_handlers;
 use crate::pubsub::gmail_ops::worker::GmailOpsContext;
 use anyhow::{Context, Result};
-use email::domain::message_labels::gmail_ops::GmailOpsDisposition;
+use email_core::message_labels::gmail_ops::GmailOpsDisposition;
 use email_types::gmail::gmail_ops::GmailOpsPubsubMessage;
 use sqs_worker::cleanup_message;
 

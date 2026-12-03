@@ -2,7 +2,7 @@ use std::{future::Future, pin::Pin, sync::Arc};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use scheduled_action::domain::{models::ScheduledAction, ports::ScheduledActionReadService};
+use {scheduled_action_core::models::ScheduledAction, scheduled_action_core::ports::ScheduledActionReadService};
 
 pub(crate) type ListFuture<'a> =
     Pin<Box<dyn Future<Output = Result<Vec<ScheduledAction>, Report>> + Send + 'a>>;

@@ -1,4 +1,4 @@
-use entity_access::domain::models::TeamRole;
+use entity_access_core::models::TeamRole;
 use std::sync::{Arc, Mutex};
 
 use axum::{
@@ -8,19 +8,8 @@ use axum::{
     routing::get,
 };
 use chrono::{DateTime, Utc};
-use entity_access::domain::{
-    models::{
-        AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EditAccessLevel,
-        EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole, RequiredPermission,
-        UserTeamInfo, ViewAccessLevel,
-    },
-    ports::EntityAccessService,
-};
-use macro_authorization::{
-    INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER, InternalAuthConfig, JwtValidator,
-    MacroAuthorizationError, MacroAuthorizationServiceImpl, MacroAuthorizationState,
-    ValidatedIdentity,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
+use {macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedIdentity};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{
     lowercased::Lowercase,
@@ -58,10 +47,10 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         match jwt {
-            VALID_TOKEN => Ok(macro_authorization::ValidatedCredential {
-                origin: macro_authorization::CredentialOrigin::Session,
+            VALID_TOKEN => Ok(macro_authorization_core::models::ValidatedCredential {
+                origin: macro_authorization_core::models::CredentialOrigin::Session,
                 identity: ValidatedIdentity {
                     agent_id: None,
                     agent_via: None,
@@ -274,7 +263,7 @@ impl crm_core::email_privacy::EmailPrivacyService for FakeCrmService {
 
     async fn excluded_email_threads(
         &self,
-        _: &crm_core::auth::CrmTeamReceipt<entity_access::domain::models::MemberTeamRole>,
+        _: &crm_core::auth::CrmTeamReceipt<entity_access_core::models::MemberTeamRole>,
         _: Option<uuid::Uuid>,
         _: Option<uuid::Uuid>,
     ) -> Result<crm_core::email_privacy::ExcludedEmailThreads, crm_core::model::CrmError> {
@@ -315,7 +304,7 @@ impl CrmService for FakeCrmService {
         &self,
         _user_id: &str,
         _access: Option<
-            &crm_core::auth::CrmTeamReceipt<entity_access::domain::models::MemberTeamRole>,
+            &crm_core::auth::CrmTeamReceipt<entity_access_core::models::MemberTeamRole>,
         >,
         _query: crm_core::contact_listing::CrmContactListQuery,
     ) -> Result<Vec<crm_core::contact_listing::CrmContactForSoup>, CrmError> {
@@ -326,7 +315,7 @@ impl CrmService for FakeCrmService {
         &self,
         _user_id: &str,
         _access: Option<
-            &crm_core::auth::CrmTeamReceipt<entity_access::domain::models::MemberTeamRole>,
+            &crm_core::auth::CrmTeamReceipt<entity_access_core::models::MemberTeamRole>,
         >,
         _record: crm_core::association::CrmAssociation,
     ) -> Result<crm_core::association::CrmRecordAssociation, CrmError> {
@@ -337,7 +326,7 @@ impl CrmService for FakeCrmService {
         &self,
         _user_id: &str,
         _access: Option<
-            &crm_core::auth::CrmTeamReceipt<entity_access::domain::models::MemberTeamRole>,
+            &crm_core::auth::CrmTeamReceipt<entity_access_core::models::MemberTeamRole>,
         >,
         _entity_types: &[properties_types::EntityType],
     ) -> Result<Vec<crm_core::association::CrmActivityEdge>, CrmError> {
@@ -436,7 +425,7 @@ impl CrmService for FakeCrmService {
 
     async fn set_contact_email(
         &self,
-        _access: &crm_core::auth::CrmContactReceipt<entity_access::domain::models::EditAccessLevel>,
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
         _email: &str,
     ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
@@ -444,7 +433,7 @@ impl CrmService for FakeCrmService {
 
     async fn set_contact_company(
         &self,
-        _access: &crm_core::auth::CrmContactReceipt<entity_access::domain::models::EditAccessLevel>,
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
         _company_id: uuid::Uuid,
     ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
@@ -452,7 +441,7 @@ impl CrmService for FakeCrmService {
 
     async fn add_contact_email(
         &self,
-        _access: &crm_core::auth::CrmContactReceipt<entity_access::domain::models::EditAccessLevel>,
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
         _email: &str,
     ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
@@ -460,7 +449,7 @@ impl CrmService for FakeCrmService {
 
     async fn remove_contact_email(
         &self,
-        _access: &crm_core::auth::CrmContactReceipt<entity_access::domain::models::EditAccessLevel>,
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
         _email: &str,
     ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
@@ -468,7 +457,7 @@ impl CrmService for FakeCrmService {
 
     async fn add_company_domain(
         &self,
-        _access: &crm_core::auth::CrmCompanyReceipt<entity_access::domain::models::EditAccessLevel>,
+        _access: &crm_core::auth::CrmCompanyReceipt<entity_access_core::models::EditAccessLevel>,
         _domain: &str,
     ) -> Result<crm_core::model::CrmCompanyWithContacts, CrmError> {
         Err(CrmError::CompanyNotFoundForTeam)
@@ -476,7 +465,7 @@ impl CrmService for FakeCrmService {
 
     async fn remove_company_domain(
         &self,
-        _access: &crm_core::auth::CrmCompanyReceipt<entity_access::domain::models::EditAccessLevel>,
+        _access: &crm_core::auth::CrmCompanyReceipt<entity_access_core::models::EditAccessLevel>,
         _domain: &str,
     ) -> Result<crm_core::model::CrmCompanyWithContacts, CrmError> {
         Err(CrmError::CompanyNotFoundForTeam)
@@ -484,7 +473,7 @@ impl CrmService for FakeCrmService {
 
     async fn unlink_contact_company(
         &self,
-        _access: &crm_core::auth::CrmContactReceipt<entity_access::domain::models::EditAccessLevel>,
+        _access: &crm_core::auth::CrmContactReceipt<entity_access_core::models::EditAccessLevel>,
     ) -> Result<crm_core::model::CrmContact, CrmError> {
         Err(CrmError::ContactNotFoundForTeam)
     }
@@ -680,8 +669,8 @@ fn test_router(
             api_key: INTERNAL_KEY.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
-        macro_authorization::NoUserApiKeyAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
     );
     let state: CrmRouterState<
         FakeCrmService,
@@ -978,8 +967,8 @@ async fn contact_mutation_http_contract_covers_addresses_and_company_links(
                 api_key: INTERNAL_KEY.to_string(),
                 default_user_id: None,
             },
-            macro_authorization::NoBotAuthorizer,
-            macro_authorization::NoUserApiKeyAuthorizer,
+            macro_authorization_core::ports::NoBotAuthorizer,
+            macro_authorization_core::ports::NoUserApiKeyAuthorizer,
         );
         Router::new()
             .route(
@@ -1255,8 +1244,8 @@ async fn contact_detail_http_contract_carries_the_company_summary(
                 api_key: INTERNAL_KEY.to_string(),
                 default_user_id: None,
             },
-            macro_authorization::NoBotAuthorizer,
-            macro_authorization::NoUserApiKeyAuthorizer,
+            macro_authorization_core::ports::NoBotAuthorizer,
+            macro_authorization_core::ports::NoUserApiKeyAuthorizer,
         );
         Router::new()
             .route(

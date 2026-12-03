@@ -1,9 +1,9 @@
 mod policy;
 use super::drain;
 use axum::{Json, Router, extract::State, http::StatusCode};
-use crm::domain::email_policy_api::EmailPolicyActor;
-use crm::domain::email_privacy::{EmailPrivacyChange, EmailPrivacyRepository};
-use crm::outbound::companies_repo::CompaniesRepositoryImpl;
+use crm_core::email_policy_api::EmailPolicyActor;
+use {crm_core::email_privacy::EmailPrivacyChange, crm_core::email_privacy::EmailPrivacyRepository};
+use crm_outbound::companies_repo::CompaniesRepositoryImpl;
 use email_types::email::service::backfill::{BackfillOperation, BackfillPubsubMessage};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::{Value, json};
@@ -384,13 +384,10 @@ async fn consent_trace_survives_outbox_queue_and_deferral_without_payload_fields
         assert_eq!(retry.split('-').nth(1), Some(trace_id));
         // Exercise the real CRM service/repository boundaries, even though no
         // stored message exists and these population requests correctly no-op.
-        use crm::domain::{
-            companies_repo::CompaniesRepository,
-            service::{CrmService, CrmServiceImpl},
-        };
+        use {crm_core::companies_repo::CompaniesRepository, crm_core::service::CrmService, crm_core::service::CrmServiceImpl};
         let service = CrmServiceImpl::new(
             repo.clone(),
-            crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+            crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
         );
         assert_eq!(service.get_team_id_for_user(USER).await?, Some(team));
         let now = chrono::Utc::now();
@@ -444,7 +441,7 @@ async fn consent_trace_survives_outbox_queue_and_deferral_without_payload_fields
             USER,
             &EmailPolicyActor::member(),
             EmailPrivacyChange::RemoveDomain {
-                scope: crm::domain::email_privacy::EmailBlockScope::Personal,
+                scope: crm_core::email_privacy::EmailBlockScope::Personal,
                 domain: "example.org".into(),
             },
         )

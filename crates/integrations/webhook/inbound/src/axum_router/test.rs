@@ -3,13 +3,10 @@ use axum::{
     body::{Body, to_bytes},
     http::{Request, StatusCode, header},
 };
-use macro_authorization::{
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-    MacroAuthorizationState,
-};
+use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::UserContext;
-use rate_limit::{RateLimitConfig, RateLimitKey, RateLimitService};
+use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitService};
 use rootcause::Report;
 use serde_json::json;
 use std::sync::{
@@ -105,32 +102,32 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_bot(
         &self,
         bot_token: &str,
-        bot_scope: macro_authorization::BotScope,
-        acting_user: Option<macro_authorization::BotActingUserClaims>,
-    ) -> Result<macro_authorization::BotAuthentication, Report<MacroAuthorizationError>> {
+        bot_scope: macro_authorization_core::models::BotScope,
+        acting_user: Option<macro_authorization_core::models::BotActingUserClaims>,
+    ) -> Result<macro_authorization_core::models::BotAuthentication, Report<MacroAuthorizationError>> {
         if bot_token != "mbot_feed_test" {
             return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
         }
         let acting_user = acting_user
             .and_then(|claims| claims.user_id)
-            .map(|user_id| macro_authorization::MacroUserAuthentication {
-                origin: macro_authorization::CredentialOrigin::Bot,
+            .map(|user_id| macro_authorization_core::models::MacroUserAuthentication {
+                origin: macro_authorization_core::models::CredentialOrigin::Bot,
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
                 macro_user_id: MacroUserIdStr::try_from(user_id).unwrap(),
                 user_context: UserContext::default(),
             });
-        Ok(macro_authorization::BotAuthentication {
+        Ok(macro_authorization_core::models::BotAuthentication {
             bot_id: bot_id::BotId::TEST_A,
             token_id: uuid::Uuid::new_v4(),
             bot_scope,
@@ -299,23 +296,23 @@ impl RateLimitService for FakeRateLimiter {
         &self,
         key: RateLimitKey,
         config: RateLimitConfig,
-    ) -> Result<rate_limit::RateLimitResult, rootcause::Report> {
+    ) -> Result<rate_limit_core::RateLimitResult, rootcause::Report> {
         *self.checks.lock().unwrap() += 1;
         if self.exceeded {
-            return Ok(Err(rate_limit::RateLimitExceeded {
+            return Ok(Err(rate_limit_core::RateLimitExceeded {
                 current_count: config.max_count,
                 max_count: config.max_count,
                 retry_after: config.window,
             }));
         }
         Ok(Ok(
-            rate_limit::domain::models::RateLimitOk::new_testing_value(1, key, config),
+            rate_limit_core::models::RateLimitOk::new_testing_value(1, key, config),
         ))
     }
 
     async fn rollback_ticket(
         &self,
-        _ticket: rate_limit::domain::models::RateLimitOk,
+        _ticket: rate_limit_core::models::RateLimitOk,
     ) -> Result<(), rootcause::Report> {
         *self.rollbacks.lock().unwrap() += 1;
         Ok(())

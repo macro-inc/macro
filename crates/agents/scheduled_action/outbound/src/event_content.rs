@@ -6,33 +6,19 @@
 //! is logged: the content is the user's, and only the classifier and the
 //! routine's agent see it.
 
-use call::domain::{
-    models::{CallError, CallRecord},
-    ports::CallRecordReader,
-};
+use {call_core::models::CallError, call_core::models::CallRecord, call_core::ports::CallRecordReader};
 use channel_id::ChannelId;
-use channels::domain::{
-    models::{ChannelMetadata, ChannelType},
-    ports::ChannelService,
-};
+use {channels_core::models::ChannelMetadata, channels_core::models::ChannelType, channels_core::ports::ChannelService};
 use documents::domain::ports::DocumentRepo;
-use email::domain::{
-    models::{ContactInfo, ParsedMessage},
-    ports::EmailContentService,
-};
-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel, ViewOnly};
-use github::domain::models::GithubWebhookReceived;
+use {email_core::models::ContactInfo, email_core::models::ParsedMessage, email_core::ports::EmailContentService};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::models::ViewOnly};
+use github_core::models::GithubWebhookReceived;
 use lexical_client::{LexicalClient, parse_markdown::MarkdownTarget};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use mention_utils::parse::{ParsedXmlText, PlainTextFormatter, XmlFormatter};
-use messages::domain::{
-    api::MessageReader,
-    models::{Message, MessageThread},
-    ports::MessageError,
-    service::MessageView,
-};
-use properties::{EntityPropertyInfo, PropertiesService};
+use {messages_core::api::MessageReader, messages_core::models::Message, messages_core::models::MessageThread, messages_core::ports::MessageError, messages_core::service::MessageView};
+use {properties_core::EntityPropertyInfo, properties_core::PropertiesService};
 use properties_types::service::{
     property_option::PropertyOptionValue, property_value::PropertyValue,
 };

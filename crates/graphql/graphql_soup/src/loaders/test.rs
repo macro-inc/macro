@@ -4,7 +4,7 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{EntityAccessReceipt, MemberTeamRole};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole};
 use item_filters::ast::{
     call::CallLiteral,
     channel::{ChannelLiteral, ChannelThreadLiteral},
@@ -18,13 +18,7 @@ use item_filters::ast::{
 use model_owner::Owner;
 use pagination_types::{Paginated, PaginatedCursor};
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
-use soup::domain::{
-    models::{
-        EnrichedSoupItem, GroupedSortRequest, IntoSoupReqAst, SoupErr, SoupPropertiesField,
-        SoupRequest, grouping::ItemGroupingInfo,
-    },
-    ports::{SoupOutput, SoupService},
-};
+use {soup_core::models::EnrichedSoupItem, soup_core::models::GroupedSortRequest, soup_core::models::IntoSoupReqAst, soup_core::models::SoupErr, soup_core::models::SoupPropertiesField, soup_core::models::SoupRequest, soup_core::models::grouping::ItemGroupingInfo, soup_core::ports::SoupOutput, soup_core::ports::SoupService};
 use soup_types::{document::SoupDocument, email_thread::SoupEmailThreadPreview};
 
 use super::*;
@@ -140,9 +134,9 @@ impl SoupService for RecordingSoupService {
     async fn group_labels<'a>(
         &'a self,
         _user_id: MacroUserIdStr<'a>,
-        _group_by: &'a soup::domain::models::grouping::GroupByField,
+        _group_by: &'a soup_core::models::grouping::GroupByField,
         _keys: &'a [String],
-    ) -> Result<soup::domain::models::grouping::GroupLabels, SoupErr> {
+    ) -> Result<soup_core::models::grouping::GroupLabels, SoupErr> {
         Ok(Default::default())
     }
 
@@ -693,13 +687,13 @@ impl SoupTeamReader for CurrentTeam {
 
 #[tokio::test]
 async fn pr_and_session_hydration_recheck_team_on_each_batch() {
-    use entity_access::domain::models::{EntityPermission, TeamRole};
+    use {entity_access_core::models::EntityPermission, entity_access_core::models::TeamRole};
     let viewer = user("macro|viewer@example.com");
     let team_id = Uuid::now_v7();
     let team = Arc::new(CurrentTeam(Mutex::new(Some(
         EntityAccessReceipt::try_new_authenticated_user(
             viewer.clone(),
-            entity_access::domain::models::Entity {
+            entity_access_core::models::Entity {
                 entity_type: EntityType::Team,
                 entity_id: team_id.to_string(),
             },
@@ -757,13 +751,13 @@ fn a_full_batch_of_ids_is_a_shallow_tree() {
 
 #[tokio::test]
 async fn crm_record_hydration_carries_the_viewer_team() {
-    use entity_access::domain::models::{EntityPermission, TeamRole};
+    use {entity_access_core::models::EntityPermission, entity_access_core::models::TeamRole};
     let viewer = user("macro|viewer@example.com");
     let team_id = Uuid::now_v7();
     let team = Arc::new(CurrentTeam(Mutex::new(Some(
         EntityAccessReceipt::try_new_authenticated_user(
             viewer.clone(),
-            entity_access::domain::models::Entity {
+            entity_access_core::models::Entity {
                 entity_type: EntityType::Team,
                 entity_id: team_id.to_string(),
             },

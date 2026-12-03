@@ -2,10 +2,7 @@
 
 use std::{future::Future, pin::Pin};
 
-use messages::domain::{
-    models::MessageParent,
-    ports::{CrmParentFacts, CrmParentReader},
-};
+use {messages_core::models::MessageParent, messages_core::ports::CrmParentFacts, messages_core::ports::CrmParentReader};
 use sqlx::PgPool;
 use uuid::Uuid;
 

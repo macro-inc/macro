@@ -4,7 +4,7 @@
 //! [`MessageMentionExtractor`] port.
 
 use lexical_client::LexicalClient;
-use messages::domain::{models::SimpleMention, ports::MessageMentionExtractor};
+use {messages_core::models::SimpleMention, messages_core::ports::MessageMentionExtractor};
 use std::sync::Arc;
 
 /// Mention extractor backed by the lexical service `/mentions` endpoint.
@@ -39,14 +39,14 @@ impl MessageMentionExtractor for LexicalMentionExtractor {
         content: &'a str,
     ) -> std::pin::Pin<
         Box<
-            dyn Future<Output = Result<Vec<SimpleMention>, messages::domain::ports::MessageError>>
+            dyn Future<Output = Result<Vec<SimpleMention>, messages_core::ports::MessageError>>
                 + Send
                 + 'a,
         >,
     > {
         Box::pin(async move {
             self.mentions(content).await.map_err(|error| {
-                messages::domain::ports::MessageError::Repository(rootcause::report!(error).into())
+                messages_core::ports::MessageError::Repository(rootcause::report!(error).into())
             })
         })
     }

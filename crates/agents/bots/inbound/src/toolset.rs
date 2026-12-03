@@ -20,10 +20,7 @@ use configure_agent::ConfigureAgent;
 use configure_bot::ConfigureBot;
 use create_bot::CreateBot;
 use delete_bot::DeleteBot;
-use entity_access::domain::{
-    models::{AccessError, EntityAccessReceipt, EntityType, MemberParticipantRole},
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::MemberParticipantRole, entity_access_core::ports::EntityAccessService};
 use get_bot_webhooks::GetBotWebhooks;
 use issue_bot_credential::IssueBotCredential;
 use list_agents::ListAgents;

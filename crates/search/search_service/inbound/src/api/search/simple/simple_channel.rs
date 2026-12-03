@@ -1,6 +1,6 @@
 use crate::api::search::simple::SearchError;
-use channels::domain::channel_names::ChannelNames;
-use channels::domain::models::ChannelType;
+use channels_core::channel_names::ChannelNames;
+use channels_core::models::ChannelType;
 use item_filters::ChannelFilters;
 use macro_user_id::user_id::MacroUserId;
 use name_search::ChannelNameSearchScope;

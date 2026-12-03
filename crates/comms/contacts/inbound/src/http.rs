@@ -8,15 +8,13 @@ use contacts_core::models::list::ContactList;
 use contacts_core::models::page::{ContactCursor, ContactPageSize};
 use contacts_core::models::people::{PeopleSearchLimit, PeopleSearchQuery, PersonMatch};
 use contacts_core::ports::{ContactListMembersService, ContactsService, PeopleSearchService};
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::Base64Str;
-use rate_limit::domain::models::RateLimitOk;
-use rate_limit::inbound::{RateLimitExtractable, rate_limit_middleware};
-use rate_limit::{RateLimitConfig, RateLimitKey, RateLimitResult, RateLimitService};
+use rate_limit_core::models::RateLimitOk;
+use {rate_limit_inbound::RateLimitExtractable, rate_limit_inbound::rate_limit_middleware};
+use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitResult, rate_limit_core::RateLimitService};
 use rootcause::Report;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -305,7 +303,7 @@ where
     Auth: MacroAuthorizationService,
     MacroAuthorizationState<Auth>: FromRef<S>,
 {
-    type Rejection = macro_authorization::MacroAuthorizationRejection;
+    type Rejection = macro_authorization_inbound::MacroAuthorizationRejection;
 
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,
@@ -347,7 +345,7 @@ where
     Auth: MacroAuthorizationService,
     MacroAuthorizationState<Auth>: FromRef<S>,
 {
-    type Rejection = macro_authorization::MacroAuthorizationRejection;
+    type Rejection = macro_authorization_inbound::MacroAuthorizationRejection;
 
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,

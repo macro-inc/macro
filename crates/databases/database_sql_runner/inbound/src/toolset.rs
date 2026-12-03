@@ -15,9 +15,9 @@ use bot_id::BotId;
 use contacts_core::ports::ContactsService;
 use databases::domain::models::Viewer;
 use databases::domain::ports::DatabasesService;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
-use soup::domain::ports::SoupService;
+use soup_core::ports::SoupService;
 
 use database_sql_engine::run::RunError;
 

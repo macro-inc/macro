@@ -7,7 +7,7 @@ use shared_types::item::{
     Item,
     map_item::{map_chat_item, map_document_item, map_project_item},
 };
-use system_properties::{StatusOption, SystemPropertyKey};
+use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 pub use upsert_history::{
     add_user_history_for_project_tree, upsert_item_last_accessed,
     upsert_item_last_accessed_timestamp, upsert_user_history, upsert_user_history_timestamp,

@@ -5,7 +5,6 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-bots = { workspace = true }
 nom = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -14,7 +13,8 @@ thiserror = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+bots_core = {workspace = true, default-features = false}
 
 [features]
 # OpenAPI schemas for the task formats, for the scheduler's spec.
-schema = ["dep:utoipa", "bots/inbound"]
+schema = ["dep:utoipa", "bots_core/inbound", "bots_core/ports"]

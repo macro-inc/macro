@@ -5,8 +5,8 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use documents::domain::events::{DocumentMacroEvent, DocumentSyncContentUpdatedMetadata};
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
-use macro_event_broker::MacroEventBroker as _;
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
+use macro_event_broker_core::MacroEventBroker as _;
 use shared_types::document::FileType;
 
 #[cfg(test)]

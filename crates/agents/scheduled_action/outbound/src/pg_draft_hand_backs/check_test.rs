@@ -11,7 +11,7 @@ use agent_session::domain::routines::{
     ValidateRoutineSession, ValidatedRoutineSession,
 };
 use anyhow::Result;
-use bots::domain::models::AgentMcpServer;
+use bots_core::models::AgentMcpServer;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};

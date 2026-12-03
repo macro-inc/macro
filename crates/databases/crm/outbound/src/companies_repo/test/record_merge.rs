@@ -10,16 +10,16 @@ use databases::outbound::{
     gateway_event_publisher::NoOpTableEventPublisher, pg_cell_store::PgCellStore,
 };
 use databases::wiring::{PgDatabasesService, build_service};
-use entity_access::domain::{models::MemberTeamRole, service::EntityAccessServiceImpl};
+use {entity_access_core::models::MemberTeamRole, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use entity_kind::EntityType;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use model_notifications::{CrmDiscussionMetadata, CrmDiscussionReason};
-use notification::domain::models::{SendNotificationRequestBuilder, TaggedContent};
-use notification::outbound::repository::NotificationDbOps;
-use properties::PropertiesPgRepo;
+use {notification_core::models::SendNotificationRequestBuilder, notification_core::models::TaggedContent};
+use notification_outbound::repository::NotificationDbOps;
+use properties_outbound::properties_pg_repo::PropertiesPgRepo;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;

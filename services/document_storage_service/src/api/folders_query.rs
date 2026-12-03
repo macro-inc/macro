@@ -6,7 +6,7 @@ use async_graphql::async_trait::async_trait;
 use chrono::{TimeZone, Utc};
 use graphql_soup::{FoldersQueryError, FoldersQueryReader};
 use macro_user_id::user_id::MacroUserIdStr;
-use projects_hex::domain::ports::ProjectService;
+use folder_core::ports::ProjectService;
 use shared_types::project::Project;
 use soup_types::project::SoupProject;
 use uuid::Uuid;

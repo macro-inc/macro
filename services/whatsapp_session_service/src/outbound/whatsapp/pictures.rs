@@ -5,8 +5,8 @@
 use std::time::Duration;
 
 use tracing::Instrument;
-use whatsapp_linked::domain::events::{PictureAnswer, PictureCheck};
-use whatsapp_linked::domain::models::{PICTURE_LIMIT_BYTES, PICTURE_MIME_LIMIT_BYTES};
+use {whatsapp_linked_core::events::PictureAnswer, whatsapp_linked_core::events::PictureCheck};
+use {whatsapp_linked_core::models::PICTURE_LIMIT_BYTES, whatsapp_linked_core::models::PICTURE_MIME_LIMIT_BYTES};
 use whatsmeow::types::Jid;
 use whatsmeow::user::GetProfilePictureParams;
 use whatsmeow::{Client, ClientError};

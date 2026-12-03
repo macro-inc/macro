@@ -1,6 +1,6 @@
 use super::*;
 use agent_session::domain::model::AgentMcpServer;
-use connectors::fake::{FakeConnection, FakeConnectors};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 fn slug(name: &str) -> McpServerSlug {
     McpServerSlug::parse(name).expect("a valid app slug")
@@ -14,7 +14,7 @@ const WIKI: &str = "https://wiki.example.com/mcp";
 
 fn provisioner(
     fake: &FakeConnectors,
-) -> EgressProvisioner<connectors::outbound::composition::Connectors> {
+) -> EgressProvisioner<connectors_outbound::composition::Connectors> {
     EgressProvisioner::new(Arc::new(fake.build()), "https://egress.macro.com")
 }
 

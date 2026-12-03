@@ -5,8 +5,6 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-activity = { workspace = true, features = ["realtime"] }
-agent_correlation = { workspace = true, features = ["postgres"] }
 email_thread_id = { workspace = true }
 serde_json = { workspace = true }
 chrono = { workspace = true }
@@ -14,19 +12,8 @@ anyhow = { workspace = true }
 async-graphql = { workspace = true, features = ["dataloader"] }
 axum = { workspace = true }
 agent_session = { workspace = true }
-agent_session_realtime = { workspace = true }
 async-stream = { workspace = true }
-bots = { workspace = true, features = ["ports"] }
-email = { workspace = true, features = [
-  "axum",
-  "inbound",
-  "ports",
-] }
-entity_access = { workspace = true, features = [
-  "inbound",
-] }
 entity_mutation_core = { workspace = true }
-favorites = { workspace = true, features = ["ports"] }
 graphql_activity = { workspace = true }
 graphql_calendar = { workspace = true }
 graphql_contacts = { workspace = true }
@@ -47,16 +34,10 @@ graphql_scheduled_action = { workspace = true }
 graphql_soup = { workspace = true }
 graphql_time_tracking = { workspace = true }
 graphql_work_feed = { workspace = true }
-macro_authorization = { workspace = true, default-features = true, features = [
-  "axum",
-  "outbound",
-] }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
 model_notifications = { workspace = true }
-notification = { workspace = true, default-features = true }
 predicate-index = { workspace = true }
-soup = { workspace = true, features = ["ports"] }
 soup-filter-projection = { workspace = true }
 soup_realtime_core = { workspace = true }
 sqlx = { workspace = true }
@@ -65,29 +46,36 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
 
-saved_views = { workspace = true }
+activity_core = {workspace = true, features = ["realtime"], default-features = false}
+agent_correlation_core = {workspace = true, default-features = false}
+agent_correlation_outbound = {workspace = true, default-features = false}
+agent_session_realtime_core = {workspace = true, default-features = false}
+bots_core = {workspace = true, features = ["ports"], default-features = false}
+email_core = {workspace = true, features = ["axum", "inbound", "ports"], default-features = false}
+email_inbound = {workspace = true, features = ["axum", "inbound", "ports"], default-features = false}
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+favorites_core = {workspace = true, features = ["ports"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"], default-features = true}
+notification_core = {workspace = true, default-features = false}
+soup_core = {workspace = true, features = ["ports"], default-features = false}
+saved_views_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 async-trait = { workspace = true }
-time_tracking = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 filter_ast = { workspace = true }
 calendar_event_id = { workspace = true }
 contacts_core = { workspace = true }
 bot_id = { workspace = true }
-crm = { workspace = true, features = ["ports"] }
 databases = { workspace = true, features = ["ports"] }
-database_sql_runner = { workspace = true }
 macro_db_migrator = { workspace = true }
 databases_types = { workspace = true }
-attention_feed = { workspace = true, features = ["inbound"] }
-notification_inbox = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-util = { workspace = true, features = ["rt"] }
-work_feed = { workspace = true }
 agent_runtime_protocol = { workspace = true, default-features = true }
 apollo-compiler = { workspace = true }
-calendar_events = { workspace = true }
 chrono = { workspace = true }
 model_owner = { workspace = true }
 model_user = { workspace = true }
@@ -96,6 +84,14 @@ permissions_types = { workspace = true }
 properties_types = { workspace = true }
 soup_types = { workspace = true }
 rootcause = { workspace = true }
-scheduled_action = { workspace = true }
 serde = { workspace = true }
 uuid = { workspace = true }
+time_tracking_core = {workspace = true, default-features = false}
+crm_core = {workspace = true, features = ["ports"], default-features = false}
+database_sql_runner_core = {workspace = true, default-features = false}
+attention_feed_core = {workspace = true, features = ["inbound"], default-features = false}
+attention_feed_inbound = {workspace = true, features = ["inbound"], default-features = false}
+notification_inbox_core = {workspace = true, default-features = false}
+work_feed_core = {workspace = true, default-features = false}
+calendar_events_core = {workspace = true, default-features = false}
+scheduled_action_core = {workspace = true, default-features = false}

@@ -8,9 +8,9 @@ use std::num::NonZeroUsize;
 
 use agent_session::domain::turn_state::backfill_turn_states;
 use agent_session::outbound::postgres::PgAgentSessionRepo;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use clap::Parser;
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use sqlx::postgres::PgPoolOptions;
 

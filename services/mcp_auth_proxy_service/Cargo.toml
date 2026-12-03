@@ -7,18 +7,7 @@ version = "0.1.0"
 
 [features]
 default = ["inbound", "outbound"]
-inbound = [
-  "dep:ai_toolset",
-  "dep:askama",
-  "dep:axum",
-  "dep:axum-extra",
-  "dep:macro_auth",
-  "dep:macro_authorization",
-  "macro_authorization/axum",
-  "dep:macro_user_id",
-  "dep:tower",
-  "dep:tower-http",
-]
+inbound = ["dep:ai_toolset", "dep:askama", "dep:axum", "dep:axum-extra", "dep:macro_auth", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:macro_user_id", "dep:tower", "dep:tower-http"]
 outbound = [
   "dep:chrono",
   "dep:cursor_api_key",
@@ -42,7 +31,6 @@ bot_id = { workspace = true }
 chrono = { workspace = true, optional = true }
 cursor_api_key = { workspace = true, optional = true }
 fusionauth = { workspace = true, optional = true }
-macro_authorization = { workspace = true, optional = true }
 macro_auth = { workspace = true, optional = true }
 macro_tower_layers = { workspace = true, optional = true }
 macro_user_id = { workspace = true, optional = true }
@@ -66,6 +54,8 @@ urlencoding = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 zeroize = { workspace = true, optional = true }
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 jsonwebtoken = { workspace = true }

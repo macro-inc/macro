@@ -164,11 +164,8 @@ mod with_the_database {
     //! rollout who has been away gets nothing from any path, and everything
     //! once they are seen again.
 
-    use activity::{SeenLog, outbound::pg_activity_repo::PgActivityRepo};
-    use email::{
-        domain::focus::{ClassifyOutcome, DueDates, FocusInboxOwner, FocusService},
-        outbound::FocusPgRepository,
-    };
+    use {activity_core::SeenLog, activity_outbound::pg_activity_repo::PgActivityRepo};
+    use {email_core::focus::ClassifyOutcome, email_core::focus::DueDates, email_core::focus::FocusInboxOwner, email_core::focus::FocusService, email_outbound::FocusPgRepository};
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::{Pool, Postgres};
     use uuid::Uuid;

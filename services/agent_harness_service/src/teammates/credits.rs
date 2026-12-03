@@ -1,5 +1,5 @@
 //! Teammates paused because their payer is out of AI credits
-//! (`teammate_billing::domain::credits`): the brain routes open a pause at
+//! (`teammate_billing_core::credits`): the brain routes open a pause at
 //! the refusal, every replica sweeps the open ones a minute, a payer who can
 //! spend again wakes the teammate's computer, and the runtime reads its
 //! `usage.restored` events from `POST /brain/teammate/usage-restored`.
@@ -10,8 +10,8 @@ mod test;
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use agent_credentials::rollout::PgAgentCreators;
-use ai_billing::{AiAdmissionError, AiStandingReader, DenyReason, PlanTier};
-use ai_usage::AiFeature;
+use {ai_billing_core::AiAdmissionError, ai_billing_core::AiStandingReader, ai_billing_core::DenyReason, ai_billing_core::PlanTier};
+use ai_usage_core::AiFeature;
 use axum::{
     Json,
     extract::State,
@@ -20,16 +20,7 @@ use axum::{
 };
 use computer_wake_client::WakeCause;
 use macro_user_id::user_id::MacroUserIdStr;
-use teammate_billing::{
-    domain::{
-        credits::{
-            CreditDenial, CreditPauses, PayerPeriod, PayerPlan, PayerStanding, PayerStandings,
-            Payers, RestoreReason, RestoreWakes, SWEEP_EVERY, UsageRestored,
-        },
-        ports::SystemClock,
-    },
-    outbound::pg_credit_pauses::PgCreditPauses,
-};
+use {teammate_billing_core::credits::CreditDenial, teammate_billing_core::credits::CreditPauses, teammate_billing_core::credits::PayerPeriod, teammate_billing_core::credits::PayerPlan, teammate_billing_core::credits::PayerStanding, teammate_billing_core::credits::PayerStandings, teammate_billing_core::credits::Payers, teammate_billing_core::credits::RestoreReason, teammate_billing_core::credits::RestoreWakes, teammate_billing_core::credits::SWEEP_EVERY, teammate_billing_core::credits::UsageRestored, teammate_billing_core::ports::SystemClock, teammate_billing_outbound::pg_credit_pauses::PgCreditPauses};
 use tracing::{Instrument, field::Empty};
 use uuid::Uuid;
 

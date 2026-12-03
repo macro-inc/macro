@@ -4,19 +4,19 @@
 
 use std::sync::Arc;
 
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use chrono_tz::Tz;
 use document_sub_type::DocumentSubType;
 use documents::domain::ports::DocumentRepo as _;
 use documents::outbound::pg_document_repo::PgDocumentRepo;
 use macro_user_id::user_id::MacroUserIdStr;
-use properties::PropertiesRepo as _;
+use properties_core::PropertiesRepo as _;
 use properties_types::EntityType;
 use properties_types::service::property_value::PropertyValue;
 use rootcause::Report;
-use system_properties::SystemPropertyKey;
-use task_date_firings::domain::models::{CurrentTask, TaskDate, TaskDateKind};
-use task_date_firings::domain::ports::{CurrentTasks, OwnerZones};
+use system_properties_core::model::SystemPropertyKey;
+use {task_date_firings_core::models::CurrentTask, task_date_firings_core::models::TaskDate, task_date_firings_core::models::TaskDateKind};
+use {task_date_firings_core::ports::CurrentTasks, task_date_firings_core::ports::OwnerZones};
 use uuid::Uuid;
 
 use crate::routine_code::OwnerTimeZones;
@@ -25,13 +25,13 @@ use crate::routine_code::OwnerTimeZones;
 /// properties, each through its unique key.
 pub(crate) struct PgCurrentTasks {
     documents: PgDocumentRepo<PgBotsRepo>,
-    properties: properties::PropertiesPgRepo,
+    properties: properties_outbound::properties_pg_repo::PropertiesPgRepo,
 }
 
 impl PgCurrentTasks {
     pub(crate) fn new(
         documents: PgDocumentRepo<PgBotsRepo>,
-        properties: properties::PropertiesPgRepo,
+        properties: properties_outbound::properties_pg_repo::PropertiesPgRepo,
     ) -> Self {
         Self {
             documents,

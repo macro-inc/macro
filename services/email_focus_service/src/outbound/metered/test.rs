@@ -1,6 +1,6 @@
 use std::{future::pending, time::Duration};
 
-use ai_usage::{AiFeature, UsageContext};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
 use tokio_util::sync::CancellationToken;
 
 use super::*;

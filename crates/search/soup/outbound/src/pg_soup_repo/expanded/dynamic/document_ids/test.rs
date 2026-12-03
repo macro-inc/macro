@@ -18,7 +18,7 @@ use soup_core::models::{DynamicSort, SoupSortDirection, grouping::ItemGroupingIn
 use soup_types::item::SoupItem;
 use sqlx::PgPool;
 use std::sync::Arc;
-use system_properties::SystemPropertyKey;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::{Uuid, uuid};
 
 const IN_A: Uuid = uuid!("11111111-aaaa-aaaa-aaaa-aaaaaaaaaaaa");

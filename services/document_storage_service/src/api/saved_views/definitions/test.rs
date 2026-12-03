@@ -8,12 +8,9 @@ use axum::http::{Request, StatusCode, header::AUTHORIZATION, header::CONTENT_TYP
 use chrono::{TimeZone, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use macro_auth::middleware::decode_jwt::{JwtValidationArgs, MacroAccessToken};
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, NoBotAuthorizer, NoUserApiKeyAuthorizer,
-};
-use saved_views::View;
-use saved_views::domain::{Cursor, Error, Page, SavedViewApi, ShareChange, Update};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::ports::NoBotAuthorizer, macro_authorization_core::ports::NoUserApiKeyAuthorizer};
+use saved_views_core::View;
+use {saved_views_core::Cursor, saved_views_core::Error, saved_views_core::Page, saved_views_core::SavedViewApi, saved_views_core::ShareChange, saved_views_core::Update};
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -346,8 +343,8 @@ async fn updates_change_sharing_only_when_asked() {
 /// with, to a team or back to private.
 #[tokio::test]
 async fn a_scoped_session_updates_a_saved_view_but_not_its_sharing() {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let service = Arc::new(FakeSavedViews::default());
     let uri = format!("/saved_views/definitions/{VIEW}");
@@ -388,8 +385,8 @@ async fn a_scoped_session_updates_a_saved_view_but_not_its_sharing() {
 /// team.
 #[tokio::test]
 async fn a_scoped_session_creates_only_private_saved_views() {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let service = Arc::new(FakeSavedViews::default());
     let no_send = Attribution {

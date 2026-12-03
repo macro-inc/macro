@@ -1,21 +1,19 @@
 //! What each Stripe inbox consumer decides from an event's typed facts.
 //! Pure: `crate::outbound::stripe_consumers` carries the decisions out.
 
-use ai_billing::PlanTier;
-use ai_billing::domain::BillingPeriod;
-use ai_billing::domain::period::{PeriodEvidence, SubscriptionActivity, SubscriptionPeriod};
-use ai_billing::domain::plan_change::PlanChange;
+use ai_billing_core::PlanTier;
+use ai_billing_core::BillingPeriod;
+use {ai_billing_core::period::PeriodEvidence, ai_billing_core::period::SubscriptionActivity, ai_billing_core::period::SubscriptionPeriod};
+use ai_billing_core::plan_change::PlanChange;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
-use roles_and_permissions::domain::model::{ProductTier, SubscriptionStatus as RoleStatus};
+use {roles_and_permissions_core::model::ProductTier, roles_and_permissions_core::model::SubscriptionStatus as RoleStatus};
 use stripe::{EventId, SubscriptionStatus};
-use stripe_inbox::domain::model::PeriodProof;
-use stripe_inbox::outbound::sdk::model::{
-    InvoiceFacts, ItemFacts, SubscriptionChange, SubscriptionFacts,
-};
-use teams::domain::model::SeatPlan;
-use teams::domain::open_seat_release::SubscriptionStart;
-use teams::outbound::sdk::SeatPrices;
+use stripe_inbox_core::model::PeriodProof;
+use {stripe_inbox_outbound::sdk::model::InvoiceFacts, stripe_inbox_outbound::sdk::model::ItemFacts, stripe_inbox_outbound::sdk::model::SubscriptionChange, stripe_inbox_outbound::sdk::model::SubscriptionFacts};
+use teams_core::model::SeatPlan;
+use teams_core::open_seat_release::SubscriptionStart;
+use teams_outbound::sdk::SeatPrices;
 
 #[cfg(test)]
 mod test;
@@ -131,7 +129,7 @@ fn period_facts(
     item: &ItemFacts,
     item_count: usize,
     invoice: Option<&InvoiceFacts>,
-    period: stripe_inbox::domain::model::Period,
+    period: stripe_inbox_core::model::Period,
 ) -> Option<SubscriptionPeriod> {
     let evidence = invoice
         .map(|invoice| period_evidence(invoice.period_proof(subscription, item)))
@@ -190,10 +188,10 @@ pub fn personal_plan_change(
             PlanTier::Free
         } else {
             let price = previous_item?.price.as_ref()?;
-            teams::outbound::billing_seats::plan_tier(prices.plan_for_price(price.as_str())?)
+            teams_outbound::billing_seats::plan_tier(prices.plan_for_price(price.as_str())?)
         };
         let to =
-            teams::outbound::billing_seats::plan_tier(prices.plan_for_price(item.price.as_str())?);
+            teams_outbound::billing_seats::plan_tier(prices.plan_for_price(item.price.as_str())?);
         let period = item.period?;
         let previous_period_start = previous_item
             .and_then(|previous| previous.period_start)

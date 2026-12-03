@@ -38,12 +38,10 @@ use axum::{
     response::IntoResponse,
     routing::{get, post, put},
 };
-use entity_access::domain::models::{EditAccessLevel, ViewAccessLevel};
-use entity_access::domain::ports::EntityAccessService;
-use entity_access::inbound::axum_extractors::DatabaseAccessLevelExtractor;
-use macro_authorization::{
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState, UserOrInternal,
-};
+use {entity_access_core::models::EditAccessLevel, entity_access_core::models::ViewAccessLevel};
+use entity_access_core::ports::EntityAccessService;
+use entity_access_inbound::axum_extractors::DatabaseAccessLevelExtractor;
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
 use properties_types::shared::DataType;
 use serde::{Deserialize, Serialize};

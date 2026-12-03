@@ -6,7 +6,7 @@ mod test;
 use std::pin::Pin;
 
 use agent_session_core::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleMacroEvent};
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 
 use agent_session_core::ports::AgentSessionLifecyclePublisher;
 

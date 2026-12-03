@@ -103,7 +103,7 @@ async fn change_schedule(
                    ON CONFLICT (link_id, message_id) DO UPDATE SET
                     send_time = EXCLUDED.send_time, actor_id = EXCLUDED.actor_id, agent_correlation_id = EXCLUDED.agent_correlation_id, updated_at = NOW()
                    WHERE NOT email_scheduled_messages.sent AND NOT email_scheduled_messages.processing"#,
-                link_id, message_id, send_time, actor.as_ref(), agent_correlation::context::current(),
+                link_id, message_id, send_time, actor.as_ref(), agent_attribution::context::current(),
             ).execute(&mut *tx).await.map_err(anyhow::Error::from)?;
             if updated.rows_affected() != 1 {
                 return Err(EmailErr::MessageDeliveryConflict(message_id));

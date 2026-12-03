@@ -1,4 +1,4 @@
-use entity_access::domain::models::{EntityAccessAuth, EntityType};
+use {entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityType};
 
 use super::handle::{count_occurrences, document_and_owner, document_cleanup_receipt};
 use aws_sdk_sqs::types::{Message, MessageAttributeValue};

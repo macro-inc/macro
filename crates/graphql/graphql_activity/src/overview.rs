@@ -1,4 +1,4 @@
-use activity::{ActivityOverview, DayCount, EntityRank, trailing_year};
+use {activity_core::ActivityOverview, activity_core::DayCount, activity_core::EntityRank, activity_core::trailing_year};
 use async_graphql::{Context, ID, InputObject, SimpleObject};
 use chrono::Utc;
 use chrono_tz::Tz;

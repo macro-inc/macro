@@ -6,7 +6,7 @@
 //! counts as off (rule 9).
 
 use connectors_core::ports::MacroConnectEnabledFlagReader;
-use feature_flags::FeatureFlags;
+use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
 use std::sync::Mutex;

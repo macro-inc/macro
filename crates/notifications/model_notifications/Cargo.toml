@@ -14,7 +14,6 @@ macro_user_id = { workspace = true }
 mention_utils = { workspace = true }
 entity_kind = { workspace = true }
 model_owner = { workspace = true }
-notification = { workspace = true }
 paste = { workspace = true }
 invite_email = { workspace = true }
 rootcause = { workspace = true }
@@ -26,3 +25,4 @@ unicode-segmentation = { workspace = true }
 utoipa = { workspace = true, features = ["chrono"] }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+notification_core = {workspace = true, default-features = false}

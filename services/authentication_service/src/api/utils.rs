@@ -1,6 +1,6 @@
 use crate::api::context::ApiContext;
 use cookie::{Cookie, SameSite};
-use email::domain::ports::{FirstInboxProvisionOutcome, FirstInboxProvisioner};
+use {email_core::ports::FirstInboxProvisionOutcome, email_core::ports::FirstInboxProvisioner};
 use macro_auth::constant::{MACRO_ACCESS_TOKEN_COOKIE, MACRO_REFRESH_TOKEN_COOKIE};
 use macro_env::Environment;
 use macro_env_var::maybe_env_vars;

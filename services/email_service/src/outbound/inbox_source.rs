@@ -1,6 +1,6 @@
 //! The inbox a contact is known through, as the contacts crate records it.
 
-use contacts::domain::models::list::{InboxProvider, InboxSource};
+use {contacts_core::models::list::InboxProvider, contacts_core::models::list::InboxSource};
 use email_types::service::link::{Link, UserProvider};
 
 #[cfg(test)]

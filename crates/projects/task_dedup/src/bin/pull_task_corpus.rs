@@ -252,13 +252,13 @@ Ordinary engineering work (bugs, features, refactors, infra, UI, product ideas) 
 /// database, so the Haiku sensitivity calls are recorded nowhere.
 struct NoopRecorder;
 
-impl ai_usage::UsageRecorder for NoopRecorder {
-    fn record(&self, _event: ai_usage::UsageEvent) {}
+impl ai_usage_core::UsageRecorder for NoopRecorder {
+    fn record(&self, _event: ai_usage_core::UsageEvent) {}
 }
 
 /// Asks Haiku whether a task is sensitive. Fails closed: any model or parse
 /// error is treated as sensitive so questionable rows are excluded.
-async fn is_sensitive(recorder: &dyn ai_usage::UsageRecorder, title: &str, body: &str) -> bool {
+async fn is_sensitive(recorder: &dyn ai_usage_core::UsageRecorder, title: &str, body: &str) -> bool {
     let body_for_prompt = if body.is_empty() { "<empty>" } else { body };
     let prompt = format!("Task title:\n{title}\n\nTask body:\n{body_for_prompt}");
     let schema = DynamicSchema {
@@ -281,7 +281,7 @@ async fn is_sensitive(recorder: &dyn ai_usage::UsageRecorder, title: &str, body:
         vec![Message::user(prompt)],
         schema,
         recorder,
-        ai_usage::UsageContext::system(ai_usage::AiFeature::Automation),
+        ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::Automation),
     )
     .await;
 

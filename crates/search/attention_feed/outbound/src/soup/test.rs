@@ -1,5 +1,5 @@
 use item_filters::ast::EntityFilterAst;
-use soup::domain::ports::NoOpSoupService;
+use soup_core::ports::NoOpSoupService;
 
 use super::*;
 use attention_feed_core::test_support::{at, viewer};

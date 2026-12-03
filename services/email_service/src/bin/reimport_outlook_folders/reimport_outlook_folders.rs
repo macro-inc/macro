@@ -26,8 +26,8 @@
 
 mod config;
 
-use email::domain::mailbox::reimport::{FolderReimportService, LinkOutcome};
-use email::outbound::mailbox_pg::PgMailboxSync;
+use {email_core::mailbox::reimport::FolderReimportService, email_core::mailbox::reimport::LinkOutcome};
+use email_outbound::mailbox_pg::PgMailboxSync;
 use email_api_client_core::ports::FolderChangeReader;
 use email_api_client_outbound::OutlookApiClientRepository;
 use macro_entrypoint::MacroEntrypoint;

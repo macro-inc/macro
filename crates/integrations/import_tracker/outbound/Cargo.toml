@@ -6,7 +6,6 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-connectors = { workspace = true }
 http = { workspace = true }
 import_tracker_core = { workspace = true, default-features = false }
 macro_user_id = { workspace = true }
@@ -14,8 +13,9 @@ rootcause = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["time", "sync"] }
 tracing = { workspace = true }
+connectors_core = {workspace = true, default-features = false}
+connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
 
 [dev-dependencies]
-connectors = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util"] }
 futures = { workspace = true }

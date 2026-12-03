@@ -1,6 +1,6 @@
 //! Provider adapter for email-owned invitation extraction.
 use super::email_api::GmailApi;
-use email::domain::invitation_extraction::InvitationAttachmentProvider;
+use email_core::invitation_extraction::InvitationAttachmentProvider;
 use rootcause::Report;
 use uuid::Uuid;
 
@@ -24,16 +24,16 @@ impl InvitationAttachmentProvider for InvitationProvider {
 
 /// Save invitation snapshots after the email commit. Failures leave plain mail.
 pub async fn save_discovered<R, P>(
-    extractor: &email::domain::invitation_extraction::InvitationExtractionService<R, P>,
+    extractor: &email_core::invitation_extraction::InvitationExtractionService<R, P>,
     link_id: Uuid,
     provider_id: &str,
     message_id: Uuid,
     parts: &[email_api_client_core::models::CalendarPart],
 ) where
-    R: email::domain::invitation_extraction::InvitationExtractionRepository,
+    R: email_core::invitation_extraction::InvitationExtractionRepository,
     P: InvitationAttachmentProvider,
 {
-    use email::domain::invitation_extraction::InvitationPart;
+    use email_core::invitation_extraction::InvitationPart;
     let parts = parts
         .iter()
         .filter_map(

@@ -3,7 +3,7 @@
 pub(crate) mod outbox;
 pub(crate) mod worker;
 
-use email::domain::backfill_jobs::{BackfillJobQueue, BackfillJobRepository};
+use {email_core::backfill_jobs::BackfillJobQueue, email_core::backfill_jobs::BackfillJobRepository};
 use email_types::service::{
     backfill::{
         BackfillJob, BackfillJobStatus, BackfillOperation, BackfillPubsubMessage, InitPayload,

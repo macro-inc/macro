@@ -37,7 +37,7 @@ async fn main() -> Result<(), Error> {
     .email_scheduled_queue(&email_scheduled_queue);
 
     let ctx = context::Context {
-        recovery: email::domain::scheduled_delivery::recovery::ScheduledRecovery::new(
+        recovery: email_core::scheduled_delivery::recovery::ScheduledRecovery::new(
             outbound::RecoveryRepository(db),
             outbound::RecoveryQueue(Arc::new(sqs_client)),
         ),

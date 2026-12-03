@@ -2,7 +2,7 @@ use anyhow::Context;
 use opensearch_client::{
     OpensearchClient, date_format::EpochMillis, upsert::chat_message::UpsertChatMessageArgs,
 };
-use properties::outbound::entity_properties_get_query::get_entity_properties_for_index;
+use properties_outbound::entity_properties_get_query::get_entity_properties_for_index;
 use properties_types::EntityType;
 use sqs_client::search::chat::ChatMessage;
 

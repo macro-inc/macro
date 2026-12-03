@@ -7,7 +7,7 @@ use ai_toolset::{
 use async_trait::async_trait;
 use bots_core::{models::BotId, ports::BotService};
 use chrono::{DateTime, Utc};
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

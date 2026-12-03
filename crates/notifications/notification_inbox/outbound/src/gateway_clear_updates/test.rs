@@ -1,4 +1,4 @@
-use attention_feed::test_support::at;
+use attention_feed_core::test_support::at;
 use serde_json::json;
 use uuid::Uuid;
 

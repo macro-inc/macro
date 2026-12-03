@@ -2,9 +2,9 @@
 
 use crate::gateway_event_publisher::NoOpTableEventPublisher;
 use crate::wiring::{PgDatabasesService, build_service};
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use macro_event_broker::NoopMacroEventBroker;
+use macro_event_broker_core::NoopMacroEventBroker;
 use sqlx::PgPool;
 use std::sync::Arc;
 

@@ -17,7 +17,7 @@ mod tests;
 use std::collections::HashMap;
 
 use self::sql_types::LinkShare;
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 use entity_registry_db_utils::{NewEntityRecord, OwnedEntityRegistrar, RegisteredEntityType};
 use model_owner::Owner;
 use permissions_types::share_permission::TeamLinkShareDefault;

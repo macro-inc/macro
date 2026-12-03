@@ -85,7 +85,7 @@ pub fn build_service(pool: &PgPool, config: TaskDedupConfig) -> EvalDedupService
         PgTaskVectorDb::new(pool.clone()),
         NoOpReranker,
         Arc::new(AgentDuplicateJudge::new(
-            ai_usage::outbound::composition::pg_recorder(pool.clone()),
+            ai_usage_outbound::composition::pg_recorder(pool.clone()),
         )),
         Arc::new(NoopNotifier),
         Arc::new(PgTaskMatchRepo::new(pool.clone())),

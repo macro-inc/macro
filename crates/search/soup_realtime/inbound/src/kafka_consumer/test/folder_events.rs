@@ -1,10 +1,7 @@
 use std::collections::HashMap;
 
-use entity_access::domain::{
-    models::{AccessError, EntityAudience},
-    ports::EntityAudienceLookup,
-};
-use folder::domain::events::{ProjectMacroEvent, ProjectPermanentlyDeletedMetadata};
+use {entity_access_core::models::AccessError, entity_access_core::models::EntityAudience, entity_access_core::ports::EntityAudienceLookup};
+use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectPermanentlyDeletedMetadata};
 
 use super::*;
 use soup_realtime_core::{models::SoupRealtimeMessage, ports::SoupRealtimePublisher};

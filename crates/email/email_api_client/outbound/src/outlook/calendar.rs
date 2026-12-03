@@ -10,7 +10,7 @@ mod test;
 mod zones;
 
 use super::OutlookApiClientRepository;
-use calendar_events::domain::{ics::EventSnapshot, models::*, outlook::*, ports::*};
+use {calendar_events_core::ics::EventSnapshot, calendar_events_core::models::*, calendar_events_core::outlook::*, calendar_events_core::ports::*};
 use email_api_client_core::{
     models::{AccessToken, EmailApiError, MailboxAccess, RateLimitOrigin, StreamToken},
     ports::ScopedMailboxRepository,

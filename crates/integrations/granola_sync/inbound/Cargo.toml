@@ -7,13 +7,13 @@ publish = false
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
-connectors = { workspace = true }
 granola_sync_core = { workspace = true, default-features = false }
 tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+connectors_core = {workspace = true, default-features = false}
+connectors_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 async-trait = { workspace = true }
-connectors = { workspace = true, features = ["test-fakes"] }
 macro_user_id = { workspace = true }

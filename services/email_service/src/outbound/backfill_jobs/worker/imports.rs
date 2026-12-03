@@ -1,6 +1,6 @@
 use super::database_error::{database_error, is_unstorable};
 use super::*;
-use email::domain::mailbox::inbox_sync::{InboxSyncResync, MessageResyncRepository};
+use {email_core::mailbox::inbox_sync::InboxSyncResync, email_core::mailbox::inbox_sync::MessageResyncRepository};
 use email_types::service::{
     message::{Message, SimpleMessage},
     thread::ThreadProviderMap,

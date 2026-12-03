@@ -1,8 +1,8 @@
 use super::*;
 use chrono::{DateTime, Utc};
-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityPermission};
 use macro_uuid::Uuid;
-use messages::domain::{api::MockMessageReader, models::Message};
+use {messages_core::api::MockMessageReader, messages_core::models::Message};
 
 struct Authorizer {
     allowed: bool,
@@ -58,7 +58,7 @@ fn posted(
     minute: i64,
 ) -> Message {
     Message {
-        kind: messages::domain::models::MessageKind::Message,
+        kind: messages_core::models::MessageKind::Message,
         id: Uuid::from_u128(id),
         parent: parent.clone(),
         thread_id: thread.map(Uuid::from_u128),

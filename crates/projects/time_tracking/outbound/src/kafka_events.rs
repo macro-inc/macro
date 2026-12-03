@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use macro_event_broker::{MacroEvent, MacroEventBroker};
+use {macro_event_broker_core::MacroEvent, macro_event_broker_core::MacroEventBroker};
 
 use time_tracking_core::events::{TimeEntryEventPublisher, TimeEntryMacroEvent};
 

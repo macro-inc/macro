@@ -1,7 +1,7 @@
 //! Translation to the import domain's canonical ledger port. No concrete
 //! repository construction or cross-domain outbound imports belong here.
 
-use import::domain::{models as ledger, ports::CanonicalImportRepo};
+use {import_core::models as ledger, import_core::ports::CanonicalImportRepo};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -91,7 +91,7 @@ impl<R: CanonicalImportRepo> ImportLedger for CanonicalImportLedger<R> {
     }
 }
 
-impl<R: CanonicalImportRepo + import::domain::ports::ImportTargetReader> CanonicalImportLedger<R> {
+impl<R: CanonicalImportRepo + import_core::ports::ImportTargetReader> CanonicalImportLedger<R> {
     /// Read exact targets without reservation, while fencing against a changed
     /// binding. Returned labels are internal facts until domain disclosure checks.
     pub async fn reference_channels(
@@ -166,8 +166,8 @@ fn target_kind(kind: ConversationKind) -> ledger::ImportTargetKind {
     }
 }
 
-fn map_error(error: import::domain::ports::ImportError) -> rootcause::Report<ImportError> {
-    use import::domain::ports::ImportError as LedgerError;
+fn map_error(error: import_core::ports::ImportError) -> rootcause::Report<ImportError> {
+    use import_core::ports::ImportError as LedgerError;
     let code = match &error {
         LedgerError::SourceMismatch => ImportError::SourceMismatch,
         LedgerError::SourceConfirmationRequired => ImportError::InvalidInput,

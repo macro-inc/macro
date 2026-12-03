@@ -1,6 +1,6 @@
 //! Persistence for swapping a legacy Office document to its OpenXML upgrade.
 
-use entity_registry::BotFacts;
+use entity_registry_core::BotFacts;
 use shared_types::document::FileType;
 
 use documents_core::content::DocumentContent;

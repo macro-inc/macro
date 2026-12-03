@@ -1,7 +1,7 @@
 //! Maps call lifecycle events to search-index actions and processes them.
 
-use ::call::domain::events::{CallMacroEvent, CallTopicEvent};
-use macro_event_broker::MacroEvent as _;
+use {::call_core::events::CallMacroEvent, ::call_core::events::CallTopicEvent};
+use macro_event_broker_core::MacroEvent as _;
 use opensearch_client::OpensearchClient;
 use sqlx::PgPool;
 use uuid::Uuid;

@@ -7,10 +7,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{delete, get, post, put},
 };
-use macro_authorization::{
-    CredentialOrigin, InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, UserOnly,
-};
+use {macro_authorization_core::models::CredentialOrigin, macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly};
 use passwords_core::{models::*, service::PasswordService};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;

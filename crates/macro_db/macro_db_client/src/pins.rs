@@ -1,7 +1,7 @@
 use anyhow::Context;
 use document_sub_type::DocumentSubType;
 use sqlx::{Pool, Postgres};
-use system_properties::{StatusOption, SystemPropertyKey};
+use {system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey};
 
 use shared_types::{
     activity::map_item::{map_chat_item, map_document_item},

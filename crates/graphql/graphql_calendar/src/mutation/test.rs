@@ -1,22 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use async_graphql::{EmptySubscription, Schema};
-use calendar_events::domain::{
-    changes::{
-        CalendarChangeQueryService, CalendarChangesPage, CalendarEventChange, CalendarWatermark,
-        EventOccurrence,
-    },
-    meeting_links::{MacroCallEventError, MeetingLinkError},
-    models::{
-        AttendeeResponseStatus, CalendarAttendeeInput, CalendarEvent, CalendarEventDraft,
-        CalendarEventPatch, ConferenceChange, EventTime, EventVisibility,
-        OutOfOfficeAutoDeclineMode, VisibleCalendar,
-    },
-    ports::{
-        CalendarDeletionScope, CalendarMacroCallService, CalendarMutationError,
-        CalendarMutationService, CalendarRsvpScope, CalendarUpdateScope,
-    },
-};
+use {calendar_events_core::changes::CalendarChangeQueryService, calendar_events_core::changes::CalendarChangesPage, calendar_events_core::changes::CalendarEventChange, calendar_events_core::changes::CalendarWatermark, calendar_events_core::changes::EventOccurrence, calendar_events_core::meeting_links::MacroCallEventError, calendar_events_core::meeting_links::MeetingLinkError, calendar_events_core::models::AttendeeResponseStatus, calendar_events_core::models::CalendarAttendeeInput, calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventDraft, calendar_events_core::models::CalendarEventPatch, calendar_events_core::models::ConferenceChange, calendar_events_core::models::EventTime, calendar_events_core::models::EventVisibility, calendar_events_core::models::OutOfOfficeAutoDeclineMode, calendar_events_core::models::VisibleCalendar, calendar_events_core::ports::CalendarDeletionScope, calendar_events_core::ports::CalendarMacroCallService, calendar_events_core::ports::CalendarMutationError, calendar_events_core::ports::CalendarMutationService, calendar_events_core::ports::CalendarRsvpScope, calendar_events_core::ports::CalendarUpdateScope};
 use chrono::{NaiveDate, TimeZone, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
@@ -97,7 +82,7 @@ impl CalendarMutationService for FakeMutations {
         &self,
         requester_id: &str,
         calendar_id: Uuid,
-        color: Option<calendar_events::domain::calendar_color::CalendarColor>,
+        color: Option<calendar_events_core::calendar_color::CalendarColor>,
     ) -> Result<(), CalendarMutationError> {
         self.record(
             requester_id,
@@ -175,7 +160,7 @@ impl CalendarMutationService for FakeMutations {
         _requester_id: &str,
         _request_id: Uuid,
         _accept: bool,
-    ) -> Result<calendar_events::domain::join_requests::CalendarJoinRequest, CalendarMutationError>
+    ) -> Result<calendar_events_core::join_requests::CalendarJoinRequest, CalendarMutationError>
     {
         unreachable!("GraphQL has no join requests")
     }
@@ -1041,8 +1026,8 @@ async fn set_calendar_color_stores_it_and_answers_with_the_calendar_as_the_viewe
     let mutations = Arc::new(FakeMutations::default());
     let committed = Arc::new(FakeCommitted {
         calendar: Some(VisibleCalendar {
-            provider: calendar_events::domain::models::CalendarProvider::Google,
-            capabilities: calendar_events::domain::models::CalendarCapabilities::google(),
+            provider: calendar_events_core::models::CalendarProvider::Google,
+            capabilities: calendar_events_core::models::CalendarCapabilities::google(),
             id: calendar_id,
             email_link_id: LINK_ID,
             email_address: "viewer@example.com".to_owned(),

@@ -11,9 +11,9 @@
 //! spend rate limit for nothing.
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
-use github::domain::models::GithubError;
-use github::domain::ports::{GithubSyncClient, GithubSyncRepo};
-use github::domain::service::InstallationTokenService;
+use github_core::models::GithubError;
+use {github_core::ports::GithubSyncClient, github_core::ports::GithubSyncRepo};
+use github_core::service::InstallationTokenService;
 use lru::LruCache;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::num::NonZeroUsize;

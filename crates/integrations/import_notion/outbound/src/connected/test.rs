@@ -1,8 +1,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use connectors::ApiResponse;
-use connectors::fake::{FakeConnection, FakeConnectors};
+use connectors_core::models::ApiResponse;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use http::{HeaderMap, Method, StatusCode};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;
@@ -19,7 +19,7 @@ fn user() -> MacroUserIdStr<'static> {
 
 fn connections(
     fake: &FakeConnectors,
-) -> ConnectedNotion<connectors::outbound::composition::Connectors> {
+) -> ConnectedNotion<connectors_outbound::composition::Connectors> {
     ConnectedNotion::new(Arc::new(fake.build()))
 }
 
@@ -137,11 +137,11 @@ async fn without_a_usable_connection_with_api_access_there_is_no_notion() {
 
 /// A request through the Pipedream proxy client fails the way that client
 /// reports it: a reqwest error under anyhow context, inside a report.
-fn through_the_proxy(error: reqwest::Error) -> connectors::ConnectorsError {
+fn through_the_proxy(error: reqwest::Error) -> connectors_core::models::ConnectorsError {
     use anyhow::Context as _;
     use rootcause::prelude::IntoRootcause as _;
     let failed: anyhow::Result<()> = Err(error).context("calling the Pipedream Connect proxy");
-    connectors::ConnectorsError::Internal(failed.into_rootcause().unwrap_err())
+    connectors_core::models::ConnectorsError::Internal(failed.into_rootcause().unwrap_err())
 }
 
 #[tokio::test]
@@ -178,14 +178,14 @@ async fn a_timeout_and_a_refused_connection_are_told_apart_from_other_failures()
         TransportClass::Connect
     );
     assert_eq!(
-        super::transport_class(&connectors::ConnectorsError::Internal(
+        super::transport_class(&connectors_core::models::ConnectorsError::Internal(
             rootcause::report!("the proxy answered something else").into_dynamic()
         )),
         TransportClass::Other
     );
     assert_eq!(
-        super::transport_class(&connectors::ConnectorsError::NeedsReauth(
-            connectors::ConnectorKey::App(connectors::ConnectorId::parse("notion").unwrap())
+        super::transport_class(&connectors_core::models::ConnectorsError::NeedsReauth(
+            connectors_core::models::ConnectorKey::App(connectors_core::models::ConnectorId::parse("notion").unwrap())
         )),
         TransportClass::NeedsReauth
     );

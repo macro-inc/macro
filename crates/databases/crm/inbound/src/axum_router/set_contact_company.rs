@@ -10,8 +10,8 @@ use axum::{
 };
 use crm_core::model::CrmError;
 use crm_core::service::CrmService;
-use entity_access::domain::{models::EditAccessLevel, ports::EntityAccessService};
-use macro_authorization::MacroAuthorizationService;
+use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
+use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use utoipa::ToSchema;

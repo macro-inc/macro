@@ -16,11 +16,11 @@ use agent_session_core::model::{
     AgentMcpServer, DEFAULT_AGENT_SESSION_NAME, SessionSource, SessionVisibility,
 };
 use agent_session_core::ports::AgentSessionRepo;
-use bots::domain::models::{BotOwner, CreateBotRequest};
-use bots::domain::ports::BotRepo;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use {bots_core::models::BotOwner, bots_core::models::CreateBotRequest};
+use bots_core::ports::BotRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use entity_access_db_utils::AccessLevel;
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
@@ -146,7 +146,7 @@ pub(super) fn test_repo(pool: &PgPool) -> PgAgentSessionRepo<PgBotsRepo> {
     )
 }
 
-pub(super) async fn create_session<B: entity_registry::BotFacts + 'static>(
+pub(super) async fn create_session<B: entity_registry_core::BotFacts + 'static>(
     repo: &PgAgentSessionRepo<B>,
     params: CreateAgentSessionParams,
 ) -> AgentSession {
@@ -157,7 +157,7 @@ pub(super) async fn create_session<B: entity_registry::BotFacts + 'static>(
 
 /// Drive a session's status the way production does: append a system event to
 /// the log and let [`AgentSessionLogRepo::create`] project it onto the session.
-async fn append_system_event<B: entity_registry::BotFacts + 'static>(
+async fn append_system_event<B: entity_registry_core::BotFacts + 'static>(
     repo: &PgAgentSessionRepo<B>,
     agent_session_id: AgentSessionId,
     event: SystemEvent,
@@ -1003,7 +1003,7 @@ async fn find_for_thread_matches_the_originating_thread_and_bot(pool: PgPool) {
     // -thread navigation renders from this row without a second lookup.
     assert_eq!(
         session.thread_parent,
-        Some(messages::domain::models::MessageParent::Channel(
+        Some(messages_core::models::MessageParent::Channel(
             originating_channel
         ))
     );
@@ -1021,7 +1021,7 @@ async fn find_for_thread_matches_the_originating_thread_and_bot(pool: PgPool) {
     assert_eq!(matched.originating_message_id, Some(originating_message));
     assert_eq!(
         matched.thread_parent,
-        Some(messages::domain::models::MessageParent::Channel(
+        Some(messages_core::models::MessageParent::Channel(
             originating_channel
         ))
     );
@@ -2764,21 +2764,18 @@ async fn pull_request_waiting_on_takeover_cannot_overwrite_successor(pool: PgPoo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_document_session_preserves_its_origin_and_inherits_live_document_access(pool: PgPool) {
-    use entity_access::domain::ports::EntityAccessService as _;
-    use messages::domain::{
-        models::PostMessage,
-        ports::{CreateMessage, MessageRepository},
-    };
+    use entity_access_core::ports::EntityAccessService as _;
+    use {messages_core::models::PostMessage, messages_core::ports::CreateMessage, messages_core::ports::MessageRepository};
     let bot = create_test_bot(&pool).await;
     let document = macro_uuid::generate_uuid_v7();
     let document_id = document.to_string();
     sqlx::query!(r#"INSERT INTO "Document" (id, name, owner, "fileType") VALUES ($1, 'Agent document', $2, 'md')"#, document_id, OWNER)
         .execute(&pool).await.unwrap();
-    let messages = messages::outbound::pg_message_repo::PgMessageRepository::new(pool.clone());
+    let messages = messages_outbound::pg_message_repo::PgMessageRepository::new(pool.clone());
     let parent = MessageParent::parse("document", &document_id).unwrap();
     let root = messages
         .create(CreateMessage {
-            kind: messages::domain::models::MessageKind::Message,
+            kind: messages_core::models::MessageKind::Message,
             guest_name: None,
             canonical_root_id: None,
             parent: parent.clone(),
@@ -2828,7 +2825,7 @@ async fn a_document_session_preserves_its_origin_and_inherits_live_document_acce
     .await
     .unwrap();
     transaction.commit().await.unwrap();
-    let access = entity_access::domain::service::EntityAccessServiceImpl::new(
+    let access = entity_access_core::service::EntityAccessServiceImpl::new(
         entity_access_outbound::PgAccessRepository::new(pool.clone()),
     );
     use agent_session_core::audience::{AuthorizedSessionAudience, SessionAudience};

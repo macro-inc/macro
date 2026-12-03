@@ -3,7 +3,7 @@
 use ::agent_session::domain::events::{
     AgentSessionLifecycleEvent, AgentSessionLifecycleEventName, AgentSessionLifecycleMacroEvent,
 };
-use macro_event_broker::MacroEvent as _;
+use macro_event_broker_core::MacroEvent as _;
 
 use super::{Attempted, Attempts, KafkaProcessingContext};
 use crate::domain::agent_session_index::ReconcileTrigger;

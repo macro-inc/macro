@@ -1,4 +1,4 @@
-use macro_event_broker::Event;
+use macro_event_broker_core::Event;
 use serde_json::json;
 
 use super::*;

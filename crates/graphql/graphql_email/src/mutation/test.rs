@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use async_graphql::{EmptySubscription, Object, Schema, SimpleObject};
-use email::domain::models::{AttachmentDraft, AttachmentForwarded, MessageAttachment};
+use {email_core::models::AttachmentDraft, email_core::models::AttachmentForwarded, email_core::models::MessageAttachment};
 
 use super::*;
 
@@ -22,7 +22,7 @@ enum CapturedMutation {
     State {
         user_id: String,
         thread_id: Uuid,
-        action: email::domain::models::mailbox_action::MailboxAction,
+        action: email_core::models::mailbox_action::MailboxAction,
     },
     Seen {
         user_id: String,
@@ -86,7 +86,7 @@ impl EmailMutationService for CapturingEmailMutationService {
     async fn resolve_email_message_operation(
         &self,
         _user_id: MacroUserIdStr<'static>,
-        request: email::domain::models::mailbox_operation::MessageResolutionRequest,
+        request: email_core::models::mailbox_operation::MessageResolutionRequest,
     ) -> Result<Uuid, EmailErr> {
         Err(EmailErr::MessageDeliveryConflict(request.message_id))
     }
@@ -94,7 +94,7 @@ impl EmailMutationService for CapturingEmailMutationService {
         &self,
         user_id: MacroUserIdStr<'static>,
         thread_id: Uuid,
-        action: email::domain::models::mailbox_action::MailboxAction,
+        action: email_core::models::mailbox_action::MailboxAction,
     ) -> Result<(), EmailErr> {
         self.calls.lock().unwrap().push(CapturedMutation::State {
             user_id: user_id.to_string(),
@@ -248,7 +248,7 @@ impl EmailMutationService for CapturingEmailMutationService {
                 name: None,
                 photo_url: None,
             },
-            draft: email::domain::models::CreatedDraft {
+            draft: email_core::models::CreatedDraft {
                 draft_generation: input.draft_generation,
                 db_id: input.db_id.unwrap_or_default(),
                 provider_id: input.provider_id,
@@ -269,7 +269,7 @@ impl EmailMutationService for CapturingEmailMutationService {
             link: test_sending_link(link_id.unwrap_or_default()),
             created_at: "2020-01-02T03:04:05Z".parse().unwrap(),
             updated_at: "2026-02-03T04:05:06Z".parse().unwrap(),
-            labels: vec![email::domain::models::MessageLabel {
+            labels: vec![email_core::models::MessageLabel {
                 id: Some(Uuid::from_u128(7)),
                 link_id: link_id.unwrap_or_default(),
                 provider_label_id: "DRAFT".to_string(),
@@ -323,14 +323,14 @@ impl EmailMutationService for CapturingEmailMutationService {
     }
 }
 
-fn test_sending_link(id: Uuid) -> email::domain::models::Link {
-    email::domain::models::Link {
+fn test_sending_link(id: Uuid) -> email_core::models::Link {
+    email_core::models::Link {
         id,
         macro_id: MacroUserIdStr::try_from_email("viewer@example.com").unwrap(),
         fusionauth_user_id: "fa-user".to_string(),
         email_address: macro_user_id::email::EmailStr::try_from("viewer@example.com".to_string())
             .unwrap(),
-        provider: email::domain::models::UserProvider::Gmail,
+        provider: email_core::models::UserProvider::Gmail,
         is_sync_active: true,
         is_primary: true,
         created_at: Utc::now(),
@@ -999,7 +999,7 @@ async fn semantic_mailbox_action_needs_no_provider_label_id() {
         vec![CapturedMutation::State {
             user_id: "macro|viewer@example.com".into(),
             thread_id: TEST_THREAD_ID,
-            action: email::domain::models::mailbox_action::MailboxAction::Trashed(true)
+            action: email_core::models::mailbox_action::MailboxAction::Trashed(true)
         }]
     );
     let anonymous = Schema::build(

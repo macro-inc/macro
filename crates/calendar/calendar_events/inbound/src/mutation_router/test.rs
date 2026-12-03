@@ -230,7 +230,7 @@ fn a_copy_refusal_asks_the_caller_to_name_the_inbox() {
 fn a_program_cannot_create_an_event_the_user_has_not_seen() {
     let mut program = axum::http::HeaderMap::new();
     program.insert(
-        macro_authorization::CODE_EXECUTION_HEADER,
+        macro_authorization_inbound::CODE_EXECUTION_HEADER,
         "1".parse().unwrap(),
     );
     let browser = axum::http::HeaderMap::new();
@@ -249,7 +249,7 @@ fn a_program_cannot_create_an_event_the_user_has_not_seen() {
 fn an_owner_routine_code_step_creates_events_but_an_agent_program_does_not() {
     let mut code_step = axum::http::HeaderMap::new();
     code_step.insert(
-        macro_authorization::CODE_EXECUTION_HEADER,
+        macro_authorization_inbound::CODE_EXECUTION_HEADER,
         "1".parse().unwrap(),
     );
     // The runtime marks every code step's request; the signed owner routine
@@ -291,7 +291,7 @@ impl CalendarCopyConfirmation for TwoCopies {
 
 #[tokio::test]
 async fn every_program_names_the_copy_it_changes_even_an_owner_routine() {
-    let owner_step = macro_authorization::is_program_run(
+    let owner_step = macro_authorization_inbound::is_program_run(
         CredentialAttribution::Routine,
         &axum::http::HeaderMap::new(),
     );

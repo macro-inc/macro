@@ -29,13 +29,8 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::{email::ReadEmailParts, user_id::MacroUserIdStr};
 use mention_utils::parse::{ParsedXmlText, PlainTextFormatter, XmlFormatter};
 use model_owner::Owner;
-pub use notification::domain::models::NotificationTitle;
-use notification::domain::models::{
-    MobilePushPreference, NotifCollapseKey, Notification, NotificationExtIos,
-    apple::{
-        APNSPushNotification, Alert, AlertDictionary, Aps, InterruptionLevel, PushNotificationData,
-    },
-};
+pub use notification_core::models::NotificationTitle;
+use {notification_core::models::MobilePushPreference, notification_core::models::NotifCollapseKey, notification_core::models::Notification, notification_core::models::NotificationExtIos, notification_core::models::apple::APNSPushNotification, notification_core::models::apple::Alert, notification_core::models::apple::AlertDictionary, notification_core::models::apple::Aps, notification_core::models::apple::InterruptionLevel, notification_core::models::apple::PushNotificationData};
 pub use password_access_request::PasswordAccessRequestedMetadata;
 pub use ping::{PingAgent, PingMessage, PingMetadata};
 use rootcause::Report;
@@ -276,7 +271,7 @@ pub struct InboxReauthRequiredMetadata {
     pub email_address: String,
 }
 
-impl notification::domain::models::Notification for InboxReauthRequiredMetadata {
+impl notification_core::models::Notification for InboxReauthRequiredMetadata {
     const TYPE_NAME: &'static str = "inbox_reauth_required";
 }
 
@@ -352,7 +347,7 @@ impl CrmEmailSharingChangedMetadata {
     }
 }
 
-impl notification::domain::models::Notification for CrmEmailSharingChangedMetadata {
+impl notification_core::models::Notification for CrmEmailSharingChangedMetadata {
     const TYPE_NAME: &'static str = "crm_email_sharing_changed";
 }
 
@@ -385,7 +380,7 @@ impl NotificationTitle for CrmEmailSharingChangedMetadata {
     }
 }
 
-impl notification::domain::models::Notification for NewEmailMetadata {
+impl notification_core::models::Notification for NewEmailMetadata {
     const TYPE_NAME: &'static str = "new_email";
 }
 
@@ -445,27 +440,27 @@ impl NotificationExtIos for NewEmailMetadata {
     }
 }
 
-impl notification::domain::models::Notification for AiResponseMetadata {
+impl notification_core::models::Notification for AiResponseMetadata {
     const TYPE_NAME: &'static str = "ai_response";
 }
 
-impl notification::domain::models::Notification for ChannelMessageSendMetadata {
+impl notification_core::models::Notification for ChannelMessageSendMetadata {
     const TYPE_NAME: &'static str = "channel_message_send";
 }
 
-impl notification::domain::models::Notification for ChannelMessageReactionMetadata {
+impl notification_core::models::Notification for ChannelMessageReactionMetadata {
     const TYPE_NAME: &'static str = "channel_message_reaction";
 }
 
-impl notification::domain::models::Notification for ChannelMentionMetadata {
+impl notification_core::models::Notification for ChannelMentionMetadata {
     const TYPE_NAME: &'static str = "channel_mention";
 }
 
-impl notification::domain::models::Notification for ChannelReplyMetadata {
+impl notification_core::models::Notification for ChannelReplyMetadata {
     const TYPE_NAME: &'static str = "channel_message_reply";
 }
 
-impl notification::domain::models::Notification for DocumentMentionMetadata {
+impl notification_core::models::Notification for DocumentMentionMetadata {
     const TYPE_NAME: &'static str = "document_mention";
 }
 
@@ -705,7 +700,7 @@ fn alert_apns<T: NotificationTitle>(
     };
     Ok(APNSPushNotification {
         aps: Aps {
-            alert: Some(notification::domain::models::apple::Alert::Dictionary(
+            alert: Some(notification_core::models::apple::Alert::Dictionary(
                 AlertDictionary {
                     title: Some(title),
                     body: Some(body),
@@ -741,7 +736,7 @@ impl NotificationTitle for AiResponseMetadata {
 }
 
 impl NotificationExtIos for AiResponseMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
     fn collapse_key(&self, _entity: &Entity<'_>) -> NotifCollapseKey {
         NotifCollapseKey::new(&self.message_id)
     }
@@ -757,7 +752,7 @@ impl NotificationExtIos for AiResponseMetadata {
 }
 
 impl NotificationExtIos for ChannelMessageSendMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, _entity: &Entity<'_>) -> NotifCollapseKey {
         NotifCollapseKey::new(&self.message_id)
@@ -783,7 +778,7 @@ impl NotificationExtIos for ChannelMessageSendMetadata {
 }
 
 impl NotificationExtIos for ChannelMessageReactionMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, _entity: &Entity<'_>) -> NotifCollapseKey {
         NotifCollapseKey::new(&self.message_id).append(&self.emoji)
@@ -808,7 +803,7 @@ impl NotificationExtIos for ChannelMessageReactionMetadata {
 }
 
 impl NotificationExtIos for ChannelMentionMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, _entity: &Entity<'_>) -> NotifCollapseKey {
         NotifCollapseKey::new(&self.message_id)
@@ -834,7 +829,7 @@ impl NotificationExtIos for ChannelMentionMetadata {
 }
 
 impl NotificationExtIos for ChannelReplyMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, _entity: &Entity<'_>) -> NotifCollapseKey {
         NotifCollapseKey::new(&self.message_id)
@@ -860,7 +855,7 @@ impl NotificationExtIos for ChannelReplyMetadata {
 }
 
 impl NotificationExtIos for DocumentMentionMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, _entity: &Entity<'_>) -> NotifCollapseKey {
         NotifCollapseKey::new(&self.channel.message_id)
@@ -885,7 +880,7 @@ impl NotificationExtIos for DocumentMentionMetadata {
     }
 }
 
-impl notification::domain::models::Notification for TaskAssignedMetadata {
+impl notification_core::models::Notification for TaskAssignedMetadata {
     const TYPE_NAME: &'static str = "task_assigned";
 }
 
@@ -913,7 +908,7 @@ impl NotificationTitle for TaskAssignedMetadata {
 }
 
 impl NotificationExtIos for TaskAssignedMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, entity: &Entity<'_>) -> NotifCollapseKey {
         let entity_type: &'static str = entity.entity_type.into();
@@ -1011,7 +1006,7 @@ impl Notification for MentionedInDocumentCommentMetadata {
 }
 
 impl NotificationExtIos for MentionedInDocumentCommentMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, entity: &Entity<'_>) -> NotifCollapseKey {
         let entity_type: &'static str = entity.entity_type.into();
@@ -1083,7 +1078,7 @@ impl NotificationTitle for RepliedToDocumentCommentThreadMetadata {
 }
 
 impl NotificationExtIos for RepliedToDocumentCommentThreadMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, entity: &Entity<'_>) -> NotifCollapseKey {
         let entity_type: &'static str = entity.entity_type.into();
@@ -1155,7 +1150,7 @@ impl NotificationTitle for CommentedOnDocumentMetadata {
 }
 
 impl NotificationExtIos for CommentedOnDocumentMetadata {
-    type NotifData = ::notification::domain::models::apple::PushNotificationData;
+    type NotifData = ::notification_core::models::apple::PushNotificationData;
 
     fn collapse_key(&self, entity: &Entity<'_>) -> NotifCollapseKey {
         let entity_type: &'static str = entity.entity_type.into();
@@ -1396,13 +1391,13 @@ impl NotificationTitle for CalendarEventReminderMetadata {
     }
 }
 
-impl notification::domain::models::NotificationExtEmail for CalendarEventReminderMetadata {
-    fn format_email(&self) -> notification::domain::models::queue_message::EmailContent {
+impl notification_core::models::NotificationExtEmail for CalendarEventReminderMetadata {
+    fn format_email(&self) -> notification_core::models::queue_message::EmailContent {
         let title = self
             .format_title(None)
             .unwrap_or_else(|_| "Calendar reminder".into());
         let when = self.format_body(None).unwrap_or_default();
-        notification::domain::models::queue_message::EmailContent::new(
+        notification_core::models::queue_message::EmailContent::new(
             format!("Reminder: {}", title.replace(['\r', '\n'], " ")),
             format!(
                 "<p>{}</p><p>{}</p><p>Calendar reminder from Macro.</p>",
@@ -1411,14 +1406,14 @@ impl notification::domain::models::NotificationExtEmail for CalendarEventReminde
             ),
         )
     }
-    fn rate_limit_config() -> notification::domain::models::RateLimitConfig {
-        notification::domain::models::RateLimitConfig {
+    fn rate_limit_config() -> notification_core::models::RateLimitConfig {
+        notification_core::models::RateLimitConfig {
             max_count: 1,
             window: std::time::Duration::from_secs(86400),
         }
     }
-    fn rate_limit_key(&self) -> notification::domain::models::RateLimitKey {
-        notification::domain::models::RateLimitKey::from_str_hashed(&format!(
+    fn rate_limit_key(&self) -> notification_core::models::RateLimitKey {
+        notification_core::models::RateLimitKey::from_str_hashed(&format!(
             "calendar-reminder:{}:{}:{}:{:?}:{:?}",
             self.event_id,
             self.occurrence_key,

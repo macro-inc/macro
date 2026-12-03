@@ -1,7 +1,7 @@
 //! Composition of memory's durable daily work with the internal cron runner.
-use feature_flags::{ServiceContext, ServiceFeatureFlags};
-use memory::domain::{ports::ComposedMemoryRepo, service::MemoryServiceImpl};
-use scheduled_action::domain::{lambda, models::Schedule};
+use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
+use {memory_core::ports::ComposedMemoryRepo, memory_core::service::MemoryServiceImpl};
+use {scheduled_action_core::lambda, scheduled_action_core::models::Schedule};
 use std::sync::Arc;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 

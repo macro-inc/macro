@@ -18,26 +18,12 @@ use axum::http::{
 };
 use config::Config;
 use constants::ORIGINS;
-use entity_access::domain::service::EntityAccessServiceImpl;
+use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
-use frecency::{
-    domain::services::{EventIngestorImpl, PullAggregatorImpl},
-    inbound::polling_aggregator::FrecencyAggregatorWorkerHandle,
-    outbound::{
-        postgres::{FrecencyPgProcessor, FrecencyPgStorage},
-        time::DefaultTime,
-    },
-};
-use last_online_tracker::{
-    domain::services::LastOnlineService,
-    inbound::LastOnlineWorker,
-    outbound::{redis::RedisLastOnlineRepo, time::DefaultTime as LastOnlineDefaultTime},
-};
+use {frecency_core::services::EventIngestorImpl, frecency_core::services::PullAggregatorImpl, frecency_inbound::polling_aggregator::FrecencyAggregatorWorkerHandle, frecency_outbound::postgres::FrecencyPgProcessor, frecency_outbound::postgres::FrecencyPgStorage, frecency_outbound::time::DefaultTime};
+use {last_online_tracker_core::services::LastOnlineService, last_online_tracker_inbound::LastOnlineWorker, last_online_tracker_outbound::redis::RedisLastOnlineRepo, last_online_tracker_outbound::time::DefaultTime as LastOnlineDefaultTime};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationState,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
@@ -120,7 +106,7 @@ async fn main() -> Result<()> {
     let background = TaskTracker::new();
     let shutdown = CancellationToken::new();
     let seen_recorder = service::seen::SeenRecorder::start(
-        activity::outbound::pg_activity_repo::PgActivityRepo::new(pgpool.clone()),
+        activity_outbound::pg_activity_repo::PgActivityRepo::new(pgpool.clone()),
         &background,
         shutdown.clone(),
     );
@@ -154,12 +140,12 @@ async fn main() -> Result<()> {
             api_key: config.internal_api_key.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(pgpool.clone())),
     )));
 
-    let correlation = agent_correlation::inbound::CorrelationState::new(
-        agent_correlation::outbound::PgCorrelationRepository(pgpool.clone()),
+    let correlation = agent_correlation_inbound::CorrelationState::new(
+        agent_correlation_outbound::PgCorrelationRepository(pgpool.clone()),
         jwt_args,
     );
     let app = router(AppState {
@@ -175,7 +161,7 @@ async fn main() -> Result<()> {
     .layer(cors)
     .layer(axum::middleware::from_fn_with_state(
         correlation,
-        agent_correlation::inbound::propagate,
+        agent_correlation_inbound::propagate,
     ));
 
     tracing::info!(

@@ -1,6 +1,6 @@
 use super::*;
 use crate::model::metering::{ProviderSupport, WireProtocol};
-use ai_usage::financial::ProviderModel;
+use ai_usage_core::financial::ProviderModel;
 use bytes::Bytes;
 use futures::StreamExt;
 use rig_core::completion::{CompletionModel, CompletionRequest, Message, ToolDefinition};

@@ -1,5 +1,5 @@
 use super::SyncServiceClient;
-use document_sync::domain::ports::SyncWakeupService;
+use document_sync_core::ports::SyncWakeupService;
 
 impl SyncServiceClient {
     pub fn bulk_wakeup_fire_and_forget(&self, document_ids: Vec<String>) -> usize {

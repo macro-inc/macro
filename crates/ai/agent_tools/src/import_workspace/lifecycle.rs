@@ -1,9 +1,9 @@
 //! Host adapter for physical app-entity lifecycle facts. No viewer is involved.
 use databases::domain::{models::DatabaseId, ports::DatabaseLifecycleReads};
 use documents::domain::ports::DocumentLifecycleReads;
-use folder::domain::ports::ProjectLifecycleReads;
-use import::domain::ports::ImportedTarget;
-use project::domain::{models::InitiativeId, ports::InitiativeLifecycleReads};
+use folder_core::ports::ProjectLifecycleReads;
+use import_core::ports::ImportedTarget;
+use {project_core::models::InitiativeId, project_core::ports::InitiativeLifecycleReads};
 
 #[cfg(test)]
 mod test;

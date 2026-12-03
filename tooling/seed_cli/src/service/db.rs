@@ -259,8 +259,8 @@ impl SeedDb {
         &self,
         labels: Vec<service::label::Label>,
     ) -> anyhow::Result<()> {
-        email::domain::message_labels::state::insert_or_update_labels(
-            &mut email::outbound::label_state_pg::PgLabelCatalog(&self.inner),
+        email_core::message_labels::state::insert_or_update_labels(
+            &mut email_outbound::label_state_pg::PgLabelCatalog(&self.inner),
             labels,
         )
         .await

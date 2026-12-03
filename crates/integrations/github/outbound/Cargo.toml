@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-axum = ["github_pull_requests/schema", "upstream_error/axum", "github_core/schema"]
+axum = ["github_pull_requests_core/schema", "upstream_error/axum", "github_core/schema"]
 default = [
   "axum",
   "inbound",
@@ -17,7 +17,7 @@ default = [
 ]
 inbound = ["axum", "github_core/ports"]
 installation_claims = ["dep:sqlx", "github_core/ports", "github_core/installation_claims"]
-link = ["github_pull_requests/ports", "github_core/ports", "github_core/link"]
+link = ["github_pull_requests_core/ports", "github_core/ports", "github_core/link"]
 outbound = [
   "dep:connection_gateway_client",
   "dep:fusionauth",
@@ -30,14 +30,7 @@ outbound = [
   "github_core/ports",
   "upstream_error/reqwest",
 ]
-sync = [
-  "dep:foreign_entity",
-  "dep:entity_kind",
-  "dep:reqwest",
-  "github_pull_requests/ports",
-  "github_core/ports",
-  "github_core/sync",
-]
+sync = ["dep:foreign_entity_core", "dep:entity_kind", "dep:reqwest", "github_pull_requests_core/ports", "github_core/ports", "github_core/sync"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
@@ -45,10 +38,8 @@ anyhow = { workspace = true }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true, optional = true }
 entity_kind = { workspace = true, optional = true }
-foreign_entity = { workspace = true, features = ["ports"], optional = true }
 fusionauth = { workspace = true, optional = true }
 github_core = { workspace = true, default-features = false, features = ["ports"] }
-github_pull_requests = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_tower_layers = { workspace = true, optional = true }
@@ -64,11 +55,11 @@ upstream_error = { workspace = true }
 tokio = { workspace = true, features = ["time"], optional = true }
 urlencoding = { workspace = true, optional = true }
 uuid = { workspace = true }
+foreign_entity_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+github_pull_requests_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }
-foreign_entity = { workspace = true, features = ["ports"] }
-github_pull_requests = { workspace = true, features = ["service"] }
 macro_db_migrator = { workspace = true }
 tokio = { workspace = true }
 wiremock = { workspace = true }

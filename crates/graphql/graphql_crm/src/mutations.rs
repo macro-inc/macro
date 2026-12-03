@@ -1,12 +1,8 @@
 use std::{future::Future, marker::PhantomData, pin::Pin, sync::Arc};
 
 use async_graphql::{Context, Enum, ErrorExtensions, ID, InputObject, Object, SimpleObject};
-use crm::domain::{
-    auth::{CrmCompanyReceipt, CrmTeamReceipt},
-    model::{CrmContact, CrmDomain, CrmError},
-    service::CrmService,
-};
-use entity_access::domain::{models::AccessError, ports::EntityAccessService};
+use {crm_core::auth::CrmCompanyReceipt, crm_core::auth::CrmTeamReceipt, crm_core::model::CrmContact, crm_core::model::CrmDomain, crm_core::model::CrmError, crm_core::service::CrmService};
+use {entity_access_core::models::AccessError, entity_access_core::ports::EntityAccessService};
 use entity_kind::EntityType;
 use graphql_common::require_authenticated_user;
 use graphql_entity_mutation::GraphqlEntityMutationResult;
@@ -17,10 +13,7 @@ use uuid::Uuid;
 mod mailbox_removal;
 mod pipeline_import;
 mod record_merge;
-use crm::domain::{
-    mailbox_removal::service::MailboxRemovals, pipelines::PipelineService,
-    record_merge::service::RecordMerges,
-};
+use {crm_core::mailbox_removal::service::MailboxRemovals, crm_core::pipelines::PipelineService, crm_core::record_merge::service::RecordMerges};
 use mailbox_removal::{
     CrmMailboxRemovalPayload, CrmRemovalWriteAdapter, CrmRemovalWriteApi, CrmTrashRestorePayload,
     RemoveCrmMailboxRecordsInput, RestoreCrmTrashRecordsInput,
@@ -370,7 +363,7 @@ trait CrmWriteApi: Send + Sync {
         &self,
         viewer: MacroUserIdStr<'static>,
         input: EditCrmCompanyDomainInput,
-    ) -> WriteFuture<'_, crm::domain::model::CrmCompany>;
+    ) -> WriteFuture<'_, crm_core::model::CrmCompany>;
 
     fn create_company(
         &self,
@@ -414,7 +407,7 @@ impl<C: CrmService, A: EntityAccessService> CrmWriteApi for CrmWriteAdapter<C, A
         &self,
         viewer: MacroUserIdStr<'static>,
         input: EditCrmCompanyDomainInput,
-    ) -> WriteFuture<'_, crm::domain::model::CrmCompany> {
+    ) -> WriteFuture<'_, crm_core::model::CrmCompany> {
         Box::pin(async move {
             let company_id = parse_id(&input.company_id, "companyId")?;
             let receipt =

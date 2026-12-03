@@ -11,7 +11,7 @@ use axum::{
     routing::get,
 };
 use entity_kind::Entity;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use utoipa::ToSchema;
 
 pub fn router<S>(state: AppState) -> Router<S>

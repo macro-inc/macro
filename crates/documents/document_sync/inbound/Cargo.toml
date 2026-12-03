@@ -8,5 +8,6 @@ version = "0.1.0"
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 document_sync_core = { workspace = true, default-features = false, features = ["inbound"] }
-macro_authorization = { workspace = true, features = ["axum"] }
 utoipa = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}

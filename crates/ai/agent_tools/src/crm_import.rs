@@ -4,20 +4,14 @@
 use std::sync::Arc;
 
 use bot_id::BotId;
-use crm::domain::crm_transfer::TransferError;
-use crm::domain::import_requests::{ImportRecordKind, ImportRequest};
-use crm::domain::model::CrmError;
-use crm::domain::pipeline_workflows::WorkflowError;
-use crm::domain::pipelines::PipelineError;
-use crm::domain::record_import::{
-    CrmRecordImports, ImportTarget, Imported, ImportedDeal, ImportedOutcome, Requested, Resolved,
-};
+use crm_core::crm_transfer::TransferError;
+use {crm_core::import_requests::ImportRecordKind, crm_core::import_requests::ImportRequest};
+use crm_core::model::CrmError;
+use crm_core::pipeline_workflows::WorkflowError;
+use crm_core::pipelines::PipelineError;
+use {crm_core::record_import::CrmRecordImports, crm_core::record_import::ImportTarget, crm_core::record_import::Imported, crm_core::record_import::ImportedDeal, crm_core::record_import::ImportedOutcome, crm_core::record_import::Requested, crm_core::record_import::Resolved};
 use databases::domain::models::Viewer;
-use import::domain::ports::{
-    CrmContended, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember,
-    CrmRecordKind, CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact,
-    NewDealEntry, WorkspaceWriter,
-};
+use {import_core::ports::CrmContended, import_core::ports::CrmCreateRequest, import_core::ports::CrmCreated, import_core::ports::CrmImportWriter, import_core::ports::CrmMatch, import_core::ports::CrmMember, import_core::ports::CrmRecordKind, import_core::ports::CrmRequested, import_core::ports::CrmResolved, import_core::ports::CrmTarget, import_core::ports::CrmTeam, import_core::ports::DealOutcome, import_core::ports::NewCrmContact, import_core::ports::NewDealEntry, import_core::ports::WorkspaceWriter};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -84,11 +78,11 @@ impl CrmImportWriter for CrmRecordWriter {
     }
 
     fn company_domain(&self, raw: &str) -> Option<String> {
-        crm::domain::record_import::company_domain(raw)
+        crm_core::record_import::company_domain(raw)
     }
 
     fn supports_currency(&self, code: &str) -> bool {
-        crm::domain::record_import::supports_currency(code)
+        crm_core::record_import::supports_currency(code)
     }
 
     async fn company_by_domain(

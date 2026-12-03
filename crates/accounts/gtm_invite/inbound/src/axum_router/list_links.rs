@@ -5,7 +5,7 @@ use axum::{
     extract::{Query, State},
 };
 use chrono::Utc;
-use macro_authorization::MacroAuthorizationService;
+use macro_authorization_core::ports::MacroAuthorizationService;
 
 use super::GtmInviteRouterState;
 use super::dto::{GtmInviteLink, GtmInviteLinkList, ListGtmInviteLinksQuery};

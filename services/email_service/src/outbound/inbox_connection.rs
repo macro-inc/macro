@@ -15,7 +15,7 @@ pub use provider::GoogleConnectionProvider;
 pub use transactions::PgConnectionTransactions;
 
 use super::persistence_error::InboxPersistenceError;
-use email::domain::mailbox::connection::*;
+use email_core::mailbox::connection::*;
 use email_types::service::link::Link;
 use uuid::Uuid;
 

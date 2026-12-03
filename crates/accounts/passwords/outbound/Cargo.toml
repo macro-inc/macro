@@ -10,7 +10,6 @@ agent_credentials = { workspace = true }
 agent_wake = { workspace = true }
 async-trait = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-feature_flags = { workspace = true }
 jsonwebtoken = { workspace = true }
 lru = { workspace = true }
 macro_db_client = { workspace = true, default-features = true }
@@ -28,6 +27,7 @@ tokio = { workspace = true, features = ["sync", "time"] }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 uuid = { workspace = true, features = ["serde", "v7"] }
+feature_flags_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 passwords_core = { workspace = true, default-features = false, features = ["test-utils"] }

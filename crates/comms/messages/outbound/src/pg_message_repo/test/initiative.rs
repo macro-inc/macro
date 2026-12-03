@@ -1,10 +1,8 @@
 use super::*;
-use ::project::domain::lookup::{InitiativeLookup, InitiativeReader};
-use ::project::domain::models::InitiativeId;
-use ::project::outbound::PgInitiativeRepo;
-use entity_access::domain::models::{
-    AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission,
-};
+use {::project_core::lookup::InitiativeLookup, ::project_core::lookup::InitiativeReader};
+use ::project_core::models::InitiativeId;
+use ::project_outbound::PgInitiativeRepo;
+use {entity_access_core::models::AccessLevel, entity_access_core::models::Entity, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission};
 use messages_core::ports::{InitiativeParentFacts, InitiativeParentReader};
 use messages_core::service::{MessageService, MessageView, MessageWrite};
 

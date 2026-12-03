@@ -580,7 +580,7 @@ fn stand_in_answer(
     }
 }
 
-/// PostHog's flag evaluation, in the shape `feature_flags::outbound::posthog`
+/// PostHog's flag evaluation, in the shape `feature_flags_outbound::posthog`
 /// reads: the Outlook import live pass is on.
 async fn flags() -> axum::Json<Value> {
     let mut flags = serde_json::Map::new();

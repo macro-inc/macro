@@ -4,7 +4,7 @@
 //! so each item is decoded on its own and one bad item is a warning, not a
 //! lost Workspace.
 
-use import_tracker::domain::model::ObjectId;
+use import_tracker_core::model::ObjectId;
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 

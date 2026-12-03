@@ -5,7 +5,7 @@ use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use ai_toolset::{RequestContext, ToolSet};
-use connectors::{McpConnectionsService, UserMcpTools};
+use {connectors_core::service::McpConnectionsService, connectors_outbound::mcp_runtime::UserMcpTools};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 

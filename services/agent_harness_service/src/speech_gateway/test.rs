@@ -1,19 +1,19 @@
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use ai_billing::{AiAdmissionService, domain::admission::AdmissionFuture};
-use ai_usage::UsageEvent;
+use {ai_billing_core::AiAdmissionService, ai_billing_core::admission::AdmissionFuture};
+use ai_usage_core::UsageEvent;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use jsonwebtoken::{DecodingKey, Validation};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use team_agents::domain::voice::VoiceProvider;
+use team_agents_core::voice::VoiceProvider;
 use tokio_tungstenite::connect_async;
 use uuid::Uuid;
 
 use super::protocol::{GenerationConfig, check_event, check_query};
 use super::*;
 use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainLookup, BrainRollout};
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue, feature_flags_outbound::fake::FakeFeatureFlags};
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
 const AGENT_KEY: &str = "mak_agent";
@@ -577,7 +577,7 @@ async fn the_catalog_keeps_aura_two_voices_and_each_sample_is_billed_once() {
 async fn a_payer_out_of_credits_is_refused_with_the_code() {
     let response = brain_refused(
         &tracing::Span::none(),
-        BrainRefusal::OutOfAiCredits(ai_billing::DenyReason::AllowanceExhausted),
+        BrainRefusal::OutOfAiCredits(ai_billing_core::DenyReason::AllowanceExhausted),
     );
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");

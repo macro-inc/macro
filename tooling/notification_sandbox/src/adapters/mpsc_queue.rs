@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use notification::domain::models::queue_message::{QueueMessage, RawQueueMessage};
-use notification::domain::ports::NotificationQueue;
+use {notification_core::models::queue_message::QueueMessage, notification_core::models::queue_message::RawQueueMessage};
+use notification_core::ports::NotificationQueue;
 use rootcause::Report;
 use serde::Serialize;
 use tokio::sync::Mutex;

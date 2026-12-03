@@ -1,7 +1,7 @@
 use super::*;
-use email::domain::mailbox::live_pass::LiveImportPass;
-use feature_flags::outbound::fake::FakeFeatureFlags;
-use feature_flags::{FlagSnapshot, FlagValue};
+use email_core::mailbox::live_pass::LiveImportPass;
+use feature_flags_outbound::fake::FakeFeatureFlags;
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
 #[tokio::test]
 async fn a_switch_follows_its_flag_and_is_off_while_the_flag_cannot_be_read() {

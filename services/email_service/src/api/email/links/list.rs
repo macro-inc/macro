@@ -4,7 +4,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use email_types::api;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
 
@@ -61,16 +61,16 @@ pub async fn list_links_handler(
         .into_iter()
         .map(|entry| {
             let sync_status = match entry.sync_status {
-                email::domain::models::EmailSyncStatus::Syncing => api::link::SyncStatus::Syncing,
-                email::domain::models::EmailSyncStatus::UpToDate => api::link::SyncStatus::UpToDate,
-                email::domain::models::EmailSyncStatus::Error => api::link::SyncStatus::Error,
-                email::domain::models::EmailSyncStatus::NeedsReauth => {
+                email_core::models::EmailSyncStatus::Syncing => api::link::SyncStatus::Syncing,
+                email_core::models::EmailSyncStatus::UpToDate => api::link::SyncStatus::UpToDate,
+                email_core::models::EmailSyncStatus::Error => api::link::SyncStatus::Error,
+                email_core::models::EmailSyncStatus::NeedsReauth => {
                     api::link::SyncStatus::NeedsReauth
                 }
-                email::domain::models::EmailSyncStatus::MailboxUnavailable => {
+                email_core::models::EmailSyncStatus::MailboxUnavailable => {
                     api::link::SyncStatus::MailboxUnavailable
                 }
-                email::domain::models::EmailSyncStatus::Inactive => api::link::SyncStatus::Inactive,
+                email_core::models::EmailSyncStatus::Inactive => api::link::SyncStatus::Inactive,
             };
             let inbox = entry.facts;
             api::link::Link::new(

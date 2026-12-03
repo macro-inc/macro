@@ -12,7 +12,7 @@ fn user() -> MacroUserIdStr<'static> {
 }
 
 fn ctx() -> UsageContext {
-    UsageContext::new(ai_usage::AiFeature::Automation, user())
+    UsageContext::new(ai_usage_core::AiFeature::Automation, user())
 }
 
 fn attachment(entity_type: &str, entity_id: &str) -> MessageEventAttachment {
@@ -156,7 +156,7 @@ impl StaticFileRepo for GarbageFile {
 
 #[tokio::test]
 async fn a_missing_or_undecodable_image_is_not_described() {
-    let recorder = Arc::new(ai_usage::NoOpUsageRecorder);
+    let recorder = Arc::new(ai_usage_core::NoOpUsageRecorder);
     let missing = VisionImageCaptioner::new(MissingFile, recorder.clone());
     assert_eq!(missing.caption("gone", ctx()).await, None);
 

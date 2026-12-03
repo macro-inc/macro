@@ -13,19 +13,11 @@ ai_tools = [
   "calendar_scheduling_core/ai_tools",
 ]
 postgres = []
-inbound = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:agent_correlation",
-  "dep:tokio",
-  "schema",
-  "calendar_scheduling_core/inbound",
-]
+inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:agent_attribution", "dep:tokio", "schema", "calendar_scheduling_core/inbound"]
 schema = ["dep:utoipa", "calendar_scheduling_core/schema"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_correlation = { workspace = true, optional = true }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
@@ -33,7 +25,6 @@ axum = { workspace = true, optional = true }
 calendar_scheduling_core = { workspace = true, default-features = false }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
-macro_authorization = { workspace = true, features = ["axum"], optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -41,11 +32,14 @@ tokio = { workspace = true, optional = true, features = ["rt"] }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+agent_attribution = {workspace = true, optional = true}
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
-calendar_scheduling_outbound = { workspace = true, default-features = false, features = ["postgres"] }
-model_user = { workspace = true }
-reqwest = { workspace = true }
-rootcause = { workspace = true }
+calendar_scheduling_outbound = {workspace = true, default-features = false, features = ["postgres"]}
+model_user = {workspace = true}
+reqwest = {workspace = true, features = ["form", "hickory-dns", "json", "rustls"]}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
 sqlx = { workspace = true }
 tokio = { workspace = true }

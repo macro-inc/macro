@@ -1,6 +1,6 @@
 use super::*;
 use crate::outbound::inbox_source::recording::{Recorded, RecordingContactLists};
-use contacts::domain::models::list::InboxProvider;
+use contacts_core::models::list::InboxProvider;
 use email_api_client_core::models::{EmailApiError, RateLimitOrigin};
 use email_db_client::attachments::provider::upload::new_email_media_atts;
 use email_types::service::link::UserProvider;
@@ -45,8 +45,8 @@ fn effects<A: MailboxAttachmentAccess>(
     attachments: A,
     sfs_url: &str,
 ) -> impl MailboxProjectionEffects {
-    let contacts = Arc::new(contacts::domain::service::SqsContactsIngress {
-        queue: contacts::outbound::ingress::SqsContactsQueue::new(
+    let contacts = Arc::new(contacts_core::service::SqsContactsIngress {
+        queue: contacts_outbound::ingress::SqsContactsQueue::new(
             unused_sqs(),
             UNUSED_URL.to_string(),
         ),
@@ -69,7 +69,7 @@ fn unused_sqs() -> aws_sdk_sqs::Client {
 
 fn effects_with_contacts<
     A: MailboxAttachmentAccess,
-    C: contacts::domain::ports::ContactsIngress + ContactListIngress + 'static,
+    C: contacts_core::ports::ContactsIngress + ContactListIngress + 'static,
 >(
     db: PgPool,
     attachments: A,
@@ -79,12 +79,12 @@ fn effects_with_contacts<
     let sqs = unused_sqs();
     MailboxEffects {
         attachments,
-        invitations: email::outbound::invitation_pg::InvitationPgRepository(db.clone()),
-        broker: macro_event_broker::MacroEventBrokerService::new(
-            macro_event_broker::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
-            macro_event_broker::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
+        invitations: email_outbound::invitation_pg::InvitationPgRepository(db.clone()),
+        broker: macro_event_broker_core::MacroEventBrokerService::new(
+            macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
+            macro_event_broker_outbound::spawner::TrackedSpawner::new(tokio_util::task::TaskTracker::new()),
         ),
-        notification: Arc::new(notification::domain::service::SqsNotificationIngress {
+        notification: Arc::new(notification_core::service::SqsNotificationIngress {
             queue: notification_outbound::queue::SqsQueue::new(sqs.clone(), UNUSED_URL.to_string()),
         }),
         contacts,

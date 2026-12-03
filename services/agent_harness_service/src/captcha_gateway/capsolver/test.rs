@@ -10,7 +10,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai_usage::{UsageEvent, UsageRecorder};
+use {ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 use axum::Router;
 use axum::body::Body;
 use axum::http::{StatusCode, header};

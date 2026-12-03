@@ -1,6 +1,6 @@
 //! Existing synced-mail queries, with their results and errors left intact.
 
-use email::domain::message_reads::MessageReadRepository;
+use email_core::message_reads::MessageReadRepository;
 use email_types::service::message::{MessageSenderInfo, ParsedMessage, ThreadHistoryInfo};
 use std::collections::HashMap;
 use uuid::Uuid;

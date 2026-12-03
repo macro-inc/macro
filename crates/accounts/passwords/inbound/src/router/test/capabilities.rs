@@ -1,6 +1,6 @@
 use super::*;
 use crate::test_support::fakes::FakeAvailability;
-use feature_flags::{FlagSnapshot, FlagValue};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use passwords_outbound::availability::PASSWORDS_FLAG;
 

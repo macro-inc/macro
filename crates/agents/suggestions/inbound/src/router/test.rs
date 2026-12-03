@@ -2,10 +2,7 @@ use std::sync::Mutex;
 
 use axum::body::Body;
 use axum::http::{Request, header};
-use macro_authorization::{
-    CODE_EXECUTION_HEADER, CredentialOrigin, InternalIdentityClaims, MacroAuthorizationError,
-    ValidatedCredential, ValidatedIdentity,
-};
+use {macro_authorization_inbound::CODE_EXECUTION_HEADER, macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::models::ValidatedCredential, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::CreationPrincipal;
 use model_user::UserContext;
@@ -277,7 +274,7 @@ async fn send(
         Body::empty()
     };
     let request = request.body(body).unwrap();
-    agent_correlation::context::scope(correlation, router.oneshot(request))
+    agent_attribution::context::scope(correlation, router.oneshot(request))
         .await
         .unwrap()
         .status()

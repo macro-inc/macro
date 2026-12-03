@@ -42,7 +42,7 @@ In the reason, briefly compare the concrete categories that matter most for the 
 /// can't fabricate matches.
 pub struct AgentDuplicateJudge {
     model: PredefinedModel,
-    recorder: std::sync::Arc<dyn ai_usage::UsageRecorder>,
+    recorder: std::sync::Arc<dyn ai_usage_core::UsageRecorder>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -53,7 +53,7 @@ struct DuplicateJudgeOutput {
 
 impl AgentDuplicateJudge {
     /// Creates a new judge using the fast agent model.
-    pub fn new(recorder: std::sync::Arc<dyn ai_usage::UsageRecorder>) -> Self {
+    pub fn new(recorder: std::sync::Arc<dyn ai_usage_core::UsageRecorder>) -> Self {
         Self {
             model: PredefinedModel::Fast,
             recorder,
@@ -63,7 +63,7 @@ impl AgentDuplicateJudge {
     /// Creates a new judge with an explicit agent model.
     pub fn with_model(
         model: PredefinedModel,
-        recorder: std::sync::Arc<dyn ai_usage::UsageRecorder>,
+        recorder: std::sync::Arc<dyn ai_usage_core::UsageRecorder>,
     ) -> Self {
         Self { model, recorder }
     }
@@ -110,7 +110,7 @@ impl TaskDuplicateJudge for AgentDuplicateJudge {
             vec![Message::user(prompt)],
             schema,
             self.recorder.as_ref(),
-            ai_usage::UsageContext::system(ai_usage::AiFeature::Automation),
+            ai_usage_core::UsageContext::system(ai_usage_core::AiFeature::Automation),
         )
         .await;
 

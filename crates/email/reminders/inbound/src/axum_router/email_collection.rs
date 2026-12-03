@@ -1,7 +1,7 @@
 //! Authenticated read adapters for original-email reminder surfaces.
 use super::*;
 use axum_extra::extract::Query;
-use email::domain::followup::ReminderThreadFilter;
+use email_core::followup::ReminderThreadFilter;
 use reminders_core::email_collection::{
     EmailReminderPage, EmailReminderQuery, EmailReminderViewer,
 };
@@ -84,7 +84,7 @@ pub async fn list_email_reminders_handler<
         .unwrap_or_default()
         .into_iter()
         .map(|kind| {
-            use email::domain::followup::ReminderAttachmentKind;
+            use email_core::followup::ReminderAttachmentKind;
             match kind.as_str() {
                 "pdf" => Ok(ReminderAttachmentKind::Pdf),
                 "image" => Ok(ReminderAttachmentKind::Image),

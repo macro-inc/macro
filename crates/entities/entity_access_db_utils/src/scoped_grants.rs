@@ -1,12 +1,12 @@
 //! Grant checks for an agent session whose scope may not share
-//! ([`agent_correlation::context::may_share`]).
+//! ([`agent_attribution::context::may_share`]).
 //!
 //! Such a session changes nobody's access to an item, by any route: every
 //! helper in this crate that writes a grant refuses one that would add
 //! access, and the helpers that revoke a user's, team's or channel's direct
 //! grant refuse to remove one. The refusal is a `sqlx::Error::InvalidArgument`,
 //! recorded with the request, so its boundary answers 403 whatever error its
-//! caller made of it (`agent_correlation::inbound::answer_sharing_refusals`).
+//! caller made of it (`agent_correlation_inbound::answer_sharing_refusals`).
 
 use crate::{AccessLevel, EntityAccessSourceType, EntityType};
 use sqlx::PgConnection;
@@ -39,7 +39,7 @@ pub struct EntityGrant<'a> {
 /// Refuses a grant write that adds access (`adds_access`) under a scope that
 /// may not share.
 pub fn refuse_grant(adds_access: bool) -> Result<(), sqlx::Error> {
-    agent_correlation::context::refuse_sharing(adds_access)
+    agent_attribution::context::refuse_sharing(adds_access)
         .map_err(|refused| sqlx::Error::InvalidArgument(refused.to_string()))
 }
 
@@ -53,7 +53,7 @@ pub async fn refuse_added_access(
     entity_type: EntityType,
     grants: &[Grant<'_>],
 ) -> Result<(), sqlx::Error> {
-    if agent_correlation::context::may_share() {
+    if agent_attribution::context::may_share() {
         return Ok(());
     }
     let entity_type = entity_type.as_ref();
@@ -73,7 +73,7 @@ pub async fn refuse_added_access_across(
     connection: &mut PgConnection,
     grants: &[EntityGrant<'_>],
 ) -> Result<(), sqlx::Error> {
-    if grants.is_empty() || agent_correlation::context::may_share() {
+    if grants.is_empty() || agent_attribution::context::may_share() {
         return Ok(());
     }
     let mut entity_ids = Vec::new();

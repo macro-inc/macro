@@ -2,7 +2,7 @@
 //! cleanup, committed agent access-request event delivery and unfinished team
 //! vault setups.
 
-use passwords::domain::{agent::service::AgentVaultService, service::PasswordService};
+use {passwords_core::agent::service::AgentVaultService, passwords_core::service::PasswordService};
 use std::{sync::Arc, time::Duration};
 use tokio::time::MissedTickBehavior;
 use tokio_util::sync::CancellationToken;

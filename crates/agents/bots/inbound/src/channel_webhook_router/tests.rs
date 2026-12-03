@@ -9,24 +9,10 @@ use bots_core::models::{
     BotOwnerProfile, BotToken, CreateAgentRequest, CreateBotRequest, CreateBotTokenRequest,
     CreateBotTokenResponse, PatchAgentRequest, PatchBotRequest, UpdateAgentRequest,
 };
-use channels::domain::models::Sender;
-use entity_access::domain::models::TeamRole;
-use entity_access::domain::{
-    models::{
-        AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
-        EntityPermission, EntityType, MemberParticipantRole,
-        ParticipantRole as EntityParticipantRole, RequiredPermission, UserTeamInfo,
-    },
-    ports::EntityAccessService,
-};
-use macro_authorization::{
-    BOT_FOR_FUSIONAUTH_USER_ID_HEADER, BOT_FOR_MACRO_USER_ID_HEADER,
-    BOT_FOR_ORGANIZATION_ID_HEADER, BOT_SCOPE_HEADER, BOT_TOKEN_HEADER,
-    BotActingUserClaims as AuthorizationBotActingUserClaims, BotAuthentication, BotAuthorizer,
-    BotScope, InternalAuthConfig, JwtValidator, MacroAuthorizationError,
-    MacroAuthorizationServiceImpl, MacroAuthorizationState, MacroUserAuthentication,
-    NoUserApiKeyAuthorizer, ValidatedIdentity,
-};
+use channels_core::models::Sender;
+use entity_access_core::models::TeamRole;
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberParticipantRole, entity_access_core::models::ParticipantRole as EntityParticipantRole, entity_access_core::models::RequiredPermission, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
+use {macro_authorization_inbound::BOT_FOR_FUSIONAUTH_USER_ID_HEADER, macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER, macro_authorization_inbound::BOT_FOR_ORGANIZATION_ID_HEADER, macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims as AuthorizationBotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::ports::BotAuthorizer, macro_authorization_core::models::BotScope, macro_authorization_core::models::InternalAuthConfig, macro_authorization_core::ports::JwtValidator, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication, macro_authorization_core::ports::NoUserApiKeyAuthorizer, macro_authorization_core::models::ValidatedIdentity};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use rootcause::Report;
 use std::sync::{
@@ -332,12 +318,12 @@ impl BotService for TestBotService {
         &self,
         bot_id: BotId,
         channel_id: Uuid,
-    ) -> Result<EntityAccessReceipt<messages::domain::service::MessageWrite>, BotError> {
+    ) -> Result<EntityAccessReceipt<messages_core::service::MessageWrite>, BotError> {
         self.ensure_bot_in_channel(bot_id, channel_id).await?;
         EntityAccessReceipt::try_new_bot(
             bot_id.into_storage_id(),
-            entity_access::domain::models::BotReceiptScope::Channel { channel_id },
-            entity_access::domain::models::Entity {
+            entity_access_core::models::BotReceiptScope::Channel { channel_id },
+            entity_access_core::models::Entity {
                 entity_id: channel_id.to_string(),
                 entity_type: EntityType::Channel,
             },
@@ -492,12 +478,12 @@ impl EntityAccessService for TestAccessService {
 #[derive(Debug, Clone)]
 struct PostedRequest {
     content: String,
-    mentions: Vec<messages::domain::models::SimpleMention>,
+    mentions: Vec<messages_core::models::SimpleMention>,
     thread_id: Option<Uuid>,
-    attachments: Vec<messages::domain::models::NewAttachment>,
+    attachments: Vec<messages_core::models::NewAttachment>,
     nonce: Option<String>,
     triggered_by: Option<String>,
-    notification_policy: messages::domain::models::PostMessageNotificationPolicy,
+    notification_policy: messages_core::models::PostMessageNotificationPolicy,
 }
 
 #[derive(Debug, Clone)]
@@ -528,23 +514,23 @@ impl TestChannelPoster {
 }
 
 #[async_trait::async_trait]
-impl messages::domain::api::MessageCommands for TestChannelPoster {
+impl messages_core::api::MessageCommands for TestChannelPoster {
     async fn post_from_event(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Uuid,
-        _: messages::domain::models::PostMessage,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+        _: messages_core::models::PostMessage,
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         unimplemented!("channel webhooks do not post broker events")
     }
 
     async fn post(
         &self,
-        access: EntityAccessReceipt<messages::domain::service::MessageWrite>,
-        input: messages::domain::models::PostMessage,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+        access: EntityAccessReceipt<messages_core::service::MessageWrite>,
+        input: messages_core::models::PostMessage,
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         let actor = match access.auth() {
-            entity_access::domain::models::EntityAccessAuth::Bot(bot) => {
+            entity_access_core::models::EntityAccessAuth::Bot(bot) => {
                 Sender::new_from_bot(bot.bot_id())
             }
             _ => panic!("webhook posts are always bot authored"),
@@ -570,10 +556,10 @@ impl messages::domain::api::MessageCommands for TestChannelPoster {
                 },
             });
         match self.mode {
-            TestPostMode::Ok => Ok(messages::domain::models::Message {
-                kind: messages::domain::models::MessageKind::Message,
+            TestPostMode::Ok => Ok(messages_core::models::Message {
+                kind: messages_core::models::MessageKind::Message,
                 id: Uuid::new_v4(),
-                parent: messages::domain::models::MessageParent::Channel(channel_id),
+                parent: messages_core::models::MessageParent::Channel(channel_id),
                 thread_id: input.thread_id,
                 sender_id: actor,
                 guest_name: None,
@@ -594,53 +580,53 @@ impl messages::domain::api::MessageCommands for TestChannelPoster {
     }
     async fn patch(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Uuid,
-        _: messages::domain::ports::MessagePatch,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+        _: messages_core::ports::MessagePatch,
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         unimplemented!()
     }
     async fn delete(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Uuid,
         _: Option<String>,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         unimplemented!()
     }
     async fn react(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Uuid,
         _: String,
         _: bool,
         _: Option<String>,
-    ) -> Result<messages::domain::models::Message, messages::domain::ports::MessageError> {
+    ) -> Result<messages_core::models::Message, messages_core::ports::MessageError> {
         unimplemented!()
     }
     async fn typing(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Option<Uuid>,
         _: bool,
         _: Option<String>,
-    ) -> Result<(), messages::domain::ports::MessageError> {
+    ) -> Result<(), messages_core::ports::MessageError> {
         unimplemented!()
     }
     async fn patch_thread(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Uuid,
-        _: messages::domain::models::ThreadPatch,
-    ) -> Result<messages::domain::models::ThreadState, messages::domain::ports::MessageError> {
+        _: messages_core::models::ThreadPatch,
+    ) -> Result<messages_core::models::ThreadState, messages_core::ports::MessageError> {
         unimplemented!()
     }
     async fn delete_thread(
         &self,
-        _: EntityAccessReceipt<messages::domain::service::MessageWrite>,
+        _: EntityAccessReceipt<messages_core::service::MessageWrite>,
         _: Uuid,
         _: Option<String>,
-    ) -> Result<messages::domain::models::ThreadState, messages::domain::ports::MessageError> {
+    ) -> Result<messages_core::models::ThreadState, messages_core::ports::MessageError> {
         unimplemented!()
     }
 }
@@ -740,9 +726,9 @@ impl JwtValidator for FakeJwtValidator {
     fn validate_credential(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
-        Ok(macro_authorization::ValidatedCredential {
-            origin: macro_authorization::CredentialOrigin::Session,
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
+        Ok(macro_authorization_core::models::ValidatedCredential {
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
             identity: ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
@@ -835,7 +821,7 @@ fn bot_authentication_with_acting_user(bot_id: BotId) -> BotAuthentication {
         bot_scope: BotScope::User,
         team_id: None,
         acting_user: Some(MacroUserAuthentication {
-            origin: macro_authorization::CredentialOrigin::Bot,
+            origin: macro_authorization_core::models::CredentialOrigin::Bot,
             agent_id: None,
             agent_via: None,
             routine_id: None,
@@ -942,7 +928,7 @@ async fn an_agents_program_cannot_create_a_scoped_bot_with_its_token() {
         .method("POST")
         .uri(format!("/channels/{channel_id}/bots/scoped"))
         .header("content-type", "application/json")
-        .header(macro_authorization::CODE_EXECUTION_HEADER, "1")
+        .header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1")
         .body(scoped_bot_request_body())
         .unwrap();
 
@@ -1002,7 +988,7 @@ async fn channel_webhook_router_preferred_token_posts_as_bot() {
     assert!(call.req.triggered_by.is_none());
     assert_eq!(
         call.req.notification_policy,
-        messages::domain::models::PostMessageNotificationPolicy::Default
+        messages_core::models::PostMessageNotificationPolicy::Default
     );
 }
 
@@ -1034,7 +1020,7 @@ async fn channel_webhook_router_posts_a_silent_message_silently() {
     assert_eq!(calls[0].req.content, "nightly sync done");
     assert_eq!(
         calls[0].req.notification_policy,
-        messages::domain::models::PostMessageNotificationPolicy::Silent
+        messages_core::models::PostMessageNotificationPolicy::Silent
     );
 }
 

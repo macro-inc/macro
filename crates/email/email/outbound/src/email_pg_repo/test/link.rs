@@ -272,7 +272,7 @@ async fn user_inbox_details_maps_enriched_owned_inbox(pool: Pool<Postgres>) -> a
 )]
 async fn user_inbox_details_reports_the_calendar_grant(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let link_id = Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")?;
-    let scopes = calendar_events::domain::models::GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
+    let scopes = calendar_events_core::models::GOOGLE_CALENDAR_SCOPES.map(str::to_owned);
     sqlx::query!(
         r#"
         INSERT INTO email_link_google_scopes (link_id, granted_scopes, calendar_disabled_at)

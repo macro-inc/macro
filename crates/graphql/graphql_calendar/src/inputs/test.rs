@@ -1,4 +1,4 @@
-use calendar_events::domain::models::CalendarOccurrenceCursor;
+use calendar_events_core::models::CalendarOccurrenceCursor;
 use chrono::{NaiveDate, TimeZone, Utc};
 use uuid::Uuid;
 

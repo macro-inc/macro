@@ -1,4 +1,4 @@
-use email::domain::scheduled_delivery::{PreparationError, SubmissionError};
+use {email_core::scheduled_delivery::PreparationError, email_core::scheduled_delivery::SubmissionError};
 use email_api_client_core::models::{EmailApiError, RateLimitOrigin, SentIds};
 use email_types::service::message::MessageToSend;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -118,7 +118,7 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
         link, original_message,
     ).execute(&pool).await?;
     let claim = super::delivery::claim_delivery(
-        &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+        &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
         link,
         original_message,
         300,
@@ -127,7 +127,7 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
     .unwrap();
     assert!(
         super::delivery::begin_submission(
-            &email::outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
+            &email_outbound::scheduled_delivery_pg::PgDeliveryStore(&pool),
             &claim,
             300
         )
@@ -163,13 +163,13 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
     .await?;
     assert!(
         super::delivery::complete_delivery(
-            &mut email::outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+            &mut email_outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
             &claim
         )
         .await?
     );
     super::process_sent_message(
-        &mut email::outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
+        &mut email_outbound::scheduled_delivery_pg::PgDeliveryTx(&mut *tx),
         &mut sent,
     )
     .await?;
@@ -198,7 +198,7 @@ async fn recovered_completion_publishes_canonical_thread_and_keeps_message_ident
 
 #[test]
 fn missing_forwarded_sources_fail_before_provider_submission() {
-    use email::domain::forwarded_attachments::ForwardedAttachmentError;
+    use email_core::forwarded_attachments::ForwardedAttachmentError;
     for error in [
         ForwardedAttachmentError::DraftNotFound,
         ForwardedAttachmentError::AttachmentNotFound,

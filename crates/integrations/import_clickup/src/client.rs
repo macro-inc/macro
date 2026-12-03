@@ -8,13 +8,10 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use connectors::ApiConnectionsService;
+use connectors_core::service::ApiConnectionsService;
 use http::Method;
-use import_tracker::domain::model::{
-    Comment, ForbiddenReason, Group, GroupKind, Inventory, Issue, IssueDates, ObjectId,
-    TrackerConnections, TrackerError, User,
-};
-use import_tracker::outbound::connection::{Connections, RateLimitHeaders, Session};
+use {import_tracker_core::model::Comment, import_tracker_core::model::ForbiddenReason, import_tracker_core::model::Group, import_tracker_core::model::GroupKind, import_tracker_core::model::Inventory, import_tracker_core::model::Issue, import_tracker_core::model::IssueDates, import_tracker_core::model::ObjectId, import_tracker_core::model::TrackerConnections, import_tracker_core::model::TrackerError, import_tracker_core::model::User};
+use {import_tracker_outbound::connection::Connections, import_tracker_outbound::connection::RateLimitHeaders, import_tracker_outbound::connection::Session};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use serde_json::Value;

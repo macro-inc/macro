@@ -1,5 +1,5 @@
-use contacts::domain::models::messages::ContactConnection;
-use contacts::domain::ports::{ContactListIngress, ContactsIngress};
+use contacts_core::models::messages::ContactConnection;
+use {contacts_core::ports::ContactListIngress, contacts_core::ports::ContactsIngress};
 use email_service::composition::ContactsProducer;
 use email_service::outbound::inbox_source::inbox_source;
 use macro_user_id::user_id::MacroUserIdStr;

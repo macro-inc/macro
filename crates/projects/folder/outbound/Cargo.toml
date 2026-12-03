@@ -21,13 +21,11 @@ documents = { workspace = true }
 dynamodb_client = { workspace = true }
 entity_access_db_utils = { workspace = true }
 entity_kind = { workspace = true }
-entity_registry = { workspace = true }
 entity_registry_db_utils = { workspace = true }
 folder_core = { workspace = true, default-features = false, features = ["ports"] }
 futures = { workspace = true }
 hex = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
-macro_event_broker = { workspace = true }
 macro_sha_count_client = { workspace = true }
 macro_user_id = { workspace = true }
 model_owner = { workspace = true }
@@ -39,19 +37,20 @@ share_permission_db_utils = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 sqlx = { workspace = true }
 sqs_client = { workspace = true, features = ["document"] }
-system_properties = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+entity_registry_core = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-entity_access_management_core = { workspace = true, default-features = false, features = ["ports"] }
+entity_access_management_core = {workspace = true, default-features = false, features = ["ports"]}
 entity_access_core = { workspace = true, default-features = false }
 entity_mutation_core = { workspace = true }
-agent_correlation = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
-entity_access_management = { workspace = true, default-features = false, features = ["outbound", "ports"] }
 macro_db_migrator = { workspace = true }
-macro_event_broker = { workspace = true, default-features = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
+agent_attribution = {workspace = true}
+entity_access_management_outbound = {workspace = true, features = ["outbound"], default-features = false}

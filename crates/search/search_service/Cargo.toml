@@ -24,21 +24,23 @@ agent_session = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
-calendar_events = { workspace = true }
 channels_outbound = { workspace = true, default-features = true }
 chrono = { workspace = true }
-entity_access = { workspace = true, features = ["ports"] }
 entity_access_outbound = { workspace = true, default-features = true }
 item_filters = { workspace = true, default-features = true }
 macro_auth = { workspace = true, features = ["testing"] }
-macro_authorization = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }
 opensearch_client = { workspace = true }
-rate_limit = { workspace = true }
 readonly_pool = { workspace = true }
 rootcause = { workspace = true }
 search_types = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 tower = { workspace = true }
+calendar_events_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"], default-features = true}
+rate_limit_core = {workspace = true, default-features = false}

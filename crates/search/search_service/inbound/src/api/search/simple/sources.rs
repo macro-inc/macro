@@ -1,7 +1,7 @@
 //! The name sources of a unified search, read through the service's stores.
 
-use crm::domain::auth::CrmTeamReceipt;
-use entity_access::domain::models::MemberTeamRole;
+use crm_core::auth::CrmTeamReceipt;
+use entity_access_core::models::MemberTeamRole;
 use item_filters::{ChannelFilters, CrmCompanyFilters};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use opensearch_client::search::unified::UnifiedChatSearchArgs;

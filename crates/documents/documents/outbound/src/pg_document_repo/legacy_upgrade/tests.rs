@@ -1,4 +1,4 @@
-use entity_registry::{EntityRegistryResult, OwnerGrantPolicy};
+use {entity_registry_core::EntityRegistryResult, entity_registry_core::OwnerGrantPolicy};
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use model_owner::Owner;

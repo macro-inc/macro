@@ -1,6 +1,6 @@
 use super::*;
-use connectors::ApiResponse;
-use connectors::fake::{FakeConnection, FakeConnectors};
+use connectors_core::models::ApiResponse;
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use http::StatusCode;
 use serde_json::json;
 #[path = "../../../import_tracker/test_support.rs"]

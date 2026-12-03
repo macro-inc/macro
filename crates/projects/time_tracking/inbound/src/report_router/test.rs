@@ -4,7 +4,7 @@ use axum::{
     body::Body,
     http::{Request, header},
 };
-use entity_access::domain::models::AccessLevel;
+use entity_access_core::models::AccessLevel;
 use http_body_util::BodyExt;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;

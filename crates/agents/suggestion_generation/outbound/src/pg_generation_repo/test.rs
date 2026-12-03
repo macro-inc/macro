@@ -1105,7 +1105,7 @@ impl suggestion_generation_core::ports::Plans for Plans {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_feed_counts_in_only_paid_readers_due_in_their_night(pool: PgPool) {
-    use suggestions::domain::ports::SuggestionAudience;
+    use suggestions_core::ports::SuggestionAudience;
 
     use suggestion_generation_core::audience::PaidAudience;
     use suggestion_generation_core::night;

@@ -50,8 +50,8 @@ fn service() -> Router {
                 api_key: "internal".to_owned(),
                 default_user_id: Some(MACRO_INTERNAL_USER_ID.to_owned()),
             },
-            macro_authorization::NoBotAuthorizer,
-            macro_authorization::NoUserApiKeyAuthorizer,
+            macro_authorization_core::ports::NoBotAuthorizer,
+            macro_authorization_core::ports::NoUserApiKeyAuthorizer,
         ))),
     };
     app(state, jwt)

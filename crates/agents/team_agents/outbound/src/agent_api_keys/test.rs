@@ -1,8 +1,8 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
-use user_api_key::domain::models::hash_key;
-use user_api_key::domain::service::UserApiKeyServiceImpl;
-use user_api_key::outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
+use user_api_key_core::models::hash_key;
+use user_api_key_core::service::UserApiKeyServiceImpl;
+use user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo;
 use uuid::Uuid;
 
 use super::*;

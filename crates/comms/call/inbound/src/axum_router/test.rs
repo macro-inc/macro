@@ -2,7 +2,7 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 
 use call_core::models::CallError;
-use entity_access::domain::models::{AccessLevel, EntityPermission};
+use {entity_access_core::models::AccessLevel, entity_access_core::models::EntityPermission};
 
 use super::DeclineCallPermission;
 
@@ -76,7 +76,7 @@ fn maps_domain_errors_to_status_codes() {
 
 #[test]
 fn token_routes_refuse_a_program_by_its_signed_claims() {
-    use macro_authorization::CredentialAttribution;
+    use macro_authorization_core::models::CredentialAttribution;
     let browser = axum::http::HeaderMap::new();
     for program in [CredentialAttribution::Agent, CredentialAttribution::Routine] {
         assert!(
@@ -94,7 +94,7 @@ fn token_routes_refuse_a_program_by_its_signed_claims() {
 fn token_routes_refuse_code_execution_header() {
     let mut headers = axum::http::HeaderMap::new();
     headers.insert(
-        macro_authorization::CODE_EXECUTION_HEADER,
+        macro_authorization_inbound::CODE_EXECUTION_HEADER,
         "1".parse().unwrap(),
     );
     assert!(matches!(
@@ -102,7 +102,7 @@ fn token_routes_refuse_code_execution_header() {
         Err(CallError::Forbidden(_))
     ));
     assert!(matches!(
-        super::refuse_program_token(macro_authorization::CredentialAttribution::Person, &headers),
+        super::refuse_program_token(macro_authorization_core::models::CredentialAttribution::Person, &headers),
         Err(CallError::Forbidden(_))
     ));
 }
@@ -123,8 +123,8 @@ mod public_routes {
 
     use axum::body::Body;
     use axum::http::{Request, StatusCode};
-    use rate_limit::domain::models::{RateLimitOk, RateLimitResult};
-    use rate_limit::{RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitService};
+    use {rate_limit_core::models::RateLimitOk, rate_limit_core::models::RateLimitResult};
+    use {rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey, rate_limit_core::RateLimitService};
     use tower::ServiceExt;
 
     use crate::axum_router::{WebhookRouterState, webhook_router};
@@ -265,11 +265,8 @@ mod authenticated_join_routes {
         body::Body,
         http::{Request, StatusCode},
     };
-    use entity_access::domain::ports::NoOpEntityAccessService;
-    use macro_authorization::{
-        CredentialOrigin, InternalIdentityClaims, MacroAuthorizationError,
-        MacroAuthorizationService, MacroAuthorizationState, ValidatedCredential,
-    };
+    use entity_access_core::ports::NoOpEntityAccessService;
+    use {macro_authorization_core::models::CredentialOrigin, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedCredential};
     use model_user::UserContext;
     use rootcause::Report;
     use tower::ServiceExt;
@@ -445,7 +442,7 @@ mod authenticated_join_routes {
 
         let mut request = join(Uuid::now_v7(), "member");
         request.headers_mut().insert(
-            macro_authorization::CODE_EXECUTION_HEADER,
+            macro_authorization_inbound::CODE_EXECUTION_HEADER,
             "1".parse().unwrap(),
         );
         let response = router_with_flag(service, false)
@@ -665,21 +662,15 @@ mod authenticated_join_routes {
 mod scoped_edits {
     use std::sync::{Arc, Mutex};
 
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
     use axum::{
         body::Body,
         http::{Request, StatusCode},
     };
-    use entity_access::domain::models::{
-        AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
-        EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
-    };
-    use entity_access::domain::ports::EntityAccessService;
-    use macro_authorization::{
-        InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-        MacroAuthorizationState, ValidatedCredential,
-    };
+    use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+    use entity_access_core::ports::EntityAccessService;
+    use {macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::ValidatedCredential};
     use macro_user_id::{
         lowercased::Lowercase,
         user_id::{MacroUserId, MacroUserIdStr},
@@ -894,7 +885,7 @@ mod scoped_edits {
 }
 
 mod call_record_urls {
-    use macro_authorization::CredentialAttribution;
+    use macro_authorization_core::models::CredentialAttribution;
     use uuid::Uuid;
 
     fn recorded_call() -> call_core::models::CallRecord {
@@ -952,7 +943,7 @@ mod call_record_urls {
     fn a_program_reads_a_call_record_without_presigned_urls() {
         let mut code_mode = axum::http::HeaderMap::new();
         code_mode.insert(
-            macro_authorization::CODE_EXECUTION_HEADER,
+            macro_authorization_inbound::CODE_EXECUTION_HEADER,
             "1".parse().unwrap(),
         );
         let browser = axum::http::HeaderMap::new();
@@ -1008,7 +999,7 @@ mod meeting_links {
         let mut request = Request::post(format!("/record/{}/link", Uuid::nil()))
             .header("authorization", format!("Bearer {bearer}"));
         if code_execution {
-            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+            request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
         }
         router(service)
             .oneshot(request.body(Body::empty()).unwrap())
@@ -1062,7 +1053,7 @@ mod recording_settings {
             .header("authorization", format!("Bearer {bearer}"))
             .header("content-type", "application/json");
         if code_execution {
-            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+            request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
         }
         request
             .body(Body::from(
@@ -1147,7 +1138,7 @@ mod stop_recording {
         let mut request = Request::post(format!("/record/{CALL_ID}/recording/stop"))
             .header("authorization", format!("Bearer {bearer}"));
         if code_execution {
-            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+            request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
         }
         request.body(Body::empty()).unwrap()
     }
@@ -1245,7 +1236,7 @@ mod resume_recording {
         let mut request = Request::post(format!("/record/{CALL_ID}/recording/resume"))
             .header("authorization", format!("Bearer {bearer}"));
         if code_execution {
-            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+            request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
         }
         request.body(Body::empty()).unwrap()
     }

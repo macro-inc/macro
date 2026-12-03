@@ -9,7 +9,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use email::domain::mailbox::watches::{WatchHint, WatchNotification};
+use {email_core::mailbox::watches::WatchHint, email_core::mailbox::watches::WatchNotification};
 use email_api_client_core::models::ProviderId;
 use serde::Deserialize;
 use uuid::Uuid;

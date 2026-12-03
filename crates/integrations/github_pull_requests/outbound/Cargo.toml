@@ -13,7 +13,7 @@ default = [
 ]
 inbound = ["schema", "service"]
 outbound = ["ports"]
-ports = ["foreign_entity/ports", "github_pull_requests_core/ports"]
+ports = ["foreign_entity_core/ports", "github_pull_requests_core/ports"]
 s3 = ["dep:aws-sdk-s3", "outbound"]
 schema = ["git_patch/schema", "github_pull_requests_core/schema"]
 service = ["ports", "github_pull_requests_core/service"]
@@ -24,7 +24,6 @@ anyhow = { workspace = true }
 aws-sdk-s3 = { workspace = true, optional = true }
 chrono = { workspace = true }
 filter_ast = { workspace = true }
-foreign_entity = { workspace = true, features = ["ports"] }
 git_patch = { workspace = true }
 github_pull_requests_core = { workspace = true, default-features = false, features = ["ports"] }
 item_filters = { workspace = true, default-features = true }
@@ -35,8 +34,9 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+foreign_entity_core = {workspace = true, features = ["ports"], default-features = false}
+foreign_entity_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-foreign_entity = { workspace = true, features = ["outbound"] }
 macro_db_migrator = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

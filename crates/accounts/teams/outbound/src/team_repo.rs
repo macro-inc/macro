@@ -220,8 +220,8 @@ impl TeamMembersService for TeamRepositoryImpl {
     #[tracing::instrument(skip(self), err)]
     async fn list_team_members(
         &self,
-        entity_access_receipt: entity_access::domain::models::EntityAccessReceipt<
-            entity_access::domain::models::MemberTeamRole,
+        entity_access_receipt: entity_access_core::models::EntityAccessReceipt<
+            entity_access_core::models::MemberTeamRole,
         >,
     ) -> Result<TeamMembers, TeamError> {
         let team_id =

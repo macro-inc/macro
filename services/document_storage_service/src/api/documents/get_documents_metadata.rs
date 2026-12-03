@@ -3,7 +3,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor};
 use macro_db_client::notification::get_basic_cloud_storage_documents_metadata;
 use shared_types::document_storage_service_internal::{
     DocumentMetadata, GetDocumentsMetadataRequest, GetDocumentsMetadataResponse,

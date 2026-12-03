@@ -1,6 +1,6 @@
 use super::*;
 use crate::ModelSpeed;
-use ai_usage::{UsageAmount, UsageEvent, UsageRecorder};
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 
 #[derive(Default)]
 struct Recorder(Mutex<Vec<UsageEvent>>);

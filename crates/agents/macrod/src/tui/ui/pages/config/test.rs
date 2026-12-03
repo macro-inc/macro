@@ -1,5 +1,5 @@
 use harness_id::HarnessId;
-use harnesses::domain::models::{ClaudeMode, Harness, HarnessOwner};
+use {harnesses_core::models::ClaudeMode, harnesses_core::models::Harness, harnesses_core::models::HarnessOwner};
 use ratatui::{Terminal, backend::TestBackend};
 
 use crate::profiles::ConfigSelection;

@@ -16,17 +16,12 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use computer_screen::domain::models::{
-    Caller, Mode, Surface, TicketRequest, TicketSecret, Transport,
-};
-use computer_screen::domain::service::{ScreenError, ScreenService};
-use computer_screen::outbound::lease_changes::PgLeaseChanges;
-use computer_screen::outbound::pg::PgScreenRepo;
+use {computer_screen_core::models::Caller, computer_screen_core::models::Mode, computer_screen_core::models::Surface, computer_screen_core::models::TicketRequest, computer_screen_core::models::TicketSecret, computer_screen_core::models::Transport};
+use {computer_screen_core::service::ScreenError, computer_screen_core::service::ScreenService};
+use computer_screen_outbound::lease_changes::PgLeaseChanges;
+use computer_screen_outbound::pg::PgScreenRepo;
 use harness_id::HarnessId;
-use macro_authorization::{
-    AccountHolderOrInternal, MacroAuthorizationExtractor, MacroAuthorizationService,
-    MacroAuthorizationState, is_program_run,
-};
+use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::is_program_run};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
@@ -54,8 +49,8 @@ pub(crate) async fn test_screens(pool: sqlx::PgPool) -> Arc<Screens> {
         guest_files::GuestFiles::new(None, &tasks, shutdown.clone()),
         PgLeaseChanges::listen(pool.clone(), &tasks, shutdown).await,
         access::HarnessScreenAccess::new(
-            Arc::new(harnesses::domain::service::HarnessServiceImpl::new(
-                harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
+            Arc::new(harnesses_core::service::HarnessServiceImpl::new(
+                harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
                 hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
             )),
             hosted_runtimes::domain::rollout::ComputerRollout::default(),
@@ -78,9 +73,9 @@ pub type Screens = ScreenService<
 >;
 
 /// Agents' status lines and their changes, shown in every `state`.
-pub type ScreenActivity = team_agents::domain::activity::ActivityFeed<
-    team_agents::outbound::pg_activity::PgActivityStore,
-    team_agents::outbound::pg_activity::PgActivityChanges,
+pub type ScreenActivity = team_agents_core::activity::ActivityFeed<
+    team_agents_outbound::pg_activity::PgActivityStore,
+    team_agents_outbound::pg_activity::PgActivityChanges,
 >;
 
 /// One media path per transport.

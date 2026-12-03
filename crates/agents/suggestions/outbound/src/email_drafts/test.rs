@@ -1,4 +1,4 @@
-use email::outbound::EmailPgRepo;
+use email_outbound::EmailPgRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 

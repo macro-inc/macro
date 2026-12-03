@@ -10,10 +10,10 @@ chrono = { workspace = true }
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }
 routine_program = { workspace = true }
-scheduled_action = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+scheduled_action_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 macro_uuid = { workspace = true }

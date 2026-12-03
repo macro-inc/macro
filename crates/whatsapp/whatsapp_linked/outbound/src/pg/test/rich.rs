@@ -1,10 +1,6 @@
 use super::*;
-use external_chat::domain::rich::{
-    Location, Poll, PollOption, PollVote, RichContent, SystemAction, SystemLine,
-};
-use external_chat::domain::timeline::{
-    ExternalChatMessageKind, ExternalChatPersonRef, ExternalChatPollOption, ExternalChatRichContent,
-};
+use {external_chat_core::rich::Location, external_chat_core::rich::Poll, external_chat_core::rich::PollOption, external_chat_core::rich::PollVote, external_chat_core::rich::RichContent, external_chat_core::rich::SystemAction, external_chat_core::rich::SystemLine};
+use {external_chat_core::timeline::ExternalChatMessageKind, external_chat_core::timeline::ExternalChatPersonRef, external_chat_core::timeline::ExternalChatPollOption, external_chat_core::timeline::ExternalChatRichContent};
 
 fn with(
     mut event: InboundEvent,

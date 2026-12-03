@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use macro_event_broker::MacroEventBroker;
+use macro_event_broker_core::MacroEventBroker;
 use rootcause::prelude::{Report, ResultExt as _};
 
 use soup_realtime_core::{

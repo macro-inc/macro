@@ -18,4 +18,4 @@ uuid = { workspace = true, features = ["js"] }
 chrono = { workspace = true }
 document_sub_type = { workspace = true }
 model_owner = { workspace = true }
-system_properties = { workspace = true }
+system_properties_core = {workspace = true, default-features = false}

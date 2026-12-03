@@ -3,10 +3,10 @@
 
 use std::collections::BTreeSet;
 
-use call::domain::models::CallPeople;
+use call_core::models::CallPeople;
 use properties_types::EntityType;
 use sqlx::PgPool;
-use system_properties::{CrmRecordLink, SystemPropertiesService};
+use {system_properties_core::model::CrmRecordLink, system_properties_core::service::SystemPropertiesService};
 use uuid::Uuid;
 
 use crm_core::call_links::CallRecordLinkStore;

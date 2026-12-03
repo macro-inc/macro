@@ -14,16 +14,7 @@ ai_tool = [
   "notification_core/ai_tool",
 ]
 # The HTTP routes.
-axum = [
-  "dep:axum",
-  "dep:macro_authorization",
-  "dep:model_error_response",
-  "dep:model_user",
-  "dep:serde_with",
-  "dep:utoipa",
-  "pagination_types/axum",
-  "notification_core/schema",
-]
+axum = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:model_user", "dep:serde_with", "dep:utoipa", "pagination_types/axum", "notification_core/schema"]
 
 [dependencies]
 notification_core = { workspace = true, default-features = false }
@@ -34,9 +25,6 @@ axum = { workspace = true, optional = true }
 chrono = { workspace = true }
 cowlike = { workspace = true }
 hmac = { workspace = true }
-macro_authorization = { workspace = true, features = [
-  "axum",
-], optional = true }
 macro_user_id = { workspace = true }
 entity_kind = { workspace = true }
 model_error_response = { workspace = true, optional = true }
@@ -56,6 +44,8 @@ utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 notification_service_url = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false, optional = true}
+macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 notification_core = { workspace = true, features = ["schema"], default-features = false }

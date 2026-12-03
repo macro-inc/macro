@@ -62,7 +62,7 @@ pub async fn refuse_inherited_access(
     entities: &[(macro_uuid::Uuid, &str)],
     sources: &[ProjectGrantSource],
 ) -> Result<(), sqlx::Error> {
-    if agent_correlation::context::may_share() {
+    if agent_attribution::context::may_share() {
         return Ok(());
     }
     let grants: Vec<EntityGrant<'_>> = entities
@@ -95,7 +95,7 @@ pub async fn refuse_filing(
     entity_type: EntityType,
     project_id: &macro_uuid::Uuid,
 ) -> Result<(), sqlx::Error> {
-    if agent_correlation::context::may_share() {
+    if agent_attribution::context::may_share() {
         return Ok(());
     }
     let project_ids = walk_up_project_tree(transaction, project_id).await?;
@@ -156,7 +156,7 @@ pub async fn refuse_unregistered_filing(
     let Some(to) = to.filter(|id| !id.is_empty() && Some(*id) != from) else {
         return Ok(());
     };
-    if agent_correlation::context::may_share() {
+    if agent_attribution::context::may_share() {
         return Ok(());
     }
     let reached = unregistered_reach(transaction, to).await?;

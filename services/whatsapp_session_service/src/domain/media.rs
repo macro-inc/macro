@@ -5,13 +5,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use external_chat::domain::models::ExternalChatError;
+use external_chat_core::models::ExternalChatError;
 use futures::future::join_all;
 use tokio::sync::{Notify, Semaphore, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
-use whatsapp_linked::domain::events::{MediaFailure, MediaImport, SessionScope};
-use whatsapp_linked::domain::session::SessionService;
+use {whatsapp_linked_core::events::MediaFailure, whatsapp_linked_core::events::MediaImport, whatsapp_linked_core::events::SessionScope};
+use whatsapp_linked_core::session::SessionService;
 
 use super::ports::{DownloadFailure, WhatsAppSession};
 
@@ -135,7 +135,7 @@ impl<Session: WhatsAppSession> MediaImports<Session> {
         &self,
         import: &MediaImport,
         failure: MediaFailure,
-    ) -> external_chat::domain::ports::ExternalChatResult<()> {
+    ) -> external_chat_core::ports::ExternalChatResult<()> {
         tracing::Span::current().record(
             "outcome",
             match failure {

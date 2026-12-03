@@ -3,7 +3,7 @@ use chrono::Utc;
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::TaskAssignedMetadata;
-use notification::domain::models::UserNotificationRow;
+use notification_core::models::UserNotificationRow;
 use serde_json::json;
 
 use super::GraphqlNotification;
@@ -26,7 +26,7 @@ fn raw_notification(metadata: serde_json::Value) -> UserNotificationRow<serde_js
         notification_event_type: "task_assigned".to_string(),
         entity: EntityType::Document.with_entity_string("document-1".to_string()),
         sent: true,
-        state: notification::domain::models::NotificationState::Unseen,
+        state: notification_core::models::NotificationState::Unseen,
         created_at: Utc::now(),
         viewed_at: None,
         updated_at: Utc::now(),

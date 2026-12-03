@@ -1,7 +1,7 @@
 //! The existing plan-upgrade regression against real billing/usage persistence.
 use crate::service_fakes::{FakeEntitlements, FakePayments, user};
 use ai_billing_core::{models::*, ports::*, service::BillingServiceImpl};
-use ai_usage::AiUsageEnforcement;
+use ai_usage_core::AiUsageEnforcement;
 use chrono::{DateTime, Utc};
 
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
@@ -18,10 +18,8 @@ async fn all_plan_upgrades_reset_the_real_snapshot_and_gate(pool: sqlx::PgPool) 
 async fn assert_upgrade_resets_snapshot_and_gate(pool: sqlx::PgPool, from: PlanTier, to: PlanTier) {
     use crate::{PgBillingRepo, PgUsageReader};
     use ai_billing_core::plan_change::PlanChange;
-    use ai_usage::outbound::PgUsageRepo;
-    use ai_usage::{
-        AiFeature, CompletionUsage, ModelPricing, Price, Usage, UsageAmount, UsageRepo,
-    };
+    use ai_usage_outbound::PgUsageRepo;
+    use {ai_usage_core::AiFeature, ai_usage_core::CompletionUsage, ai_usage_core::ModelPricing, ai_usage_core::Price, ai_usage_core::Usage, ai_usage_core::UsageAmount, ai_usage_core::UsageRepo};
     let payer = user(&format!("upgrade-{from:?}-{to:?}@x.com"));
     let ents = FakeEntitlements::default().with(Entitlement::personal(payer.clone(), from));
     let pricing = crate::pricing_fixture::pricing();

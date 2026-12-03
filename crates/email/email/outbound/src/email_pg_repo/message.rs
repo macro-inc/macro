@@ -603,7 +603,7 @@ pub(super) async fn process_scheduled_message(
             send_time,
             false,
             actor_id,
-            agent_correlation::context::current(),
+            agent_attribution::context::current(),
         )
         .execute(&mut *tx)
         .await?;

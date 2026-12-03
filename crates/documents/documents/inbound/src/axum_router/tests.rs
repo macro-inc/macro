@@ -9,24 +9,12 @@ use axum::{
 use bot_id::NonSystemBotId;
 use document_id::DocumentId;
 use embedding::embedding_provider::openai::TextEmbedding3Small;
-use entity_access::domain::{
-    models::{
-        AccessError, AccessLevel, BotAccessScope, BotId, BotReceiptScope, CallChannelInfo,
-        EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole, RequiredPermission,
-        TeamRole, UserTeamInfo,
-    },
-    ports::EntityAccessService,
-};
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::BotReceiptScope, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
 use entity_kind::Entity;
-use entity_registry::NonUserOwners;
+use entity_registry_core::NonUserOwners;
 use http_body_util::BodyExt;
 use lexical_client::LexicalClient;
-use macro_authorization::{
-    BOT_FOR_MACRO_USER_ID_HEADER, BOT_SCOPE_HEADER, BOT_TOKEN_HEADER, BotActingUserClaims,
-    BotAuthentication, BotScope, INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER,
-    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
-    MacroAuthorizationState, MacroUserAuthentication,
-};
+use {macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER, macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId, user_id::MacroUserIdStr};
 use model_owner::{CreationPrincipal, Owner};
 use model_user::UserContext;
@@ -244,7 +232,7 @@ impl FakeDocumentService {
 impl DocumentService for FakeDocumentService {
     async fn set_appearance(
         &self,
-        _receipt: entity_access::domain::models::EntityAccessReceipt<
+        _receipt: entity_access_core::models::EntityAccessReceipt<
             permissions_types::share_permission::access_level::EditAccessLevel,
         >,
         appearance: entity_kind::EntityAppearance,
@@ -330,7 +318,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn get_document(
         &self,
-        entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
     ) -> Result<GetDocumentResponseData, DocumentError> {
         let document_id = entity_access_receipt.entity().entity_id.clone();
         self.get_document_calls
@@ -344,7 +332,7 @@ impl DocumentService for FakeDocumentService {
     async fn get_document_location(
         &self,
         _document_context: &DocumentBasic,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
         _params: LocationQueryParams,
     ) -> Result<LocationResponseV3, DocumentError> {
         panic!("unexpected get_document_location call")
@@ -353,7 +341,7 @@ impl DocumentService for FakeDocumentService {
     async fn delete_document(
         &self,
         _entity_access_receipt: EntityAccessReceipt<
-            entity_access::domain::models::OwnerAccessLevel,
+            entity_access_core::models::OwnerAccessLevel,
         >,
         _project_id: Option<String>,
     ) -> Result<(), DocumentError> {
@@ -362,7 +350,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn get_document_text(
         &self,
-        entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
     ) -> Result<String, DocumentError> {
         self.get_text_calls
             .lock()
@@ -425,14 +413,14 @@ impl DocumentService for FakeDocumentService {
 
     async fn get_short_id(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
     ) -> Result<String, DocumentError> {
         panic!("unexpected get_short_id call")
     }
 
     async fn get_task_branch_name(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
         _document_name: String,
     ) -> Result<TaskBranchName, DocumentError> {
         panic!("unexpected get_task_branch_name call")
@@ -440,7 +428,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn get_task_identity(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
         _document_context: &DocumentBasic,
     ) -> Result<documents_core::models::TaskIdentity, DocumentError> {
         panic!("unexpected get_task_identity call")
@@ -448,7 +436,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn get_task_github_pull_requests(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
         _document_context: &DocumentBasic,
     ) -> Result<GithubPullRequestsResponse, DocumentError> {
         panic!("unexpected get_task_github_pull_requests call")
@@ -463,7 +451,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn edit_document(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
         _document_context: DocumentBasic,
         args: EditDocumentServiceArgs,
     ) -> Result<(), DocumentError> {
@@ -476,7 +464,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn update_task_status(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
         _credited_user: Option<MacroUserIdStr<'static>>,
         _source: Option<properties_types::service::property_change_source::PropertyChangeSource>,
         _status: &str,
@@ -486,7 +474,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn copy_document(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
         _document_context: DocumentBasic,
         principal: &CreationPrincipal,
         _document_name: String,
@@ -546,14 +534,14 @@ impl DocumentService for FakeDocumentService {
 
     async fn get_team_share(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::ViewAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::ViewAccessLevel>,
     ) -> Result<DocumentTeamShareResponse, DocumentError> {
         panic!("unexpected get_team_share call")
     }
 
     async fn set_team_share(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access::domain::models::EditAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::EditAccessLevel>,
         _share: bool,
     ) -> Result<DocumentTeamShareResponse, DocumentError> {
         panic!("unexpected set_team_share call")
@@ -561,7 +549,7 @@ impl DocumentService for FakeDocumentService {
 
     async fn set_skill_description(
         &self,
-        _entity_access_receipt: entity_access::domain::models::EntityAccessReceipt<
+        _entity_access_receipt: entity_access_core::models::EntityAccessReceipt<
             permissions_types::share_permission::access_level::EditAccessLevel,
         >,
         _description: documents_core::skill_description::SkillDescription,
@@ -855,7 +843,7 @@ impl EntityAccessService for FakeEntityAccessService {
         EntityAccessReceipt::try_new_authenticated_user(
             MacroUserIdStr::try_from(user_id.as_ref().to_string())
                 .expect("test user id should be valid"),
-            entity_access::domain::models::Entity {
+            entity_access_core::models::Entity {
                 entity_id: entity_id.to_string(),
                 entity_type,
             },
@@ -881,7 +869,7 @@ impl EntityAccessService for FakeEntityAccessService {
         EntityAccessReceipt::try_new_bot(
             bot_id.into_storage_id(),
             scope,
-            entity_access::domain::models::Entity {
+            entity_access_core::models::Entity {
                 entity_id: entity_id.to_string(),
                 entity_type,
             },
@@ -1019,10 +1007,10 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<macro_authorization::ValidatedCredential, Report<MacroAuthorizationError>> {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
-            .map(macro_authorization::ValidatedCredential::session)
+            .map(macro_authorization_core::models::ValidatedCredential::session)
     }
 
     async fn authorize_internal(
@@ -1063,7 +1051,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
             acting_user: acting_user
                 .and_then(|claims| claims.user_id)
                 .map(|user_id| MacroUserAuthentication {
-                    origin: macro_authorization::CredentialOrigin::Bot,
+                    origin: macro_authorization_core::models::CredentialOrigin::Bot,
                     agent_id: None,
                     agent_via: None,
                     routine_id: None,
@@ -1149,8 +1137,8 @@ fn canvas_routes(
                 worker_url.to_string(),
             ),
         ),
-        admission: Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
-        recorder: Arc::new(ai_usage::NoOpUsageRecorder),
+        admission: Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+        recorder: Arc::new(ai_usage_core::NoOpUsageRecorder),
         images: Arc::new(FakeCanvasImages::default()),
     }
 }
@@ -1217,8 +1205,8 @@ fn test_state(
                     "http://localhost/unused-editing-worker".to_string(),
                 ),
             ),
-            Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
         )),
         #[cfg(feature = "ai_tools")]
         editing_worker: Arc::new(
@@ -1227,7 +1215,7 @@ fn test_state(
             ),
         ),
         #[cfg(feature = "ai_tools")]
-        messages: Arc::new(messages::domain::api::MockMessageServiceApi::new()),
+        messages: Arc::new(messages_core::api::MockMessageServiceApi::new()),
         spreadsheet: Arc::new(documents_core::spreadsheet::SpreadsheetService::new(
             document_service.clone(),
             Arc::new(
@@ -1248,8 +1236,8 @@ fn test_state(
                 ),
             ),
             "unused-jwt-secret".to_string(),
-            Arc::new(ai_billing::domain::admission::DisabledAiAdmissionService),
-            Arc::new(ai_usage::NoOpUsageRecorder),
+            Arc::new(ai_billing_core::admission::DisabledAiAdmissionService),
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
         )),
         #[cfg(feature = "ai_tools")]
         presentations: Arc::new(documents_core::presentation::PresentationService::new(
@@ -2433,8 +2421,8 @@ async fn missing_email_attachment_is_a_coded_not_found() {
 /// the path is the same either way, so the handler reads the body.
 #[tokio::test]
 async fn a_scoped_session_edits_a_document_but_not_its_sharing() {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let (router, documents, _, _) = test_router();
     let edit = |body: Value| {

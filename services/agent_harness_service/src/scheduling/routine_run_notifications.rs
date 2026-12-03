@@ -12,9 +12,9 @@ use std::sync::Arc;
 
 use entity_kind::EntityType;
 use model_notifications::{RoutineRunFinishedMetadata, RoutineRunOutcome};
-use notification::domain::models::SendNotificationRequestBuilder;
-use notification::domain::service::NotificationIngress;
-use scheduled_action::domain::ports::{FinishedRoutineRun, RoutineRunObserver, RunEnd};
+use notification_core::models::SendNotificationRequestBuilder;
+use notification_core::service::NotificationIngress;
+use {scheduled_action_core::ports::FinishedRoutineRun, scheduled_action_core::ports::RoutineRunObserver, scheduled_action_core::ports::RunEnd};
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
 

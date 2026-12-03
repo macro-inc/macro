@@ -1,6 +1,6 @@
 //! Broker envelopes and publication for committed message facts.
 
-use macro_event_broker::MacroEvent;
+use macro_event_broker_core::MacroEvent;
 use messages_core::events::{
     MessageAttachmentCreatedMetadata, MessageAttachmentRemovedMetadata, MessageDeletedMetadata,
     MessageMentionedMetadata, MessagePatchedMetadata, MessagePostedMetadata,
@@ -27,7 +27,7 @@ impl<Broker> BrokerMessagePublisher<Broker> {
 }
 
 #[cfg(feature = "ports")]
-impl<Broker: macro_event_broker::MacroEventBroker> messages_core::ports::MessageEventPublisher
+impl<Broker: macro_event_broker_core::MacroEventBroker> messages_core::ports::MessageEventPublisher
     for BrokerMessagePublisher<Broker>
 {
     async fn publish(

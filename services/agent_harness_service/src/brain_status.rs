@@ -7,7 +7,7 @@
 //! route, but neither held while a person drives the agent's computer nor
 //! admitted to spend credits: the report is free and its line is what the
 //! driver's viewer shows. The line itself lives in `team_agents`
-//! ([`team_agents::domain::activity`]).
+//! ([`team_agents_core::activity`]).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,9 +22,7 @@ use axum::{
 };
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
 use serde::{Deserialize, Serialize};
-use team_agents::domain::activity::{
-    ActivityAudience, ActivityKind, ActivityLine, ActivityReport, ActivityReports, ActivityStore,
-};
+use {team_agents_core::activity::ActivityAudience, team_agents_core::activity::ActivityKind, team_agents_core::activity::ActivityLine, team_agents_core::activity::ActivityReport, team_agents_core::activity::ActivityReports, team_agents_core::activity::ActivityStore};
 use tracing::{Instrument as _, field::Empty};
 
 use crate::anthropic_gateway::brain::{BrainAuthenticator, BrainRollout, PgBrainAuthenticator};

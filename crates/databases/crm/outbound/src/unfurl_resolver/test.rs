@@ -1,5 +1,5 @@
 use super::*;
-use unfurl::domain::models::{GetUnfurlResponse, UnfurlErr};
+use {unfurl_core::models::GetUnfurlResponse, unfurl_core::models::UnfurlErr};
 
 struct WebsiteMetadata(GetUnfurlResponse);
 

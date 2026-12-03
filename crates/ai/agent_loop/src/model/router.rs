@@ -21,7 +21,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use ai_toolset::RequestContext;
-use ai_usage::{UsageContext, UsageRecorder};
+use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use futures::StreamExt;
 use google_generative_ai_api_url::GoogleGenerativeAiApiUrl;
 use macro_env_var::env_var;

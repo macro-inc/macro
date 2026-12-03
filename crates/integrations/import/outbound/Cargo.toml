@@ -12,16 +12,11 @@ anyhow = { workspace = true }
 async-trait = { workspace = true }
 chrono = { workspace = true }
 connection_gateway_client = { workspace = true }
-connectors = { workspace = true }
 databases_types = { workspace = true }
 dateparser = { workspace = true }
 entity_kind = { workspace = true }
-feature_flags = { workspace = true }
-import_attio = { workspace = true }
 import_core = { workspace = true, default-features = false }
-import_notion = { workspace = true }
 macro_user_id = { workspace = true }
-properties = { workspace = true, features = ["ports"] }
 properties_types = { workspace = true }
 regex = { workspace = true }
 rootcause = { workspace = true }
@@ -29,19 +24,25 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+connectors_core = {workspace = true, default-features = false}
+connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+import_attio_core = {workspace = true, default-features = false}
+import_attio_outbound = {workspace = true, default-features = false}
+import_notion_core = {workspace = true, default-features = false}
+properties_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 agent_runtime_protocol = { workspace = true }
 agent_session_core = { workspace = true, default-features = false }
 ai_usage_core = { workspace = true, default-features = false }
 futures = { workspace = true }
-import_attio = { workspace = true, features = ["standin"] }
 import_core = { workspace = true, default-features = false, features = ["test-utils"] }
 import_hubspot_core = { workspace = true, default-features = false }
 import_notion_core = { workspace = true, default-features = false }
 import_tracker_core = { workspace = true, default-features = false }
 tokio-util = { workspace = true, features = ["rt"] }
-connectors = { workspace = true, features = ["test-fakes"] }
 macro_db_migrator = { workspace = true }
 strum = { workspace = true }
 tokio = { workspace = true }

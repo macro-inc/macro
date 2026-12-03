@@ -9,7 +9,6 @@ name = "ai-billing"
 path = "src/main.rs"
 
 [dependencies]
-ai_billing = { workspace = true, features = ["pg-admission"] }
 clap = { workspace = true }
 macro_env_var = { workspace = true }
 macro_user_id = { workspace = true }
@@ -19,7 +18,9 @@ sqlx = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-teams = { workspace = true, features = ["ai_billing"] }
+ai_billing_core = {workspace = true, features = ["pg-admission"], default-features = false}
+ai_billing_outbound = {workspace = true, features = ["pg-admission"], default-features = false}
+teams_outbound = {workspace = true, features = ["ai_billing", "outbound"], default-features = false}
 
 [package.metadata.cargo-shear]
 # `macro_env_var` macros expand to `#[tracing::instrument]`.

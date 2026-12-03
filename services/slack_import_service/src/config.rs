@@ -1,7 +1,7 @@
 //! Environment-backed startup configuration. Queue/URL overrides use shared types.
 
 use datastore_env_vars::DatabaseUrl;
-use slack_integration::{domain::models::ImportError, inbound::worker::WorkerConfig};
+use {slack_integration_core::models::ImportError, slack_integration_inbound::worker::WorkerConfig};
 
 #[cfg(test)]
 mod test;

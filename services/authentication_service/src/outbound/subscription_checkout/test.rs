@@ -7,13 +7,13 @@ use axum::{
 };
 use std::collections::HashMap;
 use std::{collections::VecDeque, sync::Mutex};
-use teams::domain::model::SeatPlan;
+use teams_core::model::SeatPlan;
 
 fn request() -> CheckoutRequest<'static> {
     CheckoutRequest {
         user_id: MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap(),
         plan: SeatPlan::Premium,
-        interval: teams::domain::model::BillingCadence::Month,
+        interval: teams_core::model::BillingCadence::Month,
         seats: std::num::NonZeroU64::MIN,
         onboarding_trial: true,
         success_url: "https://macro.com/app/onboarding?subscriptionSuccess=true".into(),
@@ -179,11 +179,11 @@ async fn stub_gateway(
         Arc::new(stripe::Client::from_url(url.as_str(), "sk_test_fixture")),
         Arc::new(()),
         SeatPrices {
-            premium: teams::outbound::sdk::PlanPrices {
+            premium: teams_outbound::sdk::PlanPrices {
                 monthly: Some(stripe::PriceId::from_str("price_test").unwrap()),
                 ..Default::default()
             },
-            business: teams::outbound::sdk::PlanPrices {
+            business: teams_outbound::sdk::PlanPrices {
                 monthly: Some(stripe::PriceId::from_str("price_business").unwrap()),
                 yearly: Some(stripe::PriceId::from_str("price_business_year").unwrap()),
                 legacy: Vec::new(),

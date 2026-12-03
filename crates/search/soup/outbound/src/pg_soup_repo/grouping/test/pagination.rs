@@ -78,13 +78,13 @@ async fn fanout_caps_counts_and_tied_cursor_pages(pool: Pool<Postgres>) -> anyho
         };
         sqlx::query!(
             "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES ($1, $2, 'TASK', $3, $4) ON CONFLICT DO NOTHING",
-            Uuid::now_v7(), id, system_properties::SystemPropertyKey::ASSIGNEES_UUID, values,
+            Uuid::now_v7(), id, system_properties_core::model::SystemPropertyKey::ASSIGNEES_UUID, values,
         ).execute(&pool).await?;
     }
     for entity_type in [None, Some("TASK".to_string())] {
         let grouping = GroupingConfig {
             field: GroupByField::Property {
-                property_definition_id: system_properties::SystemPropertyKey::ASSIGNEES_UUID,
+                property_definition_id: system_properties_core::model::SystemPropertyKey::ASSIGNEES_UUID,
                 entity_type,
                 bucketing: None,
             },
@@ -171,7 +171,7 @@ async fn fanout_caps_counts_and_tied_cursor_pages(pool: Pool<Postgres>) -> anyho
             exclude_frecency: true,
             grouping: GroupingConfig {
                 field: GroupByField::Property {
-                    property_definition_id: system_properties::SystemPropertyKey::ASSIGNEES_UUID,
+                    property_definition_id: system_properties_core::model::SystemPropertyKey::ASSIGNEES_UUID,
                     entity_type: None,
                     bucketing: None,
                 },

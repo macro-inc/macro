@@ -1,18 +1,10 @@
 use super::*;
 use async_trait::async_trait;
 use chrono::{Duration, Utc};
-use entity_access::domain::models::{
-    AccessLevel, ViewAccessLevel as MessageView, ViewAccessLevel as MessageWrite,
-};
-use entity_access::domain::models::{
-    Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
-};
-use external_chat::domain::{
-    ports::{ChatEffect, ChatPublisher, EffectsRepository, Origin, SendRateLimiter},
-    service::ExternalChatService,
-    timeline::TimelineRepository,
-};
-use external_chat::outbound::pg::PgExternalChatRepository;
+use {entity_access_core::models::AccessLevel, entity_access_core::models::ViewAccessLevel as MessageView, entity_access_core::models::ViewAccessLevel as MessageWrite};
+use {entity_access_core::models::Entity, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType};
+use {external_chat_core::ports::ChatEffect, external_chat_core::ports::ChatPublisher, external_chat_core::ports::EffectsRepository, external_chat_core::ports::Origin, external_chat_core::ports::SendRateLimiter, external_chat_core::service::ExternalChatService, external_chat_core::timeline::TimelineRepository};
+use external_chat_outbound::pg::PgExternalChatRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use std::sync::Arc;
 use whatsapp_linked_core::{
@@ -197,7 +189,7 @@ fn text(event: u128, sender: &str, source: &str, body: &str) -> InboundEvent {
     }
 }
 
-fn receipt<T: entity_access::domain::models::RequiredPermission>(
+fn receipt<T: entity_access_core::models::RequiredPermission>(
     user: &str,
     chat_id: Uuid,
 ) -> EntityAccessReceipt<T> {
@@ -678,12 +670,12 @@ async fn a_dispatched_send_becomes_unknown_after_takeover_and_settles_from_its_e
         ExternalChatError::Forbidden
     ));
     let bot_receipt = EntityAccessReceipt::<MessageWrite>::try_new(
-        EntityAccessAuth::Bot(entity_access::domain::models::BotReceiptAuth::new(
+        EntityAccessAuth::Bot(entity_access_core::models::BotReceiptAuth::new(
             "bot|00000000-0000-0000-0000-000000000123"
                 .to_owned()
                 .try_into()
                 .unwrap(),
-            entity_access::domain::models::BotReceiptScope::User {
+            entity_access_core::models::BotReceiptScope::User {
                 acting_user: ALICE.to_owned().try_into().unwrap(),
             },
         )),

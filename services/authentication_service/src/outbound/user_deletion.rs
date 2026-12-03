@@ -2,17 +2,17 @@
 
 use std::{sync::Arc, time::Duration};
 
-use contacts::domain::ports::ContactListIngress;
+use contacts_core::ports::ContactListIngress;
 use document_storage_service_client::DocumentStorageServiceClient;
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
-use onboarding::domain::ports::OnboardingRepo;
+use onboarding_core::ports::OnboardingRepo;
 use rootcause::{
     Report,
     prelude::{IntoRootcause, ResultExt},
 };
 use sqlx::PgPool;
-use teams::domain::team_repo::TeamService;
+use teams_core::team_repo::TeamService;
 use uuid::Uuid;
 
 use crate::service::user::delete_user::UserDeletionGateway;
@@ -20,7 +20,7 @@ use crate::service::user::delete_user::UserDeletionGateway;
 /// HTTP, in-process team service, onboarding repository, contacts queue,
 /// Stripe, and database adapter composed at authentication-service startup.
 pub struct UserDeletionAdapter<
-    T: TeamService<teams::StripeSdk>,
+    T: TeamService<stripe_sdk_types::StripeSdk>,
     O: OnboardingRepo,
     C: ContactListIngress,
 > {
@@ -37,7 +37,7 @@ pub struct UserDeletionAdapter<
     agent_mailboxes: crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
 }
 
-impl<T: TeamService<teams::StripeSdk>, O: OnboardingRepo, C: ContactListIngress>
+impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactListIngress>
     UserDeletionAdapter<T, O, C>
 {
     /// Construct a bounded HTTP client. Redirects must not turn a failed
@@ -109,7 +109,7 @@ impl<T: TeamService<teams::StripeSdk>, O: OnboardingRepo, C: ContactListIngress>
     }
 }
 
-impl<T: TeamService<teams::StripeSdk>, O: OnboardingRepo, C: ContactListIngress> UserDeletionGateway
+impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactListIngress> UserDeletionGateway
     for UserDeletionAdapter<T, O, C>
 {
     async fn delete_scheduled_actions(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {

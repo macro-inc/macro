@@ -1,4 +1,4 @@
-use channels::domain::broker_events::{ChannelMacroEvent, ChannelParticipantAddedMetadata};
+use {channels_core::broker_events::ChannelMacroEvent, channels_core::broker_events::ChannelParticipantAddedMetadata};
 use entity_kind::Entity;
 
 use super::*;

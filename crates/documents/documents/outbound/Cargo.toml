@@ -31,14 +31,7 @@ attachment = [
   "ports",
   "documents_core/attachment",
 ]
-axum = [
-  "dep:base64",
-  "dep:entity_registry",
-  "dep:lexical_client",
-  "entity_registry/axum",
-  "schema",
-  "documents_core/axum",
-]
+axum = ["dep:base64", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:lexical_client", "entity_registry_core/axum", "entity_registry_inbound/axum", "schema", "documents_core/axum"]
 backfill_binary = [
   "markdown_init",
   "outbound",
@@ -70,28 +63,13 @@ inbound = [
   "documents_core/inbound",
 ]
 markdown_init = ["dep:lexical_client"]
-outbound = [
-  "activity/outbound",
-  "dep:aws-sdk-s3",
-  "dep:base64",
-  "dep:entity_access_db_utils",
-  "dep:entity_registry",
-  "dep:entity_registry_db_utils",
-  "dep:hex",
-  "dep:redis",
-  "dep:share_permission_db_utils",
-  "dep:sqlx",
-  "ports",
-  "documents_core/outbound",
-]
+outbound = ["activity_core/outbound", "activity_outbound/outbound", "dep:aws-sdk-s3", "dep:base64", "dep:entity_access_db_utils", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:entity_registry_db_utils", "dep:hex", "dep:redis", "dep:share_permission_db_utils", "dep:sqlx", "ports", "documents_core/outbound"]
 ports = ["dep:tokio", "dep:tokio-retry", "documents_core/ports"]
 schema = ["macro_user_id/schema", "pptx_engine?/openapi", "documents_core/schema"]
 service = ["ports", "documents_core/service"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-activity = { workspace = true }
-agent_correlation = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }
 aws-sdk-s3 = { workspace = true, optional = true }
@@ -102,7 +80,6 @@ document_sub_type = { workspace = true, default-features = true }
 documents_core = { workspace = true, default-features = false }
 entity_access_db_utils = { workspace = true, optional = true }
 entity_kind = { workspace = true }
-entity_registry = { workspace = true, optional = true }
 entity_registry_db_utils = { workspace = true, optional = true }
 futures = { workspace = true }
 hex = { workspace = true, optional = true }
@@ -133,14 +110,19 @@ tokio = { workspace = true, optional = true }
 tokio-retry = { workspace = true, optional = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
+activity_core = {workspace = true, default-features = false}
+activity_outbound = {workspace = true, default-features = false}
+agent_attribution = {workspace = true}
+entity_registry_core = {workspace = true, default-features = false, optional = true}
+entity_registry_inbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 axum = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 macro_env_var = { workspace = true }
-macro_event_broker = { workspace = true, default-features = true }
 mockall = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
 wiremock = { workspace = true }
+macro_event_broker_core = {workspace = true, default-features = false}

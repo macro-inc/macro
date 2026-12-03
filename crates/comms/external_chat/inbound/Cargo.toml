@@ -5,21 +5,14 @@ publish = false
 version = "0.1.0"
 
 [features]
-ports = ["entity_access/ports", "external_chat_core/ports"]
-outbound = ["entity_access/ports", "ports", "external_chat_core/outbound"]
-inbound = [
-  "entity_access/inbound",
-  "ports",
-  "external_chat_core/schema",
-  "external_chat_core/inbound",
-]
+ports = ["entity_access_core/ports", "external_chat_core/ports"]
+outbound = ["entity_access_core/ports", "ports", "external_chat_core/outbound"]
+inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "external_chat_core/schema", "external_chat_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true, features = ["multipart"] }
-entity_access = { workspace = true, features = ["inbound", "ports"] }
 external_chat_core = { workspace = true, default-features = false, features = ["inbound", "ports", "schema"] }
-macro_authorization = { workspace = true, features = ["axum"] }
 permissions_types = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -27,6 +20,10 @@ serde_json = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
+entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = false}
+entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -16,18 +16,8 @@ use bots_core::{
     },
     ports::{BotError, BotService},
 };
-use entity_access::{
-    domain::{
-        models::{EntityAccessReceipt, MemberParticipantRole},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::ChannelAccessLevelExtractor,
-};
-use macro_authorization::{
-    AccountHolderOrInternal, AnyPrincipal, BotOnly, CredentialAttribution, MacroAuthorization,
-    MacroAuthorizationExtractor, MacroAuthorizationService, MacroAuthorizationState,
-    UserOrInternal, is_program_run,
-};
+use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberParticipantRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::ChannelAccessLevelExtractor};
+use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::BotOnly, macro_authorization_core::models::CredentialAttribution, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::is_program_run};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use serde::Deserialize;
