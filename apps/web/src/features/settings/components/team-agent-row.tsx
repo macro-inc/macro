@@ -43,7 +43,7 @@ export function TeamAgentRow(props: {
             <div class="text-sm font-medium text-ink truncate">
               {props.agent.name}
             </div>
-            <AgentTag />
+            <AgentTag userId={props.agent.userId} />
           </div>
           <div class="text-xs text-ink-muted truncate">
             {props.agent.jobDescription}

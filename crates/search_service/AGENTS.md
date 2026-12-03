@@ -113,10 +113,14 @@ per-entity-type search plus a unified search across them — mounted into
   keep trashed items until a purge (projects leave the index on trash).
   Enrichment drops a document, chat or project hit whose row has `deletedAt`,
   as it drops a hit whose row is gone, so the SDK, the API, the AI tools and
-  the web app get the same results. The web mapper still checks
-  `metadata.deleted_at`: saved AI chats render their stored search results
-  through it, and older ones hold trashed hits. `/search/simple` returns hits
-  unenriched and is not covered.
+  the web app get the same results. It drops an email thread whose latest
+  message is in the trash (`get_thread_summary_info`): a Gmail TRASH label,
+  an Outlook Deleted Items folder, or an Outlook trash Macro accepted and the
+  provider has not confirmed (`email_pending_mailbox_state`), so a thread
+  trashed in Macro leaves results before the indexer removes it. The web
+  mapper still checks `metadata.deleted_at`: saved AI chats render their
+  stored search results through it, and older ones hold trashed hits.
+  `/search/simple` returns hits unenriched and is not covered.
 - A phrase is quoted with straight or curly double quotes
   (`terms::is_phrase_quote`), since phones and Macs type `“ ”` and `„ “` for
   `"`. The web app reads a query's quotes too, to gate empty searches and pick

@@ -4,8 +4,6 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-
-import type { ComputerSize } from './computerSize';
 import type { ComputerStatusBilling } from './computerStatusBilling';
 import type { ComputerStatusCancelsAt } from './computerStatusCancelsAt';
 import type { ComputerStatusCompReason } from './computerStatusCompReason';
@@ -70,8 +68,6 @@ buyer, finish its setup and manage its Claude account. */
   setup?: ComputerStatusSetup;
   /** When the team finished the guided setup; null while it is unfinished. */
   setupCompletedAt?: ComputerStatusSetupCompletedAt;
-  /** Purchased catalog size. */
-  size: ComputerSize;
   /** Observed guest status. */
   status: ComputerStatusKind;
   /** Virtual CPU count. */

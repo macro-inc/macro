@@ -1,7 +1,5 @@
 use super::*;
-use hosted_runtimes::domain::size::{
-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
-};
+use hosted_runtimes::domain::spec::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
 use std::str::FromStr;
 use uuid::Uuid;
 
@@ -49,7 +47,6 @@ fn billing() -> SubscriptionBillingFacts {
                 id: ComputerId::new_from_uuid(Uuid::from_u128(1)),
                 catalog_entry: CatalogEntry {
                     id: CatalogEntryId::try_new("large@2026-10".to_owned()).unwrap(),
-                    size: ComputerSize::Large,
                     resources: ComputerResources {
                         vcpus: Vcpus::new(8),
                         memory_gib: MemoryGib::new(16),
@@ -65,7 +62,6 @@ fn billing() -> SubscriptionBillingFacts {
                 id: ComputerId::new_from_uuid(Uuid::from_u128(2)),
                 catalog_entry: CatalogEntry {
                     id: CatalogEntryId::try_new("standard@2026-10".to_owned()).unwrap(),
-                    size: ComputerSize::Standard,
                     resources: ComputerResources {
                         vcpus: Vcpus::new(4),
                         memory_gib: MemoryGib::new(8),
@@ -196,7 +192,7 @@ fn metadata_links_a_computer_without_inferring_its_size_from_a_new_price() {
         .iter()
         .find(|row| row.computer_id == Some(Uuid::from_u128(1)))
         .unwrap();
-    assert_eq!(row.size, Some(ComputerSize::Large));
+    assert_eq!(row.name, "Build box");
     assert_eq!(row.amount, 10000);
 }
 

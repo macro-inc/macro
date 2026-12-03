@@ -5,7 +5,7 @@ use std::str::FromStr;
 
 #[tokio::test]
 async fn catalog_changes_only_apply_to_new_purchases() {
-    use crate::domain::size::{
+    use crate::domain::spec::{
         CatalogEntry, CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus,
     };
     let service = ComputerService::new(
@@ -23,29 +23,26 @@ async fn catalog_changes_only_apply_to_new_purchases() {
             purchase_key: key("buy-dialog-1"),
             team_id: TEAM,
             created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-            size: ComputerSize::Standard,
             name: None,
             extra_items: vec![],
         })
         .await
         .unwrap()
         .computer_id();
-    let service = service.with_catalog(vec![CatalogEntry {
+    let service = service.with_offer(CatalogEntry {
         id: CatalogEntryId::try_new("standard@2026-12".to_owned()).unwrap(),
-        size: ComputerSize::Standard,
         resources: ComputerResources {
             vcpus: Vcpus::new(6),
             memory_gib: MemoryGib::new(12),
             disk_gib: DiskGib::new(150),
         },
-    }]);
+    });
     let second = service
         .purchase(PurchaseRequest {
             billing: PurchaseBilling::Stripe,
             purchase_key: key("buy-dialog-2"),
             team_id: TEAM,
             created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-            size: ComputerSize::Standard,
             name: None,
             extra_items: vec![],
         })
@@ -170,13 +167,12 @@ async fn price_rotation_does_not_cancel_an_existing_paid_computer() {
 }
 
 #[test]
-fn catalog_accessors_return_the_composed_catalog_without_billing() {
-    use crate::domain::size::{
+fn the_offer_accessor_returns_the_composed_offer_without_billing() {
+    use crate::domain::spec::{
         CatalogEntry, CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus,
     };
     let entry = CatalogEntry {
         id: CatalogEntryId::try_new("standard@custom".to_owned()).unwrap(),
-        size: ComputerSize::Standard,
         resources: ComputerResources {
             vcpus: Vcpus::new(6),
             memory_gib: MemoryGib::new(12),
@@ -193,13 +189,8 @@ fn catalog_accessors_return_the_composed_catalog_without_billing() {
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     )
-    .with_catalog(vec![entry.clone()]);
+    .with_offer(entry.clone());
 
-    assert_eq!(service.catalog(), std::slice::from_ref(&entry));
-    assert_eq!(service.size_spec(ComputerSize::Standard).unwrap(), &entry);
-    assert!(matches!(
-        service.size_spec(ComputerSize::Large),
-        Err(ComputerError::SizeNotOffered)
-    ));
+    assert_eq!(service.offer(), &entry);
     assert!(service.billing.calls.lock().unwrap().is_empty());
 }

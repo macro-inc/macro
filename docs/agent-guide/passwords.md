@@ -112,6 +112,14 @@ hidden when the agent vault is off (it needs both `enable-agent-teammates` and
 `enable-passwords-v1`) or the viewer can't review, and ordinary
 sharing never lists agents.
 
+An item an agent pinned for credential use shows an Agent use row to everyone
+who can see the item: "Agents may send this to: slack.com (Bearer)", or the
+header name in place of Bearer. People who can edit the item see Clear ("Clear
+agent hosts"), which asks in a confirmation dialog (a drawer on phones) and
+then removes the pin; the next agent to use the item pins hosts again. A
+refused clear closes the dialog, keeps the row and shows the failure at the
+top of the pane.
+
 ## Importing from 1Password or Bitwarden
 
 The New menu (desktop sidebar and list header) and the phone's floating New end

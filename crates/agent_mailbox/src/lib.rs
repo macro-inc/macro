@@ -5,6 +5,8 @@
 //!
 //! Mail is hosted by a provider behind a provider-neutral port
 //! ([`domain::ports::MailProvider`]), called with one server-side credential.
+//! Mail arriving wakes the agent through [`domain::arrivals`]: the provider's
+//! signed webhook, a screen in code, an outbox, `mail.received`, and a wake.
 //!
 //! # Architecture
 //!
@@ -17,5 +19,6 @@ pub mod domain;
 pub mod inbound;
 #[cfg(feature = "outbound")]
 pub mod outbound;
+mod trace_context;
 #[cfg(feature = "wire")]
 pub mod wire;

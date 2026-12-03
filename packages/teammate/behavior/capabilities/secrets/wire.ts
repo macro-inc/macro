@@ -11,6 +11,7 @@ import { z } from 'zod';
 import type {
   CredentialScheme as CredentialSchemeType,
   CredentialUse as CredentialUseType,
+  SecretFieldName,
 } from '../../contracts.ts';
 
 /** Every item kind the vault has: exactly the SDK's, which the type checks both ways. */
@@ -35,6 +36,20 @@ export type SecretField = FieldOf<AgentKind>;
 
 /** The field each agent kind can't be created without. */
 export const requiredField = { login: 'password', api: 'secret' } as const;
+
+/**
+ * Every field an agent may copy or write, as one schema: exactly the
+ * contract's `SecretFieldName`, and exactly the fields of `kindFields`,
+ * which the types check both ways.
+ */
+export const SecretFieldSchema = z.enum({
+  username: 'username',
+  password: 'password',
+  key: 'key',
+  secret: 'secret',
+} as const satisfies { readonly [Field in SecretFieldName]: Field } & {
+  readonly [Field in SecretField]: Field;
+});
 
 export const isAgentKind = (kind: ItemKind): kind is AgentKind =>
   kind in kindFields;

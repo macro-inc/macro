@@ -18,6 +18,7 @@ replace it later.
 flowchart LR
   A[agent: SDK, MCP code mode, starter-agent mailbox capability] -- agent's own credential --> R[/email/agent-mailbox/]
   T[authentication_service: agent removed or account deleted] -- internal key --> I[/internal/agent-mailboxes/user/agent/]
+  O[authentication_service team_agents: team admin reads, after its admin check] -- internal key, GET only --> I
   R --> S[AgentMailboxService]
   I --> S
   S --> P[(agent_mailboxes, agent_mailbox_sends)]
@@ -31,6 +32,7 @@ flowchart LR
 | Routes and wire bodies | `crates/agent_mailbox/src/inbound`, `src/wire.rs` |
 | Host | `services/email_service` (`composition/agent_mailboxes.rs`) |
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
+| Read-only callers | the same adapter, for `team_agents`' `/team_agents/{agent}/mailbox` routes (admins of the agent's team); never makes a mailbox |
 | Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
 
 ## Decisions
@@ -95,11 +97,115 @@ flowchart LR
   too, and a create that finds the row gone deletes what it made.
 - The release route's parameter is `user_id`, so request spans redact it.
 
+## Mail arriving
+
+```text
+provider webhook (message.received, signed)
+  -> email_service POST /email/agent-mailbox/webhooks/deadsimple
+       verify HMAC over "<timestamp>.<body>" + 5-minute window
+       read the message back (inbound, in that mailbox, injection verdict)
+       screen in code -> agent_mailbox_messages (index + dedupe + outbox), one row
+  -> relay (every 2 s): Kafka macro.agent_mail mail.received (once), then
+       agent_harness POST /internal/computers/agents/{user_id}/wake (cause mail_received)
+  -> webhook crate -> the agent's own SSE stream
+  -> teammate mailbox capability: one turn per message, in the mail's trace
+       on (re)connect: GET /email/agent-mailbox/arrivals?after=<eventId> catches up
+```
+
+- **One account-wide webhook.** Registered once per environment (no inbox
+  list, so it covers every mailbox and never meets the provider's 100-inbox
+  cap). The URL is `EmailServiceUrl` followed by the route. See the runbook
+  below.
+- **A delivery is a hint.** Only the mailbox and message ids are read from its
+  body (the provider's documented shapes differ); the message is read back
+  through the mailbox's own path and must be inbound mail in that mailbox. A
+  message the provider can't serve yet answers `503`, so it redelivers.
+- **Screened in code, before any model.** Automated mail (`Auto-Submitted`
+  other than `no`, `Precedence: bulk|list|junk`, `List-Id`, `List-Unsubscribe`,
+  no-reply senders) is recorded and never published or woken; it is listed in
+  the Mail pane. Mail the provider rates a high injection risk is never silent:
+  it is published and wakes the computer like any other, and the teammate's
+  code (no model turn) DMs the owner that it was screened out and why, by
+  message id only. Medium risk wakes the agent, whose guidance is to tell its
+  owner rather than act on it.
+- **Outbox.** The row recording a message is its dedupe (the provider may
+  redeliver for a day) and the relay's work. The relay publishes once, then
+  wakes the computer (a hibernated one is restored), and marks the row once the
+  wake succeeds; a failed wake retries only the wake, with backoff. A message is
+  claimed for five minutes, longer than a whole relay round.
+- **One index of the mailbox.** The same table, `agent_mailbox_messages`, holds
+  every message in the mailbox, so it is listed and opened without a provider
+  call: received mail when the webhook records it, sent mail and replies when
+  the agent sends them, and older mail from one walk of the provider's
+  listing per mailbox (which never wakes anyone and never changes a row's
+  wake). Rows live until the mailbox is released. Their content is untrusted
+  mail, stored for display only and kept out of events, spans and wake text.
+- **Catch-up is exact.** An agent whose stream was down (dropped, restarted,
+  hibernated) reads the arrivals that woke it after its last cursor
+  (`GET /email/agent-mailbox/arrivals`): exactly the messages `mail.received`
+  names, never screened mail. It handles each message once, whether it learned
+  of it from the event, from catch-up, or both.
+- **One trace.** The webhook's span is stored with the row; the relay's span is
+  its child, the Kafka record carries it, and the event's `traceparent` makes the
+  agent's turn its child too.
+- **Rotation.** No second secret: register a new webhook (or rotate at the
+  provider), then update Doppler; deliveries refused in between are redelivered
+  by the provider for up to a day.
+
+- **One walk per mailbox.** Mail the webhook never recorded (from before
+  the webhook existed, or delivered while email_service could not take it)
+  is indexed by a walker in email_service: every 30 seconds it claims a
+  ready mailbox never walked (`agent_mailboxes.index_walked_at` null, held
+  for five minutes by `index_walk_after`), reads every page of its provider
+  listing (at most 20, with a warning past that) and marks it walked. A
+  failed walk is retried once its claim runs out; a mailbox the provider no
+  longer has is logged as an error and marked walked, so it is not retried
+  forever. A new mailbox is walked
+  once too, which catches mail that arrived before its row was ready.
+
+## Webhook
+
+The webhook always delivers; there is no switch. One provider account (and
+its one key) serves every environment, so each environment has its own
+account-wide webhook to its own email_service, and each is told of every
+environment's mail. A delivery for a mailbox an environment does not have is
+acknowledged (`204`, so it never counts toward the provider turning the
+webhook off) and dropped before anything reads it, with a debug log; every
+delivery is counted on `agent_mailbox.webhook.deliveries` by `outcome`
+(`unknown_mailbox` for these). An environment only reads mailboxes in its
+own database.
+
+At every startup in dev and prod, email_service makes sure its webhook
+delivers (`ensure_webhook`, span `agent_mailbox.ensure_webhook`): it turns
+the webhook back on if the provider turned it off, and fails to start when
+the webhook is missing or not account-wide. A provider it can't reach never
+stops it starting: the check fails with an error and is tried again every
+minute until it succeeds. So once an environment's webhook is registered, a deploy is
+all it needs. A local stack skips it: the provider can't reach a local URL,
+and the fake vendor registers its own webhook to the stack.
+
+Registering is done once per environment, since only the answer that creates
+a webhook shows its signing secret:
+
+1. `tooling/scripts/register-deadsimple-webhook.sh <dev|prod>` creates the
+   webhook, delivering, and prints the secret once (run again, it reports the
+   webhook and turns it back on if it was off).
+2. Put the secret in Doppler `email-service` (`dev` or `prd`) as
+   `DEADSIMPLE_WEBHOOK_SECRET`, never anywhere else. email_service fails to
+   start without it.
+
+The provider turns a webhook off after a run of failed deliveries (any
+non-`2xx`, a `404` included); the next startup turns it back on. Mail it
+failed to deliver stays in the inboxes; the walk indexes what predates a
+mailbox's walk, and it wakes no one. A lost secret means deleting the
+webhook in the provider and registering again.
+
 ## Configuration
 
 | Variable | Where | Meaning |
 | --- | --- | --- |
 | `DEADSIMPLE_API_KEY` | Doppler `email-service` (required, `dev` and `prd`) | The provider key; startup fails without it. A key the provider refuses answers `500` and is logged. Local stacks get the fake vendor's key as a boot placeholder. |
+| `DEADSIMPLE_WEBHOOK_SECRET` | Doppler `email-service` (required, `dev` and `prd`) | The webhook's signing secret, from the registration script. Local stacks use the fake vendor's, which signs their deliveries; a real secret there would refuse them. |
 | `OVERRIDE_DEAD_SIMPLE_API_URL` | process env | Points the adapter at the fake provider locally. |
 
 A deployment whose provider URL is not the provider's real API reports
@@ -130,7 +236,6 @@ A deployment whose provider URL is not the provider's real API reports
 
 ## Follow-ups
 
-- Waking the agent on new mail (no provider webhook is consumed in v1).
 - A Macro inbox view of an agent's mailbox and human access to it.
 - Attaching the mailbox through IMAP/SMTP once that provider lands, and
   bring-your-own-domain hosting.

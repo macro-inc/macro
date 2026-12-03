@@ -165,6 +165,16 @@ pub trait AgentRepos: Send + Sync + 'static {
         seed: &PersonaSeed,
     ) -> impl Future<Output = Result<AgentRepo, TeamAgentError>> + Send;
 
+    /// Create the repository from the seed if it is missing, issuing no
+    /// token and leaving an existing one's token alone, so it never races
+    /// [`Self::create`] at enrollment for the live token.
+    fn seed(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        seed: &PersonaSeed,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+
     /// Delete the repository; a missing one is success.
     fn delete(
         &self,

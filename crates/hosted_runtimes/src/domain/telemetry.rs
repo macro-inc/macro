@@ -102,8 +102,8 @@ pub struct SetupAttributes {
     pub computer_id: String,
     /// Team UUID.
     pub team_id: String,
-    /// Size name.
-    pub size: String,
+    /// Catalog entry saved at purchase, e.g. `standard@2026-11`.
+    pub catalog_entry: String,
     /// Host UUID, while the computer holds one.
     pub host_id: Option<String>,
     /// Enrollment generation of the guest being set up.
@@ -117,7 +117,7 @@ impl SetupAttributes {
         let mut values = vec![
             KeyValue::new("computer_id", self.computer_id.clone()),
             KeyValue::new("team_id", self.team_id.clone()),
-            KeyValue::new("size", self.size.clone()),
+            KeyValue::new("catalog_entry", self.catalog_entry.clone()),
             KeyValue::new("generation", self.generation),
             KeyValue::new("billing_kind", self.billing_kind),
             KeyValue::new("capacity_waited", setup.waited_for_capacity),

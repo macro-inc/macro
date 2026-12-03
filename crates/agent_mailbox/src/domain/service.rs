@@ -3,7 +3,10 @@
 //! (or removing it from its team) deletes the mailbox.
 //!
 //! The mailbox is always the one the caller's own account owns; no operation
-//! takes a mailbox id from the caller. Message ids the agent passes reach the
+//! takes a mailbox id from the caller. The only other reader is the agent's
+//! team admins, read only through team_agents (the `existing_*` reads, keyed
+//! by the agent's user id on internal routes), which never make a mailbox.
+//! Message ids the agent passes reach the
 //! provider only under its own mailbox's path, and the service checks the
 //! mailbox the provider reports for every message it returns.
 
@@ -12,12 +15,14 @@ mod test;
 
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentMailbox, AgentMailboxError, CreateMailbox, LocalPart, MailMessage, MessageList,
-    MessagePage, OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox,
-    ReplyMessage, SendReservation, SentMessage, VendorMode,
+    AgentMailbox, AgentMailboxError, CreateMailbox, IndexCursor, IndexPage, IndexedMessage,
+    InjectionRisk, LocalPart, MailMessage, MailboxWalk, MessageDirection, MessageList, MessagePage,
+    OutgoingMessage, ProviderMailboxId, ProviderMessageId, ProvisionedMailbox, ReplyMessage,
+    SendReservation, SentMessage, VendorMode, WakeArrivals, WalkOutcome, WalkRound, preview,
 };
 use crate::domain::ports::{
     AgentDirectory, AgentMailboxRepository, MailProvider, ProviderError, TeammatesRollout,
@@ -37,6 +42,13 @@ pub const MAX_SUBJECT_CHARS: usize = 998;
 pub const MAX_PAGE_SIZE: u8 = 50;
 /// Longest display name, in characters.
 pub const MAX_DISPLAY_NAME_CHARS: usize = 64;
+
+/// Most provider pages one walk of a mailbox reads; older mail stays out of
+/// the index, with a warning.
+pub const WALK_PAGES: u16 = 20;
+/// How long a claimed walk is held from other walkers; also the wait before
+/// a failed walk is retried. Covers a whole walk at its slowest.
+pub const WALK_LEASE: chrono::Duration = chrono::Duration::minutes(5);
 
 /// How many times a release rereads a row a create changed under it.
 const RELEASE_ROUNDS: u8 = 3;
@@ -275,27 +287,89 @@ where
         agent: &MacroUserIdStr<'_>,
         page: MessagePage,
     ) -> Result<MessageList, AgentMailboxError> {
-        if page
-            .limit
-            .is_some_and(|limit| limit == 0 || limit > MAX_PAGE_SIZE)
-        {
-            return Err(AgentMailboxError::Invalid(format!(
-                "limit must be 1 to {MAX_PAGE_SIZE}"
-            )));
-        }
+        validate_page(&page)?;
         let (_, provisioned) = self.ensure(agent).await?;
+        self.confined_list(&provisioned.id, &page).await
+    }
 
+    /// The agent's mailbox as it stands: never made here, so `None` until
+    /// the agent first uses it.
+    async fn existing(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<ProvisionedMailbox>, AgentMailboxError> {
+        let mailbox = self.repository.mailbox(agent).await.map_err(internal)?;
+        Ok(mailbox
+            .filter(|mailbox| mailbox.ready)
+            .and_then(|mailbox| mailbox.provider))
+    }
+
+    /// The agent's mailbox address, or `None` when it has none yet. Read
+    /// only, for the agent's team admins through team_agents, which checked
+    /// who may see it; never makes a mailbox.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.exists), err)]
+    pub async fn existing_address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<MailboxAddress>, AgentMailboxError> {
+        let existing = self.existing(agent).await?;
+        tracing::Span::current().record("agent_mailbox.exists", existing.is_some());
+        Ok(existing.map(|provisioned| MailboxAddress {
+            address: provisioned.address,
+            vendor_mode: self.vendor_mode,
+        }))
+    }
+
+    /// A page of the agent's messages, newest first, or an empty page when
+    /// it has no mailbox yet. Read only, like [`Self::existing_address`].
+    #[tracing::instrument(skip_all, fields(agent_mailbox.message_count), err)]
+    pub async fn existing_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        page: MessagePage,
+    ) -> Result<MessageList, AgentMailboxError> {
+        validate_page(&page)?;
+        let Some(provisioned) = self.existing(agent).await? else {
+            tracing::Span::current().record("agent_mailbox.message_count", 0);
+            return Ok(MessageList {
+                messages: Vec::new(),
+                next_cursor: None,
+            });
+        };
+        self.confined_list(&provisioned.id, &page).await
+    }
+
+    /// One of the agent's messages; `NotFound` when it has no mailbox yet.
+    /// Read only, like [`Self::existing_address`].
+    #[tracing::instrument(skip_all, err)]
+    pub async fn existing_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<MailMessage, AgentMailboxError> {
+        let provisioned = self
+            .existing(agent)
+            .await?
+            .ok_or(AgentMailboxError::NotFound)?;
+        self.confined_message(&provisioned.id, message).await
+    }
+
+    /// A page of a mailbox, keeping only what the provider says is in it.
+    async fn confined_list(
+        &self,
+        mailbox: &ProviderMailboxId,
+        page: &MessagePage,
+    ) -> Result<MessageList, AgentMailboxError> {
         let mut list = self
             .provider
-            .list_messages(&provisioned.id, &page)
+            .list_messages(mailbox, page)
             .await
             .map_err(provider_error)?;
 
         // A message from another mailbox here would be a provider fault, and
         // is never shown.
         let before = list.messages.len();
-        list.messages
-            .retain(|message| message.mailbox == provisioned.id);
+        list.messages.retain(|message| &message.mailbox == mailbox);
         if list.messages.len() != before {
             tracing::error!(
                 dropped = before - list.messages.len(),
@@ -349,10 +423,28 @@ where
         let send_key = provider_key(&mailbox, format!("send {idempotency_key}").as_bytes());
         self.count_send(agent, send_key).await?;
 
-        self.provider
+        let sent = self
+            .provider
             .send(&provisioned.id, &message, send_key)
             .await
-            .map_err(provider_error)
+            .map_err(provider_error)?;
+        // A failure here fails the send; a retry with the same key gets the
+        // same message back and indexes it.
+        let indexed = IndexedMessage {
+            message_id: sent.id.clone(),
+            thread_id: sent.thread_id.clone(),
+            direction: MessageDirection::Outbound,
+            from: provisioned.address.clone(),
+            to: message.to,
+            cc: message.cc,
+            subject: message.subject,
+            preview: preview(&message.text_body),
+            text_body: Some(message.text_body),
+            at: Utc::now(),
+            injection_risk: InjectionRisk::None,
+        };
+        self.index_sent(agent, &provisioned.id, &indexed).await?;
+        Ok(sent)
     }
 
     /// Reply to a message in the agent's mailbox. Safe to repeat with the
@@ -370,14 +462,220 @@ where
 
         // Confined before replying: an id from another mailbox is a
         // NotFound here, never a reply.
-        self.confined_message(&provisioned.id, message).await?;
+        let original = self.confined_message(&provisioned.id, message).await?;
         let send_key = provider_key(&mailbox, format!("reply {idempotency_key}").as_bytes());
         self.count_send(agent, send_key).await?;
 
-        self.provider
+        let sent = self
+            .provider
             .reply(&provisioned.id, message, &reply, send_key)
             .await
-            .map_err(provider_error)
+            .map_err(provider_error)?;
+        let indexed = IndexedMessage {
+            message_id: sent.id.clone(),
+            thread_id: sent.thread_id.clone().or(original.thread_id),
+            direction: MessageDirection::Outbound,
+            from: provisioned.address.clone(),
+            to: vec![original.from],
+            cc: Vec::new(),
+            subject: reply_subject(&original.subject),
+            preview: preview(&reply.text_body),
+            text_body: Some(reply.text_body),
+            at: Utc::now(),
+            injection_risk: InjectionRisk::None,
+        };
+        self.index_sent(agent, &provisioned.id, &indexed).await?;
+        Ok(sent)
+    }
+
+    /// Index mail the agent just sent, as it sent it.
+    async fn index_sent(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        mailbox: &ProviderMailboxId,
+        message: &IndexedMessage,
+    ) -> Result<(), AgentMailboxError> {
+        self.repository
+            .index_message(agent, mailbox, message)
+            .await
+            .map_err(internal)
+    }
+
+    /// A page of the agent's mail from the index, newest first, after
+    /// `after`; no provider call. An agent without a mailbox has none.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.message_count), err)]
+    pub async fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&IndexCursor>,
+    ) -> Result<IndexPage, AgentMailboxError> {
+        let messages = self
+            .repository
+            .indexed_messages(agent, after, MAX_PAGE_SIZE)
+            .await
+            .map_err(internal)?;
+        tracing::Span::current().record("agent_mailbox.message_count", messages.len());
+        let next = (messages.len() == usize::from(MAX_PAGE_SIZE))
+            .then(|| messages.last())
+            .flatten()
+            .map(|last| IndexCursor {
+                at: last.at,
+                message_id: last.message_id.clone(),
+            });
+        Ok(IndexPage { messages, next })
+    }
+
+    /// One of the agent's messages from the index, with its body. A message
+    /// indexed without one (a walk lists no bodies) is read from the
+    /// provider on its first open and its body stored, so later opens are
+    /// local; a provider failure is an error, never a message without a body.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.body_fetched), err)]
+    pub async fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<IndexedMessage, AgentMailboxError> {
+        let found = self
+            .repository
+            .indexed_message(agent, message)
+            .await
+            .map_err(internal)?
+            .ok_or(AgentMailboxError::NotFound)?;
+        let fetch = found.text_body.is_none();
+        tracing::Span::current().record("agent_mailbox.body_fetched", fetch);
+        if !fetch {
+            return Ok(found);
+        }
+        let provisioned = self
+            .repository
+            .mailbox(agent)
+            .await
+            .map_err(internal)?
+            .and_then(|mailbox| mailbox.provider)
+            .ok_or(AgentMailboxError::NotFound)?;
+        let read = self.confined_message(&provisioned.id, message).await?;
+        let body = read.text_body.unwrap_or_default();
+        let filled = IndexedMessage {
+            preview: preview(&body),
+            text_body: Some(body),
+            ..found
+        };
+        self.repository
+            .index_message(agent, &provisioned.id, &filled)
+            .await
+            .map_err(internal)?;
+        Ok(filled)
+    }
+
+    /// Walk the provider's listing of the next mailbox never walked into the
+    /// index, for mail the webhook never recorded (mail from before the
+    /// webhook existed, or delivered while email_service could not take it),
+    /// then mark it walked so it is never walked again, even when the walk
+    /// stopped at [`WALK_PAGES`]. Never wakes the agent. A failed walk is
+    /// retried once its claim's lease ([`WALK_LEASE`]) runs out. An error is
+    /// only a failed claim.
+    ///
+    /// A round with nothing due records no span; each walk has its own, with
+    /// its outcome and counts.
+    pub async fn walk_next(&self) -> Result<WalkRound, AgentMailboxError> {
+        let Some(walk) = self
+            .repository
+            .claim_unwalked(WALK_LEASE)
+            .await
+            .map_err(internal)?
+        else {
+            return Ok(WalkRound::NothingDue);
+        };
+        let span = tracing::info_span!(
+            "agent_mailbox.walk",
+            provider.mailbox_id = %walk.mailbox.0,
+            outcome = tracing::field::Empty,
+            agent_mailbox.page_count = tracing::field::Empty,
+            agent_mailbox.message_count = tracing::field::Empty,
+        );
+        let outcome = async {
+            let outcome = self.walk(&walk).await.unwrap_or_else(|error| {
+                tracing::warn!(error = ?error, "mailbox walk failed; retrying after its lease");
+                WalkOutcome::Failed
+            });
+            tracing::Span::current().record("outcome", outcome.as_ref());
+            outcome
+        }
+        .instrument(span)
+        .await;
+        Ok(WalkRound::Walked(outcome))
+    }
+
+    async fn walk(&self, walk: &MailboxWalk) -> Result<WalkOutcome, AgentMailboxError> {
+        let span = tracing::Span::current();
+        let mut cursor = None;
+        let mut pages: u16 = 0;
+        let mut message_count: usize = 0;
+        let outcome = loop {
+            let page = MessagePage {
+                cursor,
+                limit: Some(MAX_PAGE_SIZE),
+            };
+            let list = match self.provider.list_messages(&walk.mailbox, &page).await {
+                Ok(list) => list,
+                Err(ProviderError::NotFound) => {
+                    tracing::error!("the provider has no such mailbox; marking it walked");
+                    break WalkOutcome::MailboxGone;
+                }
+                Err(error) => return Err(provider_error(error)),
+            };
+            pages += 1;
+            message_count += list.messages.len();
+            self.index_listed(walk, &list.messages).await?;
+            match list.next_cursor {
+                None => break WalkOutcome::Walked,
+                Some(_) if pages >= WALK_PAGES => {
+                    tracing::warn!(
+                        "mailbox walk stopped at its page limit; older mail stays out of the index"
+                    );
+                    break WalkOutcome::CutShort;
+                }
+                Some(next) => cursor = Some(next),
+            }
+        };
+        span.record("agent_mailbox.page_count", pages);
+        span.record("agent_mailbox.message_count", message_count);
+        self.repository
+            .record_walked(walk)
+            .await
+            .map_err(internal)?;
+        Ok(outcome)
+    }
+
+    /// Index one page of the provider's listing of a mailbox. Refreshes the
+    /// content of messages already indexed, never their wake. Messages from
+    /// another mailbox are dropped and logged.
+    async fn index_listed(
+        &self,
+        walk: &MailboxWalk,
+        messages: &[MailMessage],
+    ) -> Result<(), AgentMailboxError> {
+        for message in messages {
+            if message.mailbox != walk.mailbox {
+                tracing::error!("provider listed a message from another mailbox");
+                continue;
+            }
+            let at = message.created_at.unwrap_or_else(|| {
+                tracing::warn!(
+                    "provider listed a message with no creation time; indexing it as now"
+                );
+                Utc::now()
+            });
+            self.repository
+                .index_message(
+                    &walk.agent,
+                    &walk.mailbox,
+                    &IndexedMessage::from_read(message, at),
+                )
+                .await
+                .map_err(internal)?;
+        }
+        Ok(())
     }
 
     /// Count a send under its provider key, which names the operation too,
@@ -402,6 +700,26 @@ where
                     .to_owned(),
             )),
         }
+    }
+
+    /// The agent's mail that the screen let wake it, recorded after the event
+    /// `after`, oldest first: what the agent catches up on when its event
+    /// stream was down. Exactly what `mail.received` carries or will carry,
+    /// so catch-up never guesses from timestamps.
+    #[tracing::instrument(skip_all, fields(agent_mailbox.arrival_count), err)]
+    pub async fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> Result<WakeArrivals, AgentMailboxError> {
+        self.ensure(agent).await?;
+        let arrivals = self
+            .repository
+            .wake_arrivals(agent, after, MAX_PAGE_SIZE)
+            .await
+            .map_err(internal)?;
+        tracing::Span::current().record("agent_mailbox.arrival_count", arrivals.len());
+        Ok(WakeArrivals { arrivals })
     }
 
     /// Delete the agent's mailbox and its mail. Safe to repeat; an agent
@@ -470,6 +788,30 @@ fn names_a_reserved_role(name: &str) -> bool {
         .any(|word| RESERVED_DISPLAY_WORDS.contains(&word.to_lowercase().as_str()))
 }
 
+fn validate_page(page: &MessagePage) -> Result<(), AgentMailboxError> {
+    if page
+        .limit
+        .is_some_and(|limit| limit == 0 || limit > MAX_PAGE_SIZE)
+    {
+        return Err(AgentMailboxError::Invalid(format!(
+            "limit must be 1 to {MAX_PAGE_SIZE}"
+        )));
+    }
+    Ok(())
+}
+
+/// The subject of a reply to `subject`: prefixed once with `Re: `.
+fn reply_subject(subject: &str) -> String {
+    let already = subject
+        .get(..3)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("re:"));
+    if already {
+        subject.to_owned()
+    } else {
+        format!("Re: {subject}")
+    }
+}
+
 fn validate_body(body: &str) -> Result<(), AgentMailboxError> {
     if body.trim().is_empty() {
         return Err(AgentMailboxError::Invalid("the body is empty".to_owned()));
@@ -527,6 +869,23 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         message: &ProviderMessageId,
     ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::existing_address`].
+    fn existing_address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<MailboxAddress>, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::existing_messages`].
+    fn existing_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        page: MessagePage,
+    ) -> impl Future<Output = Result<MessageList, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::existing_message`].
+    fn existing_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send;
     /// See [`AgentMailboxService::send`].
     fn send(
         &self,
@@ -547,6 +906,24 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         &self,
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::wake_arrivals`].
+    fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> impl Future<Output = Result<WakeArrivals, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::indexed_messages`].
+    fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&IndexCursor>,
+    ) -> impl Future<Output = Result<IndexPage, AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::indexed_message`].
+    fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<IndexedMessage, AgentMailboxError>> + Send;
 }
 
 impl<Repository, Provider, Directory, Rollout> AgentMailboxUseCases
@@ -580,6 +957,29 @@ where
         AgentMailboxService::read_message(self, agent, message)
     }
 
+    fn existing_address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Option<MailboxAddress>, AgentMailboxError>> + Send {
+        AgentMailboxService::existing_address(self, agent)
+    }
+
+    fn existing_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        page: MessagePage,
+    ) -> impl Future<Output = Result<MessageList, AgentMailboxError>> + Send {
+        AgentMailboxService::existing_messages(self, agent, page)
+    }
+
+    fn existing_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send {
+        AgentMailboxService::existing_message(self, agent, message)
+    }
+
     fn send(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -604,5 +1004,29 @@ where
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send {
         AgentMailboxService::release(self, agent)
+    }
+
+    fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> impl Future<Output = Result<WakeArrivals, AgentMailboxError>> + Send {
+        AgentMailboxService::wake_arrivals(self, agent, after)
+    }
+
+    fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<&IndexCursor>,
+    ) -> impl Future<Output = Result<IndexPage, AgentMailboxError>> + Send {
+        AgentMailboxService::indexed_messages(self, agent, after)
+    }
+
+    fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<IndexedMessage, AgentMailboxError>> + Send {
+        AgentMailboxService::indexed_message(self, agent, message)
     }
 }

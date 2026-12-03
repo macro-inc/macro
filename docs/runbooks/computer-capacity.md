@@ -4,8 +4,8 @@ Macro computers are sold in units (8 GiB or 4 vCPUs, whichever needs more) on
 bare-metal hosts. A host sells `awake capacity × oversell factor` units,
 and a purchase holds its units from reservation until its charge fails or the
 computer is released, whether it is running or stopped. A purchase that no host
-can fit is refused ("No capacity for <size> right now") and the size shows
-Sold out.
+can fit is refused ("No capacity for a computer right now") and the offer
+shows Sold out.
 
 agent_harness_service gauges this every reconcile pass as
 `computer.capacity.allocated` and `computer.capacity.total`
@@ -17,7 +17,7 @@ alert at 85% of sold units, per host and across the fleet.
 
 1. Open the Computer capacity alerts dashboard linked from the alert and check
    whether one host or the whole fleet is filling. A full host with room
-   elsewhere still sells every size that fits another host.
+   elsewhere still sells computers on another host.
 2. Order another bare-metal host and bring it up as a runtime host
    (`nix/hosts/README.md`). It registers its capacity when its operator starts.
 3. Released computers and reservations whose charge failed free their units at

@@ -1,9 +1,10 @@
-import type { Property } from '@property/types';
+import type { DateProperty, Property } from '@property/types';
 import { createRoot } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { ProjectsContext } from '../context/projects-context';
 import type { ProjectDetail } from '../core/project';
 import { createProjectComposer, failedProjectDraft } from './create-project';
+import { withProjectPropertyValue } from './property-draft';
 
 const project: ProjectDetail = {
   id: 'project-id',
@@ -98,4 +99,33 @@ describe('project creation', () => {
       error: 'Could not create project.',
     });
   });
+});
+
+const due: DateProperty = {
+  propertyId: 'due',
+  propertyDefinitionId: 'due',
+  displayName: 'Due Date',
+  isMultiSelect: false,
+  owner: { scope: 'system' },
+  createdAt: new Date(0),
+  updatedAt: new Date(0),
+  valueType: 'DATE',
+  value: null,
+};
+
+it('keeps whether a drafted date has its time of day, and drops it for a whole day', () => {
+  const at = new Date(2026, 10, 26, 14);
+  const timed = withProjectPropertyValue(due, {
+    valueType: 'DATE',
+    value: at,
+    hasTime: true,
+  });
+  expect(timed).toMatchObject({ value: at, hasTime: true });
+
+  const day = withProjectPropertyValue(timed, {
+    valueType: 'DATE',
+    value: new Date(2026, 10, 27),
+  });
+  expect(day).toMatchObject({ value: new Date(2026, 10, 27) });
+  expect('hasTime' in day).toBe(false);
 });

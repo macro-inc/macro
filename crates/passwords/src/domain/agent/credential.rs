@@ -2,14 +2,14 @@
 //! and inject it into https requests to the item's pinned hosts. The hosts and
 //! scheme are pinned on the item when an agent stores it, or on its first
 //! fetch; after that only a human can clear them.
-use super::{AgentError, SecretSelector};
+use super::SecretSelector;
 use crate::domain::models::SecretString;
 use serde::{Deserialize, Serialize};
 
 /// Most hosts one item may pin.
 pub const MAX_HOSTS: usize = 5;
-const MAX_HOST: usize = 253;
-const MAX_HEADER: usize = 64;
+const MAX_HOST_LENGTH: usize = 253;
+const MAX_HEADER_LENGTH: usize = 64;
 
 /// Headers that frame or route a request, or that Macro owns; never a
 /// credential header.
@@ -29,6 +29,101 @@ const FORBIDDEN_HEADERS: [&str; 12] = [
 ];
 const FORBIDDEN_HEADER_PREFIXES: [&str; 4] = ["proxy-", "sec-", "x-forwarded-", "x-macro-"];
 
+/// A credential use that breaks the host, header or count rules.
+#[derive(Debug, thiserror::Error)]
+#[error("invalid credential use")]
+pub struct InvalidCredentialUse;
+
+/// A lower-cased DNS hostname of at least two labels, optionally behind one
+/// `*.` label. The last label must contain a letter, so IP addresses fail.
+/// Checked when it is built or deserialized.
+#[derive(
+    Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, utoipa::ToSchema,
+)]
+#[serde(try_from = "String", into = "String")]
+#[schema(as = PasswordCredentialHost, value_type = String)]
+pub struct HostPattern(String);
+
+impl TryFrom<String> for HostPattern {
+    type Error = InvalidCredentialUse;
+
+    fn try_from(host: String) -> Result<Self, Self::Error> {
+        let host = host.to_ascii_lowercase();
+        let exact = host.strip_prefix("*.").unwrap_or(&host);
+        let labels: Vec<&str> = exact.split('.').collect();
+        let labels_valid = labels.iter().all(|label| {
+            !label.is_empty()
+                && label.len() <= 63
+                && !label.starts_with('-')
+                && !label.ends_with('-')
+                && label
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        });
+        let top_level_named = labels
+            .last()
+            .is_some_and(|label| label.bytes().any(|byte| byte.is_ascii_lowercase()));
+        if host.len() > MAX_HOST_LENGTH || labels.len() < 2 || !labels_valid || !top_level_named {
+            return Err(InvalidCredentialUse);
+        }
+        Ok(Self(host))
+    }
+}
+
+impl From<HostPattern> for String {
+    fn from(host: HostPattern) -> Self {
+        host.0
+    }
+}
+
+impl HostPattern {
+    /// The lower-cased pattern.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// An HTTP token header name that neither frames nor routes the request.
+/// Checked when it is built or deserialized.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(try_from = "String", into = "String")]
+#[schema(as = PasswordCredentialHeader, value_type = String)]
+pub struct HeaderName(String);
+
+impl TryFrom<String> for HeaderName {
+    type Error = InvalidCredentialUse;
+
+    fn try_from(header: String) -> Result<Self, Self::Error> {
+        let lower = header.to_ascii_lowercase();
+        let token = !header.is_empty()
+            && header.len() <= MAX_HEADER_LENGTH
+            && header
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
+        let forbidden = FORBIDDEN_HEADERS.contains(&lower.as_str())
+            || FORBIDDEN_HEADER_PREFIXES
+                .iter()
+                .any(|prefix| lower.starts_with(prefix));
+        if !token || forbidden {
+            return Err(InvalidCredentialUse);
+        }
+        Ok(Self(header))
+    }
+}
+
+impl From<HeaderName> for String {
+    fn from(header: HeaderName) -> Self {
+        header.0
+    }
+}
+
+impl HeaderName {
+    /// The header name as given.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// How the runtime injects the value into an outbound request.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -37,87 +132,77 @@ pub enum CredentialScheme {
     /// `Authorization: Bearer <value>`.
     Bearer,
     /// The value as the whole value of this header, for example `X-Api-Key`.
-    Header(String),
+    Header(HeaderName),
 }
 
 /// Where and how an item's value may be sent when an agent uses it as a
-/// credential. Pinned once per item; agents cannot change it.
+/// credential. Pinned once per item; agents cannot change it. Every value is
+/// valid: it is checked whenever it is deserialized or built.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(
+    rename_all = "camelCase",
+    try_from = "CredentialUseFields",
+    into = "CredentialUseFields"
+)]
 #[schema(as = PasswordCredentialUse)]
 pub struct CredentialUse {
-    /// One to five https hostnames, each exact (`slack.com`) or with one
-    /// leading wildcard label (`*.slack.com`). Lower-cased; no scheme, port,
-    /// path or IP address.
-    pub hosts: Vec<String>,
+    /// One to five distinct https hostnames, each exact (`example.com`) or with
+    /// one leading wildcard label (`*.example.com`). Lower-cased; no scheme,
+    /// port, path or IP address.
+    hosts: Vec<HostPattern>,
     /// How the value is sent.
-    pub scheme: CredentialScheme,
+    scheme: CredentialScheme,
+}
+
+/// The wire shape of [`CredentialUse`] before its count and distinctness checks.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CredentialUseFields {
+    hosts: Vec<HostPattern>,
+    scheme: CredentialScheme,
+}
+
+impl TryFrom<CredentialUseFields> for CredentialUse {
+    type Error = InvalidCredentialUse;
+
+    fn try_from(fields: CredentialUseFields) -> Result<Self, Self::Error> {
+        Self::new(fields.hosts, fields.scheme)
+    }
+}
+
+impl From<CredentialUse> for CredentialUseFields {
+    fn from(credential_use: CredentialUse) -> Self {
+        Self {
+            hosts: credential_use.hosts,
+            scheme: credential_use.scheme,
+        }
+    }
 }
 
 impl CredentialUse {
-    /// Validate and normalize an agent-supplied use.
-    pub(crate) fn validated(mut self) -> Result<Self, AgentError> {
-        if self.hosts.is_empty() || self.hosts.len() > MAX_HOSTS {
-            return Err(AgentError::Invalid);
-        }
-        self.hosts = self
-            .hosts
-            .iter()
-            .map(|host| host_pattern(host))
-            .collect::<Result<_, _>>()?;
-        let mut distinct = self.hosts.clone();
+    /// One to five distinct hosts sent this way.
+    pub fn new(
+        hosts: Vec<HostPattern>,
+        scheme: CredentialScheme,
+    ) -> Result<Self, InvalidCredentialUse> {
+        let mut distinct = hosts.clone();
         distinct.sort();
         distinct.dedup();
-        if distinct.len() != self.hosts.len() {
-            return Err(AgentError::Invalid);
+        if hosts.is_empty() || hosts.len() > MAX_HOSTS || distinct.len() != hosts.len() {
+            return Err(InvalidCredentialUse);
         }
-        if let CredentialScheme::Header(header) = &self.scheme {
-            header_name(header)?;
-        }
-        Ok(self)
+        Ok(Self { hosts, scheme })
     }
-}
 
-/// A lower-cased DNS hostname of at least two labels, optionally behind one
-/// `*.` label. The last label must contain a letter, so IP addresses fail.
-fn host_pattern(host: &str) -> Result<String, AgentError> {
-    let host = host.to_ascii_lowercase();
-    let exact = host.strip_prefix("*.").unwrap_or(&host);
-    let labels: Vec<&str> = exact.split('.').collect();
-    let labels_valid = labels.iter().all(|label| {
-        !label.is_empty()
-            && label.len() <= 63
-            && !label.starts_with('-')
-            && !label.ends_with('-')
-            && label
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-    });
-    let top_level_named = labels
-        .last()
-        .is_some_and(|label| label.bytes().any(|byte| byte.is_ascii_lowercase()));
-    if host.len() > MAX_HOST || labels.len() < 2 || !labels_valid || !top_level_named {
-        return Err(AgentError::Invalid);
+    /// The pinned hosts, in the order they were pinned.
+    pub fn hosts(&self) -> &[HostPattern] {
+        &self.hosts
     }
-    Ok(host)
-}
 
-/// An HTTP token header name that neither frames nor routes the request.
-fn header_name(header: &str) -> Result<(), AgentError> {
-    let lower = header.to_ascii_lowercase();
-    let token = !header.is_empty()
-        && header.len() <= MAX_HEADER
-        && header
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-');
-    let forbidden = FORBIDDEN_HEADERS.contains(&lower.as_str())
-        || FORBIDDEN_HEADER_PREFIXES
-            .iter()
-            .any(|prefix| lower.starts_with(prefix));
-    if !token || forbidden {
-        return Err(AgentError::Invalid);
+    /// How the value is sent.
+    pub fn scheme(&self) -> &CredentialScheme {
+        &self.scheme
     }
-    Ok(())
 }
 
 /// The runtime's fetch of one field for use as a credential.

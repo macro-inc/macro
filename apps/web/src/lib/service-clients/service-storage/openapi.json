@@ -25793,6 +25793,15 @@
             }
           },
           {
+            "name": "agentAccountId",
+            "in": "query",
+            "description": "Agent account: list its pending requests and current access on every\nitem the caller may manage instead of the pending queue. Not with\n`itemId`; the cursor is then an item id.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"]
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "description": "Page size, 1 to 100; default 50.",
@@ -33602,6 +33611,26 @@
           }
         },
         "additionalProperties": false
+      },
+      "AgentMailTopicEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Mail arrived in an agent teammate's mailbox and passed the screen\nfor automated and high-risk mail.",
+            "required": ["metadata", "event_type"],
+            "properties": {
+              "event_type": {
+                "type": "string",
+                "enum": ["mail.received"]
+              },
+              "metadata": {
+                "$ref": "#/components/schemas/MailReceivedMetadata",
+                "description": "Mail arrived in an agent teammate's mailbox and passed the screen\nfor automated and high-risk mail."
+              }
+            }
+          }
+        ],
+        "description": "Events that can be published to [`MacroAgentMailTopic`]."
       },
       "AgentMcpServer": {
         "type": "object",
@@ -55010,6 +55039,11 @@
           }
         }
       },
+      "InjectionRisk": {
+        "type": "string",
+        "description": "The mail provider's prompt-injection verdict on a message. Advisory: it\nis pattern-based, and a message rated `none` is still untrusted.",
+        "enum": ["none", "low", "medium", "high"]
+      },
       "InputReceivedMetadata": {
         "type": "object",
         "description": "The pending question was answered or withdrawn.",
@@ -55841,6 +55875,30 @@
       },
       "MacroUserIdStr": {
         "type": "string"
+      },
+      "MailReceivedMetadata": {
+        "type": "object",
+        "description": "Metadata for [`AgentMailTopicEvent::Received`].",
+        "required": ["messageId", "receivedAt", "injectionRisk"],
+        "properties": {
+          "injectionRisk": {
+            "$ref": "#/components/schemas/InjectionRisk",
+            "description": "The provider's prompt-injection verdict."
+          },
+          "messageId": {
+            "type": "string",
+            "description": "The message, as the agent's mailbox names it (`readMyEmail`)."
+          },
+          "receivedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the mailbox received it."
+          },
+          "traceparent": {
+            "type": ["string", "null"],
+            "description": "The W3C `traceparent` of the delivery that noticed the mail, so the\nagent's handling joins that trace. Telemetry only."
+          }
+        }
       },
       "MailboxDomainConflict": {
         "type": "string",
@@ -59488,6 +59546,14 @@
         },
         "additionalProperties": false
       },
+      "PasswordCredentialHeader": {
+        "type": "string",
+        "description": "An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized."
+      },
+      "PasswordCredentialHost": {
+        "type": "string",
+        "description": "A lower-cased DNS hostname of at least two labels, optionally behind one\n`*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized."
+      },
       "PasswordCredentialScheme": {
         "oneOf": [
           {
@@ -59501,7 +59567,7 @@
             "required": ["header"],
             "properties": {
               "header": {
-                "type": "string",
+                "$ref": "#/components/schemas/PasswordCredentialHeader",
                 "description": "The value as the whole value of this header, for example `X-Api-Key`."
               }
             }
@@ -59511,22 +59577,21 @@
       },
       "PasswordCredentialUse": {
         "type": "object",
-        "description": "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it.",
+        "description": "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built.",
         "required": ["hosts", "scheme"],
         "properties": {
           "hosts": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/PasswordCredentialHost"
             },
-            "description": "One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`*.slack.com`). Lower-cased; no scheme, port,\npath or IP address."
+            "description": "One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`*.example.com`). Lower-cased; no scheme,\nport, path or IP address."
           },
           "scheme": {
             "$ref": "#/components/schemas/PasswordCredentialScheme",
             "description": "How the value is sent."
           }
-        },
-        "additionalProperties": false
+        }
       },
       "PasswordErrorCode": {
         "type": "string",
@@ -72955,6 +73020,10 @@
           {
             "$ref": "#/components/schemas/PasswordTopicEvent",
             "description": "Vault facts addressed to one account from the `macro.passwords` topic."
+          },
+          {
+            "$ref": "#/components/schemas/AgentMailTopicEvent",
+            "description": "Agent mailbox facts addressed to one agent from the `macro.agent_mail` topic."
           }
         ],
         "description": "Any entity event deliverable to a webhook endpoint.\n\nSerialized bodies carry an `event_type` tag naming the event (for example\n`document.created` or `message.posted`) and a `metadata` object\nwith the event payload. Endpoint validation additionally sends a\n`WebhookValidationTestEvent`, which is not part of this union."

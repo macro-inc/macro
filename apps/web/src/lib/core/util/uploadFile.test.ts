@@ -1,7 +1,8 @@
 import { fetchWithToken } from '@core/util/fetchWithToken';
 import { platformFetch } from '@core/util/platformFetch';
 import { ok } from 'neverthrow';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveUploadContentType } from './uploadContentType';
 import { createStaticUploadFile, createUploadFile } from './uploadFile';
 
 vi.mock('@core/mobile/nativeStagedUpload', () => ({
@@ -163,4 +164,33 @@ it('waits for a cancelled reservation and deletes it without uploading', async (
     expect.stringContaining('/api/file/static-gif'),
     { method: 'DELETE' }
   );
+});
+
+describe('resolveUploadContentType', () => {
+  it('keeps a specific explicit mime type', () => {
+    expect(
+      resolveUploadContentType({
+        name: 'clip.mov',
+        mimeType: 'video/quicktime',
+      })
+    ).toBe('video/quicktime');
+  });
+
+  it('infers a video mime type from the filename when none is provided', () => {
+    expect(
+      resolveUploadContentType({
+        name: 'clip.mov',
+        mimeType: '',
+      })
+    ).toBe('video/quicktime');
+  });
+
+  it('replaces generic octet-stream with a known extension mime type', () => {
+    expect(
+      resolveUploadContentType({
+        name: 'clip.mp4',
+        mimeType: 'application/octet-stream',
+      })
+    ).toBe('video/mp4');
+  });
 });

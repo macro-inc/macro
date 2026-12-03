@@ -21,9 +21,10 @@ version it was made for. The repository's `cli.ts` imports this package's.
   woken through each arm's real brain, charter, requests and guards, in a world
   of stand-in Macro capabilities. Each stand-in is checked against the real
   function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
-  the typecheck: change the stand-in with it. Runs need no teammate
-  environment; arm A uses the machine's Claude Code login, browser tasks need
-  `EVAL_CHROMIUM` or `chromium` on PATH. Results land in `results.md`.
+  the typecheck: change the stand-in with it. Pi runs on the configured arm's
+  model roles, using an existing teammate relay or `MUPPET_CREDENTIALS_FILE`.
+  Browser tasks need `EVAL_CHROMIUM` or `chromium` on PATH. Results land in
+  `results.md`.
 
 ## Prompts
 
@@ -75,10 +76,24 @@ in `packages/sdk`:
   `behavior/context/pi.ts` (runtime and sessions; nothing discovered, only the packaged skills, `behavior/agent/skills.ts`),
   `behavior/context/tool-host/` (`bash`/`read`/`write`/`edit` in a sandboxed
   child) and `behavior/context/sessions.ts` (the live session files, one
-  writer each). `agent.json`'s `model` is `<provider>/<model>`, and its
-  `thinking` (Pi's reasoning level for a wake) is `low` unless set. A call's
-  brain still runs Claude Code; side questions (people, a call's judge and
-  ask-weigher) are single model calls through `behavior/context/side.ts`. `offline.test.ts` needs
+  writer each). Code asks for a model role, never a model
+  (`behavior/agent/roles.ts`). See `ARCHITECTURE.md` for overrides, escalation,
+  and eval arms. Voice calls have their own Pi session on the `call` role,
+  copied scrubbed to `state/private/sessions/call/<month>/` at the end.
+  Side questions use single model calls through `behavior/context/side.ts`.
+  `offline.test.ts` needs
   `unshare` and `strace` and is skipped without them.
+- The harness knows each wake, never from the model: every wake's model
+  calls carry its wake id (Pi's request headers, `wakeHeader` in
+  `context/wake-header.ts`), and every wake, however it ends, finishes
+  (`spannedWakes` in `agent/wake.ts`, `finishWake` in `agent/billing.ts`)
+  through `/brain/teammate/*` on the relay
+  (`behavior/context/harness.ts`: one POST, answers read against the Rust
+  route's type, every failure a value, every call given up after
+  `harnessTimeoutMs` so a hung harness never holds a wake or a script). What the agent costs is its model
+  calls at API prices, metered by the harness. The work
+  log (`capabilities/work-log`) is for people; a failed write is logged in
+  the `work-log` stream, a failed finish in `wakes`. The local budget
+  ledger (`budget.ts`) stays a safety cap on model spend.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

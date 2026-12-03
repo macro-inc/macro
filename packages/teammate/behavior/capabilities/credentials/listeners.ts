@@ -7,10 +7,12 @@
  * forgotten, and wakes the agent once to say why. They are declared in the
  * agent's memory, so they start again after a restart.
  */
+
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import type { Trace } from '../../agent/trace.ts';
 import type { Disk } from '../../context/disk.ts';
+import { errorClass } from '../../context/log.ts';
 import { fill } from '../../prompt/fill.ts';
 import {
   backoff,
@@ -364,11 +366,7 @@ export const listeners = (ports: ListenerPorts) => {
       }
     };
     keep().catch((error: unknown) => {
-      noted(
-        spec.name,
-        'failed',
-        error instanceof Error ? error.name : 'unknown'
-      );
+      noted(spec.name, 'failed', errorClass(error));
     });
     return {
       stop: () => {
@@ -401,7 +399,7 @@ export const listeners = (ports: ListenerPorts) => {
           op: 'listener',
           item: itemId,
           outcome: 'restart_failed',
-          error: error instanceof Error ? error.name : 'unknown',
+          error: errorClass(error),
         });
       });
     });

@@ -452,6 +452,19 @@ export type AgentHarnessSelection = {
 };
 
 /**
+ * Mail arrived in an agent teammate's mailbox and passed the screen
+ * for automated and high-risk mail.
+ */
+export type AgentMailTopicEvent = {
+    event_type: 'mail.received';
+    /**
+     * Mail arrived in an agent teammate's mailbox and passed the screen
+     * for automated and high-risk mail.
+     */
+    metadata: MailReceivedMetadata;
+};
+
+/**
  * One Pipedream app an agent lists under [`AgentMcpServers::Selected`].
  *
  * Only the catalog identity is stored. Whether a given person has connected
@@ -14243,6 +14256,12 @@ export type InitiativeSummary = {
 };
 
 /**
+ * The mail provider's prompt-injection verdict on a message. Advisory: it
+ * is pattern-based, and a message rated `none` is still untrusted.
+ */
+export type InjectionRisk = 'none' | 'low' | 'medium' | 'high';
+
+/**
  * The pending question was answered or withdrawn.
  */
 export type InputReceivedMetadata = {
@@ -14778,6 +14797,29 @@ export type LoggedTime = {
 };
 
 export type MacroUserIdStr = string;
+
+/**
+ * Metadata for [`AgentMailTopicEvent::Received`].
+ */
+export type MailReceivedMetadata = {
+    /**
+     * The provider's prompt-injection verdict.
+     */
+    injectionRisk: InjectionRisk;
+    /**
+     * The message, as the agent's mailbox names it (`readMyEmail`).
+     */
+    messageId: string;
+    /**
+     * When the mailbox received it.
+     */
+    receivedAt: string;
+    /**
+     * The W3C `traceparent` of the delivery that noticed the mail, so the
+     * agent's handling joins that trace. Telemetry only.
+     */
+    traceparent?: string | null;
+};
 
 /**
  * Why a domain exclusion would hide an affected mailbox's entire history.
@@ -17103,26 +17145,40 @@ export type PasswordCreateFolderBody = {
 };
 
 /**
+ * An HTTP token header name that neither frames nor routes the request.
+ * Checked when it is built or deserialized.
+ */
+export type PasswordCredentialHeader = string;
+
+/**
+ * A lower-cased DNS hostname of at least two labels, optionally behind one
+ * `*.` label. The last label must contain a letter, so IP addresses fail.
+ * Checked when it is built or deserialized.
+ */
+export type PasswordCredentialHost = string;
+
+/**
  * How the runtime injects the value into an outbound request.
  */
 export type PasswordCredentialScheme = 'bearer' | {
     /**
      * The value as the whole value of this header, for example `X-Api-Key`.
      */
-    header: string;
+    header: PasswordCredentialHeader;
 };
 
 /**
  * Where and how an item's value may be sent when an agent uses it as a
- * credential. Pinned once per item; agents cannot change it.
+ * credential. Pinned once per item; agents cannot change it. Every value is
+ * valid: it is checked whenever it is deserialized or built.
  */
 export type PasswordCredentialUse = {
     /**
-     * One to five https hostnames, each exact (`slack.com`) or with one
-     * leading wildcard label (`*.slack.com`). Lower-cased; no scheme, port,
-     * path or IP address.
+     * One to five distinct https hostnames, each exact (`example.com`) or with
+     * one leading wildcard label (`*.example.com`). Lower-cased; no scheme,
+     * port, path or IP address.
      */
-    hosts: Array<string>;
+    hosts: Array<PasswordCredentialHost>;
     /**
      * How the value is sent.
      */
@@ -25669,7 +25725,7 @@ export type Webhook = {
  * with the event payload. Endpoint validation additionally sends a
  * `WebhookValidationTestEvent`, which is not part of this union.
  */
-export type WebhookEvent = DocumentTopicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent;
+export type WebhookEvent = DocumentTopicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent | AgentMailTopicEvent;
 
 /**
  * Event and optional entity-id constraints used to match webhook deliveries.
@@ -36971,6 +37027,12 @@ export type PasswordsAgentAccessRequestsData = {
          * Managed item: list every agent's access to it instead of the pending queue.
          */
         itemId?: string | null;
+        /**
+         * Agent account: list its pending requests and current access on every
+         * item the caller may manage instead of the pending queue. Not with
+         * `itemId`; the cursor is then an item id.
+         */
+        agentAccountId?: string | null;
         /**
          * Page size, 1 to 100; default 50.
          */

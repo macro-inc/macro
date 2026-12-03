@@ -6,7 +6,6 @@
  */
 import type { SubscriptionBillingLineItemComputerId } from './subscriptionBillingLineItemComputerId';
 import type { SubscriptionBillingLineItemPlan } from './subscriptionBillingLineItemPlan';
-import type { SubscriptionBillingLineItemSize } from './subscriptionBillingLineItemSize';
 import type { SubscriptionBillingLineItemStatus } from './subscriptionBillingLineItemStatus';
 import type { SubscriptionBillingLineItemUnitAmount } from './subscriptionBillingLineItemUnitAmount';
 import type { SubscriptionBillingLineKind } from './subscriptionBillingLineKind';
@@ -31,7 +30,6 @@ export interface SubscriptionBillingLineItem {
    * @minimum 0
    */
   quantity: number;
-  size?: SubscriptionBillingLineItemSize;
   status?: SubscriptionBillingLineItemStatus;
   /** Provider price per unit in minor units, when fixed. */
   unitAmount?: SubscriptionBillingLineItemUnitAmount;

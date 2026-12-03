@@ -460,6 +460,11 @@ refresh when referenced tables change. See
 [Databases](databases.md#ai-questions-and-live-answers) for the question box, source
 picker, displays, and editing.
 
+The question box opens, with focus in it, only on the page that inserted the
+answer. Collaborators see the unanswered question closed, so their focus stays
+where they were typing. Check with a second person typing in another split
+while the first inserts **Query**.
+
 ## Spreadsheets
 
 Spreadsheets are available to everyone. Ordinary document permissions control
@@ -2215,9 +2220,10 @@ here" in place of the player; Download stays in the header.
   Choosing the tool moves focus to the player, where Escape also cancels; once
   focus is elsewhere, use Cancel. The chip turns into **Region marked**; pressing it removes
   the region. The region stays on the frame it was drawn on even if playback
-  moves before posting. Regions (`video-region`) show on the frame while
-  playback is at their thread and while the thread is open; clicking one (or
-  Enter on it) opens its thread. Opening a thread from the timeline or the
+  moves before posting. Regions (`video-region`) fade in over the two seconds
+  before their thread's moment and out over the two after it, and stay fully
+  shown while the thread is open; clicking one (or Enter on it) opens its
+  thread, once it is at least half shown. Opening a thread from the timeline or the
   frame shows the comments again if they were hidden.
 - A copied comment link (`?comment_id=`) or a comment notification pauses on
   the comment's moment and opens its thread, switching to **Resolved** when

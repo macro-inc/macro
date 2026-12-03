@@ -59,6 +59,33 @@ impl AgentMailboxUseCases for Recording {
         self.record(format!("release {agent}"));
         Ok(())
     }
+    async fn wake_arrivals(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        after: Option<Uuid>,
+    ) -> Result<crate::domain::models::WakeArrivals, AgentMailboxError> {
+        self.record(format!("arrivals {agent} {after:?}"));
+        Ok(crate::domain::models::WakeArrivals { arrivals: vec![] })
+    }
+    async fn indexed_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        _: Option<&crate::domain::models::IndexCursor>,
+    ) -> Result<crate::domain::models::IndexPage, AgentMailboxError> {
+        self.record(format!("indexed {agent}"));
+        Ok(crate::domain::models::IndexPage {
+            messages: vec![],
+            next: None,
+        })
+    }
+    async fn indexed_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<crate::domain::models::IndexedMessage, AgentMailboxError> {
+        self.record(format!("indexed {agent} {}", message.0));
+        Err(AgentMailboxError::NotFound)
+    }
     async fn list_messages(
         &self,
         agent: &MacroUserIdStr<'_>,
@@ -76,6 +103,32 @@ impl AgentMailboxUseCases for Recording {
         message: &ProviderMessageId,
     ) -> Result<MailMessage, AgentMailboxError> {
         self.record(format!("read {agent} {}", message.0));
+        Err(AgentMailboxError::NotFound)
+    }
+    async fn existing_address(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<Option<MailboxAddress>, AgentMailboxError> {
+        self.record(format!("existing address {agent}"));
+        Ok(None)
+    }
+    async fn existing_messages(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        _: MessagePage,
+    ) -> Result<MessageList, AgentMailboxError> {
+        self.record(format!("existing list {agent}"));
+        Ok(MessageList {
+            messages: vec![],
+            next_cursor: None,
+        })
+    }
+    async fn existing_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> Result<MailMessage, AgentMailboxError> {
+        self.record(format!("existing read {agent} {}", message.0));
         Err(AgentMailboxError::NotFound)
     }
     async fn send(
@@ -298,4 +351,73 @@ async fn release_admits_only_internal_callers() {
     assert!(as_agent.status().is_client_error());
     assert_eq!(as_internal.status(), StatusCode::NO_CONTENT);
     assert_eq!(service.calls(), vec![format!("release {AGENT}")]);
+}
+
+/// The read-only views are keyed by any agent's user id, so only an internal
+/// caller (team_agents, after its admin check) reaches them; an agent's own
+/// key never does.
+#[tokio::test]
+async fn the_read_only_views_admit_only_internal_callers() {
+    let agent = urlencoding::encode(AGENT).into_owned();
+    for path in [
+        format!("/user/{agent}"),
+        format!("/user/{agent}/messages"),
+        format!("/user/{agent}/messages/m-1"),
+    ] {
+        let service = Arc::new(Recording::default());
+
+        let as_agent = internal_router_for(service.clone())
+            .oneshot(
+                Request::get(&path)
+                    .header(header::AUTHORIZATION, "Bearer agent-key")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert!(as_agent.status().is_client_error(), "{path}");
+        assert!(service.calls().is_empty(), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn an_agent_without_a_mailbox_reads_as_a_null_address_and_an_empty_page() {
+    let service = Arc::new(Recording::default());
+    let agent = urlencoding::encode(AGENT).into_owned();
+    let get = |path: String| {
+        Request::get(path)
+            .header(macro_authorization::INTERNAL_API_KEY_HEADER, INTERNAL_KEY)
+            .body(Body::empty())
+            .unwrap()
+    };
+
+    let mailbox = internal_router_for(service.clone())
+        .oneshot(get(format!("/user/{agent}")))
+        .await
+        .unwrap();
+    let messages = internal_router_for(service.clone())
+        .oneshot(get(format!("/user/{agent}/messages?limit=5")))
+        .await
+        .unwrap();
+    let message = internal_router_for(service.clone())
+        .oneshot(get(format!("/user/{agent}/messages/m-1")))
+        .await
+        .unwrap();
+
+    // "No mailbox yet" is a typed answer, so a missing route can't pass for it.
+    assert_eq!(mailbox.status(), StatusCode::OK);
+    assert_eq!(json_body(mailbox).await["address"], serde_json::Value::Null);
+    assert_eq!(messages.status(), StatusCode::OK);
+    assert_eq!(json_body(messages).await["messages"], serde_json::json!([]));
+    assert_eq!(message.status(), StatusCode::NOT_FOUND);
+    assert_eq!(json_body(message).await["code"], "not_found");
+    assert_eq!(
+        service.calls(),
+        vec![
+            format!("existing address {AGENT}"),
+            format!("existing list {AGENT}"),
+            format!("existing read {AGENT} m-1"),
+        ]
+    );
 }

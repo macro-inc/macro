@@ -112,7 +112,7 @@ export const dayAt = (
   timeZone: string
 ): Temporal.PlainDate => now.toZonedDateTimeISO(timeZone).toPlainDate();
 
-/** What Claude's `record` reports when a run ends; anything else it records is not a spend. */
+/** What a wake's `record` reports when it ends; anything else it records is not a spend. */
 const Finished = z.object({
   event: z.string(),
   session_id: z.string().optional(),
@@ -142,6 +142,28 @@ export const recordSpend =
       ...(sessionId === undefined ? {} : { sessionId }),
     });
   };
+
+/**
+ * What the owner's day has left under its daily cap, in USD, never below
+ * 0: for a run that checks its worst case before it starts.
+ */
+export const dailyRoom =
+  ({
+    ledger,
+    caps,
+    clock,
+    timeZone,
+  }: {
+    readonly ledger: Pick<Ledger, 'spent'>;
+    readonly caps: Pick<Caps, 'perDayUsd'>;
+    readonly clock: Pick<Clock, 'now'>;
+    readonly timeZone: string;
+  }) =>
+  async (): Promise<number> =>
+    Math.max(
+      0,
+      caps.perDayUsd - (await ledger.spent(dayAt(clock.now(), timeZone)))
+    );
 
 /** How a refused wake's error starts: the first of the day, which is the one to tell the owner, and the rest. */
 const noticePrefix = 'budget: ';
@@ -195,3 +217,22 @@ export const budgeted = ({
     },
   };
 };
+
+/**
+ * Why no new job may start now: the owner's day has spent its cap. Jobs
+ * already running go on; a wake past the cap is refused (`budgeted`).
+ */
+export const capHold = async ({
+  ledger,
+  caps,
+  clock,
+  timeZone,
+}: {
+  readonly ledger: Pick<Ledger, 'spent'>;
+  readonly caps: Pick<Caps, 'perDayUsd'>;
+  readonly clock: Pick<Clock, 'now'>;
+  readonly timeZone: string;
+}): Promise<string | undefined> =>
+  (await ledger.spent(dayAt(clock.now(), timeZone))) >= caps.perDayUsd
+    ? 'daily cap'
+    : undefined;

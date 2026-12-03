@@ -224,4 +224,32 @@ describe('a script using a credential over the relay', () => {
       relay.stop();
     }
   });
+
+  test('a method outside the set is refused before anything is fetched', async () => {
+    const { relay, wakes } = served();
+    try {
+      const response = await fetch(
+        new Request(`${relay.url}/local/${routeName}/request`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            [keyHeader]: relay.token,
+          },
+          body: JSON.stringify({
+            input: {
+              credential: { item, field: 'secret' },
+              url: 'https://slack.com/api/auth.test',
+              method: 'TRACE',
+            },
+          }),
+        })
+      );
+      const answer: unknown = await response.json();
+
+      expect(answer).toMatchObject({ ok: false });
+      expect(wakes).toEqual([]);
+    } finally {
+      relay.stop();
+    }
+  });
 });

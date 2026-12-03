@@ -64,9 +64,8 @@ let
     ];
   };
   # Fixed-output: the network is allowed and the result is pinned by hash.
-  # Lifecycle scripts never run. The Agent SDK's per-platform Claude Code
-  # binaries (~200 MB each) are dropped: the runtime runs the image's
-  # `claude` from PATH.
+  # Lifecycle scripts never run. Any per-platform Claude Code binaries a
+  # package brings (~200 MB each) are dropped: the runtime runs none.
   thirdParty = pkgs.stdenvNoCC.mkDerivation {
     pname = "macro-agent-node-modules";
     version = "0";
@@ -87,7 +86,7 @@ let
     '';
     outputHashMode = "recursive";
     outputHashAlgo = "sha256";
-    outputHash = "sha256-LM0RVMivDmo4wm5RDyP4WqtoWfyJsyURaGOxD4OwFiA=";
+    outputHash = "sha256-FLyqMIyCTPtmlqU0kAWvqPxHc1fnBpRI/6Z/NER7rTY=";
   };
   # The teammate package must run on the muppet this image ships: one that
   # needs a higher muppet API than it has fails here, at evaluation,

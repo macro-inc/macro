@@ -17,9 +17,9 @@ import {
   decisionLine,
   gatherCandidate,
   type JudgePorts,
-  judgeModel,
   judgePrompt,
-  judgeWithClaude,
+  judgeRole,
+  judgeWithModel,
   judgments,
   lookMs,
   maxAbout,
@@ -579,14 +579,14 @@ test('the model is tried twice; a failure is a no with the reason on record', as
   const candidate = engineers([said('m1')]);
   const context = { about: 'c', work: 'w' };
   const asked: unknown[] = [];
-  const flaky = await judgeWithClaude(candidate, context, async (_, model) => {
+  const flaky = await judgeWithModel(candidate, context, async (_, model) => {
     asked.push(model);
     if (asked.length === 1) throw new Error('claude exited 1');
     return '{"join": true, "reason": "roadmap"}';
   });
   expect(flaky).toEqual({ join: true, reason: 'roadmap', by: 'model' });
-  expect(asked).toEqual([judgeModel, judgeModel]);
-  const down = await judgeWithClaude(candidate, context, () =>
+  expect(asked).toEqual([judgeRole, judgeRole]);
+  const down = await judgeWithModel(candidate, context, () =>
     Promise.reject(new Error('claude exited 1'))
   );
   expect(down).toEqual({

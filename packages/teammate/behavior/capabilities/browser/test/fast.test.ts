@@ -17,9 +17,30 @@ import {
 } from '../fast/decision.ts';
 import { type Answers, runSubgoal, shortGoal } from '../fast/loop.ts';
 import { type Observed, observe } from '../fast/observe.ts';
+import { writeField } from '../fast/platform.ts';
 import { parseText } from '../fast/text.ts';
 
 const viewport = { width: 1280, height: 800 };
+
+test('field text uses a tool-free quick call and validates the response', async () => {
+  const write = writeField(async (call) => {
+    expect(call).toMatchObject({
+      role: 'quick',
+      purpose: 'browser.fast.field_text',
+    });
+    return '{"text":"Ada"}';
+  });
+  expect(
+    parseText(
+      await write({
+        goal: 'Enter Ada',
+        field: { role: 'textbox', name: 'Name', value: '' },
+        page: { title: 'Profile', text: 'Enter your name' },
+        recent: [],
+      })
+    )
+  ).toBe('Ada');
+});
 
 const snapshot = `- generic [ref=e1] [box=0,0,1280,2000]:
   - heading "Create your account" [level=1] [ref=e2] [box=10,10,400,40]

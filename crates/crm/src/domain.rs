@@ -76,6 +76,9 @@ pub mod crm_csv;
 /// CSV imports and exports of companies and pipelines, for agents.
 #[cfg(feature = "ports")]
 pub mod crm_transfer;
+/// What each of another CRM's import create requests made: its receipts.
+#[cfg(feature = "ports")]
+pub mod import_requests;
 /// Pipeline use cases addressed by record, field name and stage label.
 #[cfg(feature = "ports")]
 pub mod pipeline_workflows;

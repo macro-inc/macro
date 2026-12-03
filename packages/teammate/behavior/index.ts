@@ -13,6 +13,7 @@ import packageJson from '../package.json' with { type: 'json' };
 import { type Wakes, wakes as wakeRegistry } from './agent/wakes.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
+import type { CallSessions } from './capabilities/calls/brain.ts';
 import { callsContext } from './capabilities/calls/context.ts';
 import { callsCapabilities } from './capabilities/calls/index.ts';
 import { captchaContext } from './capabilities/captcha/context.ts';
@@ -53,12 +54,14 @@ import {
   peopleContext,
 } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
+import { screenContext } from './capabilities/screen/context.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
   type Needs as SecretsNeeds,
   secretsCapabilities,
   storeSecret,
 } from './capabilities/secrets/index.ts';
+import { selfContext } from './capabilities/self/context.ts';
 import { selfCapabilities } from './capabilities/self/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
 import {
@@ -76,9 +79,11 @@ import { telemetryCapabilities } from './capabilities/telemetry/index.ts';
 import { dailyFile, rollupRules } from './capabilities/telemetry/rollup.ts';
 import { toolsContext } from './capabilities/tools/context.ts';
 import { toolsCapabilities } from './capabilities/tools/index.ts';
+import { workLogContext } from './capabilities/work-log/context.ts';
+import { workLogCapabilities } from './capabilities/work-log/index.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
-import type { Side } from './context/side.ts';
+import type { Side, SideRun } from './context/side.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { credentialsHandlers } from './events/handlers/credentials.ts';
@@ -88,14 +93,19 @@ import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
+import { mailboxHandlers } from './events/handlers/mailbox.ts';
 import { migrationsHandlers } from './events/handlers/migrations.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
+import { screenHandlers } from './events/handlers/screen.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { selfHandlers } from './events/handlers/self.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 import { credentialsSources } from './events/sources/credentials.ts';
+import { mailboxSources } from './events/sources/mailbox.ts';
+import { screenSources } from './events/sources/screen.ts';
 
 /** The owner of the schedules' state. */
 const schedulesOwner = 'schedules';
@@ -110,6 +120,10 @@ export const assistant = (
   agent: Agent,
   /** How areas ask a model one question, outside a wake (`context/side.ts`). */
   side: Side,
+  /** What a call's brain, a Pi session, is opened on. */
+  callSessions: CallSessions,
+  /** How areas hand a model a short run with their own tools (`context/side.ts`). */
+  sideRun: SideRun,
   /** The agent's own capabilities, from its repository (`context/own.ts`). */
   own: readonly Module[],
   /** Restarts the agent onto code that landed; none outside a supervisor. */
@@ -190,20 +204,27 @@ export const assistant = (
     work: later.decorations.work,
     people: people.decorations.people,
     side,
+    sessions: callSessions,
   });
   const callsEvents = callsSources({ ...base, ...calls.decorations });
   const tools = toolsContext(base);
+  const screen = screenContext(base);
+  const screenEvents = screenSources({
+    ...screen.decorations,
+    clock: base.clock,
+  });
   const secrets = secretsContext(base, scheduled.decorations.schedules);
   // A value the browser reads in this process (saveToVault) is stored here.
-  const browser = browserContext(base, (input) =>
+  const browser = browserContext(base, side, (input) =>
     storeSecret({ ...base, ...secrets.decorations }, input)
   );
-  const captcha = captchaContext(base, browser.decorations.browser);
+  const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
   const mailbox = mailboxContext(base);
   // Answers to brain migrations are committed under the same git lock.
   const migrations = migrationsContext(base, repository);
+  const workLog = workLogContext(base);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
   const skills = skillsContext(base, {
@@ -222,6 +243,7 @@ export const assistant = (
     schedules: scheduled.decorations.schedules,
   });
   const telemetry = telemetryContext(base);
+  const mailboxEvents = mailboxSources(mailbox.decorations);
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
@@ -255,7 +277,9 @@ export const assistant = (
     .use(heartbeat)
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
+    .use(selfContext(base))
     .use(selfCapabilities)
+    .use(selfHandlers(scheduled))
     .use(heartbeatHandlers(scheduled, heartbeat))
     .use(tools)
     .use(toolsCapabilities)
@@ -267,6 +291,9 @@ export const assistant = (
     .use(browserCapabilities)
     .use(captcha)
     .use(captchaCapabilities)
+    .use(screen)
+    .use(screenEvents)
+    .use(screenHandlers(screenEvents))
     .use(secrets)
     .use(secretsCapabilities)
     .use(secretsHandlers(scheduled))
@@ -275,6 +302,7 @@ export const assistant = (
     .use(credentialsCapabilities)
     .use(credentialsHandlers(credentialsEvents))
     .use(mailbox)
+    .use(mailboxEvents)
     .use(mailboxCapabilities)
     .use(migrations)
     .use(migrationsCapabilities)
@@ -285,12 +313,15 @@ export const assistant = (
         migrations.sources.migrationsAvailable
       )
     )
+    .use(workLog)
+    .use(workLogCapabilities)
     .use(skills)
     .use(skillsCapabilities)
     .use(telemetry)
     .use(telemetryCapabilities)
     .use(telemetryHandlers(telemetry))
     .use(diagnosisHandlers(telemetry))
+    .use(mailboxHandlers(mailboxEvents))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

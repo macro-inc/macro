@@ -8,13 +8,19 @@ import { module } from '@macro-inc/muppet/core/capability';
 import type { TraceSpan } from '../../agent/trace.ts';
 import { fill } from '../../prompt/fill.ts';
 import { type LaterContext, tellRunningTask } from '../later/index.ts';
+import { logSeen } from '../work-log/index.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
+import { fallbackTrigger, runFallback } from './fallback.ts';
 import handOffText from './hand-off.md' with { type: 'text' };
-import { withTargetPage } from './page.ts';
+import type { Page } from './page.ts';
 import { findChallenge, type Outcome, solveOnPage } from './solve.ts';
+import whyGaveUp from './why-gave-up.md' with { type: 'text' };
+import whyNoVerifyButton from './why-no-verify-button.md' with { type: 'text' };
 import whyNotCleared from './why-not-cleared.md' with { type: 'text' };
+import whyOutOfTime from './why-out-of-time.md' with { type: 'text' };
 import whyPaused from './why-paused.md' with { type: 'text' };
+import whyPicturePuzzle from './why-picture-puzzle.md' with { type: 'text' };
 import whyUnsupported from './why-unsupported.md' with { type: 'text' };
 
 type Needs = Pick<CaptchaContext, 'captcha' | 'relay' | 'macro' | 'trace'> &
@@ -25,13 +31,23 @@ type Needs = Pick<CaptchaContext, 'captcha' | 'relay' | 'macro' | 'trace'> &
 /**
  * Why a check goes to a person, as one of our own sentences (`why-*.md`):
  * a solver names one with its hand-off, never its own words, so nothing a
- * page says reaches the agent this way.
+ * page says reaches the agent this way. The fallback names the last four.
  */
-export type HandOffWhy = 'unsupported' | 'notCleared';
+export type HandOffWhy =
+  | 'unsupported'
+  | 'notCleared'
+  | 'imageChallenge'
+  | 'verifyButtonMissing'
+  | 'fallbackOutOfTime'
+  | 'fallbackGaveUp';
 
 const whyText: Readonly<Record<HandOffWhy, string>> = {
   unsupported: whyUnsupported,
   notCleared: whyNotCleared,
+  imageChallenge: whyPicturePuzzle,
+  verifyButtonMissing: whyNoVerifyButton,
+  fallbackOutOfTime: whyOutOfTime,
+  fallbackGaveUp: whyGaveUp,
 };
 
 /** What one solver run came to: its best attempt, or why there was none. */
@@ -208,11 +224,23 @@ export const bestOutcome = (
   attempts.find(({ outcome }) => outcome === 'solved') ?? attempts.at(-1);
 
 /**
- * What clears a check inside the harness's run `runId`. Plain code is the
- * only one: a fallback for pages it can't read (a model driving the page)
- * would be another, with the same run and the same outcomes.
+ * What clears a check inside the harness's run `runId`: plain code, then,
+ * where that can still help, the fallback (a capped model run driving the
+ * page), with the same run and the same outcomes.
  */
 export type Solver = (runId: string) => Promise<RunOutcome>;
+
+/** Runs `use` on the one tab a solve is pinned to. */
+type OnTab = <Value>(use: (page: Page) => Promise<Value>) => Promise<Value>;
+
+/** Pins a solve to `targetId`: a tab closed since is an error, never another tab. */
+const pinnedTo =
+  (needs: Needs, targetId: string): OnTab =>
+  async (use) => {
+    const answer = await needs.captcha.withTab(targetId, use);
+    if (answer === undefined) throw new Error('the tab closed');
+    return answer;
+  };
 
 /**
  * Solves on the current tab, up to {@link mostAttempts} times: find the
@@ -220,22 +248,27 @@ export type Solver = (runId: string) => Promise<RunOutcome>;
  * callback, look again. Every harness call carries `deadline`.
  */
 export const plainSolver =
-  (needs: Needs, span: TraceSpan, deadline: AbortSignal): Solver =>
+  (
+    needs: Needs,
+    span: TraceSpan,
+    deadline: AbortSignal,
+    withPage: OnTab
+  ): Solver =>
   async (runId) => {
     const relay = await needs.relay();
     const { captcha } = needs;
     const attempt = () =>
       solveOnPage(
         {
-          withPage: captcha.withPage,
-          withTarget: (targetId, use) =>
-            withTargetPage(captcha.browserEndpoint, targetId, use),
+          withPage,
+          withTarget: captcha.withTab,
           relay,
           fetch: (request) =>
             captcha.fetch(new Request(request, { signal: deadline })),
           trace: needs.trace,
           ownerDriving: async () =>
             (await captcha.driving.driver()).kind === 'owner',
+          watchSubmit: captcha.watchSubmit,
         },
         { solveId: crypto.randomUUID(), runId }
       );
@@ -252,6 +285,80 @@ export const plainSolver =
     }
     span.set('captcha.attempts', 2);
     return bestOutcome([first, second]) ?? second;
+  };
+
+/**
+ * The plain solver, then the fallback (`fallback.ts`) when the plain one
+ * ended where it may help and the agent has one: its outcome is the run's.
+ */
+export const withFallback =
+  (
+    needs: Needs,
+    span: TraceSpan,
+    deadline: AbortSignal,
+    /** The tab the check was found on. */
+    targetId: string,
+    /** Runs this solve has ended itself: the caller doesn't end them again. */
+    ended: Set<string>,
+    plain: Solver
+  ): Solver =>
+  async (runId) => {
+    const first = await plain(runId);
+    const fallback = needs.captcha.fallback;
+    const trigger = fallbackTrigger(first);
+    if (fallback === undefined || trigger === undefined || deadline.aborted)
+      return first;
+    span.set('captcha.fallback', trigger);
+    const { captcha } = needs;
+    const harness = {
+      relay: await needs.relay(),
+      fetch: (request: Request) =>
+        captcha.fetch(new Request(request, { signal: deadline })),
+    };
+    // The fallback runs in a run of its own, under the same lease: the
+    // harness ends the plain run with its last solve, and each run keeps
+    // what its own attempts came to.
+    // Ends go out without the deadline: an end the deadline cut off would
+    // leave the run holding the agent's one live run until it expires.
+    const ending = { relay: harness.relay, fetch: captcha.fetch };
+    await needs.trace('captcha.end_run', async () =>
+      endRun(ending, runId, observedOf(first))
+    );
+    ended.add(runId);
+    const second = await needs.trace('captcha.start_run', async () =>
+      startRun(harness)
+    );
+    if (second.outcome !== 'started') {
+      span.set('captcha.fallback_run', second.outcome);
+      return first;
+    }
+    span.set('captcha.fallback_run_id', second.runId);
+    let result: RunOutcome = first;
+    try {
+      result = await runFallback(
+        {
+          ...fallback,
+          config: captcha.config.fallback,
+          // The same pinned tab the plain solve worked on.
+          withTarget: captcha.withTab,
+          relay: harness.relay,
+          fetch: captcha.fetch,
+          trace: needs.trace,
+          ownerDriving: async () =>
+            (await captcha.driving.driver()).kind === 'owner',
+        },
+        { runId: second.runId, targetId, plain: first, trigger, deadline }
+      );
+      return result;
+    } catch {
+      // A fallback that fails leaves the plain outcome standing.
+      span.fail?.('fallback_threw');
+      return first;
+    } finally {
+      await needs.trace('captcha.end_run', async () =>
+        endRun(ending, second.runId, observedOf(result))
+      );
+    }
   };
 
 /**
@@ -274,8 +381,10 @@ const withDeadline =
  * Clears the human check (CAPTCHA) on your browser's current tab: reCAPTCHA
  * v2 or v3, or Cloudflare Turnstile. A solver solves it and puts the answer
  * in the page; the outcome is what the page did after, so read `next`.
- * Anything else (a Cloudflare "Just a moment…" page, hCaptcha, DataDome,
- * picture puzzles) comes back `unsupported`; that and any failure say to
+ * Where that leaves the check up (the page wants a click, or the check is
+ * the site's own picture or slider puzzle), a short capped model run tries
+ * the page itself. Anything else (a Cloudflare "Just a moment…" page,
+ * hCaptcha, DataDome) comes back `unsupported`; that and any failure say to
  * stop and hand the check to a person, with the
  * `screen` link when there is one. `reason` says what you were doing, for
  * the log. Your browser is the solver's until it returns, at most five
@@ -304,28 +413,66 @@ export const solveCaptcha = (
     if (driver.kind === 'solver') return answer({ outcome: 'busy' });
 
     // Nothing to solve, or nothing the solver takes: say so without starting it.
+    // The tab the agent is working in, pinned for the whole solve.
     let found: Awaited<ReturnType<typeof findChallenge>>;
+    let onTab: OnTab;
+    let targetId: string;
     try {
-      found = await needs.trace('captcha.find', () =>
-        needs.captcha.withPage(findChallenge)
-      );
+      targetId = await needs.captcha.currentTab();
+      onTab = pinnedTo(needs, targetId);
+      found = await needs.trace('captcha.find', () => onTab(findChallenge));
     } catch {
       return answer({ outcome: 'browserUnavailable' });
     }
-    if (!('challenge' in found)) return answer(found);
-    span.set('captcha.kind', found.challenge.kind);
+    // A picture puzzle goes on to the fallback, when the agent has one.
+    const puzzle =
+      !('challenge' in found) && found.outcome === 'unsupported'
+        ? found.puzzle
+        : undefined;
+    if (
+      !('challenge' in found) &&
+      (puzzle === undefined || needs.captcha.fallback === undefined)
+    )
+      return answer(found);
+    if ('challenge' in found) span.set('captcha.kind', found.challenge.kind);
+    if (puzzle !== undefined) span.set('captcha.puzzle', puzzle);
+    let url: string;
+    try {
+      url =
+        'challenge' in found
+          ? found.url
+          : await onTab(async (page) => page.url());
+    } catch {
+      return answer({ outcome: 'browserUnavailable' });
+    }
+    // The work log shows each token check met and how it came out; written
+    // by this code, never the model. A failed write is logged by the work log
+    // and never changes the answer. A picture puzzle isn't one of the
+    // challenges the work log takes (`crates/teammate_work_log`), so it is
+    // answered without a row.
+    const kind = 'challenge' in found ? found.challenge.kind : undefined;
+    const answered = async (result: SolveCaptchaResult): Promise<Answer> => {
+      const given = await answer(result);
+      if (kind === undefined) return given;
+      await logSeen(needs.captcha.workLog, {
+        kind: 'captcha',
+        summary: `Met a human check (${kind}): ${result.outcome}`,
+        detail: { challenge: kind, outcome: result.outcome },
+      });
+      return given;
+    };
 
     const leaseId = crypto.randomUUID();
     if (!(await needs.captcha.driving.acquire(leaseId)))
-      return answer({ outcome: 'busy' });
+      return answered({ outcome: 'busy' });
     try {
-      const place = placeOf(found.url);
+      const place = placeOf(url);
       // The harness admits the run (one at a time, per-agent caps) and binds every model call and solve to it.
       const run = await needs.trace('captcha.start_run', async () =>
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
       );
       // A refused start answers at once: nobody waited, so nothing is said.
-      if (run.outcome !== 'started') return await answer(run);
+      if (run.outcome !== 'started') return await answered(run);
 
       // The run blocks for minutes: whoever waits on the task hears so first,
       // and how it went after, from here rather than the agent, whose own
@@ -333,12 +480,20 @@ export const solveCaptcha = (
       await tell(needs, span, 'captcha.start_line', startLine(place));
       span.set('captcha.run_id', run.runId);
       let observed: Observed = { outcome: 'solverFailed' };
+      const ended = new Set<string>();
       try {
         const deadline = AbortSignal.timeout(needs.captcha.config.deadlineMs);
         let result: RunOutcome;
         try {
           result = await withDeadline(
-            plainSolver(needs, span, deadline),
+            withFallback(
+              needs,
+              span,
+              deadline,
+              targetId,
+              ended,
+              plainSolver(needs, span, deadline, onTab)
+            ),
             deadline
           )(run.runId);
         } catch {
@@ -354,16 +509,17 @@ export const solveCaptcha = (
         const line = outcomeLine(result, place);
         if (line === undefined) span.set('captcha.outcome_line', 'handOff');
         else await tell(needs, span, 'captcha.outcome_line', line);
-        return await answer(result);
+        return await answered(result);
       } finally {
         // A failure to end it only delays the next run until the run expires.
-        await needs.trace('captcha.end_run', async () =>
-          endRun(
-            { relay: await needs.relay(), fetch: needs.captcha.fetch },
-            run.runId,
-            observed
-          )
-        );
+        if (!ended.has(run.runId))
+          await needs.trace('captcha.end_run', async () =>
+            endRun(
+              { relay: await needs.relay(), fetch: needs.captcha.fetch },
+              run.runId,
+              observed
+            )
+          );
       }
     } finally {
       await needs.captcha.driving.release(leaseId);

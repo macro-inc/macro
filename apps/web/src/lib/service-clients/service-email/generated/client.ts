@@ -51,6 +51,7 @@ import type {
   InitErrorCodeResponse,
   InitResponse,
   InitUserParams,
+  ListAgentMailboxArrivalsParams,
   ListAgentMailboxMessagesParams,
   ListBackfillJobsResponse,
   ListBlockedResponse,
@@ -94,6 +95,7 @@ import type {
   UpsertScheduledMessageParams,
   UpsertScheduledRequest,
   UpsertScheduledResponse,
+  WakeArrivals,
 } from './schemas';
 
 /**
@@ -154,6 +156,80 @@ export const getAgentMailbox = async (
     status: res.status,
     headers: res.headers,
   } as getAgentMailboxResponse;
+};
+
+/**
+ * @summary The caller's mail that woke it, or will, recorded after `after`, oldest
+first: what an agent catches up on after its event stream was down.
+Ids only; read each message for its content, which is untrusted mail.
+ */
+export type listAgentMailboxArrivalsResponse200 = {
+  data: WakeArrivals;
+  status: 200;
+};
+
+export type listAgentMailboxArrivalsResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type listAgentMailboxArrivalsResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type listAgentMailboxArrivalsResponseSuccess =
+  listAgentMailboxArrivalsResponse200 & {
+    headers: Headers;
+  };
+export type listAgentMailboxArrivalsResponseError = (
+  | listAgentMailboxArrivalsResponse403
+  | listAgentMailboxArrivalsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listAgentMailboxArrivalsResponse =
+  | listAgentMailboxArrivalsResponseSuccess
+  | listAgentMailboxArrivalsResponseError;
+
+export const getListAgentMailboxArrivalsUrl = (
+  params?: ListAgentMailboxArrivalsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/email/agent-mailbox/arrivals?${stringifiedParams}`
+    : `/email/agent-mailbox/arrivals`;
+};
+
+export const listAgentMailboxArrivals = async (
+  params?: ListAgentMailboxArrivalsParams,
+  options?: RequestInit
+): Promise<listAgentMailboxArrivalsResponse> => {
+  const res = await fetch(getListAgentMailboxArrivalsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listAgentMailboxArrivalsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listAgentMailboxArrivalsResponse;
 };
 
 /**

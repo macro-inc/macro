@@ -28,7 +28,6 @@ use hosted_runtimes::domain::image::{GuestImage, GuestImages};
 use hosted_runtimes::domain::lifecycle::{Billing, BillingPolicy, Context, provision};
 use hosted_runtimes::domain::models::{Computer, ComputerName, ControlPlaneId};
 use hosted_runtimes::domain::ports::{Fleet, FleetError, GuestProcess};
-use hosted_runtimes::domain::size::ComputerSize;
 use hosted_runtimes::outbound::firecracker_fleet::{
     FirecrackerFleet, FirecrackerFleetConfig, FirecrackerFleetError,
 };
@@ -108,13 +107,12 @@ async fn main() -> Result<(), rootcause::Report> {
         id: ComputerId::new_from_uuid(args.computer_id),
         team_id: Uuid::now_v7(),
         name: ComputerName::try_new("fleet smoke test")?,
-        size: ComputerSize::Standard,
-        resources: hosted_runtimes::domain::size::ComputerResources {
-            vcpus: hosted_runtimes::domain::size::Vcpus::new(2),
-            memory_gib: hosted_runtimes::domain::size::MemoryGib::new(2),
-            disk_gib: hosted_runtimes::domain::size::DiskGib::new(40),
+        resources: hosted_runtimes::domain::spec::ComputerResources {
+            vcpus: hosted_runtimes::domain::spec::Vcpus::new(2),
+            memory_gib: hosted_runtimes::domain::spec::MemoryGib::new(2),
+            disk_gib: hosted_runtimes::domain::spec::DiskGib::new(40),
         },
-        catalog_entry: hosted_runtimes::domain::size::CatalogEntryId::try_new(
+        catalog_entry: hosted_runtimes::domain::spec::CatalogEntryId::try_new(
             "smoke@2026-11".to_owned(),
         )?,
         funding: hosted_runtimes::domain::models::Funding::Comped {

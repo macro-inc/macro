@@ -1026,6 +1026,8 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         | ImportError::AccessCheck(_)
         | ImportError::RunNotReviewable(_)
         | ImportError::CrmAccessRequired
+        | ImportError::CrmTeamChanged
+        | ImportError::CrmRecordUnavailable
         // A run adopted after its source's rollout was turned off.
         | ImportError::NotRolledOut(_) => RunErrorKind::Internal,
         ImportError::CopyNotRecorded => RunErrorKind::Internal,
