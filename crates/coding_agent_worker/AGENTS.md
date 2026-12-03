@@ -54,6 +54,15 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   The ACP agent starts before
   each dial (and stays ready across failed ones), so a session that arrives
   with the connection does not also wait for the agent's startup.
+- Model probes (`HarnessModelProbes` in `src/harness.rs`, `src/outbound/acp_probe.rs`):
+  each `ModelProbeRequest` spawns a fresh agent process, sends `initialize` and
+  `session/new` (never a prompt), and answers with the session's config
+  options. It gets `agent_runtime_protocol`'s `MODEL_PROBE_TIMEOUT` (45 s): a
+  heavy agent such as `hermes acp` takes about 9 s to answer on half a server
+  core, and longer on a NAS. The service waits longer for the answer
+  (`MACROD_MODEL_PROBE_TIMEOUT`, 50 s, in `agent_harness_service`), so a slow
+  agent fails with macrod's own error. A failed probe logs one warning with
+  its elapsed time.
 - Pass `macrod service --ignore-stdin-eof` under system service managers;
   embedded services keep the default shutdown when their parent's stdin closes.
 - `src/self_knowledge.rs`: the `<macrod-runtime>` section the bridge

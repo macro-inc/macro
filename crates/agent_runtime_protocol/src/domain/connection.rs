@@ -7,6 +7,7 @@
 
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use agent_client_protocol::schema::v1::SessionConfigOption;
 use agent_client_protocol::{Channel as AcpChannel, TransportFrame};
@@ -40,6 +41,14 @@ impl SystemEventHandler for () {
         std::future::ready(())
     }
 }
+
+/// How long a runtime gives one model probe before answering
+/// [`ModelProbeResult::Error`]: it starts a fresh agent process for each
+/// probe, and a heavy agent (one loading dozens of plugins) on a low-power
+/// machine takes tens of seconds to answer `session/new`. A service waiting
+/// on a runtime's answer must wait longer than this, so the runtime's own
+/// answer arrives first.
+pub const MODEL_PROBE_TIMEOUT: Duration = Duration::from_secs(45);
 
 /// Handles connection-level requests to inspect a fresh ACP subprocess.
 pub trait ModelProbeHandler: Send + Sync + 'static {

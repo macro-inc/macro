@@ -9,6 +9,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+#[cfg(unix)]
 use std::time::Duration;
 
 use crate::computer::Computer;
@@ -19,7 +20,7 @@ use crate::self_knowledge::SelfKnowledge;
 use crate::turns::ActiveTurns;
 use agent_client_protocol::{LineDirection, RawJsonRpcMessage};
 use agent_runtime_protocol::domain::connection::{
-    ConnectionError, ModelProbeHandler, RuntimeChannel,
+    ConnectionError, MODEL_PROBE_TIMEOUT, ModelProbeHandler, RuntimeChannel,
 };
 use agent_runtime_protocol::domain::schema::v0::{
     AcpMessage, ModelProbeResult, SystemEvent, ToRuntimeMessage, ToServerMessage,
@@ -29,8 +30,6 @@ use tokio::task::JoinSet;
 
 #[cfg(test)]
 mod test;
-
-const MODEL_PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// How long the relay may take to settle the agent's pipes and flush the
 /// socket when handing the agent off.
@@ -491,8 +490,17 @@ impl ModelProbeHandler for HarnessModelProbes {
     async fn probe(
         &self,
     ) -> Result<Vec<agent_client_protocol::schema::v1::SessionConfigOption>, String> {
+        let started = tokio::time::Instant::now();
         probe_subprocess(&self.process, MODEL_PROBE_TIMEOUT)
             .await
+            .inspect_err(|error| {
+                tracing::warn!(
+                    error = %error,
+                    elapsed_ms = started.elapsed().as_millis(),
+                    deadline_ms = MODEL_PROBE_TIMEOUT.as_millis(),
+                    "the agent's model probe failed"
+                );
+            })
             .map_err(safe_probe_error)
     }
 }
