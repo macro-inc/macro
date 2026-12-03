@@ -2,6 +2,7 @@ import { createRoot } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 import type { MailboxRemovalSource } from '../context/crm-sources';
 import type {
+  RemovalDone,
   RemovalPreview,
   RemovalResult,
   RestoreDone,
@@ -30,24 +31,21 @@ function notices() {
   return { removed: vi.fn(), nothing: vi.fn(), failed: vi.fn() };
 }
 
-function prompt(source: {
-  preview: ReturnType<typeof vi.fn>;
-  remove: ReturnType<typeof vi.fn>;
-}) {
+function prompt(source: RemovalSource) {
   const heard = notices();
-  const created = createRoot(() =>
-    createRemovalPrompt(source as unknown as RemovalSource, heard)
-  );
+  const created = createRoot(() => createRemovalPrompt(source, heard));
   return { prompt: created, heard };
 }
 
 it('removes exactly what it counted, and says so', async () => {
   const source = {
     preview: vi.fn(async () => counted(2, 5)),
-    remove: vi.fn(async () => ({
-      ok: true,
-      value: { removalId: 'removal-1', companies: 2, contacts: 5 },
-    })),
+    remove: vi.fn(
+      async (): Promise<RemovalResult<RemovalDone>> => ({
+        ok: true,
+        value: { removalId: 'removal-1', companies: 2, contacts: 5 },
+      })
+    ),
   };
   const { prompt: removal, heard } = prompt(source);
 
@@ -131,7 +129,12 @@ it('retries an unanswered removal with the same request key, so it never removes
 it('closes and says why when the server refuses the removal', async () => {
   const source = {
     preview: vi.fn(async () => counted(2, 5)),
-    remove: vi.fn(async () => ({ ok: false, refusal: 'permission' })),
+    remove: vi.fn(
+      async (): Promise<RemovalResult<RemovalDone>> => ({
+        ok: false,
+        refusal: 'permission',
+      })
+    ),
   };
   const { prompt: removal, heard } = prompt(source);
 

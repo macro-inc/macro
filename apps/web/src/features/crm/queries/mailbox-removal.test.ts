@@ -52,7 +52,8 @@ function source(removals: Record<string, unknown> = {}) {
   );
 }
 
-const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+const refreshed = () =>
+  vi.waitFor(() => expect(effects.contacts).toHaveBeenCalledOnce());
 
 it('reads a preview, and a refusal by its code', async () => {
   const preview = vi
@@ -120,7 +121,7 @@ it('drops what a removal took from the cache and the reads it leaves behind', as
     ok: true,
     value: { removalId: 'removal-1', companies: 1, contacts: 1 },
   });
-  await settled();
+  await refreshed();
   expect(effects.forget).toHaveBeenCalledWith({
     companies: ['Company-1'],
     contacts: ['contact-1'],
@@ -150,7 +151,7 @@ it('reports the counts it was shown for a removal the queue sent later', async (
     ok: true,
     value: { removalId: null, companies: 2, contacts: 3 },
   });
-  await settled();
+  await refreshed();
   expect(effects.forget).not.toHaveBeenCalled();
 });
 
@@ -192,6 +193,6 @@ it('restores what was named and keeps restored records in the cache', async () =
     },
     expect.anything()
   );
-  await settled();
+  await refreshed();
   expect(effects.forget).not.toHaveBeenCalled();
 });

@@ -6,6 +6,7 @@ import {
   getNotificationTargetName,
   shouldShowNotificationTarget,
 } from './notification-metadata';
+import type { UnifiedNotification } from './types';
 
 const TEAM = '019a0000-0000-7000-8000-0000000000aa';
 
@@ -41,9 +42,7 @@ describe('CRM email sharing notice', () => {
   });
 
   it('says the rules changed without naming companies, counts or who did it', () => {
-    const unified = notice as unknown as Parameters<
-      typeof getNotificationAction
-    >[0];
+    const unified = notice;
     expect(getNotificationAction(unified)).toBe('changed');
     expect(getNotificationTargetName(unified)).toBeUndefined();
     expect(shouldShowNotificationTarget(unified)).toBe(false);
@@ -58,9 +57,7 @@ describe('CRM email sharing notice', () => {
       tag: 'crm_email_sharing_changed',
       content: { teamId: TEAM, reason: 'contacts_merged' },
     });
-    const unified = people as unknown as Parameters<
-      typeof getNotificationContent
-    >[0];
+    const unified = people;
     expect(getNotificationTargetName(unified)).toBeUndefined();
     expect(getNotificationContent(unified)).toBe(
       'People your sharing rules named were merged, so your rules were updated.'
@@ -73,9 +70,7 @@ describe('CRM email sharing notice', () => {
       tag: 'crm_email_sharing_changed',
       content: { teamId: TEAM, reason: 'stopped_by_admin' },
     });
-    const unified = stopped as unknown as Parameters<
-      typeof getNotificationContent
-    >[0];
+    const unified = stopped;
     expect(getNotificationTargetName(unified)).toBeUndefined();
     expect(getNotificationContent(unified)).toBe(
       'A team admin stopped sharing your email with CRM. You can share it again in CRM settings.'
@@ -83,15 +78,13 @@ describe('CRM email sharing notice', () => {
   });
 
   it('says the rules changed for a reason a later service sends over REST', () => {
-    const later = {
+    const later: UnifiedNotification = {
       ...notice,
       notification_metadata: {
         tag: 'crm_email_sharing_changed',
-        content: { teamId: TEAM, reason: 'records_split' },
-      },
-    } as unknown as Parameters<typeof getNotificationContent>[0];
-    expect(getNotificationContent(later)).toBe(
-      'Companies your sharing rules named were merged, so your rules were updated.'
-    );
+        content: { teamId: TEAM, reason: 'records_split' as string },
+      } as UnifiedNotification['notification_metadata'],
+    };
+    expect(getNotificationContent(later)).toBe(getNotificationContent(notice));
   });
 });
