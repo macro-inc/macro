@@ -139,13 +139,15 @@ export function createOptimisticThreadSend(
     const ids = new Set(sends.flatMap(({ send }) => send.messageIds));
     const shown = current.messages.filter((message) => !ids.has(message.db_id));
     // A send sorts at the time it goes out. Until the server accepts it and
-    // says when, it goes out after everything the thread shows, sends before
-    // it included.
+    // says when, it goes out after everything the thread shows and every
+    // send accepted before it.
     let latest = Math.max(
-      ...shown
-        .filter((message) => !message.is_draft)
-        .map((message) => messageTime(message))
-        .filter((time) => Number.isFinite(time))
+      ...[
+        ...shown
+          .filter((message) => !message.is_draft)
+          .map((message) => messageTime(message)),
+        ...sends.map(({ send }) => Date.parse(send.sendTime ?? '')),
+      ].filter((time) => Number.isFinite(time))
     );
     const sent = sends.map((entry) => {
       const goesOut =

@@ -341,3 +341,31 @@ it('sorts a send the server has not accepted after everything the thread shows',
     state.dispose();
   }
 });
+
+it('sorts a new send after an earlier one that was delivered before the read shows it, even on a clock behind the server', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  try {
+    const first = {
+      ...outgoing,
+      messageIds: ['draft', 'first'],
+      sendTime: at(10.3),
+    };
+    vi.setSystemTime(SEND);
+    state.setSends([first]);
+    state.setSends([{ ...first, delivered: true }]);
+    // The first left the outbox; the read still shows its draft.
+    state.setSends([]);
+    vi.setSystemTime(SEND + 9000);
+    state.setSends([
+      {
+        ...outgoing,
+        sendAttemptId: 'second-attempt',
+        messageIds: ['second-draft'],
+      },
+    ]);
+    expect(order(state)).toEqual(['received', 'draft', 'second-draft']);
+  } finally {
+    state.dispose();
+  }
+});
