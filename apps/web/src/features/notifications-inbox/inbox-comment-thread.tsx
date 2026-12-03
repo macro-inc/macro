@@ -35,8 +35,11 @@ export function InboxCommentThread(props: FeedCommentThreadProps) {
   createEffect(
     on(
       [() => props.document.id, () => props.threadId, () => props.revision],
-      ([documentId, threadId]) =>
-        refreshMessageThread({ type: 'document', id: documentId }, threadId)
+      ([documentId, threadId, revision], previous) =>
+        // The row's news restarts a read sent before it; a mount doesn't.
+        refreshMessageThread({ type: 'document', id: documentId }, threadId, {
+          restart: previous !== undefined && previous[2] !== revision,
+        })
     )
   );
 

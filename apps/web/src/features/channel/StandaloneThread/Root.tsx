@@ -30,7 +30,11 @@ export function Root(props: RootProps) {
 }
 
 function RootInner(props: RootProps) {
-  const [isExpanded, setIsExpanded] = createSignal(props.expanded ?? false);
+  // The reader's own choice, once made; until then the host's. A host that
+  // comes to ask for every reply (a card whose row now names a reply inside
+  // the thread) gets them.
+  const [expandedByReader, setExpandedByReader] = createSignal<boolean>();
+  const isExpanded = () => expandedByReader() ?? props.expanded ?? false;
   const [isReplying, setIsReplying] = createSignal(false);
   const replyInputFocusRequest = createFocusRequest();
 
@@ -69,7 +73,7 @@ function RootInner(props: RootProps) {
         displayReplies,
         hasReplies,
         isExpanded,
-        setIsExpanded,
+        setIsExpanded: (expanded: boolean) => setExpandedByReader(expanded),
         isReplying,
         setIsReplying,
         replyInputFocusRequest,

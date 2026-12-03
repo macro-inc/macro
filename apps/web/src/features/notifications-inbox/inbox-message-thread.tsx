@@ -40,8 +40,11 @@ function LoadedMessageThread(props: FeedMessageThreadProps) {
   createEffect(
     on(
       [() => props.channelId, () => props.messageId, () => props.revision],
-      ([channelId, messageId]) =>
-        refreshMessageThread({ type: 'channel', id: channelId }, messageId)
+      ([channelId, messageId, revision], previous) =>
+        // The row's news restarts a read sent before it; a mount doesn't.
+        refreshMessageThread({ type: 'channel', id: channelId }, messageId, {
+          restart: previous !== undefined && previous[2] !== revision,
+        })
     )
   );
 

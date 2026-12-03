@@ -49,6 +49,9 @@ const mountedCards = (page: Page) =>
       cards.map((element) => element.getAttribute('data-feed-card'))
     );
 const seen = (page: Page) => page.evaluate(() => window.__inboxSeen);
+/** What mounted cards still show placeholders for: a thread, a document. */
+const loadingCards = (page: Page) =>
+  feed(page).locator('[data-feed-card] [role="status"]');
 function rail(page: Page, rowId: string) {
   return page.locator(`[data-feed-rail="${rowId}"]`);
 }
@@ -101,10 +104,8 @@ async function reach(page: Page, rowId: string) {
       });
     }
     await expect(target).toHaveCount(1, { timeout: 250 });
-    // A thread still loading above would push the card away as it draws.
-    await expect(
-      feed(page).locator('[data-feed-thread] [role="status"]')
-    ).toHaveCount(0, { timeout: 2_000 });
+    // A card still loading above would push this one away as it draws.
+    await expect(loadingCards(page)).toHaveCount(0, { timeout: 2_000 });
     await target.scrollIntoViewIfNeeded({ timeout: 1_000 });
     await expect(target).toBeInViewport({ timeout: 500 });
   }).toPass();
@@ -725,8 +726,10 @@ test.describe('desktop', () => {
         element.scrollTop += by;
         return element.scrollTop !== before;
       }, step);
-      // What a card embeds mounts and settles before the next step.
+      // What a card embeds mounts and settles before the next step: a
+      // thread or document still loading would show nothing to read yet.
       await expect(page.locator('[data-feed-card]').first()).toBeVisible();
+      await expect(loadingCards(page)).toHaveCount(0);
       for (const id of await mountedCards(page)) {
         if (id) mounted.add(id);
       }

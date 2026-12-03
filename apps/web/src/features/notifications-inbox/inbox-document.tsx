@@ -19,6 +19,7 @@ import {
   StaticMarkdownContext,
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { TaskPropertiesPreview } from '@core/component/TaskPropertiesPreview';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { DocumentNotificationReadMarker } from '@notifications';
 import {
   refreshDocumentMarkdown,
@@ -119,7 +120,8 @@ export function InboxDocumentView(
                 <ListSkeleton.Bar class="w-2/3" />
               </ListSkeleton.Root>
             </Match>
-            <Match when={body.isSuccess}>
+            {/* A read that fails after the body arrived keeps the body. */}
+            <Match when={body.data !== undefined}>
               <div
                 ref={setFrame}
                 data-feed-document-picture=""
@@ -159,6 +161,20 @@ export function InboxDocumentView(
                     : t('notificationsInbox.feedShowMore')}
                 </Button>
               </Show>
+            </Match>
+            <Match when={body.isError}>
+              <div class="flex items-center gap-2 text-sm text-ink-muted">
+                <span>{t('notificationsInbox.feedDocumentFailed')}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    fireAndForget(body.refetch(), 'notifications-inbox')
+                  }
+                >
+                  {t('notificationsInbox.feedRetry')}
+                </Button>
+              </div>
             </Match>
           </Switch>
         }

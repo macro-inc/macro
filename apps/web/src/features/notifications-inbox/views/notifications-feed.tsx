@@ -73,6 +73,8 @@ export type NotificationsFeedProps = {
   pendingDecision: (rowId: string) => InboxDecision | undefined;
   /** Show a row: a press on its card, or the reader at work inside it. */
   onSelect: (row: NotificationInboxRow) => void;
+  /** The reader pressed the shown row's card: the keys stay on its row. */
+  onKeep: (row: NotificationInboxRow) => void;
   /**
    * The reader worked in the card of a row already shown and still unseen:
    * the row is seen, and stays as it is.
@@ -218,11 +220,12 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
     createEffect(
       on([rowId, isListed, virtualizer], ([id, listed, handle]) => {
         if (id === undefined || !listed || !handle) return;
-        const index = rowIds().indexOf(id);
 
-        const frame = requestAnimationFrame(() =>
-          handle.scrollToIndex(index, { align: 'nearest' })
-        );
+        // Where the row is when the frame runs: a live change may move it.
+        const frame = requestAnimationFrame(() => {
+          const index = rowIds().indexOf(id);
+          if (index >= 0) handle.scrollToIndex(index, { align: 'nearest' });
+        });
         onCleanup(() => cancelAnimationFrame(frame));
       })
     );
@@ -302,6 +305,7 @@ export function NotificationsFeed(props: NotificationsFeedProps) {
                     sentMessages={sentMessages[rowId] ?? []}
                     pendingDecision={props.pendingDecision(rowId)}
                     onSelect={() => props.onSelect(row())}
+                    onKeep={() => props.onKeep(row())}
                     onAct={() => props.onAct(row())}
                     onDone={() => props.onDone(row())}
                     onOpen={(options) => props.onOpen(row(), options)}
@@ -340,6 +344,7 @@ type FeedRowCardProps = {
   sentMessages: readonly string[];
   pendingDecision: InboxDecision | undefined;
   onSelect: () => void;
+  onKeep: () => void;
   onAct: () => void;
   onDone: () => void;
   onOpen: (options: { newSplit: boolean }) => void;
@@ -418,7 +423,12 @@ function FeedRowCard(props: FeedRowCardProps) {
   let seenAt: string | undefined;
   /** Showing the shown row again would re-aim its preview. */
   const select = () => {
-    if (props.selected) return;
+    // The shown row is shown again only to keep the keys on it, which drops
+    // a move the keys queued; its preview isn't re-aimed.
+    if (props.selected) {
+      props.onKeep();
+      return;
+    }
     // Showing a row marks it seen.
     seenAt = props.row.revision;
     props.onSelect();
@@ -602,6 +612,7 @@ function FeedRowCard(props: FeedRowCardProps) {
                 data-feed-pull-request=""
                 class="flex min-w-0 flex-col gap-3"
                 onClick={onControl(work)}
+                onFocusIn={work}
               >
                 <div
                   data-feed-messages=""
@@ -700,14 +711,17 @@ function FeedRowCard(props: FeedRowCardProps) {
           return (
             // Writing in a card shows its row, as choosing the row does.
             <div data-feed-reply="" onFocusIn={work}>
-              <Dynamic
-                component={props.host.ReplyComposer}
-                channelId={channel}
-                placeholder={replyPlaceholder()}
-                onReady={props.onComposerReady}
-                onSent={props.onSent}
-                onEscape={props.onEscapeToList}
-              />
+              {/* Its module loads with the first card that has one. */}
+              <Suspense>
+                <Dynamic
+                  component={props.host.ReplyComposer}
+                  channelId={channel}
+                  placeholder={replyPlaceholder()}
+                  onReady={props.onComposerReady}
+                  onSent={props.onSent}
+                  onEscape={props.onEscapeToList}
+                />
+              </Suspense>
             </div>
           );
         }}

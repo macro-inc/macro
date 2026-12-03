@@ -1392,6 +1392,10 @@ export function NotificationsView(props: NotificationsViewProps) {
                     list.focus.set(row.id, { reason: 'pointer' });
                     preview(row);
                   }}
+                  onKeep={(row) => {
+                    dropMove();
+                    list.focus.set(row.id, { reason: 'pointer' });
+                  }}
                   onAct={(row) => {
                     dropMove();
                     // The list's keys go on from the card's row here too.

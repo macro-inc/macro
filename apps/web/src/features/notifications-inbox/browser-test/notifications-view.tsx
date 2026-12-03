@@ -633,9 +633,13 @@ function createFixtureFeed(): InboxFeedSource {
       ).map((row) => row.id);
       return { count: ids.length, complete: true, ...hide(ids) };
     },
-    markSeen: async (rows) => {
+    markSeen: async (rows, options) => {
       for (const row of rows) window.__inboxSeen.push(row.id);
-      if (FEED) setSeenRows((seen) => [...seen, ...rows.map((row) => row.id)]);
+      // Asked to keep the row unread (an email without Mark as read when
+      // opened), it is sent as seen and still shows unread, as in the app.
+      if (FEED && options?.showSeen !== false) {
+        setSeenRows((seen) => [...seen, ...rows.map((row) => row.id)]);
+      }
     },
   };
 }

@@ -123,6 +123,8 @@ export default {
   feedShowLess: 'Show less',
   feedMessageLoading: 'Loading message',
   feedDocumentLoading: 'Loading document',
+  feedDocumentFailed: 'This document couldn’t be loaded.',
+  feedRetry: 'Try again',
   feedReplyTo: 'Reply to {{name}}',
   moreActions: 'More actions',
 

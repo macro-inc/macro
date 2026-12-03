@@ -18,7 +18,7 @@ export type StandaloneThreadContextValue = {
   displayReplies: Accessor<EntityMessage[]>;
   hasReplies: Accessor<boolean>;
   isExpanded: Accessor<boolean>;
-  setIsExpanded: Setter<boolean>;
+  setIsExpanded: (expanded: boolean) => void;
   isReplying: Accessor<boolean>;
   setIsReplying: Setter<boolean>;
   replyInputFocusRequest: FocusRequest;
