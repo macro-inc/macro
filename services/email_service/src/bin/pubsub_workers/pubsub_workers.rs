@@ -409,6 +409,14 @@ async fn main() -> anyhow::Result<()> {
         config.internal_api_key.to_string(),
         ConnectionGatewayUrl::new()?.to_string(),
     );
+    worker_tracker.spawn({
+        let gateway = connection_gateway_client.clone();
+        let stop = worker_cancellation_token.clone();
+        let db_url = config.macro_db_url;
+        async move {
+            email_service::outbound::pending_send_changes::run(&db_url, gateway, stop).await;
+        }
+    });
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_lifecycle(
         email_service::composition::inbox_lifecycle(
             outlook_repository,

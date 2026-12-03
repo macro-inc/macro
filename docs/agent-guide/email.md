@@ -1578,7 +1578,9 @@ to type while the editor is locked. Use **Undo** on **Email scheduled** and
 verify **Schedule cancelled.** appears and the original text is editable.
 The kept-reply notice requires a newer working copy.
 Sends scheduled through the outbox before this change still show in the status
-panel with **Cancel**.
+panel with **Cancel**. In two signed-in tabs, use **Cancel** in one and
+verify the other's status panel updates without reloading. A gateway reconnect
+refreshes the status panel after changes made while disconnected.
 
 An authenticated app-level dispatcher submits online immediately and retries the
 same attempt independently of unrelated draft, archive, and property mutations.

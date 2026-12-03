@@ -91,6 +91,9 @@ the gateway `/email` prefix.
   the domain owns job state, pruning, dispatch, teardown guards and retry policy.
   Adapters retain the existing SQL and CRM teardown transactions, queue envelope,
   and UTC reads at the same two decision sites.
+- `src/outbound/pending_send_changes.rs`: the email worker relays committed
+  send-attempt invalidations from PostgreSQL to the actor's gateway connections.
+  One dedicated listener session holds an advisory lock across worker replicas.
 - `src/backfill_outbox.rs`: cancellation-aware polling facade for the domain's
   durable backfill publication. `outbound/backfill_jobs/outbox.rs` keeps each
   row lock through the queue send and commits the publication marker afterwards.

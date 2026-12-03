@@ -69,3 +69,6 @@ pub mod user_deletion;
 
 /// Link-maintenance persistence, notifications, and temporary physical deletion.
 pub(crate) mod link_manager;
+
+/// PostgreSQL-to-gateway relay for committed send-attempt changes.
+pub mod pending_send_changes;

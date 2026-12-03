@@ -15,6 +15,9 @@ tools — hexagonal, heavily feature-gated.
 - `src/domain/message_labels/state.rs` (feature `ports`): pending-write folding,
   restoration and batch validation; catalog operations also require `mailbox`.
   Its PostgreSQL adapters borrow the caller's transaction or pool.
+- `src/domain/service/send_attempt.rs`: actor-owned pending send attempts;
+  committed ledger, Gmail schedule and Outlook draft status changes wake that
+  actor's web observer through the email worker's gateway relay.
 - `src/domain/scheduled_delivery.rs` (feature `ports`): the composed
   `ScheduledDeliveryService` delegates each delivery to the fenced workflow.
   Its `state`, `identity` and `deletion` modules (feature `mailbox`) own claim,
