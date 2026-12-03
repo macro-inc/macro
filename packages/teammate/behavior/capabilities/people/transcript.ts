@@ -17,12 +17,17 @@ export type CallEvent = z.infer<typeof CallEvent>;
 
 const heardType = 'turn.heard';
 const spokenType = 'brain.text';
-const contextTurns = 12;
+/** A long call is read from its end: what was said last is what is remembered. */
+const maxHeard = 200;
+const maxSpoken = 100;
 const worthCharacters = 20;
 
 /**
- * A 1:1 call only. On a group call the room guesses who spoke (placing a call
- * won't trust it either), and a wrong name on a memory is worse than no memory.
+ * What a call showed: every line a person said, under the person who said
+ * it, and the agent's own lines as context. A group call too: each line
+ * comes from the session linked to one person or that person's own listener,
+ * so its speaker is known (calls/DESIGN.md, "Hearing a group"). Private
+ * only when it was the agent and one other voice.
  */
 export const callSaid = (
   events: readonly CallEvent[],
@@ -36,21 +41,20 @@ export const callSaid = (
     event.type === heardType &&
     event.text !== undefined &&
     event.text !== '' &&
-    event.who !== undefined &&
-    event.who !== ''
+    isPerson(event.who, who)
       ? [{ t: event.t, who: event.who, text: event.text }]
       : []
   );
-  const [speaker, ...others] = new Set(heard.map((turn) => turn.who));
-  if (others.length > 0 || !isPerson(speaker, who)) return undefined;
+  if (heard.length === 0) return undefined;
+  const alone = new Set(heard.map((turn) => turn.who)).size === 1;
   return {
-    messages: heard.map(({ t, text }) => ({
+    messages: heard.slice(-maxHeard).map(({ t, who: speaker, text }) => ({
       id: `${callId}:${t}`,
       sender_id: speaker,
       from: speaker,
       at,
       text,
-      dm: true,
+      dm: alone,
     })),
     context: events
       .flatMap(({ type, t, text }) =>
@@ -58,14 +62,14 @@ export const callSaid = (
           ? [{ t, text }]
           : []
       )
-      .slice(-contextTurns)
+      .slice(-maxSpoken)
       .map(({ t, text }) => ({
         id: `${callId}:${t}`,
         sender_id: '',
         from: who.name,
         at,
         text,
-        dm: true,
+        dm: alone,
       })),
   };
 };

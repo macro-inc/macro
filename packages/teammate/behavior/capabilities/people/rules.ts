@@ -376,6 +376,3 @@ export const detailAllowed = (
     };
   return { keep: true };
 };
-
-/** Reflect again once this much importance has added up since the last time (the trigger of Park et al.'s generative agents, scaled to these importances). */
-export const reflectAfter = 5;

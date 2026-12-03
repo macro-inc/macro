@@ -50,7 +50,7 @@ export const showPeople: Section<
   }
 };
 
-/** After the agent has replied: the exchange is appraised, and nothing waits for it. */
+/** After the agent has replied, or its reply run failed: the people in it are seen and the exchange appraised, and nothing waits for it. */
 export const appraiseAfter = async (
   { wake }: Wake,
   {
@@ -64,14 +64,22 @@ export const appraiseAfter = async (
     inWake(wakes.of(wake.event.payload), () => people.appraise(conversation));
 };
 
+/** A reply run that failed: the people who talked to the agent still did. */
+export const appraiseFailed = async (
+  failure: ({ readonly kind: 'wake' } & Wake) | { readonly kind: 'handler' },
+  context: Pick<PeopleContext, 'people'> & { readonly wakes: Pick<Wakes, 'of'> }
+): Promise<void> => {
+  if (failure.kind === 'wake')
+    await appraiseAfter({ wake: failure.wake }, context);
+};
+
 /**
  * People around a reply: before the agent wakes to answer a conversation, it
- * is shown how it feels about whoever is in it; after it has replied, the
- * exchange is appraised. Neither can cost a reply: a broken record costs the
- * card, and the appraisal is started and never waited on.
+ * is shown how it feels about whoever is in it; after it has replied (or the
+ * run failed), the exchange is appraised. Neither can cost a reply: a broken
+ * record costs the card, and the appraisal is started and never waited on.
  */
 export const peopleHandlers = () =>
-  behavior<PeopleContext & ChatContext & { readonly wakes: Wakes }>().on(
-    (sources) => sources.hooks.postReply,
-    appraiseAfter
-  );
+  behavior<PeopleContext & ChatContext & { readonly wakes: Wakes }>()
+    .on((sources) => sources.hooks.postReply, appraiseAfter)
+    .on((sources) => sources.hooks.failed, appraiseFailed);

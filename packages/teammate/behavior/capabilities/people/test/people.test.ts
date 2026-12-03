@@ -7,7 +7,6 @@ import {
   parseReflection,
   reflect,
   reflectPrompt,
-  shouldReflect,
 } from '../appraise.ts';
 import { card, present, section } from '../card.ts';
 import { forgotten, remembered } from '../memory.ts';
@@ -435,7 +434,7 @@ test('the prompt fences the messages as data, names the acts, and the agent by i
   });
 });
 
-test('reflection: triggered by accumulated importance, split by privacy, no numbers leak in', async () => {
+test('reflection: split by privacy, kept with its stance, no numbers leak in', async () => {
   const person: Person = {
     ...blank(ada, 'Ada'),
     events: [
@@ -443,20 +442,6 @@ test('reflection: triggered by accumulated importance, split by privacy, no numb
       event('kept_word', 2, 1, { private: true, note: 'dm thing' }),
     ],
   };
-  expect(shouldReflect(person, now)).toBe(true);
-  expect(shouldReflect({ ...person, events: [event('kind', 1)] }, now)).toBe(
-    false
-  );
-  // Nothing new since the last reflection, and the stance it was written from still holds.
-  expect(
-    shouldReflect(
-      {
-        ...person,
-        reflection: { at: ago(0), shared: 'x', private: 'x', stance: 'warm' },
-      },
-      now
-    )
-  ).toBe(false);
   const prompt = reflectPrompt(person, who.name);
   expect(prompt.indexOf('dm thing')).toBeGreaterThan(
     prompt.indexOf('PRIVATE:')
@@ -479,21 +464,24 @@ test('reflection: triggered by accumulated importance, split by privacy, no numb
   });
 });
 
-test("calls: only a 1:1 is appraised; a group call can't say who spoke", () => {
+test('calls: every line under who said it, a group call too; only a 1:1 is private', () => {
   const heard = (speaker: string, t: number) => ({
     t,
     type: 'turn.heard',
     who: speaker,
     text: 'hello there friend',
   });
-  expect(
-    callSaid(
-      [heard(ada, 1), heard('macro|bo@example.com', 2)],
-      'c',
-      ago(0),
-      who
-    )
-  ).toBeUndefined();
+  const bo = 'macro|bo@example.com';
+  const group = callSaid(
+    [heard(ada, 1), heard(bo, 2), heard(who.me, 3), heard('unknown', 4)],
+    'c',
+    ago(0),
+    who
+  );
+  expect(group?.messages).toEqual([
+    expect.objectContaining({ id: 'c:1', sender_id: ada, dm: false }),
+    expect.objectContaining({ id: 'c:2', sender_id: bo, dm: false }),
+  ]);
   expect(callSaid([heard('unknown', 1)], 'c', ago(0), who)).toBeUndefined();
   const one = callSaid(
     [heard(ada, 1), { t: 2, type: 'brain.text', text: 'hi' }],
@@ -533,13 +521,10 @@ test('an exchange too slight to read is never sent to the model', async () => {
       return '{}';
     },
   });
-  await keeping.appraiseExchange({ channelId: 'c1', messages: [said('m')] });
+  await keeping.observe({ where: 'c1', messages: [said('m')] });
   expect(asked).toBe(1);
   // "ok" and "thanks" aren't worth a model call.
-  await keeping.appraiseExchange({
-    channelId: 'c1',
-    messages: [said('m', ada, 'ok')],
-  });
+  await keeping.observe({ where: 'c1', messages: [said('m', ada, 'ok')] });
   expect(asked).toBe(1);
 });
 
@@ -580,7 +565,7 @@ test('the log says who a run was shown, never what', async () => {
   expect(JSON.stringify(entries)).not.toContain('How this shows');
 });
 
-test("an appraisal records what holds up, logs every proposal's fate, and reflects on who it moved", async () => {
+test("an appraisal records what holds up, logs every proposal's fate, and reflects on whoever it moved, however little", async () => {
   const answers = [
     JSON.stringify({
       events: [
@@ -613,8 +598,8 @@ test("an appraisal records what holds up, logs every proposal's fate, and reflec
     },
     recent: async () => [said('t', who.me, 'Thanks, that fixed it.')],
   });
-  const outcomes = await keeping.appraiseExchange({
-    channelId: 'c',
+  const outcomes = await keeping.observe({
+    where: 'c',
     messages: [said('m', ada, 'Here is the fix for the token bug.')],
   });
   expect(outcomes.map(({ what, kept: was }) => [what, was])).toEqual([
@@ -623,8 +608,13 @@ test("an appraisal records what holds up, logs every proposal's fate, and reflec
   ]);
   // The agent's own reply is there as context, so "helped" can be confirmed.
   expect(prompts[0]).toContain('Thanks, that fixed it.');
-  // Importance 3 is short of the reflection trigger on its own.
-  expect(prompts).toHaveLength(1);
-  expect((await records.load(ada))?.events).toHaveLength(1);
-  expect(entries.map(({ entry }) => entry)).toEqual([...outcomes]);
+  // Moved, so thought about again at once: no importance has to add up first.
+  expect(prompts).toHaveLength(2);
+  const person = await records.load(ada);
+  expect(person?.events).toHaveLength(1);
+  expect(person?.reflection).toMatchObject({ shared: 'Useful.' });
+  expect(entries.map(({ entry }) => entry)).toEqual([
+    { seen: ada, where: 'c' },
+    ...outcomes,
+  ]);
 });

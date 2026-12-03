@@ -10,7 +10,8 @@ import {
   type MailboxArea,
   mailboxLog,
 } from '../../capabilities/mailbox/context.ts';
-import type { Arrival } from '../../capabilities/mailbox/macro.ts';
+import type { Arrival, Mailbox } from '../../capabilities/mailbox/macro.ts';
+import { mailSaid } from '../../capabilities/mailbox/people.ts';
 import {
   arrivedWake,
   screenedNotice,
@@ -18,6 +19,7 @@ import {
 } from '../../capabilities/mailbox/prompt.ts';
 import type { Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
+import type { People } from '../../contracts.ts';
 import type { mailboxSources } from '../sources/mailbox.ts';
 import { millisecondsSince, recordOutcome } from './outcome.ts';
 
@@ -126,12 +128,44 @@ export const mailArrived = async (
     ? { turn: mailTurn(arrival, context) }
     : undefined;
 
+/**
+ * Whoever wrote the mail is someone the agent has dealt with: the people
+ * area sees them, with no model. Mail screened out never reached the agent.
+ */
+export const seeSender = async (
+  arrival: Arrival,
+  {
+    mailbox,
+    people,
+    clock,
+  }: {
+    readonly mailbox: Pick<Mailbox, 'read' | 'info'>;
+    readonly people: Pick<People, 'appraise'>;
+    readonly clock: Pick<Clock, 'now'>;
+  }
+): Promise<void> => {
+  if (arrival.injectionRisk === 'high') return;
+  const mail = await mailbox.read(arrival.messageId);
+  const said = mailSaid(
+    mail,
+    (await mailbox.info()).address,
+    clock.now().toString()
+  );
+  if (said === undefined) return;
+  people.appraise({
+    channelId: `mail:${mail.threadId ?? mail.id}`,
+    messages: [said],
+    unproven: true,
+  });
+};
+
 export const mailboxHandlers = (sources: ReturnType<typeof mailboxSources>) =>
   behavior<
     MailboxArea &
       Pick<Mailing, 'log' | 'clock' | 'trace' | 'receipts' | 'wakes'> & {
         readonly chat: Pick<Chat, 'dm' | 'dmChannel'>;
         readonly config: { readonly owner: string };
+        readonly people: Pick<People, 'appraise'>;
       }
   >()
     .use(sources)
@@ -148,6 +182,15 @@ export const mailboxHandlers = (sources: ReturnType<typeof mailboxSources>) =>
           ownerDm: () => context.chat.dmChannel(context.config.owner),
         });
         if (started === undefined) return;
+        void trackMaintenanceTask(() =>
+          seeSender(arrival, context).catch((error: unknown) =>
+            context.log.event(mailboxLog, {
+              message_id: arrival.messageId,
+              failed: 'people',
+              error: error instanceof Error ? error.name : 'unknown',
+            })
+          )
+        );
         void trackMaintenanceTask(() =>
           started.turn.catch((error: unknown) =>
             context.log.event(mailboxLog, {

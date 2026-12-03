@@ -10,16 +10,16 @@ import {
   type Ask,
   applyProposal,
   appraisePrompt,
+  nameOf,
   type Outcome,
   parseProposal,
   reflect,
   type Said,
-  shouldReflect,
 } from './appraise.ts';
 import { type Present, section, shown } from './card.ts';
 import type { AuthorOf } from './macro.ts';
-import type { Who } from './rules.ts';
-import type { Person, Store } from './store.ts';
+import { byTime, isPerson, type Who } from './rules.ts';
+import { type Person, type Store, touched } from './store.ts';
 import { worthAppraising } from './transcript.ts';
 
 export type Keeping = {
@@ -37,11 +37,28 @@ export type Keeping = {
     messages: readonly Said[],
     context: readonly Said[]
   ) => Promise<readonly Outcome[]>;
-  /** Appraises a chat exchange, unless it's too slight to read. */
-  readonly appraiseExchange: (exchange: {
-    readonly channelId: string;
-    readonly messages: readonly Said[];
-  }) => Promise<readonly Outcome[]>;
+  /**
+   * Every interaction comes through here: a chat reply, a call (a group
+   * included), mail. Each person in it gets an entry (made on their first)
+   * and the interaction counted, with no model; then, unless its senders are
+   * unproven or it's too slight to read, it is appraised.
+   */
+  readonly observe: (interaction: Interaction) => Promise<readonly Outcome[]>;
+};
+
+/** Something that happened between the agent and people: what they said, and what else to read it against. */
+export type Interaction = {
+  /** The channel, call or mail thread it happened in. */
+  readonly where: string;
+  readonly messages: readonly Said[];
+  /** What else was said around it, the agent's own lines included. A chat's recent history when left out. */
+  readonly context?: readonly Said[];
+  /**
+   * Who sent it isn't proven (mail's From is the sender's claim): its people
+   * are seen and counted, and nothing they said is appraised, so nobody can
+   * put words on someone else's record.
+   */
+  readonly unproven?: boolean;
 };
 
 export const keeping = ({
@@ -64,6 +81,14 @@ export const keeping = ({
   readonly stream: string;
   readonly clock: Pick<Clock, 'now'>;
 }): Keeping => {
+  /** A message's time as an instant; one it can't read counts as now. */
+  const atOf = (message: Said): { readonly at: string } => {
+    try {
+      return { at: Temporal.Instant.from(message.at).toString() };
+    } catch {
+      return { at: clock.now().toString() };
+    }
+  };
   const appraise: Keeping['appraise'] = async (messages, context) => {
     const outcomes = await applyProposal(
       parseProposal(await ask(appraisePrompt(messages, context, who.name))),
@@ -71,12 +96,13 @@ export const keeping = ({
       { store, who, now: clock.now() }
     );
     for (const outcome of outcomes) await log.event(stream, outcome);
+    // Anyone this moved gets thought about again, so a reflection is never older than what it's about.
     const moved = new Set(
       outcomes.filter(({ kept }) => kept).map((outcome) => outcome.who)
     );
     for (const id of moved) {
       const person = await store.load(id);
-      if (person !== undefined && shouldReflect(person, clock.now()))
+      if (person !== undefined)
         await reflect(person, {
           ask,
           store,
@@ -106,9 +132,24 @@ export const keeping = ({
         await log.event(stream, { card: run, who: here.map(({ id }) => id) });
       return section(here, records, clock.now(), who);
     },
-    appraiseExchange: async ({ channelId, messages }) => {
-      if (!worthAppraising(messages)) return [];
-      return appraise(messages, await recent(channelId));
+    observe: async ({ where, messages, context, unproven }) => {
+      const people = messages.filter(({ sender_id }) =>
+        isPerson(sender_id, who)
+      );
+      const latest = new Map<string, Said>();
+      for (const message of people) {
+        const before = latest.get(message.sender_id);
+        if (before === undefined || byTime(atOf(message), atOf(before)) >= 0)
+          latest.set(message.sender_id, message);
+      }
+      for (const [id, message] of latest) {
+        await store.update(id, nameOf(message.from), (person) =>
+          touched(person, atOf(message).at)
+        );
+        await log.event(stream, { seen: id, where });
+      }
+      if (unproven === true || !worthAppraising(people)) return [];
+      return appraise(messages, context ?? (await recent(where)));
     },
   };
 };
@@ -119,7 +160,7 @@ export const keeping = ({
  * costs a memory, never the conversation.
  */
 export const peoplePort = (
-  keeping: Pick<Keeping, 'section' | 'appraiseExchange'>,
+  keeping: Pick<Keeping, 'section' | 'observe'>,
   { log, stream }: { readonly log: Pick<Log, 'event'>; readonly stream: string }
 ): People => ({
   cards: (ids, purpose, options) =>
@@ -135,12 +176,16 @@ export const peoplePort = (
         await log.event(stream, { card: purpose, error: String(error) });
         return '';
       }),
-  appraise: (exchange) => {
-    void keeping.appraiseExchange(exchange).catch((error: unknown) =>
-      log.event(stream, {
-        appraise: exchange.channelId,
-        error: String(error),
+  appraise: ({ channelId, messages, context, unproven }) => {
+    void keeping
+      .observe({
+        where: channelId,
+        messages,
+        ...(context === undefined ? {} : { context }),
+        ...(unproven === undefined ? {} : { unproven }),
       })
-    );
+      .catch((error: unknown) =>
+        log.event(stream, { appraise: channelId, error: String(error) })
+      );
   },
 });

@@ -23,17 +23,23 @@ never numbers.
   private only when the conversation is the agent and them alone; shared scope leaves out
   private notes and details, and uses the reflection written without them. A reflection written
   from a different stance is dropped, so a stale opinion can't outlive the feeling.
-- **Appraiser** (`appraise.ts`, `keep.ts`): after a reply wake ends, the `postReply` hook hands
-  the conversation to `people.appraise`, which returns at once. One call to a cheap model (the
-  context's `ask`, `ask.ts`: a side question through `context/side.ts` on the `quick` role, with
-  no tools and no session, through the agent's relay, its cost on the daily ledger; it wakes
-  nobody)
-  reads the batch with the last 12 lines of history as context, so the agent's reply is there,
-  and proposes events and details. A reply never waits on it. Under 20 characters of text isn't
-  worth a call. After a 1:1 call, `appraiseCall` does the same from the call's event log.
-- **Reflection**: importance adding up to 5 since the last one (the trigger of Park et al.'s
-  generative agents), or a changed stance, has the agent write one or two first-person
-  sentences, in a shared and a private version.
+- **One way in** (`keep.ts`'s `observe`): every interaction comes through it. Chat: the
+  `postReply` hook, and `failed` too, since a reply run that died still had someone talking to
+  the agent. Calls: `appraiseCall`, started by the call when it ends, any call, a group included
+  (each line's speaker is known: calls/DESIGN.md, "Hearing a group"; only a 1:1 is private).
+  Mail: the sender of mail that woke the agent, keyed `macro|<address>`, the shape Macro gives
+  its users, so one person is one record. Each person in it gets an entry on their first
+  interaction and `seen` (first, last, count) bumped on every one, with no model: nobody the
+  agent deals with is missing. Then, if there are 20 characters worth reading, one call to a
+  cheap model (the context's `ask`, `ask.ts`: a side question through `context/side.ts` on the
+  `quick` role, with no tools and no session, through the agent's relay, its cost on the daily
+  ledger; it wakes nobody) reads it with what was said around it (a chat's last 12 lines, a
+  call's own lines from the agent) and proposes events and details. Nothing waits on it. Mail is
+  only seen, never appraised: its From is the sender's claim, and Macro doesn't say it was
+  proven, so reading it would let anyone put words on someone else's record.
+- **Reflection**: anyone an appraisal moved gets one or two first-person sentences written
+  again, in a shared and a private version, so a reflection is never older than what it's
+  about.
 
 It needs only `MACRO_API_KEY` (to read who wrote a message) and the model access the agent's own
 runs use. The prompts name the agent by `config.identity.name`.
@@ -55,8 +61,8 @@ The model proposes; code decides. Whoever an event is about comes from the messa
 Values come from the table, not the model. Flattery, `told_how_to_feel`, gossip and bluster are
 inert acts, there so the model has somewhere to put them. One of each act per day and three
 events per person per day, whatever happens. Nothing is recorded from what someone said about
-another person. Group calls aren't appraised: the room guesses who spoke, and a wrong name on a
-memory is worse than none.
+another person. A call's line is recorded under the person whose own session or listener heard
+it.
 
 A message with no `dm` flag counts as private. The `people` log stream has every proposal's
 fate and who each run was shown, not what.
