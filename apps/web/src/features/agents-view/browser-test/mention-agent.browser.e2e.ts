@@ -163,12 +163,15 @@ test('a coding agent picked while Auto is choosing is checked before it gets the
 }) => {
   await mockServices(page);
   await offerAuto(page);
-  // The viewer's default repository, which a coding agent would be sent.
   await page.addInitScript(() => {
+    // The viewer's default repository, which a coding agent would be sent.
     localStorage.setItem(
       'agents-default-repository-v1:macro%7Cviewer%40example.com',
       'https://github.com/acme/widgets'
     );
+    // No deadline here, so the choice stays pending until it is answered,
+    // however long the steps in between take.
+    AbortSignal.timeout = () => new AbortController().signal;
   });
   // Both are answered only when the test says so.
   let answerChoice = () => {};
@@ -208,7 +211,7 @@ test('a coding agent picked while Auto is choosing is checked before it gets the
   await page.keyboard.type('fix the flaky build', { delay: 30 });
   const asked = page.waitForRequest('**/agent-mode-choice');
   await send.click();
-  await asked;
+  const choice = await asked;
 
   // While the choice is pending: pick the coding agent, whose repositories
   // start loading, and type something more.
@@ -229,15 +232,19 @@ test('a coding agent picked while Auto is choosing is checked before it gets the
   // The answer arrives while the repositories are still loading: nothing
   // starts, and the prompt is back ahead of what was typed since.
   answerChoice();
+  expect(await choice.response()).not.toBeNull();
+  // The editor's text runs its two paragraphs together.
   await expect(input).toHaveText(/^fix the flaky build\s*and the docs$/);
   await expect(send).toBeDisabled();
   await expect(started).toHaveCount(0);
 
-  // Once they have loaded, the picked agent gets all of it.
+  // Once they have loaded, the picked agent gets all of it: the prompt, a
+  // blank line, and what was typed since. A pattern, unlike a string, is
+  // matched against the text with its whitespace as written.
   listRepositories();
   await send.click();
   await expect(started).toHaveText(
-    /^Started Cursor: fix the flaky build\s*and the docs$/
+    /^Started Cursor: fix the flaky build\n\nand the docs$/
   );
 });
 
