@@ -733,6 +733,32 @@ describe('draft queue recovery', () => {
       .prepareMutationQueue!();
     expect(finishing).not.toHaveBeenCalled();
   });
+  it('claims nothing for a replayed discard an edit withdrew meanwhile', async () => {
+    const draft = await runtime.saveLocalDraft(input());
+    const requested = await runtime.beginDraftAttempt(draft, 'delete');
+    // Another tab edits between the replay's start and its claim.
+    const edited = await runtime.saveLocalDraft({
+      ...input('Typed in another tab'),
+      expectedGeneration: draft.generation,
+      expectedRevision: draft.revision,
+    });
+
+    expect(
+      await runtime.beginDraftAttempt(edited, 'delete', requested.id)
+    ).toBeUndefined();
+    expect(
+      await runtime.beginDraftAttempt(draft, 'delete', requested.id)
+    ).toBeUndefined();
+    expect(await runtime.readLocalDraft('local')).toMatchObject({
+      status: 'dirty',
+      deleteAttemptId: undefined,
+    });
+
+    await runtime.forgetLocalDraft('local');
+    expect(
+      await runtime.beginDraftAttempt(edited, 'delete', requested.id)
+    ).toBeUndefined();
+  });
   it('joins a discard the queue already admitted instead of replacing it', async () => {
     const draft = await runtime.saveLocalDraft(input());
     const first = await runtime.beginDraftAttempt(draft, 'delete');

@@ -559,6 +559,15 @@ export async function beginDraftAttempt(
   local: LocalDraft,
   operation: 'delete'
 ): Promise<DraftAttempt>;
+/**
+ * Resolves with nothing unless the copy still carries the request `resumes`
+ * on the revision read: an edit withdrew it, or a tab queued it.
+ */
+export async function beginDraftAttempt(
+  local: LocalDraft,
+  operation: 'delete',
+  resumes: string
+): Promise<DraftAttempt | undefined>;
 /** Resolves with nothing when the copy is being discarded: the save must not be queued. */
 export async function beginDraftAttempt(
   local: LocalDraft,
@@ -566,16 +575,26 @@ export async function beginDraftAttempt(
 ): Promise<DraftAttempt | undefined>;
 export async function beginDraftAttempt(
   local: LocalDraft,
-  operation: 'save' | 'delete'
+  operation: 'save' | 'delete',
+  resumes?: string
 ): Promise<DraftAttempt | undefined> {
   const owner = await emailStorageSession();
   if (local.accountId !== owner.accountId)
     throw new Error('This draft belongs to a previous account');
   let id: string = crypto.randomUUID();
   let discarding = false;
+  // A copy gone before the update leaves nothing to resume.
+  let superseded = resumes !== undefined;
   await localDraftStore.update(owner, local.key, (current) => {
     discarding = operation === 'save' && draftDiscardPending(current);
+    superseded =
+      resumes !== undefined &&
+      (current.generation !== local.generation ||
+        current.revision !== local.revision ||
+        current.status === 'deleting' ||
+        current.deleteAttemptId !== resumes);
     if (
+      superseded ||
       current.generation !== local.generation ||
       current.revision !== local.revision
     )
@@ -606,7 +625,7 @@ export async function beginDraftAttempt(
       status: 'dirty',
     };
   });
-  if (discarding) return undefined;
+  if (discarding || superseded) return undefined;
   return {
     kind: 'email-draft',
     id,
