@@ -583,7 +583,12 @@ the event (backend-free):
 The same config's `document-images.browser.e2e.ts` holds a message's image
 documents (files agents attach as documents, which carry no size) in one gallery
 of fixed square tiles and checks the message keeps its height while each image
-loads, on desktop and phone.
+loads, on desktop and phone. Its `media-boxes.browser.e2e.ts` checks the other
+media that loads after its message is measured: images and videos stored
+without a size, a video's metadata and inline playback, a video too thin for
+its controls, and a mentioned image's card from its preview to its bytes, each
+keeping 0px of size change, on desktop, phone and iPhone WebKit (`--project phone-webkit`; needs `bunx playwright install webkit`
+or `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH`).
 
 The desktop channel gutter's notification list (what was unread when the
 channel opened, each entry held until its check marks the stack done; docked
