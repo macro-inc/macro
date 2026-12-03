@@ -2159,7 +2159,7 @@ async fn refuse_leftovers(
 }
 
 /// Notices through the notification service, one per member, from no one:
-/// what changed is the member's own rules, not something the admin shares.
+/// what changed is the member's own sharing, not something the admin shares.
 /// Each is filed under the team, the entity the inbox lists team notices
 /// under while the member belongs to it.
 pub struct SharingNotices<I>(pub Arc<I>);
@@ -2210,6 +2210,35 @@ impl<I: notification::domain::service::NotificationIngress>
             }
         }
         tracing::Span::current().record("failed", failed);
+    }
+}
+
+#[async_trait::async_trait]
+impl<I: notification::domain::service::NotificationIngress>
+    crate::domain::mailbox_removal::service::RemovalNotices for SharingNotices<I>
+{
+    #[tracing::instrument(name = "crm.mailbox_removal.sharing_notice", skip_all, fields(team_id = %team_id))]
+    async fn sharing_stopped(&self, team_id: Uuid, member: &str, key: Uuid) {
+        let Ok(recipient) = macro_user_id::user_id::MacroUserIdStr::parse_from_str(member) else {
+            tracing::warn!("a stopped mailbox's notice has no valid recipient");
+            return;
+        };
+        let request = notification::domain::models::SendNotificationRequestBuilder {
+            notification_entity: model_entity::EntityType::Team
+                .with_entity_string(team_id.to_string()),
+            secondary_notification_entity: None,
+            sender_id: None,
+            recipient_ids: std::collections::HashSet::from([recipient]),
+            notification: model_notifications::CrmEmailSharingChangedMetadata {
+                team_id,
+                reason: model_notifications::CrmEmailSharingChangeReason::StoppedByAdmin,
+            },
+        }
+        .into_request_with_id(Uuid::new_v5(&key, member.as_bytes()))
+        .with_conn_gateway();
+        if let Err(error) = self.0.send_notification(request).await {
+            tracing::warn!(error = ?error, "failed to send a stopped mailbox's notice");
+        }
     }
 }
 

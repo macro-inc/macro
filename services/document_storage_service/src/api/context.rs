@@ -253,6 +253,15 @@ pub(crate) type DssMergeState = crm::inbound::record_merge::MergeRouterState<
     AuthorizationService,
 >;
 
+pub(crate) type DssRemovalService = crm::domain::mailbox_removal::service::MailboxRemovalService<
+    crm::outbound::companies_repo::CompaniesRepositoryImpl,
+>;
+pub(crate) type DssRemovalState = crm::inbound::mailbox_removal::RemovalRouterState<
+    DssRemovalService,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 pub(crate) type DssCrmState = crm::inbound::axum_router::CrmRouterState<
     DssCrmService,
     DssCrmStageService,
@@ -1182,6 +1191,7 @@ pub(crate) struct ApiContext {
     pub pipeline_state: DssPipelineState,
     pub pipeline_workflow_state: DssPipelineWorkflowState,
     pub merge_state: DssMergeState,
+    pub removal_state: DssRemovalState,
 }
 
 env_var! {

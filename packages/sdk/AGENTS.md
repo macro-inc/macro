@@ -381,6 +381,16 @@ the existing gateway prefixes.
   started), so `Task.create` spells them out when it sends any.
 - Omit `shareWithTeam` from task requests when unspecified so the backend applies session-aware defaults; preserve explicit true and false.
 - `crm.emailPrivacy` (`src/entities/crm-email-privacy/`, the `crmEmailPrivacy` code-mode category) wraps own-member policy and existing privacy endpoints; preserve exact observed tokens, caller-supplied idempotency keys, preview slot identities and explicit partial counts. Never refresh a token or retry a sharing decision after a conflict. Rule target handles do not fetch content on inspection. Validation and replacement share server admission limits; preserve their named errors and never treat validation as reserved capacity. Live growth may later fail a Team read; withdrawal stays available.
+- `crm.sharedMailboxes` and `crm.trash` (`src/entities/crm-mailbox-removal/`,
+  its own code-mode entity) remove what one mailbox added to CRM and restore
+  it from the 30-day Trash. A removal sends the `revision` its preview
+  returned and a request key: a caller that may retry passes its own key on
+  the first call and keeps it, since a call without one makes a new key that
+  can't find the first removal. Reuse a key only to retry the same removal,
+  so a second removal of the same preview is refused as stale rather than
+  repeated. Only an admin's removal stops a still-sharing mailbox; a member's
+  is refused with `mailbox_still_sharing`. Mailboxes are `Link` handles, the people `User` handles, and
+  restored records `Company` and `Contact` handles.
 - CRM records and initiatives share `messages/discussion.ts`: their comments are
   messages under a `crm_company`, `crm_contact` or `initiative` parent.
 - `Initiative` implements `Propertied` without extending `PropertiedEntity`,
