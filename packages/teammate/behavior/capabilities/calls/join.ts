@@ -58,8 +58,11 @@ export const greeting = (name: string): string => `Hi, it's ${name}.`;
 /** On a call it chose to join: one line saying who it is, then its name only. */
 export const uninvitedGreeting = (name: string): string =>
   `It's ${name}. I'll stay quiet unless someone says my name.`;
-/** The agent leaves this long after the last human, */
-export const aloneMs = 30_000;
+/**
+ * The agent leaves this long after the last human: at once, give or take a
+ * reconnect blip, since nobody is left to talk to.
+ */
+export const aloneMs = 1500;
 /** or this long after joining if nobody came. A call it placed rings for `ringMs` instead. */
 export const nobodyMs = 60_000;
 /** They've joined; their client needs a moment to subscribe to the agent before the first word. */
@@ -71,7 +74,7 @@ const goodbyeStartMs = 300;
 /** and it gets this long to finish playing. */
 const goodbyeMostMs = 8000;
 const goodbyePollMs = 100;
-const aloneCheckMs = 1000;
+const aloneCheckMs = 250;
 /** The exit code of a join that failed for a reason Macro didn't name. */
 export const failedExit = 1;
 
@@ -239,7 +242,7 @@ export const seat = (
     onAttempt: (attempt) => emit('join.token', { ...attempt }),
   });
 
-/** Why the agent should leave now, if it should: 30 s after the last human, 60 s if nobody came, the ring time if nobody answered. */
+/** Why the agent should leave now, if it should: once the last human has been gone `aloneMs`, 60 s if nobody came, the ring time if nobody answered. */
 export const leaveReason = ({
   humanCame,
   placing,
@@ -396,7 +399,7 @@ export const joinCall = async (
   let finished = false;
   let started = false;
   let opened = false;
-  // Who's here: the agent leaves 30 s after the last human, or 60 s if nobody came.
+  // Who's here: the agent leaves as the last human goes, or 60 s if nobody came.
   let humanHere = false;
   let aloneSince: number | undefined = monotonic();
 
