@@ -159,13 +159,24 @@ async fn a_company_a_teammate_finishes_during_the_write_is_linked_on_the_next_pl
         1,
         "{companies:?}"
     );
+    // The contact and the deal that waited for Acme are written, and filed
+    // under the teammate's record.
+    let contact = owned(&pool, &owner, "contact:24").await;
+    assert_eq!(contact.status, ImportStatus::Imported, "{contact:?}");
     let contacts = crm.contacts.lock().unwrap().clone();
-    assert!(
-        contacts
-            .iter()
-            .any(|(_, contact)| contact.company == Some(acme)),
-        "{contacts:?}"
-    );
+    let (_, filed) = contacts
+        .iter()
+        .find(|(id, _)| Some(id.to_string()) == contact.entity_id)
+        .unwrap_or_else(|| panic!("{contact:?} {contacts:?}"));
+    assert_eq!(filed.company, Some(acme), "{filed:?}");
+    let deal = owned(&pool, &owner, "deal:30").await;
+    assert_eq!(deal.status, ImportStatus::Imported, "{deal:?}");
+    let entries = crm.entries.lock().unwrap().clone();
+    let (_, _, entered) = entries
+        .iter()
+        .find(|(id, ..)| Some(id.to_string()) == deal.entity_id)
+        .unwrap_or_else(|| panic!("{deal:?} {entries:?}"));
+    assert_eq!(entered.company, acme, "{entered:?}");
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
