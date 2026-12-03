@@ -17,7 +17,19 @@ import {
   DmWorkProvider,
   DmWorkToggle,
 } from '@app/features/agent-work/views/dm-work';
-import { TeamAgentDmStatusChip } from '@app/features/settings/views/team-agent-dm-status';
+import {
+  TeamAgentDmActivityLine,
+  TeamAgentDmStatusChip,
+} from '@app/features/settings/views/team-agent-dm-status';
+import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
+import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
+import { TeammateHeaderFace } from '@app/features/teammate-sidebar/views/teammate-header-face';
+import {
+  TeammateSidebarFrame,
+  TeammateSidebarProvider,
+  TeammateSidebarToggle,
+  useDmTeammate,
+} from '@app/features/teammate-sidebar/views/teammate-sidebar';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { TraceFlow } from '@app/observability/flow';
 import { ChannelAttachmentsTab } from '@channel/Attachments/ChannelAttachmentsTab';
@@ -152,11 +164,13 @@ type ChannelDetailHeaderProps = {
 };
 
 export function ChannelDetailTitle(props: ChannelDetailHeaderProps) {
-  const channelName = useChannelName(props.channelId, props.fallbackName);
+  const channelName = useConversationName(props.channelId, props.fallbackName);
 
   return (
     <div class="ph-no-capture flex min-w-0 shrink items-center gap-2">
-      <ChannelTitleIcon channelId={props.channelId} />
+      <TeammateHeaderFace>
+        <ChannelTitleIcon channelId={props.channelId} />
+      </TeammateHeaderFace>
       <span class="truncate text-sm font-semibold">
         {channelName() ?? 'New Channel'}
       </span>
@@ -228,9 +242,13 @@ export function ChannelDetailActions(
   }
 ) {
   const channel = useChannel(props.channelId);
-  const channelName = useChannelName(props.channelId, props.fallbackName);
+  const channelName = useConversationName(props.channelId, props.fallbackName);
   const channelType = useChannelType(props.channelId);
-  const screenHarnessId = useDmScreenHarnessId(props.channelId);
+  const dmScreenHarnessId = useDmScreenHarnessId(props.channelId);
+  const teammateSidebar = useTeammateSidebar();
+  // An agent teammate's computer is its sidebar's Computer pane instead.
+  const screenHarnessId = () =>
+    teammateSidebar?.teammate() ? undefined : dmScreenHarnessId();
   const call = useCall(() => props.channelId);
   const { activeTab } = useChannelTab();
   // After the tabs and the agent's chip, the actions give up their labels,
@@ -284,7 +302,13 @@ export function ChannelDetailActions(
           />
         </DebugSuspense>
       </Show>
-      <Show when={channelType() === ChannelType.direct_message}>
+      {/* A teammate's DM has it in its sidebar's Access pane instead. */}
+      <Show
+        when={
+          channelType() === ChannelType.direct_message &&
+          !teammateSidebar?.teammate()
+        }
+      >
         <DebugSuspense name="ChannelDetail.account-manager">
           <AccountManagerRequestButton channelId={props.channelId} />
         </DebugSuspense>
@@ -301,6 +325,7 @@ export function ChannelDetailActions(
         </DebugSuspense>
       </Show>
       <HeaderActionGroup label="Conversation actions">
+        <TeammateSidebarToggle grouped />
         <Show when={screenHarnessId()}>
           {(harnessId) => (
             <DebugSuspense name="ChannelDetail.screen-button">
@@ -381,9 +406,13 @@ function DesktopChannelDetailTopBar(
 }
 
 function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
+  const teammateSidebar = useTeammateSidebar();
   const channel = useChannel(props.channelId);
-  const screenHarnessId = useDmScreenHarnessId(props.channelId);
-  const channelName = useChannelName(props.channelId, props.fallbackName);
+  const dmScreenHarnessId = useDmScreenHarnessId(props.channelId);
+  // An agent teammate's computer is its sidebar's Computer pane instead.
+  const screenHarnessId = () =>
+    teammateSidebar?.teammate() ? undefined : dmScreenHarnessId();
+  const channelName = useConversationName(props.channelId, props.fallbackName);
   const channelType = useChannelType(props.channelId);
   const call = useCall(() => props.channelId);
   const { activeTab, setActiveTab } = useChannelTab();
@@ -410,15 +439,28 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
               onSelect: setActiveTab,
             }}
           >
-            <ChannelDetailTitle
-              channelId={props.channelId}
-              fallbackName={props.fallbackName}
-            />
+            {/* An agent teammate's status line sits under its name. */}
+            <span class="flex min-w-0 flex-col items-start">
+              <ChannelDetailTitle
+                channelId={props.channelId}
+                fallbackName={props.fallbackName}
+              />
+              <Show when={channelType() === ChannelType.direct_message}>
+                <DebugSuspense name="ChannelDetail.touch-agent-activity">
+                  <TeamAgentDmActivityLine channelId={props.channelId} />
+                </DebugSuspense>
+              </Show>
+            </span>
             <CaretDownIcon class="size-3 shrink-0" />
           </ChannelTitleSheet>
         </DebugSuspense>
       </HeaderIsland>
       <div class="ml-auto flex shrink-0 items-center gap-2">
+        <Show when={teammateSidebar?.teammate()}>
+          <HeaderIsland class="px-1">
+            <TeammateSidebarToggle />
+          </HeaderIsland>
+        </Show>
         <DebugSuspense name="ChannelDetail.touch-screen">
           <Show when={screenHarnessId()}>
             {(harnessId) => (
@@ -485,7 +527,10 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   };
   const canCall = useChannelCanCall(channelId);
   const conversationType = useChannelType(channelId);
-  const channelName = useChannelName(channelId, props.fallbackName);
+  const directoryName = useChannelName(channelId, props.fallbackName);
+  // Above the sidebar's provider: a teammate DM's name is its teammate's.
+  const teammate = useDmTeammate(() => channelId);
+  const channelName = () => teammate()?.name ?? directoryName();
   useSplitDisplayName(() => channelName() ?? 'New Channel');
   const analytics = useAnalytics();
   // Keyed by channel id, so this counts one open per channel shown.
@@ -666,85 +711,90 @@ function ChannelDetailContent(props: ChannelDetailProps) {
             onHandled={() => setPendingJoinCall(undefined)}
           />
         </DebugSuspense>
-        <DmWorkProvider
-          isDirectMessage={conversationType() === 'direct_message'}
-          participantIds={memberIds()}
-        >
-          <ChannelDetailLayout
-            scrollBehindHeader={activeTab() === 'messages'}
-            header={
-              <DebugSuspense name="ChannelDetail.header">
-                <ChannelDetailHeader
-                  render={props.children}
-                  context={{
-                    channelId,
-                    name: () => channelName() ?? 'New Channel',
-                  }}
-                />
-              </DebugSuspense>
-            }
+        <TeammateSidebarProvider channelId={channelId} teammate={teammate()}>
+          <DmWorkProvider
+            isDirectMessage={conversationType() === 'direct_message'}
+            participantIds={memberIds()}
+            disabled={!!teammate()}
           >
-            <DmWorkPanel />
-            <Switch>
-              <Match when={activeTab() === 'messages'}>
-                <DebugSuspense
-                  name="ChannelDetail.messages"
-                  fallback={<ChannelLoading />}
-                >
-                  <TraceFlow name="channel.messages.view">
-                    <ChannelMessages
-                      autofocus={props.autofocus ?? false}
-                      composerFocusRequest={props.composerFocusRequest}
-                      onEscapeToList={props.onEscapeToList}
+            <TeammateSidebarFrame>
+              <ChannelDetailLayout
+                scrollBehindHeader={activeTab() === 'messages'}
+                header={
+                  <DebugSuspense name="ChannelDetail.header">
+                    <ChannelDetailHeader
+                      render={props.children}
+                      context={{
+                        channelId,
+                        name: () => channelName() ?? 'New Channel',
+                      }}
                     />
-                  </TraceFlow>
-                </DebugSuspense>
-              </Match>
-              <Match when={activeTab() === 'attachments'}>
-                <DebugSuspense name="ChannelDetail.attachments">
-                  <TraceFlow name="channel.attachments.view">
-                    <ChannelAttachmentsTab channelId={channelId} />
-                  </TraceFlow>
-                </DebugSuspense>
-              </Match>
-              <Match when={activeTab() === 'calls' && ENABLE_CALLS}>
-                <DebugSuspense name="ChannelDetail.calls">
-                  <TraceFlow name="channel.calls.view">
-                    <ChannelCallsTab channelId={channelId} />
-                  </TraceFlow>
-                </DebugSuspense>
-              </Match>
-              <Match when={activeTab() === 'participants'}>
-                <DebugSuspense name="ChannelDetail.participants">
-                  <TraceFlow name="channel.participants.view">
-                    <ChannelParticipantsTab
-                      channelId={channelId}
-                      onCreateBot={botManagement.openCreateBot}
-                      inviteBotFocusRequest={botManagement.inviteFocusRequest()}
-                      onOpenBot={botManagement.openBot}
-                    />
-                  </TraceFlow>
-                </DebugSuspense>
-              </Match>
-              <Match
-                when={
-                  activeTab() === 'call' &&
-                  canUseInlineCallTab(!!prejoinCallId())
+                  </DebugSuspense>
                 }
               >
-                <DebugSuspense name="ChannelDetail.call">
-                  <TraceFlow name="channel.call.view">
-                    <ChannelCallTab
-                      channelId={channelId}
-                      callId={prejoinCallId()}
-                      pendingJoin={() => !!pendingJoinCall()}
-                    />
-                  </TraceFlow>
-                </DebugSuspense>
-              </Match>
-            </Switch>
-          </ChannelDetailLayout>
-        </DmWorkProvider>
+                <DmWorkPanel />
+                <Switch>
+                  <Match when={activeTab() === 'messages'}>
+                    <DebugSuspense
+                      name="ChannelDetail.messages"
+                      fallback={<ChannelLoading />}
+                    >
+                      <TraceFlow name="channel.messages.view">
+                        <ChannelMessages
+                          autofocus={props.autofocus ?? false}
+                          composerFocusRequest={props.composerFocusRequest}
+                          onEscapeToList={props.onEscapeToList}
+                        />
+                      </TraceFlow>
+                    </DebugSuspense>
+                  </Match>
+                  <Match when={activeTab() === 'attachments'}>
+                    <DebugSuspense name="ChannelDetail.attachments">
+                      <TraceFlow name="channel.attachments.view">
+                        <ChannelAttachmentsTab channelId={channelId} />
+                      </TraceFlow>
+                    </DebugSuspense>
+                  </Match>
+                  <Match when={activeTab() === 'calls' && ENABLE_CALLS}>
+                    <DebugSuspense name="ChannelDetail.calls">
+                      <TraceFlow name="channel.calls.view">
+                        <ChannelCallsTab channelId={channelId} />
+                      </TraceFlow>
+                    </DebugSuspense>
+                  </Match>
+                  <Match when={activeTab() === 'participants'}>
+                    <DebugSuspense name="ChannelDetail.participants">
+                      <TraceFlow name="channel.participants.view">
+                        <ChannelParticipantsTab
+                          channelId={channelId}
+                          onCreateBot={botManagement.openCreateBot}
+                          inviteBotFocusRequest={botManagement.inviteFocusRequest()}
+                          onOpenBot={botManagement.openBot}
+                        />
+                      </TraceFlow>
+                    </DebugSuspense>
+                  </Match>
+                  <Match
+                    when={
+                      activeTab() === 'call' &&
+                      canUseInlineCallTab(!!prejoinCallId())
+                    }
+                  >
+                    <DebugSuspense name="ChannelDetail.call">
+                      <TraceFlow name="channel.call.view">
+                        <ChannelCallTab
+                          channelId={channelId}
+                          callId={prejoinCallId()}
+                          pendingJoin={() => !!pendingJoinCall()}
+                        />
+                      </TraceFlow>
+                    </DebugSuspense>
+                  </Match>
+                </Switch>
+              </ChannelDetailLayout>
+            </TeammateSidebarFrame>
+          </DmWorkProvider>
+        </TeammateSidebarProvider>
       </ChannelTabProvider>
     </ChannelSurface>
   );

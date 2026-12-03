@@ -140,10 +140,13 @@ function ViewListBackButton(props: {
 export function ViewNavigationControls(
   props: { size?: 'icon-xs' | 'icon-md' } = {}
 ) {
+  const ws = useContext(ViewShellContext);
   const returnToList = useContext(ViewShellReturnToListContext);
+  // A shell's own list aside keeps its Back among the sidebar controls.
+  const back = () => (ws?.narrowList() ? undefined : returnToList?.());
   return (
     <Show
-      when={returnToList?.()}
+      when={back()}
       keyed
       fallback={<SidebarNavigationControls size={props.size} />}
     >
@@ -153,6 +156,21 @@ export function ViewNavigationControls(
           onClick={() => fireAndForget(onBack(), 'workspace-back')}
         />
       )}
+    </Show>
+  );
+}
+
+/**
+ * The automatic controls of a top bar hosted beside a list aside
+ * (`asideList`), such as a Notifications preview: Back to the list when Main
+ * has taken its place, Show navigation when the list is hidden. Other hosted
+ * bars leave their leading slot to the content they host.
+ */
+export function ListAsideNavigationControls() {
+  const ws = useContext(ViewShellContext);
+  return (
+    <Show when={ws?.hasAsideList()}>
+      <ViewNavigationControls />
     </Show>
   );
 }

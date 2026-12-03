@@ -97,6 +97,21 @@ impl CompaniesRepositoryImpl {
         Self::restore_mailbox_guard_timeouts(conn, previous).await
     }
 
+    /// The same guard for domains about to be written as a team exclusion,
+    /// before any of their rows exist.
+    pub(super) async fn guard_team_domain_exclusions(
+        conn: &mut PgConnection,
+        team: Uuid,
+        domains: &[String],
+    ) -> Result<(), CrmError> {
+        let previous = Self::bound_mailbox_guard(conn).await?;
+        let mailboxes = Self::lock_mailbox_domains(conn, team, None, EmailBlockScope::Team).await?;
+        for domain in domains {
+            mailbox_domains::validate(domain, EmailBlockScope::Team, &mailboxes)?;
+        }
+        Self::restore_mailbox_guard_timeouts(conn, previous).await
+    }
+
     #[tracing::instrument(skip_all, fields(team_id = %team, scope = ?scope), err)]
     pub(super) async fn lock_mailbox_domains(
         conn: &mut PgConnection,

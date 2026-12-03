@@ -1290,6 +1290,16 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
     > {
         Box::pin(async { Ok(std::collections::HashMap::new()) })
     }
+
+    fn own_organizers<'a>(
+        &'a self,
+        _requester_id: &'a str,
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<calendar_events::domain::models::OwnOrganizers, rootcause::Report>,
+    > {
+        Box::pin(async { Ok(calendar_events::domain::models::OwnOrganizers::default()) })
+    }
 }
 
 /// Handler state whose database and OpenSearch cannot be reached, so a
@@ -2004,6 +2014,54 @@ fn a_sender_alone_lists_what_they_sent_and_said_beside_their_mail() {
         assert!(read.terms.is_empty(), "{query}");
         assert!(filters.should_include_channels, "{query}");
         assert!(!filters.should_include_emails, "{query}: no mail here");
+    }
+}
+
+#[test]
+fn a_minus_sender_alone_lists_the_rest_as_a_sender_alone_lists_theirs() {
+    for query in [
+        "-from:me",
+        "-FROM:me",
+        "-from:ana@example.com",
+        "-from:me OR -from:ana@example.com",
+    ] {
+        let mut filters = every_kind_and_sessions();
+        let read = read(&mut filters, query).unwrap();
+        assert!(read.terms.is_empty(), "{query}");
+        assert!(read.excluded_terms.is_empty(), "{query}: no word left out");
+        assert!(
+            filters.should_include_emails
+                && filters.should_include_channels
+                && filters.should_include_call_records
+                && filters.should_include_calendar_events,
+            "{query}"
+        );
+        assert!(read.conditions.names_senders, "{query}");
+    }
+    let mine_left_out = read(&mut every_kind_and_sessions(), "-from:me").unwrap();
+    assert_eq!(
+        mine_left_out.from_me,
+        Some(false),
+        "mail from none of the caller's inboxes"
+    );
+
+    for query in [
+        "-from:me type:calendar",
+        "type:channel -from:me",
+        "type:call -from:me",
+    ] {
+        let mut filters = every_kind_and_sessions();
+        let one_kind = read(&mut filters, query).unwrap();
+        assert!(one_kind.terms.is_empty(), "{query}");
+        assert!(!filters.should_include_emails, "{query}");
+    }
+
+    for query in ["-author:me type:doc", "-assignee:me type:task"] {
+        let needs_a_word = read(&mut every_kind_and_sessions(), query);
+        assert!(
+            matches!(needs_a_word, Err(SearchError::OperatorsNeedAWord)),
+            "{query}: documents need a word, as without the minus"
+        );
     }
 }
 

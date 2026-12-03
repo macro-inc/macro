@@ -32,6 +32,10 @@ in-call chat.
   archival checks; the latter uses the last human departure and a 60-second grace.
 - `src/outbound/ai_call_summarizer.rs`, `src/outbound/s3_recording_storage.rs`:
   call recording/summarization.
+- `src/domain/service/recording.rs`: the owner's recording settings, the gate
+  on the recorder and transcription agent, and what each join response says
+  about the recording (`recording_enabled`, and `consent_required`, which is
+  never set for the owner).
 - Recording downloads use the call record's view-access receipt and stream S3 chunks through `RecordingStorage`.
 
 ## Scope
@@ -106,6 +110,11 @@ in-call chat.
   outlive the run and cannot be revoked. A program can drop the header with a
   raw `fetch`, so the signed claims carry the refusal. The guest join has no
   credential and checks the header only.
+- A call copies its owner's recording settings (`call_recording_settings`) onto
+  its `calls` row when it starts: the creator of a channel call, the organizer
+  of a meeting. Read a live call's choices from that row, never the owner's
+  current settings, and gate any new media started for a call (recorder,
+  transcription agent, bots that capture audio) on `recording_enabled`.
 - `edit_call_record_handler` refuses share permission and team sharing
   changes from a scoped agent session
   (`agent_correlation::context::refuse_sharing`, 403); a new sharing field

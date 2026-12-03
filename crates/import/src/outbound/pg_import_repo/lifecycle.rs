@@ -35,7 +35,12 @@ impl PgImportRepo {
             user.as_ref(), import_id, reason,
         ).fetch_optional(&mut *transaction).await?;
         if changed.is_some() {
-            super::release_waiters(&mut transaction, &[import_id]).await?;
+            super::release_waiters(
+                &mut transaction,
+                &[import_id],
+                crate::domain::models::TEAMMATE_STOPPED,
+            )
+            .await?;
         }
         transaction.commit().await?;
         Ok(changed.is_some())

@@ -3,7 +3,7 @@
 # graph cannot drift apart.
 #
 # The worker publishes the metrics to CloudWatch as `Macro/EmailFocus`, by
-# `Environment` (services/email_focus_worker/src/metrics.rs), once a minute;
+# `Environment` (services/email_focus_service/src/metrics.rs), once a minute;
 # every counter goes out each minute, 0 when idle. An input can read another
 # namespace instead, with its own `namespace` and `dimensions` (a function of
 # the environment): the lag check reads MSK's. Each check becomes a

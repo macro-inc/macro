@@ -1,4 +1,5 @@
-use super::{PaidPlan, StripePrices};
+use super::{PaidPlan, StripeOperationError, StripePrices, refuse_team_member_purchase};
+use entity_access::domain::models::{TeamRole, UserTeamInfo};
 use teams::domain::model::{BillingCadence, CustomerError};
 
 fn prices() -> StripePrices {
@@ -116,4 +117,20 @@ fn blank_prices_count_as_unset_and_malformed_ones_are_refused() {
         ..prices()
     };
     assert!(malformed.seat_prices().is_err());
+}
+
+#[test]
+fn only_a_team_owner_buys_a_plan_on_a_team() {
+    let on_team = |role| UserTeamInfo {
+        team_id: uuid::Uuid::nil(),
+        role,
+    };
+    assert!(refuse_team_member_purchase(None).is_ok());
+    assert!(refuse_team_member_purchase(Some(&on_team(TeamRole::Owner))).is_ok());
+    for role in [TeamRole::Admin, TeamRole::Member] {
+        assert!(matches!(
+            refuse_team_member_purchase(Some(&on_team(role))),
+            Err(StripeOperationError::TeamOwnerBills)
+        ));
+    }
 }

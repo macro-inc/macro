@@ -4,11 +4,10 @@
 //! and writes the new state plus its effects (an outbox) in one transaction.
 //! Effect workers carry the effects out and report back with events.
 //!
-//! A computer's state has two machines side by side: [`Phase`] is the guest
-//! machine, [`Billing`] is what pays for it. Billing events change only
-//! [`Billing`] and emit the machine effects billing calls for (stop at the end
-//! of a paid period, destroy after retention). Both change in the same
-//! transition, inside the same repository lock.
+//! A computer is free: nothing bills it, so its state is the guest machine
+//! ([`Phase`]) and the team's requests. It is released only by its team
+//! ([`Event::ReleaseNow`]), by the removal of the agent teammate it runs, or
+//! after failing its first start.
 
 pub use crate::domain::ids::HostId;
 use chrono::{DateTime, Duration, Utc};
@@ -17,9 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::domain::enrollment::EnrollmentGeneration;
 
 mod backoff;
-pub use backoff::{BILLING_BACKOFF, Backoff, CAPACITY_BACKOFF, RESTART_BACKOFF, Retry, backoff};
-mod billing;
-pub use billing::{restore_allowed, undo_allowed};
+pub use backoff::{AGENT_UNDO_BACKOFF, Backoff, CAPACITY_BACKOFF, RESTART_BACKOFF, Retry, backoff};
 mod capacity;
 use capacity::{power_on, wait_for_room};
 mod event;
@@ -37,9 +34,6 @@ pub const CRASH_WINDOW: Duration = Duration::minutes(15);
 /// This many crashes inside [`CRASH_WINDOW`] stop automatic restarts.
 pub const MAX_CRASHES: usize = 3;
 
-/// A Stripe subscription item, one per billed computer.
-pub type SubscriptionItemId = stripe::SubscriptionItemId;
-
 /// How long an agent teammate has to report itself online after its
 /// computer's macrod connects, before its start counts as failed.
 pub const AGENT_START_DEADLINE: Duration = Duration::minutes(3);
@@ -47,58 +41,10 @@ pub const AGENT_START_DEADLINE: Duration = Duration::minutes(3);
 /// online: the runtime bus carries no acknowledgement, so a lost hand-off
 /// must not cost the agent its start.
 pub const AGENT_REDELIVERY: Duration = Duration::seconds(20);
-/// Failed first starts after which a computer is released and its purchase
-/// refunded: one failure leaves it for the team to retry.
+/// Failed first starts after which a computer is released and the agent
+/// teammate it was bought for taken back: one failure leaves it for the
+/// team to retry.
 pub const MAX_FIRST_START_FAILURES: u8 = 2;
-/// How long the purchase request has to answer its own charge before the
-/// billing worker takes it over ([`TimerKind::ChargeUnsettled`]): longer
-/// than any one subscription update takes, so it only fires for a request
-/// that died part way.
-pub const CHARGE_TAKEOVER: Duration = Duration::minutes(2);
-
-/// The credit note and refund that undid a computer's purchase.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PurchaseRefund {
-    /// The credit note on the purchase's invoice.
-    pub credit_note: stripe::CreditNoteId,
-    /// The refund to the card; `None` when the invoice was paid from the
-    /// team's credit balance, which the credit note restores instead.
-    pub refund: Option<stripe::RefundId>,
-}
-
-/// How long billing waits before acting, from the deployment's configuration.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BillingPolicy {
-    /// How long a computer whose billing ended keeps its disk before it is destroyed.
-    pub retention: Duration,
-    /// How long a computer runs on an unpaid subscription before it is turned off.
-    pub past_due_grace: Duration,
-}
-
-/// A billing policy with a zero length.
-#[derive(Debug, thiserror::Error)]
-#[error("{0} must be at least one day")]
-pub struct InvalidBillingPolicy(&'static str);
-
-impl BillingPolicy {
-    /// From whole days, as configured (`COMPUTER_RETENTION_DAYS`,
-    /// `COMPUTER_PAST_DUE_GRACE_DAYS`).
-    pub fn from_days(
-        retention_days: u32,
-        past_due_grace_days: u32,
-    ) -> Result<Self, InvalidBillingPolicy> {
-        if retention_days == 0 {
-            return Err(InvalidBillingPolicy("COMPUTER_RETENTION_DAYS"));
-        }
-        if past_due_grace_days == 0 {
-            return Err(InvalidBillingPolicy("COMPUTER_PAST_DUE_GRACE_DAYS"));
-        }
-        Ok(Self {
-            retention: Duration::days(i64::from(retention_days)),
-            past_due_grace: Duration::days(i64::from(past_due_grace_days)),
-        })
-    }
-}
 
 /// What the guest machine is doing, as last observed. The host lives on the
 /// computer; every phase but [`Phase::Destroying`] holds sold capacity on it.
@@ -144,99 +90,6 @@ pub enum Power {
     Off,
 }
 
-/// What pays for the computer. Stored beside [`Phase`] in the state JSON
-/// (`state.billing.billing`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "billing", rename_all = "snake_case")]
-pub enum Billing {
-    /// The team subscription bills this computer's own item.
-    Active {
-        /// The computer's subscription item.
-        subscription_item: SubscriptionItemId,
-    },
-    /// The subscription is behind on payment since `since`; after the
-    /// configured grace the computer is turned off, never destroyed.
-    PastDue {
-        /// When the lapse was first observed.
-        since: DateTime<Utc>,
-        /// The computer's subscription item.
-        subscription_item: SubscriptionItemId,
-    },
-    /// No longer billed after `at` (the item is already removed): the
-    /// computer stops at `at` and is destroyed after retention.
-    EndsAt {
-        /// End of the period paid for.
-        at: DateTime<Utc>,
-    },
-    /// Provided without a charge.
-    Comped {
-        /// Why the computer is free.
-        reason: String,
-    },
-    /// Bought and provisioning while its purchase's charge (the computer's
-    /// item at its saved price, plus `extra_items`, keyed
-    /// `computer-add:{computer id}`) settles. Nothing is billed yet; a
-    /// refused charge releases it.
-    Charging {
-        /// Joined into the same subscription update as the computer's item.
-        extra_items: Vec<crate::domain::models::SubscriptionItem>,
-        /// Who is answering the charge now.
-        charger: Charger,
-    },
-}
-
-/// Who runs a just-bought computer's charge.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Charger {
-    /// The purchase request, while the guest is created beside it.
-    Request,
-    /// The billing worker ([`Effect::Charge`]), after the request could not
-    /// answer it: the outcome was unknown, or the request died.
-    Worker,
-}
-
-/// Where the buyer heard that a purchase's charge was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DeclineSeen {
-    /// The purchase request answered the refusal itself (402), and its
-    /// caller undoes whatever it set up for the computer.
-    ByBuyer,
-    /// The purchase was answered before the refusal was known (202), so
-    /// the buyer is told and an agent teammate bought with it taken back.
-    Later,
-}
-
-/// What a fenced charge's item is, if it landed after its computer was
-/// released while charging.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum LandedCharge {
-    /// Removed without proration, like any released computer's item.
-    Remove,
-    /// Refunded, then removed: the computer failed its first start.
-    Refund,
-}
-
-impl Billing {
-    /// The subscription item this computer is billed on, if it is.
-    pub fn subscription_item(&self) -> Option<&SubscriptionItemId> {
-        match self {
-            Self::Active { subscription_item }
-            | Self::PastDue {
-                subscription_item, ..
-            } => Some(subscription_item),
-            Self::EndsAt { .. } | Self::Comped { .. } | Self::Charging { .. } => None,
-        }
-    }
-
-    /// Whether the purchase's charge has not settled yet.
-    pub fn is_charging(&self) -> bool {
-        matches!(self, Self::Charging { .. })
-    }
-}
-
 /// Everything the lifecycle knows about one computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ComputerState {
@@ -248,11 +101,6 @@ pub struct ComputerState {
     pub setup: Option<crate::domain::setup::SetupTimeline>,
     /// Last observed guest phase.
     pub phase: Phase,
-    /// What pays for the computer.
-    pub billing: Billing,
-    /// When [`Self::billing`] last changed; a subscription snapshot read
-    /// before it cannot change it again.
-    pub billing_changed_at: DateTime<Utc>,
     /// Requested power state.
     pub power: Power,
     /// Whether macrod is currently connected.
@@ -280,21 +128,19 @@ pub struct ComputerState {
     #[serde(default)]
     pub awaiting_agent: bool,
     /// Give-ups during the first start; at [`MAX_FIRST_START_FAILURES`] the
-    /// computer is released and its purchase refunded.
+    /// computer is released.
     #[serde(default)]
     pub first_start_failures: u8,
     /// The agent was handed to macrod during its first start. False in the
     /// rows of computers made before the field, none of which awaits an agent.
     #[serde(default)]
     pub agent_handed_over: bool,
-    /// The refund of a computer released after failing its first start.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub refund: Option<PurchaseRefund>,
 }
 
 /// Why a computer gave up, in terms the team may see. The full error
 /// stays in the logs and the operator page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     /// The fleet could not create the guest.
@@ -313,8 +159,6 @@ pub enum Failure {
     /// The computer's macrod can't take an agent teammate: its image
     /// predates agent hand-off.
     AgentUnsupported,
-    /// The purchase's charge was refused, so the computer was released.
-    Payment,
 }
 
 impl Failure {
@@ -328,7 +172,6 @@ impl Failure {
             Self::SetupExhausted => "The computer couldn't be set up again.",
             Self::AgentNotStarted => "The agent teammate didn't start on its computer.",
             Self::AgentUnsupported => "The computer's software can't run an agent teammate.",
-            Self::Payment => "The payment for the computer didn't go through, so it was released.",
         }
     }
 
@@ -341,11 +184,7 @@ impl Failure {
         match self {
             Self::Power | Self::KeptCrashing => true,
             Self::AgentNotStarted => sign == SignOfLife::AgentOnline,
-            Self::Create
-            | Self::HostLost
-            | Self::SetupExhausted
-            | Self::AgentUnsupported
-            | Self::Payment => false,
+            Self::Create | Self::HostLost | Self::SetupExhausted | Self::AgentUnsupported => false,
         }
     }
 }
@@ -383,21 +222,6 @@ impl ComputerState {
             )
     }
 
-    /// Whether the purchase's payment is confirmed, for the setup timeline.
-    pub fn payment_progress(&self) -> crate::domain::setup::PaymentProgress {
-        if self.billing.is_charging() {
-            crate::domain::setup::PaymentProgress::Charging
-        } else {
-            crate::domain::setup::PaymentProgress::Settled
-        }
-    }
-
-    /// Whether the computer was released because its purchase's charge was
-    /// refused: it never belonged to the team, so it is never listed.
-    pub fn declined(&self) -> bool {
-        self.phase == Phase::Destroying && self.failure == Some(Failure::Payment)
-    }
-
     /// Whether the computer still holds sold capacity on its host.
     pub fn is_live(&self) -> bool {
         self.phase != Phase::Destroying
@@ -412,16 +236,6 @@ impl ComputerState {
             Phase::Stopped | Phase::Destroying => false,
         }
     }
-
-    /// Whether the paid period is over (the computer is in retention).
-    pub fn billing_ended(&self, now: DateTime<Utc>) -> bool {
-        matches!(self.billing, Billing::EndsAt { at } if now >= at)
-    }
-
-    /// Whether the past-due grace is over, so the computer stays off.
-    pub fn past_due_expired(&self, now: DateTime<Utc>, policy: BillingPolicy) -> bool {
-        matches!(self.billing, Billing::PastDue { since, .. } if now >= since + policy.past_due_grace)
-    }
 }
 
 /// Facts the applier gathers under the host lock before a transition.
@@ -435,16 +249,11 @@ pub struct Context {
     pub now: DateTime<Utc>,
     /// Whether the computer's host has awake units free for it to start.
     pub host_has_room: bool,
-    /// The deployment's retention and past-due grace.
-    pub policy: BillingPolicy,
 }
 
 /// The first state of a just-bought computer, with the effects that start
-/// provisioning it. A [`Billing::Charging`] computer is charged by its
-/// purchase request beside the creation; its [`TimerKind::ChargeUnsettled`]
-/// hands the charge to the billing worker if the request never answers.
+/// provisioning it.
 pub fn provision(
-    billing: Billing,
     setup: crate::domain::setup::SetupTimeline,
     provision_traceparent: Option<String>,
     for_agent: bool,
@@ -455,8 +264,6 @@ pub fn provision(
         provision_traceparent,
         setup: Some(setup),
         phase: Phase::Provisioning { start },
-        billing,
-        billing_changed_at: context.now,
         power: Power::On,
         macrod_connected: false,
         macrod_misses: 0,
@@ -468,7 +275,6 @@ pub fn provision(
         awaiting_agent: for_agent,
         first_start_failures: 0,
         agent_handed_over: false,
-        refund: None,
     };
     let mut effects = Vec::new();
     schedule_create(
@@ -478,12 +284,6 @@ pub fn provision(
         start,
         context.enrollment_generation,
     );
-    if state.billing.is_charging() {
-        effects.push(Effect::ScheduleTimer {
-            kind: TimerKind::ChargeUnsettled,
-            at: context.now + CHARGE_TAKEOVER,
-        });
-    }
     (state, effects)
 }
 
@@ -499,12 +299,6 @@ pub fn transition(
     let mut effects = Vec::new();
     let now = context.now;
     let host = context.host;
-    let policy = context.policy;
-
-    if let Event::PurchaseRefunded { refund } = event {
-        next.refund = Some(refund.clone());
-        return Ok((next, effects));
-    }
 
     if state.phase == Phase::Destroying {
         return match event {
@@ -512,43 +306,24 @@ pub fn transition(
             | Event::PowerOff
             | Event::OperatorRetry
             | Event::TeamRetry
-            | Event::CancelAtPeriodEnd { .. }
-            | Event::UndoCancel { .. }
-            | Event::Restore { .. }
             | Event::ReleaseNow => Err(Rejected::Released),
             _ => Ok((next, effects)),
         };
     }
 
-    // Nothing is billed yet to cancel, undo or restore while the charge
-    // settles. Releasing is allowed: it fences the charge.
-    if state.billing.is_charging()
-        && matches!(
-            event,
-            Event::CancelAtPeriodEnd { .. } | Event::UndoCancel { .. } | Event::Restore { .. }
-        )
-    {
-        return Err(Rejected::PaymentPending);
-    }
-
     match event {
         Event::InstanceLost => {
             next.macrod_connected = false;
-            if state.billing_ended(now) {
-                // The fleet still deletes the data volume the lost guest left.
-                destroy(&mut next, &mut effects, host);
-            } else {
-                let start = state.power == Power::On && context.host_has_room;
-                next.phase = Phase::Provisioning { start };
-                next.power_on_requested = state.power == Power::On && !start;
-                schedule_create(
-                    &mut next,
-                    &mut effects,
-                    host,
-                    start,
-                    context.enrollment_generation,
-                );
-            }
+            let start = state.power == Power::On && context.host_has_room;
+            next.phase = Phase::Provisioning { start };
+            next.power_on_requested = state.power == Power::On && !start;
+            schedule_create(
+                &mut next,
+                &mut effects,
+                host,
+                start,
+                context.enrollment_generation,
+            );
         }
 
         Event::InstanceStarted => {
@@ -584,10 +359,7 @@ pub fn transition(
             next.macrod_misses = 0;
             let recovered = recover(state, &mut next, SignOfLife::MacrodConnected);
             // An agent's credentials are handed over as soon as macrod is
-            // there, without waiting for a charge still settling: a decline
-            // takes the agent back (its keys revoked) and releases the
-            // computer, as a failed purchase does. One that gave up waits
-            // for a retry or a recovery.
+            // there. One that gave up waits for a retry or a recovery.
             if state.awaiting_agent
                 && (recovered || !state.macrod_connected)
                 && !gave_up(&next.phase)
@@ -702,12 +474,6 @@ pub fn transition(
         }
 
         Event::PowerOn => {
-            if state.billing_ended(now) {
-                return Err(Rejected::BillingEnded);
-            }
-            if state.past_due_expired(now, policy) {
-                return Err(Rejected::PastDue);
-            }
             next.power = Power::On;
             power_on(&mut next, &mut effects, context);
         }
@@ -724,7 +490,23 @@ pub fn transition(
             next.recent_crashes.clear();
             next.failure = None;
             next.retried_by_team = matches!(event, Event::TeamRetry);
-            if state.power == Power::On {
+            if state.power == Power::On
+                && state.macrod_connected
+                && state.failure == Some(Failure::AgentNotStarted)
+            {
+                // Only the agent failed: the guest is up with macrod
+                // connected. Starting it is a no-op on a running guest, and
+                // booting would wait for a reconnection the live macrod never
+                // makes, so retry the hand-off on this connection. Other
+                // give-ups keep `macrod_connected` as last observed, which
+                // says nothing about the guest now: they boot.
+                next.phase = Phase::Running;
+                next.macrod_misses = 0;
+                if state.awaiting_agent {
+                    next.agent_handed_over = true;
+                    deliver_agent(&mut effects, now);
+                }
+            } else if state.power == Power::On {
                 if context.host_has_room {
                     boot(&mut next, &mut effects, now, Some(Effect::Restart { host }));
                 } else {
@@ -776,9 +558,6 @@ pub fn transition(
             }
         }
 
-        // Handled before the phase checks above.
-        Event::PurchaseRefunded { .. } => {}
-
         Event::HostLost => {
             if !gave_up(&state.phase) {
                 give_up(
@@ -816,32 +595,14 @@ pub fn transition(
             }
         }
 
-        Event::CancelAtPeriodEnd { .. }
-        | Event::UndoCancel { .. }
-        | Event::Restore { .. }
-        | Event::ReleaseNow
-        | Event::PaymentLapsed { .. }
-        | Event::PaymentRecovered { .. }
-        | Event::BillingItemMissing { .. }
-        | Event::BillingItemMoved { .. }
-        | Event::BillingEnds
-        | Event::PastDueGrace
-        | Event::RetentionExpired
-        | Event::ChargeSucceeded { .. }
-        | Event::ChargeUnsettled
-        | Event::ChargeFailed { .. } => {
-            billing::transition(state, event, context, &mut next, &mut effects)?;
-        }
+        Event::ReleaseNow => destroy(&mut next, &mut effects, host),
     }
 
     if !next.waiting_for_capacity() {
         next.capacity_wait = None;
     }
-    if next.billing != state.billing {
-        next.billing_changed_at = now;
-    }
     // A host outage is not the computer's failure: counting it would release
-    // and refund every computer that was setting up on the host.
+    // every computer that was setting up on the host.
     if state.first_start()
         && !gave_up(&state.phase)
         && gave_up(&next.phase)
@@ -849,7 +610,7 @@ pub fn transition(
     {
         next.first_start_failures = state.first_start_failures.saturating_add(1);
         if next.first_start_failures >= MAX_FIRST_START_FAILURES {
-            release_failed_start(state, &mut next, &mut effects, host, now);
+            release_failed_start(&mut next, &mut effects, host, now);
             return Ok((next, effects));
         }
     }
@@ -860,11 +621,9 @@ pub fn transition(
 }
 
 /// A computer that failed its first start [`MAX_FIRST_START_FAILURES`]
-/// times: release it, refund its purchase and take back the agent teammate
-/// it was bought for. The team is not billed for a computer that never
-/// worked, and nothing it bought is left behind.
+/// times: release it and take back the agent teammate it was bought for, so
+/// nothing set up for it is left behind.
 fn release_failed_start(
-    state: &ComputerState,
     next: &mut ComputerState,
     effects: &mut Vec<Effect>,
     host: HostId,
@@ -872,21 +631,9 @@ fn release_failed_start(
 ) {
     // The give-up's own page is replaced by the release.
     effects.retain(|effect| !matches!(effect, Effect::PageOperator { .. }));
-    next.billing = Billing::EndsAt { at: now };
     next.power = Power::Off;
     next.awaiting_agent = false;
     destroy(next, effects, host);
-    if let Some(subscription_item) = state.billing.subscription_item() {
-        effects.push(Effect::RefundPurchase {
-            subscription_item: subscription_item.clone(),
-        });
-    }
-    // The charge may still land: fence it, and refund an item that did.
-    if state.billing.is_charging() {
-        effects.push(Effect::SettleCharge {
-            landed: LandedCharge::Refund,
-        });
-    }
     effects.push(Effect::UndoAgentInvite);
     if let Some(failure) = next.failure {
         effects.push(Effect::NotifySetup {
@@ -1033,7 +780,7 @@ fn stop(next: &mut ComputerState, effects: &mut Vec<Effect>, host: HostId) {
     effects.push(Effect::Stop { host });
 }
 
-/// Bring the computer to rest after the team (or billing) turned it off.
+/// Bring the computer to rest after the team turned it off.
 fn power_down(next: &mut ComputerState, effects: &mut Vec<Effect>, host: HostId) {
     next.power_on_requested = false;
     match next.phase {

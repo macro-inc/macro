@@ -65,9 +65,12 @@ releases fail on a Projects (classic) error before adding the label.
 
 ## Wait for it
 
-Use the `babysit-pr` skill's watcher: `pr-wait <pr> --until green`. It exits 1
-with the command to run when CI has not run on the head, and exits 1 when
-`CI gate` fails. Never poll with your own loop.
+Once `CI gate` says `Running on <sha>`, watch it with
+`gh pr checks <pr> --watch --required --fail-fast`. It returns when the
+required checks (`CI gate`, `cla`) finish, and exits nonzero when one fails.
+Don't start it while `CI gate` says `Not run on this commit`: that status
+stays pending until a run starts, so the watch never ends. Never poll with
+your own loop.
 
 To read the state once, look at the `CI gate` row of `gh pr checks <pr>`:
 
@@ -91,7 +94,10 @@ and says why in `CI gate`.
 After every run, inspect `gh pr checks <pr>` and confirm that `CI gate`
 passes on the latest PR commit. Read every failed job's logs with
 `gh run view <run-id> --log-failed` before deciding what to fix. Checks inside
-that run use names such as `Web App / Typecheck` or `Cloud Storage / test`.
+that run use names such as `Web App / Typecheck` or `Cloud Storage / check`.
+The test suites are not in that run: they run on `main` after the merge
+([Main tests](../../../docs/development/ci.md#main-tests)), so run the tests
+your change affects locally before adding the label.
 
 - Fix every real failure caused by the branch, run the affected local checks,
   commit, and push. Request CI again by removing `run-ci` if it remains, then

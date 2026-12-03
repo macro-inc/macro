@@ -22,10 +22,17 @@ when present. With a name-only invite, the agent already knows its name from
 Inviting an agent teammate in Macro makes its account, buys it a computer and
 creates this repository for it on Macro's agent git server, rendered from
 `packages/starter-agent` in the Macro monorepo: `agent.json` names its owner
-(the admin who invited it) and itself. The computer's image clones the
-repository, provides `@macro-inc/teammate`, `@macro-inc/muppet`,
-`@macro-inc/sdk` and the programs the capabilities use, and runs
-`bin/agent run` as a system service.
+(the admin who invited it) and itself, with every other key of
+`agent.example.json`. The harness builds that template in, so it can be newer
+than the runtime on the computer's image: a key the runtime doesn't know is
+ignored and reported (a warning, `settings.unknown_keys` on the start span,
+and a line in the heartbeat), never a reason not to start. Runtimes before
+that refused such a key, so a new example key also waits for every
+environment's image to carry a runtime that reads or ignores it.
+
+The computer's image clones the repository, provides `@macro-inc/teammate`,
+`@macro-inc/muppet`, `@macro-inc/sdk` and the programs the capabilities use,
+and runs `bin/agent run` as a system service.
 
 When it needs to learn its role, it DMs you in Macro. That conversation is
 how it learns its purpose and how to talk. It writes what you tell it to
@@ -46,9 +53,10 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `vaultCredentials` | Use a vault item as an API token in its own code: https calls, sockets, listeners that wake it per message; the value stays in its running process and goes only to the item's pinned hosts | `enable-agent-teammates` and `enable-passwords-v1` on the agent's creator (enforced by the vault) |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, save a token a page shows to the vault (`saveToVault`), screenshot | `chromium` on the computer, `DISPLAY` |
-| `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
+| `mailbox`   | Its own email address: read its mailbox, send and reply from it; new mail wakes it | nothing (Macro makes the mailbox on first use) |
 | `migrations` | Answer the brain migrations its runtime suggests for its repository (`MIGRATIONS.md`): apply, adapt or decline, asking its owner first | nothing |
 | `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
+| `mcp`       | The tools of the apps and MCP servers its owner connected for it, through the harness | its owner connects them in its Connections settings |
 
 An area whose credentials are missing stays quiet: nothing fails, and the
 agent says which credential to add when asked to use it. "Credentials" below
@@ -98,14 +106,18 @@ system prompt, on the model its `brain` role names) only when it is needed.
 Every model request goes through the agent's relay to a Macro gateway.
 
 A run that answers a message only talks. Anything longer the agent hands to
-itself (`doLater`) and is woken for on its own. It commits and pushes its own
-changes as it goes (`git`'s `commit` and `push`); the library commits only
-what it writes itself (jobs, digests, its areas' records).
+itself (`doLater`) and is woken for on its own. A few of those jobs run at
+once (`jobPool` in `agent.json`, 3 unless set), the most urgent first, and
+only one of them on the computer. It commits and pushes its own changes as it
+goes (`git`'s `commit` and `push`); the library commits only what it writes
+itself (jobs, digests, its areas' records).
 
 What a run may spend is capped, per run and per day of its owner, by
 `budgetUsdPerRun` and `budgetUsdPerDay` in `agent.json` (5 and 50 USD unless
-set). Once a day's runs reach the daily cap nothing wakes until the next day,
-and the owner is told once.
+set). Once a day's runs reach the daily cap no new job starts and nothing
+wakes until the next day, and the owner is told once. Calls to the apps and
+MCP servers the owner connected (the `mcp` capability) are capped the same
+way, by `mcpCallsPerWake` and `mcpCallsPerDay` (200 and 2000 unless set).
 
 Each call the agent is on is a process of its own (`bin/agent joinCall`), so
 a call outlives a restart of the agent.
@@ -131,6 +143,7 @@ the same messages.
     config/screen.json             the relevance screen, which the agent tunes
     config/persona.json            what the invite said about it (job, personality; voice and style as it grows), as data
     config/models.json             (optional) the model roles it replaces (`@macro-inc/teammate`'s `roles.ts`)
+    config/mcp.json                remote MCP servers it added itself (addServer), with vault item names for keys
     capabilities/<name>/index.ts   capabilities it wrote for itself, in its catalog beside the package's
     state/
       memory/<owner>/              committed: what it knows
@@ -169,8 +182,13 @@ intake) and `OTEL_DEPLOYMENT_ENVIRONMENT` (its name), which the image exports as
 `MACRO_SETUP_TRACEPARENT` comes from a file of its own, never agent.env.
 
 Exit codes of `run`: `0` stopped; `75` restart after a land; `78` a setting or
-credential is missing or invalid. The launcher (`start-agent`) adds: `78` when
-landed code needs a newer muppet than the selected runtime has (`muppetApi` above its
+credential is missing or invalid. A `78` that comes before the agent's own
+telemetry starts still exports one `agent.start.failed` span
+(`agent.start.failure` = `configuration`, `error.message` naming the
+variable, file or key, never a secret; `macro.agent.id` = `unconfigured`
+when the agent isn't known yet) to the OTLP endpoint above, under
+`MACRO_SETUP_TRACEPARENT`, waiting at most 2 s for the export. The launcher
+(`start-agent`) adds: `78` when landed code needs a newer muppet than the selected runtime has (`muppetApi` above its
 `apiLevel`) and last-good would run, so it rolls back; and `79` when there
 is nothing that would run to roll back to (a new agent, last-good itself, or a
 last-good that needs more too), which the service doesn't restart until the
