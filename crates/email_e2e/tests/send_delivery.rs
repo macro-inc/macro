@@ -30,9 +30,6 @@ const LENGTH_REQUIRED: u16 = 411;
 /// How long Gmail holds its answer to a send it has already accepted: long
 /// enough for the scenario to stop the workers while they wait for it.
 const HELD_ANSWER_MS: u64 = 30_000;
-/// How long Gmail holds its answer to a send while the scenario locks the
-/// message that completing the send locks first.
-const ANSWER_AFTER_LOCK_MS: u64 = 5_000;
 /// How long Gmail holds its answer to a first message while a reply to it
 /// comes due: past the send's undo window, shorter than its lease.
 const PARENT_ANSWER_MS: u64 = 8_000;
@@ -477,7 +474,7 @@ async fn gmail_send_whose_worker_stopped_after_gmail_answered_is_marked_sent() -
     stack.gmail().inject_fault(GmailFault {
         mailbox: Some(ada.email().to_owned()),
         route: Some(GmailRoute::MessagesSend),
-        delay_ms: Some(ANSWER_AFTER_LOCK_MS),
+        held: true,
         times: Some(1),
         ..GmailFault::default()
     });
@@ -501,12 +498,14 @@ async fn gmail_send_whose_worker_stopped_after_gmail_answered_is_marked_sent() -
     })
     .await?;
     // Marking the send sent locks its message first: while the scenario holds
-    // that lock, the worker that heard Gmail's answer waits on it.
+    // that lock, the worker that heard Gmail's answer waits on it. Gmail
+    // answers only once the lock is held.
     let mut held = stack.db().begin().await?;
     sqlx::query("SELECT 1 FROM email_messages WHERE id = $1 FOR UPDATE")
         .bind(message_id)
         .execute(&mut *held)
         .await?;
+    stack.gmail().release_held_answers();
     eventually(
         "the worker that heard Gmail to wait to mark the send sent",
         DEFAULT_TIMEOUT,
