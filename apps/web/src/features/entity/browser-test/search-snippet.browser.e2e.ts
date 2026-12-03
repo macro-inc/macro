@@ -69,7 +69,12 @@ async function openFixture(page: Page) {
     };
   });
   await page.route('**/*', async (route) => {
-    if (new URL(route.request().url()).hostname === 'localhost')
+    const url = new URL(route.request().url());
+    // The dev server proxies `/__macro_dev/` to the hosted backend.
+    if (
+      url.hostname === 'localhost' &&
+      !url.pathname.startsWith('/__macro_dev/')
+    )
       await route.continue();
     else await route.fulfill({ status: 401, body: '{}' });
   });
@@ -235,3 +240,56 @@ test.describe('phone', () => {
     });
   }
 });
+
+/** The day a calendar event's row shows in each zone: the event's own day
+ * there, as the calendar shows it, never the day it last synced (Jan 19). */
+const EVENT_DAYS = [
+  { zone: 'America/Los_Angeles', timed: 'Dec 24', allDay: 'Dec 24' },
+  { zone: 'Asia/Tokyo', timed: 'Dec 25', allDay: 'Dec 24' },
+];
+
+for (const { zone, timed, allDay } of EVENT_DAYS) {
+  test.describe(`calendar event rows in ${zone}`, () => {
+    test.use({ timezoneId: zone });
+
+    test.beforeEach(async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-12-03T12:00:00Z'));
+    });
+
+    test.describe('phone', () => {
+      test.use({
+        viewport: { width: 390, height: 844 },
+        hasTouch: true,
+        isMobile: true,
+      });
+
+      test('a row shows the day the event happens', async ({ page }) => {
+        await openFixture(page);
+
+        await expect(page.getByTestId('list-event-phone')).toContainText(timed);
+        await expect(
+          page.getByTestId('list-all-day-event-phone')
+        ).toContainText(allDay);
+        for (const section of ['list-event-phone', 'list-all-day-event-phone'])
+          await expect(page.getByTestId(section)).not.toContainText('Jan 19');
+      });
+    });
+
+    test.describe('desktop', () => {
+      test.use({ viewport: { width: 1100, height: 900 } });
+
+      test('a row shows the day the event happens', async ({ page }) => {
+        await openFixture(page);
+
+        for (const section of [
+          'list-event-narrow',
+          'list-event-single-line',
+          'list-event-wide',
+        ]) {
+          await expect(page.getByTestId(section)).toContainText(timed);
+          await expect(page.getByTestId(section)).not.toContainText('Jan 19');
+        }
+      });
+    });
+  });
+}
