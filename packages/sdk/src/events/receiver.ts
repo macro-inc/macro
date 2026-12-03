@@ -5,6 +5,7 @@ import type {
 } from '../../generated/storage/types.gen';
 import { MacroError } from '../utils';
 import type { MacroClient } from '../utils/client';
+import { hydrateAgentMailEvent } from './hydrate/agentMail';
 import { hydrateAgentSessionEvent } from './hydrate/agentSession';
 import { hydrateCallEvent } from './hydrate/call';
 import { hydrateChannelEvent } from './hydrate/channel';
@@ -118,6 +119,9 @@ function hydrate(
       { event_type: P.string.startsWith('agent_session.') },
       (agentSessionEvent) =>
         hydrateAgentSessionEvent(client, agentSessionEvent),
+    )
+    .with({ event_type: P.string.startsWith('mail.') }, (agentMailEvent) =>
+      hydrateAgentMailEvent(client, agentMailEvent),
     )
     .otherwise(() => undefined);
 }

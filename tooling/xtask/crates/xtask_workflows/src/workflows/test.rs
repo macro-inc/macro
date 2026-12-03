@@ -117,6 +117,7 @@ const PRIORITIZED: &[&str] = &[
     "deploy_mcp_chatgpt_worker.yml",
     "deploy_sdk_docs.yml",
     "deploy_sync_service.yml",
+    "deploy_transcription_agent.yml",
     "deploy_web_app.yml",
     "deploy_website.yml",
     "ios-app-store-publish.yml",

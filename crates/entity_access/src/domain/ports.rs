@@ -1053,7 +1053,8 @@ pub trait EntityAudienceLookup: Clone + Send + Sync + 'static {
     /// entities whose users are the same.
     ///
     /// Each entity's users are those [`EntityAccessService::get_users_by_entity`]
-    /// returns for it. Entities without users may be left out, and so are ids of
+    /// returns for it, and for an initiative also the owner's team while its
+    /// link share is `TEAM`, as Soup lists it. Entities without users may be left out, and so are ids of
     /// grant-based kinds that are not UUIDs, which can hold no grant, instead of
     /// failing the rest. Returned ids are spelled as they were passed in, every
     /// spelling of one entity included.
@@ -1069,6 +1070,19 @@ pub trait EntityAudienceLookup: Clone + Send + Sync + 'static {
     fn get_current_channel_users(
         &self,
         channel_id: &str,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
+
+    /// Returns the users [`EntityAccessService::get_users_by_entity`] returns
+    /// for one entity, read now rather than from its cache: a caller comparing
+    /// the audience before and after its own write, or checking who can still
+    /// see an entity after an access change, must not see the earlier answer.
+    /// A channel answers with its active members, and an initiative adds its
+    /// `TEAM` link audience as above. Kinds outside the grant
+    /// audience (calls, email threads, ...) may still answer from a cache.
+    fn get_current_entity_users(
+        &self,
+        entity_type: EntityType,
+        entity_id: &str,
     ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
 }
 

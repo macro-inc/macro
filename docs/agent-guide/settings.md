@@ -275,54 +275,54 @@ behind `enable-agent-teammates` (on in dev) and the Macro computers rollout,
 narrow page the two invite buttons wrap, together, onto their own line. The
 desktop settings sidebar lists **Invite agents** under **Invite your team** for
 the same viewers. Members, and everyone while a flag is off or still loading,
-see only the people invite. Each entry opens its own form: **Invite Human** and
-**Invite your team** the people invite, **Invite Agent** and **Invite agents**
-the agent form, and neither has a People/Agent switch. **Invite an agent**
-asks only for a name: the field headed **Name it**, with the agent's avatar
-beside it, then **Give it a computer** over one line naming the computer it
-buys (`4 vCPU · 8 GB · 100 GB · $40.00/month`, from the offer). The
+see only the people invite. **Invite Human** and **Invite your team** open the
+people invite dialog. **Invite Agent** and **Invite agents** open the agent
+creator (`features/agent-creator`, split component `agent-creator`) in place
+of the pane they were pressed in: no dialog. On desktop it is a centered
+column with **Invite an agent**, a step list (**Name**, **Confirm**) and a
+footer bar ("Pay as it works", "Step n of 2", **Back**, **Next** / **Add
+agent**); on touch the header reads **Invite an agent** and "Name · 1 of 2",
+with the same footer pinned above the safe area. The character steps (face,
+role, personality) are not built yet; they slot into `CREATOR_STEPS`.
+
+**Name** asks only for the name, with the agent's avatar beside it. The
 avatar is the name's first character, upper-cased (`agentInitial`: one
 grapheme, after any invisible marks or punctuation, so "Ada Lovelace" is
-**A** and an emoji or CJK character stays whole; the example name's **M** while the field is
-cleared), redrawn as it is typed. A new invite starts named **Macronaught**,
-a real value the admin can keep (Add then adds Macronaught) or change; a
-cleared field still needs a name. The agent's Members row draws the same letter;
-people keep their two initials. Agents have no picture editor. Under the computer, one line says
-what Add charges for: "Its own computer, always on. $X/month is added to your
-team subscription, prorated for the rest of this billing period. The agent's
-seat costs nothing extra." (for an included computer, "Nothing is added to your
-team subscription…"). Voice and role come later. Once online, the agent uses
-its invite name and asks what to take on.
+**A** and an emoji or CJK character stays whole; the placeholder
+**Macronaught**'s **M** while the field is empty), redrawn as it is typed.
+**Next** (or Enter) with no name marks the field, says "Give your agent a
+name to continue." and moves the caret there; a name over 64 characters is
+marked at once. The agent's Members row draws the same letter; people keep
+their two initials.
 
-The computer comes from the same offer and price as Buy a computer
-(`GET /team/computers/offer`; while it loads a shimmering line stands in, and
-if it fails "Couldn't load the computer." with **Try again**). A sold-out
-computer ends its line with **Sold out**, and Add then says "Computers are
-sold out right now. Try again later." under it and sends nothing. The submit
-button reads **Add agent · $X/month** when it will buy a paid computer and
-**Add agent** when there is no price to show. The agent name stays in the
-name field.
-Pressing **Add agent** with no name marks the name field invalid, says
-"Give your agent a name to continue.", and moves the caret there; a name too
-long is marked the same way; either sends nothing. Adding calls
-`POST /team_agents` with `jobDescription` and `personality` empty, then waits
-in the dialog (**Add agent** with a spinner) reading
-`GET /team_agents` every 500 ms until the agent reports itself online, and
-closes into the agent's DM, where it has said hi; no toast. Past five seconds
-it closes into the DM anyway, where the banner says it is still being set up
-and its Members row shows the setup step. Every failure stays in the dialog
-with the name kept: a declined card (402 `payment_declined`;
-nothing was bought) with **Update card** (Settings → Billing; the name is kept in
-the tab's sessionStorage, so the next Invite an agent for that team starts
-from it until the agent is added or Cancel is pressed) and **Add agent ·
-$X/month**, which sends a new purchase key; no room for the computer (409
-`no_room`, checked before any charge), which says "No room for a computer
-right now. Nothing was charged. Try again later." and reads the computer as
-**Sold out** until the offer, read again after the refusal, answers (or the name is edited); a computer that didn't start, whose **Add agent** is the
-computer's own retry (`POST /team/computers/{id}/retry`, no new charge); and a
-second failed start, which the server undoes (computer released, charge
-refunded, agent taken back), with **Add agent** buying afresh. Other refusals
-(a trial, an invite already in flight, a failed workspace) show in place.
+**Confirm** shows the agent's name, its one **Computer** (from
+`GET /team/computers/offer`), "4 vCPU · 8 GB · 100 GB", and
+**Model usage** at "API prices, from your AI allowance". Computers are free,
+so Confirm names no computer price and no card: nothing is charged when the
+agent is added.
+
+**Add agent** calls `POST /team_agents` (`jobDescription` and `personality`
+empty) and, once the server answers, opens the agent's DM in the same pane;
+no toast and no dialog. Refusals stay on Confirm with the name kept: a
+declined card (402 `payment_declined`, "Nothing was charged"; the next
+**Add agent** sends a new purchase key), no room (409 `no_room`), and other
+refusals (a trial, an invite already in flight, a failed workspace). If
+the agent was added but its DM didn't open,
+Confirm says so, **Back** turns off, and **Add agent** opens that agent's DM
+without adding another. A team that can't load shows "Couldn't load your
+team." with **Try again**.
+
+An empty DM with an agent teammate that is not running yet shows its setup
+in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
+**Setting up <name>** with the computer's stages (**Billing updated**,
+**Creating the computer**, **Starting up**, **Connecting to Macro**) and
+**Says hello**; the header chip reads **Setting up**. When the agent reports
+itself running the panel and chip go and its hello is the DM's first message.
+A failed setup shows "<name> didn't
+start on its computer" with the failed stage, **Retry** (the computer's own
+retry, no new charge) and **Remove agent**. Actions are for owners and
+admins. Once the DM has messages the banner above the composer says the same.
+
 The new agent appears in **Team → Members** as its own row (name, **Agent**
 tag) with a status on the summary line where a person's role and plan are: **Setting up** with a spinner while its
 computer provisions, with the computer's setup step under it (**Creating the
@@ -339,21 +339,22 @@ agent's repository and applies from its next call; a failed save keeps the
 pick for retry.
 
 When the agent itself first reports online (not when its computer connects),
-its inviter (the team agent's `created_by`) gets the `computer_setup` notification with the agent's
-`agent { userId, name }`: "<name> is ready", in-app as a one-minute notice
-with **Message <name>** and, for owners and admins (who own the computer's runtime), **Connect
-Claude plan**. A failed first setup notifies "<name> couldn't be set up" with the
-reason and **Retry**. Clicking the notification opens the DM (ready) or
-**Team → Members** (failed). **Message <name>**, the notification, and the end
-of adding an agent all open the agent's real DM, created if it doesn't exist
-yet (`openTeamAgentDirectMessage`, `POST /channels/get_or_create_dm`), because
+its inviter (the team agent's `created_by`) gets the `computer_setup`
+notification with the agent's `agent { userId, name }`, and a failed first
+setup the same with the reason. Neither shows an in-app toast: the agent's DM
+already shows its setup, its hello and a failure's **Retry**. The
+notification still lists in the inbox; clicking it opens the DM (ready) or
+**Team → Members** (failed). The notification and the end of adding an agent
+open the agent's real DM, created if it doesn't exist yet
+(`openTeamAgentDirectMessage`, `POST /channels/get_or_create_dm`), because
 the agent says hi first; a person's DM would wait for the viewer's first
 message (see [Empty direct messages](channels.md#empty-direct-messages)). If it
-can't be opened, a "Couldn't open the conversation. Try again." toast says so.
+can't be opened, a "Couldn't open the conversation. Try again." toast says so,
+and the creator offers **Add agent** again to open it, without adding twice.
 The agent flow has no **Chat with <agent>**; that stays in
 the computer purchase flow. With `enable-macro-computers` on, **Connect
 <name> to your Claude plan** is the Claude sign-in for the agent's computer,
-opened from the notification or the row, never as a step of the invite. One
+opened from the agent's Members row, never as a step of the invite. One
 screen, two steps: **Open claude.ai** (a button with "Preparing the sign-in
 link…" until the computer has made the link, then the link; **Open again**
 once used), then the code field with **Complete sign-in**, which is primary
@@ -377,14 +378,14 @@ Connect Claude plan** (offered only while the computer is connected),
 **Claude: your plan · Switch to Macro credits** (a confirmation, then
 sign-out), or
 **Claude sign-in expired · Reconnect Claude plan**. The sign-in spans carry
-`claude.sign_in.entry` (`team_agent_row`, `notification`).
+`claude.sign_in.entry` (`team_agent_row`).
 
 A DM with an agent teammate that isn't running says so in its header (a
 short chip) and above the composer; messages still send. **Setting up** (also
 while the agent is **Starting**): "<name>
 is still being set up. It'll answer once it's ready."; a failed setup:
-"<name> isn't running: setup failed." with **Retry** for owners and admins;
-a powered-off computer, or one that is **Not responding**: "<name> isn't
+"<name> isn't running: setup failed." with **Retry** for owners and admins.
+A powered-off computer, or one that is **Not responding**: "<name> isn't
 running: its computer is offline."; a released one: "<name> isn't running
 right now."; a removed one (its account deactivated: the name data's
 `status` is `deactivated`): a **Removed** chip and "This agent was removed
@@ -404,10 +405,11 @@ computer's runtime (`team_agent_user_id` on `/harnesses`) never appears in
 Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
 opening a session on it (409). Connect Claude plan and the DM banner still read it
-from the full `/harnesses` list. On phones the dialog and
-confirmation are sheets and rows stay touch rows. Backend-free check (invite,
-Members row, notifications, Connect Claude plan and its failure states, and
-the DM banner):
+from the full `/harnesses` list. On phones the creator is a page under the
+header, the confirmations are sheets and rows stay touch rows. Backend-free
+check (the creator, the new agent's DM setup panel, Members row,
+notifications, Connect Claude plan and its failure states, and the DM
+banner):
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
 from `apps/web` (desktop 1440 and phone 390).
 
@@ -466,7 +468,7 @@ sidebar matches Email and Tasks: a **Settings** title bar, a rounded
 searching): **Invite your team** with its icon and label in a soft pink-to-indigo gradient (opens the invite dialog;
 hidden for members when the team limits invites to admins), then, for owners
 and admins with agent teammates and Macro computers on, **Invite agents** in
-the same style (opens **Invite an agent**), or, with no team,
+the same style (opens the agent creator), or, with no team,
 **Create a team** (opens the create-team dialog), then the grouped section
 pills. Above 720px, **Hide navigation** beside the title collapses the sidebar;
 **Show navigation** restores it. Wide touch panes always dock the sidebar left

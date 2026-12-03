@@ -57,6 +57,8 @@ declare global {
   interface Window {
     /** Each done the feed took, in order, with when it took it. */
     __inboxDone: { id: string; at: number }[];
+    /** `?reaction`: someone who isn't the teammate reacts, live. */
+    __reactFromOutsider: () => void;
     /** Each row the view opened in place of a preview, in order. */
     __inboxOpened: string[];
     /** Each row and notification the view previewed, in order. */
@@ -86,6 +88,8 @@ for (const [token, value] of Object.entries(macroLightTheme.colorTokens)) {
 }
 
 const PEOPLE = ['Ana', 'Leo', 'Mara', 'Noor', 'Sam', 'Theo', 'Uma', 'Vic'];
+/** `?reaction`'s reactor from outside the team, who isn't the teammate. */
+const OUTSIDER = 'Quinn';
 const idOf = (name: string) => `macro|${name.toLowerCase()}@example.test`;
 
 // Every row lands in one date section, so a done takes no divider with it.
@@ -93,6 +97,8 @@ const NOW = Date.now();
 // `?keep=<row id>`: the feed keeps that row through a done, as the real one
 // does when the row changed while the done was on its way.
 const KEPT = new URLSearchParams(location.search).get('keep');
+// `?reaction`: one row of reactions in a channel, in place of the DMs.
+const REACTION = new URLSearchParams(location.search).has('reaction');
 
 const message = (id: string, sender: string, at: number, text: string) =>
   ({
@@ -222,7 +228,79 @@ const ROWS: NotificationInboxRow[] = [
   ...(PROJECT ? [projectCommentRow(NOW - (PEOPLE.length + 2) * 1_000)] : []),
 ];
 
-/** A feed over `ROWS` that hides done rows at once, as the real one does. */
+const reaction = (
+  id: string,
+  sender: string,
+  at: number,
+  emoji: string,
+  messageId: string,
+  messageContent: string
+) =>
+  ({
+    id,
+    entity_type: 'channel',
+    entity_id: 'support',
+    sender_id: idOf(sender),
+    created_at: new Date(at).toISOString(),
+    notification_metadata: {
+      tag: 'channel_message_reaction',
+      content: {
+        messageId,
+        messageContent,
+        emoji,
+        channelType: 'public',
+        channelName: 'support',
+      },
+    },
+  }) as unknown as UnifiedNotification;
+
+/**
+ * #support's row: reactions to the viewer's messages there, one message each,
+ * from their teammate Noor. The outsider's reaction to another message joins
+ * the row while it is on screen, so the row's newest notification, and so its
+ * author, becomes theirs.
+ */
+const reactionRow = (
+  notifications: UnifiedNotification[]
+): NotificationInboxRow => ({
+  id: 'reactions',
+  type: 'channel_messages',
+  alsoListedAs: [],
+  revision: `rev-${notifications.length}`,
+  latestAt: Date.parse(notifications[0]?.created_at ?? ''),
+  actor: { kind: 'user', id: notifications[0]?.sender_id ?? '' },
+  actions: [],
+  unseen: true,
+  count: notifications.length,
+  content: {
+    entity: {
+      type: 'channel',
+      id: 'support',
+      name: 'support',
+      channelType: 'public',
+    } as never,
+    notifications,
+  },
+});
+
+const TEAMMATE_REACTIONS = [
+  reaction('r-2', 'Noor', NOW - 60_000, '👍', 'm-2', 'Found the cause'),
+  reaction('r-1', 'Noor', NOW - 120_000, '🎉', 'm-1', 'Looking into it'),
+];
+
+const [rows, setRows] = createSignal<NotificationInboxRow[]>(
+  REACTION ? [reactionRow(TEAMMATE_REACTIONS)] : ROWS
+);
+
+window.__reactFromOutsider = () =>
+  setRows([
+    reactionRow([
+      reaction('r-3', OUTSIDER, NOW, '❤️', 'm-3', 'The fix ships tomorrow'),
+      ...TEAMMATE_REACTIONS,
+    ]),
+  ]);
+
+/** A feed over `rows` that hides done rows at once, as the real one does. */
 function createFixtureFeed(): InboxFeedSource {
   // Hidden row and notification ids.
   const [hidden, setHidden] = createSignal<readonly string[]>([]);
@@ -237,7 +315,7 @@ function createFixtureFeed(): InboxFeedSource {
   return {
     rows: () =>
       withoutDoneNotifications(
-        ROWS.filter((row) => !hidden().includes(row.id)),
+        rows().filter((row) => !hidden().includes(row.id)),
         hidden()
       ),
     isLoading: () => false,
@@ -275,7 +353,8 @@ const inboxContext: NotificationsInboxContext = {
     answerJoinRequest: async () => {},
   },
   createFeed: createFixtureFeed,
-  userName: (userId) => PEOPLE.find((name) => idOf(name) === userId),
+  userName: (userId) =>
+    [...PEOPLE, OUTSIDER].find((name) => idOf(name) === userId),
   senderName: () => undefined,
   openUrl: () => {},
   filterStorage: { read: () => null, write: () => {} },
