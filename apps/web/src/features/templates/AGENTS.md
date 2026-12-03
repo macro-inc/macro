@@ -27,6 +27,7 @@ Reusable task and project template presentation and calendar-date rules. Feature
 - Preserve the apply anchor and active rules separately in task and template-editor draft snapshots; never restart the anchor on resume or mutate saved templates during draft edits.
 - Keep legacy property dates fixed when no tagged date configuration exists.
 - Keep template-kind labels in the feature host; shared picker defaults preserve task-template copy.
+- Keep template triggers independent of query data; guard pending reads in adapters and contain any remaining suspension inside menu content.
 - Keep pagination props optional so task templates remain unchanged; load project pages near the scroll end or through Show more when filtered rows do not overflow.
 - Reuse `components/date-selector/` for search, checked current values, calendar/clear actions, and keyboard navigation; do not restore a Current row, tabs, or a numeric Apply form.
 - Keep stored offsets in whole days; group relative options by their use-day/start anchor and fixed options separately, with muted resolved dates.

@@ -23,6 +23,7 @@ import {
   type JSX,
   Match,
   Show,
+  Suspense,
   Switch,
   useContext,
 } from 'solid-js';
@@ -195,6 +196,18 @@ function TemplateEdit(props: {
   );
 }
 
+function TemplateLoading() {
+  return (
+    <div
+      role="status"
+      class="flex items-center gap-2 px-2 py-4 text-sm text-ink-muted"
+    >
+      <LoadingSpinner class="size-5 p-0" />
+      {t('common.loading')}
+    </div>
+  );
+}
+
 function TemplateChoices(
   props: TemplateChoicesProps & { menu: boolean; onClose(): void }
 ) {
@@ -304,13 +317,7 @@ function TemplateChoices(
               </div>
             </Match>
             <Match when={props.loading && props.items.length === 0}>
-              <div
-                role="status"
-                class="flex items-center gap-2 px-2 py-4 text-sm text-ink-muted"
-              >
-                <LoadingSpinner class="size-5 p-0" />
-                {t('common.loading')}
-              </div>
+              <TemplateLoading />
             </Match>
             <Match when={filtered().length === 0}>
               <div
@@ -500,13 +507,15 @@ export function TemplateDropdown(
         }
         onOpenAutoFocus={(event) => event.preventDefault()}
       >
-        <Dropdown.RadioGroup value={props.selectedKey}>
-          <TemplateChoices
-            {...props}
-            menu
-            onClose={() => props.onOpenChange(false)}
-          />
-        </Dropdown.RadioGroup>
+        <Suspense fallback={<TemplateLoading />}>
+          <Dropdown.RadioGroup value={props.selectedKey}>
+            <TemplateChoices
+              {...props}
+              menu
+              onClose={() => props.onOpenChange(false)}
+            />
+          </Dropdown.RadioGroup>
+        </Suspense>
       </Dropdown.Content>
     </Dropdown>
   );
@@ -529,11 +538,13 @@ export function TemplatePicker(
             {props.labels?.pickerTitle ?? t('create.taskTemplatePickerTitle')}
           </Dialog.Title>
         </div>
-        <TemplateChoices
-          {...props}
-          menu={false}
-          onClose={() => props.onOpenChange(false)}
-        />
+        <Suspense fallback={<TemplateLoading />}>
+          <TemplateChoices
+            {...props}
+            menu={false}
+            onClose={() => props.onOpenChange(false)}
+          />
+        </Suspense>
       </div>
     </Dialog>
   );
