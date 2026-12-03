@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_record_removals WHERE id IN (\n               SELECT id FROM crm_record_removals WHERE purge_after <= $1\n               ORDER BY purge_after LIMIT $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0f7d5c9534628888c4df64cfcc0d83267bcdc947f58b8dc678dfaa19966c6b7e"
+}

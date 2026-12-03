@@ -454,4 +454,6 @@ where
     }
 
     fn runtime_closed(&self, _id: AgentSessionId) {}
+
+    fn runtime_credential(&self, _id: AgentSessionId, _stale: bool) {}
 }

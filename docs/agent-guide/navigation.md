@@ -282,6 +282,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/agents/<uuid>` | Chat agent session with the Agents sidebar |
 | `/app/screen/<harnessId>` | An agent teammate's computer screen: watch, and take over as an owner or admin ([agent-screen.md](agent-screen.md)) |
 | `/app/coders/<uuid>` | Code session with the Agents sidebar |
+| `/app/agents/dm/<channel uuid>` | An agent teammate's DM beside the Agents sidebar (desktop); in a narrow pane redirects to the channel |
 | `/app/agents/chat/<uuid>` | Legacy AI chat opened in the Agents workspace (`/app/agent-chats/<uuid>` remains a compatibility alias) |
 | `/app/calls` | Calls list |
 | `/app/companies` | Customers (CRM; needs a team). The selected list is `sN.crm.tab` |
@@ -705,9 +706,17 @@ The rail highlights the workspace shown by the **active split**, not every app
 named in the multi-split URL. Nested details keep their owning workspace selected
 (for example, a thread under Email or a document under Home). Selection changes
 when navigation commits; a pending preload or a refused leave guard does not
-select a destination that is not shown. Pressing the current workspace preserves
-its filters and nested detail; during a pending navigation, the same press
-cancels that navigation without adding a duplicate history step.
+select a destination that is not shown. Pressing the current workspace while
+an open item hides its list (a thread in Email, a conversation in a narrow
+Chat split, a preview in a narrow Notifications split, a task, project, file,
+record, review, call or password item that replaced its list) returns to that
+list, as the item's Back does, keeping the list's tab and filters. Customers
+closes Settings and any record at once. Where the list stays on
+screen beside the item (wide Chat, Notifications and Email with the reading
+pane, Home, Agents, External), or at the list, the press preserves the
+workspace as it is; during a pending navigation, the same press cancels that
+navigation without adding a duplicate history step. Pressing another
+workspace still resumes its last item.
 A later ordinary rail press also cancels a new split still preloading from the
 active split's earlier Shift-press. Already-open splits and pending work from
 other splits remain intact.
@@ -987,8 +996,13 @@ as the Search view's field does: the extracted filters are written into it as
 operators before the keywords, and it reads, draws and suggests operators the
 same way. Extraction first selects the search type, the kind of item the draft
 asks for whoever wrote it and whatever it is about (“find documents written by
-Teo” is a document search), or every kind when it names none, then uses its schema:
-Channels has In/From; Tasks has status, priority, assignees and creators; Calls
+Teo” is a document search), or every kind when it names none. A request for what
+someone wrote, made, shared or sent that names no kind is a document search, with
+them as its author (“the contract sam sent me”), unless they emailed it (email) or
+messaged, posted or said it (messages); other wording (“what sam forwarded me”)
+still searches every kind. It then uses its schema:
+Channels has In/From, whoever posted, said or messaged being the sender (“what
+sam posted about the release” is `type:channel from:sam@… release`); Tasks has status, priority, assignees and creators; Calls
 has In/From/attendance; Email has importance (written as `in:signal` or
 `in:noise`) and connected inboxes; Documents have authors, who wrote, own or
 shared them, written as `author:` beside `type:doc`. Other types extract
@@ -1225,7 +1239,9 @@ entity category pills (see [Search](search.md)). Once every view fits, the
 navigation island stops growing.
 
 The current view's button is full ink while the rest of the island dims; views
-with a filled glyph also swap to it. More carries that selected state while the
+with a filled glyph also swap to it. Tapping it again while an open item hides
+the view's list (a stacked thread, task or file on a phone) returns to the list,
+as the item's Back does; at the list it changes nothing. More carries that selected state while the
 open view is one of the destinations it hides, so the island always shows where
 you are. Search, on its own island, stays an action at full ink.
 

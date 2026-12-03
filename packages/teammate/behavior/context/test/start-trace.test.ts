@@ -238,3 +238,16 @@ test("the launcher's steps come before the process's own first steps, all under 
     milliseconds(load?.startTime ?? [0, 0])
   );
 });
+
+test('the start carries the attributes it is given', async () => {
+  exporter.reset();
+
+  await traceStart({}, async () => undefined, [], {
+    'settings.unknown_keys': 'mcpCallsPerHour,nmae',
+  });
+
+  const [start] = exporter.getFinishedSpans();
+  expect(start?.attributes['settings.unknown_keys']).toBe(
+    'mcpCallsPerHour,nmae'
+  );
+});

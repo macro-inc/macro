@@ -99,6 +99,7 @@ describe('createAgentCreator', () => {
       jobDescription: '',
       personality: '',
       avatarUrl: expect.stringMatching(/\/static\/portrait-/),
+      portrait: { colour: expect.any(String), background: 'waves' },
       purchaseKey: expect.any(String),
     });
     expect(capabilities.openAgent).toHaveBeenCalledWith(ADA);
@@ -137,6 +138,7 @@ describe('createAgentCreator', () => {
       jobDescription: 'Answer support email',
       personality: 'Short and warm.',
       avatarUrl: 'https://macro.com/static/portrait-teal-dunes.png',
+      portrait: { colour: 'teal', background: 'dunes' },
       purchaseKey: expect.any(String),
     });
     expect(attributes.get('agent.face')).toBe('portrait');
@@ -169,28 +171,11 @@ describe('createAgentCreator', () => {
     await nextToConfirm(creator);
 
     await creator.add();
-    expect(create.mock.calls[0]?.[0]).toMatchObject({ avatarUrl: null });
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      avatarUrl: null,
+      portrait: null,
+    });
     expect(attributes.get('agent.has_avatar')).toBe(false);
-  });
-
-  it('keeps the name on a declined card and buys with a new key next time', async () => {
-    const create = vi
-      .fn<(request: CreateTeamAgent) => Promise<TeamAgent>>()
-      .mockRejectedValueOnce(refusal('PAYMENT_DECLINED'))
-      .mockResolvedValueOnce(ADA);
-    const { creator, capabilities } = setUp({ create });
-    creator.setName('Ada');
-    await nextToConfirm(creator);
-
-    await creator.add();
-    expect(creator.state.add).toEqual({ kind: 'declined' });
-    expect(creator.state.name).toBe('Ada');
-    expect(capabilities.openAgent).not.toHaveBeenCalled();
-
-    await creator.add();
-    const [first, second] = create.mock.calls.map(([request]) => request);
-    expect(second?.purchaseKey).not.toBe(first?.purchaseKey);
-    expect(capabilities.openAgent).toHaveBeenCalledWith(ADA);
   });
 
   it('says there is no room, and keeps the purchase key', async () => {

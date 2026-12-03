@@ -184,6 +184,13 @@ export type AccountManagerGrant = {
 export type AccountManagerGrantStatus = 'pending' | 'approved' | 'declined' | 'active' | 'revoked' | 'expired';
 
 /**
+ * Where the caller and one other account stand.
+ */
+export type AccountManagerPair = {
+    grant?: null | AccountManagerGrant;
+};
+
+/**
  * One side of a grant.
  */
 export type AccountManagerRole = 'managed' | 'manager';
@@ -1427,6 +1434,75 @@ export type ApplyOpsResponse = {
      */
     results: Array<OpResult>;
 };
+
+/**
+ * Immutable input for one project creation identity.
+ */
+export type ApplyRequest = {
+    /**
+     * Fields explicitly cleared in the draft; do not reapply their defaults.
+     */
+    clearedPropertyIds?: Array<string>;
+    /**
+     * Idempotency identity, scoped to the requesting user.
+     */
+    creationId: string;
+    /**
+     * Explicit project fields; missing values inherit template defaults.
+     */
+    project: CreateInitiativeRequest;
+    /**
+     * Expected template revision.
+     */
+    revision: number;
+    /**
+     * Template to apply.
+     */
+    templateId: string;
+    /**
+     * IANA time zone used to calculate calendar dates.
+     */
+    timeZone: string;
+};
+
+/**
+ * Progress returned even when the entity port fails.
+ */
+export type ApplyResponse = {
+    /**
+     * Number of acknowledged starters.
+     */
+    completedTasks: number;
+    /**
+     * Acknowledged task identities in blueprint order.
+     */
+    createdTaskIds: Array<string>;
+    /**
+     * Whether the project exists; incomplete attempts retain this same identity.
+     */
+    projectCreated: boolean;
+    /**
+     * Stable project ID.
+     */
+    projectId: string;
+    /**
+     * Current state.
+     */
+    state: ApplyState;
+    /**
+     * Admitted revision to retain across retries, even after the template changes or is deleted.
+     */
+    templateRevision: number;
+    /**
+     * Number of prepared starters.
+     */
+    totalTasks: number;
+};
+
+/**
+ * Result state for one application attempt.
+ */
+export type ApplyState = 'complete' | 'partial_failure';
 
 /**
  * Request to approve a pairing and register the harness.
@@ -3232,6 +3308,16 @@ export type CanvasUnavailable = {
      * Why no referenced resource was loaded.
      */
     reason: string;
+};
+
+/**
+ * Time zone for calendar-day capture.
+ */
+export type CaptureProjectTemplateRequest = {
+    /**
+     * IANA time zone.
+     */
+    timeZone: string;
 };
 
 /**
@@ -5423,6 +5509,11 @@ export type CreateDatabaseRequest = {
      */
     firstTable?: string | null;
     /**
+     * An id the client mints (UUIDv7) so a retry is safe: a create repeated
+     * with it by the same owner answers the database the first one made.
+     */
+    id?: string | null;
+    /**
      * Display name.
      */
     name: string;
@@ -5778,6 +5869,28 @@ export type CreateProjectResponse = {
      * Indicates if an error occurred
      */
     error: boolean;
+};
+
+/**
+ * Create a personal template or one owned by a current team.
+ */
+export type CreateProjectTemplateRequest = {
+    /**
+     * Reusable task fields and description.
+     */
+    configuration: ProjectTemplateConfiguration;
+    /**
+     * Client-generated creation identity; reuse the same ID and input when retrying.
+     */
+    id?: string | null;
+    /**
+     * Template name.
+     */
+    name: string;
+    /**
+     * Owning team; omission creates a personal template.
+     */
+    teamId?: string | null;
 };
 
 export type CreateSavedViewDefinitionRequest = {
@@ -9785,7 +9898,7 @@ export type EmailPolicyAudit = {
 /**
  * Events in the member-only policy history; records never contain mail content.
  */
-export type EmailPolicyAuditAction = 'rules_activated' | 'all_mail_enabled' | 'withdrawn' | 'mailbox_revoked' | 'live_targets_changed' | 'records_merged';
+export type EmailPolicyAuditAction = 'rules_activated' | 'all_mail_enabled' | 'withdrawn' | 'mailbox_revoked' | 'live_targets_changed' | 'records_merged' | 'stopped_by_admin';
 
 /**
  * One explicit sharing command; member and team never come from the body.
@@ -13731,6 +13844,12 @@ export type HarnessSession = {
      */
     owner_id: string;
     /**
+     * The agent the daemon runs for the session still holds a Macro
+     * credential the session has since replaced, so its Macro calls fail
+     * until the daemon relaunches it. Absent from older services.
+     */
+    runtime_credential_stale?: boolean;
+    /**
      * The session id.
      */
     session_id: string;
@@ -16987,9 +17106,9 @@ export type PasswordAgentPatchItem = {
 };
 
 /**
- * Accepted disclosure intent. Typing is a later additive value.
+ * Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.
  */
-export type PasswordAgentPurpose = 'copy';
+export type PasswordAgentPurpose = 'copy' | 'request_header';
 
 /**
  * Wire request status.
@@ -18875,6 +18994,83 @@ export type ProjectPreviewData = {
 };
 
 /**
+ * A personal or team-owned template with viewer-specific management capability.
+ */
+export type ProjectTemplate = {
+    /**
+     * Whether the current viewer can update or delete the template.
+     */
+    canManage: boolean;
+    /**
+     * Reusable project fields and starter task blueprints.
+     */
+    configuration: ProjectTemplateConfiguration;
+    /**
+     * Creation time.
+     */
+    createdAt: string;
+    /**
+     * Original creator; cleared when that account is deleted.
+     */
+    creatorId?: string | null;
+    /**
+     * Stable template ID.
+     */
+    id: string;
+    /**
+     * User-supplied template name.
+     */
+    name: string;
+    /**
+     * Positive revision used for conditional updates and deletes.
+     */
+    revision: number;
+    /**
+     * Owning team; absent for personal templates.
+     */
+    teamId?: string | null;
+    /**
+     * Last content update time.
+     */
+    updatedAt: string;
+    /**
+     * Personal owner; absent for team-owned templates.
+     */
+    userId?: string | null;
+};
+
+/**
+ * Project fields and ordered starter task blueprints.
+ */
+export type ProjectTemplateConfiguration = {
+    dates?: null | TemplateDates;
+    /**
+     * Defaults for selected fields only.
+     */
+    defaults?: Array<PropertyDefault>;
+    /**
+     * Markdown inserted only when the current description is blank.
+     */
+    descriptionMarkdown: string;
+    /**
+     * Visible definition IDs, including fields without a default value.
+     */
+    propertyIds: Array<string>;
+    /**
+     * Default project sharing, independent of template ownership.
+     */
+    shareWithTeam?: boolean | null;
+    /**
+     * Ordered tasks created when the template is applied.
+     */
+    starterTasks?: Array<StarterTask>;
+    /**
+     * Default project name, separate from the template name.
+     */
+    title?: string | null;
+};
+
+/**
  * Caller-defined, ordered UTC date ranges and a separate missing-value key.
  */
 export type PropertyBucketing = PropertyDateRanges & {
@@ -19265,6 +19461,67 @@ export type RecordEntriesRequest = {
 };
 
 /**
+ * One removal in the Trash.
+ */
+export type RecordRemoval = {
+    /**
+     * Companies still in the Trash.
+     */
+    companies: number;
+    /**
+     * People still in the Trash.
+     */
+    contacts: number;
+    /**
+     * The removal.
+     */
+    id: string;
+    /**
+     * The mailbox whose records it removed; it may be gone since.
+     */
+    linkId: string;
+    /**
+     * That mailbox's address.
+     */
+    mailbox: string;
+    /**
+     * The member the mailbox belongs to.
+     */
+    mailboxUserId: string;
+    /**
+     * When the Trash deletes them for good.
+     */
+    purgeAfter: string;
+    /**
+     * When.
+     */
+    removedAt: string;
+    /**
+     * Who removed them.
+     */
+    removedBy: string;
+};
+
+/**
+ * One removal with the records it holds.
+ */
+export type RecordRemovalDetail = {
+    /**
+     * Its companies, by name, at most [`TRASH_DETAIL_LIMIT`].
+     */
+    companies: Array<RemovedCompany>;
+    /**
+     * Its people outside those companies, by name, at most
+     * [`TRASH_DETAIL_LIMIT`].
+     */
+    contacts: Array<RemovedContact>;
+    /**
+     * The removal.
+     */
+    removal: RecordRemoval;
+};
+
+/**
  * OpenAPI representation of streamed recording bytes.
  */
 export type RecordingBytes = Blob | File;
@@ -19277,6 +19534,107 @@ export type RegisterUploads = {
      * At most 50 descriptors; no duplicate identities in a call.
      */
     descriptors: Array<UploadDescriptor>;
+};
+
+/**
+ * A request to remove what one mailbox alone added.
+ */
+export type RemovalCommand = {
+    /**
+     * The mailbox.
+     */
+    linkId: string;
+    /**
+     * A key the caller chooses once per removal: sending the same request
+     * again returns the first removal instead of removing twice.
+     */
+    requestKey: string;
+    /**
+     * The preview's revision.
+     */
+    revision: string;
+};
+
+/**
+ * Why a removal, a Trash read or a restore was refused.
+ */
+export type RemovalErrorResponse = {
+    /**
+     * A stable code: `removal_permission_required`, `mailbox_unavailable`,
+     * `mailbox_still_sharing`, `removal_preview_stale` (review again),
+     * `removal_request_reused`, `removal_unavailable`, `invalid_request`,
+     * `storage_error`.
+     */
+    code: string;
+    /**
+     * What happened, for people.
+     */
+    message: string;
+};
+
+/**
+ * What a removal did.
+ */
+export type RemovalOutcome = {
+    /**
+     * Removed companies.
+     */
+    companies: Array<string>;
+    /**
+     * Removed people.
+     */
+    contacts: Array<string>;
+    /**
+     * When the Trash deletes them for good.
+     */
+    purgeAfter?: string | null;
+    /**
+     * The removal in the Trash; `None` when the mailbox added nothing that
+     * could go.
+     */
+    removalId?: string | null;
+    /**
+     * Whether this request stopped the mailbox sharing first.
+     */
+    stoppedSharing: boolean;
+};
+
+/**
+ * What removing a mailbox's records would take.
+ */
+export type RemovalPreview = {
+    /**
+     * Archived companies among them. Removing one ends its domains' team
+     * exclusion until it is restored.
+     */
+    archivedCompanies: number;
+    /**
+     * Companies that would be removed.
+     */
+    companies: number;
+    /**
+     * People that would be removed, those of removed companies included.
+     */
+    contacts: number;
+    /**
+     * The mailbox.
+     */
+    mailbox: SharedMailbox;
+    /**
+     * Send it back with the removal; a removal whose records changed since
+     * is refused.
+     */
+    revision: string;
+};
+
+/**
+ * The mailbox whose records a removal would take.
+ */
+export type RemovalPreviewRequest = {
+    /**
+     * The mailbox (`email_links.id`).
+     */
+    linkId: string;
 };
 
 /**
@@ -19315,6 +19673,76 @@ export type RemoveParticipantsRequest = {
      * User ids to remove.
      */
     participants: Array<string>;
+};
+
+/**
+ * A removed company, as it was removed.
+ */
+export type RemovedCompany = {
+    /**
+     * Its people in the same removal, restored with it.
+     */
+    contacts: number;
+    /**
+     * Its first domain.
+     */
+    domain?: string | null;
+    /**
+     * Whether it was archived.
+     */
+    hidden: boolean;
+    /**
+     * Its id, which a restore gives it back.
+     */
+    id: string;
+    /**
+     * Its name, when it had one.
+     */
+    name?: string | null;
+};
+
+/**
+ * A removed person whose company was not removed with them.
+ */
+export type RemovedContact = {
+    /**
+     * The company they were under, which stayed.
+     */
+    companyId?: string | null;
+    /**
+     * Their primary address.
+     */
+    email?: string | null;
+    /**
+     * Whether they were archived.
+     */
+    hidden: boolean;
+    /**
+     * Their id, which a restore gives them back.
+     */
+    id: string;
+    /**
+     * Their name.
+     */
+    name?: string | null;
+};
+
+/**
+ * A record to restore. A company comes back with its people in the
+ * removal, and a person whose company is in the removal with that company.
+ */
+export type RemovedRecord = {
+    /**
+     * Its id.
+     */
+    id: string;
+    type: 'company';
+} | {
+    /**
+     * Their id.
+     */
+    id: string;
+    type: 'contact';
 };
 
 /**
@@ -19541,6 +19969,48 @@ export type ResponseSummary = {
      * Responses saved.
      */
     submitted: number;
+};
+
+/**
+ * What a restore did.
+ */
+export type RestoreOutcome = {
+    /**
+     * Companies still in the Trash.
+     */
+    remainingCompanies: number;
+    /**
+     * People still in the Trash.
+     */
+    remainingContacts: number;
+    /**
+     * Companies back in CRM.
+     */
+    restoredCompanies: Array<string>;
+    /**
+     * People back in CRM.
+     */
+    restoredContacts: Array<string>;
+    /**
+     * Companies left out because a company in CRM has their domain now;
+     * they leave the Trash with their people.
+     */
+    skippedCompanies: number;
+    /**
+     * People left out because someone in CRM has their address now, or
+     * because their company was.
+     */
+    skippedContacts: number;
+};
+
+/**
+ * What to restore from one removal.
+ */
+export type RestoreRequest = {
+    /**
+     * The records to restore; every record of the removal when absent.
+     */
+    records?: Array<RemovedRecord> | null;
 };
 
 /**
@@ -20479,6 +20949,28 @@ export type SharedExternalChatReference = {
      * Macro user who added the chat and shared it.
      */
     ownerId: string;
+};
+
+/**
+ * A mailbox that shares, or has shared, a member's email with the team's CRM.
+ */
+export type SharedMailbox = {
+    /**
+     * Its address.
+     */
+    email: string;
+    /**
+     * The mailbox (`email_links.id`).
+     */
+    linkId: string;
+    /**
+     * Whether it shares with the team now.
+     */
+    sharing: boolean;
+    /**
+     * The member it belongs to.
+     */
+    userId: string;
 };
 
 /**
@@ -21566,6 +22058,52 @@ export type SoupDatabaseRowSoupPropertiesField = {
 };
 
 /**
+ * A Macro database in the Soup feed: a collection of tables, shared and
+ * filed into folders like a document. Databases have no view history.
+ */
+export type SoupDatabaseSoupPropertiesField = {
+    /**
+     * Properties attached to the entity.
+     */
+    properties: Array<SoupProperty>;
+} & {
+    appearance?: null | EntityAppearance;
+    /**
+     * Creation timestamp.
+     */
+    createdAt: string;
+    /**
+     * Database identifier.
+     */
+    id: string;
+    /**
+     * Whether a form kept out of Drive, such as a channel poll, writes to
+     * this database, which then stays out of Drive with it.
+     */
+    isHiddenInDrive: boolean;
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * The database's owner.
+     */
+    ownerId: string;
+    /**
+     * The folder the database is filed in.
+     */
+    projectId?: string | null;
+    /**
+     * When the database was moved to the trash.
+     */
+    trashedAt?: string | null;
+    /**
+     * Last modification timestamp.
+     */
+    updatedAt: string;
+};
+
+/**
  * Sub type of a document with associated properties encoded in each variant.
  * This ensures type-safety: task properties only exist when the document is a task.
  */
@@ -21800,6 +22338,72 @@ export type SoupForeignEntity = {
 };
 
 /**
+ * A Macro form in the Soup feed: a questionnaire whose answers land as rows
+ * of one database table. Forms have no view history.
+ */
+export type SoupFormSoupPropertiesField = {
+    /**
+     * Properties attached to the entity.
+     */
+    properties: Array<SoupProperty>;
+} & {
+    appearance?: null | EntityAppearance;
+    /**
+     * Who may respond.
+     */
+    audience: Audience;
+    /**
+     * Creation timestamp.
+     */
+    createdAt: string;
+    /**
+     * The database its responses are written to.
+     */
+    databaseId: string;
+    /**
+     * The form's introduction, shown above its questions.
+     */
+    description: string;
+    /**
+     * Form identifier.
+     */
+    id: string;
+    /**
+     * Whether the form was made in passing, such as a channel poll, and
+     * stays out of Drive.
+     */
+    isHiddenInDrive: boolean;
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * The form's owner.
+     */
+    ownerId: string;
+    /**
+     * The folder the form is filed in.
+     */
+    projectId?: string | null;
+    /**
+     * Whether the form takes responses, as its owner set it.
+     */
+    status: FormStatus;
+    /**
+     * The table its responses are written to.
+     */
+    tableId: string;
+    /**
+     * When the form was moved to the trash.
+     */
+    trashedAt?: string | null;
+    /**
+     * Last modification timestamp.
+     */
+    updatedAt: string;
+};
+
+/**
  * A paired runtime (a macrod machine), listed only by attention feeds: its
  * access requests and removals are notifications filed under it, and it has
  * no page of its own, so Settings → Machines opens it.
@@ -21950,6 +22554,18 @@ export type SoupItem = {
      */
     data: SoupDatabaseRowSoupPropertiesField;
     tag: 'databaseRow';
+} | {
+    /**
+     * Macro database item.
+     */
+    data: SoupDatabaseSoupPropertiesField;
+    tag: 'database';
+} | {
+    /**
+     * Macro form item.
+     */
+    data: SoupFormSoupPropertiesField;
+    tag: 'form';
 } | {
     /**
      * Paired runtime, listed only by attention feeds.
@@ -23236,6 +23852,21 @@ export type StartedTimer = {
 };
 
 /**
+ * Task assignee resolved against the project lead at creation.
+ */
+export type StarterAssignee = {
+    kind: 'unassigned';
+} | {
+    kind: 'lead';
+} | {
+    kind: 'person';
+    /**
+     * Fixed assignee's user ID.
+     */
+    user_id: string;
+};
+
+/**
  * Starter result. A missing database means the user already started or removed it.
  */
 export type StarterDatabase = {
@@ -23265,6 +23896,24 @@ export type StarterDocumentsResponse = {
      * Id of the user's "Macro how to guide".
      */
     how_to_guide_id: string;
+};
+
+/**
+ * One ordered snapshot with an optional task-template reference.
+ */
+export type StarterTask = {
+    /**
+     * Assignee choice for the newly created task.
+     */
+    assignee: StarterAssignee;
+    /**
+     * Task fields and description used when the reference is unavailable.
+     */
+    configuration: TaskTemplateConfiguration;
+    /**
+     * Referenced task template, resolved during creation; inline fields are the fallback.
+     */
+    taskTemplateId?: string | null;
 };
 
 /**
@@ -23875,6 +24524,7 @@ export type TaskTemplate = {
  * Selected fields, optional task title and sharing defaults, and description Markdown.
  */
 export type TaskTemplateConfiguration = {
+    dates?: null | TemplateDates;
     /**
      * Defaults for selected fields only.
      */
@@ -24144,6 +24794,31 @@ export type TeamOutOfOfficeResponse = {
  * Ordered least to most privileged so comparisons reflect access strength.
  */
 export type TeamRole = 'member' | 'admin' | 'owner';
+
+/**
+ * A calendar-day offset, or an explicitly retained fixed date.
+ */
+export type TemplateDate = {
+    /**
+     * Days from the apply date for start, or the start date for due.
+     */
+    days: number;
+    type: 'relative';
+} | {
+    /**
+     * Calendar label in the applying user's time zone (`YYYY-MM-DD`).
+     */
+    date: string;
+    type: 'fixed';
+};
+
+/**
+ * Start and due defaults. Absence of this object preserves legacy date properties.
+ */
+export type TemplateDates = {
+    due?: null | TemplateDate;
+    start?: null | TemplateDate;
+};
 
 /**
  * A text direction (`ST_TextVerticalType`).
@@ -25166,6 +25841,24 @@ export type UpdateMeetingRequest = {
 };
 
 export type UpdateOperation = 'add' | 'remove' | 'replace';
+
+/**
+ * Replace content without changing ownership.
+ */
+export type UpdateProjectTemplateRequest = {
+    /**
+     * Replacement task fields and description.
+     */
+    configuration: ProjectTemplateConfiguration;
+    /**
+     * Replacement name.
+     */
+    name: string;
+    /**
+     * Revision observed when editing began.
+     */
+    revision: number;
+};
 
 export type UpdateSavedViewDefinitionRequest = {
     /**
@@ -26449,6 +27142,33 @@ export type RequestAccountManagerResponses = {
 };
 
 export type RequestAccountManagerResponse = RequestAccountManagerResponses[keyof RequestAccountManagerResponses];
+
+export type GetAccountManagerPairData = {
+    body?: never;
+    path: {
+        /**
+         * The other account (`macro|...`).
+         */
+        counterparty_id: string;
+    };
+    query?: never;
+    url: '/account-managers/with/{counterparty_id}';
+};
+
+export type GetAccountManagerPairErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetAccountManagerPairError = GetAccountManagerPairErrors[keyof GetAccountManagerPairErrors];
+
+export type GetAccountManagerPairResponses = {
+    200: AccountManagerPair;
+};
+
+export type GetAccountManagerPairResponse = GetAccountManagerPairResponses[keyof GetAccountManagerPairResponses];
 
 export type RevokeAccountManagerGrantData = {
     body?: never;
@@ -30740,6 +31460,49 @@ export type ListCrmExcludedEmailThreadsResponses = {
 
 export type ListCrmExcludedEmailThreadsResponse = ListCrmExcludedEmailThreadsResponses[keyof ListCrmExcludedEmailThreadsResponses];
 
+export type RemoveCrmMailboxRecordsData = {
+    body: RemovalCommand;
+    path?: never;
+    query?: never;
+    url: '/crm/mailbox-removals';
+};
+
+export type RemoveCrmMailboxRecordsErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+    409: RemovalErrorResponse;
+};
+
+export type RemoveCrmMailboxRecordsError = RemoveCrmMailboxRecordsErrors[keyof RemoveCrmMailboxRecordsErrors];
+
+export type RemoveCrmMailboxRecordsResponses = {
+    200: RemovalOutcome;
+};
+
+export type RemoveCrmMailboxRecordsResponse = RemoveCrmMailboxRecordsResponses[keyof RemoveCrmMailboxRecordsResponses];
+
+export type PreviewCrmMailboxRemovalData = {
+    body: RemovalPreviewRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/mailbox-removals/preview';
+};
+
+export type PreviewCrmMailboxRemovalErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+};
+
+export type PreviewCrmMailboxRemovalError = PreviewCrmMailboxRemovalErrors[keyof PreviewCrmMailboxRemovalErrors];
+
+export type PreviewCrmMailboxRemovalResponses = {
+    200: RemovalPreview;
+};
+
+export type PreviewCrmMailboxRemovalResponse = PreviewCrmMailboxRemovalResponses[keyof PreviewCrmMailboxRemovalResponses];
+
 export type GetCrmMemberAccessData = {
     body?: never;
     path?: never;
@@ -31378,6 +32141,26 @@ export type PutCrmTeamSettingsResponses = {
 
 export type PutCrmTeamSettingsResponse = PutCrmTeamSettingsResponses[keyof PutCrmTeamSettingsResponses];
 
+export type ListCrmSharedMailboxesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/shared-mailboxes';
+};
+
+export type ListCrmSharedMailboxesErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+};
+
+export type ListCrmSharedMailboxesError = ListCrmSharedMailboxesErrors[keyof ListCrmSharedMailboxesErrors];
+
+export type ListCrmSharedMailboxesResponses = {
+    200: Array<SharedMailbox>;
+};
+
+export type ListCrmSharedMailboxesResponse = ListCrmSharedMailboxesResponses[keyof ListCrmSharedMailboxesResponses];
+
 export type ResetCrmTeamStagesData = {
     body?: never;
     path?: never;
@@ -31421,6 +32204,80 @@ export type PutCrmTeamStagesResponses = {
 
 export type PutCrmTeamStagesResponse = PutCrmTeamStagesResponses[keyof PutCrmTeamStagesResponses];
 
+export type ListCrmTrashData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/trash';
+};
+
+export type ListCrmTrashErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+};
+
+export type ListCrmTrashError = ListCrmTrashErrors[keyof ListCrmTrashErrors];
+
+export type ListCrmTrashResponses = {
+    200: Array<RecordRemoval>;
+};
+
+export type ListCrmTrashResponse = ListCrmTrashResponses[keyof ListCrmTrashResponses];
+
+export type GetCrmTrashRemovalData = {
+    body?: never;
+    path: {
+        /**
+         * The removal
+         */
+        removal_id: string;
+    };
+    query?: never;
+    url: '/crm/trash/{removal_id}';
+};
+
+export type GetCrmTrashRemovalErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+};
+
+export type GetCrmTrashRemovalError = GetCrmTrashRemovalErrors[keyof GetCrmTrashRemovalErrors];
+
+export type GetCrmTrashRemovalResponses = {
+    200: RecordRemovalDetail;
+};
+
+export type GetCrmTrashRemovalResponse = GetCrmTrashRemovalResponses[keyof GetCrmTrashRemovalResponses];
+
+export type RestoreCrmTrashRecordsData = {
+    body: RestoreRequest;
+    path: {
+        /**
+         * The removal
+         */
+        removal_id: string;
+    };
+    query?: never;
+    url: '/crm/trash/{removal_id}/restore';
+};
+
+export type RestoreCrmTrashRecordsErrors = {
+    400: RemovalErrorResponse;
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+    409: RemovalErrorResponse;
+};
+
+export type RestoreCrmTrashRecordsError = RestoreCrmTrashRecordsErrors[keyof RestoreCrmTrashRecordsErrors];
+
+export type RestoreCrmTrashRecordsResponses = {
+    200: RestoreOutcome;
+};
+
+export type RestoreCrmTrashRecordsResponse = RestoreCrmTrashRecordsResponses[keyof RestoreCrmTrashRecordsResponses];
+
 export type ListDatabasesData = {
     body?: never;
     path?: never;
@@ -31457,6 +32314,10 @@ export type CreateDatabaseErrors = {
      * Missing or invalid credentials
      */
     401: ErrorResponse;
+    /**
+     * The id names a database the caller does not own, or one in the trash
+     */
+    403: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -38227,6 +39088,161 @@ export type AddPinHandlerResponses = {
 };
 
 export type AddPinHandlerResponse = AddPinHandlerResponses[keyof AddPinHandlerResponses];
+
+export type ListProjectTemplatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        teamId?: string;
+        after?: string;
+    };
+    url: '/project_templates';
+};
+
+export type ListProjectTemplatesErrors = {
+    403: ErrorResponse;
+};
+
+export type ListProjectTemplatesError = ListProjectTemplatesErrors[keyof ListProjectTemplatesErrors];
+
+export type ListProjectTemplatesResponses = {
+    200: Array<ProjectTemplate>;
+};
+
+export type ListProjectTemplatesResponse = ListProjectTemplatesResponses[keyof ListProjectTemplatesResponses];
+
+export type CreateProjectTemplateData = {
+    body: CreateProjectTemplateRequest;
+    path?: never;
+    query?: never;
+    url: '/project_templates';
+};
+
+export type CreateProjectTemplateErrors = {
+    400: ErrorResponse;
+    403: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type CreateProjectTemplateError = CreateProjectTemplateErrors[keyof CreateProjectTemplateErrors];
+
+export type CreateProjectTemplateResponses = {
+    201: ProjectTemplate;
+};
+
+export type CreateProjectTemplateResponse = CreateProjectTemplateResponses[keyof CreateProjectTemplateResponses];
+
+export type ApplyProjectTemplateData = {
+    body: ApplyRequest;
+    path?: never;
+    query?: never;
+    url: '/project_templates/apply';
+};
+
+export type ApplyProjectTemplateErrors = {
+    400: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type ApplyProjectTemplateError = ApplyProjectTemplateErrors[keyof ApplyProjectTemplateErrors];
+
+export type ApplyProjectTemplateResponses = {
+    200: ApplyResponse;
+};
+
+export type ApplyProjectTemplateResponse = ApplyProjectTemplateResponses[keyof ApplyProjectTemplateResponses];
+
+export type CaptureProjectTemplateData = {
+    body: CaptureProjectTemplateRequest;
+    path: {
+        initiative_id: string;
+    };
+    query?: never;
+    url: '/project_templates/capture/{initiative_id}';
+};
+
+export type CaptureProjectTemplateErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type CaptureProjectTemplateError = CaptureProjectTemplateErrors[keyof CaptureProjectTemplateErrors];
+
+export type CaptureProjectTemplateResponses = {
+    200: ProjectTemplateConfiguration;
+};
+
+export type CaptureProjectTemplateResponse = CaptureProjectTemplateResponses[keyof CaptureProjectTemplateResponses];
+
+export type DeleteProjectTemplateData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        revision: number;
+    };
+    url: '/project_templates/{id}';
+};
+
+export type DeleteProjectTemplateErrors = {
+    404: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type DeleteProjectTemplateError = DeleteProjectTemplateErrors[keyof DeleteProjectTemplateErrors];
+
+export type DeleteProjectTemplateResponses = {
+    204: void;
+};
+
+export type DeleteProjectTemplateResponse = DeleteProjectTemplateResponses[keyof DeleteProjectTemplateResponses];
+
+export type GetProjectTemplateData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/project_templates/{id}';
+};
+
+export type GetProjectTemplateErrors = {
+    404: ErrorResponse;
+};
+
+export type GetProjectTemplateError = GetProjectTemplateErrors[keyof GetProjectTemplateErrors];
+
+export type GetProjectTemplateResponses = {
+    200: ProjectTemplate;
+};
+
+export type GetProjectTemplateResponse = GetProjectTemplateResponses[keyof GetProjectTemplateResponses];
+
+export type UpdateProjectTemplateData = {
+    body: UpdateProjectTemplateRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/project_templates/{id}';
+};
+
+export type UpdateProjectTemplateErrors = {
+    404: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type UpdateProjectTemplateError = UpdateProjectTemplateErrors[keyof UpdateProjectTemplateErrors];
+
+export type UpdateProjectTemplateResponses = {
+    200: ProjectTemplate;
+};
+
+export type UpdateProjectTemplateResponse = UpdateProjectTemplateResponses[keyof UpdateProjectTemplateResponses];
 
 export type GetProjectsHandlerData = {
     body?: never;

@@ -98,9 +98,9 @@ the token in `x-macro-bot-token` and `x-macro-bot-scope: user`. Add
 - [Bots settings walkthrough](../agent-guide/settings.md#bots) for driving the
   page in a browser.
 - Example bots:
-  [`anthropic-status-bot`](../../services/bots/anthropic-status-bot/README.md)
+  [`anthropic-status-bot`](../../services/bots_service/anthropic-status-bot/README.md)
   (posts through the channel webhook without acting as anyone) and
-  [`goalert-bot`](../../services/bots/goalert-bot/README.md) (threads, edits,
+  [`goalert-bot`](../../services/bots_service/goalert-bot/README.md) (threads, edits,
   acting as a user).
 - Server code: [`crates/bots`](../../crates/bots/AGENTS.md). Who a bot may act
   as is decided in `crates/macro_authorization/src/domain/bot_authorizer.rs`.

@@ -33,8 +33,9 @@ use uuid::Uuid;
 use messages::outbound::record_merge::MergedParent;
 
 use super::companies_repo::{
-    CompaniesRepositoryImpl, MemberRules, contact_merge::ContactMergeState,
-    merge::CompanyMergeState,
+    CompaniesRepositoryImpl, MemberRules,
+    contact_merge::{ContactMergeState, MergeContact},
+    merge::{CompanyMergeState, MergeCompany},
 };
 use crate::domain::{
     auth::CrmMemberAccess,
@@ -46,7 +47,7 @@ use crate::domain::{
         MergedRecord, PeopleGroupBlock, PeopleMergeChoice, PeopleMergeGroup, PeopleMergeOutcome,
         PeopleMerges, PipelineMoves, ReferenceHolder, SharedPipeline, SharingRulesChoice,
         SharingRulesPreview,
-        plan::{self, RecordValue, ValuePlan, ValueVisibility},
+        plan::{self, MergedName, RecordValue, ValuePlan, ValueVisibility},
         service::{ChangedEntityProperty, MergeCommitted, RecordMergeRepository, SharingOwner},
     },
 };
@@ -165,6 +166,8 @@ struct ContactFacts {
 struct Review {
     preview: MergePreview,
     values: ValuePlan,
+    /// What the Activity entry calls each record merged in.
+    merged: Vec<(Uuid, String)>,
 }
 
 /// One group of people sharing an address across a company merge's
@@ -609,7 +612,44 @@ fn company_review(
         )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
-    Review { preview, values }
+    let merged = plan::merged_record_names(
+        &company_name(&state.survivor),
+        &state.sources.iter().map(company_name).collect::<Vec<_>>(),
+    );
+    Review {
+        preview,
+        values,
+        merged,
+    }
+}
+
+/// A company as its merge's Activity entry may name it.
+fn company_name(company: &MergeCompany) -> MergedName<'_> {
+    MergedName {
+        id: company.id,
+        name: &company.name,
+        details: company
+            .domains
+            .first()
+            .map(|domain| domain.domain.as_str())
+            .into_iter()
+            .collect(),
+    }
+}
+
+/// A person as their merge's Activity entry may name them.
+fn contact_name(contact: &MergeContact) -> MergedName<'_> {
+    MergedName {
+        id: contact.id,
+        name: &contact.name,
+        details: contact
+            .addresses
+            .first()
+            .map(String::as_str)
+            .into_iter()
+            .chain(contact.company.as_ref().map(|(_, name)| name.as_str()))
+            .collect(),
+    }
 }
 
 /// The review of a contact merge, and the value plan behind it. People are
@@ -677,7 +717,15 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
         )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
-    Review { preview, values }
+    let merged = plan::merged_record_names(
+        &contact_name(&state.survivor),
+        &state.sources.iter().map(contact_name).collect::<Vec<_>>(),
+    );
+    Review {
+        preview,
+        values,
+        merged,
+    }
 }
 
 /// Each id as stored references may spell it: lowercase, as Macro writes
@@ -1412,12 +1460,11 @@ where
         let merge = RecordMerge {
             merge_id,
             merged: review
-                .preview
-                .sources
+                .merged
                 .iter()
-                .map(|source| MergedRecordName {
-                    id: source.id.to_string(),
-                    name: Some(source.name.clone()),
+                .map(|(id, name)| MergedRecordName {
+                    id: id.to_string(),
+                    name: Some(name.clone()),
                 })
                 .collect(),
             dropped,
@@ -2112,7 +2159,7 @@ async fn refuse_leftovers(
 }
 
 /// Notices through the notification service, one per member, from no one:
-/// what changed is the member's own rules, not something the admin shares.
+/// what changed is the member's own sharing, not something the admin shares.
 /// Each is filed under the team, the entity the inbox lists team notices
 /// under while the member belongs to it.
 pub struct SharingNotices<I>(pub Arc<I>);
@@ -2163,6 +2210,35 @@ impl<I: notification::domain::service::NotificationIngress>
             }
         }
         tracing::Span::current().record("failed", failed);
+    }
+}
+
+#[async_trait::async_trait]
+impl<I: notification::domain::service::NotificationIngress>
+    crate::domain::mailbox_removal::service::RemovalNotices for SharingNotices<I>
+{
+    #[tracing::instrument(name = "crm.mailbox_removal.sharing_notice", skip_all, fields(team_id = %team_id))]
+    async fn sharing_stopped(&self, team_id: Uuid, member: &str, key: Uuid) {
+        let Ok(recipient) = macro_user_id::user_id::MacroUserIdStr::parse_from_str(member) else {
+            tracing::warn!("a stopped mailbox's notice has no valid recipient");
+            return;
+        };
+        let request = notification::domain::models::SendNotificationRequestBuilder {
+            notification_entity: model_entity::EntityType::Team
+                .with_entity_string(team_id.to_string()),
+            secondary_notification_entity: None,
+            sender_id: None,
+            recipient_ids: std::collections::HashSet::from([recipient]),
+            notification: model_notifications::CrmEmailSharingChangedMetadata {
+                team_id,
+                reason: model_notifications::CrmEmailSharingChangeReason::StoppedByAdmin,
+            },
+        }
+        .into_request_with_id(Uuid::new_v5(&key, member.as_bytes()))
+        .with_conn_gateway();
+        if let Err(error) = self.0.send_notification(request).await {
+            tracing::warn!(error = ?error, "failed to send a stopped mailbox's notice");
+        }
     }
 }
 

@@ -11,11 +11,13 @@ use item_filters::ast::{
     chat::ChatLiteral,
     crm_company::CrmCompanyLiteral,
     crm_contact::CrmContactLiteral,
+    database::databases_requested,
     database_row::{DatabaseRowLiteral, database_rows_requested},
     date::DateLiteral,
     document::DocumentLiteral,
     email::EmailLiteral,
     foreign_entity::ForeignEntityLiteral,
+    form::forms_requested,
     project::ProjectLiteral,
     properties::{PropertiesLiteral, PropertyEntityType, PropertyMatchValue},
 };
@@ -300,6 +302,13 @@ fn check_soup_flat(
     // selects none of them and needs no rows partition.
     if !supports_notifications && database_rows_requested(ast.database_row_filter.as_deref()) {
         return Eligibility::Unsupported(UnsupportedReason::Partition("database_row"));
+    }
+    // Databases and forms are opt-in too, and have no local index yet.
+    if databases_requested(ast.database_filter.as_deref()) {
+        return Eligibility::Unsupported(UnsupportedReason::Partition("database"));
+    }
+    if forms_requested(ast.form_filter.as_deref()) {
+        return Eligibility::Unsupported(UnsupportedReason::Partition("form"));
     }
     if ast.favorites_only == Some(true) {
         return Eligibility::Unsupported(UnsupportedReason::Literal("favorites"));

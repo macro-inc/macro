@@ -94,6 +94,9 @@ export type GraphqlSoupItemsQuery = {
   ) => Promise<boolean>;
   /** Whether the list has the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
+  /** The record a Mail list renders for the row with this key, as it
+   * renders it. */
+  shownRecord?: (key: string) => SoupLiveRecord | undefined;
   /** The identity this list takes feed inserts under, while it takes them. */
   insertTarget?: () => FeedInsertTarget | undefined;
   /** Whether the list could show an inserted row with this key: its filters
@@ -339,6 +342,15 @@ export function createGraphqlSoupItemsQuery(
         }
       : undefined
   );
+  const rendered = createMemo(() =>
+    projectDone(
+      source.queryScope(),
+      data(),
+      pendingDone(),
+      excludesDone(),
+      pendingDeleteKeys()
+    )
+  );
   return {
     ...source,
     // The current input's page or its own inserts hold a row; a previous
@@ -347,17 +359,27 @@ export function createGraphqlSoupItemsQuery(
     holds: (key) =>
       inserted().some((record) => soupItemKey(record) === key) ||
       (source.hasPageData() && byKey().has(key)),
+    shownRecord: (key) => {
+      const entity = byKey().get(key)?.entity;
+      // A pending Done or delete leaves the row out of what is rendered.
+      if (
+        input()?.emailView === undefined ||
+        !entity ||
+        !rendered()?.entities.includes(entity)
+      )
+        return undefined;
+      const separator = key.indexOf(':');
+      const typename = key.slice(0, separator);
+      const id = key.slice(separator + 1);
+      const shown = (records: readonly SoupLiveRecord[] | undefined) =>
+        records?.find(
+          (record) => record.id === id && record.__typename === typename
+        );
+      return shown(source.data()) ?? shown(inserted());
+    },
     insertTarget: () => (feed() ? insertList(source.inputKey()) : undefined),
     takesInserts: async (key) =>
       feed() !== undefined && options().enabled && insertRows.takes(key),
-    data: createMemo(() =>
-      projectDone(
-        source.queryScope(),
-        data(),
-        pendingDone(),
-        excludesDone(),
-        pendingDeleteKeys()
-      )
-    ),
+    data: rendered,
   };
 }

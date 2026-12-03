@@ -621,7 +621,75 @@ mod brain_route {
             rollout,
             wakes,
             tasks: tasks.clone(),
+            credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
         }
+    }
+
+    /// Refuses every payer: out of AI credits.
+    struct OutOfCredits;
+
+    impl AiAdmissionService for OutOfCredits {
+        fn admit<'a>(
+            &'a self,
+            _user: &'a MacroUserIdStr<'_>,
+            _feature: AiFeature,
+        ) -> ai_billing::AdmissionFuture<'a> {
+            Box::pin(async {
+                Err(AiAdmissionError::Denied(
+                    ai_billing::DenyReason::AllowanceExhausted,
+                ))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_teammate_whose_payer_is_out_of_credits_is_paused_and_told_by_code() {
+        let (upstream_url, seen) = fake_anthropic().await;
+        let pauses = Arc::new(crate::teammates::RecordedPauses::default());
+        let state = GatewayState::new(
+            Arc::new(InMemoryAgentSessionRepo::new()),
+            FixedComputer(None),
+            Arc::new(OutOfCredits),
+            Arc::new(RecordingUsage::default()),
+            &upstream_url,
+            "upstream-key",
+        )
+        .unwrap()
+        .with_brains(AnthropicBrains {
+            credit_pauses: pauses.clone(),
+            ..brains_with(
+                Arc::new(OneAgent),
+                rollout_for_creator(true),
+                Arc::default(),
+                &tokio_util::task::TaskTracker::new(),
+            )
+        });
+        let response = router(state)
+            .oneshot(brain_request("mak_agent"))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(body["error"]["type"], "permission_error");
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("out_of_ai_credits: ")
+        );
+        assert!(seen.lock().unwrap().is_empty());
+        assert_eq!(
+            *pauses.0.lock().unwrap(),
+            vec![(
+                AGENT.to_string(),
+                CREATOR.to_string(),
+                ai_billing::DenyReason::AllowanceExhausted
+            )]
+        );
     }
 
     /// Agent teammates on or off for [`CREATOR`], who invited [`AGENT`], and

@@ -57,6 +57,7 @@ vi.mock('./search-operator-values', () => {
     ],
     tags: ['launch', 'launch-plan'],
     inboxes: [],
+    ownInboxes: [],
     channels: [
       { id: 'dm', name: 'Macronaught', detail: 'leo@example.com' },
       { id: 'team', name: 'Macronaught', detail: 'Team channel' },
@@ -298,6 +299,58 @@ it('takes the highlighted suggestion, or the first, on Tab', async () => {
   await waitFor(() => expect(textOf(editor)).toBe('type:task priority:high '));
 });
 
+// As in Mail's field, rows open on a token with none highlighted, so Enter
+// never takes the person picked last when the same text is typed again.
+it('starts the rows unhighlighted when a picked token is typed again', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'from:'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  expect(highlighted()).toBe(2);
+  press({ key: 'Enter' });
+  await waitFor(() => expect(textOf(editor)).toBe('from:pine@example.com '));
+
+  for (const text of ['', 'f', 'from:']) {
+    editor.update(
+      () => {
+        const paragraph = $getRoot().getFirstChildOrThrow<ParagraphNode>();
+        paragraph.clear();
+        const node = $createTextNode(text);
+        paragraph.append(node);
+        node.select();
+      },
+      { discrete: true }
+    );
+  }
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  expect(highlighted()).toBe(-1);
+  press({ key: 'ArrowDown' });
+  expect(highlighted()).toBe(0);
+});
+
+it('starts the rows unhighlighted when focus comes back', async () => {
+  await mountField({ operators: true, label: 'Search' }, 'from:');
+  const field = screen.getByRole('textbox', { name: 'Search' });
+  const outside = document.createElement('button');
+  document.body.append(outside);
+  onTestFinished(() => outside.remove());
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  press({ key: 'ArrowDown' });
+  expect(highlighted()).toBe(2);
+
+  outside.focus();
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+  field.focus();
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  expect(highlighted()).toBe(-1);
+});
+
 // A plain word, or an operator typed whole, is already a search: Enter runs
 // it and Tab moves on, whatever the rows offer beside it.
 it('leaves a plain word or a whole operator as typed on Enter and Tab', async () => {
@@ -384,6 +437,32 @@ it('binds a channel picked from several of one name', async () => {
     token: 'in:#Macronaught',
     channelIds: ['team'],
   });
+});
+
+// As in Mail's field, Escape closes the rows for the edit it was pressed in:
+// the same text typed again is a new edit, so its rows show.
+it('offers rows closed with Escape again when the same text is typed again', async () => {
+  const editor = await mountField(
+    { operators: true, label: 'Search' },
+    'from:'
+  );
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
+  press({ key: 'Escape' });
+  expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+  for (const text of ['from', 'from:']) {
+    editor.update(
+      () => {
+        const paragraph = $getRoot().getFirstChildOrThrow<ParagraphNode>();
+        paragraph.clear();
+        const node = $createTextNode(text);
+        paragraph.append(node);
+        node.select();
+      },
+      { discrete: true }
+    );
+  }
+  await waitFor(() => expect(screen.getAllByRole('option').length).toBe(3));
 });
 
 // Rows closed with Escape stay closed when focus comes back, as a dialog

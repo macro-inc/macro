@@ -16,12 +16,9 @@ const computer: ComputerStatus = {
   diskGib: 100,
   catalogEntry: 'standard@2026-11',
   status: 'setting_up',
-  billing: 'active',
   setup: { step: 'booting', position: 2, total: 4 },
   poweredOn: false,
   agentCount: 0,
-  canUndoCancel: false,
-  canRestore: false,
   purchasedBy: 'macro|maya@example.com',
   createdAt: '2026-11-13T09:00:00Z',
 };
@@ -58,10 +55,9 @@ describe('teamAgentSetupStep', () => {
       teamAgentSetupStep({
         ...computer,
         status: 'purchasing',
-        billing: 'purchasing',
-        setup: { step: 'billing', position: 0, total: 4 },
+        setup: { step: 'creating', position: 1, total: 4 },
       })
-    ).toBe('Updating billing…');
+    ).toBe('Creating the computer');
   });
 
   it('has no step once the computer is up or setup has failed', () => {
@@ -91,7 +87,6 @@ describe('agentSetupStages', () => {
   it("lists the computer's stages, without a Claude sign-in, then the hello", () => {
     const stages = agentSetupStages({ status: 'provisioning' }, computer);
     expect(stages.map((stage) => stage.id)).toEqual([
-      'billing',
       'creating',
       'booting',
       'connecting',
@@ -107,9 +102,35 @@ describe('agentSetupStages', () => {
     expect(hello(agentSetupStages({ status: 'failed' }, up))).toBe('failed');
   });
 
-  it('starts at the purchase before the computer is known', () => {
+  it("marks the hello failed, not the computer, when the agent didn't start on a connected computer", () => {
+    const failed: ComputerStatus = {
+      ...computer,
+      status: 'failed',
+      setup: undefined,
+      harnessId: 'harness-ada',
+      failure: 'agent_not_started',
+      failureReason: "The agent teammate didn't start on its computer.",
+    };
+    expect(
+      agentSetupStages({ status: 'failed' }, failed).map(
+        ({ id, state, detail }) => ({ id, state, detail })
+      )
+    ).toEqual([
+      { id: 'creating', state: 'done', detail: undefined },
+      { id: 'booting', state: 'done', detail: undefined },
+      { id: 'connecting', state: 'done', detail: undefined },
+      {
+        id: 'hello',
+        state: 'failed',
+        detail:
+          "The agent teammate didn't start on its computer. Its computer is set up and connected. Retry starts the agent again on it; contact support if it fails again.",
+      },
+    ]);
+  });
+
+  it('starts at creating the computer before the computer is known', () => {
     expect(agentSetupStages({ status: 'provisioning' }, undefined)).toEqual([
-      { id: 'billing', label: 'Updating billing…', state: 'current' },
+      { id: 'creating', label: 'Creating the computer', state: 'current' },
       { id: 'hello', label: 'Says hello', state: 'upcoming' },
     ]);
   });

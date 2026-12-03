@@ -5,7 +5,7 @@ Search uses the same 40px glass island as Filters. Tasks and Projects lists rese
 
 ## Surface
 
-The main Tasks list (List layout, not project or CRM task lists) starts with the Tasks `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows, so list keyboard focus skips it.
+The main Tasks list (List layout, not project or CRM task lists) starts with the Tasks `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows, so list keyboard focus skips it. Enter on it plays or dismisses the tutorial instead of opening the highlighted task; any other button or link beside the task rows (a sidebar view, a column header, **Filter**, **New**, a group's **Retry** after more tasks failed to load) also does what a click does, a button inside a task row that a click left focused (its checkbox, status or priority) still leaves Enter to the list, and the arrow keys bring the keyboard back into the list (the list controller's `element` option).
 
 `Go to Tasks` → `/app/component/tasks`. Task views: `My tasks`, `All tasks`, and `Created by me`.
 The single-row desktop header contains the title, `Filter`, a separate
@@ -96,6 +96,24 @@ wrapping property pills, description, and discussion for Overview; toolbar and
 rows for Tasks. The mobile skeleton uses the same compact insets as the content.
 The description has its own subtle three-line skeleton while its collaborative
 editor initializes; the project title, properties, and discussion stay visible.
+
+**Project templates.**
+
+With `enable-project-templates`, desktop and phone project composers offer a
+Template picker, New template, and Edit. Template triggers remain visible while data loads; loading stays inside the open menu without suspending the surrounding composer. Template editing opens independently;
+cancelling preserves the project draft. Choosing a different template confirms
+replacement of edited fields. Templates are personal or team-owned. Both editors have a bare neutral layout icon and a wide 120-character name with matched placeholder sizing and a neutral underline that accents on focus. Sharing appears only in the footer. Empty names disable Save. No ownership menu or editor avatars appear. Dirty Close, Cancel, Escape, and outside interaction ask before discarding; pristine editors close directly. Delete template sits in the header as text on desktop and a trash button on phones; Cancel/Save stay in the footer. No starter editor, list, or section appears in the web UI; stored blueprints and empty-starter templates remain supported.
+
+The date popover uses one flat searchable list of fixed dates and relative rules. Typing 10 offers 10 days, 10 weeks, and a fixed calendar day. Relative rows show the calculated date at right; nonzero multiples of seven display as weeks, and negative offsets read before the anchor. Custom date opens the calendar and Clear date removes the value. Phone sheets fill the available height; Cancel discards tentative picks and Done applies them. New start defaults use apply day. Relative project due dates follow draft start or apply day when unset. Editing a composer date detaches that draft date only. Verify keyboard navigation, clearing, fixed/relative switching, and live recalculation after changing project start.
+Start and due stay adjacent on one row without duplicates and show only their values once set. Start rules read Immediately, Day after, 3 days after, or 1 week after; due rules read Start + 2 weeks or Start + 3 days. Full rules stay in tooltips. When used, Relative to start, and Fixed date group headers make rule types explicit, with muted resolved dates. Date menus name their target property on desktop and phone; unset pills use standard dimmed property placeholders. Custom date and Clear date stay pinned below scrolling options. Current values retain their checkmark. Deletion removes cached choices immediately and restores them on error.
+
+The project title menu's **Save project as template** captures its fields and
+current open tasks, converting dates to offsets. More than 100 open tasks fails
+without truncation. A partial creation reopens the failed draft with progress and
+read-only fields; **Retry creation** finishes the same project without duplicate
+starters, including after its template is deleted. **Clear Draft** explicitly
+starts a different project. Verify desktop and phone picker, authoring, capture,
+and retry flows.
 
 Priority groups appear in **Urgent → High → Medium → Low** order, followed by
 the unset-priority group, in desktop and mobile lists. Verify this order
@@ -1009,7 +1027,7 @@ It opens a separate `/app/reviews` shell. On wide touch its list stays beside th
 `Authored by me`, `Assigned to me`, `Involves me`, and `Review requests`;
 `Involves me` is selected by default. The selected tab is stored in the URL and
 survives opening a PR and returning through the breadcrumb.
-The top of the Reviews list (List layout) holds the GitHub `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog.
+The top of the Reviews list (List layout) holds the GitHub `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog. Enter on it plays or dismisses the tutorial instead of opening the highlighted pull request; any other button or link beside the pull request rows (the header’s filters, layout and search) also does what a click does, a button inside a pull request row that a click left focused (its checkbox, a link chip) still leaves Enter to the list, and the arrow keys bring the keyboard back into the list (the list controller's `element` option).
 The list contains accessible GitHub pull requests of any status. `Involves me`
 uses the server's participant filter for your linked GitHub account: author,
 requested reviewer, assignee, commenter, or reviewer. Participant IDs are retained
@@ -1217,7 +1235,7 @@ template at the bottom. A check marks the
 selected row. Managers get an edit action on hover or keyboard focus; touch
 keeps it visible. Empty collections and unmatched searches show a brief empty
 state. ArrowDown from search enters the menu; Escape dismisses it. On touch,
-keep the existing picker sheet.
+keep the existing picker sheet. With cached templates and delayed property definitions, the trigger still opens the picker, but loaded rows cannot be selected until the definitions are ready. Once ready, selecting a row applies it and closes the picker.
 
 Browse saved templates without edits: each selection replaces the previous
 fields, defaults, default task title, and description instead of combining
@@ -1230,19 +1248,8 @@ No template restores that text. Clearing a field or removing a property also
 counts as an edit. Reopening a saved draft preserves this distinction. The
 Customer / Contact row participates in defaults without duplicate property pills.
 
-New template opens template mode over the preserved task draft, without a
-replacement confirmation. The New template or Edit template back button returns
-to that unchanged draft. An unframed row above the task title contains the
-template icon and a borderless name input with a visible keyboard-focus treatment.
-New templates start empty with Template name focused; editing does not focus the
-name. Long names truncate. Name edits persist as you type, including clearing the
-name, which disables Save. A new
-template's Share with team switch chooses personal or current-team ownership;
-the switch is hidden without a team. Editing a team template shows the fixed
-team avatar and name, while a personal template shows no ownership label.
-This visibility is separate from the footer's task
-sharing switch. New template captures that switch, and editing changes the stored
-task-sharing default. The ordinary task title, description, and fields remain below
+New template and Edit open their own editor dialog after the picker finishes closing. Confirmed cancellation restores the unchanged task. The header contains a bare neutral layout icon and a wide name with matched placeholder sizing, maxlength 120, and a persistent underline instead of a ring. New names start focused; blank names disable Save. Delete stays in the header, with a trash button on phones. The single Share with team switch in the footer sets ownership for new templates and stays disabled when editing. The created-task sharing default is captured from the original draft and is unchanged by this ownership switch; use the ordinary task composer and Update template to change that default.
+The ordinary task title, description, and fields remain below
 the strip. Both hide Attach and Create More. Save template
 saves only the template, then returns with its fields applied. Existing task
 title, prose, and attachments stay intact; blank title or description takes
@@ -1254,6 +1261,15 @@ are never reusable defaults.
 Use a personal template's Edit action with saved Assignee or Project defaults.
 It must open the saved defaults without applying them to the task draft; Cancel
 must restore that draft unchanged.
+
+Template date fields use one flat searchable rule list in the popover or filling phone sheet, with no Fixed/Relative tabs. New starts default to apply day (+0), labeled Immediately; either date can be cleared. The use-day group is labeled When used. Typing a number offers day/week rules and a fixed calendar day. Custom date opens the calendar. Relative starts count from apply day and due dates count from start, falling back to apply day; rows show their resolved dates. Whole weeks display as weeks and negative rules read before the anchor. Phone Cancel discards tentative picks and Done applies them.
+Change the draft start and verify the due date follows; edit due directly and
+verify later start changes leave that due date unchanged. Template rules must
+remain unchanged by those draft edits. Verify midnight and daylight-saving
+boundaries in the device's time zone, cancellation/recovery, and Create More.
+Recover an interrupted or flag-suspended template editor after local midnight;
+its relative dates must retain the original apply day, separately from the task draft.
+Existing templates with absolute property defaults keep using fixed dates.
 
 Changing an applied template's fields or task-sharing switch adds an accent dot
 to its button and selected picker row. Task title and description changes alone do not add the
@@ -1278,9 +1294,7 @@ team and stored sharing is ignored. Reopen task and template-editor drafts to
 check each switch value; Cancel restores the underlying draft's switch. Verify personal/team creation, draft
 preservation, field-only update
 and reset, no-template selection, repeated Create More, editing, cancellation,
-conflicts, and deletion. Touch retains the tall composer, with Save in its
-reachable header and Cancel in the footer. On phones visibility stacks below
-the name within the strip; Delete remains icon-only. Check that the new-template
+conflicts, and deletion. Touch retains the tall composer with Cancel and Save together in the footer. The ownership switch also stays in the footer on phones; Delete remains icon-only. Check that the new-template
 name receives focus, the task title edits the saved default rather than the
 template name, and Back or Cancel restores the draft.
 At narrow desktop widths, the dropdown stays within the viewport.

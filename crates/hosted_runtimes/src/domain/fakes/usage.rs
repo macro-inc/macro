@@ -40,22 +40,6 @@ impl UsageHistory for FakeRepo {
         Ok(kept)
     }
 
-    async fn record_awake(
-        &self,
-        sampled_at: DateTime<Utc>,
-        computers: &[ComputerId],
-    ) -> Result<(), FakeError> {
-        let minute = minute_of(sampled_at);
-        let known = self.computers.lock().unwrap();
-        let mut awake = self.awake.lock().unwrap();
-        for computer_id in computers {
-            if known.contains_key(computer_id) {
-                awake.insert((*computer_id, minute));
-            }
-        }
-        Ok(())
-    }
-
     async fn usage_since(
         &self,
         computers: &[ComputerId],

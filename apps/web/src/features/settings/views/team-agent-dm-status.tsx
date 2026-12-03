@@ -3,18 +3,24 @@ import {
   useRegisterPriorityCollapseItem,
 } from '@app/components/priority-collapse/createPriorityCollapser';
 import { t } from '@app/lib/i18n';
-import { toast } from '@core/component/Toast/Toast';
-import { isDeactivatedAccount, tryMacroId } from '@core/user';
+import { getDisplayName, isDeactivatedAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useComputersQuery } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
-import { useRemoveTeamAgentMutation } from '@queries/team-agents/team-agents';
+import { useTeamAgentActivityUpdates } from '@queries/team-agents/activity';
 import type { ComputerStatus } from '@service-auth/computers';
-import type { TeamAgent } from '@service-auth/team-agents';
-import { Button, ConfirmDialog, cn, Spinner } from '@ui';
+import type { TeamAgent, TeamAgentActivity } from '@service-auth/team-agents';
+import { Button, cn, Spinner } from '@ui';
 import { EmptyStatePanel } from '@ui/components/EmptyStatePanel';
-import { createSignal, type JSX, Show } from 'solid-js';
+import {
+  createSignal,
+  type JSX,
+  Match,
+  type ParentProps,
+  Show,
+  Switch,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import { SetupProgressList } from '../computers/components/setup-progress-header';
 import { useSetupElapsed } from '../computers/primitives/setup-elapsed';
@@ -30,6 +36,7 @@ import {
   useRetryTeamAgentSetup,
   useTeamAgentStatus,
 } from '../primitives/team-agent-status';
+import { RemoveTeamAgentDialog } from './remove-team-agent';
 
 /**
  * The agent teammate `userId` names, when the viewer is an admin or owner of
@@ -59,6 +66,11 @@ export type NotRunning = Exclude<TeamAgentRunState, 'running'>;
 /** What a DM says about its agent: not running, or removed from the team. */
 export type DmAgentState = NotRunning | 'removed';
 
+/** Whether the agent account `userId` was removed from its team. */
+function isRemovedAgent(userId: string | undefined): userId is string {
+  return !!userId && isDeactivatedAccount(tryMacroId(userId));
+}
+
 /**
  * The state worth showing for the agent account `userId`, which `status`
  * reads, if any: removed when its account is deactivated.
@@ -67,18 +79,17 @@ function dmAgentState(
   userId: string | undefined,
   status: ReturnType<typeof useTeamAgentStatus>
 ): DmAgentState | undefined {
-  if (userId && isDeactivatedAccount(tryMacroId(userId))) return 'removed';
+  if (isRemovedAgent(userId)) return 'removed';
   const state = status.state();
   return state === undefined || state === 'running' ? undefined : state;
 }
 
-function bannerText(state: DmAgentState, name: string): string {
+function bannerText(state: NotRunning, name: string): string {
   return match(state)
     .with('setting_up', () => t('teamAgents.dmSettingUp', { name }))
     .with('setup_failed', () => t('teamAgents.dmSetupFailed', { name }))
     .with('offline', () => t('teamAgents.dmOffline', { name }))
     .with('not_running', () => t('teamAgents.dmNotRunning', { name }))
-    .with('removed', () => t('teamAgents.dmRemoved'))
     .exhaustive();
 }
 
@@ -93,9 +104,10 @@ function chipText(state: DmAgentState): string {
 }
 
 /**
- * Above the composer in a DM with an agent teammate that isn't running, or
- * was removed from the team: what to expect from a message sent now.
- * Messages still send; owners and admins can retry a failed setup from here.
+ * Above the composer in a DM with an agent teammate that isn't running: what
+ * to expect from a message sent now. Messages still send; owners and admins
+ * can retry a failed setup from here. A removed teammate's DM has no
+ * composer; `TeamAgentDmComposer` says so in its place.
  */
 export function TeamAgentDmBanner(props: {
   channelId: string;
@@ -119,8 +131,9 @@ export function TeamAgentStatusBanner(props: {
   const status = useTeamAgentStatus(() => props.userId);
   const isAdmin = useIsTeamAdmin();
   const retry = useRetryTeamAgentSetup();
-  const state = () => {
+  const state = (): NotRunning | undefined => {
     const current = dmAgentState(props.userId, status);
+    if (current === 'removed') return undefined;
     // An empty DM's setup panel says it instead.
     if (props.setupShown && setupPanelState(current)) return undefined;
     return current;
@@ -172,8 +185,47 @@ export function TeamAgentStatusBanner(props: {
 }
 
 /**
- * The chip in the DM's header. Given the header's `collapser`, it gives up
- * its label for a dot before the agent's name would be truncated.
+ * The composer of a DM, given as children: in a 1:1 DM with an agent
+ * teammate that was removed from the team, a note in its place, since the
+ * conversation stays to read but nothing sent reaches the agent.
+ */
+export function TeamAgentDmComposer(props: ParentProps<{ channelId: string }>) {
+  const agentUserId = useDmAgentAccount(() => props.channelId);
+  return (
+    <RemovedTeamAgentGate userId={agentUserId()}>
+      {props.children}
+    </RemovedTeamAgentGate>
+  );
+}
+
+/** The composer, or the note for the agent account `userId` once removed. */
+export function RemovedTeamAgentGate(
+  props: ParentProps<{ userId: string | undefined }>
+) {
+  const removed = () =>
+    isRemovedAgent(props.userId) ? props.userId : undefined;
+
+  return (
+    <Show when={removed()} fallback={props.children}>
+      {(userId) => (
+        <p
+          role="status"
+          data-agent-dm-removed=""
+          class="macro-message-width w-full min-w-0 rounded-2xl border border-edge-muted bg-panel px-3 py-2.5 text-center text-sm text-ink-muted"
+        >
+          {t('teamAgents.dmRemoved', {
+            name: getDisplayName(tryMacroId(userId())),
+          })}
+        </p>
+      )}
+    </Show>
+  );
+}
+
+/**
+ * The chip in a DM's header with an agent teammate: why it isn't running,
+ * or, while it runs, what it is doing. Given the header's `collapser`, it
+ * gives up its label for a dot before the agent's name would be truncated.
  */
 export function TeamAgentDmStatusChip(props: {
   channelId: string;
@@ -181,7 +233,61 @@ export function TeamAgentDmStatusChip(props: {
 }) {
   const agentUserId = useDmAgentAccount(() => props.channelId);
   return (
-    <TeamAgentStatusChip userId={agentUserId()} collapser={props.collapser} />
+    <Show when={agentUserId()}>
+      {(userId) => {
+        // The gateway pushes the line to people with this DM open.
+        useTeamAgentActivityUpdates();
+        return (
+          <TeamAgentStatusChip userId={userId()} collapser={props.collapser} />
+        );
+      }}
+    </Show>
+  );
+}
+
+/**
+ * On touch, where the header has no room for the chip: the running agent's
+ * status line under its name, as a second, muted line of the title.
+ */
+export function TeamAgentDmActivityLine(props: { channelId: string }) {
+  const agentUserId = useDmAgentAccount(() => props.channelId);
+  return (
+    <Show when={agentUserId()}>
+      {(userId) => {
+        useTeamAgentActivityUpdates();
+        const status = useTeamAgentStatus(() => userId());
+        const activity = () =>
+          status.state() === 'running' ? status.activity() : undefined;
+        return (
+          <Show when={activity()}>
+            {(current) => (
+              <span
+                data-agent-dm-activity={current().kind}
+                class="flex min-w-0 max-w-full items-center gap-1 text-xs font-normal text-ink-muted"
+              >
+                <ActivityDot kind={current().kind} />
+                <span class="truncate">{current().line}</span>
+              </span>
+            )}
+          </Show>
+        );
+      }}
+    </Show>
+  );
+}
+
+/** A pulsing dot while the agent works, a still one when it is idle. */
+function ActivityDot(props: { kind: TeamAgentActivity['kind'] }) {
+  return (
+    <span
+      aria-hidden="true"
+      class={cn(
+        'size-1.5 shrink-0 rounded-full',
+        props.kind === 'working'
+          ? 'bg-success motion-safe:animate-pulse'
+          : 'bg-ink-extra-muted'
+      )}
+    />
   );
 }
 
@@ -192,22 +298,48 @@ export function TeamAgentStatusChip(props: {
 }) {
   const status = useTeamAgentStatus(() => props.userId);
   const state = () => dmAgentState(props.userId, status);
+  const activity = () =>
+    status.state() === 'running' ? status.activity() : undefined;
 
   return (
-    <Show when={state()}>
-      {(current) => (
-        <TeamAgentRunStateChip state={current()} collapser={props.collapser} />
-      )}
-    </Show>
+    <Switch>
+      <Match when={state()}>
+        {(current) => (
+          <TeamAgentRunStateChip
+            state={current()}
+            collapser={props.collapser}
+          />
+        )}
+      </Match>
+      <Match when={activity()}>
+        {(current) => (
+          <TeamAgentActivityChip
+            activity={current()}
+            collapser={props.collapser}
+          />
+        )}
+      </Match>
+    </Switch>
   );
 }
 
-/** The chip itself, for a state that is not `running`. */
-export function TeamAgentRunStateChip(props: {
-  state: DmAgentState;
+/**
+ * The chip's frame. Registered with the collapser only while it shows, so
+ * an empty slot never collapses; compact, it is a dot with its label as
+ * the tooltip.
+ */
+function StatusChip(props: {
   collapser: PriorityCollapser | undefined;
+  label: string;
+  /**
+   * The label's own fixed width, cut with an ellipsis: a label whose length
+   * changes (a status line) then never moves where the header collapses.
+   * Its full text is the tooltip.
+   */
+  fixedWidth?: boolean;
+  marker: JSX.Element;
+  attributes: Record<`data-${string}`, string>;
 }) {
-  // Registered only while the chip shows, so an empty slot never collapses.
   const compact = props.collapser
     ? useRegisterPriorityCollapseItem(props.collapser, {
         id: 'team-agent-status',
@@ -217,27 +349,73 @@ export function TeamAgentRunStateChip(props: {
 
   return (
     <span
-      data-agent-dm-chip={props.state}
+      {...props.attributes}
       data-compact={compact() ? '' : undefined}
-      title={compact() ? chipText(props.state) : undefined}
+      title={compact() || props.fixedWidth ? props.label : undefined}
       class={cn(
         'inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-edge-muted py-0.5 text-xs text-ink-muted',
         compact() ? 'h-5 px-1.5' : 'px-2'
       )}
     >
-      <Show
-        when={props.state === 'setting_up'}
-        fallback={
-          <span
-            aria-hidden="true"
-            class="size-1.5 shrink-0 rounded-full bg-ink-extra-muted"
-          />
-        }
+      {props.marker}
+      <span
+        classList={{
+          'sr-only': compact(),
+          'w-52 truncate': props.fixedWidth && !compact(),
+        }}
       >
-        <Spinner size="sm" decorative />
-      </Show>
-      <span classList={{ 'sr-only': compact() }}>{chipText(props.state)}</span>
+        {props.label}
+      </span>
     </span>
+  );
+}
+
+/** The chip itself, for a state that is not `running`. */
+export function TeamAgentRunStateChip(props: {
+  state: DmAgentState;
+  collapser: PriorityCollapser | undefined;
+}) {
+  return (
+    <StatusChip
+      collapser={props.collapser}
+      label={chipText(props.state)}
+      attributes={{ 'data-agent-dm-chip': props.state }}
+      marker={
+        <Show
+          when={props.state === 'setting_up'}
+          fallback={
+            <span
+              aria-hidden="true"
+              class="size-1.5 shrink-0 rounded-full bg-ink-extra-muted"
+            />
+          }
+        >
+          <Spinner size="sm" decorative />
+        </Show>
+      }
+    />
+  );
+}
+
+/**
+ * While the agent runs: its status line, in the server's words (text, never
+ * markup), with a pulsing dot while it works and a still one when idle.
+ */
+export function TeamAgentActivityChip(props: {
+  activity: TeamAgentActivity;
+  collapser: PriorityCollapser | undefined;
+}) {
+  return (
+    <StatusChip
+      collapser={props.collapser}
+      label={props.activity.line}
+      fixedWidth
+      attributes={{
+        'data-agent-dm-chip': 'activity',
+        'data-activity-kind': props.activity.kind,
+      }}
+      marker={<ActivityDot kind={props.activity.kind} />}
+    />
   );
 }
 
@@ -293,7 +471,6 @@ export function TeamAgentSetupPanel(props: { userId: string | undefined }) {
 function SetupPanelBody(props: { agent: TeamAgent; state: SetupPanelState }) {
   const isAdmin = useIsTeamAdmin();
   const retry = useRetryTeamAgentSetup();
-  const remove = useRemoveTeamAgentMutation();
   const [confirmRemove, setConfirmRemove] = createSignal(false);
   // Any member can read the team's computers; the step needs the agent's.
   const computers = useComputersQuery(() => !!props.agent.computerId);
@@ -366,24 +543,9 @@ function SetupPanelBody(props: { agent: TeamAgent; state: SetupPanelState }) {
           </Show>
         </div>
       </EmptyStatePanel>
-      <ConfirmDialog
-        open={confirmRemove()}
-        onOpenChange={setConfirmRemove}
-        title={t('teamAgents.removeTitle', { name: name() })}
-        tone="danger"
-        confirmLabel={t('teamAgents.removeConfirm')}
-        pending={remove.isPending}
-        onConfirm={() =>
-          remove.mutate(
-            { teamId: props.agent.teamId, userId: props.agent.userId },
-            {
-              onSuccess: () => setConfirmRemove(false),
-              onError: () =>
-                toast.failure(t('teamAgents.removeFailed', { name: name() })),
-            }
-          )
-        }
-        body={t('teamAgents.removeBody')}
+      <RemoveTeamAgentDialog
+        agent={confirmRemove() ? props.agent : undefined}
+        onClose={() => setConfirmRemove(false)}
       />
     </div>
   );

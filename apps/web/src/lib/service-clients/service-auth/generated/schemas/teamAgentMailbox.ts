@@ -6,13 +6,16 @@
  */
 import type { TeamAgentMailboxAddress } from './teamAgentMailboxAddress';
 import type { TeamAgentMailboxNotice } from './teamAgentMailboxNotice';
+import type { TeamAgentMailboxSetup } from './teamAgentMailboxSetup';
 
 /**
- * The agent's mailbox, if it has made one.
+ * The agent's mailbox, made when the agent is.
  */
 export interface TeamAgentMailbox {
-  /** Its email address; `null` until the agent first uses email. */
+  /** Its email address; `null` while it is being made. */
   address?: TeamAgentMailboxAddress;
   /** Set when a fake provider serves this deployment: no real mail moves. */
   notice?: TeamAgentMailboxNotice;
+  /** Where making it stands. */
+  setup: TeamAgentMailboxSetup;
 }

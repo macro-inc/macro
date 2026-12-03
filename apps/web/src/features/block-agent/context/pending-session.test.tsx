@@ -367,6 +367,46 @@ describe('pending navigation ownership', () => {
     expect(harness.get).not.toHaveBeenCalled();
     expect(fold.closeSession).not.toHaveBeenCalled();
   });
+
+  it('retries a failed create with the same session and first prompt', async () => {
+    harness.create.mockResolvedValueOnce(
+      err([{ code: 'NETWORK_ERROR', message: 'Network error occurred' }])
+    );
+    const onFailure = vi.fn();
+    const onDelivered = vi.fn();
+    const id = startPendingSession({
+      prompt: 'Hello',
+      onFailure,
+      onDelivered,
+    });
+    await settle();
+    const destination = mount(id);
+    expect(destination.getByText('Network error occurred')).toBeDefined();
+    expect(onFailure).toHaveBeenCalledOnce();
+
+    pendingSession(id)?.retry()?.();
+    await settle();
+
+    expect(harness.create).toHaveBeenCalledTimes(2);
+    const [first, second] = harness.create.mock.calls.map(
+      ([request]) => request
+    );
+    expect(second).toEqual(first);
+    expect(second).toMatchObject({ id, prompt: 'Hello' });
+    expect(onDelivered).toHaveBeenCalledOnce();
+    expect(destination.getByText('New session')).toBeDefined();
+    expect(pendingSession(id)).toBeUndefined();
+  });
+
+  it('offers no retry once the session exists and its first prompt failed', async () => {
+    harness.control.mockResolvedValue(
+      err([{ code: 'HTTP_ERROR', message: 'Runtime is disconnected.' }])
+    );
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
+    await settle();
+    expect(pendingSession(id)?.error()).toBe('Runtime is disconnected.');
+    expect(pendingSession(id)?.retry()).toBeUndefined();
+  });
 });
 
 it('retains submitting context until the first prompt is accepted', async () => {

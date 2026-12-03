@@ -551,6 +551,12 @@ export const enableTaskTemplates = defineFlag({
   default: onInDev,
 });
 
+export const enableProjectTemplates = defineFlag({
+  key: 'enable-project-templates',
+  env: 'ENABLE_PROJECT_TEMPLATES',
+  default: onInDev,
+});
+
 // Mail's search field takes over the list header while searching, lists
 // recent searches, and keeps the rows on screen while results load; on phones
 // it adds a search page to the Email list.

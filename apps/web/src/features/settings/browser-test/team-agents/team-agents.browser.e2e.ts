@@ -25,7 +25,7 @@ type Agent = {
   createdAt: string;
 };
 
-type SetupStep = 'billing' | 'creating' | 'booting' | 'connecting';
+type SetupStep = 'creating' | 'booting' | 'connecting';
 
 const OWNER = 'macro|maya@example.com';
 const MEMBER = 'macro|sam@example.com';
@@ -45,12 +45,6 @@ const OFFER = {
   memoryGb: 8,
   diskGb: 100,
   soldOut: false,
-  quote: {
-    amount: 4000,
-    currency: 'usd',
-    interval: 'month',
-    priceId: 'price_computer',
-  },
 };
 
 const VOICES = [
@@ -106,7 +100,7 @@ async function scriptAuthService(
     failedVoiceSaves?: number;
     /** Invites the server refuses before one goes through, and how. */
     failedCreates?: number;
-    refusal?: 'payment_declined' | 'no_room';
+    refusal?: 'no_room';
     /** Portrait uploads refused before one is stored. */
     failedPortraits?: number;
     /** A new agent's computer fails to set up instead of coming up. */
@@ -147,6 +141,8 @@ async function scriptAuthService(
     failedCreates: options.failedCreates ?? 0,
     portraits: 0,
     failedPortraits: options.failedPortraits ?? 0,
+    /** While set, a portrait upload waits for it before the server answers. */
+    portraitGate: undefined as Promise<void> | undefined,
     samples: [] as string[],
     computerConnected: options.computerConnected ?? false,
     // Claude calls on an agent's computer, which no screen should make.
@@ -206,7 +202,6 @@ async function scriptAuthService(
       failed: 'failed',
       released: 'released',
     }[agent.status],
-    billing: 'active',
     setup:
       agent.status === 'provisioning'
         ? { step: backend.step, position: 1, total: 4 }
@@ -217,8 +212,6 @@ async function scriptAuthService(
         : undefined,
     poweredOn: agent.status === 'running' || agent.status === 'starting',
     agentCount: 0,
-    canUndoCancel: false,
-    canRestore: false,
     purchasedBy: OWNER,
     createdAt: agent.createdAt,
     harnessId: null,
@@ -308,9 +301,7 @@ async function scriptAuthService(
       backend.created.push(body);
       if (backend.failedCreates > 0) {
         backend.failedCreates -= 1;
-        return options.refusal === 'no_room'
-          ? json(409, { message: 'No room', code: 'no_room' })
-          : json(402, { message: 'Declined', code: 'payment_declined' });
+        return json(409, { message: 'No room', code: 'no_room' });
       }
       backend.reads = 0;
       const agent: Agent = {
@@ -361,6 +352,8 @@ async function scriptAuthService(
     if (path.includes('/team_agents/') && request.method() === 'DELETE') {
       const userId = decodeURIComponent(path.split('/team_agents/')[1] ?? '');
       backend.removed.push(userId);
+      // Removing deactivates its account, as the names list then says.
+      backend.deactivated.push(userId);
       backend.agents = backend.agents.filter(
         (agent) => agent.userId !== userId
       );
@@ -376,6 +369,7 @@ async function scriptAuthService(
         backend.failedPortraits -= 1;
         return json(500, { message: 'storage down' });
       }
+      await backend.portraitGate;
       backend.portraits += 1;
       return json(200, {
         id: `portrait-${backend.portraits}`,
@@ -643,7 +637,7 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
 
   // The character steps are marked work in progress; each one is optional.
   await expectStep(page, 'Face', 2);
-  await expect(creator.locator('[data-work-in-progress]')).toHaveText(
+  await expect(creator.locator('[data-work-in-progress]:visible')).toHaveText(
     'Work in progress'
   );
   // The portrait's colour and background, as the New agent dialog picks them.
@@ -751,6 +745,23 @@ test('Invite Agent: a name, the character steps, then Confirm, and Add agent lan
   await screenshot(page, testInfo, 'dm-running');
 });
 
+test('on a phone the floating New button stands down while the creator shows', async ({
+  page,
+}, testInfo) => {
+  test.skip(!onTouch(testInfo), 'The floating New button is phone chrome.');
+  await scriptAuthService(page, 3);
+  await page.goto('/');
+  const newButton = page.locator('[data-page-new]');
+  await expect(newButton).toBeVisible();
+
+  await openCreator(page);
+  await expect(newButton).toHaveCount(0);
+  await screenshot(page, testInfo, 'creator-no-new-button');
+
+  await page.evaluate(() => window.teamAgentsFixture.showMembers());
+  await expect(newButton).toBeVisible();
+});
+
 test('a portrait that cannot be stored stays on Face, with Try again or going on without a picture', async ({
   page,
 }, testInfo) => {
@@ -785,6 +796,84 @@ test('a portrait that cannot be stored stays on Face, with Try again or going on
   ]);
 });
 
+/**
+ * Where the creator's footer starts, in the scrolled content of its pane: it
+ * moves only if the step card above it changes height.
+ */
+async function footerTop(page: Page) {
+  return page.evaluate(() => {
+    const footer = document.querySelector('[data-agent-creator-footer]');
+    const pane = document.querySelector('[data-agent-creator]');
+    const scroller = pane?.firstElementChild;
+    if (!footer || !pane || !scroller) return undefined;
+    return Math.round(
+      footer.getBoundingClientRect().top -
+        pane.getBoundingClientRect().top +
+        scroller.scrollTop
+    );
+  });
+}
+
+test('the step card keeps one height: the footer stays put on every step and while the picture saves', async ({
+  page,
+}, testInfo) => {
+  const backend = await scriptAuthService(page, 1);
+  let storePortrait = () => {};
+  backend.portraitGate = new Promise((resolve) => {
+    storePortrait = resolve;
+  });
+  await page.goto('/');
+  const creator = await openCreator(page);
+  const tops: Record<string, number | undefined> = {};
+
+  tops.name = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-name');
+  await creator.getByRole('textbox', { name: 'Name' }).fill('Ada');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Face', 2);
+  tops.face = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-face');
+  await creator.getByRole('button', { name: 'Next' }).click();
+  // Saving the picture says so on the action, without adding a line.
+  await expect(
+    creator.locator('button[type="submit"][aria-busy="true"]')
+  ).toContainText('Saving…');
+  await expectStep(page, 'Face', 2);
+  tops.faceSaving = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-face-saving');
+  storePortrait();
+
+  await expectStep(page, 'Role', 3);
+  tops.role = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-role');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Personality', 4);
+  tops.personality = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-personality');
+  await creator.getByRole('button', { name: 'Next' }).click();
+
+  await expectStep(page, 'Confirm', 5);
+  await expect(creator).toContainText('4 vCPU · 8 GB · 100 GB');
+  tops.confirm = await footerTop(page);
+  await screenshot(page, testInfo, 'steady-confirm');
+
+  testInfo.annotations.push({
+    type: 'footer-top',
+    description: JSON.stringify(tops),
+  });
+  expect(tops.name).toEqual(expect.any(Number));
+  expect(tops).toEqual({
+    name: tops.name,
+    face: tops.name,
+    faceSaving: tops.name,
+    role: tops.name,
+    personality: tops.name,
+    confirm: tops.name,
+  });
+});
+
 test('a setup that fails shows in the DM, and Retry sets the same computer up again', async ({
   page,
 }, testInfo) => {
@@ -815,31 +904,32 @@ test('a setup that fails shows in the DM, and Retry sets the same computer up ag
   expect(backend.created).toHaveLength(1);
 });
 
-test('a card declined at Add keeps Confirm with the name, and Add agent buys anew', async ({
+test("removing an agent from its DM's failed setup leaves the DM to read, with no composer", async ({
   page,
 }, testInfo) => {
   const backend = await scriptAuthService(page, 0, {
-    failedCreates: 1,
-    refusal: 'payment_declined',
+    agents: [ada('failed')],
   });
   await page.goto('/');
-  const creator = await openCreator(page);
-  await nameAda(creator);
-  await creator.getByRole('button', { name: 'Add agent' }).click();
+  await page.evaluate(
+    (userId) => window.teamAgentsFixture.openDm(userId, true),
+    ADA
+  );
 
-  const notice = creator.locator('[data-add-agent-state="declined"]');
-  await expect(notice).toContainText('Nothing was charged');
-  await expect(
-    page.getByRole('region', { name: 'Direct message' })
-  ).toHaveCount(0);
-  await screenshot(page, testInfo, 'creator-declined');
+  const dm = page.getByRole('region', { name: 'Direct message' });
+  const failed = dm.locator('[data-agent-dm-setup="setup_failed"]');
+  await failed.getByRole('button', { name: 'Remove agent' }).click();
+  // The same confirmation as Members' ⋯.
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Ada?' });
+  await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(confirm).toBeHidden();
+  expect(backend.removed).toEqual([ADA]);
 
-  await creator.getByRole('button', { name: 'Add agent' }).click();
-  await expect(
-    page.getByRole('region', { name: 'Direct message' })
-  ).toBeVisible({ timeout: 10_000 });
-  const [declined, again] = backend.created as { purchaseKey: string }[];
-  expect(again?.purchaseKey).not.toBe(declined?.purchaseKey);
+  await expect(dm.locator('[data-agent-dm-removed]')).toHaveText(
+    'Ada was removed from the team. You can still read this conversation.'
+  );
+  await expect(dm.locator('[data-dm-composer]')).toHaveCount(0);
+  await screenshot(page, testInfo, 'dm-removed-from-setup');
 });
 
 test('no room for a computer says so, and Add agent tries again', async ({
@@ -852,7 +942,7 @@ test('no room for a computer says so, and Add agent tries again', async ({
   await creator.getByRole('button', { name: 'Add agent' }).click();
   await expect(
     creator.locator('[data-add-agent-state="no_room"]')
-  ).toContainText('Nothing was charged');
+  ).toContainText('no room for a new computer');
   await screenshot(page, testInfo, 'creator-no-room');
   await creator.getByRole('button', { name: 'Add agent' }).click();
   await expect(
@@ -1065,7 +1155,7 @@ test('a DM with an agent teammate that is not running says so', async ({
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveCount(0);
 });
 
-test('a DM with a removed agent teammate says it was removed', async ({
+test('a DM with a removed agent teammate says it was removed, and has no composer', async ({
   page,
 }, testInfo) => {
   // Removed: its seat is gone and its account deactivated, so the names
@@ -1075,9 +1165,12 @@ test('a DM with a removed agent teammate says it was removed', async ({
   await page.evaluate((userId) => window.teamAgentsFixture.openDm(userId), ADA);
 
   const dm = page.getByRole('region', { name: 'Direct message' });
-  await expect(dm.locator('[data-agent-dm-status]')).toHaveText(
-    "This agent was removed from the team. It won't answer messages here."
+  // A note in the composer's place: the conversation stays to read.
+  await expect(dm.locator('[data-agent-dm-removed]')).toHaveText(
+    'Ada was removed from the team. You can still read this conversation.'
   );
+  await expect(dm.locator('[data-dm-composer]')).toHaveCount(0);
+  await expect(dm.locator('[data-agent-dm-status]')).toHaveCount(0);
   await expect(dm.locator('[data-agent-dm-chip]')).toHaveText('Removed');
   await screenshot(page, testInfo, 'dm-removed');
 });
@@ -1315,6 +1408,11 @@ test("a member's ⋯ holds their plan, role, CRM access and Remove", async ({
   const plans = await openRowMenu(page, testInfo, 'sam@example.com');
   await rowChoice(plans, testInfo, /^Max/).click();
   await expect(plans).toBeHidden();
+  // Moving a seat up charges the team's card today, so it asks first.
+  const raise = page.getByRole('dialog').filter({ hasText: 'Move to Max' });
+  await expect(raise).toContainText('sam@example.com');
+  expect(backend.planMoves).toEqual([]);
+  await raise.getByRole('button', { name: 'Move to Max' }).click();
   await expect
     .poll(() => backend.planMoves)
     .toEqual([{ userId: MEMBER, plan: 'max' }]);

@@ -95,6 +95,13 @@ impl BillingService for FakeBilling {
     async fn check_allowance(&self, _user: &MacroUserIdStr<'_>) -> Result<AllowanceDecision> {
         unreachable!()
     }
+
+    async fn allowance_position(
+        &self,
+        _user: &MacroUserIdStr<'_>,
+    ) -> Result<crate::domain::AllowancePosition> {
+        unreachable!()
+    }
     async fn update_overage(
         &self,
         _user: &MacroUserIdStr<'_>,

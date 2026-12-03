@@ -15,6 +15,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::*;
+use crate::domain::browser_network::ProxyCountry;
 
 fn ready() -> SetupNotice {
     SetupNotice {
@@ -117,7 +118,31 @@ impl TeamAgentRepository for Agents {
         Err(Unused)
     }
 
+    async fn update_profile(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Uuid,
+        _: &crate::domain::models::TeamAgentProfileChange,
+    ) -> Result<bool, Unused> {
+        Err(Unused)
+    }
+
     async fn mark_online(&self, _: &MacroUserIdStr<'_>) -> Result<(), Unused> {
+        Err(Unused)
+    }
+
+    async fn set_browser_country(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: ProxyCountry,
+    ) -> Result<(), Unused> {
+        Err(Unused)
+    }
+    async fn set_browser_network_key(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), Unused> {
         Err(Unused)
     }
 }
@@ -133,9 +158,11 @@ fn ada(created_by: Option<&str>) -> TeamAgentRecord {
             job_description: "Triage support email.".to_owned(),
             personality: "Warm.".to_owned(),
             voice: None,
+            portrait: None,
         },
         created_at: chrono::DateTime::UNIX_EPOCH,
         first_online_at: None,
+        browser_country: ProxyCountry::US,
         activity: None,
     }
 }

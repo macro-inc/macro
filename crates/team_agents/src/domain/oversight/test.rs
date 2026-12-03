@@ -8,6 +8,7 @@ use rootcause::Report;
 use uuid::Uuid;
 
 use super::*;
+use crate::domain::browser_network::ProxyCountry;
 use crate::domain::models::{CreatedAccount, NewAgentAccount, PersonaSeed};
 use crate::domain::service::AGENT_TEAMMATES_FLAG;
 
@@ -56,16 +57,40 @@ impl TeamAgentRepository for OneAgent {
                 job_description: String::new(),
                 personality: String::new(),
                 voice: None,
+                portrait: None,
             },
             created_at: Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
             first_online_at: None,
             activity: None,
+            browser_country: ProxyCountry::default(),
         }))
     }
     async fn list_for_team(&self, _: Uuid) -> Result<Vec<TeamAgentRecord>, Self::Err> {
         unreachable!("oversight reads one agent")
     }
+    async fn update_profile(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Uuid,
+        _: &crate::domain::models::TeamAgentProfileChange,
+    ) -> Result<bool, Self::Err> {
+        unreachable!("oversight never edits")
+    }
     async fn mark_online(&self, _: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
+        unreachable!("oversight never writes")
+    }
+    async fn set_browser_country(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: ProxyCountry,
+    ) -> Result<(), Self::Err> {
+        unreachable!("oversight never writes")
+    }
+    async fn set_browser_network_key(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Option<crate::domain::browser_network::key::BrowserNetworkKeyHash>,
+    ) -> Result<(), Self::Err> {
         unreachable!("oversight never writes")
     }
 }
@@ -110,6 +135,7 @@ impl AgentMailboxReader for Mailbox {
         Ok(TeamAgentMailbox {
             address: Some("ada@example.net".to_owned()),
             notice: None,
+            setup: TeamAgentMailboxSetup::Ready,
         })
     }
     async fn messages(

@@ -1,6 +1,7 @@
 import type { GraphqlEntityFilterAst } from '@service-storage/graphql/generated/graphql';
 import { describe, expect, it } from 'vitest';
 import {
+  buildGraphqlCrmContactSoupInput,
   buildGraphqlEntitiesSoupInput,
   buildGraphqlEntitySoupInput,
   soupEntityRefKey,
@@ -145,6 +146,36 @@ describe('database rows', () => {
         },
       },
     });
+  });
+});
+
+describe('CRM contacts', () => {
+  it('are looked up one at a time through their opt-in filter, with every other kind excluded', () => {
+    expect(buildGraphqlCrmContactSoupInput('maya')).toEqual({
+      initial: {
+        limit: 1,
+        expand: true,
+        sortMethod: 'UPDATED_AT',
+        emailView: 'ALL',
+        filters: {
+          crmContactFilter: { literal: { id: 'maya' } },
+          calendarEventFilter: { literal: { id: nil } },
+          documentFilter: { literal: { id: nil } },
+          projectFilter: { literal: { projectIdSelf: nil } },
+          chatFilter: { literal: { chatId: nil } },
+          emailFilter: { tree: { literal: { threadId: nil } } },
+          channelFilter: { literal: { channelId: nil } },
+          channelThreadFilter: { literal: { threadId: nil } },
+          callFilter: { literal: { callId: nil } },
+          crmCompanyFilter: { literal: { id: nil } },
+          foreignEntityFilter: { literal: { id: nil } },
+        },
+      },
+    });
+  });
+
+  it('stay out of the lookup by entity type, which other callers rely on', () => {
+    expect(buildGraphqlEntitySoupInput('CONTACT', 'maya')).toBeUndefined();
   });
 });
 

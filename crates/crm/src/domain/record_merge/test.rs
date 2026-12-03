@@ -4,9 +4,10 @@ use models_properties::service::property_value::PropertyValue;
 use uuid::Uuid;
 
 use super::plan::{
-    FiledPerson, MergingContact, RecordValue, SameAddressGroup, ValueVisibility,
-    different_companies_block, group_block, group_keep, people_merges_match, plan_values,
-    request_fingerprint, rewrite_sharing_rules, same_address_block, same_address_groups,
+    FiledPerson, MergedName, MergingContact, RecordValue, SameAddressGroup, ValueVisibility,
+    different_companies_block, group_block, group_keep, merged_record_names, people_merges_match,
+    plan_values, request_fingerprint, rewrite_sharing_rules, same_address_block,
+    same_address_groups,
 };
 use super::*;
 use crate::domain::email_rules::{
@@ -510,6 +511,44 @@ fn a_group_with_an_archived_person_or_too_many_people_is_blocked() {
     assert_eq!(
         group_block(&same_address_groups(&people[..11]).remove(0)),
         None
+    );
+}
+
+#[test]
+fn merged_records_with_one_name_are_told_apart_by_their_own_detail() {
+    let person = |n: u128, name: &'static str, details: &[&'static str]| MergedName {
+        id: id(n),
+        name,
+        details: details.to_vec(),
+    };
+    let names = merged_record_names(
+        &person(1, "Robin Okafor", &["robin@a.example.com", "Harbor B"]),
+        &[
+            person(2, "robin okafor ", &["robin@a.example.com", "Harbor C"]),
+            person(3, "Robin Okafor", &["okafor@a.example.com", "Harbor C"]),
+            person(4, "Pat Lind", &["pat@a.example.com"]),
+            person(5, "Lee Park", &["lee@a.example.com"]),
+            person(6, "Lee Park", &["lee@a.example.com"]),
+        ],
+    );
+    assert_eq!(
+        names,
+        vec![
+            (id(2), "robin okafor ".to_owned()),
+            (id(3), "Robin Okafor (okafor@a.example.com)".to_owned()),
+            (id(4), "Pat Lind".to_owned()),
+            (id(5), "Lee Park".to_owned()),
+            (id(6), "Lee Park".to_owned()),
+        ],
+        "the first detail no namesake shares; a name of its own, or nothing to tell apart, stays bare"
+    );
+    assert_eq!(
+        merged_record_names(
+            &person(1, "Sam Reed", &["sam@a.example.com", "Harbor B"]),
+            &[person(2, "Sam Reed", &["reed@a.example.com", "Harbor B"])],
+        ),
+        vec![(id(2), "Sam Reed (reed@a.example.com)".to_owned())],
+        "the kept record is \"this\" in the entry, so its name counts as taken"
     );
 }
 

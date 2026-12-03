@@ -29,6 +29,21 @@ export type AgentApiKey = {
 export type AgentApiKeyProvider = 'anthropic' | 'openai';
 
 /**
+ * The look an agent's generated portrait was drawn from. The client draws
+ * the picture; this lets its editor reopen on the same look.
+ */
+export type AgentPortrait = {
+    /**
+     * Its background.
+     */
+    background: PortraitBackground;
+    /**
+     * Its colour.
+     */
+    colour: PortraitColour;
+};
+
+/**
  * What an agent needs to start using the SDK.
  */
 export type AgentSetupResponse = {
@@ -131,19 +146,20 @@ export type AutoReloadSnapshot = {
 };
 
 /**
- * How often the team subscription bills.
+ * How often a subscription bills.
  */
 export type BillingInterval = 'month' | 'year';
 
 /**
- * Where a computer's billing stands, as its team sees it.
+ * The country an agent's browser should exit in, as a team admin sets it:
+ * a preference the pool meets when it has a free proxy there.
  */
-export type BillingStatus = 'purchasing' | 'active' | 'past_due' | 'ending' | 'ended' | 'comped';
-
-/**
- * A card network.
- */
-export type CardBrand = 'amex' | 'diners' | 'discover' | 'eftpos_au' | 'jcb' | 'mastercard' | 'unionpay' | 'visa' | 'unknown';
+export type BrowserCountry = {
+    /**
+     * Where the exit IP should be.
+     */
+    country: ProxyCountry;
+};
 
 /**
  * Request body for switching plans
@@ -307,7 +323,7 @@ export type CodexLoginStart = {
 export type CodexLoginState = 'pending' | 'connected' | 'expired' | 'failed';
 
 /**
- * The computer on sale: its resources, price and whether it can be bought now.
+ * The computer on sale: its resources and whether it can be bought now.
  */
 export type ComputerOffer = {
     /**
@@ -318,10 +334,6 @@ export type ComputerOffer = {
      * Memory in GiB.
      */
     memoryGb: number;
-    /**
-     * Price for one computer.
-     */
-    quote: Quote;
     /**
      * Whether no host can sell one now.
      */
@@ -351,28 +363,10 @@ export type ComputerStatus = {
      * included: the ones releasing it deletes.
      */
     agentCount: number;
-    billing?: null | BillingStatus;
-    /**
-     * Whether the computer can be restored (`POST .../restore`): billing
-     * ended and the disk is still retained.
-     */
-    canRestore: boolean;
-    /**
-     * Whether a cancel at period end can still be undone (until `cancelsAt`).
-     */
-    canUndoCancel: boolean;
-    /**
-     * When billing stops, for a computer canceled at period end.
-     */
-    cancelsAt?: string | null;
     /**
      * Versioned catalog entry saved at purchase.
      */
     catalogEntry: string;
-    /**
-     * Present for a comped purchase, including after release.
-     */
-    compReason?: string | null;
     /**
      * Time the computer was reserved.
      */
@@ -386,6 +380,7 @@ export type ComputerStatus = {
      * Root disk limit saved at purchase.
      */
     diskGib: number;
+    failure?: null | Failure;
     /**
      * Why the computer failed, as a short sentence safe to show; present
      * when it failed and the cause is known. The full error is only in the logs.
@@ -408,10 +403,6 @@ export type ComputerStatus = {
      */
     name: string;
     /**
-     * Since when the team subscription is past due.
-     */
-    pastDueSince?: string | null;
-    /**
      * Whether validated state requests power on; false for quarantined records.
      */
     poweredOn: boolean;
@@ -420,10 +411,6 @@ export type ComputerStatus = {
      * buyer, finish its setup and manage its Claude account.
      */
     purchasedBy: string;
-    /**
-     * When the disk is destroyed, for a computer whose billing ended.
-     */
-    retainedUntil?: string | null;
     setup?: null | SetupProgress;
     /**
      * When the team finished the guided setup; null while it is unfinished.
@@ -572,6 +559,7 @@ export type CreateTeamAgent = {
      * How the agent behaves and talks. Seeds its workspace.
      */
     personality?: string;
+    portrait?: null | AgentPortrait;
     /**
      * One key per Invite dialog, reused when the invite is retried, so a
      * retry never buys a second computer.
@@ -915,6 +903,12 @@ export type ErrorResponse = {
      */
     message: string;
 };
+
+/**
+ * Why a computer gave up, in terms the team may see. The full error
+ * stays in the logs and the operator page.
+ */
+export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started' | 'agent_unsupported';
 
 export type GenerateEmailLinkRequest = {
     /**
@@ -1722,20 +1716,6 @@ export type PatchUserTutorialRequest = {
     tutorialComplete: boolean;
 };
 
-/**
- * A card as its owner recognizes it: "Visa ending 4242".
- */
-export type PaymentCard = {
-    /**
-     * Card network.
-     */
-    brand: CardBrand;
-    /**
-     * Last four digits.
-     */
-    last4: string;
-};
-
 export type Permission = {
     /**
      * The description of the permission
@@ -1816,6 +1796,16 @@ export type PlanCatalogResponse = {
  */
 export type PlanTier = 'free' | 'premium' | 'business' | 'max';
 
+/**
+ * A generated portrait's background.
+ */
+export type PortraitBackground = 'waves' | 'dunes' | 'orbit';
+
+/**
+ * A generated portrait's colour.
+ */
+export type PortraitColour = 'blue' | 'teal' | 'magenta' | 'amber' | 'rose' | 'slate';
+
 export type PostGetNamesRequestBody = {
     user_ids: Array<string>;
 };
@@ -1853,6 +1843,12 @@ export type ProfilePictures = {
 };
 
 /**
+ * A country a residential exit can be in: one of the ISO 3166-1 countries
+ * Macro buys exits in, as its alpha-2 code.
+ */
+export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
+
+/**
  * What the public welcome page learns about a link.
  */
 export type PublicGtmInviteLink = {
@@ -1880,29 +1876,9 @@ export type PurchaseBody = {
     name?: string | null;
     /**
      * The client's key for this purchase: one per Buy dialog, sent again
-     * when the purchase is retried, so a retry never charges twice.
+     * when the purchase is retried, so a retry never buys twice.
      */
     purchaseKey: string;
-};
-
-/**
- * What the buy dialog shows before a purchase: the computer, what buying
- * it charges today, when the full price bills from, and the card charged.
- */
-export type PurchaseOffer = ComputerOffer & {
-    card?: null | PaymentCard;
-    /**
-     * The prorated rest of the current period, invoiced at purchase, in the
-     * currency's smallest unit, less the team's credit balance; 0 when the
-     * team is comped. The charge itself is prorated to the second it is
-     * bought.
-     */
-    dueToday: number;
-    /**
-     * When the current billing period ends: the computer bills its full
-     * `quote.amount` every `quote.interval` from then.
-     */
-    renewsAt: string;
 };
 
 /**
@@ -1910,7 +1886,7 @@ export type PurchaseOffer = ComputerOffer & {
  * show their own way. One vocabulary for `/team/computers` and
  * `/team_agents`.
  */
-export type PurchaseRefusalCode = 'team_on_trial' | 'payment_declined' | 'no_room' | 'invite_in_progress';
+export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress';
 
 /**
  * Where a purchase stands when its request returns.
@@ -1984,28 +1960,6 @@ export type PutUserNameQueryParams = {
      * Last Name of user
      */
     last_name?: string | null;
-};
-
-/**
- * What one computer costs the team.
- */
-export type Quote = {
-    /**
-     * In the currency's smallest unit.
-     */
-    amount: number;
-    /**
-     * Billing currency code.
-     */
-    currency: string;
-    /**
-     * Subscription billing interval.
-     */
-    interval: BillingInterval;
-    /**
-     * Stripe price saved for billing replay.
-     */
-    priceId: string;
 };
 
 /**
@@ -2196,7 +2150,7 @@ export type SetupProgress = {
 /**
  * Steps a new computer goes through, in order.
  */
-export type SetupStep = 'billing' | 'creating' | 'booting' | 'connecting' | 'ready';
+export type SetupStep = 'creating' | 'booting' | 'connecting' | 'ready';
 
 export type SsoRequiredResponse = {
     /**
@@ -2261,21 +2215,13 @@ export type SubscriptionBilling = {
 };
 
 /**
- * An allocated provider item or an explicitly included computer.
+ * An allocated provider item.
  */
 export type SubscriptionBillingLineItem = {
     /**
      * Current recurring amount for this allocated quantity, in minor units.
      */
     amount: number;
-    /**
-     * Identified computer, absent for aggregate or unattributed items.
-     */
-    computerId?: string | null;
-    /**
-     * Included without a subscription charge.
-     */
-    included: boolean;
     /**
      * Actual billing category; unmatched quantities stay `other`.
      */
@@ -2289,7 +2235,6 @@ export type SubscriptionBillingLineItem = {
      * Actual subscription quantity allocated to this row.
      */
     quantity: number;
-    status?: null | ComputerStatusKind;
     /**
      * Provider price per unit in minor units, when fixed.
      */
@@ -2299,21 +2244,7 @@ export type SubscriptionBillingLineItem = {
 /**
  * What an actual subscription item pays for.
  */
-export type SubscriptionBillingLineKind = 'human_seat' | 'computer' | 'other';
-
-/**
- * A Stripe price and how many of it to add to the team subscription.
- */
-export type SubscriptionItem = {
-    /**
-     * Stripe price saved for billing replay.
-     */
-    priceId: string;
-    /**
-     * Added to the item's current quantity.
-     */
-    quantity: number;
-};
+export type SubscriptionBillingLineKind = 'human_seat' | 'other';
 
 /**
  * Provider-confirmed next invoice, including its adjustments and credits.
@@ -2453,6 +2384,7 @@ export type TeamAgent = {
      * How the agent behaves and talks.
      */
     personality: string;
+    portrait?: null | AgentPortrait;
     /**
      * Where the agent is.
      */
@@ -2655,17 +2587,49 @@ export type TeamAgentMailSummary = {
 };
 
 /**
- * The agent's mailbox, if it has made one.
+ * The agent's mailbox, made when the agent is.
  */
 export type TeamAgentMailbox = {
     /**
-     * Its email address; `null` until the agent first uses email.
+     * Its email address; `null` while it is being made.
      */
     address?: string | null;
     /**
      * Set when a fake provider serves this deployment: no real mail moves.
      */
     notice?: string | null;
+    /**
+     * Where making it stands.
+     */
+    setup: TeamAgentMailboxSetup;
+};
+
+/**
+ * Why making an agent's mailbox failed.
+ */
+export type TeamAgentMailboxFailure = 'mailbox_limit' | 'provider_unavailable' | 'rejected' | 'key_refused' | 'teammates_off' | 'internal';
+
+/**
+ * Where making the agent's mailbox stands.
+ */
+export type TeamAgentMailboxSetup = {
+    state: 'ready';
+} | {
+    state: 'pending';
+} | {
+    /**
+     * Attempts so far.
+     */
+    attempts: number;
+    /**
+     * Why.
+     */
+    reason: TeamAgentMailboxFailure;
+    /**
+     * When it is tried again.
+     */
+    retry_at: string;
+    state: 'failed';
 };
 
 /**
@@ -2916,6 +2880,27 @@ export type UpdateOverageRequest = {
      * Per-period cap on overage spend, cents. Required when enabling.
      */
     limitCents?: number;
+};
+
+/**
+ * A team admin's edit of an existing agent: any of its name, picture and
+ * job description, at least one.
+ */
+export type UpdateTeamAgent = {
+    /**
+     * New profile picture URL (a static file the caller uploaded); `null`
+     * removes the picture, leaving it out keeps it.
+     */
+    avatarUrl?: string | null;
+    /**
+     * What the agent is now responsible for; may be empty.
+     */
+    jobDescription?: string | null;
+    /**
+     * New display name, checked as at invite.
+     */
+    name?: string | null;
+    portrait?: null | AgentPortrait;
 };
 
 /**
@@ -4879,10 +4864,10 @@ export type PurchaseTeamComputerData = {
 };
 
 export type PurchaseTeamComputerErrors = {
-    402: ErrorResponse;
+    403: ErrorResponse;
     409: ErrorResponse;
     /**
-     * The team's subscription can't bill a computer
+     * The team has no subscription
      */
     422: ErrorResponse;
     503: ErrorResponse;
@@ -4920,29 +4905,6 @@ export type GetTeamComputerOfferResponses = {
 
 export type GetTeamComputerOfferResponse = GetTeamComputerOfferResponses[keyof GetTeamComputerOfferResponses];
 
-export type GetTeamComputerPurchaseOfferData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/team/computers/purchase-offer';
-};
-
-export type GetTeamComputerPurchaseOfferErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    422: ErrorResponse;
-    502: ErrorResponse;
-    503: ErrorResponse;
-};
-
-export type GetTeamComputerPurchaseOfferError = GetTeamComputerPurchaseOfferErrors[keyof GetTeamComputerPurchaseOfferErrors];
-
-export type GetTeamComputerPurchaseOfferResponses = {
-    200: PurchaseOffer;
-};
-
-export type GetTeamComputerPurchaseOfferResponse = GetTeamComputerPurchaseOfferResponses[keyof GetTeamComputerPurchaseOfferResponses];
-
 export type GetTeamComputerRolloutData = {
     body?: never;
     path?: never;
@@ -4975,36 +4937,6 @@ export type ListTeamComputerUsageResponses = {
 };
 
 export type ListTeamComputerUsageResponse = ListTeamComputerUsageResponses[keyof ListTeamComputerUsageResponses];
-
-export type UndoCancelTeamComputerData = {
-    body?: never;
-    path: {
-        computer_id: string;
-    };
-    query?: never;
-    url: '/team/computers/{computer_id}/cancel';
-};
-
-export type UndoCancelTeamComputerResponses = {
-    200: ComputerStatus;
-};
-
-export type UndoCancelTeamComputerResponse = UndoCancelTeamComputerResponses[keyof UndoCancelTeamComputerResponses];
-
-export type CancelTeamComputerData = {
-    body?: never;
-    path: {
-        computer_id: string;
-    };
-    query?: never;
-    url: '/team/computers/{computer_id}/cancel';
-};
-
-export type CancelTeamComputerResponses = {
-    200: ComputerStatus;
-};
-
-export type CancelTeamComputerResponse = CancelTeamComputerResponses[keyof CancelTeamComputerResponses];
 
 export type SetTeamComputerPowerData = {
     body: PowerBody;
@@ -5041,28 +4973,6 @@ export type ReleaseTeamComputerResponses = {
 };
 
 export type ReleaseTeamComputerResponse = ReleaseTeamComputerResponses[keyof ReleaseTeamComputerResponses];
-
-export type RestoreTeamComputerData = {
-    body?: never;
-    path: {
-        computer_id: string;
-    };
-    query?: never;
-    url: '/team/computers/{computer_id}/restore';
-};
-
-export type RestoreTeamComputerErrors = {
-    402: ErrorResponse;
-    409: ErrorResponse;
-};
-
-export type RestoreTeamComputerError = RestoreTeamComputerErrors[keyof RestoreTeamComputerErrors];
-
-export type RestoreTeamComputerResponses = {
-    200: ComputerStatus;
-};
-
-export type RestoreTeamComputerResponse = RestoreTeamComputerResponses[keyof RestoreTeamComputerResponses];
 
 export type RetryTeamComputerData = {
     body?: never;
@@ -5537,10 +5447,6 @@ export type CreateTeamAgentData = {
 export type CreateTeamAgentErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
-    /**
-     * The card was declined (`payment_declined`); nothing was created
-     */
-    402: TeamAgentErrorBody;
     403: ErrorResponse;
     /**
      * No room for a computer (`no_room`), or the invite is in flight (`invite_in_progress`); nothing was created
@@ -5608,6 +5514,94 @@ export type DeleteTeamAgentResponses = {
 };
 
 export type DeleteTeamAgentResponse = DeleteTeamAgentResponses[keyof DeleteTeamAgentResponses];
+
+export type UpdateTeamAgentData = {
+    body: UpdateTeamAgent;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}';
+};
+
+export type UpdateTeamAgentErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Saved for Macro, but the agent's repository did not take it; saving again finishes
+     */
+    502: ErrorResponse;
+};
+
+export type UpdateTeamAgentError = UpdateTeamAgentErrors[keyof UpdateTeamAgentErrors];
+
+export type UpdateTeamAgentResponses = {
+    200: TeamAgent;
+};
+
+export type UpdateTeamAgentResponse = UpdateTeamAgentResponses[keyof UpdateTeamAgentResponses];
+
+export type GetTeamAgentBrowserCountryData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/browser_country';
+};
+
+export type GetTeamAgentBrowserCountryErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentBrowserCountryError = GetTeamAgentBrowserCountryErrors[keyof GetTeamAgentBrowserCountryErrors];
+
+export type GetTeamAgentBrowserCountryResponses = {
+    200: BrowserCountry;
+};
+
+export type GetTeamAgentBrowserCountryResponse = GetTeamAgentBrowserCountryResponses[keyof GetTeamAgentBrowserCountryResponses];
+
+export type SetTeamAgentBrowserCountryData = {
+    body: BrowserCountry;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/browser_country';
+};
+
+export type SetTeamAgentBrowserCountryErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetTeamAgentBrowserCountryError = SetTeamAgentBrowserCountryErrors[keyof SetTeamAgentBrowserCountryErrors];
+
+export type SetTeamAgentBrowserCountryResponses = {
+    200: BrowserCountry;
+};
+
+export type SetTeamAgentBrowserCountryResponse = SetTeamAgentBrowserCountryResponses[keyof SetTeamAgentBrowserCountryResponses];
 
 export type GetTeamAgentCostsData = {
     body?: never;

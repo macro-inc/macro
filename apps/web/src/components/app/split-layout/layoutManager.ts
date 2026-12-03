@@ -1,5 +1,8 @@
 import { LIST_VIEW_ID, type ListView } from '@app/constants/list-views';
-import { parseAgentsRoute } from '@app/features/agents-view/core/route';
+import {
+  parseAgentDmRoute,
+  parseAgentsRoute,
+} from '@app/features/agents-view/core/route';
 import type {
   Entry,
   NavigationResult,
@@ -53,6 +56,7 @@ import {
   type ContentInstance,
   createContentInstanceRegistry,
 } from './contentInstanceRegistry';
+import { createListReturns, type ListReturns } from './list-return';
 import { adjacentPane, type SplitDirection } from './split-direction';
 import { fitsNewColumn, fitsSplit, type TileArea } from './split-geometry';
 import { viewRestorationKey } from './view-restoration-key';
@@ -346,6 +350,8 @@ export type SplitLayoutOptions = {
 
 export type SplitManager = {
   readonly viewState: ViewState;
+  /** Each split's way back from an open item to its view's list. */
+  readonly listReturns: ListReturns;
   /** Whether the router has loaded the URL, so route-owned opens can run. */
   readonly contentNavigationReady: Accessor<boolean>;
   /** Changes when route-owned navigation becomes available. */
@@ -624,6 +630,10 @@ function createPinnedMount(
 }
 
 function contentIdentity(content: SplitContent) {
+  const dm =
+    content.type === 'component' ? parseAgentDmRoute(content.id) : undefined;
+  if (dm) return { type: 'channel' as const, id: dm.channelId };
+
   const route =
     content.type === 'component' ? parseAgentsRoute(content.id) : undefined;
   return route
@@ -680,6 +690,7 @@ export function createSplitLayout(
     activeOwner: () => state.activeSplitId,
     sessionKey: options.sessionKey,
   });
+  const listReturns = createListReturns();
 
   // A view in a parked split (a background desktop tab) keeps its selection
   // but holds nothing, so another tab can open the same content.
@@ -2048,6 +2059,7 @@ export function createSplitLayout(
 
   return {
     viewState,
+    listReturns,
     splits: () => state.splits,
     /** A split's state, whether open or parked. */
     splitState: findSplitById,

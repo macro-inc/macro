@@ -8,6 +8,7 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { match } from 'ts-pattern';
 import { fill } from '../../prompt/fill.ts';
+import { emailChannel, type Receipts } from '../chat/receipts.ts';
 import type {
   Mailbox,
   MailboxInfo,
@@ -21,6 +22,24 @@ import queuedText from './queued.md' with { type: 'text' };
 import sendingText from './sending.md' with { type: 'text' };
 
 export type MailboxContext = { readonly mailbox: Mailbox };
+
+/** Sending also files a receipt under the wake, so a mail turn knows its wake answered. */
+export type SendingContext = MailboxContext & {
+  readonly receipts: Pick<Receipts, 'record'>;
+};
+
+/** Files the email's receipt for the wake that sent it, and reports it. */
+const filed = async (
+  { receipts }: SendingContext,
+  result: SendResult
+): Promise<SendReport> => {
+  await receipts.record({
+    kind: 'email',
+    channelId: emailChannel,
+    messageId: result.id,
+  });
+  return reported(result);
+};
 
 /** Enough of an address to catch a name or a sentence where one should be; the server checks the rest. */
 const address = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
@@ -98,7 +117,7 @@ export const readMyEmail = (
  * not sent. Give every email its own purpose.
  */
 export const sendMyEmail = async (
-  { mailbox }: MailboxContext,
+  context: SendingContext,
   {
     to,
     cc,
@@ -115,8 +134,9 @@ export const sendMyEmail = async (
 ): Promise<SendReport> => {
   const recipients = addresses('to', to);
   if (recipients.length === 0) throw new Error('to: no recipients');
-  return reported(
-    await mailbox.send({
+  return filed(
+    context,
+    await context.mailbox.send({
       to: recipients,
       cc: addresses('cc', cc ?? []),
       subject: nonEmpty('subject', subject),
@@ -133,7 +153,7 @@ export const sendMyEmail = async (
  * `purpose` works as in sendMyEmail.
  */
 export const replyToMyEmail = async (
-  { mailbox }: MailboxContext,
+  context: SendingContext,
   {
     messageId,
     text,
@@ -144,8 +164,9 @@ export const replyToMyEmail = async (
     readonly purpose: string;
   }
 ): Promise<SendReport> =>
-  reported(
-    await mailbox.reply(nonEmpty('messageId', messageId), {
+  filed(
+    context,
+    await context.mailbox.reply(nonEmpty('messageId', messageId), {
       text: nonEmpty('text', text),
       purpose: nonEmpty('purpose', purpose),
     })
@@ -203,4 +224,4 @@ export const mailboxModule = module({
 });
 
 export const mailboxCapabilities =
-  behavior<MailboxContext>().capability(mailboxModule);
+  behavior<SendingContext>().capability(mailboxModule);

@@ -8,18 +8,16 @@ async fn quarantine_is_visible_only_to_its_team_and_refuses_lifecycle_commands()
             sold_units: 8,
             ..FakeRepo::default()
         },
-        FakeBilling::default(),
+        FakePlan::default(),
         FixedClock,
         StaticFleetAttachment(FleetAttachment::Attached),
     );
     let id = service
         .purchase(PurchaseRequest {
-            billing: PurchaseBilling::Stripe,
             purchase_key: key("buy-dialog-1"),
             team_id: TEAM,
             created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
             name: Some("Unavailable computer".to_owned()),
-            extra_items: vec![],
         })
         .await
         .unwrap()

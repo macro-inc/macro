@@ -37,11 +37,23 @@ flowchart LR
 
 ## Decisions
 
-- **Made on first use.** The first time an agent account calls any mailbox
-  route, the mailbox is created, named after the agent. Nothing provisions
-  ahead of time, and only a seated agent teammate (`"User"."isAgent"` with a
-  `team_agents` row) gets one (`403 not_an_agent`), so a removed agent, whose
-  account stays, can't get a new one. An agent whose creator has
+- **Made at creation.** Every agent teammate has its mailbox from its
+  invite: team_agents asks email_service for it (`PUT
+  /internal/agent-mailboxes/user/{user_id}`) beside the join and purchase,
+  never failing the invite. email_service's reconciler (every 30 seconds)
+  makes it for any seated agent still without one: a failed attempt, the
+  provider account's mailbox cap, or an agent from before mailboxes were made
+  at creation. A failure is recorded with its reason
+  (`agent_mailbox_provisioning`: `mailbox_limit`, `provider_unavailable`,
+  `rejected`, `key_refused`, `teammates_off`, `internal`) and retried from 30
+  seconds to an hour apart; its team admins read where it stands from `GET
+  /internal/agent-mailboxes/user/{user_id}` (`ready` with the address,
+  `pending`, or `failed` with the reason and the next try), and each attempt
+  counts on `agent_mailbox.provisions` by outcome. The agent's own first call
+  still makes it if nothing has. Only a seated agent teammate
+  (`"User"."isAgent"` with a `team_agents` row) gets one (`403
+  not_an_agent`), so a removed agent, whose account stays, can't get a new
+  one. An agent whose creator has
   `enable-agent-teammates` off gets the same `403 not_an_agent`: the mailbox
   follows the agent teammates rollout, which fails closed (and so is off
   without `POSTHOG_API_KEY`). Release is never gated.
@@ -125,8 +137,10 @@ flowchart LR
 
 - Removing an agent teammate (`team_agents` delete, and taking back an invite
   whose computer failed its first start) deletes its mailbox and all its mail,
-  best effort: removal finishes if email_service or the provider fails, and the
-  failure is logged on the `team_agents.release_mailbox` span. A re-added
+  and removal finishes if email_service or the provider fails, with the
+  failure logged on the `team_agents.release_mailbox` span. The reconciler
+  then releases the mailbox of every agent no longer seated, every round
+  until it succeeds (`agent_mailbox.reconcile_releases` counts them). A re-added
   teammate is a new account and gets a fresh mailbox.
 - Deleting an account (`delete_user_data`) deletes its mailbox before the
   profile, and fails the deletion (to be retried) if that fails.
@@ -167,6 +181,11 @@ provider webhook (message.received, signed)
   code (no model turn) DMs the owner that it was screened out and why, by
   message id only. Medium risk wakes the agent, whose guidance is to tell its
   owner rather than act on it.
+- **No mail ends in silence.** Any other mail wakes the agent, whose guidance
+  is to answer mail written to it. Its email sends and replies file receipts
+  under the wake, like its chat posts; a turn that sent no email and posted
+  nothing in the owner's DM ends with the teammate's code DMing the owner the
+  agent's own last sentence on the message (`mailbox.turn.told_owner`).
 - **Outbox.** The row recording a message is its dedupe (the provider may
   redeliver for a day) and the relay's work. The relay publishes once, then
   wakes the computer (a hibernated one is restored), and marks the row once the

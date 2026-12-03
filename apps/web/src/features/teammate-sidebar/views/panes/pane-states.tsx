@@ -19,33 +19,39 @@ export function PaneLoading(props: { rows?: number }) {
   );
 }
 
-/** A pane with nothing to show: what would be here, and why it isn't. */
-export function PaneMessage(props: { title: string; description?: string }) {
+/**
+ * The panes' empty and error states fill the pane and sit a fixed distance
+ * below its top, the same in every pane, never centered in the height left.
+ */
+function PaneState(props: {
+  title: string;
+  description?: string;
+  onRetry?: () => void;
+}) {
   return (
     <EmptyStatePanel
       centered
       title={props.title}
       description={props.description}
+      primaryAction={
+        props.onRetry
+          ? { label: t('teammateSidebar.retry'), onClick: props.onRetry }
+          : undefined
+      }
       topSpacerClass="basis-6 mobile:basis-6"
-      class="size-auto px-6 pb-6"
+      class="w-full min-h-0 flex-1 px-6 pb-6 touch:pt-0"
     />
   );
 }
 
+/** A pane with nothing to show: what would be here, and why it isn't. */
+export function PaneMessage(props: { title: string; description?: string }) {
+  return <PaneState title={props.title} description={props.description} />;
+}
+
 /** A read that failed, with a way to try again. */
 export function PaneError(props: { title: string; onRetry: () => void }) {
-  return (
-    <EmptyStatePanel
-      centered
-      title={props.title}
-      primaryAction={{
-        label: t('teammateSidebar.retry'),
-        onClick: () => props.onRetry(),
-      }}
-      topSpacerClass="basis-6 mobile:basis-6"
-      class="size-auto px-6 pb-6"
-    />
-  );
+  return <PaneState title={props.title} onRetry={() => props.onRetry()} />;
 }
 
 /** A pane's heading row: what it is, and a short fact on the right. */

@@ -10,6 +10,7 @@ import type {
   AgentVoice,
   AiBillingErrorBody,
   AppleLoginRequest,
+  BrowserCountry,
   ChangePlanRequest,
   ChangePlanResponse,
   CheckoutSessionV2Response,
@@ -95,7 +96,6 @@ import type {
   PublicGtmInviteLink,
   PurchaseBody,
   Purchased,
-  PurchaseOffer,
   PutAgentApiKeyRequest,
   PutCursorApiKeyRequest,
   PutCursorDefaultModelRequest,
@@ -140,6 +140,7 @@ import type {
   TrialEligibility,
   UpdateAutoReloadRequest,
   UpdateOverageRequest,
+  UpdateTeamAgent,
   UpstreamErrorResponse,
   UsageSnapshot,
   UserLanguage,
@@ -4880,8 +4881,8 @@ export const listTeamComputers = async (
 };
 
 /**
- * @summary Buy a computer for the team, billed on the team subscription. An error
-means nothing was charged; 202 means the charge is still being confirmed.
+ * @summary Buy a computer for the team. Computers are free, for teams on a paid
+plan. 202 means it is reserved and being made.
  */
 export type purchaseTeamComputerResponse200 = {
   data: Purchased;
@@ -4893,9 +4894,9 @@ export type purchaseTeamComputerResponse202 = {
   status: 202;
 };
 
-export type purchaseTeamComputerResponse402 = {
+export type purchaseTeamComputerResponse403 = {
   data: ErrorResponse;
-  status: 402;
+  status: 403;
 };
 
 export type purchaseTeamComputerResponse409 = {
@@ -4920,7 +4921,7 @@ export type purchaseTeamComputerResponseSuccess = (
   headers: Headers;
 };
 export type purchaseTeamComputerResponseError = (
-  | purchaseTeamComputerResponse402
+  | purchaseTeamComputerResponse403
   | purchaseTeamComputerResponse409
   | purchaseTeamComputerResponse422
   | purchaseTeamComputerResponse503
@@ -4960,7 +4961,8 @@ export const purchaseTeamComputer = async (
 };
 
 /**
- * @summary The computer on sale, with its price and availability.
+ * @summary The computer on sale, with its specs and availability. Refused for a
+team on a trial.
  */
 export type getTeamComputerOfferResponse200 = {
   data: ComputerOffer;
@@ -5032,83 +5034,6 @@ export const getTeamComputerOffer = async (
     status: res.status,
     headers: res.headers,
   } as getTeamComputerOfferResponse;
-};
-
-/**
- * @summary The computer with its price and availability, what buying it charges
-today, the renewal date and the card charged: what the buy dialog shows.
-For the team's owner and admins, who may buy: it names the team's card.
- */
-export type getTeamComputerPurchaseOfferResponse200 = {
-  data: PurchaseOffer;
-  status: 200;
-};
-
-export type getTeamComputerPurchaseOfferResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type getTeamComputerPurchaseOfferResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type getTeamComputerPurchaseOfferResponse422 = {
-  data: ErrorResponse;
-  status: 422;
-};
-
-export type getTeamComputerPurchaseOfferResponse502 = {
-  data: ErrorResponse;
-  status: 502;
-};
-
-export type getTeamComputerPurchaseOfferResponse503 = {
-  data: ErrorResponse;
-  status: 503;
-};
-
-export type getTeamComputerPurchaseOfferResponseSuccess =
-  getTeamComputerPurchaseOfferResponse200 & {
-    headers: Headers;
-  };
-export type getTeamComputerPurchaseOfferResponseError = (
-  | getTeamComputerPurchaseOfferResponse401
-  | getTeamComputerPurchaseOfferResponse403
-  | getTeamComputerPurchaseOfferResponse422
-  | getTeamComputerPurchaseOfferResponse502
-  | getTeamComputerPurchaseOfferResponse503
-) & {
-  headers: Headers;
-};
-
-export type getTeamComputerPurchaseOfferResponse =
-  | getTeamComputerPurchaseOfferResponseSuccess
-  | getTeamComputerPurchaseOfferResponseError;
-
-export const getGetTeamComputerPurchaseOfferUrl = () => {
-  return `/team/computers/purchase-offer`;
-};
-
-export const getTeamComputerPurchaseOffer = async (
-  options?: RequestInit
-): Promise<getTeamComputerPurchaseOfferResponse> => {
-  const res = await fetch(getGetTeamComputerPurchaseOfferUrl(), {
-    ...options,
-    method: 'GET',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: getTeamComputerPurchaseOfferResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as getTeamComputerPurchaseOfferResponse;
 };
 
 /**
@@ -5211,86 +5136,7 @@ export const listTeamComputerUsage = async (
 };
 
 /**
- * @summary Stop billing at the end of the current period.
- */
-export type cancelTeamComputerResponse200 = {
-  data: ComputerStatus;
-  status: 200;
-};
-
-export type cancelTeamComputerResponseSuccess =
-  cancelTeamComputerResponse200 & {
-    headers: Headers;
-  };
-
-export type cancelTeamComputerResponse = cancelTeamComputerResponseSuccess;
-
-export const getCancelTeamComputerUrl = (computerId: string) => {
-  return `/team/computers/${computerId}/cancel`;
-};
-
-export const cancelTeamComputer = async (
-  computerId: string,
-  options?: RequestInit
-): Promise<cancelTeamComputerResponse> => {
-  const res = await fetch(getCancelTeamComputerUrl(computerId), {
-    ...options,
-    method: 'POST',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: cancelTeamComputerResponse['data'] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as cancelTeamComputerResponse;
-};
-
-/**
- * @summary Keep a computer that was canceled at period end.
- */
-export type undoCancelTeamComputerResponse200 = {
-  data: ComputerStatus;
-  status: 200;
-};
-
-export type undoCancelTeamComputerResponseSuccess =
-  undoCancelTeamComputerResponse200 & {
-    headers: Headers;
-  };
-
-export type undoCancelTeamComputerResponse =
-  undoCancelTeamComputerResponseSuccess;
-
-export const getUndoCancelTeamComputerUrl = (computerId: string) => {
-  return `/team/computers/${computerId}/cancel`;
-};
-
-export const undoCancelTeamComputer = async (
-  computerId: string,
-  options?: RequestInit
-): Promise<undoCancelTeamComputerResponse> => {
-  const res = await fetch(getUndoCancelTeamComputerUrl(computerId), {
-    ...options,
-    method: 'DELETE',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: undoCancelTeamComputerResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as undoCancelTeamComputerResponse;
-};
-
-/**
- * @summary Turn a computer on or off. A computer that is off keeps its disk and stays billed.
+ * @summary Turn a computer on or off. A computer that is off keeps its disk.
  */
 export type setTeamComputerPowerResponse200 = {
   data: ComputerStatus;
@@ -5333,7 +5179,7 @@ export const setTeamComputerPower = async (
 };
 
 /**
- * @summary Stop billing and destroy the computer now, without a refund.
+ * @summary Destroy the computer and its disks now.
  */
 export type releaseTeamComputerResponse200 = {
   data: ComputerStatus;
@@ -5387,67 +5233,7 @@ export const releaseTeamComputer = async (
 };
 
 /**
- * @summary Keep a computer whose billing ended, during retention: re-adds its
-billing item (the rest of the period is invoiced now) and keeps the
-stopped computer and its disk.
- */
-export type restoreTeamComputerResponse200 = {
-  data: ComputerStatus;
-  status: 200;
-};
-
-export type restoreTeamComputerResponse402 = {
-  data: ErrorResponse;
-  status: 402;
-};
-
-export type restoreTeamComputerResponse409 = {
-  data: ErrorResponse;
-  status: 409;
-};
-
-export type restoreTeamComputerResponseSuccess =
-  restoreTeamComputerResponse200 & {
-    headers: Headers;
-  };
-export type restoreTeamComputerResponseError = (
-  | restoreTeamComputerResponse402
-  | restoreTeamComputerResponse409
-) & {
-  headers: Headers;
-};
-
-export type restoreTeamComputerResponse =
-  | restoreTeamComputerResponseSuccess
-  | restoreTeamComputerResponseError;
-
-export const getRestoreTeamComputerUrl = (computerId: string) => {
-  return `/team/computers/${computerId}/restore`;
-};
-
-export const restoreTeamComputer = async (
-  computerId: string,
-  options?: RequestInit
-): Promise<restoreTeamComputerResponse> => {
-  const res = await fetch(getRestoreTeamComputerUrl(computerId), {
-    ...options,
-    method: 'POST',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: restoreTeamComputerResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as restoreTeamComputerResponse;
-};
-
-/**
- * @summary Retry a failed computer without changing billing.
+ * @summary Retry a failed computer on the same computer row.
  */
 export type retryTeamComputerResponse200 = {
   data: ComputerStatus;
@@ -6796,11 +6582,6 @@ export type createTeamAgentResponse401 = {
   status: 401;
 };
 
-export type createTeamAgentResponse402 = {
-  data: TeamAgentErrorBody;
-  status: 402;
-};
-
 export type createTeamAgentResponse403 = {
   data: ErrorResponse;
   status: 403;
@@ -6827,7 +6608,6 @@ export type createTeamAgentResponseSuccess = createTeamAgentResponse201 & {
 export type createTeamAgentResponseError = (
   | createTeamAgentResponse400
   | createTeamAgentResponse401
-  | createTeamAgentResponse402
   | createTeamAgentResponse403
   | createTeamAgentResponse409
   | createTeamAgentResponse500
@@ -7016,6 +6796,250 @@ export const deleteTeamAgent = async (
     status: res.status,
     headers: res.headers,
   } as deleteTeamAgentResponse;
+};
+
+/**
+ * @summary Change an agent teammate's name, picture or job description, at least
+one; each is checked as at invite. The name and picture show wherever
+Macro shows the agent; the name and job description are also committed to
+its workspace repository, where the agent reads them. Requires a team
+admin or owner. Answers with the agent as the list shows it.
+ */
+export type updateTeamAgentResponse200 = {
+  data: TeamAgent;
+  status: 200;
+};
+
+export type updateTeamAgentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateTeamAgentResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type updateTeamAgentResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type updateTeamAgentResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateTeamAgentResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type updateTeamAgentResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type updateTeamAgentResponseSuccess = updateTeamAgentResponse200 & {
+  headers: Headers;
+};
+export type updateTeamAgentResponseError = (
+  | updateTeamAgentResponse400
+  | updateTeamAgentResponse401
+  | updateTeamAgentResponse403
+  | updateTeamAgentResponse404
+  | updateTeamAgentResponse500
+  | updateTeamAgentResponse502
+) & {
+  headers: Headers;
+};
+
+export type updateTeamAgentResponse =
+  | updateTeamAgentResponseSuccess
+  | updateTeamAgentResponseError;
+
+export const getUpdateTeamAgentUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}`;
+};
+
+export const updateTeamAgent = async (
+  agentUserId: string,
+  updateTeamAgent: UpdateTeamAgent,
+  options?: RequestInit
+): Promise<updateTeamAgentResponse> => {
+  const res = await fetch(getUpdateTeamAgentUrl(agentUserId), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateTeamAgent),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateTeamAgentResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateTeamAgentResponse;
+};
+
+/**
+ * @summary The country the agent's browser exits the residential pool in. Requires
+a team admin or owner.
+ */
+export type getTeamAgentBrowserCountryResponse200 = {
+  data: BrowserCountry;
+  status: 200;
+};
+
+export type getTeamAgentBrowserCountryResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type getTeamAgentBrowserCountryResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type getTeamAgentBrowserCountryResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type getTeamAgentBrowserCountryResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type getTeamAgentBrowserCountryResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type getTeamAgentBrowserCountryResponseSuccess =
+  getTeamAgentBrowserCountryResponse200 & {
+    headers: Headers;
+  };
+export type getTeamAgentBrowserCountryResponseError = (
+  | getTeamAgentBrowserCountryResponse400
+  | getTeamAgentBrowserCountryResponse401
+  | getTeamAgentBrowserCountryResponse403
+  | getTeamAgentBrowserCountryResponse404
+  | getTeamAgentBrowserCountryResponse500
+) & {
+  headers: Headers;
+};
+
+export type getTeamAgentBrowserCountryResponse =
+  | getTeamAgentBrowserCountryResponseSuccess
+  | getTeamAgentBrowserCountryResponseError;
+
+export const getGetTeamAgentBrowserCountryUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/browser_country`;
+};
+
+export const getTeamAgentBrowserCountry = async (
+  agentUserId: string,
+  options?: RequestInit
+): Promise<getTeamAgentBrowserCountryResponse> => {
+  const res = await fetch(getGetTeamAgentBrowserCountryUrl(agentUserId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getTeamAgentBrowserCountryResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getTeamAgentBrowserCountryResponse;
+};
+
+/**
+ * @summary Change the country the agent's browser exits the residential pool in;
+its computer reads it again when its agent environment changes, it boots,
+or its browser is restarted on purpose. Requires a team admin or owner.
+ */
+export type setTeamAgentBrowserCountryResponse200 = {
+  data: BrowserCountry;
+  status: 200;
+};
+
+export type setTeamAgentBrowserCountryResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type setTeamAgentBrowserCountryResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type setTeamAgentBrowserCountryResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type setTeamAgentBrowserCountryResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type setTeamAgentBrowserCountryResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type setTeamAgentBrowserCountryResponseSuccess =
+  setTeamAgentBrowserCountryResponse200 & {
+    headers: Headers;
+  };
+export type setTeamAgentBrowserCountryResponseError = (
+  | setTeamAgentBrowserCountryResponse400
+  | setTeamAgentBrowserCountryResponse401
+  | setTeamAgentBrowserCountryResponse403
+  | setTeamAgentBrowserCountryResponse404
+  | setTeamAgentBrowserCountryResponse500
+) & {
+  headers: Headers;
+};
+
+export type setTeamAgentBrowserCountryResponse =
+  | setTeamAgentBrowserCountryResponseSuccess
+  | setTeamAgentBrowserCountryResponseError;
+
+export const getSetTeamAgentBrowserCountryUrl = (agentUserId: string) => {
+  return `/team_agents/${agentUserId}/browser_country`;
+};
+
+export const setTeamAgentBrowserCountry = async (
+  agentUserId: string,
+  browserCountry: BrowserCountry,
+  options?: RequestInit
+): Promise<setTeamAgentBrowserCountryResponse> => {
+  const res = await fetch(getSetTeamAgentBrowserCountryUrl(agentUserId), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(browserCountry),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: setTeamAgentBrowserCountryResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as setTeamAgentBrowserCountryResponse;
 };
 
 /**
