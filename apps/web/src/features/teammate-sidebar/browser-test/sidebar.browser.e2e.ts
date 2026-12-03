@@ -205,16 +205,30 @@ test('desktop: dragging the divider resizes the sidebar and the width stays', as
     .toBe(dragged);
 });
 
-test('desktop: a narrow pane covers the conversation', async ({ page }) => {
+test('desktop: a narrow pane keeps the sidebar hidden until asked, then covers the conversation without a scrim', async ({
+  page,
+}) => {
   test.skip(test.info().project.name === 'phone', 'desktop frame');
-  await open(page, 'pane=tasks&width=600');
-  await expect(page.locator('[data-teammate-sidebar]')).not.toHaveAttribute(
-    'data-docked'
-  );
-  await shot(page, 'narrow');
-  // As over the left sidebar's overlay, a click beside it closes it.
-  await page.mouse.click(40, 300);
+  await page.goto(`${fixture}?pane=tasks&width=600`);
+  await expect(page.getByText('Can you dig into why')).toBeVisible();
   await expect(page.locator('[data-teammate-sidebar]')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Show teammate details' }).click();
+  const sidebar = page.locator('[data-teammate-sidebar]');
+  await expect(
+    sidebar.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toBeVisible();
+  await expect(sidebar).not.toHaveAttribute('data-docked');
+  const beside = page
+    .getByRole('button', { name: 'Hide teammate details' })
+    .and(page.locator('.absolute.inset-0'));
+  expect(
+    await beside.evaluate((button) => getComputedStyle(button).backgroundColor)
+  ).toBe('rgba(0, 0, 0, 0)');
+  await shot(page, 'narrow');
+  // A click beside it closes it.
+  await page.mouse.click(40, 300);
+  await expect(sidebar).toHaveCount(0);
   await expect(page.getByText('Can you dig into why')).toBeVisible();
 });
 

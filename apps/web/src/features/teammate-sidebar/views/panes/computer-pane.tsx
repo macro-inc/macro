@@ -126,7 +126,9 @@ function EmbeddedScreen(props: { model: AgentScreenModel }) {
         <StatusPill
           status={session().store.status}
           driver={driverLabel(
-            session().drivingMe() || session().resumingDrive(),
+            session().drivingMe() ||
+              session().resumingDrive() ||
+              session().drivingInThisTab(),
             session().drivingElsewhere(),
             props.model.driverName()
           )}
@@ -137,7 +139,12 @@ function EmbeddedScreen(props: { model: AgentScreenModel }) {
           variant="ghost"
           aria-label={t('teammateSidebar.openScreen')}
           tooltip={t('teammateSidebar.openScreen')}
-          onClick={() => openScreen(props.model.harnessId)}
+          onClick={() =>
+            // Driving here, the drive goes with the screen.
+            openScreen(props.model.harnessId, {
+              continueDriving: session().drivingMe(),
+            })
+          }
         >
           <ArrowSquareOutIcon class="size-4" />
         </Button>
