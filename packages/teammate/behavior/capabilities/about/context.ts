@@ -52,6 +52,7 @@ export const aboutPorts = (base: Base, sources: AboutSources): AboutPorts => ({
       .map(({ label, status }) => ({ label, status })),
   schedules: async () =>
     (await sources.schedules.list())
+      // The runtime's own machinery (`internal`) isn't the agent's to tell.
       .filter(({ schedule }) => schedule.internal !== true)
       .map(({ name, next }) => ({ name, next })),
   apps: async () => {

@@ -1,7 +1,4 @@
-import {
-  openChatWithAgent,
-  openChatWithInput,
-} from '@app/features/chat/ChatWithAgentButton';
+import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import {
   type CreatableName,
   runCreateAction,
@@ -16,7 +13,10 @@ import {
   makeShareAction,
 } from '@app/features/next-soup/actions';
 import { t } from '@app/lib/i18n';
+import { beginInteraction } from '@app/observability/flow';
+import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { toast } from '@core/component/Toast/Toast';
+import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   createBulkRemoveFromProjectDssEntityMutation,
@@ -25,6 +25,7 @@ import {
   getEntityProjectId,
 } from '@entity';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
+import type { Span } from '@macro-inc/observability';
 import { useRemoveFavoriteMutation } from '@queries/favorites/favorites';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { invalidateDeletedItems } from '@queries/storage/deleted';
@@ -41,6 +42,10 @@ import type { Accessor } from 'solid-js';
 import type { DriveHostActions } from './context/drive-context';
 import type { DriveRedesignHostActions } from './context/drive-redesign-context';
 import type { DriveFolderMetadata } from './context/drive-source';
+import {
+  isOptimisticFolderId,
+  OPTIMISTIC_FOLDER_ID_PREFIX,
+} from './core/drive-optimistic-folders';
 import type {
   MoveUndoItem,
   UndoableEntityRef,
@@ -90,6 +95,26 @@ function toGraphqlMoveRef(
   return undefined;
 }
 
+/**
+ * Runs one Drive operation as an interaction trace: the click, its writes,
+ * and the refresh that follows, findable by name with its counts.
+ */
+async function driveOperation<T>(
+  name: string,
+  attributes: Record<string, string | number>,
+  operation: (span: Span) => Promise<T>
+): Promise<T> {
+  const interaction = beginInteraction(name, { attributes });
+  try {
+    return await interaction.span.run(() => operation(interaction.span));
+  } catch (error) {
+    interaction.span.error(error);
+    throw error;
+  } finally {
+    interaction.end();
+  }
+}
+
 export function createDriveRedesignHost(options: {
   userId: Accessor<string | undefined>;
   projectId: Accessor<string | undefined>;
@@ -115,11 +140,15 @@ export function createDriveRedesignHost(options: {
     },
   });
 
-  const refreshDriveQueries = async (includeFolders: boolean) => {
-    await Promise.allSettled([
-      refreshActiveGraphqlSoupQueries(),
-      includeFolders ? refreshActiveGraphqlFoldersQueries() : Promise.resolve(),
-    ]);
+  const refreshDriveQueries = async (includeFolders: boolean, span?: Span) => {
+    const refresh = () =>
+      Promise.allSettled([
+        refreshActiveGraphqlSoupQueries({ trace: span }),
+        includeFolders
+          ? refreshActiveGraphqlFoldersQueries(span)
+          : Promise.resolve(),
+      ]);
+    await (span ? span.span('drive.refresh', refresh) : refresh());
   };
 
   const showUndoToast = (
@@ -162,6 +191,22 @@ export function createDriveRedesignHost(options: {
     }
     return undefined;
   };
+
+  // The undo manager calls its executors from its own queue, so the
+  // running drive.undo span reaches their reads through this slot.
+  let undoSpan: Span | undefined;
+  const runUndo = (run: () => ReturnType<DriveUndoManager['undoLatest']>) =>
+    driveOperation('drive.undo', {}, async (span) => {
+      // A second Undo while one runs is refused as busy: leave the running
+      // one's span in place.
+      const claimed = undoSpan === undefined;
+      if (claimed) undoSpan = span;
+      try {
+        reportUndoOutcome(await run());
+      } finally {
+        if (claimed) undoSpan = undefined;
+      }
+    });
 
   const undo = createDriveUndoManager({
     undoMove: async (
@@ -216,7 +261,7 @@ export function createDriveRedesignHost(options: {
         }
       }
       if (movedAny) {
-        await refreshDriveQueries(touchedFolders);
+        await refreshDriveQueries(touchedFolders, undoSpan);
       }
       return {
         failedItems,
@@ -242,7 +287,10 @@ export function createDriveRedesignHost(options: {
       if (restoredAny) {
         await Promise.allSettled([
           invalidateDeletedItems(),
-          refreshDriveQueries(items.some((item) => item.type === 'project')),
+          refreshDriveQueries(
+            items.some((item) => item.type === 'project'),
+            undoSpan
+          ),
         ]);
       }
       return { failedItems };
@@ -266,7 +314,7 @@ export function createDriveRedesignHost(options: {
           } as EntityData,
           newName: previousName,
         });
-        await refreshDriveQueries(entity.type === 'project');
+        await refreshDriveQueries(entity.type === 'project', undoSpan);
         return result.success;
       } catch {
         return false;
@@ -296,14 +344,14 @@ export function createDriveRedesignHost(options: {
     }
   };
 
-  const runUndoById = async (id: string) => {
-    const result = await undo.undoById(id);
-    reportUndoOutcome(result);
-  };
+  const runUndoById = (id: string) => runUndo(() => undo.undoById(id));
 
   const canMutateEntity = (entity: EntityData): boolean => {
     const viewer = options.userId();
     if (!viewer) return false;
+    if (entity.type === 'project' && isOptimisticFolderId(entity.id)) {
+      return false;
+    }
     if (entity.type === 'database') return entity.grant === 'owner';
     if (entity.type === 'form') return entity.ownerId === viewer;
     return entity.ownerId === viewer;
@@ -314,8 +362,8 @@ export function createDriveRedesignHost(options: {
     parentId: string | null
   ): Promise<string | undefined> => {
     const trimmed = name.trim();
-    if (!trimmed) return undefined;
-    const tempId = `optimistic-folder-${crypto.randomUUID()}`;
+    if (!trimmed || isOptimisticFolderId(parentId)) return undefined;
+    const tempId = `${OPTIMISTIC_FOLDER_ID_PREFIX}${crypto.randomUUID()}`;
     const nowIso = new Date().toISOString();
     options.optimisticFolders?.beginCreate({
       id: tempId,
@@ -403,10 +451,17 @@ export function createDriveRedesignHost(options: {
   const moveEntitiesWithUndo = async (
     entities: readonly EntityData[],
     destinationFolderId: string | null,
-    destinationName: string
+    destinationName: string,
+    span?: Span
   ): Promise<boolean> => {
-    if (entities.length === 0) return false;
-    const mutable = [...entities];
+    if (entities.length === 0 || isOptimisticFolderId(destinationFolderId)) {
+      return false;
+    }
+    const mutable = entities.filter(
+      (entity) =>
+        !(entity.type === 'project' && isOptimisticFolderId(entity.id))
+    );
+    if (mutable.length === 0) return false;
     const folderIds = mutable
       .filter((entity) => entity.type === 'project')
       .map((entity) => entity.id);
@@ -414,40 +469,68 @@ export function createDriveRedesignHost(options: {
       options.optimisticFolders?.beginMove(folderIds, destinationFolderId);
     }
 
-    const succeededUndoItems: MoveUndoItem[] = [];
+    const succeededEntities: EntityData[] = [];
     const failedFolderIds: string[] = [];
-    let movedCount = 0;
     let failedCount = 0;
-    let movedAnyFolder = false;
 
-    // Execute per item through Macro's shared move/remove mutations so every
-    // entity type (documents, folders, chats, emails, databases, forms) keeps
-    // full GraphQL + REST Soup cache invalidation AND preserves per-item Undo
-    // even when a mixed batch partially fails.
-    const outcomes = await Promise.allSettled(
-      mutable.map(async (entity) => {
-        if (destinationFolderId === null) {
-          await removeFromProject.mutateAsync({
-            entities: [{ ...entity, name: entity.name || entity.id }],
-          });
-        } else {
-          await moveEntities([entity], {
-            id: destinationFolderId,
-            name: destinationName,
-          });
-        }
-        return entity;
-      })
-    );
-
-    outcomes.forEach((outcome, index) => {
-      const entity = mutable[index];
-      if (outcome.status !== 'fulfilled') {
-        failedCount += 1;
-        if (entity.type === 'project') failedFolderIds.push(entity.id);
-        return;
+    // Send a single bulk move/remove request first so multi-selecting N items
+    // executes one network round-trip and one Soup refresh. Only if the batch
+    // fails and has multiple items do we fall back item-by-item to salvage
+    // partial successes and keep Undo accurate.
+    const executeBatch = async (batch: EntityData[]) => {
+      if (destinationFolderId === null) {
+        await removeFromProject.mutateAsync({
+          entities: batch.map((entity) => ({
+            ...entity,
+            name: entity.name || entity.id,
+          })),
+          // TanStack admits the mutation after a microtask, outside the
+          // running span: carry it explicitly.
+          parentSpan: span,
+        });
+      } else {
+        await moveEntities(batch, {
+          id: destinationFolderId,
+          name: destinationName,
+        });
       }
-      movedCount += 1;
+    };
+
+    try {
+      await executeBatch(mutable);
+      succeededEntities.push(...mutable);
+    } catch {
+      if (mutable.length === 1) {
+        failedCount = 1;
+        if (mutable[0].type === 'project') failedFolderIds.push(mutable[0].id);
+      } else {
+        const moveEach = () =>
+          Promise.allSettled(
+            mutable.map(async (entity) => {
+              await executeBatch([entity]);
+              return entity;
+            })
+          );
+        // The batch failed after an await: re-enter the operation's span so
+        // the per-item retries stay in its trace.
+        const outcomes = await (span
+          ? span.span('drive.move_fallback', moveEach)
+          : moveEach());
+        outcomes.forEach((outcome, index) => {
+          const entity = mutable[index];
+          if (outcome.status === 'fulfilled') {
+            succeededEntities.push(entity);
+          } else {
+            failedCount += 1;
+            if (entity.type === 'project') failedFolderIds.push(entity.id);
+          }
+        });
+      }
+    }
+
+    const succeededUndoItems: MoveUndoItem[] = [];
+    let movedAnyFolder = false;
+    for (const entity of succeededEntities) {
       if (entity.type === 'project') movedAnyFolder = true;
       const undoType = toUndoableType(entity.type);
       const previousProjectId = getEntityProjectId(entity) || null;
@@ -457,7 +540,10 @@ export function createDriveRedesignHost(options: {
           previousProjectId,
         });
       }
-    });
+    }
+    const movedCount = succeededEntities.length;
+    span?.setAttr('drive.moved_count', movedCount);
+    span?.setAttr('drive.failed_count', failedCount);
 
     if (failedFolderIds.length > 0) {
       options.optimisticFolders?.rollbackMove(failedFolderIds);
@@ -468,7 +554,11 @@ export function createDriveRedesignHost(options: {
       // mutation's own `onSettled` handler; only refresh GraphQL folders when
       // a folder reparented so we avoid a duplicate reflow flash.
       if (movedAnyFolder) {
-        await refreshActiveGraphqlFoldersQueries();
+        await (span
+          ? span.span('drive.refresh_folders', () =>
+              refreshActiveGraphqlFoldersQueries(span)
+            )
+          : refreshActiveGraphqlFoldersQueries());
       }
       const message =
         destinationFolderId === null
@@ -544,7 +634,8 @@ export function createDriveRedesignHost(options: {
   };
 
   const trashEntitiesWithUndo = async (
-    entities: readonly EntityData[]
+    entities: readonly EntityData[],
+    span?: Span
   ): Promise<boolean> => {
     if (entities.length === 0) return false;
     const softTrashable: { entity: EntityData; ref: EntityRefInput }[] = [];
@@ -574,7 +665,7 @@ export function createDriveRedesignHost(options: {
 
     if (softTrashable.length > 0) {
       const outcomes = await Promise.allSettled(
-        softTrashable.map(({ ref }) => trashEntity(ref))
+        softTrashable.map(({ ref }) => trashEntity(ref, undefined, span))
       );
       const failedFolders: string[] = [];
       outcomes.forEach((outcome, index) => {
@@ -597,12 +688,20 @@ export function createDriveRedesignHost(options: {
         options.optimisticFolders?.rollbackTrash(failedFolders);
       }
 
+      span?.setAttr('drive.trashed_count', trashedCount);
       if (trashedCount > 0) {
+        // `trashEntity` already revalidated the Soup lists from the write's
+        // cache effects (FE-58); only the folder tree and Trash read again.
+        const refreshTrashedFolders = async () => {
+          if (!trashedRefs.some((item) => item.type === 'project')) return;
+          const refresh = () => refreshActiveGraphqlFoldersQueries(span);
+          await (span
+            ? span.span('drive.refresh_folders', refresh)
+            : refresh());
+        };
         await Promise.allSettled([
           invalidateDeletedItems(),
-          refreshDriveQueries(
-            trashedRefs.some((item) => item.type === 'project')
-          ),
+          refreshTrashedFolders(),
         ]);
         options.onTrashCompleted?.(trashedRefs.map((item) => item.id));
         const undoId = undo.recordTrash(trashedRefs);
@@ -681,9 +780,25 @@ export function createDriveRedesignHost(options: {
       createFolderInline,
       openCreateFolderWithFiles,
       renameEntityInline,
-      moveEntitiesWithUndo,
+      moveEntitiesWithUndo: (entities, destinationFolderId, destinationName) =>
+        driveOperation(
+          'drive.move',
+          { 'drive.item_count': entities.length },
+          (span) =>
+            moveEntitiesWithUndo(
+              entities,
+              destinationFolderId,
+              destinationName,
+              span
+            )
+        ),
       openMoveDialog,
-      trashEntitiesWithUndo,
+      trashEntitiesWithUndo: (entities) =>
+        driveOperation(
+          'drive.trash',
+          { 'drive.item_count': entities.length },
+          (span) => trashEntitiesWithUndo(entities, span)
+        ),
       toggleStarEntities: async (entities) => {
         await favoriteAction.execute([...entities]);
       },
@@ -699,12 +814,18 @@ export function createDriveRedesignHost(options: {
           toast.failure(t('entityActions.toastFavoritesUpdateFailed'));
         }
       },
-      duplicateEntities: async (entities) => {
-        await duplicateAction.execute([...entities]);
-        await refreshDriveQueries(
-          entities.some((entity) => entity.type === 'project')
-        );
-      },
+      duplicateEntities: (entities) =>
+        driveOperation(
+          'drive.duplicate',
+          { 'drive.item_count': entities.length },
+          async (span) => {
+            await duplicateAction.execute([...entities]);
+            await refreshDriveQueries(
+              entities.some((entity) => entity.type === 'project'),
+              span
+            );
+          }
+        ),
       shareEntities: (entities) => {
         fireAndForget(shareAction.execute([...entities]), 'drive-redesign');
       },
@@ -712,65 +833,97 @@ export function createDriveRedesignHost(options: {
         await copyLinkAction.execute([entity]);
       },
       createNewItem,
-      undoLatestWithToast: async () => {
-        const result = await undo.undoLatest();
-        reportUndoOutcome(result);
-      },
+      undoLatestWithToast: () => runUndo(() => undo.undoLatest()),
       canMutateEntity,
       openFolderInNewSplit: options.baseActions.openFolderInNewSplit,
-      askAi: async (context) => {
-        const selected = context?.selected ?? [];
-        if (selected.length === 1) {
-          const item = selected[0];
-          if (item.type === 'document') {
-            await openChatWithAgent({
-              type: 'document',
-              id: item.id,
-              name: item.name,
-              fileType: item.fileType,
+      askAi: (context) =>
+        driveOperation(
+          'drive.ask_ai',
+          { 'drive.selected_count': context?.selected?.length ?? 0 },
+          async () => {
+            const mentionForEntity = (
+              entity: EntityData
+            ): string | undefined => {
+              if (entity.type === 'document') {
+                return chatAttachmentMentionToMarkdown({
+                  documentId: entity.id,
+                  documentName: entity.name,
+                  blockName: fileTypeToBlockName(entity.fileType, true),
+                });
+              }
+              if (entity.type === 'project') {
+                return chatAttachmentMentionToMarkdown({
+                  documentId: entity.id,
+                  documentName: entity.name,
+                  blockName: 'project',
+                });
+              }
+              if (entity.type === 'chat' || entity.type === 'email') {
+                return chatAttachmentMentionToMarkdown({
+                  documentId: entity.id,
+                  documentName: entity.name,
+                  blockName: entity.type,
+                });
+              }
+              return undefined;
+            };
+
+            const selected = context?.selected ?? [];
+            const folder = context?.folder;
+            const query = context?.searchQuery?.trim();
+
+            // The session's instructions carry only fixed text and opaque ids.
+            // Item names and the search text, which people who share with the
+            // viewer can write, reach the agent in the user's own message below.
+            const location = context?.location;
+            const shareScope =
+              location?.kind === 'tab' &&
+              location.tab === 'shared' &&
+              context?.shareScope &&
+              context.shareScope !== 'all'
+                ? context.shareScope
+                : undefined;
+            const driveContext = {
+              tab: location?.kind === 'tab' ? location.tab : undefined,
+              shareScope,
+              folderId: folder?.id,
+              selected: selected
+                .slice(0, 10)
+                .map((item) => ({ id: item.id, type: item.type })),
+              moreSelected: Math.max(0, selected.length - 10),
+            };
+            const instructionParts = [
+              folder
+                ? 'The user opened this agent session from a folder in Macro Drive. Focus on finding, summarizing, answering questions about, or organizing items inside this folder.'
+                : 'The user opened this agent session from Macro Drive. Help them discuss, search, summarize, or organize the files and folders in the area they were viewing.',
+              `Drive context: ${JSON.stringify(driveContext)}`,
+            ];
+
+            // Seed the composer input with structured @mentions for the active
+            // selection or open folder so the user can immediately type a question.
+            const mentionTokens: string[] = [];
+            if (selected.length > 0) {
+              for (const item of selected.slice(0, 5)) {
+                const mention = mentionForEntity(item);
+                if (mention) mentionTokens.push(mention);
+              }
+            } else if (folder) {
+              const mention = mentionForEntity(folder);
+              if (mention) mentionTokens.push(mention);
+            }
+
+            const initialInputParts = [...mentionTokens];
+            if (query) initialInputParts.push(query);
+            const initialInput =
+              initialInputParts.length > 0
+                ? `${initialInputParts.join(' ')} `
+                : '';
+
+            await openChatWithInput(initialInput, {
+              instructions: instructionParts.join('\n\n'),
             });
-            return;
           }
-          if (item.type === 'project') {
-            await openChatWithAgent({
-              type: 'project',
-              id: item.id,
-              name: item.name,
-            });
-            return;
-          }
-          if (item.type === 'chat' || item.type === 'email') {
-            await openChatWithAgent({
-              type: item.type,
-              id: item.id,
-              name: item.name,
-            });
-            return;
-          }
-        }
-        if (selected.length > 1) {
-          const names = selected
-            .slice(0, 5)
-            .map((item) => item.name)
-            .join(', ');
-          const suffix =
-            selected.length > 5 ? ` (+${selected.length - 5} more)` : '';
-          await openChatWithInput(
-            `${t('drive.askAiSelectionPrompt')} ${names}${suffix} `
-          );
-          return;
-        }
-        if (context?.folder) {
-          await openChatWithAgent({
-            type: 'project',
-            id: context.folder.id,
-            name: context.folder.name,
-          });
-          return;
-        }
-        const query = context?.searchQuery?.trim();
-        await openChatWithInput(query ?? '');
-      },
+        ),
     },
   };
 }

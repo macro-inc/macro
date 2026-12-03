@@ -153,6 +153,7 @@ async fn channel_token_does_not_wait_for_media_or_recipient_notifications() {
         access_key: "test".into(),
         secret: "test".into(),
     });
+    allow_live_recording(&mut background_repo);
     configure_repository_clone(&service.repo, background_repo);
     let token = tokio::time::timeout(
         Duration::from_millis(200),
@@ -245,8 +246,14 @@ async fn ended_call_does_not_ring_recipients() {
     repo.expect_get_call_by_id()
         .times(1)
         .returning(|_| Box::pin(async { Ok(None) }));
+    repo.expect_get_call_recording()
+        .returning(|_| Box::pin(async { Ok(None) }));
     let mut rtc = MockCallRtcClient::new();
     rtc.expect_dispatch_transcription_agent()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(()) }));
+    // The call ended while the agent was dispatched, so it is taken out again.
+    rtc.expect_stop_transcription()
         .times(1)
         .returning(|_| Box::pin(async { Ok(()) }));
     rtc.expect_start_room_composite_egress().never();

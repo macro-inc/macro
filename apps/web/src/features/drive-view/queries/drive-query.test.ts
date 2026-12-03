@@ -394,6 +394,51 @@ describe('buildDriveSoupInput', () => {
       expect(filters?.formFilter).toBeUndefined();
     }
   });
+
+  it('narrows Shared with me to a share source on every listed kind', () => {
+    const shared = (source?: string) =>
+      request({
+        ...selection,
+        location: { kind: 'tab', tab: 'shared' },
+        facets: source ? { 'share-source': [source] } : {},
+      }).filters;
+    const notMine = not(lit({ owner: 'me' }));
+
+    for (const [source, literal] of [
+      ['direct', 'DIRECT'],
+      ['team_or_channel', 'TEAM_OR_CHANNEL'],
+    ] as const) {
+      const filters = shared(source);
+      expect(filters?.documentFilter, source).toEqual(
+        and(
+          NOT_TASK,
+          lit({ isEmailAttachment: false }),
+          notMine,
+          lit({ shareSource: literal })
+        )
+      );
+      // Catalog trees chain to the right: `include & (!mine & source)`.
+      const catalog = {
+        and: {
+          left: lit({ include: true }),
+          right: and(notMine, lit({ shareSource: literal })),
+        },
+      };
+      expect(filters?.databaseFilter, source).toEqual(catalog);
+      expect(filters?.formFilter, source).toEqual(catalog);
+    }
+
+    expect(JSON.stringify(shared())).not.toContain('shareSource');
+    expect(JSON.stringify(shared('unknown'))).not.toContain('shareSource');
+  });
+
+  it('ignores a share-source facet outside Shared with me', () => {
+    const owned = request({
+      ...selection,
+      facets: { 'share-source': ['direct'] },
+    });
+    expect(JSON.stringify(owned.filters)).not.toContain('shareSource');
+  });
 });
 
 describe('buildDriveSoupInput sort direction', () => {

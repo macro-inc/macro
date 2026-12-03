@@ -17,25 +17,38 @@ legacy workspace intact when the flag is off.
   `views/mobile/drive-redesign-mobile.tsx` (touch).
 - `core/`: pure models for folder/file ordering, Browse vs All files filtering,
   time buckets, extension-preserving rename ranges, Miller column paths, undo
-  entries, Trash hierarchy summaries, filter presets (`drive-filters.ts`), and
-  optimistic folder state (`drive-optimistic-folders.ts`).
-- `primitives/`: reactive view preferences, inline edit coordination, Quick
-  Look inspector state, undo manager, optimistic folder controller
-  (`drive-optimistic-folders.ts`), and agent teammate lookup
+  entries, Trash hierarchy summaries, filter presets and the folder
+  eligibility rule the list and provenance reads share (`drive-filters.ts`),
+  optimistic folder state (`drive-optimistic-folders.ts`), and Shared with me
+  provenance partitioning (`drive-share-provenance.ts`).
+- `primitives/`: reactive view preferences, inline edit coordination, undo
+  manager, optimistic folder controller (`drive-optimistic-folders.ts`), Ask AI
+  pending state (`drive-ask-ai.ts`), and agent teammate lookup
   (`use-drive-agents.ts`).
-- `components/redesign/drive-filter-bar.tsx` &
+- `drive-redesign-host.ts`: the redesign's writes. Move, Trash, Duplicate,
+  Undo (keyboard and toast), and Ask AI each run as one `drive.*`
+  interaction trace (`driveOperation`) that also times the reads after the
+  write. Trash reads only the folder tree and Trash again: `trashEntity`
+  already updated the Soup lists from the write's cache effects (FE-58).
+- `views/redesign/drive-filter-bar.tsx`,
+  `components/redesign/share-provenance-badge.tsx`, and
   `views/mobile/drive-redesign-mobile-filter-strip.tsx`: second-row Ask AI +
-  Type / People / Modified / Source filter bars for desktop and touch.
+  Type / People / Modified / Source (and, when tags exist, Tags on desktop)
+  filter bars, Shared with me scope switcher
+  (`All` / `Shared directly` / `Team & Channels`), and provenance badges for
+  desktop and touch.
 - `queries/`: Drive data sources, per-folder live contents adapter
-  (`drive-folder-contents.ts`), and paginated Trash adapter (`drive-trash.ts`).
+  (`drive-folder-contents.ts`), paginated Trash adapter (`drive-trash.ts`), and
+  batched viewer-relative share provenance lookup
+  (`drive-share-provenance.ts`).
 - `views/shared/use-drive-display-items.ts`: unified display model shared by
   desktop and touch views without crossing the FE-70 boundary.
 
 ## Scope
 
 - Owns: Drive browsing UI, folder hierarchy presentation, view modes
-  (List/Grid/Columns), Quick Look inspector, inline rename/create, undoable
-  moves/trash, Starred & Trash tabs.
+  (List/Grid/Columns), inline rename/create, undoable moves/trash, Starred &
+  Trash tabs.
 - Not here: GraphQL Soup list transport (`apps/web/src/lib/queries/soup/`),
   on-device GraphQL cache (`apps/web/src/lib/graphql-cache/`), Projects
   workspace (`apps/web/src/features/projects/`).

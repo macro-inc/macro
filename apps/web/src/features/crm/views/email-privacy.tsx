@@ -828,12 +828,7 @@ export function CrmEmailOptInBanner() {
       <Show when={source.query.isSuccess && !source.query.data?.enabled}>
         <div class="min-h-5 shrink-0 flex flex-wrap items-center justify-center gap-x-2 bg-accent/10 px-3 py-0.5 text-xs text-ink">
           <span>{t('crm.privacyBanner')}</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            data-owns-enter
-            onClick={() => setOpen(true)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
             {t('crm.privacyReview')}
           </Button>
         </div>

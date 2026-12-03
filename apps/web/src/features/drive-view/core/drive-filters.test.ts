@@ -3,6 +3,7 @@ import {
   DRIVE_CREATOR_PRESET_ME,
   DRIVE_CREATOR_PRESET_MY_AGENTS,
   DRIVE_CREATOR_PRESET_TEAM_AGENTS,
+  driveFolderFilter,
   isDriveCreatorPreset,
   isDriveModifiedPreset,
   matchesDateRange,
@@ -61,5 +62,56 @@ describe('drive-filters', () => {
     expect(matchesDateRange('2026-02-01T00:00:00.000Z', lastYear)).toBe(false);
     expect(matchesDateRange('2024-12-31T00:00:00.000Z', lastYear)).toBe(false);
     expect(matchesDateRange(undefined, lastYear)).toBe(false);
+  });
+});
+
+describe('driveFolderFilter', () => {
+  // Local times, so the folder and the anchor share a day in any time zone.
+  const TODAY = new Date(2026, 5, 15, 12);
+  const FOLDER = {
+    name: 'Quarterly Plans',
+    userId: 'user-bob',
+    updatedAt: new Date(2026, 5, 15, 9).toISOString(),
+  };
+  const filterFor = (
+    selection: Partial<{
+      scope: string;
+      search: string;
+      facets: Record<string, string[]>;
+    }>
+  ) =>
+    driveFolderFilter(
+      { scope: 'default', search: '', facets: {}, ...selection },
+      { userId: 'user-alice' },
+      TODAY
+    );
+
+  it('shows top-level folders when only the share source is set', () => {
+    const filter = filterFor({ facets: { 'share-source': ['direct'] } });
+    expect(filter.flattens).toBe(false);
+    expect(filter.excludesFolders).toBe(false);
+    expect(filter.matches(FOLDER)).toBe(true);
+  });
+
+  it('hides every folder under a Type or Tags filter or attachments', () => {
+    expect(filterFor({ facets: { type: ['pdf'] } }).excludesFolders).toBe(true);
+    expect(filterFor({ facets: { tags: ['t1'] } }).excludesFolders).toBe(true);
+    expect(filterFor({ scope: 'attachments' }).excludesFolders).toBe(true);
+  });
+
+  it('flattens and narrows folders by search, creator and Modified', () => {
+    const search = filterFor({ search: 'plans' });
+    expect(search.flattens).toBe(true);
+    expect(search.matches(FOLDER)).toBe(true);
+    expect(filterFor({ search: 'budget' }).matches(FOLDER)).toBe(false);
+    expect(
+      filterFor({ facets: { 'created-by': ['__me__'] } }).matches(FOLDER)
+    ).toBe(false);
+    expect(filterFor({ facets: { modified: ['today'] } }).matches(FOLDER)).toBe(
+      true
+    );
+    expect(
+      filterFor({ facets: { modified: ['last-year'] } }).matches(FOLDER)
+    ).toBe(false);
   });
 });

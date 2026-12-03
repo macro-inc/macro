@@ -9,7 +9,10 @@ use item_filters::ast::form::{FormLiteral, form_filter_names_hidden, form_filter
 use models_pagination::SimpleSortMethod;
 use recursion::CollapsibleExt;
 
-use super::{name_sort_column, nullable_eq, push_not_inward, sql_string_literal};
+use super::{
+    ShareSourceSlots, name_sort_column, nullable_eq, push_not_inward, sql_string_literal,
+    uuid_share_source_sql,
+};
 
 pub(in crate::outbound::pg_soup_repo) use item_filters::ast::form::forms_requested as form_opted_in;
 
@@ -64,6 +67,7 @@ pub(super) fn form_candidates_named(filter: Option<&Expr<FormLiteral>>) -> bool 
 /// The filter's predicate on `fm`, appended to the arm's `WHERE`.
 pub(in crate::outbound::pg_soup_repo) fn build_form_filter(
     filter: Option<&Expr<FormLiteral>>,
+    share_source_slots: Option<ShareSourceSlots>,
 ) -> String {
     let Some(expr) = filter else {
         return String::new();
@@ -72,12 +76,12 @@ pub(in crate::outbound::pg_soup_repo) fn build_form_filter(
         ExprFrame::And(a, b) => format!("({a} AND {b})"),
         ExprFrame::Or(a, b) => format!("({a} OR {b})"),
         ExprFrame::Not(a) => format!("(NOT {a})"),
-        ExprFrame::Literal(literal) => form_literal_sql(&literal),
+        ExprFrame::Literal(literal) => form_literal_sql(&literal, share_source_slots),
     });
     format!(" AND {predicate}")
 }
 
-fn form_literal_sql(literal: &FormLiteral) -> String {
+fn form_literal_sql(literal: &FormLiteral, share_source_slots: Option<ShareSourceSlots>) -> String {
     match literal {
         FormLiteral::Include => "TRUE".to_owned(),
         FormLiteral::Id(id) => format!("fm.id = '{id}'"),
@@ -92,6 +96,9 @@ fn form_literal_sql(literal: &FormLiteral) -> String {
         FormLiteral::Trashed(false) => "fm.trashed_at IS NULL".to_owned(),
         FormLiteral::HiddenInDrive(hidden) => {
             format!("fm.is_hidden_in_drive = {hidden}")
+        }
+        FormLiteral::ShareSource(source) => {
+            uuid_share_source_sql("fm.id", "form", *source, share_source_slots)
         }
     }
 }

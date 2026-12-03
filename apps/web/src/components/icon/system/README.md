@@ -155,6 +155,7 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Share | `../share.svg` |
 | Download | `regular/download-simple.svg` |
 | Delete / Trash | `regular/trash-simple.svg` |
+| Discard draft | `regular/x-circle.svg` |
 | Favorite / Unfavorite | `regular/star.svg` |
 | Change icon | `regular/paint-brush.svg` |
 | Add tag | `regular/tag.svg` |

@@ -5521,6 +5521,12 @@ input GraphqlDatabaseLiteral @oneOf {
 	(`false`).
 	"""
 	hiddenInDrive: Boolean
+	"""
+	Match databases by how the viewer holds a grant on them: by name or
+	in a direct message, or only through a team or channel. A database
+	reached only through a form over it matches neither.
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -5795,6 +5801,10 @@ input GraphqlDocumentLiteral @oneOf {
 	Case-insensitive substring of the document name.
 	"""
 	nameContains: String
+	"""
+	Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -6995,6 +7005,11 @@ input GraphqlFormLiteral @oneOf {
 	Match forms kept out of Drive (`true`) or not (`false`).
 	"""
 	hiddenInDrive: Boolean
+	"""
+	Match forms by how the viewer holds a grant on them: by name or in a
+	direct message, or only through a team or channel.
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -8415,6 +8430,10 @@ input GraphqlProjectLiteral @oneOf {
 	The updated at option.
 	"""
 	updatedAt: GraphqlDateLiteral
+	"""
+	Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -9636,6 +9655,20 @@ enum GraphqlShareProvenanceKind {
 	Shared with a team the viewer belongs to.
 	"""
 	TEAM
+}
+
+"""
+GraphQL input representing viewer-relative share provenance filtering.
+"""
+enum GraphqlShareSource {
+	"""
+	Shared directly with the viewer (direct person share, `@mention`, or DM).
+	"""
+	DIRECT
+	"""
+	Shared through a team or non-DM channel, and not also shared directly.
+	"""
+	TEAM_OR_CHANNEL
 }
 
 """

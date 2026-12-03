@@ -3,7 +3,6 @@ import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
-import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import RobotIcon from '@icon/system/regular/robot.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
@@ -20,10 +19,11 @@ import {
   isDriveCreatorPreset,
 } from '../../core/drive-filters';
 import {
-  DRIVE_TYPE_FILTER_OPTIONS,
   driveModifiedFilterOptions,
+  driveTypeFilterOptions,
   useDriveFilters,
 } from '../../filters/use-drive-filters';
+import { createDriveAskAi } from '../../primitives/drive-ask-ai';
 import { folderToProjectEntity } from '../shared/use-drive-display-items';
 
 type ActiveMobileFilterSheet = 'type' | 'created-by' | 'modified' | 'scope';
@@ -38,7 +38,7 @@ export function DriveMobileFilterStrip() {
   const { host, agents } = useDriveRedesign();
   const filters = useDriveFilters();
   const [sheet, setSheet] = createSignal<ActiveMobileFilterSheet | undefined>();
-  const [askingAi, setAskingAi] = createSignal(false);
+  const askAi = createDriveAskAi(host.askAi, 'drive-mobile-ask-ai');
 
   const activeFolder = createMemo(() => {
     const id = state.projectId();
@@ -47,13 +47,13 @@ export function DriveMobileFilterStrip() {
     return found ? folderToProjectEntity(found) : undefined;
   });
 
+  const typeOptions = createMemo(() => driveTypeFilterOptions());
   const selectedTypeIds = () => filters.selectedIds('type');
   const typeLabel = () => {
     const ids = selectedTypeIds();
     if (ids.length === 0) return t('drive.filterTypeLabel');
     const first =
-      DRIVE_TYPE_FILTER_OPTIONS.find((opt) => opt.id === ids[0])?.label ??
-      ids[0];
+      typeOptions().find((opt) => opt.id === ids[0])?.label ?? ids[0];
     return ids.length === 1 ? first : `${first} +${ids.length - 1}`;
   };
 
@@ -86,23 +86,13 @@ export function DriveMobileFilterStrip() {
     return t('drive.filterSourceLabel');
   };
 
-  const handleAskAi = () => {
-    if (askingAi()) return;
-    setAskingAi(true);
-    fireAndForget(
-      (async () => {
-        try {
-          await host.askAi({
-            folder: activeFolder(),
-            searchQuery: state.value().search,
-          });
-        } finally {
-          setAskingAi(false);
-        }
-      })(),
-      'drive-mobile-ask-ai'
-    );
-  };
+  const handleAskAi = () =>
+    askAi.ask({
+      folder: activeFolder(),
+      location: state.value().location,
+      shareScope: filters.shareScope(),
+      searchQuery: state.value().search,
+    });
 
   const myAgentCount = () => agents?.myAgents().length ?? 0;
   const teamAgentCount = () => agents?.teamAgents().length ?? 0;
@@ -118,7 +108,7 @@ export function DriveMobileFilterStrip() {
         <button
           type="button"
           data-testid="drive-mobile-ask-ai"
-          disabled={askingAi()}
+          disabled={askAi.pending()}
           class="island inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border border-accent/35 bg-accent/14 px-3 text-xs font-semibold text-accent disabled:opacity-50"
           onClick={handleAskAi}
         >
@@ -187,7 +177,7 @@ export function DriveMobileFilterStrip() {
                     {t('drive.filterTypeLabel')}
                   </MobileDrawer.Label>
                   <MobileDrawer.Section>
-                    <For each={DRIVE_TYPE_FILTER_OPTIONS}>
+                    <For each={typeOptions()}>
                       {(option) => (
                         <MobileFilterDrawer.Option
                           selectionMode="multiple"
@@ -211,23 +201,25 @@ export function DriveMobileFilterStrip() {
                     {t('drive.filterQuickPicks')}
                   </MobileDrawer.Label>
                   <MobileDrawer.Section>
-                    <MobileFilterDrawer.Option
-                      selectionMode="multiple"
-                      checked={filters.isSelected(
-                        'created-by',
-                        DRIVE_CREATOR_PRESET_ME
-                      )}
-                      onChange={(checked) =>
-                        filters.setSelected(
+                    <Show when={!filters.isShared()}>
+                      <MobileFilterDrawer.Option
+                        selectionMode="multiple"
+                        checked={filters.isSelected(
                           'created-by',
-                          DRIVE_CREATOR_PRESET_ME,
-                          checked
-                        )
-                      }
-                      icon={<UserIcon class="size-4 text-ink-muted" />}
-                    >
-                      {t('drive.filterCreatedByMe')}
-                    </MobileFilterDrawer.Option>
+                          DRIVE_CREATOR_PRESET_ME
+                        )}
+                        onChange={(checked) =>
+                          filters.setSelected(
+                            'created-by',
+                            DRIVE_CREATOR_PRESET_ME,
+                            checked
+                          )
+                        }
+                        icon={<UserIcon class="size-4 text-ink-muted" />}
+                      >
+                        {t('drive.filterCreatedByMe')}
+                      </MobileFilterDrawer.Option>
+                    </Show>
                     <MobileFilterDrawer.Option
                       selectionMode="multiple"
                       checked={filters.isSelected(

@@ -1,3 +1,10 @@
+export const OPTIMISTIC_FOLDER_ID_PREFIX = 'optimistic-folder-';
+
+/** Returns true while a newly created folder still carries its client placeholder ID. */
+export function isOptimisticFolderId(id: string | null | undefined): boolean {
+  return Boolean(id?.startsWith(OPTIMISTIC_FOLDER_ID_PREFIX));
+}
+
 export type OptimisticFolderRecord = {
   readonly id: string;
   readonly name: string;
