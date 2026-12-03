@@ -58,6 +58,7 @@ import { CalendarCallSidebar } from '../calendar-call-sidebar';
 import { useCalendarFocus } from '../calendar-focus-target';
 import { CALENDAR_TOUR } from '../tour';
 import { CalendarBookingLinksSection } from '../views/booking-links-section';
+import { CalendarTasksSection } from '../views/tasks-section';
 import { MobileCalendarSidebar } from '../views/mobile/calendar-sidebar';
 import {
   CalendarCreateBookingLinkItem,
@@ -617,6 +618,7 @@ function DesktopCalendarSidebar() {
         >
           <CalendarMiniCalendar />
         </ViewSidebar.Section>
+        <CalendarTasksSection />
         <CalendarBookingLinksSection />
         <UpcomingEventsSection />
         <CalendarSourcesSection />

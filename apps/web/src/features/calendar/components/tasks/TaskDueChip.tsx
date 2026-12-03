@@ -1,0 +1,49 @@
+import { t } from '@app/lib/i18n';
+import FlagIcon from '@icon/system/regular/flag.svg';
+import { cn } from '@ui/utils/classname';
+import type { CalendarTask } from '../../core/calendar-task';
+import { TaskCheck } from './TaskCheck';
+
+/**
+ * A task's flag on its due day: its checkbox, its title and the due date's
+ * flag. The chip around it opens the task.
+ */
+export function TaskDueChip(props: {
+  task: CalendarTask;
+  overdue: boolean;
+  canComplete: boolean;
+  onComplete: () => void;
+}) {
+  const title = () => props.task.title || t('calendar.untitledTask');
+  return (
+    <span
+      class="calendar-task-due-content flex h-full min-w-0 items-center gap-1 px-1"
+      data-calendar-task-due={props.task.id}
+      data-completed={props.task.completed || undefined}
+    >
+      <TaskCheck
+        title={title()}
+        statusId={props.task.statusId}
+        completed={props.task.completed}
+        canComplete={props.canComplete}
+        onComplete={props.onComplete}
+        class="size-3.5"
+      />
+      <span class="calendar-event-title min-w-0 flex-1 truncate">
+        {title()}
+      </span>
+      <span
+        role="img"
+        aria-label={
+          props.overdue ? t('calendar.taskOverdue') : t('calendar.taskDue')
+        }
+        class={cn(
+          'flex shrink-0',
+          props.overdue ? 'text-failure' : 'text-ink-muted'
+        )}
+      >
+        <FlagIcon class="size-3" />
+      </span>
+    </span>
+  );
+}

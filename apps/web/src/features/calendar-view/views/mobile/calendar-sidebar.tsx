@@ -9,6 +9,7 @@ import { useCalendarNavigation } from '@app/features/calendar/context/calendar-n
 import { useSetCalendarColor } from '@app/features/calendar/hooks/use-calendar-color';
 import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { useHasTeammates } from '@app/features/calendar/hooks/use-team-ooo';
+import { useCalendarTasksFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { TEAM_OOO_SOURCE_ID } from '@app/features/calendar/types';
 import { calendarPeriodLabel } from '@app/features/calendar/utils/calendar-label';
 import { groupCalendarSourcesByAccount } from '@app/features/calendar/utils/calendar-source-groups';
@@ -36,6 +37,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button, Checkbox, CopyFeedback } from '@ui';
 import { createCopyState } from '@ui/utils/create-copy-state';
 import { batch, createSignal, For, Show } from 'solid-js';
+import { CalendarTasksList } from '../shared/calendar-tasks-list';
 
 const VIEWS = [
   'agenda',
@@ -44,6 +46,21 @@ const VIEWS = [
   'timeGridWeek',
   'dayGridMonth',
 ] as const;
+
+function MobileCalendarTasks() {
+  const enabled = useCalendarTasksFlag();
+  return (
+    <Show when={enabled()}>
+      <section aria-label={t('calendar.tasks')} class="flex flex-col gap-2">
+        <div class="flex items-center justify-between px-3 text-xs font-medium text-ink-extra-muted">
+          <span>{t('calendar.tasks')}</span>
+          <span class="font-normal">{t('calendar.tasksAssignedToMe')}</span>
+        </div>
+        <CalendarTasksList />
+      </section>
+    </Show>
+  );
+}
 
 function MobileBookingLinks() {
   const user = useUserId();
@@ -228,6 +245,7 @@ export function MobileCalendarSidebar() {
                     )}
                   </For>
                 </ViewSidebar.Nav>
+                <MobileCalendarTasks />
                 <section
                   aria-label={t('calendar.calendars')}
                   class="flex flex-col gap-2"
