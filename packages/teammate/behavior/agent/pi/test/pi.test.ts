@@ -103,6 +103,8 @@ const rig = async ({
   skills = [],
   job,
   notes = async () => undefined,
+  now = () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
+  ownerZone = async () => undefined,
 }: {
   readonly budgetUsd?: number;
   readonly maxTurns?: number;
@@ -116,6 +118,9 @@ const rig = async ({
   readonly job?: string;
   /** The wake's notes (the steer area's), asked after each tool call. */
   readonly notes?: (wakeId: string) => Promise<string | undefined>;
+  /** The clock and the owner's zone every session's `<current_time>` reads. */
+  readonly now?: () => Temporal.Instant;
+  readonly ownerZone?: () => Promise<string | undefined>;
 } = {}) => {
   const runtime = await emptyRuntime();
   const faux = fauxProvider({
@@ -139,6 +144,7 @@ const rig = async ({
     runtime: async () => runtime,
     agentDirectory: join(root, 'pi'),
     skills,
+    time: { now, ownerZone },
   });
   const sentHeaders: Record<string, string | null>[] = [];
   const told: string[] = [];
@@ -1026,4 +1032,48 @@ test('a job cut off mid-tool goes on in its session: the dangling call gets a re
     .filter((entry) => entry.type === 'label')
     .map(({ label }) => label);
   expect(labels).toEqual(['run-1', 'run-2']);
+});
+
+test("every prompt's system prompt says the time, and a session under way is sent only the new time", async () => {
+  const job = '0190e3b0-0000-7000-8000-0000000000f9';
+  let now = Temporal.Instant.from('2026-12-03T17:04:00Z');
+  let zone: string | undefined;
+  const { agent, faux } = await rig({
+    job,
+    now: () => now,
+    ownerZone: async () => zone,
+  });
+  // Each model call's system messages, as their sections.
+  const seen: unknown[][] = [];
+  const answer = (context: { readonly messages: readonly object[] }) => {
+    seen.push(
+      context.messages
+        .filter((message) => Reflect.get(message, 'role') === 'system')
+        .map((message) => Reflect.get(message, 'sections'))
+    );
+    return fauxAssistantMessage('done');
+  };
+  faux.setResponses([answer, answer]);
+  await agent.wake(wake());
+  // The owner said where they are between the job's two runs.
+  now = Temporal.Instant.from('2026-12-03T18:30:00Z');
+  zone = 'America/New_York';
+  await agent.wake(wake());
+  const first = expect.objectContaining({
+    preamble: systemPrompt,
+    current_time: expect.stringContaining(
+      "It is Thursday, December 3, 2026 at 5:04 PM UTC. You don't know your owner's time zone yet."
+    ),
+  });
+  expect(seen).toEqual([
+    [first],
+    [
+      first,
+      {
+        current_time: expect.stringContaining(
+          "It is Thursday, December 3, 2026 at 6:30 PM UTC. Your owner's time zone is America/New_York, where it is Thursday, December 3, 2026 at 1:30 PM EST."
+        ),
+      },
+    ],
+  ]);
 });

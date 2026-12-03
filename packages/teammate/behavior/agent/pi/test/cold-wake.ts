@@ -43,6 +43,10 @@ const agent = agentPi({
     runtime: async () => runtime,
     agentDirectory: join(root, 'pi'),
     skills: [],
+    time: {
+      now: () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
+      ownerZone: async () => undefined,
+    },
   }),
   sessions: sessionFiles({
     directory: join(root, 'sessions'),

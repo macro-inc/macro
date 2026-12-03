@@ -171,6 +171,10 @@ const solveWithFallback = async (
     runtime: async () => runtime,
     agentDirectory: join(directory, 'pi'),
     skills: [],
+    time: {
+      now: () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
+      ownerZone: async () => undefined,
+    },
   });
   const spent: object[] = [];
   const run = sideRuns({

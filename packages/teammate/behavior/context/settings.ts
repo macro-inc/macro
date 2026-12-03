@@ -22,8 +22,13 @@ export const Settings = z.object({
   /** The name and email the agent commits under. The name is also what it answers to on a call. */
   name: z.string().min(1),
   email: z.string().min(1),
-  /** The zone a wall-clock time means: the owner's day, not the machine's. An IANA zone. */
-  timeZone: z.string().min(1),
+  /**
+   * The owner's time zone, an IANA name, once they have said which it is
+   * (`setOwnerTimeZone`): the zone a wall-clock time means, and the owner's
+   * day. Missing, or `UTC` (what Create writes before anyone has asked),
+   * means not known yet; an owner on UTC is `Etc/UTC`. See `ownerTimeZone`.
+   */
+  timeZone: z.string().min(1).optional(),
   /** The most one run may spend, in USD; 5 if unset (`behavior/agent/budget.ts`). */
   budgetUsdPerRun: z.number().positive().optional(),
   /** The most the owner's day may spend, in USD; no wake starts past it until the next day. 50 if unset. */
@@ -92,3 +97,69 @@ export const settingsSection = (unknownKeys: readonly string[]): string =>
   unknownKeys.length === 0
     ? ''
     : fill(sectionText, { keys: unknownKeys.join(', ') });
+
+/** What Create writes for `timeZone` (`crates/agent_git`) before the owner has said where they are. */
+const notAskedYet = 'UTC';
+
+/** Whether `name` is a time zone the runtime can read times in. */
+export const isTimeZone = (name: string): boolean => {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The owner's time zone as `agent.json` records it, or undefined while it
+ * isn't known: missing, Create's `UTC`, or a name that is no zone. The one
+ * source of the owner's zone: the owner's day (`Config.timeZone`) and every
+ * prompt's `<current_time>` read it.
+ */
+export const ownerTimeZone = (
+  timeZone: string | undefined
+): string | undefined =>
+  timeZone === undefined || timeZone === notAskedYet || !isTimeZone(timeZone)
+    ? undefined
+    : timeZone;
+
+const ZoneOnly = z.object({ timeZone: z.string().optional() });
+
+/**
+ * The owner's time zone in `agent.json`'s text, read as each prompt starts,
+ * so one recorded mid-run is used at once. Undefined for a file that is
+ * missing or isn't JSON, as for a zone that isn't known.
+ */
+export const ownerTimeZoneIn = (
+  text: string | undefined
+): string | undefined => {
+  if (text === undefined) return undefined;
+  try {
+    const parsed = ZoneOnly.safeParse(JSON.parse(text));
+    return parsed.success ? ownerTimeZone(parsed.data.timeZone) : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * `agent.json`'s text with the owner's time zone set to `timeZone`, every
+ * other key kept. `UTC` is written `Etc/UTC`, since a bare `UTC` means not
+ * asked yet. Throws for a name that is no time zone, or a file that isn't a
+ * JSON object.
+ */
+export const withOwnerTimeZone = (
+  text: string | undefined,
+  timeZone: string
+): string => {
+  if (!isTimeZone(timeZone))
+    throw new Error(
+      `${timeZone} is not a time zone: give an IANA name, such as America/New_York`
+    );
+  const settings = z
+    .record(z.string(), z.unknown())
+    .parse(text === undefined ? {} : JSON.parse(text));
+  const recorded = timeZone === notAskedYet ? 'Etc/UTC' : timeZone;
+  return `${JSON.stringify({ ...settings, timeZone: recorded }, null, 2)}\n`;
+};

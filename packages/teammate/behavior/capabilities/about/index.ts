@@ -9,10 +9,11 @@
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Base } from '../../context/index.ts';
+import { ownerTimeZoneIn, withOwnerTimeZone } from '../../context/settings.ts';
 import { aboutFacts } from './context.ts';
 import { type AboutMe, type AboutPorts, picture } from './picture.ts';
 
-export type AboutNeeds = Pick<Base, 'config' | 'trace'> & {
+export type AboutNeeds = Pick<Base, 'config' | 'trace' | 'disk'> & {
   readonly about: AboutPorts;
 };
 
@@ -36,12 +37,32 @@ export const aboutMe = (context: AboutNeeds): Promise<AboutMe> =>
     return about;
   });
 
+/**
+ * Records your owner's time zone once they have told you where they are:
+ * an IANA name, such as `America/New_York` or `Europe/Paris` (`Etc/UTC` for
+ * UTC). From the next prompt on, you are shown the time there, and a time
+ * they give without a zone is theirs. Throws for a name that isn't a time
+ * zone. Returns the zone recorded.
+ */
+export const setOwnerTimeZone = (
+  context: AboutNeeds,
+  { timeZone }: { readonly timeZone: string }
+): Promise<{ readonly timeZone: string }> =>
+  context.trace('agent.owner_time_zone', async (span) => {
+    const file = context.config.settings;
+    const text = withOwnerTimeZone(await context.disk.read(file), timeZone);
+    await context.disk.write(file, text);
+    const recorded = ownerTimeZoneIn(text) ?? timeZone;
+    span.set('agent.time_zone', recorded);
+    return { timeZone: recorded };
+  });
+
 export const aboutModule = module({
   name: 'about',
   summary:
-    'What you are and can do right now: your computer, email, Macro, tasks, connected apps, passwords, models and budget.',
+    "What you are and can do right now: your computer, email, Macro, tasks, connected apps, passwords, models and budget; and your owner's time zone.",
   file: import.meta.path,
-  functions: { aboutMe },
+  functions: { aboutMe, setOwnerTimeZone },
 });
 
 export const aboutCapabilities = behavior<AboutNeeds>().capability(aboutModule);

@@ -2,7 +2,7 @@ import { type Caps, capsOf } from '../agent/budget.ts';
 import type { Roles } from '../agent/roles.ts';
 import { defaultPoolSize } from '../capabilities/jobs/digest.ts';
 import { type McpCaps, mcpCapsOf } from '../capabilities/mcp/config.ts';
-import type { Settings } from './settings.ts';
+import { ownerTimeZone, type Settings } from './settings.ts';
 
 /**
  * The agent's settings that aren't secret. Everything that names a place, a person
@@ -42,7 +42,7 @@ export type Config = {
   readonly owner: string;
   /** The agent's git identity, which lives only in the environment of its processes. */
   readonly identity: { readonly name: string; readonly email: string };
-  /** The zone a wall-clock time means: the owner's day, not the machine's. */
+  /** The zone a wall-clock time means: the owner's day, not the machine's. The owner's zone in `agent.json` as the process started, UTC while it isn't known. */
   readonly timeZone: string;
   /**
    * Retention: days a per-run log is kept, lines kept in a JSONL log or a
@@ -107,6 +107,6 @@ export const config = ({
     return owner();
   },
   identity: { name: settings.name, email: settings.email },
-  timeZone: settings.timeZone,
+  timeZone: ownerTimeZone(settings.timeZone) ?? 'UTC',
   keep: { logDays: 30, logLines: 5000, historyLines: 1000, detailDays: 14 },
 });

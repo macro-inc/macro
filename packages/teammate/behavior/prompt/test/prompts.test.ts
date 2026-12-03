@@ -1,3 +1,4 @@
+import 'temporal-polyfill/global';
 import { expect, test } from 'bun:test';
 import { aboutSection } from '../../capabilities/about/prompt.ts';
 import { textInstructions } from '../../capabilities/browser/fast/text.ts';
@@ -50,6 +51,7 @@ import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
 import { ourMessage } from '../../capabilities/telemetry/failures.ts';
 import { settingsSection } from '../../context/settings.ts';
 import { charter } from '../charter.ts';
+import { currentTime } from '../current-time.ts';
 import { fill } from '../fill.ts';
 
 // Every prompt the agent and its side models are given, whole, for fixed
@@ -110,6 +112,12 @@ test('identity sections', () => {
   expect(introduce(true, packagedHello)).toMatchSnapshot(
     'introduce, described'
   );
+});
+
+test('current time', () => {
+  const now = Temporal.Instant.from('2026-12-03T17:04:00Z');
+  expect(currentTime(now, undefined)).toMatchSnapshot('zone not known');
+  expect(currentTime(now, 'America/New_York')).toMatchSnapshot('zone known');
 });
 
 test('what you are', () => {

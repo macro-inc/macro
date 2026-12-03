@@ -59,6 +59,10 @@ const rig = async ({
     runtime: async () => runtime,
     agentDirectory: join(root, 'pi'),
     skills: [],
+    time: {
+      now: () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
+      ownerZone: async () => undefined,
+    },
   });
   const copies = transcripts({
     live: sessions.file,
@@ -158,7 +162,12 @@ const collect = async (turn: AsyncIterable<string | ToolStart>) => {
 
 test("a call's brain is a Pi session on the call role: the call rules are its system prompt, it warms up first, and an answer streams out", async () => {
   const { brain, faux, events, sessions } = await rig();
-  const seen: { system?: string; model?: string; reasoning?: string }[] = [];
+  const seen: {
+    system?: string;
+    time?: string;
+    model?: string;
+    reasoning?: string;
+  }[] = [];
   const answer =
     (text: string): FauxResponseStep =>
     (context, options, _state, model) => {
@@ -169,6 +178,10 @@ test("a call's brain is a Pi session on the call role: the call rules are its sy
         system:
           system?.role === 'system'
             ? (system.sections?.preamble ?? undefined)
+            : undefined,
+        time:
+          system?.role === 'system'
+            ? (system.sections?.current_time ?? undefined)
             : undefined,
         model: model.id,
         reasoning: options?.reasoning,
@@ -192,6 +205,10 @@ test("a call's brain is a Pi session on the call role: the call rules are its sy
   );
   expect(seen[0]?.system).toContain('Be kind.');
   expect(seen[0]?.system).not.toContain(callId);
+  // What time it is, as every session is told.
+  expect(seen[1]?.time).toContain(
+    'It is Thursday, December 3, 2026 at 5:04 PM UTC.'
+  );
   expect(events.map(({ type }) => type)).toContain('brain.ready');
   expect(existsSync(sessions.file('call', callId))).toBe(true);
 });
