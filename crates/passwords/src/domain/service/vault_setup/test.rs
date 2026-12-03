@@ -459,7 +459,12 @@ async fn every_team_without_a_vault_is_set_up_before_its_first_save() {
     let closed = TeamId(Uuid::from_u128(2));
     let earlier = TeamId(Uuid::from_u128(3));
     *fixture.repository.live_teams.lock().unwrap() = vec![fixture.team, closed, earlier];
-    fixture.repository.closed_teams.lock().unwrap().insert(closed.0);
+    fixture
+        .repository
+        .closed_teams
+        .lock()
+        .unwrap()
+        .insert(closed.0);
     fixture
         .repository
         .vault_setups
@@ -473,14 +478,23 @@ async fn every_team_without_a_vault_is_set_up_before_its_first_save() {
         .await
         .expect("backfill pass");
     // Only the team that never asked: not a closed one, not one already set up.
-    assert_eq!(
-        setup_row(&fixture),
-        Some((VaultSetupState::SettingUp, 0))
+    assert_eq!(setup_row(&fixture), Some((VaultSetupState::SettingUp, 0)));
+    assert!(
+        !fixture
+            .repository
+            .vault_setups
+            .lock()
+            .unwrap()
+            .contains_key(&closed.0)
     );
-    assert!(!fixture.repository.vault_setups.lock().unwrap().contains_key(&closed.0));
 
     *fixture.setup.outcome.lock().unwrap() = Ok(Provisioned { created: true });
-    fixture.repository.setup_due.lock().unwrap().push(fixture.team);
+    fixture
+        .repository
+        .setup_due
+        .lock()
+        .unwrap()
+        .push(fixture.team);
     fixture
         .service
         .resume_vault_setup()

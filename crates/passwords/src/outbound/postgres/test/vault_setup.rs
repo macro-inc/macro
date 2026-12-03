@@ -324,7 +324,12 @@ async fn the_backfill_requests_setup_once_for_each_live_team_without_one(pool: P
     let asked = owned_team(&pool, "asked").await;
     let repository = PgRepository::new(pool).expect("repository");
     repository.close_team(closed).await.expect("close");
-    assert!(repository.request_vault_setup(asked).await.expect("request"));
+    assert!(
+        repository
+            .request_vault_setup(asked)
+            .await
+            .expect("request")
+    );
     repository
         .record_vault_setup(asked, VaultSetupState::Ready)
         .await
