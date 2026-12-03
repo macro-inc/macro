@@ -105,7 +105,7 @@ use agent_harness_outbound::notifications::IngressAgentSessionNotifier;
 use agent_harness_outbound::routing::RoutedContainerManager;
 use {agent_harness_outbound::runtime_registry::HarnessKeyedConnections, agent_harness_outbound::runtime_registry::RuntimeRegistry};
 use {agent_harness_outbound::tool_approvals::ReleaseHeldCallsOnTurnEnd, agent_harness_outbound::tool_approvals::SessionToolApprovalAnnouncer};
-use agent_harness_egress_url::AgentHarnessEgressUrl;
+use service_urls::{AgentHarnessEgressUrl, ConnectionGatewayUrl, LexicalServiceUrl, McpServiceUrl};
 use agent_inmem_core::engine::TurnEngine;
 use agent_inmem_outbound::acp_mcp::AcpMcpConnector;
 use agent_inmem_outbound::egress_mcp::EgressMcpClient;
@@ -139,7 +139,6 @@ use channels_outbound::pg_side_effect_context::PgChannelSideEffectContext;
 use coding_agent::PgCodingAgentSource;
 use config::{Config, Environment};
 use connection_gateway_client::ConnectionGatewayClient;
-use connection_gateway_url::ConnectionGatewayUrl;
 use containers::{InMemRuntime, RoutedContainers};
 use cursor_api_key::cipher::{AwsKmsCiphertexts, KmsCursorApiKeyCipher};
 use cursor_cloud_agents_outbound::api::cursor_api_base_url;
@@ -160,12 +159,10 @@ use harness_bindings::{PgHarnessBindings, PgHarnessPresence, RUNTIME_CONNECTION_
 use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use kafka_util::{GroupName, KafkaEventConsumer, consumer_span, record_span_error};
 use lexical_client::LexicalClient;
-use lexical_service_url::LexicalServiceUrl;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgBotAuthorizationRepo, macro_authorization_outbound::PgBotAuthorizer, macro_authorization_outbound::PgHarnessAuthorizationRepo, macro_authorization_outbound::PgHarnessAuthorizer, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::shutdown_signal;
 use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventBrokerService, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};
-use mcp_service_url::McpServiceUrl;
 use model_providers::{
     CursorModels, InMemoryModels, MacrodModels, PgKnownModels, VisibleHarnessAccess,
 };
@@ -173,8 +170,7 @@ use permission_policy::PgPermissionPolicySource;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
 use sqlx::postgres::PgPoolOptions;
-use static_file_public_url::StaticFilePublicUrl;
-use static_file_service_url::StaticFileServiceUrl;
+use service_urls::{StaticFilePublicUrl, StaticFileServiceUrl};
 use tokio_retry::{Retry, strategy::FixedInterval};
 use tracing::Instrument as _;
 
@@ -234,10 +230,10 @@ struct PendingHarnessWork {
 
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
-/// TypeSafe's Jev at [`macro_service_urls::TypesafeApiUrl`], so a local stack
+/// TypeSafe's Jev at [`service_urls::TypesafeApiUrl`], so a local stack
 /// can point it at a stand-in with `OVERRIDE_TYPESAFE_API_URL`.
 fn typesafe_jev(api_key: &str) -> anyhow::Result<jev_classifier_outbound::SystemOneJev> {
-    let url = macro_service_urls::TypesafeApiUrl::new()?;
+    let url = service_urls::TypesafeApiUrl::new()?;
     jev_classifier_outbound::SystemOneJev::typesafe_at(api_key, url.as_ref()).with_context(|| {
         format!(
             "TypeSafe's API base {url} is unusable; check {}",
@@ -620,7 +616,7 @@ pub async fn run() -> anyhow::Result<()> {
         .with_preview_mcp(
             url::Url::parse(&format!(
                 "{}/mcp",
-                preview_gateway_url::PreviewGatewayUrl::new()?
+                service_urls::PreviewGatewayUrl::new()?
             ))?,
             matches!(config.environment, Environment::Local),
         )?
@@ -799,7 +795,7 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::clone(&notifications),
         search_service_client::SearchServiceClient::new(
             config.document_storage_service_auth_key.clone(),
-            document_storage_service_url::DocumentStorageServiceUrl::new()?.to_string(),
+            service_urls::DocumentStorageServiceUrl::new()?.to_string(),
         ),
         Arc::clone(&connectors_service),
         owner_zones,
@@ -971,7 +967,7 @@ pub async fn run() -> anyhow::Result<()> {
             Arc::new(code_mode::images::StaticFileModelImages(
                 static_file_service_client::StaticFileServiceClient::with_timeout(
                     config.internal_api_key.clone(),
-                    static_file_service_url::StaticFileServiceUrl::new()?.to_string(),
+                    service_urls::StaticFileServiceUrl::new()?.to_string(),
                     std::time::Duration::from_secs(10),
                 ),
             )),
@@ -1018,7 +1014,7 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
             ),
             session_metadata_realtime.clone(),
-            app_service_url::AppServiceUrl::new()?.as_ref(),
+            service_urls::AppServiceUrl::new()?.as_ref(),
         ),
     );
     let session_pull_requests: Arc<dyn agent_session_core::pull_request::SessionPullRequests> =
@@ -1047,7 +1043,7 @@ pub async fn run() -> anyhow::Result<()> {
             cognition: tool_context.cognition_tool_context.service.clone(),
             reviews: reviews_cell.clone(),
             gate: owner_tool_gate.clone(),
-            app_url: app_service_url::AppServiceUrl::new()?.as_str().into(),
+            app_url: service_urls::AppServiceUrl::new()?.as_str().into(),
         },
     );
     // One connector for the agent and the telemetry catalog. It pools each
@@ -1229,7 +1225,7 @@ pub async fn run() -> anyhow::Result<()> {
         cursor_cloud_agents_outbound::static_file_artifacts::StaticFileArtifactStore::new(
             static_file_service_client::StaticFileServiceClient::new(
                 config.internal_api_key.clone(),
-                static_file_service_url::StaticFileServiceUrl::new()?.to_string(),
+                service_urls::StaticFileServiceUrl::new()?.to_string(),
             ),
         ),
     )
@@ -1443,7 +1439,7 @@ pub async fn run() -> anyhow::Result<()> {
             messages_outbound::static_media_sizes::StaticFileMediaSizes::new(
                 static_file_service_client::StaticFileServiceClient::with_timeout(
                     config.internal_api_key.clone(),
-                    macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+                    service_urls::StaticFileServiceUrl::new()?.to_string(),
                     std::time::Duration::from_secs(10),
                 ),
             ),
@@ -1645,7 +1641,7 @@ pub async fn run() -> anyhow::Result<()> {
     };
     let capsolver = captcha_gateway::Capsolver::new(
         config.capsolver_api_key.as_ref(),
-        macro_service_urls::CapsolverApiUrl::new()?.as_str(),
+        service_urls::CapsolverApiUrl::new()?.as_str(),
     )?;
     // CAPTCHA solves, Fireworks slot releases and brain answers still being
     // read for their usage outlive their requests; shutdown waits for them.
@@ -1693,11 +1689,11 @@ pub async fn run() -> anyhow::Result<()> {
     );
     // Gemini 4 Neon only where its catalog is on, like the in-process agent,
     // and only to Google's own host.
-    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
+    let gemini_4_host = service_urls::GoogleGenerativeAiApiUrl::dev();
     let google_brain = brain_gateway_inbound::axum_router::google_router(
         brain_gateway_core::service::BrainGateway::new(
             brain_gateway_outbound::google::GoogleWire::new(
-                macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
+                service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
                 config.google_generative_ai_api_key.as_ref(),
                 config
                     .gemini_4_api_key()

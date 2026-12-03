@@ -14,8 +14,7 @@ use agent_mailbox_inbound::webhook::webhook_url;
 use {agent_mailbox_outbound::deadsimple::webhooks::EnsureWebhookError, agent_mailbox_outbound::deadsimple::webhooks::EnsuredWebhook};
 use {agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple, agent_mailbox_outbound::deadsimple::MailboxOwner};
 use clap::Parser;
-use dead_simple_api_url::DeadSimpleApiUrl;
-use email_service_url::EmailServiceUrl;
+use service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
 use macro_env::Environment;
 
 #[derive(Parser)]

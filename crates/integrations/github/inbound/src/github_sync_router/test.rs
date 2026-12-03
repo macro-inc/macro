@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use app_service_url::AppServiceUrl;
+use service_urls::AppServiceUrl;
 use axum::{Router, http::Request};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};

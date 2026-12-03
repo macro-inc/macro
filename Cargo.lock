@@ -121,7 +121,6 @@ name = "account_manager_outbound"
 version = "0.1.0"
 dependencies = [
  "account_manager_core",
- "app_service_url",
  "channels_core",
  "chrono",
  "entity_access_core",
@@ -129,6 +128,7 @@ dependencies = [
  "macro_user_id",
  "messages_core",
  "rootcause",
+ "service_urls",
  "sqlx",
  "thiserror 2.0.18",
  "tokio",
@@ -809,7 +809,6 @@ dependencies = [
  "agent_git_core",
  "agent_git_inbound",
  "agent_git_outbound",
- "agent_git_service_url",
  "axum",
  "chrono",
  "clap",
@@ -825,6 +824,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "sqlx",
  "teams_outbound",
@@ -916,14 +916,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent_git_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "agent_harness_core"
 version = "0.1.0"
 dependencies = [
@@ -984,14 +976,6 @@ dependencies = [
  "utoipa",
  "uuid",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "agent_harness_egress_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -1152,12 +1136,9 @@ dependencies = [
  "agent_git_core",
  "agent_git_inbound",
  "agent_git_outbound",
- "agent_git_service_url",
  "agent_harness_core",
- "agent_harness_egress_url",
  "agent_harness_inbound",
  "agent_harness_outbound",
- "agent_harness_service_url",
  "agent_inmem_core",
  "agent_inmem_inbound",
  "agent_inmem_outbound",
@@ -1181,18 +1162,15 @@ dependencies = [
  "ai_chat_core",
  "ai_chat_inbound",
  "ai_chat_outbound",
- "ai_editing_worker_url",
  "ai_toolset",
  "ai_usage_core",
  "ai_usage_inbound",
  "ai_usage_outbound",
  "analytics_client",
  "anyhow",
- "app_service_url",
  "async-stream",
  "async-trait",
  "attachment",
- "auth_service_url",
  "authentication_service_client",
  "aws-sdk-dynamodb",
  "aws-sdk-kms",
@@ -1211,7 +1189,6 @@ dependencies = [
  "calendar_events_core",
  "calendar_events_inbound",
  "calendar_events_outbound",
- "calendar_service_url",
  "call_core",
  "call_inbound",
  "call_outbound",
@@ -1230,20 +1207,17 @@ dependencies = [
  "codex_connection_core",
  "codex_connection_outbound",
  "cognition_core",
- "cognition_public_url",
  "computer_id",
  "computer_screen_core",
  "computer_screen_outbound",
  "computer_wake_client",
  "connection_gateway",
  "connection_gateway_client",
- "connection_gateway_url",
  "connectors_core",
  "connectors_inbound",
  "connectors_outbound",
  "contacts_core",
  "contacts_outbound",
- "contacts_service_url",
  "crm_core",
  "crm_outbound",
  "cursor_api_key",
@@ -1256,9 +1230,7 @@ dependencies = [
  "databases_outbound",
  "datastore_env_vars",
  "dcs_types",
- "document_cognition_service_url",
  "document_storage_service_client",
- "document_storage_service_url",
  "document_sub_type",
  "documents_core",
  "documents_inbound",
@@ -1268,7 +1240,6 @@ dependencies = [
  "email_inbound",
  "email_outbound",
  "email_service_client",
- "email_service_url",
  "email_types",
  "entity_access_core",
  "entity_access_inbound",
@@ -1323,7 +1294,6 @@ dependencies = [
  "kafka_util",
  "lexical_client",
  "lexical_mention_extractor",
- "lexical_service_url",
  "log",
  "lru 0.16.4",
  "macro_auth",
@@ -1342,14 +1312,10 @@ dependencies = [
  "macro_event_broker_outbound",
  "macro_middleware",
  "macro_queues",
- "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
  "mcp_auth_proxy",
- "mcp_chatgpt_service_url",
- "mcp_public_url",
- "mcp_service_url",
  "mcp_toolset",
  "memory_core",
  "memory_inbound",
@@ -1365,7 +1331,6 @@ dependencies = [
  "notification_core",
  "notification_inbound",
  "notification_outbound",
- "notification_service_url",
  "onboarding_core",
  "onboarding_inbound",
  "onboarding_outbound",
@@ -1373,7 +1338,6 @@ dependencies = [
  "opentelemetry_sdk",
  "permissions_types",
  "png",
- "preview_gateway_url",
  "project_core",
  "project_outbound",
  "properties_core",
@@ -1393,14 +1357,13 @@ dependencies = [
  "scheduled_action_core",
  "scheduled_action_inbound",
  "scheduled_action_outbound",
- "scheduled_action_service_url",
  "schemars 1.2.1",
  "search_service_client",
  "search_types",
  "secretsmanager_client",
  "serde",
  "serde_json",
- "service_url",
+ "service_urls",
  "share_permission_db_utils",
  "shared_types",
  "skills_inbound",
@@ -1413,9 +1376,7 @@ dependencies = [
  "sse-core",
  "static_file_inbound",
  "static_file_outbound",
- "static_file_public_url",
  "static_file_service_client",
- "static_file_service_url",
  "stream_core",
  "stream_outbound",
  "strum 0.27.2",
@@ -1426,7 +1387,6 @@ dependencies = [
  "suggestions_inbound",
  "suggestions_outbound",
  "sync_service_client",
- "sync_service_url",
  "system_properties_core",
  "system_properties_outbound",
  "task_date_firings_core",
@@ -1441,7 +1401,6 @@ dependencies = [
  "teammate_work_log_outbound",
  "teams_core",
  "teams_outbound",
- "telemetry_intake_url",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
@@ -1456,7 +1415,6 @@ dependencies = [
  "tracing-subscriber",
  "trigger_context",
  "unfurl_service",
- "unfurl_service_url",
  "universal_input_core",
  "universal_input_inbound",
  "universal_input_outbound",
@@ -1472,14 +1430,6 @@ dependencies = [
  "wiremock",
  "workspace-hack",
  "zeroize",
-]
-
-[[package]]
-name = "agent_harness_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
 ]
 
 [[package]]
@@ -1640,7 +1590,6 @@ dependencies = [
  "entity_kind",
  "futures",
  "genai_telemetry",
- "google_generative_ai_api_url",
  "jsonschema",
  "macro_env_var",
  "macro_user_id",
@@ -1653,7 +1602,7 @@ dependencies = [
  "schemars 1.2.1",
  "serde",
  "serde_json",
- "service_url",
+ "service_urls",
  "sha2 0.10.9",
  "thiserror 2.0.18",
  "tokio",
@@ -1690,8 +1639,6 @@ dependencies = [
  "agent_mailbox_outbound",
  "axum",
  "clap",
- "dead_simple_api_url",
- "email_service_url",
  "macro_authorization_core",
  "macro_authorization_inbound",
  "macro_db_migrator",
@@ -1701,6 +1648,7 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "serde_json",
+ "service_urls",
  "sqlx",
  "tokio",
  "tower 0.5.3",
@@ -1742,11 +1690,11 @@ dependencies = [
  "clap",
  "hex",
  "hmac 0.12.1",
- "macro_service_urls",
  "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "tokio",
  "uuid",
@@ -1795,12 +1743,12 @@ dependencies = [
  "http 1.4.0",
  "macro_db_migrator",
  "macro_event_broker_core",
- "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
  "reqwest 0.13.4",
  "serde",
  "serde_json",
+ "service_urls",
  "sqlx",
  "strum 0.27.2",
  "thiserror 2.0.18",
@@ -2175,7 +2123,6 @@ dependencies = [
  "activity_outbound",
  "agent_code_mode_core",
  "agent_code_mode_inbound",
- "agent_harness_service_url",
  "agent_loop",
  "agent_prompts",
  "agent_session_core",
@@ -2186,13 +2133,11 @@ dependencies = [
  "ai_chat_core",
  "ai_chat_inbound",
  "ai_chat_outbound",
- "ai_editing_worker_url",
  "ai_toolset",
  "ai_usage_core",
  "ai_usage_outbound",
  "anthropic",
  "anyhow",
- "app_service_url",
  "async-trait",
  "aws-sdk-s3",
  "aws-sdk-secretsmanager",
@@ -2208,7 +2153,6 @@ dependencies = [
  "calendar_scheduling_core",
  "calendar_scheduling_inbound",
  "calendar_scheduling_outbound",
- "calendar_service_url",
  "call_core",
  "call_inbound",
  "call_outbound",
@@ -2219,12 +2163,9 @@ dependencies = [
  "clap",
  "cognition_inbound",
  "cognition_outbound",
- "cognition_public_url",
  "collab_surface_outbound",
- "connect_api_url",
  "connection_core",
  "connection_gateway_client",
- "connection_gateway_url",
  "connectors_core",
  "connectors_inbound",
  "connectors_outbound",
@@ -2240,8 +2181,6 @@ dependencies = [
  "databases_outbound",
  "databases_types",
  "dateparser",
- "document_cognition_service_url",
- "document_storage_service_url",
  "documents_core",
  "documents_inbound",
  "documents_outbound",
@@ -2250,7 +2189,6 @@ dependencies = [
  "email_inbound",
  "email_outbound",
  "email_service_client",
- "email_service_url",
  "entity_access_core",
  "entity_access_management_core",
  "entity_access_management_outbound",
@@ -2295,7 +2233,6 @@ dependencies = [
  "jev_classifier_outbound",
  "lexical_client",
  "lexical_mention_extractor",
- "lexical_service_url",
  "macro_auth",
  "macro_authorization_core",
  "macro_authorization_inbound",
@@ -2334,13 +2271,13 @@ dependencies = [
  "rootcause",
  "routines_inbound",
  "routines_outbound",
- "scheduled_action_service_url",
  "schemars 1.2.1",
  "search_service_client",
  "search_types",
  "secretsmanager_client",
  "serde",
  "serde_json",
+ "service_urls",
  "shared_types",
  "skills_core",
  "skills_inbound",
@@ -2354,11 +2291,9 @@ dependencies = [
  "static_file_inbound",
  "static_file_outbound",
  "static_file_service_client",
- "static_file_service_url",
  "stripe_sdk_types",
  "strum 0.27.2",
  "sync_service_client",
- "sync_service_url",
  "system_properties_core",
  "system_properties_outbound",
  "teams_core",
@@ -2372,7 +2307,6 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
- "typesafe_api_url",
  "unicode-segmentation",
  "url",
  "uuid",
@@ -2481,11 +2415,9 @@ dependencies = [
  "call_outbound",
  "channels_outbound",
  "connection_gateway_client",
- "connection_gateway_url",
  "crm_outbound",
  "datastore_env_vars",
  "document_storage_service_client",
- "document_storage_service_url",
  "entity_access_core",
  "entity_access_outbound",
  "entity_registry_core",
@@ -2494,7 +2426,6 @@ dependencies = [
  "jev_classifier_outbound",
  "kafka_util",
  "lexical_client",
- "lexical_service_url",
  "macro_config",
  "macro_entrypoint",
  "macro_env_var",
@@ -2508,9 +2439,9 @@ dependencies = [
  "properties_outbound",
  "rdkafka",
  "rootcause",
+ "service_urls",
  "sqlx",
  "static_file_outbound",
- "static_file_service_url",
  "system_properties_core",
  "system_properties_outbound",
  "teams_outbound",
@@ -2767,14 +2698,6 @@ dependencies = [
  "tokio",
  "tracing",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "ai_editing_worker_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -3051,14 +2974,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2a4385e2e34eb35d6b3efe798b9eb88096925d87726c0798709bf56d9ed84af3"
 
 [[package]]
-name = "api_gateway_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "apollo-compiler"
 version = "1.32.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3086,14 +3001,6 @@ dependencies = [
  "memchr",
  "rowan",
  "thiserror 2.0.18",
-]
-
-[[package]]
-name = "app_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
 ]
 
 [[package]]
@@ -3788,14 +3695,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "auth_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "authentication_service"
 version = "0.1.0"
 dependencies = [
@@ -3807,8 +3706,6 @@ dependencies = [
  "agent_correlation_outbound",
  "agent_credentials",
  "agent_git_outbound",
- "agent_git_service_url",
- "agent_harness_service_url",
  "agent_mailbox_core",
  "ai_billing_core",
  "ai_billing_inbound",
@@ -3817,7 +3714,6 @@ dependencies = [
  "ai_usage_outbound",
  "analytics_client",
  "anyhow",
- "app_service_url",
  "async-stripe",
  "async-stripe-webhook",
  "async-trait",
@@ -3839,7 +3735,6 @@ dependencies = [
  "codex_connection_outbound",
  "comms_db_client",
  "connection_gateway_client",
- "connection_gateway_url",
  "contacts_core",
  "contacts_outbound",
  "cookie",
@@ -3850,14 +3745,11 @@ dependencies = [
  "cursor_cloud_agents_outbound",
  "datastore_env_vars",
  "decode_jwt",
- "document_cognition_service_url",
  "document_storage_service_client",
- "document_storage_service_url",
  "doppler-config",
  "email_core",
  "email_db_client",
  "email_outbound",
- "email_service_url",
  "email_types",
  "email_validator",
  "entity_access_core",
@@ -3880,7 +3772,6 @@ dependencies = [
  "github_outbound",
  "github_pull_requests_core",
  "github_pull_requests_outbound",
- "google_oauth_authorization_url",
  "gtm_invite_core",
  "gtm_invite_inbound",
  "gtm_invite_outbound",
@@ -3944,12 +3835,12 @@ dependencies = [
  "roles_and_permissions_outbound",
  "rootcause",
  "rsa",
- "scheduled_action_service_url",
  "secretsmanager_client",
  "serde",
  "serde_json",
  "serde_urlencoded",
  "serde_utils",
+ "service_urls",
  "ses_client",
  "sfs_types",
  "sha1 0.10.6",
@@ -3957,9 +3848,7 @@ dependencies = [
  "shared_types",
  "sqlx",
  "sqs_client",
- "static_file_public_url",
  "static_file_service_client",
- "static_file_service_url",
  "stripe_inbox_core",
  "stripe_inbox_inbound",
  "stripe_inbox_outbound",
@@ -5871,7 +5760,6 @@ dependencies = [
  "connection_gateway_client",
  "entity_kind",
  "futures",
- "google_calendar_api_url",
  "macro_db_migrator",
  "macro_user_id",
  "model_notifications",
@@ -5882,6 +5770,7 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
+ "service_urls",
  "sqlx",
  "tokio",
  "tokio-util",
@@ -5972,8 +5861,6 @@ dependencies = [
  "agent_correlation_inbound",
  "agent_correlation_outbound",
  "anyhow",
- "app_service_url",
- "auth_service_url",
  "authentication_service_client",
  "aws-sdk-secretsmanager",
  "aws-sdk-sqs",
@@ -5986,8 +5873,6 @@ dependencies = [
  "calendar_scheduling_outbound",
  "chrono",
  "connection_gateway_client",
- "connection_gateway_url",
- "document_storage_service_url",
  "email_api_client_core",
  "email_api_client_outbound",
  "email_db_client",
@@ -6017,6 +5902,7 @@ dependencies = [
  "secretsmanager_client",
  "serde",
  "serde_json",
+ "service_urls",
  "sqlx",
  "sqs_worker",
  "subtle",
@@ -6031,14 +5917,6 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "calendar_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -7051,14 +6929,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "cognition_public_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "collab_surface_core"
 version = "0.1.0"
 dependencies = [
@@ -7365,7 +7235,6 @@ dependencies = [
 name = "computer_wake_client"
 version = "0.1.0"
 dependencies = [
- "agent_harness_service_url",
  "axum",
  "macro_auth",
  "macro_tower_layers",
@@ -7373,6 +7242,7 @@ dependencies = [
  "reqwest 0.13.4",
  "serde",
  "serde_json",
+ "service_urls",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -7408,14 +7278,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4ca0197aee26d1ae37445ee532fefce43251d24cc7c166799f4d46817f1d3973"
 dependencies = [
  "crossbeam-utils",
-]
-
-[[package]]
-name = "connect_api_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
 ]
 
 [[package]]
@@ -7551,22 +7413,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "connection_gateway_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "connection_gateway_websocket_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "connection_outbound"
 version = "0.1.0"
 dependencies = [
@@ -7607,13 +7453,12 @@ dependencies = [
 name = "connectors_e2e"
 version = "0.1.0"
 dependencies = [
- "agent_harness_service_url",
- "document_cognition_service_url",
  "lazy-regex",
  "reqwest 0.13.4",
  "rootcause",
  "serde",
  "serde_json",
+ "service_urls",
  "thiserror 2.0.18",
  "tokio",
  "uuid",
@@ -7876,7 +7721,6 @@ dependencies = [
  "axum",
  "chrono",
  "clap",
- "connection_gateway_url",
  "contacts_core",
  "contacts_inbound",
  "contacts_outbound",
@@ -7902,6 +7746,7 @@ dependencies = [
  "rootcause",
  "secretsmanager_client",
  "serde_json",
+ "service_urls",
  "sqlx",
  "sqs_worker",
  "tokio",
@@ -7909,14 +7754,6 @@ dependencies = [
  "tracing",
  "utoipa",
  "utoipa-swagger-ui",
- "workspace-hack",
-]
-
-[[package]]
-name = "contacts_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -7993,14 +7830,6 @@ dependencies = [
  "utoipa-swagger-ui",
  "workspace-hack",
  "zip",
-]
-
-[[package]]
-name = "convert_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
 ]
 
 [[package]]
@@ -9229,14 +9058,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "dead_simple_api_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "deadpool"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9680,14 +9501,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "document_cognition_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "document_id"
 version = "0.1.0"
 dependencies = [
@@ -9736,19 +9549,16 @@ dependencies = [
  "ai_billing_core",
  "ai_chat_core",
  "ai_chat_outbound",
- "ai_editing_worker_url",
  "ai_usage_core",
  "ai_usage_outbound",
  "analytics_client",
  "anyhow",
- "app_service_url",
  "async-graphql",
  "async-graphql-axum",
  "async-trait",
  "attention_feed_core",
  "attention_feed_inbound",
  "attention_feed_outbound",
- "auth_service_url",
  "authentication_service_client",
  "aws-sdk-dynamodb",
  "aws-sdk-s3",
@@ -9769,7 +9579,6 @@ dependencies = [
  "calendar_events_core",
  "calendar_events_inbound",
  "calendar_events_outbound",
- "calendar_service_url",
  "call_core",
  "call_inbound",
  "call_outbound",
@@ -9792,7 +9601,6 @@ dependencies = [
  "complete_graph",
  "connection_core",
  "connection_gateway_client",
- "connection_gateway_url",
  "connection_outbound",
  "connectors_outbound",
  "contacts_core",
@@ -9890,7 +9698,6 @@ dependencies = [
  "jsonwebtoken 10.3.0",
  "lexical_client",
  "lexical_mention_extractor",
- "lexical_service_url",
  "lru 0.16.4",
  "macro_auth",
  "macro_authorization_core",
@@ -9963,6 +9770,7 @@ dependencies = [
  "secretsmanager_client",
  "serde",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "shared_types",
  "slack_integration_core",
@@ -9980,10 +9788,8 @@ dependencies = [
  "sqs_client",
  "sqs_worker",
  "static_file_service_client",
- "static_file_service_url",
  "sync_service_bebop_schema",
  "sync_service_client",
- "sync_service_url",
  "system_properties_core",
  "system_properties_outbound",
  "task_dedup_core",
@@ -10049,14 +9855,6 @@ dependencies = [
  "tracing",
  "uuid",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "document_storage_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -10187,7 +9985,6 @@ dependencies = [
  "entity_registry_db_utils",
  "lambda_runtime",
  "lexical_client",
- "lexical_service_url",
  "macro_aws_config",
  "macro_entrypoint",
  "macro_env_var",
@@ -10197,12 +9994,12 @@ dependencies = [
  "s3_key",
  "serde",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "shared_types",
  "sqlx",
  "sqs_client",
  "sync_service_client",
- "sync_service_url",
  "tokio",
  "tracing",
  "urlencoding",
@@ -10219,7 +10016,6 @@ dependencies = [
  "documents_outbound",
  "kafka_util",
  "lexical_client",
- "lexical_service_url",
  "macro_aws_config",
  "macro_entrypoint",
  "macro_env_var",
@@ -10228,9 +10024,9 @@ dependencies = [
  "rdkafka",
  "rootcause",
  "serde_json",
+ "service_urls",
  "sqlx",
  "sync_service_client",
- "sync_service_url",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -10803,13 +10599,13 @@ dependencies = [
  "macro_db_migrator",
  "macro_event_broker_core",
  "mailparse",
- "microsoft_graph_url",
  "redis",
  "reqwest 0.13.4",
  "scraper",
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "service_urls",
  "sha2 0.10.9",
  "sqlx",
  "tokio",
@@ -10963,7 +10759,6 @@ version = "0.1.0"
 dependencies = [
  "activity_core",
  "activity_outbound",
- "agent_harness_service_url",
  "ai_usage_core",
  "ai_usage_outbound",
  "aws-sdk-cloudwatch",
@@ -10971,7 +10766,6 @@ dependencies = [
  "calendar_events_outbound",
  "chrono",
  "connection_gateway_client",
- "connection_gateway_url",
  "doppler-config",
  "email_core",
  "email_outbound",
@@ -11001,13 +10795,13 @@ dependencies = [
  "reqwest 0.13.4",
  "rootcause",
  "serde_json",
+ "service_urls",
  "sqlx",
  "strum 0.27.2",
  "tokio",
  "tokio-util",
  "tracing",
  "tracing-opentelemetry",
- "typesafe_api_url",
  "universal_input_core",
  "uuid",
  "wiremock",
@@ -11025,9 +10819,9 @@ dependencies = [
  "macro_user_id",
  "model_notifications",
  "notification_core",
- "notification_service_url",
  "rootcause",
  "serde",
+ "service_urls",
  "sha2 0.10.9",
  "tracing",
  "workspace-hack",
@@ -11114,7 +10908,6 @@ dependencies = [
  "macro_event_broker_core",
  "macro_user_id",
  "macro_uuid",
- "microsoft_graph_url",
  "opentelemetry",
  "opentelemetry_sdk",
  "outlook_emulator",
@@ -11126,6 +10919,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "sqlx",
  "sqs_client",
@@ -11196,12 +10990,10 @@ dependencies = [
  "agent_correlation_inbound",
  "agent_correlation_outbound",
  "agent_credentials",
- "agent_harness_service_url",
  "agent_mailbox_core",
  "agent_mailbox_inbound",
  "agent_mailbox_outbound",
  "anyhow",
- "auth_service_url",
  "authentication_service_client",
  "aws-sdk-s3",
  "aws-sdk-secretsmanager",
@@ -11219,14 +11011,11 @@ dependencies = [
  "cloudfront_sign",
  "computer_wake_client",
  "connection_gateway_client",
- "connection_gateway_url",
  "contacts_core",
  "contacts_outbound",
  "crm_core",
  "crm_outbound",
- "dead_simple_api_url",
  "document_storage_service_client",
- "document_storage_service_url",
  "doppler-config",
  "ego-tree",
  "email_api_client_core",
@@ -11235,7 +11024,6 @@ dependencies = [
  "email_db_client",
  "email_inbound",
  "email_outbound",
- "email_service_url",
  "email_thread_id",
  "email_types",
  "email_utils",
@@ -11252,7 +11040,6 @@ dependencies = [
  "futures",
  "generic_email_domains",
  "gmail_client",
- "google_oauth_token_info_url",
  "google_token",
  "html-escape",
  "http-body-util",
@@ -11296,6 +11083,7 @@ dependencies = [
  "secretsmanager_client",
  "serde",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "shared_types",
  "sqlx",
@@ -11303,7 +11091,6 @@ dependencies = [
  "sqs_client",
  "sqs_worker",
  "static_file_service_client",
- "static_file_service_url",
  "strum 0.27.2",
  "strum_macros 0.27.2",
  "system_properties_core",
@@ -11342,14 +11129,6 @@ dependencies = [
  "tokio",
  "tracing",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "email_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -12863,17 +12642,13 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
- "google_oauth_revoke_url",
- "google_oauth_token_url",
  "jsonwebtoken 10.3.0",
- "microsoft_graph_url",
- "microsoft_login_page_url",
- "microsoft_login_url",
  "model_error_response",
  "reqwest 0.13.4",
  "serde",
  "serde_json",
  "serde_urlencoded",
+ "service_urls",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -13314,7 +13089,6 @@ dependencies = [
 name = "github_inbound"
 version = "0.1.0"
 dependencies = [
- "app_service_url",
  "axum",
  "base64 0.22.1",
  "entity_access_core",
@@ -13329,6 +13103,7 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
+ "service_urls",
  "tokio",
  "tower 0.5.3",
  "tracing",
@@ -13488,22 +13263,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "gmail_api_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "gmail_client"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "email_types",
- "gmail_api_url",
- "google_oauth_certs_url",
- "google_people_api_url",
  "httpdate",
  "jsonwebtoken 10.3.0",
  "regex",
@@ -13511,6 +13275,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "service_urls",
  "tokio",
  "tracing",
  "wiremock",
@@ -13556,70 +13321,6 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "google_calendar_api_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "google_generative_ai_api_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "google_oauth_authorization_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "google_oauth_certs_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "google_oauth_revoke_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "google_oauth_token_info_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "google_oauth_token_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "google_people_api_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -15682,14 +15383,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "image_proxy_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "imbl"
 version = "7.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -16935,14 +16628,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "lexical_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "libbz2-rs-sys"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -17823,60 +17508,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "macro_service_urls"
-version = "0.1.0"
-dependencies = [
- "agent_git_service_url",
- "agent_harness_egress_url",
- "agent_harness_service_url",
- "ai_editing_worker_url",
- "api_gateway_url",
- "app_service_url",
- "auth_service_url",
- "calendar_service_url",
- "cognition_public_url",
- "connect_api_url",
- "connection_gateway_url",
- "connection_gateway_websocket_url",
- "contacts_service_url",
- "convert_service_url",
- "dead_simple_api_url",
- "document_cognition_service_url",
- "document_storage_service_url",
- "email_service_url",
- "gmail_api_url",
- "google_calendar_api_url",
- "google_generative_ai_api_url",
- "google_oauth_authorization_url",
- "google_oauth_certs_url",
- "google_oauth_revoke_url",
- "google_oauth_token_info_url",
- "google_oauth_token_url",
- "google_people_api_url",
- "image_proxy_service_url",
- "lexical_service_url",
- "macro_env",
- "mcp_chatgpt_service_url",
- "mcp_public_url",
- "mcp_service_url",
- "microsoft_graph_url",
- "microsoft_login_page_url",
- "microsoft_login_url",
- "notification_service_url",
- "preview_gateway_url",
- "scheduled_action_service_url",
- "search_processing_service_url",
- "service_url",
- "static_file_public_url",
- "static_file_service_url",
- "sync_service_url",
- "telemetry_intake_url",
- "typesafe_api_url",
- "unfurl_service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "macro_sha_count_client"
 version = "0.1.0"
 dependencies = [
@@ -17990,7 +17621,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "service_url",
+ "service_urls",
  "sha2 0.10.9",
  "shell-words",
  "strum 0.27.2",
@@ -18187,30 +17818,6 @@ dependencies = [
  "wiremock",
  "workspace-hack",
  "zeroize",
-]
-
-[[package]]
-name = "mcp_chatgpt_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "mcp_public_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "mcp_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
 ]
 
 [[package]]
@@ -18547,30 +18154,6 @@ name = "micromap"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a86d3146ed3995b5913c414f6664344b9617457320782e64f0bb44afd49d74"
-
-[[package]]
-name = "microsoft_graph_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "microsoft_login_page_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
-name = "microsoft_login_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
 
 [[package]]
 name = "microsoft_oauth_grant_db_utils"
@@ -19228,7 +18811,6 @@ dependencies = [
  "model_error_response",
  "model_user",
  "notification_core",
- "notification_service_url",
  "pagination_types",
  "reqwest 0.13.4",
  "rootcause",
@@ -19236,6 +18818,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_with",
+ "service_urls",
  "sha2 0.10.9",
  "tokio",
  "tower 0.5.3",
@@ -19402,7 +18985,6 @@ dependencies = [
  "channels_core",
  "channels_outbound",
  "chrono",
- "connection_gateway_url",
  "crm_core",
  "crm_outbound",
  "datastore_env_vars",
@@ -19455,7 +19037,6 @@ dependencies = [
  "notification_inbound",
  "notification_inbox_core",
  "notification_outbound",
- "notification_service_url",
  "pagination_types",
  "rate_limit_core",
  "readonly_pool",
@@ -19464,6 +19045,7 @@ dependencies = [
  "secretsmanager_client",
  "serde",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "shared_types",
  "sns_client",
@@ -19480,14 +19062,6 @@ dependencies = [
  "utoipa-swagger-ui",
  "uuid",
  "work_feed_core",
- "workspace-hack",
-]
-
-[[package]]
-name = "notification_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -20317,7 +19891,6 @@ dependencies = [
  "macro_env",
  "mail-builder",
  "mailparse",
- "microsoft_graph_url",
  "nom 8.0.0",
  "reqwest 0.13.4",
  "rsa",
@@ -20325,6 +19898,7 @@ dependencies = [
  "serde_json",
  "serde_urlencoded",
  "serde_yaml",
+ "service_urls",
  "sha2 0.10.9",
  "strum 0.27.2",
  "thiserror 2.0.18",
@@ -21411,14 +20985,6 @@ checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
 dependencies = [
  "proc-macro2",
  "syn 2.0.117",
-]
-
-[[package]]
-name = "preview_gateway_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
 ]
 
 [[package]]
@@ -23811,14 +23377,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "scheduled_action_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "schemars"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -23931,7 +23489,6 @@ dependencies = [
 name = "search_freshness_probe"
 version = "0.1.0"
 dependencies = [
- "api_gateway_url",
  "axum",
  "channels_core",
  "chrono",
@@ -23954,6 +23511,7 @@ dependencies = [
  "search_types",
  "serde",
  "serde_json",
+ "service_urls",
  "shared_types",
  "strum 0.27.2",
  "thiserror 2.0.18",
@@ -24002,7 +23560,6 @@ dependencies = [
  "illustrator_engine",
  "kafka_util",
  "lexical_client",
- "lexical_service_url",
  "macro_auth",
  "macro_authorization_core",
  "macro_authorization_inbound",
@@ -24043,6 +23600,7 @@ dependencies = [
  "search_types",
  "serde",
  "serde_json",
+ "service_urls",
  "shared_types",
  "sqlx",
  "sqs_client",
@@ -24060,14 +23618,6 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "search_processing_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -24228,11 +23778,11 @@ dependencies = [
  "anyhow",
  "aws_lambda_events",
  "document_storage_service_client",
- "document_storage_service_url",
  "lambda_runtime",
  "macro_entrypoint",
  "macro_env_var",
  "s3_key",
+ "service_urls",
  "tokio",
  "tracing",
  "workspace-hack",
@@ -24712,7 +24262,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "service_url"
+name = "service_urls"
 version = "0.1.0"
 dependencies = [
  "macro_env",
@@ -25228,8 +24778,8 @@ dependencies = [
  "messages_outbound",
  "reqwest 0.13.4",
  "rootcause",
- "search_processing_service_url",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "slack_integration_core",
  "slack_integration_inbound",
@@ -26171,14 +25721,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "static_file_public_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "static_file_service"
 version = "0.1.0"
 dependencies = [
@@ -26207,9 +25749,9 @@ dependencies = [
  "serde",
  "serde_dynamo",
  "serde_json",
+ "service_urls",
  "sfs_types",
  "shared_types",
- "static_file_public_url",
  "strum_macros 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -26234,19 +25776,11 @@ dependencies = [
  "reqwest 0.13.4",
  "serde",
  "serde_json",
+ "service_urls",
  "sfs_types",
- "static_file_service_url",
  "tokio",
  "tracing",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "static_file_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -26920,14 +26454,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "sync_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "sync_wrapper"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -27193,13 +26719,13 @@ dependencies = [
  "embedding",
  "futures",
  "lexical_client",
- "lexical_service_url",
  "macro_aws_config",
  "macro_db_migrator",
  "macro_env",
  "macro_env_var",
  "secretsmanager_client",
  "serde_json",
+ "service_urls",
  "sqlx",
  "task_dedup_core",
  "task_dedup_outbound",
@@ -27350,18 +26876,9 @@ dependencies = [
  "agent_credentials",
  "agent_git_core",
  "agent_git_outbound",
- "agent_git_service_url",
- "agent_harness_egress_url",
- "agent_harness_service_url",
- "api_gateway_url",
- "app_service_url",
- "auth_service_url",
  "aws-sdk-kms",
  "axum",
  "chrono",
- "connection_gateway_websocket_url",
- "document_cognition_service_url",
- "document_storage_service_url",
  "entity_access_core",
  "entity_access_inbound",
  "entity_kind",
@@ -27371,22 +26888,19 @@ dependencies = [
  "macro_env",
  "macro_tower_layers",
  "macro_user_id",
- "mcp_service_url",
  "model_notifications",
  "nom 8.0.0",
  "notification_core",
  "reqwest 0.13.4",
  "rootcause",
- "scheduled_action_service_url",
  "serde",
  "serde_json",
- "service_url",
+ "service_urls",
  "sqlx",
  "stripe_sdk_types",
  "strum 0.27.2",
  "team_agents_core",
  "teams_core",
- "telemetry_intake_url",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
@@ -27525,12 +27039,12 @@ dependencies = [
  "feature_flags_outbound",
  "macro_authorization_inbound",
  "macro_env_var",
- "macro_service_urls",
  "macro_tower_layers",
  "macro_user_id",
  "reqwest 0.13.4",
  "rootcause",
  "serde",
+ "service_urls",
  "sqlx",
  "team_agents_core",
  "team_agents_inbound",
@@ -27656,14 +27170,6 @@ dependencies = [
  "url",
  "uuid",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "telemetry_intake_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -28719,14 +28225,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "40ce102ab67701b8526c123c1bab5cbe42d7040ccfd0f64af1a385808d2f43de"
 
 [[package]]
-name = "typesafe_api_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
- "workspace-hack",
-]
-
-[[package]]
 name = "ucd-trie"
 version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -28818,14 +28316,6 @@ dependencies = [
  "url",
  "utoipa",
  "utoipa-swagger-ui",
- "workspace-hack",
-]
-
-[[package]]
-name = "unfurl_service_url"
-version = "0.1.0"
-dependencies = [
- "service_url",
  "workspace-hack",
 ]
 
@@ -29033,7 +28523,6 @@ dependencies = [
  "aws_lambda_events",
  "bulk_upload_types",
  "connection_gateway_client",
- "connection_gateway_url",
  "document_storage_service_client",
  "dynamodb_client",
  "entity_kind",
@@ -29043,6 +28532,7 @@ dependencies = [
  "macro_entrypoint",
  "macro_env_var",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "shared_types",
  "sqs_client",
@@ -30174,7 +29664,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
- "service_url",
+ "service_urls",
  "sha2 0.10.9",
  "sqlx",
  "thiserror 2.0.18",

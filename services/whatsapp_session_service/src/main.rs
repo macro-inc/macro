@@ -44,7 +44,7 @@ async fn run() -> Result<(), rootcause::Report> {
         .connect(config.database_url.as_ref())
         .await?;
     let lock_options: PgConnectOptions = config.database_url.as_ref().parse()?;
-    let dialer: Arc<dyn Dialer> = match service_url::read_override_env(WEBSOCKET_URL_OVERRIDE)? {
+    let dialer: Arc<dyn Dialer> = match service_urls::read_override_env(WEBSOCKET_URL_OVERRIDE)? {
         Some(url) => Arc::new(WebSocketDialer { url }),
         None => Arc::new(WebSocketDialer::default()),
     };
@@ -80,7 +80,7 @@ async fn run() -> Result<(), rootcause::Report> {
             kms,
             signal: whatsmeow_signal::libsignal(),
             dialer,
-            media_base_url: service_url::read_override_env(MEDIA_HOST_OVERRIDE)?,
+            media_base_url: service_urls::read_override_env(MEDIA_HOST_OVERRIDE)?,
             max_accounts: MAX_ACCOUNTS,
             drain_batch: DRAIN_BATCH,
             timings: Timings::production(),

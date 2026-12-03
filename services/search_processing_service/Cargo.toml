@@ -94,7 +94,6 @@ tracing-opentelemetry = { workspace = true, optional = true }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 uuid = { workspace = true }
-lexical_service_url = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 bots_outbound = {workspace = true,  default-features = false}
 entity_registry_core = {workspace = true, default-features = false}
@@ -117,6 +116,7 @@ agent_session_core = {workspace = true, features = ["admission"], default-featur
 agent_session_outbound = {workspace = true,  default-features = false}
 agent_fold_core = {workspace = true, default-features = false}
 documents_core = {workspace = true, default-features = false, optional = true}
+service_urls = {workspace = true}
 
 [dev-dependencies]
 opentelemetry = { workspace = true, features = ["trace"] }

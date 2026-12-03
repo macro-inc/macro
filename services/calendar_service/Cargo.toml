@@ -18,10 +18,6 @@ connection_gateway = []
 default = ["connection_gateway"]
 
 [dependencies]
-document_storage_service_url = { workspace = true }
-connection_gateway_url = { workspace = true }
-auth_service_url = { workspace = true }
-app_service_url = { workspace = true }
 email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook", "microsoft-gate"] }
 anyhow = { workspace = true }
@@ -76,6 +72,7 @@ macro_authorization_outbound = {workspace = true, features = ["postgres"], defau
 macro_event_broker_core = {workspace = true, default-features = false}
 macro_event_broker_outbound = {workspace = true,  default-features = true}
 teams_outbound = {workspace = true,  default-features = false}
+service_urls = {workspace = true}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

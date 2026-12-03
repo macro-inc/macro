@@ -75,7 +75,7 @@ entity_access_outbound = { workspace = true, default-features = true }
 frecency_core = {workspace = true }
 futures = { workspace = true }
 macro_db_migrator = { workspace = true }
-microsoft_graph_url = { workspace = true }
+service_urls = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
 outlook_emulator = { workspace = true }

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_credentials::rollout::PgAgentCreators;
-use agent_harness_service_url::AgentHarnessServiceUrl;
+use service_urls::{AgentHarnessServiceUrl, DeadSimpleApiUrl, EmailServiceUrl};
 use agent_mailbox_core::arrivals::MailArrivals;
 use {agent_mailbox_core::models::WalkOutcome, agent_mailbox_core::models::WalkRound};
 use agent_mailbox_core::service::AgentMailboxService;
@@ -17,8 +17,6 @@ use {agent_mailbox_outbound::pg::PgAgentDirectory, agent_mailbox_outbound::pg::P
 use agent_mailbox_outbound::rollout::CreatorRollout;
 use anyhow::Context;
 use computer_wake_client::ComputerWakeClient;
-use dead_simple_api_url::DeadSimpleApiUrl;
-use email_service_url::EmailServiceUrl;
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
 use tokio_util::sync::CancellationToken;

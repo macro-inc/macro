@@ -67,7 +67,7 @@ pub async fn router(
     code_mode: Option<PublicCodeMode>,
     rollout: crate::anthropic_gateway::brain::BrainRollout,
 ) -> anyhow::Result<axum::Router> {
-    let public_url = mcp_public_url::McpPublicUrl::new()?;
+    let public_url = service_urls::McpPublicUrl::new()?;
     let (auth_proxy, backfill) = build_auth_proxy(
         config,
         secrets,
@@ -86,15 +86,15 @@ pub async fn router(
         rollout,
     ));
     let analytics = build_analytics(config, db);
-    let item_base_url = app_service_url::AppServiceUrl::new()?.to_string();
+    let item_base_url = service_urls::AppServiceUrl::new()?.to_string();
     let static_file_base_url =
-        url::Url::parse(static_file_service_url::StaticFileServiceUrl::new()?.as_ref())?;
+        url::Url::parse(service_urls::StaticFileServiceUrl::new()?.as_ref())?;
     let mcp_public_host = public_url
         .parse_url()?
         .host_str()
         .context("public MCP URL has no host")?
         .to_owned();
-    let service_host = mcp_service_url::McpServiceUrl::new()?
+    let service_host = service_urls::McpServiceUrl::new()?
         .parse_url()?
         .host_str()
         .context("MCP service URL has no host")?
@@ -170,7 +170,7 @@ pub async fn router(
 async fn build_auth_proxy(
     config: &Config,
     secretsmanager_client: &secretsmanager_client::SecretsManager,
-    public_url: &mcp_public_url::McpPublicUrl,
+    public_url: &service_urls::McpPublicUrl,
     db: sqlx::PgPool,
     kms: aws_sdk_kms::Client,
     jwt_args: JwtValidationArgs,
@@ -181,7 +181,7 @@ async fn build_auth_proxy(
     let mcp_public_url = public_url.to_string();
     let mcp_oauth_redirect_uri = format!("{mcp_public_url}/oauth/callback");
     let email_codes = AuthServiceEmailCodes::new(
-        &auth_service_url::AuthServiceUrl::new()?,
+        &service_urls::AuthServiceUrl::new()?,
         mcp_oauth_redirect_uri.clone(),
     )
     .context("failed to initialize MCP email sign-in")?;
@@ -266,10 +266,7 @@ async fn build_auth_proxy(
     // The ChatGPT MCP server is its own Worker that the broker signs in for.
     let resources = McpResources::new(
         format!("{mcp_public_url}/mcp"),
-        format!(
-            "{}/mcp",
-            mcp_chatgpt_service_url::McpChatgptServiceUrl::new()?
-        ),
+        format!("{}/mcp", service_urls::McpChatgptServiceUrl::new()?),
     );
     let auth_proxy = McpAuthProxyServiceImpl::new(McpAuthProxyServiceDeps {
         public_url: mcp_public_url,

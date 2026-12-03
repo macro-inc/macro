@@ -10,12 +10,12 @@ path = "src/bin/brain_migrations.rs"
 [dependencies]
 agent_git_core = {workspace = true }
 agent_git_outbound = {workspace = true, features = ["client"]}
-agent_git_service_url = {workspace = true}
 clap = {workspace = true, features = ["derive"]}
 macro_user_id = {workspace = true}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}
 serde_json = {workspace = true}
 tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
+service_urls = {workspace = true}
 
 [dev-dependencies]
 agent_credentials = {workspace = true}

@@ -5,7 +5,7 @@ use analytics_client::{
     AnalyticsClient, AnalyticsClientConfig, GoogleAnalyticsConfig, MetaConfig, PostHogConfig,
 };
 use anyhow::{Context, anyhow};
-use app_service_url::AppServiceUrl;
+use service_urls::AppServiceUrl;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use {channels_core::service::ChannelServiceImpl, channels_core::side_effects::ChannelSideEffectService, channels_core::side_effects::SpawnedChannelEventDispatcher};
 use channels_outbound::{
@@ -15,18 +15,18 @@ use channels_outbound::{
     pg_channels_repo::PgChannelsRepo, pg_side_effect_context::PgChannelSideEffectContext,
 };
 use connection_gateway_client::ConnectionGatewayClient;
-use connection_gateway_url::ConnectionGatewayUrl;
+use service_urls::{
+    ConnectionGatewayUrl, DocumentStorageServiceUrl, EmailServiceUrl, GoogleOauthAuthorizationUrl,
+    StaticFilePublicUrl, StaticFileServiceUrl,
+};
 use {contacts_core::list_writes::ContactListWrites, contacts_core::list_writes::ListWritesGate, contacts_core::service::SqsContactsIngress, contacts_outbound::ingress::SqsContactsQueue};
 use document_storage_service_client::DocumentStorageServiceClient;
-use document_storage_service_url::DocumentStorageServiceUrl;
-use email_service_url::EmailServiceUrl;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use {entity_registry_core::EntityRegistryServiceImpl, entity_registry_outbound::pg_entity_registry_repo::PgEntityRegistryRepository};
 use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
 use {github_core::service::GithubLinkConfig, github_core::service::GithubLinkServiceImpl, github_outbound::github_auth_client::GithubAuthImpl, github_outbound::github_oauth_client::GithubOauthImpl, github_outbound::pg_github_repo::PgGithubRepo};
 use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
-use google_oauth_authorization_url::GoogleOauthAuthorizationUrl;
 use loops_client::LoopsClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
@@ -39,9 +39,7 @@ use rate_limit_core::service::RateLimitServiceImpl;
 use {roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl, roles_and_permissions_outbound::pgpool::MacroDB};
 use secretsmanager_client::SecretManager;
 use sqlx::postgres::PgPoolOptions;
-use static_file_public_url::StaticFilePublicUrl;
 use static_file_service_client::StaticFileServiceClient;
-use static_file_service_url::StaticFileServiceUrl;
 use {teams_core::team_service::TeamServiceImpl, teams_outbound::contacts_enqueuer::ContactsIngressEnqueuer, teams_outbound::customer_repo::CustomerRepositoryImpl, teams_outbound::team_analytics::AnalyticsClientTeamAnalytics, teams_outbound::team_repo::TeamRepositoryImpl};
 
 use {gtm_invite_core::service::GtmInviteServiceImpl, gtm_invite_outbound::pg_gtm_invite_repo::PgGtmInviteRepo};
@@ -661,16 +659,16 @@ async fn run_server() -> anyhow::Result<()> {
     // The harness and scheduled-action services validate the fleet-wide
     // internal key, not this service's own inbound key.
     let internal_key = config.service_internal_auth_key.to_string();
-    let harness_url = agent_harness_service_url::AgentHarnessServiceUrl::new()?.to_string();
+    let harness_url = service_urls::AgentHarnessServiceUrl::new()?.to_string();
     let scheduled_action_url =
-        scheduled_action_service_url::ScheduledActionServiceUrl::new()?.to_string();
+        service_urls::ScheduledActionServiceUrl::new()?.to_string();
     let agent_mailboxes = crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes::new(
-        &email_service_url::EmailServiceUrl::new()?,
+        &service_urls::EmailServiceUrl::new()?,
         internal_key.clone(),
     )
     .map_err(|error| anyhow::anyhow!("{error:?}"))?;
     let agent_connections = crate::outbound::agent_connections::CognitionAgentConnections::new(
-        &document_cognition_service_url::DocumentCognitionServiceUrl::new()?,
+        &service_urls::DocumentCognitionServiceUrl::new()?,
         internal_key.clone(),
     )
     .map_err(|error| anyhow::anyhow!("{error:?}"))?;
@@ -748,7 +746,7 @@ async fn run_server() -> anyhow::Result<()> {
         )),
         team_agents_outbound::agent_git_repos::AgentGitRepos::new(
             agent_git_outbound::client::AgentGitClient::new(
-                agent_git_service_url::AgentGitServiceUrl::new()?.to_string(),
+                service_urls::AgentGitServiceUrl::new()?.to_string(),
                 internal_key.clone(),
             )
             .map_err(|error| anyhow::anyhow!("{error:?}"))?,

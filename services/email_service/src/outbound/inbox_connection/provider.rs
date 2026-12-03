@@ -10,7 +10,7 @@ pub struct GoogleConnectionProvider {
     pub auth: Arc<AuthServiceClient>,
     /// Resolved once at startup, so an override points scope discovery at a
     /// local Gmail emulator.
-    pub token_info_url: google_oauth_token_info_url::GoogleOauthTokenInfoUrl,
+    pub token_info_url: service_urls::GoogleOauthTokenInfoUrl,
 }
 
 impl ConnectionProvider for GoogleConnectionProvider {

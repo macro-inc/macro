@@ -97,7 +97,7 @@ sfs_delete = []
 
 [dependencies]
 agent_credentials = { workspace = true, features = ["postgres"] }
-agent_harness_service_url = { workspace = true }
+service_urls = { workspace = true }
 anyhow = { workspace = true }
 authentication_service_client = { workspace = true }
 computer_wake_client = { workspace = true }
@@ -196,13 +196,6 @@ utoipa-swagger-ui = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 
-auth_service_url = { workspace = true }
-connection_gateway_url = { workspace = true }
-document_storage_service_url = { workspace = true }
-email_service_url = { workspace = true }
-static_file_service_url = { workspace = true }
-google_oauth_token_info_url = { workspace = true }
-dead_simple_api_url = { workspace = true }
 agent_attribution = {workspace = true}
 agent_correlation_inbound = {workspace = true, default-features = false}
 agent_correlation_outbound = {workspace = true, default-features = false}

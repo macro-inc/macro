@@ -8,11 +8,11 @@ mod test;
 
 use std::time::Duration;
 
-use agent_harness_service_url::AgentHarnessServiceUrl;
 use macro_auth::credential::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::{Deserialize, Serialize};
+use service_urls::AgentHarnessServiceUrl;
 use url::Url;
 
 /// A restore takes about a second; the route answers once it is asked for or

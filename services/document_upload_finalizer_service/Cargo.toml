@@ -30,12 +30,11 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tracing = { workspace = true }
 urlencoding = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
-lexical_service_url = { workspace = true }
-sync_service_url = { workspace = true }
 bots_outbound = {workspace = true,  default-features = false}
 entity_registry_core = {workspace = true, default-features = false}
 documents_core = {workspace = true,  default-features = false}
 documents_outbound = {workspace = true, features = ["markdown_init"], default-features = false}
+service_urls = {workspace = true}
 
 [[bin]]
 name = "document_upload_finalizer_local_worker"

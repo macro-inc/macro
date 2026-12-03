@@ -20,7 +20,7 @@ uuid = { workspace = true, features = ["v4"] }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
-macro_service_urls = { workspace = true }
+service_urls = { workspace = true }
 uuid = { workspace = true }
 agent_mailbox_core = {workspace = true, default-features = false}
 agent_mailbox_outbound = {workspace = true, default-features = false}

@@ -14,7 +14,7 @@ mod test;
 /// Neither response bodies nor credentials are logged.
 pub(crate) struct AuthAgentEnrollment {
     http: reqwest::Client,
-    base: auth_service_url::AuthServiceUrl,
+    base: service_urls::AuthServiceUrl,
     key: HeaderValue,
 }
 
@@ -30,7 +30,7 @@ impl AuthAgentEnrollment {
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(60))
                 .build()?,
-            base: auth_service_url::AuthServiceUrl::new()?,
+            base: service_urls::AuthServiceUrl::new()?,
             key,
         })
     }

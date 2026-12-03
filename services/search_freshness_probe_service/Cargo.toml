@@ -22,7 +22,7 @@ macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
-api_gateway_url = { workspace = true }
+service_urls = { workspace = true }
 macro_tower_layers = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 permissions_types = { workspace = true }

@@ -13,7 +13,7 @@ mod sync;
 use email_api_client_core::models::{AccessToken, MailFolder, MailFolderCatalog, ProviderId};
 use email_api_client_core::ports::MailboxContentReader;
 use email_api_client_outbound::OutlookApiClientRepository;
-use microsoft_graph_url::MicrosoftGraphUrl;
+use service_urls::MicrosoftGraphUrl;
 
 use crate::{OutlookEmulator, Seed};
 

@@ -9,33 +9,20 @@ version = "0.1.0"
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_credentials = { workspace = true }
-agent_git_service_url = { workspace = true }
-agent_harness_egress_url = { workspace = true }
-agent_harness_service_url = { workspace = true }
-api_gateway_url = { workspace = true }
-app_service_url = { workspace = true }
-auth_service_url = { workspace = true }
 aws-sdk-kms = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
-connection_gateway_websocket_url = { workspace = true }
-document_cognition_service_url = { workspace = true }
-document_storage_service_url = { workspace = true }
 entity_kind = { workspace = true }
 macro_env = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
-mcp_service_url = { workspace = true }
 model_notifications = { workspace = true }
 nom = { workspace = true }
 reqwest = { workspace = true, features = ["socks"] }
 rootcause = { workspace = true }
-scheduled_action_service_url = { workspace = true }
 serde_json = { workspace = true }
-service_url = { workspace = true }
 sqlx = { workspace = true }
 strum = { workspace = true }
 team_agents_core = { workspace = true, default-features = false  }
-telemetry_intake_url = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
@@ -53,6 +40,7 @@ user_api_key_outbound = {workspace = true, default-features = false}
 agent_git_core = {workspace = true,  default-features = false}
 agent_git_outbound = {workspace = true, features = ["client"], default-features = false}
 hosted_runtimes_core = {workspace = true, features = ["schema"], default-features = false}
+service_urls = {workspace = true}
 
 [dev-dependencies]
 axum = { workspace = true }

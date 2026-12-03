@@ -12,7 +12,7 @@ async fn adapter() -> (MockServer, DeadSimple) {
     let adapter = DeadSimple::new(
         &server.uri(),
         ApiKey::new(API_KEY.to_owned()),
-        MailboxOwner::of(macro_service_urls::macro_env::Environment::Develop),
+        MailboxOwner::of(service_urls::macro_env::Environment::Develop),
     )
     .unwrap();
     (server, adapter)

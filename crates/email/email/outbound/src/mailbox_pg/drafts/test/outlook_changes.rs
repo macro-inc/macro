@@ -13,8 +13,8 @@ use email_api_client_core::{
 use email_api_client_outbound::OutlookApiClientRepository;
 use email_core::mailbox::drafts::{MailboxDraftService, ports::*};
 use email_types::service::{address::ContactInfo, message::MessageToSend};
-use microsoft_graph_url::MicrosoftGraphUrl;
 use outlook_emulator::{MessageChange, OutlookEmulator, Seed};
+use service_urls::MicrosoftGraphUrl;
 use std::sync::{Arc, Mutex};
 
 const ADA: &str = "outlook-test@example.com";

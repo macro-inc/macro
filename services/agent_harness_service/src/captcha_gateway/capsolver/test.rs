@@ -316,7 +316,7 @@ async fn capsolver_live_contract() {
     );
     let key = key.as_ref().trim();
     assert!(!key.is_empty(), "CAPSOLVER_API_KEY is blank");
-    let base_url = macro_service_urls::CapsolverApiUrl::new().unwrap();
+    let base_url = service_urls::CapsolverApiUrl::new().unwrap();
     let solves = Solves::new(
         Arc::new(Capsolver::new(key, base_url.as_str()).unwrap()),
         Arc::new(NoPool),

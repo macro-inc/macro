@@ -104,7 +104,7 @@ pub fn read_receipts(
     db: sqlx::PgPool,
     environment: macro_env::Environment,
 ) -> anyhow::Result<ReadReceipts> {
-    let base = email_service_url::EmailServiceUrl::new_for_environment(environment)?;
+    let base = service_urls::EmailServiceUrl::new_for_environment(environment)?;
     Ok(email_core::read_receipts::ReadReceiptService::new(
         email_outbound::read_receipts_pg::ReadReceiptPgRepository(db),
         email_core::read_receipts::PixelUrlPrefix::new(base.as_str()),

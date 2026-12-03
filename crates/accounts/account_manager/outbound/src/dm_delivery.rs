@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use app_service_url::AppServiceUrl;
+use service_urls::AppServiceUrl;
 use {channels_core::models::ChannelSender, channels_core::models::GetOrCreateDmRequest, channels_core::ports::ChannelService};
 use {entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;

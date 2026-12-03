@@ -41,9 +41,6 @@ tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
-agent_harness_service_url = { workspace = true }
-connection_gateway_url = { workspace = true }
-typesafe_api_url = { workspace = true }
 activity_core = {workspace = true,  default-features = false}
 activity_outbound = {workspace = true,  default-features = false}
 ai_usage_core = {workspace = true, default-features = false}
@@ -62,6 +59,7 @@ macro_event_broker_outbound = {workspace = true,  default-features = true}
 memory_core = {workspace = true, default-features = false}
 memory_outbound = {workspace = true, default-features = false}
 universal_input_core = {workspace = true, default-features = false}
+service_urls = {workspace = true}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

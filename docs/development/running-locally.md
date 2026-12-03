@@ -706,7 +706,7 @@ missing values fail startup with the variable name. With no attached fleet, omit
 `COMPUTERS_FLEET` and every `COMPUTERS_*` setting. Local orchestration emits none when
 computers are off. Each enrollment carries a typed deployment (agent harness,
 document storage, app and egress URLs) that the harness resolves through
-`macro_service_urls` when it issues the enrollment; xtask sets the harness's
+`service_urls` when it issues the enrollment; xtask sets the harness's
 `OVERRIDE_*` values to the addresses the fleet's guests reach.
 
 Harness config required for a fleet:

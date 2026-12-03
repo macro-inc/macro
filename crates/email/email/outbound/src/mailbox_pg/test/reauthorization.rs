@@ -17,8 +17,8 @@ use email_core::mailbox::credentials::{
 };
 use email_core::mailbox::{MailboxError, MailboxSyncService};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use microsoft_graph_url::MicrosoftGraphUrl;
 use outlook_emulator::{OutlookEmulator, Seed};
+use service_urls::MicrosoftGraphUrl;
 use sqlx::PgPool;
 use std::sync::{
     Arc,

@@ -81,8 +81,6 @@ utoipa-swagger-ui = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 
-connection_gateway_url = { workspace = true }
-notification_service_url = { workspace = true }
 attention_feed_core = {workspace = true,  default-features = false}
 attention_feed_inbound = {workspace = true,  default-features = false}
 attention_feed_outbound = {workspace = true,  default-features = false}
@@ -123,6 +121,7 @@ github_pull_requests_outbound = {workspace = true, features = ["service"], defau
 soup_core = {workspace = true,  default-features = false}
 soup_outbound = {workspace = true,  default-features = false}
 rate_limit_core = {workspace = true, default-features = false}
+service_urls = {workspace = true}
 
 [dev-dependencies]
 macro_auth = { workspace = true, features = ["testing"] }

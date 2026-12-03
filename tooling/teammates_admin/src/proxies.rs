@@ -13,7 +13,7 @@ use std::time::Duration;
 use chrono::NaiveDate;
 use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_env_var::env_vars;
-use macro_service_urls::AgentHarnessServiceUrl;
+use service_urls::AgentHarnessServiceUrl;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Serialize;
 use {team_agents_core::browser_network::ProxyCountry, team_agents_core::browser_network::ProxyScheme};

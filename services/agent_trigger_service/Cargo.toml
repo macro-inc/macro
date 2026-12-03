@@ -27,10 +27,6 @@ sqlx = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal"] }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
-connection_gateway_url = { workspace = true }
-document_storage_service_url = { workspace = true }
-lexical_service_url = { workspace = true }
-static_file_service_url = { workspace = true }
 ai_billing_core = {workspace = true,  default-features = false}
 ai_billing_outbound = {workspace = true, features = ["pg-admission"], default-features = false}
 project_core = {workspace = true,  default-features = false}
@@ -59,3 +55,4 @@ static_file_outbound = {workspace = true, default-features = false}
 teams_outbound = {workspace = true, features = ["ai_billing"], default-features = false}
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 agent_session_outbound = {workspace = true, features = ["schema"], default-features = true}
+service_urls = {workspace = true}

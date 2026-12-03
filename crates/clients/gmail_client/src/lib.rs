@@ -62,9 +62,7 @@ use email_types::gmail::{
     MessageResource, ThreadResource,
 };
 pub use error::GmailApiHttpError;
-use gmail_api_url::GmailApiUrl;
-use google_oauth_certs_url::GoogleOauthCertsUrl;
-use google_people_api_url::GooglePeopleApiUrl;
+use service_urls::{GmailApiUrl, GoogleOauthCertsUrl, GooglePeopleApiUrl};
 
 #[derive(Clone, Debug)]
 pub struct GmailClient {

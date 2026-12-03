@@ -45,7 +45,7 @@ use clap::Parser;
 use futures::StreamExt;
 use lexical_client::LexicalClient;
 use lexical_client::parse_markdown::MarkdownTarget;
-use lexical_service_url::LexicalServiceUrl;
+use service_urls::LexicalServiceUrl;
 use macro_env_var::env_var;
 use secretsmanager_client::{SecretManager, SecretsManager};
 use serde_json::json;

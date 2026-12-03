@@ -24,7 +24,6 @@ tokio = { workspace = true }
 tokio-util = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
-search_processing_service_url = { workspace = true }
 channels_core = {workspace = true, default-features = false}
 entity_access_core = {workspace = true, default-features = false}
 import_core = {workspace = true, default-features = false}
@@ -34,6 +33,7 @@ messages_outbound = {workspace = true,  default-features = false}
 slack_integration_core = {workspace = true,  default-features = false}
 slack_integration_inbound = {workspace = true, features = ["postgres", "s3", "worker"], default-features = false}
 slack_integration_outbound = {workspace = true, features = ["ledger", "postgres", "s3", "search", "sqs", "worker"], default-features = false}
+service_urls = {workspace = true}
 
 [dev-dependencies]
 aws-sdk-s3 = { workspace = true }

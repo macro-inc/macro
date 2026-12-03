@@ -9,7 +9,7 @@ use axum::{
 use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
-use notification_service_url::NotificationServiceUrl;
+use service_urls::NotificationServiceUrl;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 

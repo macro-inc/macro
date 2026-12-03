@@ -42,9 +42,9 @@ url = { workspace = true }
 utoipa = {workspace = true}
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
-notification_service_url = { workspace = true }
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
+service_urls = {workspace = true}
 
 [dev-dependencies]
 notification_core = { workspace = true, features = ["schema"], default-features = false }

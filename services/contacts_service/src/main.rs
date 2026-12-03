@@ -6,7 +6,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use axum::Router;
 use config::{Config, Environment};
-use connection_gateway_url::ConnectionGatewayUrl;
+use service_urls::ConnectionGatewayUrl;
 use {contacts_core::list_reads::ContactListReads, contacts_core::list_reads::FlaggedContactReads};
 use {contacts_core::service::ContactsDomainService, contacts_core::service::ContactsOutboxServiceImpl};
 use {contacts_inbound::http::ApiDoc, contacts_inbound::http::ContactsRouterState, contacts_inbound::http::contacts_router};

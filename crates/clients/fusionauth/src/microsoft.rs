@@ -1,8 +1,6 @@
 use std::fmt;
 
-use microsoft_graph_url::MicrosoftGraphUrl;
-use microsoft_login_page_url::MicrosoftLoginPageUrl;
-use microsoft_login_url::MicrosoftLoginUrl;
+use service_urls::{MicrosoftGraphUrl, MicrosoftLoginPageUrl, MicrosoftLoginUrl};
 
 use crate::{
     FusionAuthClient, Result,

@@ -355,11 +355,10 @@ impl DeploymentSource for ServiceDeployment {
 }
 
 fn resolve_deployment() -> anyhow::Result<Deployment> {
-    use agent_harness_egress_url::AgentHarnessEgressUrl;
-    use agent_harness_service_url::AgentHarnessServiceUrl;
-    use app_service_url::AppServiceUrl;
-    use document_storage_service_url::DocumentStorageServiceUrl;
-    use telemetry_intake_url::TelemetryIntakeUrl;
+    use service_urls::{
+        AgentHarnessEgressUrl, AgentHarnessServiceUrl, AppServiceUrl, DocumentStorageServiceUrl,
+        TelemetryIntakeUrl,
+    };
     Ok(Deployment {
         agent_harness_url: AgentHarnessServiceUrl::new()?.parse_url()?,
         document_storage_url: DocumentStorageServiceUrl::new()?.parse_url()?,
@@ -374,7 +373,7 @@ fn resolve_deployment() -> anyhow::Result<Deployment> {
 /// as the authentication service's `agent_addresses` judges), which a computer
 /// can't reach (a local stack whose collector isn't wired for computers): the
 /// computer then exports no spans.
-fn computer_reachable(url: service_url::Url) -> Option<service_url::Url> {
+fn computer_reachable(url: service_urls::Url) -> Option<service_urls::Url> {
     let loopback = url.host_str().is_some_and(|host| {
         let host = host.to_ascii_lowercase();
         host == "localhost"

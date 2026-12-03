@@ -60,7 +60,7 @@ in front of FusionAuth, which doesn't support DCR itself.
   screen. Add its host to `DEFAULT_MCP_ALLOWED_REDIRECT_HOSTS` only to skip that
   screen for a client Macro has vetted.
 - Sign clients in for another MCP server: a `McpResource` variant and its URL
-  in `McpResources` (from `macro_service_urls`) → the token it gets in
+  in `McpResources` (from `service_urls`) → the token it gets in
   `access_token_for` (`src/domain/service.rs`) → `public_mcp.rs` wiring → README.
 - Add a new grant type: `src/domain/models.rs` → `src/domain/service.rs` →
   `src/outbound/fusionauth.rs` → `src/inbound/axum_router.rs`.

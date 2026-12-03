@@ -31,7 +31,7 @@ use agent_mailbox_core::models::{
 /// public URL is `EmailServiceUrl` followed by this path.
 pub const WEBHOOK_PATH: &str = "/email/agent-mailbox/webhooks/deadsimple";
 
-/// The webhook's public URL under `email_service_url`, the environment's
+/// The webhook's public URL under `service_urls::EmailServiceUrl`, the environment's
 /// `EmailServiceUrl`: where the provider delivers, and how email_service and
 /// the register tool find its webhook.
 #[must_use]

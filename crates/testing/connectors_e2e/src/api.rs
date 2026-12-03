@@ -3,13 +3,12 @@
 
 use std::time::Duration;
 
-use agent_harness_service_url::AgentHarnessServiceUrl;
-use document_cognition_service_url::DocumentCognitionServiceUrl;
 use reqwest::header::{HeaderMap, HeaderValue};
 use reqwest::{Method, StatusCode};
 use rootcause::prelude::*;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use service_urls::{AgentHarnessServiceUrl, DocumentCognitionServiceUrl};
 use uuid::Uuid;
 
 use crate::Report;

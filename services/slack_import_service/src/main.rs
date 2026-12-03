@@ -11,7 +11,7 @@ use entity_access_outbound::PgAccessRepository;
 use import_outbound::pg_import_repo::PgImportRepo;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use macro_queues::{SlackImportDlq, SlackImportQueue};
-use search_processing_service_url::SearchProcessingServiceUrl;
+use service_urls::SearchProcessingServiceUrl;
 use slack_import_worker::composition::{
     authorizer::WorkerAuthorizer, channel_sink::ChannelImportSink,
     reference_reconciliation::WorkerReferenceReconciler,

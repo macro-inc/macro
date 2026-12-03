@@ -89,7 +89,7 @@ impl Config {
     ) -> anyhow::Result<ai_billing_outbound::composition::SettlementRoute> {
         let client = std::sync::Arc::new(authentication_service_client::AuthServiceClient::new(
             self.authentication_service_secret_key.as_ref().to_owned(),
-            auth_service_url::AuthServiceUrl::new()?.to_string(),
+            service_urls::AuthServiceUrl::new()?.to_string(),
         ));
         Ok(
             ai_billing_outbound::composition::SettlementRoute::from_policy(

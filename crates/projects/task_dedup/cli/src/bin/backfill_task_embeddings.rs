@@ -11,9 +11,9 @@ use embedding::entity::Task;
 use embedding::{EmbeddingModel, VectorStore};
 use futures::StreamExt;
 use lexical_client::LexicalClient;
-use lexical_service_url::LexicalServiceUrl;
 use macro_env_var::env_var;
 use secretsmanager_client::{SecretManager, SecretsManager};
+use service_urls::LexicalServiceUrl;
 use task_dedup_outbound::postgres::PgTaskVectorDb;
 
 /// Target environment for the backfill.

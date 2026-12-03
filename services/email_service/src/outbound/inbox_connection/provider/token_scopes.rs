@@ -1,4 +1,4 @@
-use google_oauth_token_info_url::GoogleOauthTokenInfoUrl;
+use service_urls::GoogleOauthTokenInfoUrl;
 
 #[cfg(test)]
 mod test;

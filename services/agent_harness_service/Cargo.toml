@@ -31,7 +31,6 @@ path = "src/brain_bench_main.rs"
 required-features = ["brain-bench"]
 
 [dependencies]
-telemetry_intake_url = { workspace = true }
 agent_wake = { workspace = true }
 clap = { workspace = true }
 computer_id = { workspace = true }
@@ -102,7 +101,6 @@ macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_middleware = { workspace = true, default-features = false, features = ["cloud_storage"] }
 macro_queues = { workspace = true }
-macro_service_urls = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
@@ -162,31 +160,6 @@ utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid = { workspace = true }
 zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
-contacts_service_url = { workspace = true }
-document_cognition_service_url = { workspace = true }
-notification_service_url = { workspace = true }
-scheduled_action_service_url = { workspace = true }
-unfurl_service_url = { workspace = true }
-agent_harness_egress_url = { workspace = true }
-agent_harness_service_url = { workspace = true }
-ai_editing_worker_url = { workspace = true }
-app_service_url = { workspace = true }
-auth_service_url = { workspace = true }
-calendar_service_url = { workspace = true }
-cognition_public_url = { workspace = true }
-connection_gateway_url = { workspace = true }
-document_storage_service_url = { workspace = true }
-email_service_url = { workspace = true }
-lexical_service_url = { workspace = true }
-mcp_public_url = { workspace = true }
-mcp_service_url = { workspace = true }
-preview_gateway_url = { workspace = true }
-service_url = { workspace = true }
-static_file_public_url = { workspace = true }
-static_file_service_url = { workspace = true }
-sync_service_url = { workspace = true }
-mcp_chatgpt_service_url = { workspace = true }
-agent_git_service_url = { workspace = true }
 chat_id = { workspace = true }
 code_execution_core = { workspace = true }
 code_execution_outbound = { workspace = true }
@@ -369,6 +342,7 @@ hosted_runtimes_core = {workspace = true,  default-features = false}
 hosted_runtimes_outbound = {workspace = true,  default-features = false}
 stream_core = {workspace = true, default-features = false}
 stream_outbound = {workspace = true, default-features = false}
+service_urls = {workspace = true}
 
 [dev-dependencies]
 capsolver_emulator = { workspace = true }

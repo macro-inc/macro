@@ -18,6 +18,6 @@ tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
-static_file_service_url = { workspace = true }
+service_urls = { workspace = true }
 tokio = { workspace = true }
 wiremock = { workspace = true }

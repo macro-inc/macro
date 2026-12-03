@@ -185,7 +185,7 @@ async fn serve() -> anyhow::Result<()> {
     let capsolver_key = CapsolverApiKey::new()?;
     let capsolver = captcha_gateway::Capsolver::new(
         capsolver_key.as_ref(),
-        macro_service_urls::CapsolverApiUrl::new()?.as_str(),
+        service_urls::CapsolverApiUrl::new()?.as_str(),
     )?;
     let firework_key = FireworkApiKey::new()?;
     let run_limits = solver_runs::RunLimits::default();
@@ -247,13 +247,13 @@ async fn serve() -> anyhow::Result<()> {
         gemini_4 = gemini_4_key.is_some(),
         "brain bench Gemini"
     );
-    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
+    let gemini_4_host = service_urls::GoogleGenerativeAiApiUrl::dev();
     let google = gemini_key
         .map(|key| {
             anyhow::Ok(brain_gateway_inbound::axum_router::google_router(
                 brain_gateway_core::service::BrainGateway::new(
                     brain_gateway_outbound::google::GoogleWire::new(
-                        macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
+                        service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
                         key,
                         gemini_4_key.map(|key| (gemini_4_host.as_str(), key)),
                     )?,

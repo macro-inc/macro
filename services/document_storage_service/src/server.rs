@@ -18,7 +18,7 @@ use crate::{
 };
 use {account_manager_core::service::AccountManagerServiceImpl, account_manager_inbound::axum_router::AccountManagerRouterState, account_manager_outbound::dm_delivery::DmAccountManagerDelivery, account_manager_outbound::pg_account_manager_repo::PgAccountManagerRepo};
 use {agent_session_realtime_core::service::AgentSessionLogConsumerService, agent_session_realtime_outbound::redis_stream::consumer::RedisLogStreamConsumer};
-use ai_editing_worker_url::AiEditingWorkerUrl;
+use service_urls::AiEditingWorkerUrl;
 use analytics_client::{AnalyticsClient, AnalyticsClientConfig, MetaConfig};
 use anyhow::Context;
 use {bots_core::service::BotServiceImpl, bots_outbound::pg_bots_repo::PgBotsRepo};
@@ -43,7 +43,7 @@ use channels_outbound::{
 use collab_surface_inbound::axum_router::CollabSurfaceRouterState;
 use {connection_core::service::ConnectionServiceImpl, connection_outbound::connection_gateway_client::ConnectionGatewayImpl};
 use connection_gateway_client::client::ConnectionGatewayClient;
-use connection_gateway_url::ConnectionGatewayUrl;
+use service_urls::{ConnectionGatewayUrl, LexicalServiceUrl};
 use documents_core::models::CloudFrontConfig;
 use documents_core::service::DocumentServiceImpl;
 use documents_inbound::axum_router::DocumentRouterState;
@@ -68,7 +68,6 @@ use {github_pull_requests_core::service::GithubPullRequestChangesServiceImpl, gi
 use graphql_scheduled_action::ScheduledActionGraphqlContext;
 use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use lexical_client::LexicalClient;
-use lexical_service_url::LexicalServiceUrl;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgBotAuthorizationRepo, macro_authorization_outbound::PgBotAuthorizer, macro_authorization_outbound::PgHarnessAuthorizationRepo, macro_authorization_outbound::PgHarnessAuthorizer, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_env_var::maybe_env_vars;
@@ -93,10 +92,9 @@ use soup_realtime_outbound::{
     soup_consumer::SoupTopicConsumer,
 };
 use sqlx::{PgPool, postgres::PgPoolOptions};
-use static_file_service_url::StaticFileServiceUrl;
+use service_urls::{StaticFileServiceUrl, SyncServiceUrl};
 use std::{sync::Arc, time::Duration};
 use sync_service_client::SyncServiceClient;
-use sync_service_url::SyncServiceUrl;
 use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
 use {task_dedup_core::service::TaskDedupService, task_dedup_outbound::cohere::CohereReranker, task_dedup_outbound::connection_gateway::ConnectionGatewayTaskDedupNotifier, task_dedup_outbound::judge::AgentDuplicateJudge, task_dedup_outbound::postgres::PgTaskMatchRepo, task_dedup_outbound::postgres::PgTaskVectorDb};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -316,7 +314,7 @@ async fn run_server() -> anyhow::Result<()> {
                         .authentication_service_secret_key
                         .as_ref()
                         .to_string(),
-                    auth_service_url::AuthServiceUrl::new()?.to_string(),
+                    service_urls::AuthServiceUrl::new()?.to_string(),
                 ),
             )
             .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?,
@@ -411,7 +409,7 @@ async fn run_server() -> anyhow::Result<()> {
             .authentication_service_secret_key
             .as_ref()
             .to_string(),
-        auth_service_url::AuthServiceUrl::new()?.to_string(),
+        service_urls::AuthServiceUrl::new()?.to_string(),
     ));
     let email_service = EmailServiceImpl::new(
         EmailPgRepo::new(
@@ -2533,7 +2531,7 @@ async fn run_server() -> anyhow::Result<()> {
             channels_service.clone(),
             message_commands.clone(),
             entity_access_service.clone(),
-            app_service_url::AppServiceUrl::new()?,
+            service_urls::AppServiceUrl::new()?,
         ),
     ));
     let user_api_key_service = Arc::new(UserApiKeyServiceImpl::new(PgUserApiKeysRepo::new(
@@ -2590,7 +2588,7 @@ async fn run_server() -> anyhow::Result<()> {
     let graphql_calendar_mutation_context = graphql_calendar::CalendarGraphqlMutationContext::new(
         Arc::new(
             calendar_events_outbound::calendar_service_mutations::CalendarServiceMutations::new(
-                calendar_service_url::CalendarServiceUrl::new()
+                service_urls::CalendarServiceUrl::new()
                     .context("calendar service url")?
                     .to_string(),
                 config.internal_api_key.to_string(),

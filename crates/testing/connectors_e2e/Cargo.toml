@@ -7,8 +7,7 @@ description = "Test support: drives Macro's connectors on dev through its public
 
 [dependencies]
 lazy-regex = { workspace = true }
-agent_harness_service_url = { workspace = true }
-document_cognition_service_url = { workspace = true }
+service_urls = { workspace = true }
 reqwest = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }

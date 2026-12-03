@@ -183,14 +183,7 @@ utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 zip = { workspace = true }
-ai_editing_worker_url = { workspace = true }
-app_service_url = { workspace = true }
-auth_service_url = { workspace = true }
-calendar_service_url = { workspace = true }
-connection_gateway_url = { workspace = true }
-lexical_service_url = { workspace = true }
-static_file_service_url = { workspace = true }
-sync_service_url = { workspace = true }
+service_urls = { workspace = true }
 properties_inbound = { workspace = true, default-features = true }
 passwords_core = {workspace = true, default-features = false}
 passwords_inbound = {workspace = true, default-features = false}
