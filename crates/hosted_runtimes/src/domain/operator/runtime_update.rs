@@ -46,6 +46,25 @@ where
         else {
             return Ok(());
         };
+        // A rollout's update that never reached its guest and whose
+        // channel paused, moved on or lost the computer starts nothing:
+        // deferred at once, however near its deadline. One a lease already
+        // tried still settles below first.
+        if request.halted && !request.attempted {
+            let deferred = self
+                .repo
+                .defer_runtime_update(holder, request.id)
+                .await
+                .map_err(internal)?;
+            if deferred {
+                tracing::info!(
+                    update_id = %request.id,
+                    computer_id = %request.computer,
+                    "runtime update deferred: its rollout no longer covers the computer"
+                );
+            }
+            return Ok(());
+        }
         let remaining = (request.deadline - self.clock.now())
             .to_std()
             .unwrap_or_default();

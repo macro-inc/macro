@@ -147,13 +147,15 @@ read it before changing behaviour.
   (`RuntimeUpdates::rollout_attempts`: `agent_runtime_update` rows tagged
   `channel`, `release_version`, `batch`), record applied versions, then
   pause, start (`request_rollout_updates`: one transaction under the
-  channel row's NO KEY UPDATE lock, counts read once, only computers still
+  channel row's NO KEY UPDATE lock, only while the row's `updated_at` is
+  still the pass's `RolloutScope::revision`, counts read once, only computers still
   on the channel start or fill a batch, `MAX_IN_FLIGHT` unsettled per
   channel) or promote. Sleeping computers are deferred (block nothing); the
   update pass marks its own "not running at the claim" refusals
   (`defer_runtime_update`, `deferred_at`) and the queued updates of a
-  channel that paused or rolls another release since (`RuntimeUpdate::halted`
-  at the claim: deferred without starting), and every other refusal is a
+  channel that paused or rolls another release since, or of a computer no
+  longer on it (`RuntimeUpdate::halted` at the claim: one no lease tried is
+  deferred at once, even near its deadline), and every other refusal is a
   try. Three refusals in a row skip a computer
   (`exclusion`, logged once by the update pass). A newly held computer
   pauses the channel; one held since before the last unpause is skipped.

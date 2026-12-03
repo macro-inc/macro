@@ -78,6 +78,10 @@ pub struct RolloutScope {
     pub channel: ChannelName,
     /// The release it rolls.
     pub version: Version,
+    /// The channel's `updated_at` as the pass read it: storage starts
+    /// nothing once the channel changed since (its batches, say), so a plan
+    /// made from older settings never overruns newer ones.
+    pub revision: DateTime<Utc>,
 }
 
 /// An update a pass asks storage to start.

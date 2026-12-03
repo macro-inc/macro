@@ -156,6 +156,7 @@ where
             let scope = RolloutScope {
                 channel: channel.name.clone(),
                 version: version.clone(),
+                revision: channel.updated_at,
             };
             started = self
                 .updates

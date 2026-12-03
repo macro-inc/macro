@@ -223,7 +223,12 @@ async fn an_update_of_a_computer_asleep_at_its_claim_is_refused_as_deferred() {
 async fn a_queued_update_whose_channel_paused_is_deferred_without_starting() {
     let operator = operator(FakeFleet::default()).await;
     computer_with_a_pending_update(&operator).await;
-    operator.repo.runtime_updates.lock().unwrap()[0].halted = true;
+    {
+        let mut updates = operator.repo.runtime_updates.lock().unwrap();
+        updates[0].halted = true;
+        // Inside its last 20 minutes: still deferred, never expired.
+        updates[0].deadline = now() + chrono::Duration::minutes(10);
+    }
 
     operator.advance_runtime_update().await.unwrap();
 

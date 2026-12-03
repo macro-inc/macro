@@ -340,9 +340,11 @@ unpaused channel:
 A pause stops new updates on the channel: queued updates that have not
 reached their guest are deferred at their claim, not tried, and start again
 only once the channel rolls their release; updates already started finish.
+So is a queued update whose computer was pinned to another channel, or
+unpinned from a channel that is not the default, before its claim.
 A pass that read the channel before a pause, a new candidate or a settings
 change writes nothing from that read (no newest followed, no promotion, no
-pause): the next pass reads it again.
+pause, no update started): the next pass reads it again.
 The pass logs once per pause, at error level with `rollout.halted = true`,
 `channel`, `reason`, `version` and `paused_at`: `release channel rollout
 halted` when it paused the channel, `release channel paused` for a pause it

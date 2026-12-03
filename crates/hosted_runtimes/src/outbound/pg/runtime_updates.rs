@@ -171,10 +171,12 @@ impl RuntimeUpdates for PgComputerRepo {
             SELECT is_default FROM release_channel
             WHERE channel = $1 AND paused_at IS NULL
               AND COALESCE(candidate_runtime_version, runtime_version) = $2
+              AND updated_at = $3
             FOR NO KEY UPDATE
             "#,
             scope.channel.as_str(),
             version,
+            scope.revision,
         )
         .fetch_optional(&mut *tx)
         .await?;
@@ -354,13 +356,17 @@ impl RuntimeUpdates for PgComputerRepo {
             WITH candidate AS (
                 SELECT request.id, request.lease_holder IS NOT NULL AS attempted,
                        -- A rollout's update whose channel paused or rolls
-                       -- another release since it was queued.
+                       -- another release since it was queued, or whose
+                       -- computer is no longer on it (pinned elsewhere, or
+                       -- unpinned from a channel that is not the default).
                        (request.channel IS NOT NULL AND NOT EXISTS (
                            SELECT 1 FROM release_channel channel
                            WHERE channel.channel = request.channel
                              AND channel.paused_at IS NULL
                              AND COALESCE(channel.candidate_runtime_version,
                                           channel.runtime_version) = request.release_version
+                             AND (computer.runtime_channel = channel.channel
+                                  OR (computer.runtime_channel IS NULL AND channel.is_default))
                        )) AS halted
                 FROM agent_runtime_update request
                 JOIN hosted_runtime computer ON computer.id = request.computer_id
