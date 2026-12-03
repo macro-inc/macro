@@ -50,6 +50,10 @@ impl PendingSubmission {
             submit_control: Some(control.clone()),
             refusal: None,
             provider_work: None,
+            terminators: Default::default(),
+            accept: Default::default(),
+            body_control: None,
+            append: Default::default(),
         });
         let engine = Arc::new(Engine::new_for_test(
             crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key")
@@ -225,7 +229,7 @@ async fn shutdown_refuses_an_unadmitted_send_without_marking_unknown() {
     )
     .await
     .expect("shutdown must reject before provider work");
-    assert_eq!(result, Err(Error::SendUnavailable));
+    assert_eq!(result, Err(Error::ShuttingDown));
     assert!(!fixture.repository.saved_unknown.load(Ordering::Acquire));
     assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 0);
 }
@@ -281,7 +285,7 @@ async fn shutdown_releases_a_queued_submission_before_it_saves_unknown() {
     assert!(futures::poll!(request.as_mut()).is_pending());
     assert_eq!(fixture.engine.operation_waiting.load(Ordering::Acquire), 1);
     fixture.engine.shutdown.cancel();
-    assert_eq!(request.await, Err(Error::SendUnavailable));
+    assert_eq!(request.await, Err(Error::ShuttingDown));
     assert!(!fixture.repository.saved_unknown.load(Ordering::Acquire));
     assert_eq!(fixture.transport.submissions.load(Ordering::Acquire), 0);
     drop(held);

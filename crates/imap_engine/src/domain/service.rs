@@ -351,7 +351,7 @@ impl Engine {
             .and_then(|draft| draft.submission.as_ref())
         {
             Some(outcome) => value(outcome),
-            None => Err(Error::SendUnavailable),
+            None => Err(Error::ShuttingDown),
         }
     }
 
@@ -917,6 +917,7 @@ fn new_draft(state: &AccountState, id: String, input: DraftInput) -> Result<Draf
         submission: None,
         sent_copy_pending: false,
         sent_copy_attempted: false,
+        sent_projection_pending: false,
         frozen_content: None,
         answered_pending: false,
     })

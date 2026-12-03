@@ -37,13 +37,18 @@ accepts bearer access to a remote mail server.
   modified UTF-7 for display and ranks explicit SPECIAL-USE flags above detected names.
 - Fence optional watches, exclusions, role updates and server information to the
   current owner and both link generations. Reconnect advances the preference revision.
-- A persisted Unknown submission is never dispatched again. A lost SMTP final
-  response or a negative reply after DATA retains Unknown. Reconcile only the
+- A persisted Unknown submission is never dispatched again. Commit it through
+  the `SubmissionFence` immediately before the DATA terminator, never earlier:
+  a submission with no outcome must stay replayable. A lost SMTP final
+  response or a negative reply after the terminator retains Unknown. After 250,
+  commit the acceptance alone first (`record_acceptance`); the Sent projection
+  follows and post-send effects replay it. Reconcile only the
   requested draft using one exact Message-ID in an existing Sent folder; never
   treat substring search hits as delivery proof or APPEND to prove an unknown send.
 - Every sent draft id retains a readable fallback until the remote Sent copy
-  is associated with it. Commit `sent_copy_attempted` before an APPEND-capable call;
-  later reconciliation searches without another APPEND after an uncertain result.
+  is associated with it. Commit `sent_copy_attempted` through the `AppendGate`
+  immediately before APPEND, and clear it on a tagged NO or BAD; later
+  reconciliation searches without another APPEND after an uncertain result.
   Load draft Message-IDs and delivery flags during Sync, with full content
   reserved for point reads. Retire frozen submission content after a confirmed
   send's Sent copy is found, copied, or has no Sent folder, retaining the
@@ -113,7 +118,7 @@ accepts bearer access to a remote mail server.
   them on disconnect, failed commands and bounded idle/age maintenance. Keep each
   synchronization and IDLE cycle on a fresh independent connection.
 - Check a pooled SMTP socket with bounded RSET before reuse. Retry a transport
-  failure once on a fresh socket only before any message-body byte; keep the frozen send identity.
+  failure once on a fresh socket only before the terminator; keep the frozen send identity.
   Start the shared 60-second deadline at request admission and retain it through connection and envelope commands; skip a retry with less than 30 seconds left.
   Return typed `SendUnavailable` when neither attempt submitted message data.
 - Drain STORE completion codes explicitly: RFC7162 `MODIFIED` means Conflict even

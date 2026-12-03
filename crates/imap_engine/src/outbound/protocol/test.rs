@@ -3,6 +3,7 @@ use super::*;
 use crate::outbound::network::LocalEndpoints;
 use std::collections::BTreeMap;
 
+pub(crate) mod fence;
 mod idle_gap;
 mod submission;
 
@@ -330,6 +331,7 @@ async fn real_tls_accounts_are_isolated_and_flags_move_and_smtp_work() {
                 &["recipient@example.net".into()],
                 mime.as_bytes(),
                 tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                &mut crate::outbound::protocol::test::fence::TestFence::default(),
             )
             .await
             .unwrap()
@@ -451,6 +453,7 @@ async fn smtp_pool_reuses_one_connection_but_never_another_binding() {
                     &["recipient@example.net".into()],
                     mime.as_bytes(),
                     tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                    &mut crate::outbound::protocol::test::fence::TestFence::default(),
                 )
                 .await
                 .unwrap()
@@ -472,6 +475,7 @@ async fn smtp_pool_reuses_one_connection_but_never_another_binding() {
                 &["recipient@example.net".into()],
                 b"From: test@example.net\r\n\r\nprivate",
                 tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                &mut crate::outbound::protocol::test::fence::TestFence::default(),
             )
             .await
             .is_err()
@@ -533,6 +537,7 @@ async fn real_smtp_temporary_and_permanent_refusals_do_not_submit_data() {
                     &["recipient@example.net".into()],
                     b"From: sender@example.net\r\n\r\nRefused",
                     tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                    &mut crate::outbound::protocol::test::fence::TestFence::default(),
                 )
                 .await
                 .unwrap_err(),
@@ -811,6 +816,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
                 &["stalwart-bob@example.net".into()],
                 source.as_bytes(),
                 tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                &mut crate::outbound::protocol::test::fence::TestFence::default(),
             )
             .await
             .unwrap()
@@ -822,7 +828,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
             &credentials,
             &format!("{unique}@example.net"),
             source.as_bytes(),
-            true,
+            Some(&mut fence::TestGate::default()),
         )
         .await
         .unwrap();
@@ -831,7 +837,7 @@ async fn real_stalwart_roundtrip_preserves_source_flags_move_and_sent_copy() {
             &credentials,
             &format!("{unique}@example.net"),
             source.as_bytes(),
-            true,
+            Some(&mut fence::TestGate::default()),
         )
         .await
         .unwrap();

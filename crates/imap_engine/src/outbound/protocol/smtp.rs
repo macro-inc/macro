@@ -66,7 +66,11 @@ impl Extensions {
     }
 }
 
+/// Ends the DATA body. A peer that never receives it cannot accept the message.
+const DATA_TERMINATOR: &[u8] = b".\r\n";
+
 // RFC 1870 counts canonical CRLF line endings and excludes dot transparency and the terminator.
+// The body is returned without its terminator, which is sent only after the fence.
 fn data_block(wire: &str) -> Result<(Vec<u8>, u64), Error> {
     let mut data = Vec::with_capacity(wire.len().saturating_add(5));
     let mut size = 0u64;
@@ -83,7 +87,6 @@ fn data_block(wire: &str) -> Result<(Vec<u8>, u64), Error> {
         data.extend_from_slice(b"\r\n");
         size += text.len() as u64 + 2;
     }
-    data.extend_from_slice(b".\r\n");
     Ok((data, size))
 }
 
@@ -101,6 +104,31 @@ pub(in crate::outbound::protocol) mod retry_test;
 
 #[cfg(test)]
 mod telemetry_test;
+
+/// Tracks the caller's fence so the transport can tell a refused fence, which
+/// must not be retried, from a failed connection, and know whether the
+/// terminator could have left.
+pub(super) struct Fenced<'a> {
+    inner: &'a mut dyn SubmissionFence,
+    refused: bool,
+    pub(super) terminated: bool,
+}
+
+impl<'a> Fenced<'a> {
+    pub(super) fn new(inner: &'a mut dyn SubmissionFence) -> Self {
+        Self {
+            inner,
+            refused: false,
+            terminated: false,
+        }
+    }
+    async fn before_terminator(&mut self) -> Result<(), Error> {
+        let result = self.inner.before_terminator().await;
+        self.refused = result.is_err();
+        self.terminated = result.is_ok();
+        result
+    }
+}
 
 pub(super) struct Pooled {
     stream: Stream,
@@ -230,6 +258,7 @@ impl ProtocolTransport {
         recipients: &[String],
         mime: &[u8],
         deadline: tokio::time::Instant,
+        fence: &mut Fenced<'_>,
     ) -> Result<SubmissionOutcome, Error> {
         let mut attempts = 0_i64;
         let result = async {
@@ -244,8 +273,8 @@ impl ProtocolTransport {
             let wire = without_bcc(mime)?;
             let key = Self::smtp_key(c);
             // Both attempts use the same frozen MIME and durable send record. The
-            // transport returns Unknown once message-body IO starts, so that path exits here
-            // without reconnecting or submitting those bytes a second time.
+            // transport returns Unknown once the terminator may have left, so that
+            // path exits here without reconnecting or submitting a second time.
             for attempt in 0..2 {
                 if tokio::time::Instant::now() >= deadline {
                     return Err(Error::SendUnavailable);
@@ -272,10 +301,16 @@ impl ProtocolTransport {
                             recipients,
                             &wire,
                             deadline,
+                            fence,
                         )
                         .await
                         {
+                            // The fence refused before the terminator. Its error
+                            // is the caller's; retrying could not change it.
+                            Err(error) if fence.refused => return Err(error),
                             Ok(outcome) => {
+                                // The fence recorded acceptance before this point;
+                                // pooling the connection can wait on the pool lock.
                                 if outcome == SubmissionOutcome::Accepted {
                                     connection.messages = connection.messages.saturating_add(1);
                                     connection.last_used = Instant::now();
@@ -303,7 +338,7 @@ impl ProtocolTransport {
                 }
                 tracing::warn!(
                     smtp.retry_count = 1_i64,
-                    "Retrying unavailable SMTP connection before any message body byte"
+                    "Retrying unavailable SMTP connection before the DATA terminator"
                 );
             }
             Err(Error::SendUnavailable)
@@ -380,6 +415,7 @@ async fn deliver<S: ResponseReader + AsyncWrite>(
     recipients: &[String],
     wire: &str,
     deadline: tokio::time::Instant,
+    fence: &mut Fenced<'_>,
 ) -> Result<SubmissionOutcome, Error> {
     if tokio::time::Instant::now() >= deadline {
         return Err(Error::SendUnavailable);
@@ -420,8 +456,8 @@ async fn deliver<S: ResponseReader + AsyncWrite>(
     }
     mail_from.push_str("\r\n");
     // Connection setup and every envelope command share one absolute deadline.
-    // Stop this timer before writing the body: cancellation after a body byte
-    // cannot establish non-submission and must retain the Unknown outcome.
+    // A peer that has not received the terminating dot cannot accept the
+    // message, so a failure up to that point is a definite non-submission.
     let refusal = tokio::time::timeout_at(deadline, async {
         if let Some(reply_class) =
             submission_command(stream, mail_from.as_bytes(), 250, "mail-from").await?
@@ -467,20 +503,31 @@ async fn deliver<S: ResponseReader + AsyncWrite>(
     if let Some(refusal) = refusal {
         return Ok(SubmissionOutcome::Rejected { refusal });
     }
-    if tokio::time::Instant::now() >= deadline {
-        return Err(Error::SendUnavailable);
-    }
-    // The transport entry point owns the one absolute deadline, including DATA
-    // and its final reply. It retains Unknown if this exchange is cut off.
-    if stream.write_all(&data).await.is_err() {
+    // A large body may outlast the envelope deadline; the transport entry
+    // point bounds it with the DATA budget. Without its terminator the peer
+    // discards it, so a failure here is still a definite non-submission.
+    if stream.write_all(&data).await.is_err() || stream.flush().await.is_err() {
         tracing::warn!(
             smtp.phase = "data-body",
+            "SMTP body write failed before the terminator"
+        );
+        return Err(Error::ConnectionUnavailable);
+    }
+    // Commit Unknown durably, under the caller's lease, before the dot. A
+    // refusal abandons this connection with the transaction unterminated.
+    fence.before_terminator().await?;
+    // From here the peer may accept the message. Every failure retains Unknown.
+    if stream.write_all(DATA_TERMINATOR).await.is_err() || stream.flush().await.is_err() {
+        tracing::warn!(
+            smtp.phase = "data-terminator",
             "SMTP delivery remains unconfirmed"
         );
         return Ok(SubmissionOutcome::Unknown);
     }
     match response(stream).await {
         Ok((250, _)) => {
+            // Record acceptance before anything else, the pool lock included.
+            fence.inner.accepted().await;
             tracing::info!(
                 smtp.phase = "data-result",
                 smtp.reply_class = 2_i64,
@@ -489,7 +536,7 @@ async fn deliver<S: ResponseReader + AsyncWrite>(
             Ok(SubmissionOutcome::Accepted)
         }
         Ok((code, _)) => {
-            // Delivery bytes have left the client. Retain the durable Unknown
+            // The terminator has left the client. Retain the durable Unknown
             // fence and reconcile Sent rather than opening an automatic resend.
             tracing::warn!(
                 smtp.phase = "data-result",

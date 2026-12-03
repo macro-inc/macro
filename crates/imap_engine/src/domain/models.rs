@@ -430,6 +430,10 @@ pub enum Error {
     /// The full message source exceeds the supported content limit.
     #[error("message too large")]
     MessageTooLarge,
+    /// The engine is stopping and refused this send before any SMTP byte.
+    /// The caller should submit it again; another instance takes it.
+    #[error("shutting down")]
+    ShuttingDown,
 }
 
 impl Error {
@@ -440,7 +444,7 @@ impl Error {
             Self::RateLimited {
                 retry_after_seconds,
             } => Some(retry_after_seconds.clamp(1, 86_400)),
-            Self::AccountBusy => Some(5),
+            Self::AccountBusy | Self::ShuttingDown => Some(5),
             _ => None,
         }
     }
@@ -667,9 +671,16 @@ pub struct DraftState {
     /// Sent-copy post-processing is retried independently of SMTP submission.
     #[serde(default)]
     pub sent_copy_pending: bool,
-    /// Committed before an APPEND-capable call; uncertain copying is never repeated automatically.
+    /// Committed immediately before APPEND is sent and cleared when the server
+    /// refuses it. While set, the copy's outcome is unresolved: recovery only
+    /// searches, because a second APPEND could store a duplicate.
     #[serde(default)]
     pub sent_copy_attempted: bool,
+    /// SMTP accepted the message and the synthetic Sent message is not yet
+    /// stored. Acceptance is committed alone first; the projection follows and
+    /// is replayed by post-send effects. Always set with `sent_copy_pending`.
+    #[serde(default)]
+    pub sent_projection_pending: bool,
     /// Exact approved SMTP content, retained across definite retryable failures.
     #[serde(default)]
     pub frozen_content: Option<serde_json::Value>,

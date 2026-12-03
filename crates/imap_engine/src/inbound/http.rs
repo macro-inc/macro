@@ -104,6 +104,7 @@ impl IntoResponse for ApiError {
             | Error::TcpUnavailable
             | Error::TlsUnavailable
             | Error::SendUnavailable
+            | Error::ShuttingDown
             | Error::ConnectionTimedOut => StatusCode::SERVICE_UNAVAILABLE,
             Error::SendRejected => StatusCode::UNPROCESSABLE_ENTITY,
             Error::Throttled | Error::RateLimited { .. } | Error::AccountBusy => {

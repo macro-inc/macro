@@ -39,6 +39,10 @@ async fn actual_router_rejects_missing_wrong_and_empty_keys() {
             submit_control: None,
             refusal: None,
             provider_work: None,
+            terminators: Default::default(),
+            accept: Default::default(),
+            body_control: None,
+            append: Default::default(),
         });
         let engine = Arc::new(Engine::new_for_test(
             crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key")

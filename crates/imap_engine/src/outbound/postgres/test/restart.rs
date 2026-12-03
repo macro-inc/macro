@@ -79,6 +79,10 @@ async fn graceful_restart_releases_both_leases_before_their_expiry(pool: PgPool)
             // lease active, until cooperative shutdown cancels it.
             released: tokio::sync::Semaphore::new(0),
         })),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     for _ in 0..2 {
         let engine = Engine::new_for_test(

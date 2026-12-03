@@ -19,8 +19,9 @@ fn only_explicit_ehlo_extensions_and_mechanisms_are_recognized() {
 
 #[test]
 fn smtp_size_excludes_dot_stuffing_and_terminator_and_preserves_final_crlf() {
+    // The terminator is sent separately, after the fence.
     let (data, size) = super::data_block("Subject: hi\r\n\r\n.first\n.\r\n").unwrap();
-    assert_eq!(data, b"Subject: hi\r\n\r\n..first\r\n..\r\n.\r\n");
+    assert_eq!(data, b"Subject: hi\r\n\r\n..first\r\n..\r\n");
     assert_eq!(size, "Subject: hi\r\n\r\n.first\r\n.\r\n".len() as u64);
     assert!(super::data_block("header\rforged").is_err());
 }

@@ -93,7 +93,7 @@ async fn real_tls_missing_sent_folder_cannot_prove_delivery() {
     };
     assert_eq!(
         transport
-            .save_sent(&credentials, "unconfirmed@example.com", &[], false)
+            .save_sent(&credentials, "unconfirmed@example.com", &[], None)
             .await
             .unwrap(),
         SentCopy::NoSentFolder,
@@ -158,7 +158,7 @@ async fn real_sent_reconciliation_requires_an_exact_message_id_and_never_appends
     transport.return_command(&credentials, session).await;
     assert_eq!(
         transport
-            .save_sent(&credentials, &id, &[], false)
+            .save_sent(&credentials, &id, &[], None)
             .await
             .unwrap(),
         SentCopy::NotFound,
@@ -173,14 +173,14 @@ async fn real_sent_reconciliation_requires_an_exact_message_id_and_never_appends
     transport.return_command(&credentials, session).await;
     assert_eq!(
         transport
-            .save_sent(&credentials, &id, &[], false)
+            .save_sent(&credentials, &id, &[], None)
             .await
             .unwrap(),
         SentCopy::Copied,
     );
     assert_eq!(
         transport
-            .save_sent(&credentials, &id, &[], false)
+            .save_sent(&credentials, &id, &[], None)
             .await
             .unwrap(),
         SentCopy::Copied,
@@ -194,7 +194,7 @@ async fn real_sent_reconciliation_requires_an_exact_message_id_and_never_appends
         .unwrap();
     transport.return_command(&credentials, session).await;
     assert_eq!(
-        transport.save_sent(&credentials, &id, &[], false).await,
+        transport.save_sent(&credentials, &id, &[], None).await,
         Ok(SentCopy::Copied),
     );
     let mut session = transport.command_session(&credentials).await.unwrap();

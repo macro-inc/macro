@@ -39,6 +39,10 @@ async fn an_owner_lost_during_sync_queue_never_starts_provider_work() {
                 started,
                 released: tokio::sync::Semaphore::new(1),
             })),
+            terminators: Default::default(),
+            accept: Default::default(),
+            body_control: None,
+            append: Default::default(),
         });
         let engine = Engine::new_for_test(
             crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key")
@@ -105,6 +109,10 @@ async fn queued_actor_renews_ownership_before_the_lease_can_expire() {
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -180,6 +188,10 @@ async fn failed_heartbeat_keeps_inflight_work_alive_until_its_lease_is_released(
         submit_control: None,
         refusal: None,
         provider_work: Some(control.clone()),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -251,6 +263,10 @@ async fn real_owner_loss_aborts_provider_work_and_releases_the_command_lease() {
             started,
             released: tokio::sync::Semaphore::new(0),
         })),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -315,6 +331,10 @@ async fn ownership_loss_drains_acquisition_before_releasing_without_provider_wor
             started,
             released: tokio::sync::Semaphore::new(0),
         })),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -380,6 +400,10 @@ async fn a_stalled_heartbeat_does_not_suspend_the_round_or_its_cleanup() {
         submit_control: None,
         refusal: None,
         provider_work: Some(control.clone()),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),

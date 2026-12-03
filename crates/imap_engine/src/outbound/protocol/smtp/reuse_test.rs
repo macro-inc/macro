@@ -71,6 +71,9 @@ async fn an_expired_admission_budget_never_touches_the_pooled_socket() {
                 &["recipient@example.net".into()],
                 b"From: owner@example.net\r\n\r\nbody\r\n",
                 tokio::time::Instant::now() - Duration::from_secs(1),
+                &mut super::Fenced::new(
+                    &mut crate::outbound::protocol::test::fence::TestFence::default()
+                ),
             )
             .await,
         Err(Error::SendUnavailable)
@@ -111,6 +114,7 @@ async fn pooled_session_is_checked_before_mail_and_a_real_rcpt_refusal_stays_def
             &["recipient@example.net".into()],
             b"From: owner@example.net\r\nTo: recipient@example.net\r\nSubject: synthetic\r\n\r\nbody\r\n",
             tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+            &mut super::Fenced::new(&mut crate::outbound::protocol::test::fence::TestFence::default()),
         )
         .await;
     assert_eq!(
@@ -175,6 +179,9 @@ async fn an_idle_closed_pool_and_two_failed_fresh_connections_report_no_submissi
                 &["recipient@example.net".into()],
                 b"From: owner@example.net\r\nSubject: synthetic\r\n\r\nbody\r\n",
                 tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                &mut super::Fenced::new(
+                    &mut crate::outbound::protocol::test::fence::TestFence::default()
+                ),
             )
             .await,
         Err(Error::SendUnavailable)
@@ -236,6 +243,9 @@ async fn a_lost_reply_after_data_never_opens_a_fresh_connection() {
                 &["recipient@example.net".into()],
                 b"From: owner@example.net\r\nSubject: synthetic\r\n\r\nbody\r\n",
                 tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                &mut super::Fenced::new(
+                    &mut crate::outbound::protocol::test::fence::TestFence::default()
+                ),
             )
             .await,
         Ok(SubmissionOutcome::Unknown)
@@ -284,6 +294,9 @@ async fn stalled_envelopes_share_one_budget_and_do_not_start_a_short_retry() {
                     &["recipient@example.net".into()],
                     b"From: owner@example.net\r\nSubject: synthetic\r\n\r\nbody\r\n",
                     tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                    &mut super::Fenced::new(
+                        &mut crate::outbound::protocol::test::fence::TestFence::default(),
+                    ),
                 )
                 .await
         });

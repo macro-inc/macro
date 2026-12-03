@@ -81,6 +81,10 @@ async fn a_planned_idle_restart_stays_stable_and_rearms_without_rescanning() {
         refusal: None,
         sent_found: Default::default(),
         provider_work: Some(control.clone()),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -193,6 +197,10 @@ async fn an_unavailable_baseline_backs_off_full_scans_to_the_periodic_walk() {
             started,
             released: tokio::sync::Semaphore::new(20),
         })),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),

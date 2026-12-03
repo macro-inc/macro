@@ -790,6 +790,7 @@ async fn sync_loads_draft_metadata_and_retires_only_the_confirmed_frozen_submiss
                 submission: Some(SubmissionOutcome::Accepted),
                 sent_copy_pending: true,
                 sent_copy_attempted: false,
+                sent_projection_pending: false,
                 frozen_content: Some(frozen(message_id)),
                 answered_pending: false,
             },

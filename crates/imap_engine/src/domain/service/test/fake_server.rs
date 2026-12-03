@@ -755,6 +755,7 @@ impl MailTransport for Arc<FakeServer> {
         _: &[String],
         _: &[u8],
         _: tokio::time::Instant,
+        _: &mut dyn SubmissionFence,
     ) -> Result<TransportSubmission, Error> {
         Err(Error::Invalid)
     }
@@ -763,8 +764,12 @@ impl MailTransport for Arc<FakeServer> {
         _: &Credentials,
         _: &str,
         _: &[u8],
-        _: bool,
+        append: Option<&mut dyn AppendGate>,
     ) -> Result<SentCopy, Error> {
+        // The fake server's APPEND is the next command once it has a gate.
+        if let Some(gate) = append {
+            gate.open().await?;
+        }
         self.0.lock().unwrap().sent_copy.ok_or(Error::Invalid)
     }
 }

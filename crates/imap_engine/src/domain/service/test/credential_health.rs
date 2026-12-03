@@ -82,6 +82,10 @@ fn fixture(failure: Error) -> Fixture {
             started,
             released: tokio::sync::Semaphore::new(1),
         })),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),

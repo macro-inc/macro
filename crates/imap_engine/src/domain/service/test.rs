@@ -9,6 +9,7 @@ mod fakes;
 mod fingerprint;
 pub(crate) mod folder_sync;
 mod idle;
+mod interrupted_send;
 mod ownership;
 mod reads;
 pub(crate) mod send_lifetime;
@@ -133,6 +134,10 @@ async fn uncertain_send_is_persisted_before_io_and_is_not_sent_again_after_resta
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let binding = Binding {
         link_id: Uuid::now_v7(),
@@ -292,6 +297,10 @@ async fn a_send_deadline_pauses_other_attempts_but_never_replays_the_unknown_one
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let binding = Binding {
         link_id: Uuid::now_v7(),
@@ -413,6 +422,10 @@ async fn ambiguous_sent_append_is_fenced_across_restart_even_with_blind_search_a
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let binding = Binding {
         link_id: Uuid::now_v7(),
@@ -560,6 +573,10 @@ async fn an_actor_that_loses_its_first_owner_claim_exits_instead_of_holding_capa
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -618,6 +635,10 @@ async fn a_definite_refusal_clears_the_unknown_fence_without_persisting_new_outc
             reply_class: Some(SubmissionRefusalClass::Permanent),
         }),
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let binding = Binding {
         link_id: Uuid::now_v7(),
@@ -695,8 +716,7 @@ async fn a_definite_refusal_clears_the_unknown_fence_without_persisting_new_outc
     let state = repository.state.lock().unwrap();
     assert_eq!(state.drafts[&created.id].submission, None);
     assert!(state.drafts[&created.id].frozen_content.is_some());
-    // The fixture flag remembers that the Unknown fence was saved before IO;
-    // the persisted current state above proves it was subsequently cleared.
-    assert!(repository.saved_unknown.load(Ordering::Acquire));
+    // A refusal comes before the terminator fence: Unknown is never saved.
+    assert!(!repository.saved_unknown.load(Ordering::Acquire));
     assert_eq!(transport.submissions.load(Ordering::Acquire), 1);
 }

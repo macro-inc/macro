@@ -329,6 +329,7 @@ impl Engine {
                 if let Some(loaded) = account.state.drafts.get_mut(draft_id) {
                     loaded.sent_copy_pending = draft.sent_copy_pending;
                     loaded.sent_copy_attempted = draft.sent_copy_attempted;
+                    loaded.sent_projection_pending = draft.sent_projection_pending;
                     loaded.answered_pending = draft.answered_pending;
                 }
                 page.commit.drafts.insert(draft_id.clone(), draft);

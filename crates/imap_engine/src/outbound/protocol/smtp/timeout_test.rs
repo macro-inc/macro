@@ -21,7 +21,7 @@ async fn connection() -> (ProtocolTransport, Credentials, tokio::io::DuplexStrea
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_peer_that_stops_reading_data_cannot_hold_submission_forever() {
+async fn a_peer_that_stops_reading_the_body_ends_as_a_definite_non_submission() {
     let telemetry = super::telemetry_test::FieldWrites::default();
     let _capture = telemetry.install();
     let (transport, credentials, server) = connection().await;
@@ -61,6 +61,7 @@ async fn a_peer_that_stops_reading_data_cannot_hold_submission_forever() {
                     &["recipient@example.net".into()],
                     wire.as_bytes(),
                     tokio::time::Instant::now() + Duration::from_secs(60),
+                    &mut crate::outbound::protocol::test::fence::TestFence::default(),
                 )
                 .await
         }
@@ -72,9 +73,11 @@ async fn a_peer_that_stops_reading_data_cannot_hold_submission_forever() {
     let outcome = tokio::time::timeout(Duration::from_secs(1), submission).await;
     release.send(()).unwrap();
     peer.await.unwrap();
-    let result = outcome.unwrap().unwrap().unwrap();
-    assert_eq!(result.outcome, SubmissionOutcome::Unknown);
-    assert!(result.deadline_exceeded);
+    // The body never got its terminator, so the peer cannot accept it.
+    assert_eq!(
+        outcome.unwrap().unwrap().unwrap_err(),
+        Error::SendUnavailable
+    );
     assert!(telemetry.deadlines().iter().any(|fields| {
         fields
             .get("smtp.deadline_exceeded")
@@ -134,6 +137,7 @@ async fn a_slow_data_write_and_missing_final_reply_share_one_total_deadline() {
                     &["recipient@example.net".into()],
                     wire.as_bytes(),
                     tokio::time::Instant::now() + Duration::from_secs(60),
+                    &mut crate::outbound::protocol::test::fence::TestFence::default(),
                 )
                 .await
         }

@@ -30,6 +30,10 @@ async fn submission_admission_wait_is_bounded_without_marking_or_sending() {
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -95,6 +99,10 @@ async fn smtp_receives_the_original_deadline_after_waiting_for_admission() {
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -174,6 +182,10 @@ async fn interactive_message_lookup_is_not_queued_behind_sync_admission() {
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -267,6 +279,10 @@ async fn ingestion_burst_does_not_queue_a_user_message_read() {
             submit_control: None,
             refusal: None,
             provider_work: Some(control),
+            terminators: Default::default(),
+            accept: Default::default(),
+            body_control: None,
+            append: Default::default(),
         });
         let engine = Engine::new_for_test(
             crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key")
@@ -367,6 +383,10 @@ async fn queued_accounts_rotate_after_stalled_and_cancelled_sync_rounds() {
             started,
             released: tokio::sync::Semaphore::new(0),
         })),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -472,6 +492,10 @@ async fn configured_sync_capacity_bounds_started_rounds_without_limiting_binding
             started,
             released: tokio::sync::Semaphore::new(0),
         })),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     for invalid in [0, 17] {
         assert!(matches!(SyncConcurrency::new(invalid), Err(Error::Invalid)));
@@ -548,6 +572,10 @@ async fn sync_state_loading_counts_toward_the_round_work_budget() {
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
@@ -633,6 +661,10 @@ async fn saturation_is_exportable_while_the_admission_wait_is_still_pending() {
         submit_control: None,
         refusal: None,
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),

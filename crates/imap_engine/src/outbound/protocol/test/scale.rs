@@ -178,15 +178,18 @@ impl MailTransport for Counting {
         recipients: &[String],
         mime: &[u8],
         deadline: tokio::time::Instant,
+        fence: &mut dyn SubmissionFence,
     ) -> Result<TransportSubmission, Error> {
-        self.inner.submit(c, from, recipients, mime, deadline).await
+        self.inner
+            .submit(c, from, recipients, mime, deadline, fence)
+            .await
     }
     async fn save_sent(
         &self,
         c: &Credentials,
         id: &str,
         mime: &[u8],
-        append: bool,
+        append: Option<&mut dyn AppendGate>,
     ) -> Result<SentCopy, Error> {
         self.inner.save_sent(c, id, mime, append).await
     }

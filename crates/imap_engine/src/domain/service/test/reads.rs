@@ -53,6 +53,10 @@ fn read_fixture(
         submit_control: None,
         refusal: None,
         provider_work: Some(control.clone()),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let engine = Engine::new_for_test(
         crate::domain::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),

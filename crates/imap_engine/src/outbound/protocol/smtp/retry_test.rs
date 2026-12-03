@@ -196,6 +196,9 @@ async fn failed_probes_and_pre_body_eof_reconnect_over_tls_without_changing_the_
                 &["recipient@example.net".into()],
                 MIME,
                 tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                &mut super::Fenced::new(
+                    &mut crate::outbound::protocol::test::fence::TestFence::default(),
+                ),
             )
             .await;
         retired.await.unwrap();
@@ -281,6 +284,9 @@ async fn the_pre_body_deadline_never_cancels_a_body_already_submitted() {
             &["recipient@example.net".into()],
             std::str::from_utf8(MIME).unwrap(),
             started + SUBMISSION_PRE_BODY_BUDGET,
+            &mut super::Fenced::new(
+                &mut crate::outbound::protocol::test::fence::TestFence::default(),
+            ),
         )
         .await
     });

@@ -360,6 +360,28 @@ pub(crate) struct UncertainTransport {
     pub(crate) sent_found: std::sync::Mutex<std::collections::BTreeSet<String>>,
     pub(crate) provider_work: Option<Arc<ProviderWorkControl>>,
     pub(crate) submit_control: Option<Arc<ProviderWorkControl>>,
+    /// Terminating dots the transport sent, after the fence allowed them.
+    pub(crate) terminators: std::sync::atomic::AtomicU32,
+    /// Answer the terminator with 250.
+    pub(crate) accept: AtomicBool,
+    /// Holds the submission after its body, before the terminator fence.
+    pub(crate) body_control: Option<Arc<ProviderWorkControl>>,
+    /// What an APPEND-capable Sent reconciliation does.
+    pub(crate) append: std::sync::Mutex<AppendScript>,
+}
+
+/// Scripted APPEND behavior for Sent-copy reconciliation.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum AppendScript {
+    /// Open the gate, then lose the connection: the copy is unresolved.
+    #[default]
+    Uncertain,
+    /// Fail at login, before the gate.
+    FailBeforeGate,
+    /// Open the gate; the server answers APPEND with a tagged NO.
+    Refused,
+    /// Open the gate and store the copy.
+    Stored,
 }
 #[async_trait::async_trait]
 impl MailTransport for UncertainTransport {
@@ -504,10 +526,24 @@ impl MailTransport for UncertainTransport {
         _: &[String],
         _: &[u8],
         pre_body_deadline: tokio::time::Instant,
+        fence: &mut dyn SubmissionFence,
     ) -> Result<TransportSubmission, Error> {
-        assert!(self.repository.saved_unknown.load(Ordering::Acquire));
         *self.submission_deadline.lock().unwrap() = Some(pre_body_deadline);
         self.submissions.fetch_add(1, Ordering::AcqRel);
+        if let Some(refusal) = self.refusal {
+            return Ok(TransportSubmission {
+                outcome: SubmissionOutcome::Rejected { refusal },
+                deadline_exceeded: false,
+            });
+        }
+        // The envelope and body are in flight; nothing is terminated yet.
+        if let Some(control) = &self.body_control {
+            control.wait(credentials).await?;
+        }
+        fence.before_terminator().await?;
+        assert!(self.repository.saved_unknown.load(Ordering::Acquire));
+        self.terminators.fetch_add(1, Ordering::AcqRel);
+        // The terminator has left; wait for the final reply.
         if let Some(control) = &self.submit_control {
             match tokio::time::timeout_at(
                 pre_body_deadline + SUBMISSION_DATA_BUDGET,
@@ -528,10 +564,29 @@ impl MailTransport for UncertainTransport {
                 .send(credentials.binding.ok_or(Error::Invalid)?.link_id)
                 .map_err(|_| Error::ConnectionUnavailable)?;
         }
+        let accepted = self.accept.load(Ordering::Acquire);
+        if accepted {
+            fence.accepted().await;
+            // The first write after 250 is the acceptance alone; the Sent
+            // projection follows it.
+            assert!(
+                self.repository
+                    .state
+                    .lock()
+                    .unwrap()
+                    .drafts
+                    .values()
+                    .any(|d| d.submission == Some(SubmissionOutcome::Accepted)
+                        && d.sent_projection_pending
+                        && !d.draft.is_draft)
+            );
+        }
         Ok(TransportSubmission {
-            outcome: self.refusal.map_or(SubmissionOutcome::Unknown, |refusal| {
-                SubmissionOutcome::Rejected { refusal }
-            }),
+            outcome: if accepted {
+                SubmissionOutcome::Accepted
+            } else {
+                SubmissionOutcome::Unknown
+            },
             deadline_exceeded: self.deadline.load(Ordering::Acquire),
         })
     }
@@ -540,9 +595,22 @@ impl MailTransport for UncertainTransport {
         _: &Credentials,
         message_id: &str,
         _: &[u8],
-        allow_append: bool,
+        append: Option<&mut dyn AppendGate>,
     ) -> Result<SentCopy, Error> {
-        if allow_append {
+        if let Some(gate) = append {
+            let script = *self.append.lock().unwrap();
+            if script == AppendScript::FailBeforeGate {
+                return Err(Error::ConnectionUnavailable);
+            }
+            gate.open().await?;
+            match script {
+                AppendScript::Refused => return Ok(SentCopy::AppendRefused),
+                AppendScript::Stored => {
+                    self.sent_found.lock().unwrap().insert(message_id.into());
+                    return Ok(SentCopy::Copied);
+                }
+                AppendScript::Uncertain | AppendScript::FailBeforeGate => {}
+            }
             assert!(
                 self.repository
                     .state

@@ -8,7 +8,7 @@ impl ProtocolTransport {
         c: &Credentials,
         message_id: &str,
         mime: &[u8],
-        allow_append: bool,
+        append: Option<&mut dyn AppendGate>,
     ) -> Result<SentCopy, Error> {
         if message_id.len() > 998 || message_id.chars().any(char::is_control) {
             return Err(Error::Invalid);
@@ -107,7 +107,7 @@ impl ProtocolTransport {
         if !found.is_empty() {
             return Ok(SentCopy::Copied);
         }
-        if allow_append {
+        if let Some(gate) = append {
             let server_saves_copy = session
                 .limit_response(ResponseLimit::Metadata)
                 .capabilities()
@@ -115,12 +115,22 @@ impl ProtocolTransport {
                 .map_err(|e| imap_error(e, false))?
                 .has_str("X-GM-EXT-1");
             if !server_saves_copy {
-                session
+                // Login, search and capability failures happen before this
+                // point and leave the copy retryable. The attempt is committed
+                // only now, with the APPEND the next command.
+                gate.open().await?;
+                return match session
                     .limit_response(ResponseLimit::Metadata)
                     .append(&path, Some("(\\Seen)"), None, mime)
                     .await
-                    .map_err(|e| imap_error(e, false))?;
-                return Ok(SentCopy::Copied);
+                {
+                    Ok(()) => Ok(SentCopy::Copied),
+                    // A tagged NO or BAD completes APPEND without storing it.
+                    Err(async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_)) => {
+                        Ok(SentCopy::AppendRefused)
+                    }
+                    Err(error) => Err(imap_error(error, false)),
+                };
             }
         }
         Ok(SentCopy::NotFound)

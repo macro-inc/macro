@@ -35,6 +35,30 @@ pub enum SentCopy {
     NotFound,
     /// The account has no configured or detected Sent folder.
     NoSentFolder,
+    /// The server refused APPEND with a tagged NO or BAD, so it stored nothing.
+    AppendRefused,
+}
+
+/// The durable fences an SMTP submission crosses. The transport calls them in
+/// order on one connection; the caller owns the persistence behind them.
+#[async_trait::async_trait]
+pub trait SubmissionFence: Send {
+    /// The message body, without its terminating dot, has reached the peer.
+    /// Commit that the peer may now accept it. An error abandons the
+    /// transaction before the terminator: the peer cannot accept a message
+    /// whose terminator it never received, so nothing was submitted.
+    async fn before_terminator(&mut self) -> Result<(), Error>;
+    /// The peer answered the terminator with 250. Record that first, before
+    /// the transport pools its connection or the caller does anything else.
+    async fn accepted(&mut self);
+}
+
+/// Commits that an APPEND may store the Sent copy, immediately before the
+/// command that can. An error stops the attempt before APPEND is sent.
+#[async_trait::async_trait]
+pub trait AppendGate: Send {
+    /// Persist the attempt; later recovery only searches unless APPEND is refused.
+    async fn open(&mut self) -> Result<(), Error>;
 }
 
 /// A scoped snapshot, optionally carrying a fenced command lease. The service never exposes ciphertext.
@@ -375,10 +399,12 @@ pub trait MailTransport: Send + Sync {
         uid: u32,
         action: RemoteAction,
     ) -> Result<RemoteWriteReceipt, ApplyError>;
-    /// SMTP submit once. The caller persisted Unknown before invoking this.
-    /// Preserve the admission deadline through every pre-body connection attempt.
-    /// DATA and its final reply finish no later than that deadline plus
-    /// SUBMISSION_DATA_BUDGET; expiry after DATA remains Unknown.
+    /// SMTP submit once. Everything before the terminating dot is replayable:
+    /// the transport writes the body, then calls `fence.before_terminator`,
+    /// and sends the dot only once that succeeded. Preserve the admission
+    /// deadline through every pre-body connection attempt. The final reply
+    /// arrives no later than that deadline plus SUBMISSION_DATA_BUDGET; expiry
+    /// after the dot remains Unknown.
     async fn submit(
         &self,
         credentials: &Credentials,
@@ -386,15 +412,17 @@ pub trait MailTransport: Send + Sync {
         recipients: &[String],
         mime: &[u8],
         pre_body_deadline: tokio::time::Instant,
+        fence: &mut dyn SubmissionFence,
     ) -> Result<TransportSubmission, Error>;
-    /// Reconcile Sent by Message-ID; only the durably admitted first attempt may APPEND.
-    /// With `allow_append = false`, `Copied` requires an exact Message-ID in an existing Sent folder.
+    /// Reconcile Sent by Message-ID. With a gate, APPEND the copy when no exact
+    /// one exists, opening the gate just before the command. Without one,
+    /// `Copied` requires an exact Message-ID in an existing Sent folder.
     async fn save_sent(
         &self,
         credentials: &Credentials,
         message_id: &str,
         mime: &[u8],
-        allow_append: bool,
+        append: Option<&mut dyn AppendGate>,
     ) -> Result<SentCopy, Error>;
 }
 

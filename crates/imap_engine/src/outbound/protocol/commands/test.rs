@@ -428,7 +428,7 @@ async fn idle_start_and_sent_recovery_do_not_wait_behind_body_reads() {
     }
     let sent = tokio::time::timeout(
         Duration::from_secs(2),
-        transport.save_sent_inner(&credentials, "<synthetic@example.net>", &[], false),
+        transport.save_sent_inner(&credentials, "<synthetic@example.net>", &[], None),
     )
     .await;
     assert!(

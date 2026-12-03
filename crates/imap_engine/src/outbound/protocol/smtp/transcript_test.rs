@@ -70,6 +70,7 @@ async fn exchange(
         &[recipient.into()],
         wire,
         tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+        &mut super::Fenced::new(&mut crate::outbound::protocol::test::fence::TestFence::default()),
     )
     .await;
     drop(client);
@@ -246,6 +247,9 @@ async fn refusal_before_data_is_definite_and_any_negative_final_reply_is_unknown
             &["recipient@example.com".into()],
             ASCII,
             tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+            &mut super::Fenced::new(
+                &mut crate::outbound::protocol::test::fence::TestFence::default(),
+            ),
         )
         .await;
         assert_eq!(outcome, expected);
@@ -410,6 +414,9 @@ async fn recipient_refusal_returns_without_waiting_for_connection_cleanup() {
                 &["recipient@example.net".into()],
                 ASCII,
                 tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+                &mut super::Fenced::new(
+                    &mut crate::outbound::protocol::test::fence::TestFence::default(),
+                ),
             ),
         )
         .await
@@ -469,6 +476,7 @@ async fn recipient_refusal_preserves_its_position_and_never_submits_to_accepted_
         ],
         ASCII,
         tokio::time::Instant::now() + SUBMISSION_PRE_BODY_BUDGET,
+        &mut super::Fenced::new(&mut crate::outbound::protocol::test::fence::TestFence::default()),
     )
     .await;
     drop(client);

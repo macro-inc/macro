@@ -24,7 +24,10 @@ cannot silently replace an existing Gmail or Outlook inbox. Generation changes
 fence old commands, settings edits and connection owners. A delivery
 commits its Submitting checkpoint before the provider call. Reconnect rebinds
 the draft without removing that checkpoint or clearing schedule processing.
-The replacement worker reconciles the outcome by reading provider state.
+A replacement worker replays Submit for a delivery left Submitting: the engine
+returns the outcome it committed, or submits the frozen message if it never
+reached the terminator. Once the engine reported an outcome (Confirming), the
+worker only reads provider state.
 Engine promotion retains the separate durable SMTP submission outcome.
 
 Passwords are encrypted with a dedicated KMS key and encryption context bound to
@@ -92,18 +95,30 @@ are account-scoped. A durable per-folder journal feeds Macro's existing stream
 reconciliation. MIME is retrieved lazily and parsed with explicit size/depth
 bounds; a corrupt message must not prevent the next message from synchronizing.
 
-Drafts and uploads are engine-side staging. Sending persists admission before
-SMTP side effects. Explicit 4xx/5xx refusals before DATA fail the attempt. A
-negative or lost final response after the body remains Unknown rather than
-being retried as a fresh send. SMTP telemetry records only phase and reply class.
+Drafts and uploads are engine-side staging. Sending freezes the approved
+content and Message-ID before SMTP, with no outcome. The transport writes the
+DATA body without its terminating dot, then a fence commits Unknown under the
+command lease (the save rechecks the lease, both generations and the
+revision); only then does it send the dot. A peer that never received the dot
+cannot accept the message, so every failure up to the fence is a definite
+non-submission and the draft stays replayable with the same identity: the
+email coordinator replays Submit for a delivery it had started, and the engine
+returns any outcome it already committed. Explicit 4xx/5xx refusals before
+DATA fail the attempt. A negative or lost final response after the dot remains
+Unknown rather than being retried as a fresh send. On 250 the first action is
+a fenced write of the acceptance alone, retried briefly under the same lease;
+pooling the connection and the synthetic Sent message follow, and post-send
+effects replay that projection if it was lost. SMTP telemetry records only phase and reply class.
 Pooled SMTP sessions receive a three-second RSET check before reuse. A transport
-failure before any message-body byte gets one fresh-connection retry using the same frozen MIME
+failure before the terminator gets one fresh-connection retry using the same frozen MIME
 and send identity. Admission, connection setup and envelope commands share one 60-second
-deadline; a retry needs at least 30 seconds remaining. DATA transmission and its
-final reply share the absolute six-minute deadline from admission and remain
-uncertain on failure or expiry. Submit is tracked independently of the HTTP
+deadline; a retry needs at least 30 seconds remaining. The DATA body and the
+final reply share the absolute six-minute deadline from admission; expiry
+before the fence is a definite non-submission and after it remains uncertain. Submit is tracked independently of the HTTP
 request. The composition root supplies its tracker and shutdown token explicitly;
-shutdown refuses unadmitted sends while preserving any prior sticky outcome.
+shutdown refuses unadmitted sends with the typed `ShuttingDown` error, and a
+fence reached during shutdown abandons the terminator the same way, while
+preserving any prior sticky outcome. The email worker replays both.
 Its first command-lease renewal is after sixty seconds; a concurrent heartbeat
 bounds each database renewal at ten seconds, so it cannot stop polling SMTP or
 its single transport deadline. Renewal failures are counted and logged while
@@ -111,7 +126,12 @@ SMTP continues, since Unknown already prevents resending. A failed final
 save leaves that durable Unknown in place and the email coordinator confirms
 without submitting again. Folder preferences have their own revision so an
 edit can fence an outdated folder snapshot while a different command continues.
-Accepted drafts keep Sent-copy and Answered effects pending. The sync owner
+Accepted drafts keep Sent-copy and Answered effects pending. The Sent copy
+commits `sent_copy_attempted` only immediately before APPEND, after login,
+search and the capability check, so a failure before then retries. A tagged NO
+or BAD stores nothing and clears the attempt; only an APPEND whose outcome is
+lost stays attempted, is searched for without another APPEND, and is reported
+as `imap.sent_copy.state = unresolved`. The sync owner
 reconciles them within a separate budget after committing and notifying the
 pass. A durable cursor selects the next pending draft on each round,
 including after a timeout or an unreadable record. A failure there leaves
@@ -121,11 +141,12 @@ separate rows. Synchronization loads their metadata, while a point read loads th
 one source it needs. A confirmed provider Sent copy retires the frozen payload
 and supersedes any local fallback. The draft retains its exact Message-ID.
 HTTP and tracked-work shutdown
-share thirty seconds, below the ECS stop timeout; a process cut-off retains
-Unknown. Exhausted pre-body connection failures return the closed
+share 105 seconds of the 120-second ECS stop timeout; a process cut-off after
+the fence retains Unknown. Exhausted pre-body connection failures return the closed
 `SendUnavailable` category: the email coordinator fails that attempt visibly,
 clears its submitting marker, and releases later work on the same link. A generic
-HTTP 503 or timeout does not carry this certainty and remains an uncertain send.
+HTTP 503 or timeout does not carry this certainty: the delivery stays
+Submitting and the next claim replays the idempotent Submit.
 The durable code remains `send_rejected`; an optional `send_rejection_reason`
 checkpoint field carries the shared closed reason and is persisted before terminal
 settlement. Recovery of that fact fails the attempt without reading or submitting
@@ -142,8 +163,8 @@ Frozen aggregates and every recipient read sort each type by contact_id; the
 There is no stored typed-entry order: recipients now display in deterministic
 contact-id order instead of an arbitrary physical order. A checkpoint whose
 revision differs from the current draft projects no recipient refusal detail.
-The engine returns a typed rejection but clears the Unknown fence before saving;
-it never persists a new submission-outcome value that an older binary cannot read.
+A typed rejection happens before the fence, so no outcome was committed; the
+engine never persists a new submission-outcome value that an older binary cannot read.
 Only a current `send_rejected` issue projects the detail. Old checkpoints have none.
 
 A queued send's server acceptance is distinct from SMTP acceptance. A client-side

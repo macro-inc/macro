@@ -91,6 +91,10 @@ async fn an_expired_submit_lease_allows_other_mail_but_never_resends_the_unknown
         refusal: None,
         sent_found: Default::default(),
         provider_work: None,
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
     });
     let second_repository = Arc::new(PgRepository::new(pool.clone()));
     let second = Engine::new_for_test(

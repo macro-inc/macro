@@ -490,28 +490,33 @@ impl MailTransport for ProtocolTransport {
         recipients: &[String],
         mime: &[u8],
         pre_body_deadline: tokio::time::Instant,
+        fence: &mut dyn SubmissionFence,
     ) -> Result<TransportSubmission, Error> {
-        let result = match tokio::time::timeout_at(
+        let mut fence = smtp::Fenced::new(fence);
+        let (result, deadline_exceeded) = match tokio::time::timeout_at(
             pre_body_deadline + SUBMISSION_DATA_BUDGET,
-            self.submit_inner(c, from, recipients, mime, pre_body_deadline),
+            self.submit_inner(c, from, recipients, mime, pre_body_deadline, &mut fence),
         )
         .await
         {
-            Ok(result) => result.map(|outcome| TransportSubmission {
-                outcome,
-                deadline_exceeded: false,
-            }),
-            Err(_) => Ok(TransportSubmission {
-                outcome: SubmissionOutcome::Unknown,
-                deadline_exceeded: true,
-            }),
+            Ok(result) => (
+                result.map(|outcome| TransportSubmission {
+                    outcome,
+                    deadline_exceeded: false,
+                }),
+                false,
+            ),
+            // Only a terminator that may have left makes the outcome uncertain.
+            Err(_) if fence.terminated => (
+                Ok(TransportSubmission {
+                    outcome: SubmissionOutcome::Unknown,
+                    deadline_exceeded: true,
+                }),
+                true,
+            ),
+            Err(_) => (Err(Error::SendUnavailable), true),
         };
-        tracing::Span::current().record(
-            "smtp.deadline_exceeded",
-            result
-                .as_ref()
-                .is_ok_and(|outcome| outcome.deadline_exceeded),
-        );
+        tracing::Span::current().record("smtp.deadline_exceeded", deadline_exceeded);
         result
     }
     #[tracing::instrument(skip_all, err)]
@@ -520,11 +525,11 @@ impl MailTransport for ProtocolTransport {
         c: &Credentials,
         message_id: &str,
         mime: &[u8],
-        allow_append: bool,
+        append: Option<&mut dyn AppendGate>,
     ) -> Result<SentCopy, Error> {
         timeout(
             IO_TIMEOUT,
-            self.save_sent_inner(c, message_id, mime, allow_append),
+            self.save_sent_inner(c, message_id, mime, append),
         )
         .await
         .map_err(|_| Error::ConnectionUnavailable)?
