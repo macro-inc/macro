@@ -168,11 +168,17 @@ fn service() -> (
         turns,
     )
 }
-fn request() -> ExecuteRequest {
-    ExecuteRequest {
-        source: "export async function main() { return {data: 42, reviews: []}; }".into(),
+const SOURCE: &str = "export async function main() { return {data: 42, reviews: []}; }";
+
+fn program(source: &str) -> ProgramRequest {
+    ProgramRequest {
+        program: Program::Source(source.into()),
         timeout_ms: 1000,
     }
+}
+
+fn request() -> ProgramRequest {
+    program(SOURCE)
 }
 /// A program with type errors fails before the owner is asked to approve it
 /// or a credential is minted for it.
@@ -187,10 +193,7 @@ async fn a_program_with_type_errors_stops_before_credentials() {
             id,
             ai_toolset::actor::ToolActor::Owner,
             macro_uuid::Uuid::from_u128(1),
-            ExecuteRequest {
-                source: "export async function main() { return TYPE_ERROR; }".into(),
-                timeout_ms: 1000,
-            },
+            program("export async function main() { return TYPE_ERROR; }"),
             CancellationToken::new(),
         )
         .await
@@ -204,6 +207,96 @@ async fn a_program_with_type_errors_stops_before_credentials() {
             .error
             .unwrap()
             .contains("doesn't type-check against the Macro SDK")
+    );
+}
+
+/// A revision runs the module an earlier execution of the same session ran,
+/// with its edits applied, and records that module as its own source. An edit
+/// that names no place, or more than one, and another session's execution are
+/// refused before anything runs.
+#[tokio::test]
+async fn a_revision_fixes_an_earlier_program_with_only_its_edits() {
+    let (service, credentials, store, _) = service();
+    let session = test_agent_session(AgentSessionId::new_from_uuid(macro_uuid::generate_uuid_v7()));
+    let turn = macro_uuid::Uuid::from_u128(1);
+    let failed = ExecutionId::mint();
+    service
+        .execute(
+            &session,
+            failed,
+            ai_toolset::actor::ToolActor::Owner,
+            turn,
+            program("// page\nexport async function main() { return TYPE_ERROR; }"),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    let revise = |edits: &[(&str, &str)]| ProgramRequest {
+        program: Program::Revision(Revision {
+            execution_id: failed,
+            edits: edits
+                .iter()
+                .map(|(old_text, new_text)| SourceEdit {
+                    old_text: (*old_text).into(),
+                    new_text: (*new_text).into(),
+                })
+                .collect(),
+        }),
+        timeout_ms: 1000,
+    };
+
+    for edits in [
+        vec![("TYPO", "{data: 42}")],
+        vec![("e", "E")],
+        vec![("", "x")],
+        Vec::new(),
+    ] {
+        let refused = service
+            .execute(
+                &session,
+                ExecutionId::mint(),
+                ai_toolset::actor::ToolActor::Owner,
+                turn,
+                revise(&edits),
+                CancellationToken::new(),
+            )
+            .await;
+        assert!(
+            matches!(refused, Err(CodeModeError::Invalid(_))),
+            "{edits:?}"
+        );
+    }
+    let elsewhere =
+        test_agent_session(AgentSessionId::new_from_uuid(macro_uuid::generate_uuid_v7()));
+    let refused = service
+        .execute(
+            &elsewhere,
+            ExecutionId::mint(),
+            ai_toolset::actor::ToolActor::Owner,
+            turn,
+            revise(&[("TYPE_ERROR", "{data: 42}")]),
+            CancellationToken::new(),
+        )
+        .await;
+    assert!(matches!(refused, Err(CodeModeError::Invalid(_))));
+    assert!(credentials.0.lock().unwrap().is_empty());
+
+    let fixed = ExecutionId::mint();
+    let result = service
+        .execute(
+            &session,
+            fixed,
+            ai_toolset::actor::ToolActor::Owner,
+            turn,
+            revise(&[("// page", "// dashboard"), ("TYPE_ERROR", "{data: 42}")]),
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(result.status, ExecutionStatus::Succeeded);
+    assert_eq!(
+        store.get(session.id, fixed).await.unwrap().source,
+        "// dashboard\nexport async function main() { return {data: 42}; }"
     );
 }
 
@@ -231,7 +324,7 @@ async fn run_uses_session_owner_and_records_source_and_result_without_credential
         [(session.owner_user().unwrap().to_string(), session.bot_id)]
     );
     let record = store.get(session.id, id).await.unwrap();
-    assert_eq!(record.source, request().source);
+    assert_eq!(record.source, SOURCE);
     assert_eq!(record.result, Some(json!({"data": 42, "reviews": []})));
     assert!(
         !serde_json::to_string(&record)
@@ -250,15 +343,14 @@ async fn run_uses_session_owner_and_records_source_and_result_without_credential
         .await
         .unwrap();
     assert_eq!(credentials.0.lock().unwrap().len(), 1);
-    let mut changed = request();
-    changed.source.push(' ');
+    let changed = format!("{SOURCE} ");
     let reused = service
         .execute(
             &session,
             id,
             ai_toolset::actor::ToolActor::Owner,
             macro_uuid::Uuid::from_u128(1),
-            changed.clone(),
+            program(&changed),
             CancellationToken::new(),
         )
         .await
@@ -272,12 +364,9 @@ async fn run_uses_session_owner_and_records_source_and_result_without_credential
             .await
             .unwrap()
             .source,
-        changed.source
+        changed
     );
-    assert_eq!(
-        store.get(session.id, id).await.unwrap().source,
-        request().source
-    );
+    assert_eq!(store.get(session.id, id).await.unwrap().source, SOURCE);
 }
 #[tokio::test]
 async fn archived_or_inactive_sessions_never_receive_credentials() {
@@ -364,7 +453,7 @@ async fn unfinished_journal_reads_and_retries_report_uncertainty_without_replayi
         acting_as: Some(ai_toolset::actor::ToolActor::Owner),
         turn_id: Some(macro_uuid::Uuid::from_u128(1)),
         execution_id: id,
-        source: request().source,
+        source: SOURCE.into(),
         status: ExecutionStatus::Running,
         result: None,
         error: None,

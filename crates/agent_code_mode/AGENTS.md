@@ -28,6 +28,11 @@ stacks. Process isolation belongs to
   Session and user runs type-check the program (`check_program`) before
   credentials are issued, so a program with type errors never asks the owner
   for approval or gets a token.
+  A session call names its module by `source` or by `revise`
+  (`Program::Revision`): edits to the module an earlier execution of the same
+  session saved, applied by `Revision::apply` (each `old_text` exactly once)
+  before validation, so a fix sends only what changed. The record keeps the
+  revised module as its source.
   A session program may return up to two SDK images (`images: [await
   canvas.render()]`); records keep only their static file ids, and every
   receipt (a saved retry too) loads their PNGs through the `ModelImages` port

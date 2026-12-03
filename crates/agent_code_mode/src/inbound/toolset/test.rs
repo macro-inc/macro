@@ -190,6 +190,46 @@ fn session_execute_code_assigns_an_id_when_the_agent_omits_one() {
     assert!(call.execution_id.is_none());
 }
 
+/// A call names its module one way: a whole `source`, or `revise` with
+/// edits to an earlier execution's. Both or neither run nothing.
+#[test]
+fn session_execute_code_takes_a_source_or_a_revision() {
+    let schema = serde_json::to_value(&toolset().tools["ExecuteCode"].input_schema).unwrap();
+    let required = schema["required"].as_array().unwrap();
+    assert!(!required.iter().any(|name| name == "source"));
+    let call = |extra: serde_json::Value| -> ExecuteCode {
+        let mut call = serde_json::json!({
+            "acting_as": "requester",
+            "turn_id": "00000000-0000-0000-0000-000000000001",
+        });
+        call.as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        serde_json::from_value(call).unwrap()
+    };
+    let source =
+        serde_json::json!({"source": "export async function main() { return {data: 1}; }"});
+    let revise = serde_json::json!({"revise": {
+        "execution_id": "00000000-0000-0000-0000-000000000002",
+        "edits": [{"old_text": "1", "new_text": "2"}],
+    }});
+
+    assert!(matches!(
+        call(source.clone()).program(),
+        Ok(Program::Source(_))
+    ));
+    assert!(matches!(
+        call(revise.clone()).program(),
+        Ok(Program::Revision(revision)) if revision.edits.len() == 1
+    ));
+    let mut both = source;
+    both.as_object_mut()
+        .unwrap()
+        .extend(revise.as_object().unwrap().clone());
+    assert!(call(both).program().is_err());
+    assert!(call(serde_json::json!({})).program().is_err());
+}
+
 #[test]
 fn both_execute_code_descriptions_share_one_runtime_contract() {
     let session = toolset().tools["ExecuteCode"].description.clone();
