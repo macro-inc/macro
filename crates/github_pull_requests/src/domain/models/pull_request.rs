@@ -613,9 +613,10 @@ impl EnrichedGithubPullRequest {
 
     /// Serialize this pull request into the metadata shape stored on GitHub pull request foreign entities.
     ///
-    /// Partial refreshes may omit `comments` or `checks`. When an omitted field exists as an array in
-    /// `existing_metadata`, the existing array is copied forward so richer metadata is not discarded.
-    /// The same applies to `status`, `authorLogin`, `authorId`, `description`, `repositoryId`, `draft`,
+    /// Partial refreshes preserve omitted comments and checks from `existing_metadata`.
+    /// Checks are preserved only when an incoming known head SHA matches the stored head SHA;
+    /// an unknown incoming head leaves existing checks unchanged.
+    /// Omitted values also keep stored `status`, `authorLogin`, `authorId`, `description`, `repositoryId`, `draft`,
     /// `requestedReviewerGithubUserIds`, `requestedReviewers`, `githubCreatedAt`,
     /// `githubUpdatedAt`, `defaultBranch`, `assignees`, `labels`, `base`, and `head`,
     /// which fallback write paths (such as comment webhooks without a `pull_request`
@@ -654,8 +655,20 @@ impl EnrichedGithubPullRequest {
             metadata_object.insert("status".to_string(), status.clone());
         }
 
+        let preserve_checks = self
+            .head
+            .as_ref()
+            .and_then(|head| head.sha.as_deref())
+            .is_none_or(|incoming_sha| {
+                existing_object
+                    .get("head")
+                    .and_then(|head| head.get("sha"))
+                    .and_then(serde_json::Value::as_str)
+                    == Some(incoming_sha)
+            });
+
         for field in ["comments", "checks"] {
-            if metadata_object.contains_key(field) {
+            if metadata_object.contains_key(field) || (field == "checks" && !preserve_checks) {
                 continue;
             }
 

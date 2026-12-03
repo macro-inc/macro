@@ -42,6 +42,7 @@ lists visible PRs.
 - Hydrate review metadata from shared typed columns only after listing pagination, in batches of at most 100 keys; preserve the listing's existing access and cursor behavior.
 - Route exact ID-only listing filters through the private ID-driven query, not the general listing scan. Keep source authorization, typed filters, sort, cursor, and per-record IDs intact; measure generic and stale-statistics plans before changing this query.
 - Keep merge/close actors and times in foreign-entity metadata; sparse refreshes retain status and attribution, and only confirmed open status clears attribution, without a backfill or extra columns.
+- Merge omitted check runs only when the incoming head SHA is unknown or matches the stored SHA. A known new head drops omitted checks, including when the stored SHA is absent; supplied checks always replace old checks. Comments remain independent of head changes.
 - Add a changeset/diff capability: `src/domain/service.rs` (`changes` module)
   → `src/outbound/s3_patch_store.rs` → `git_patch` if the diff shape changes.
 - PR typed rows also store nullable GitHub opening time and default branch, plus

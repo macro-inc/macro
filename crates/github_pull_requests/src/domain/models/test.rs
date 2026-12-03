@@ -513,6 +513,104 @@ fn pull_request_foreign_entity_metadata_preserves_existing_arrays_when_refresh_o
 }
 
 #[test]
+fn pull_request_foreign_entity_metadata_discards_checks_from_a_different_head() {
+    let mut details = pull_request_details("open", None);
+    details.head = Some(GitRef {
+        name: Some("feature".to_string()),
+        sha: Some("new-sha".to_string()),
+    });
+    let enriched = EnrichedGithubPullRequest::from_details(pull_request_reference(), details);
+    let existing_metadata = serde_json::json!({
+        "head": { "name": "feature", "sha": "old-sha" },
+        "comments": [{ "id": 303, "body": "Existing comment" }],
+        "checks": [{ "id": 404, "name": "old-ci" }]
+    });
+
+    let metadata = enriched
+        .foreign_entity_metadata(Some(&existing_metadata))
+        .unwrap();
+
+    assert_eq!(metadata.get("checks"), None);
+    assert_eq!(metadata["comments"], existing_metadata["comments"]);
+    assert_eq!(metadata["head"]["sha"], "new-sha");
+}
+
+#[test]
+fn pull_request_foreign_entity_metadata_discards_checks_when_stored_head_is_unknown() {
+    let mut details = pull_request_details("open", None);
+    details.head = Some(GitRef {
+        name: None,
+        sha: Some("new-sha".to_string()),
+    });
+    let enriched = EnrichedGithubPullRequest::from_details(pull_request_reference(), details);
+    let existing_metadata = serde_json::json!({
+        "comments": [{ "id": 303 }],
+        "checks": [{ "id": 404 }]
+    });
+
+    let metadata = enriched
+        .foreign_entity_metadata(Some(&existing_metadata))
+        .unwrap();
+
+    assert_eq!(metadata.get("checks"), None);
+    assert_eq!(metadata["comments"], existing_metadata["comments"]);
+}
+
+#[test]
+fn pull_request_foreign_entity_metadata_preserves_same_head_checks_when_omitted() {
+    let mut details = pull_request_details("open", None);
+    details.head = Some(GitRef {
+        name: None,
+        sha: Some("same-sha".to_string()),
+    });
+    let enriched = EnrichedGithubPullRequest::from_details(pull_request_reference(), details);
+    let existing_metadata = serde_json::json!({
+        "head": { "sha": "same-sha" },
+        "checks": [{ "id": 404 }]
+    });
+
+    let metadata = enriched
+        .foreign_entity_metadata(Some(&existing_metadata))
+        .unwrap();
+
+    assert_eq!(metadata["checks"], existing_metadata["checks"]);
+}
+
+#[test]
+fn pull_request_foreign_entity_metadata_keeps_supplied_checks_on_new_head() {
+    let mut details = pull_request_details("open", None);
+    details.head = Some(GitRef {
+        name: None,
+        sha: Some("new-sha".to_string()),
+    });
+    details.checks = Some(vec![pull_request_check_run()]);
+    let enriched = EnrichedGithubPullRequest::from_details(pull_request_reference(), details);
+    let existing_metadata = serde_json::json!({
+        "head": { "sha": "old-sha" },
+        "checks": [{ "id": 404 }]
+    });
+
+    let metadata = enriched
+        .foreign_entity_metadata(Some(&existing_metadata))
+        .unwrap();
+
+    assert_eq!(
+        metadata["checks"],
+        serde_json::json!([pull_request_check_run()])
+    );
+
+    let enriched = EnrichedGithubPullRequest {
+        checks: Some(vec![]),
+        ..enriched
+    };
+    let metadata = enriched
+        .foreign_entity_metadata(Some(&existing_metadata))
+        .unwrap();
+
+    assert_eq!(metadata["checks"], serde_json::json!([]));
+}
+
+#[test]
 fn pull_request_foreign_entity_metadata_keeps_fresh_arrays() {
     let comments = vec![pull_request_comment()];
     let checks = vec![pull_request_check_run()];
