@@ -88,7 +88,6 @@ export default {
   costsPerDay: 'Per day',
   costsEmpty: 'No usage this month',
   costsFailed: 'Costs couldn’t be loaded.',
-  costsNote: 'Actual AI model usage at API prices.',
   accountManager: 'Account manager',
 
   changePicture: 'Change {{name}}’s picture',
@@ -102,6 +101,6 @@ export default {
   renameFailed: 'Couldn’t rename {{name}}.',
   role: 'Role',
   editRole: 'Edit role',
-  rolePlaceholder: 'Add what it’s responsible for',
+  rolePlaceholder: 'Add role',
   roleFailed: 'Couldn’t save the role.',
 };
