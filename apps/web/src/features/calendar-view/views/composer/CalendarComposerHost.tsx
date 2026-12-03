@@ -13,6 +13,7 @@ import { t } from '@app/lib/i18n';
 import { useBeforeLeave } from '@app/lib/split-router';
 import { TraceFlow } from '@app/observability/flow';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import { confirmDialog } from '@ui';
 import {
   createSignal,
@@ -77,6 +78,7 @@ export function CalendarComposerHost(props: ParentProps) {
     onCommit(() => sessions.completeClose(session.key));
     return true;
   });
+  createAutomaticReloadHold(sessions.hasUnsavedChanges);
   onMount(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (!sessions.hasUnsavedChanges()) return;

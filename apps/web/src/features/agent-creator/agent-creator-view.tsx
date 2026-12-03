@@ -1,0 +1,252 @@
+import { t } from '@app/lib/i18n';
+import { useSplitLayout } from '@components/app/split-layout/layout';
+import { staticFileIdEndpoint } from '@core/constant/servers';
+import { agentInitial } from '@core/user/agent-initial';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-message';
+import { uploadFile } from '@core/util/upload';
+import type { Span } from '@macro-inc/observability';
+import { useComputerOfferQuery } from '@queries/computers/computers';
+import { queryReadyGate } from '@queries/gate';
+import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
+import { useCreateTeamAgentMutation } from '@queries/team-agents/team-agents';
+import type { TeamAgent } from '@service-auth/team-agents';
+import { Button } from '@ui';
+import { createEffect, type JSX, Match, onCleanup, Switch } from 'solid-js';
+import { useInviteAgentsAccess } from '../settings/primitives/can-invite-agents';
+import {
+  TeammateSidebarFrame,
+  TeammateSidebarProvider,
+  TeammateSidebarToggle,
+} from '../teammate-sidebar/views/teammate-sidebar';
+import { AgentFaceAvatar } from './components/agent-face-avatar';
+import type { ConfirmComputer } from './components/confirm-step';
+import { portraitImageFile } from './components/portrait/portrait-image';
+import { portraitOf } from './core/agent-portrait';
+import type { AgentFace } from './core/character';
+import {
+  agentDraft,
+  settleAgentDraft,
+  updateAgentDraft,
+} from './primitives/agent-drafts';
+import { createAgentCreator } from './primitives/create-agent-creator';
+import { AgentCreatorConversation } from './views/agent-creator-conversation';
+import type { AgentCreatorModel } from './views/shared/creator-form';
+
+/** Where the creator's conversation is shown: its header parts and body. */
+export type AgentCreatorHost = (parts: {
+  /** The agent's face and name, as a DM's header shows the other person. */
+  title: JSX.Element;
+  /** The header's actions: the teammate sidebar's toggle. */
+  actions: JSX.Element;
+  body: JSX.Element;
+}) => JSX.Element;
+
+/**
+ * The agent creator for the viewer's team, as a conversation with the agent
+ * being invited: the DM's header, the teammate sidebar beside it, and the
+ * steps where the conversation will be. Owners and admins only, with agent
+ * teammates and computers rolled out.
+ */
+export function AgentCreatorView(props: {
+  draftId: string;
+  host: AgentCreatorHost;
+}) {
+  const team = useCurrentTeamQuery();
+  const isAdmin = useIsTeamAdmin();
+  const access = useInviteAgentsAccess(() => isAdmin());
+  const teamId = () =>
+    queryReadyGate(team) ? (team.data?.team.id ?? undefined) : undefined;
+  const message = (children: JSX.Element) =>
+    props.host({
+      title: (
+        <span class="truncate text-sm font-semibold">
+          {t('agentCreator.title')}
+        </span>
+      ),
+      actions: null,
+      body: <CreatorMessage>{children}</CreatorMessage>,
+    });
+
+  return (
+    <Switch>
+      <Match when={access() === 'allowed' && teamId()} keyed>
+        {(id) => (
+          <ProductionAgentCreator
+            teamId={id}
+            draftId={props.draftId}
+            host={props.host}
+          />
+        )}
+      </Match>
+      <Match when={team.isError && !team.data}>
+        {message(
+          <>
+            <span>{t('agentCreator.teamFailed')}</span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() =>
+                fireAndForget(team.refetch(), 'agent-creator.team')
+              }
+            >
+              {t('agentCreator.tryAgain')}
+            </Button>
+          </>
+        )}
+      </Match>
+      <Match when={queryReadyGate(team) && access() === 'not_admin'}>
+        {message(t('agentCreator.notAllowed'))}
+      </Match>
+      <Match when={access() === 'not_enabled'}>
+        {message(t('teamAgents.notEnabled'))}
+      </Match>
+    </Switch>
+  );
+}
+
+/** A line in place of the creator, clear of touch's floating chrome. */
+function CreatorMessage(props: { children: JSX.Element }) {
+  return (
+    <div class="mx-auto flex max-w-md flex-wrap items-center gap-2 px-5 py-10 text-sm text-ink-muted touch:pt-[calc(var(--mobile-content-inset-top,0px)+2.5rem)]">
+      {props.children}
+    </div>
+  );
+}
+
+function ProductionAgentCreator(props: {
+  teamId: string;
+  draftId: string;
+  host: AgentCreatorHost;
+}) {
+  const layout = useSplitLayout();
+  const offer = useComputerOfferQuery(() => true);
+  const create = useCreateTeamAgentMutation();
+  // A cached offer stays through a failed refetch (FE-48).
+  const loaded = () => (offer.isPending ? undefined : offer.data);
+  const onSale = () => {
+    const current = loaded();
+    return current && !current.soldOut ? current : undefined;
+  };
+  // The DM replaces the creator only while it is still on screen.
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+  const openAgent = async (agent: TeamAgent) => {
+    let placed = false;
+    const opened = await openTeamAgentDirectMessage(agent.userId, (content) => {
+      if (disposed) return;
+      // The DM takes the draft's place, in the list and in Back.
+      placed =
+        layout.replaceSplit({ content, mergeHistory: true }) !== undefined;
+      if (placed && content.type === 'channel')
+        settleAgentDraft(props.draftId, content.id);
+    });
+    return opened && placed;
+  };
+
+  const creator = createAgentCreator({
+    teamId: props.teamId,
+    initial: agentDraft(props.draftId),
+    computerOnSale: () => onSale() !== undefined,
+    computerKnown: () => loaded() !== undefined,
+    storeFace,
+    create: (request, span) =>
+      create.mutateAsync({
+        teamId: props.teamId,
+        request,
+        parentSpan: span,
+      }),
+    openAgent,
+  });
+  // The list and a reopened creator show what was filled so far.
+  createEffect(() =>
+    updateAgentDraft(props.draftId, {
+      name: creator.state.name,
+      face: creator.state.face,
+      role: creator.state.role,
+      personality: creator.state.personality,
+    })
+  );
+
+  const model: AgentCreatorModel = {
+    creator,
+    computer: (): ConfirmComputer => {
+      if (offer.isPending) return { kind: 'loading' };
+      if (!loaded())
+        return {
+          kind: 'failed',
+          retry: () => fireAndForget(offer.refetch(), 'agent-creator.offer'),
+        };
+      const current = onSale();
+      return current ? { kind: 'ready', offer: current } : { kind: 'none' };
+    },
+    initialOf: agentInitial,
+  };
+  const name = () => creator.state.name.trim() || t('agentCreator.newAgent');
+  const initial = () => agentInitial(name());
+  const face = () => (
+    <AgentFaceAvatar face={creator.state.face} initial={initial()} />
+  );
+
+  return (
+    <TeammateSidebarProvider
+      channelId={props.draftId}
+      teammate={undefined}
+      draft={{
+        get name() {
+          return name();
+        },
+        get role() {
+          return creator.state.role.trim();
+        },
+        get face() {
+          return face();
+        },
+      }}
+    >
+      {props.host({
+        title: (
+          <div class="ph-no-capture flex min-w-0 shrink items-center gap-2">
+            <span class="inline-flex size-5 shrink-0">{face()}</span>
+            <span class="truncate text-sm font-semibold" data-agent-draft-name>
+              {name()}
+            </span>
+          </div>
+        ),
+        actions: <TeammateSidebarToggle />,
+        body: (
+          <TeammateSidebarFrame>
+            <AgentCreatorConversation
+              model={model}
+              name={name()}
+              face={face()}
+            />
+          </TeammateSidebarFrame>
+        ),
+      })}
+    </TeammateSidebarProvider>
+  );
+}
+
+/**
+ * The agent's picture as the server keeps it: an uploaded one as it is; a
+ * generated portrait drawn to an image and stored, as the agents view's New
+ * agent dialog does (#12978), so mentions and messages show the same face.
+ */
+async function storeFace(face: AgentFace, span: Span): Promise<string> {
+  if (face.kind === 'picture') return face.url;
+  const file = await portraitImageFile(portraitOf(face.look));
+  if (file.isErr()) {
+    span.setAttr('agent.face_failed', 'render');
+    throw new Error('portrait did not render');
+  }
+  const stored = await uploadFile(file.value, 'static');
+  if (stored.failed || stored.destination !== 'static') {
+    span.setAttr('agent.face_failed', 'upload');
+    throw stored.failed ? stored.error : new Error('portrait not stored');
+  }
+  return staticFileIdEndpoint(stored.id);
+}

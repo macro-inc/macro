@@ -232,6 +232,7 @@ const solveWithFallback = async (
             maxOutputTokens: 1_024,
             inputCeilingTokens: 60_000,
           },
+          submitWatchMs: 1_000,
         },
         // The browser's newest tab is the agent's current one here.
         currentTab: () => withCurrentPage(endpoint, targetIdOf),
@@ -253,6 +254,7 @@ const solveWithFallback = async (
           id: () => crypto.randomUUID(),
         },
         fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
+        watchSubmit: () => undefined,
       },
       config: { me: 'agent-1@example.invalid' },
       relay: () =>

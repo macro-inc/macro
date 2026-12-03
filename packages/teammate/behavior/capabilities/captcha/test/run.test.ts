@@ -25,6 +25,7 @@ import {
   withTargetPage,
 } from '../page.ts';
 import { findChallenge } from '../solve.ts';
+import type { SubmitWatch } from '../submit.ts';
 import { recaptchaTestKey, standInRunId, startFixture } from './fixture.ts';
 
 const available = Bun.which('chromium') !== null;
@@ -151,6 +152,7 @@ const solveOn = async ({
   });
   const signals: StatusSignal[] = [];
   const spans: Record<string, Record<string, string | number | boolean>> = {};
+  const watched: SubmitWatch[] = [];
   const trace: Trace = (name, run) => {
     const attributes: Record<string, string | number | boolean> = {};
     spans[name] = attributes;
@@ -174,6 +176,7 @@ const solveOn = async ({
             maxOutputTokens: 1_024,
             inputCeilingTokens: 60_000,
           },
+          submitWatchMs: 1_000,
         },
         currentTab,
         withTab,
@@ -188,6 +191,9 @@ const solveOn = async ({
           log: { event: async () => undefined },
           wakeId: () => undefined,
           id: () => crypto.randomUUID(),
+        },
+        watchSubmit: (watch) => {
+          watched.push(watch);
         },
       },
       config: { me: 'agent-1@example.invalid' },
@@ -210,7 +216,7 @@ const solveOn = async ({
     },
     { reason: 'signing in to the shop' }
   );
-  return { answer, advisory, driving, posted, signals, spans };
+  return { answer, advisory, driving, posted, signals, spans, watched };
 };
 
 test.skipIf(!available)(
@@ -218,8 +224,18 @@ test.skipIf(!available)(
   async () => {
     await open(fixture, '/turnstile');
     const before = fixture.seen.length;
-    const { answer, driving, posted, signals, spans } = await solveOn();
+    const { answer, driving, posted, signals, spans, watched } =
+      await solveOn();
     expect(await driving.driver()).toEqual({ kind: 'agent' });
+    // The page took it in place: its own submit is watched for, in the run.
+    expect(watched).toEqual([
+      {
+        targetId: expect.any(String),
+        runId: standInRunId,
+        solveId: expect.any(String),
+        injectedAt: expect.any(Number),
+      },
+    ]);
     expect(answer).toEqual({
       outcome: 'solved',
       evidence: 'challengeGone',

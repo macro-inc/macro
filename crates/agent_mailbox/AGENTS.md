@@ -18,7 +18,8 @@ port. Design: `docs/design/agent-mailboxes.md`.
   agent's creator's `enable-agent-teammates`, `outbound/rollout.rs`; off
   answers `not_an_agent`, release is never gated).
 - `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`) and the
-  internal release route (`DELETE /internal/agent-mailboxes/user/{agent}`).
+  internal routes (`/internal/agent-mailboxes/user/{agent}`: `DELETE`
+  release, and the read-only `GET`s team_agents serves to team admins).
 - `src/wire.rs`: route bodies and error codes.
 - `src/domain/arrivals.rs`: mail arriving: the screen, the outbox and the relay
   (publish `mail.received`, then wake the computer).
@@ -42,7 +43,8 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 - Hosted by `email_service` (`composition/agent_mailboxes.rs`).
 - Release is called by authentication_service on agent removal (best effort)
-  and account deletion (retried).
+  and account deletion (retried); the read-only `GET`s by its team_agents
+  oversight reads (`outbound/agent_mailboxes.rs`).
 
 ## Checks
 
@@ -56,10 +58,15 @@ port. Design: `docs/design/agent-mailboxes.md`.
 - The webhook body is a hint: read only the ids from it and read the message
   back. Never let anything from mail into the `mail.received` event or a wake
   text; the screen in `arrivals::screen` runs before any model.
-
-- The mailbox is always the caller's own row. Never add a route or tool that
-  takes a mailbox id; the service checks the mailbox the provider reports for
-  every message it returns, since the one server key could read any mailbox.
+- An agent only ever reaches its own mailbox: its routes and tools use the
+  caller's own row and never take a mailbox id. The one other way in is its
+  team admins' read-only view through team_agents: the internal `GET` routes
+  keyed by user id (`/internal/agent-mailboxes/user/{user_id}`, `/messages`,
+  `/messages/{id}`) serve only that, after team_agents checks the caller is
+  an admin of the agent's team, and they never make a mailbox
+  (`existing_*` reads). The service checks the mailbox the provider reports
+  for every message it returns, since the one server key could read any
+  mailbox.
 - Every create attempt uses the row's `create_key` as the provider idempotency
   key and records the provider mailbox as soon as it exists. A release deletes
   the row only as it read it (`delete_unchanged`) and goes round again if a

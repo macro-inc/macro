@@ -82332,6 +82332,12 @@ export const passwordsAgentAccessRequestsQueryParams = zod.object({
     .describe(
       "Managed item: list every agent's access to it instead of the pending queue."
     ),
+  agentAccountId: zod
+    .string()
+    .nullish()
+    .describe(
+      'Agent account: list its pending requests and current access on every\nitem the caller may manage instead of the pending queue. Not with\n`itemId`; the cursor is then an item id.'
+    ),
   limit: zod.string().nullish().describe('Page size, 1 to 100; default 50.'),
   cursor: zod.string().nullish().describe('Cursor from the previous page.'),
 });

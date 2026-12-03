@@ -439,6 +439,14 @@ pub trait AgentSessionService: Send + Sync + 'static {
         action: AgentActionId,
     ) -> impl Future<Output = Result<Option<super::action_history::RecordedAction>>> + Send;
 
+    /// The turns the durable log recorded up to and including `action`'s,
+    /// oldest first, read from the same snapshot as [`Self::recorded_action`].
+    fn recorded_turns(
+        &self,
+        id: AgentSessionId,
+        action: AgentActionId,
+    ) -> impl Future<Output = Result<Vec<super::action_history::RecordedTurn>>> + Send;
+
     /// The same history as [`Self::session_log`], folded server-side into
     /// renderable messages for readers that do not run the fold themselves,
     /// such as SDK programs and agents reading other sessions.
@@ -1439,6 +1447,16 @@ where
     }
 
     #[tracing::instrument(err, skip(self))]
+    async fn recorded_turns(
+        &self,
+        id: AgentSessionId,
+        action: AgentActionId,
+    ) -> Result<Vec<super::action_history::RecordedTurn>> {
+        let entries = self.repo.list_action_history(id, action).await?;
+        Ok(super::action_history::recorded_turns(entries, action))
+    }
+
+    #[tracing::instrument(err, skip(self))]
     async fn folded_session_log(&self, id: AgentSessionId) -> Result<FoldedSessionLog> {
         let session = self.repo.get(id).await?;
         Ok(FoldedSessionLog {
@@ -2007,6 +2025,10 @@ where
         boundary: Option<crate::domain::model::HistoryBoundary>,
     ) -> Result<Appended> {
         let session = log.agent_session_id;
+        let log = AgentSessionLog {
+            content: log.content.redacted().map_err(anyhow::Error::from)?,
+            ..log
+        };
 
         // The wire tap: every frame of every session, both directions,
         // crosses here exactly once. Enable with RUST_LOG=agent_session=trace.

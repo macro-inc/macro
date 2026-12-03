@@ -90,6 +90,35 @@ impl From<MailboxAddress> for AgentMailboxResponse {
     }
 }
 
+/// The agent's mailbox as it stands, for team_agents' read-only view.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ExistingAgentMailboxResponse {
+    /// The mailbox's address; null while the agent has none.
+    pub address: Option<String>,
+    /// `"fake vendor, not live"` when a fake provider serves the mailbox.
+    pub notice: Option<String>,
+}
+
+impl From<Option<MailboxAddress>> for ExistingAgentMailboxResponse {
+    fn from(mailbox: Option<MailboxAddress>) -> Self {
+        match mailbox {
+            Some(mailbox) => {
+                let mailbox = AgentMailboxResponse::from(mailbox);
+                Self {
+                    address: Some(mailbox.address),
+                    notice: mailbox.notice,
+                }
+            }
+            None => Self {
+                address: None,
+                notice: None,
+            },
+        }
+    }
+}
+
 /// A new message from the agent's mailbox.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]

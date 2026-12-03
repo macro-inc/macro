@@ -524,7 +524,11 @@ test('a failed scheduled wake marks its span failed with the category only', asy
   await box.stop();
 });
 
-const hello = { fallback: 'Hi, I am your new agent.', tries: 2 } as const;
+const hello = {
+  fallback: 'Hi, I am your new agent.',
+  tries: 2,
+  deliveredFile: '/state/memory/identity/introduced',
+} as const;
 
 /** A trace that records each span, and the category of each failed one. */
 const failingTrace = () => {
@@ -563,6 +567,9 @@ test('a wake that owes the owner a DM and posts it is done, and its schedule lea
 
   expect(await box.schedules.list()).toEqual([]);
   expect(box.sent).toEqual([]);
+  expect(await box.disk.read(hello.deliveredFile)).toBe(
+    '2026-11-09T15:00:00Z\n'
+  );
   const [wake] = recording.spans.filter(
     ({ name }) => name === 'agent.scheduled_wake'
   );
@@ -619,6 +626,7 @@ test('a wake that owes the owner a DM and ends without one is not done: it is tr
     { name: 'introduce', at: '2026-11-09T15:01:00Z', attempt: 3 },
   ]);
   expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([]);
+  expect(await box.disk.exists(hello.deliveredFile)).toBe(false);
 
   const [last] = await box.schedules.list();
   await box.fire('introduce', last?.schedule.data);
@@ -627,6 +635,7 @@ test('a wake that owes the owner a DM and ends without one is not done: it is tr
   expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([
     `${owner}: ${hello.fallback}`,
   ]);
+  expect(await box.disk.exists(hello.deliveredFile)).toBe(true);
   expect(await box.schedules.list()).toEqual([]);
 
   expect(
@@ -684,6 +693,21 @@ test('when Macro fails the check after the wake, the try set before it stands, a
   expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([
     `${owner}: ${hello.fallback}`,
   ]);
+  expect(await box.schedules.list()).toEqual([]);
+  await box.stop();
+});
+
+test('a wake that owes the owner a DM they already have is not run again, and its schedule leaves', async () => {
+  const box = setup();
+  await box.disk.write(hello.deliveredFile, '2026-11-09T14:59:00Z\n');
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 3 },
+  });
+  await box.settle();
+  expect(box.wakes).toEqual([]);
+  expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([]);
   expect(await box.schedules.list()).toEqual([]);
   await box.stop();
 });

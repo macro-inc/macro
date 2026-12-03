@@ -64,6 +64,7 @@ import {
   secretsCapabilities,
   storeSecret,
 } from './capabilities/secrets/index.ts';
+import { selfContext } from './capabilities/self/context.ts';
 import { selfCapabilities } from './capabilities/self/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
 import {
@@ -96,16 +97,19 @@ import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
 import { introduction, showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
+import { mailboxHandlers } from './events/handlers/mailbox.ts';
 import { migrationsHandlers } from './events/handlers/migrations.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { screenHandlers } from './events/handlers/screen.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
+import { selfHandlers } from './events/handlers/self.ts';
 import { statusHandlers } from './events/handlers/status.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 import { credentialsSources } from './events/sources/credentials.ts';
+import { mailboxSources } from './events/sources/mailbox.ts';
 import { screenSources } from './events/sources/screen.ts';
 
 /** The owner of the schedules' state. */
@@ -265,6 +269,7 @@ export const assistant = (
     schedules: scheduled.decorations.schedules,
   });
   const telemetry = telemetryContext(base);
+  const mailboxEvents = mailboxSources(mailbox.decorations);
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
@@ -300,7 +305,9 @@ export const assistant = (
     .use(heartbeat)
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
+    .use(selfContext(base))
     .use(selfCapabilities)
+    .use(selfHandlers(scheduled))
     .use(heartbeatHandlers(scheduled, heartbeat))
     .use(tools)
     .use(toolsCapabilities)
@@ -323,6 +330,7 @@ export const assistant = (
     .use(credentialsCapabilities)
     .use(credentialsHandlers(credentialsEvents))
     .use(mailbox)
+    .use(mailboxEvents)
     .use(mailboxCapabilities)
     .use(migrations)
     .use(migrationsCapabilities)
@@ -341,6 +349,7 @@ export const assistant = (
     .use(telemetryCapabilities)
     .use(telemetryHandlers(telemetry))
     .use(diagnosisHandlers(telemetry))
+    .use(mailboxHandlers(mailboxEvents))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

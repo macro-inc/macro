@@ -26,6 +26,7 @@ test('a code is read from mail that arrived after the subgoal started, and must 
       direction: 'inbound',
       threadId: undefined,
       at: undefined,
+      injectionRisk: 'none',
       untrusted: { ...message(id).untrusted, text: bodies[id] ?? '' },
     }),
     send: async () => ({ id: 's' }),
@@ -80,6 +81,7 @@ test('a code behind a full page of newer mail is still found', async () => {
       direction: 'inbound',
       threadId: undefined,
       at: undefined,
+      injectionRisk: 'none',
       untrusted: {
         ...message(id).untrusted,
         text: id === 'code' ? 'Your verification code: 482913' : 'Newsletter',
@@ -113,6 +115,7 @@ test('a code is offered until it is entered, and never after', async () => {
       direction: 'inbound',
       threadId: undefined,
       at: undefined,
+      injectionRisk: 'none',
       untrusted: {
         ...message(id).untrusted,
         text: id === 'second' ? 'Your code is 222222' : 'Your code is 111111',

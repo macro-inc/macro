@@ -21,6 +21,7 @@ import {
 import { liftImages, type ToolContent } from './content.ts';
 import { type Guard, refusal } from './guard.ts';
 import type { Trace, TraceSpan } from './trace.ts';
+import { inWake } from './wakes.ts';
 
 /** How one wake is run: what it may spend, how long it may take, and where it works. */
 export type Profile = {
@@ -270,18 +271,20 @@ export const spannedWakes = ({
   ) => Promise<Woke>;
 }): Agent => ({
   wake: (wake) =>
-    trace(wakeSpan, async (span) => {
+    trace(wakeSpan, (span) => {
       const id = wakeId();
-      await started?.(wake.event, id);
-      span.set('agent.event', wake.event.name);
-      span.set(wakeIdAttribute, id);
-      try {
-        const woke = await run(wake, id, span);
-        span.set('agent.outcome', woke.kind);
-        return woke;
-      } finally {
-        await billing.finish(id);
-      }
+      return inWake(id, async () => {
+        await started?.(wake.event, id);
+        span.set('agent.event', wake.event.name);
+        span.set(wakeIdAttribute, id);
+        try {
+          const woke = await run(wake, id, span);
+          span.set('agent.outcome', woke.kind);
+          return woke;
+        } finally {
+          await billing.finish(id);
+        }
+      });
     }),
 });
 

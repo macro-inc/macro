@@ -271,6 +271,7 @@ export const plainSolver =
           trace: needs.trace,
           ownerDriving: async () =>
             (await captcha.driving.driver()).kind === 'owner',
+          watchSubmit: captcha.watchSubmit,
         },
         { solveId: crypto.randomUUID(), runId }
       );

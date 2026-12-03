@@ -49,6 +49,7 @@ function DismissButton(props: { onDismiss: () => void }) {
       tooltip={t('tutorials.dismiss')}
       class="mr-1 shrink-0 opacity-0 focus-visible:opacity-100 group-hover/tutorial:opacity-100"
       onClick={props.onDismiss}
+      data-owns-enter
     >
       <XIcon class="size-4 shrink-0" />
     </Button>
@@ -74,6 +75,7 @@ export function TutorialRowView(props: EntryProps) {
         type="button"
         onClick={props.onOpen}
         aria-haspopup="dialog"
+        data-owns-enter
         class="grid min-h-[inherit] w-full grid-cols-[var(--soup-row-indicator-width)_minmax(0,1fr)_auto_8ch] items-center gap-x-(--soup-row-column-gap) rounded-xl pr-2 pl-[calc(var(--soup-row-padding-l)+var(--tutorial-row-inset,0px))] text-left text-sm outline-none [--title-width:10rem] focus-visible:bg-list-hover"
       >
         <span aria-hidden="true" />
@@ -116,6 +118,7 @@ export function TutorialPillView(props: EntryProps & { class?: string }) {
         onClick={props.onOpen}
         aria-haspopup="dialog"
         aria-label={`${t('tutorials.watchTutorial')}: ${props.title}, ${props.length}`}
+        data-owns-enter
       >
         <PlayCircleIcon class="size-4" />
         {t('tutorials.watchTutorial')}
@@ -144,6 +147,7 @@ export function TutorialSidebarItemView(
         onClick={props.onOpen}
         aria-haspopup="dialog"
         aria-label={`${t('tutorials.watchTutorial')}: ${props.title}, ${props.length}`}
+        data-owns-enter
       >
         <ViewSidebar.Icon>
           <PlayCircleIcon />
