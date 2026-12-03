@@ -33,6 +33,7 @@ packages/teammate/behavior/index.ts
   s_b06d8e24377092::t_d15817a93b5420 252
 packages/teammate/behavior/capabilities/calls/test/session.test.ts
   s_b06d8e24377092::t_89a168a9de70db 6,607-627,630-650,652
+  s_b06d8e24377092::t_87937083421399 628-629,651
 packages/teammate/behavior/capabilities/calls/news-done-quiet.md
   s_b06d8e24377092::t_87ea89d98c196d 1
 packages/teammate/behavior/capabilities/calls/context/voiceLive.ts
@@ -46,6 +47,7 @@ packages/teammate/behavior/capabilities/calls/test/news.test.ts
 packages/teammate/behavior/capabilities/calls/test/pi-brain.test.ts
   s_b06d8e24377092::t_c3afeb7bc101cc 19,47-48,125-127,142,155-156,361-369,371-387,389-393
   s_b06d8e24377092::t_62c3de50569810 394
+  s_b06d8e24377092::t_2ca96705345a8d 370,388
 packages/teammate/behavior/capabilities/calls/news-failed.md
   s_b06d8e24377092::t_eea5db3b503cb1 1
 packages/teammate/behavior/capabilities/calls/brain.ts
