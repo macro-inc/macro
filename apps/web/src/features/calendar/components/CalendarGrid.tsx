@@ -393,7 +393,8 @@ export function CalendarGrid(props: CalendarGridProps) {
         ])
       )
   );
-  // Planned blocks drag and resize like events; logged time stays put.
+  // Planned blocks drag and resize like events; logged time and a closed
+  // task's time stay put.
   const sessionEvents = createMemo<EventInput[]>(() =>
     (props.taskSessions?.blocks ?? []).map((block) => ({
       id: block.blockId,
@@ -401,8 +402,8 @@ export function CalendarGrid(props: CalendarGridProps) {
       start: block.start,
       end: block.end,
       allDay: false,
-      startEditable: block.kind !== 'logged',
-      durationEditable: block.kind !== 'logged',
+      startEditable: block.movable,
+      durationEditable: block.movable,
       classNames: sessionClassNames(block.kind),
     }))
   );
@@ -499,19 +500,23 @@ export function CalendarGrid(props: CalendarGridProps) {
       eventTimeFormat={CALENDAR_TIME_FORMAT_OPTIONS[props.settings.timeFormat]}
       events={events()}
       eventAllow={(drop, moving) => {
-        if (
-          moving &&
-          (isSessionBlockId(moving.id) ||
-            draggedTaskOf(moving.extendedProps) !== undefined)
-        )
-          return !drop.allDay;
+        if (moving && isSessionBlockId(moving.id)) return !drop.allDay;
         return moving?.id === DAY_DRAFT_ID
           ? props.dayDraft?.canResize() === true
           : props.onEventTimeChange !== undefined &&
               props.eventTimeChangePending !== true;
       }}
-      droppable={props.taskSessions?.canPlan === true}
-      dropAccept="[data-calendar-task]"
+      dropAccept={(element) =>
+        props.taskSessions?.canPlan === true &&
+        element.matches('[data-calendar-task]')
+      }
+      selectAllow={(span, dragged) =>
+        !(
+          span.allDay &&
+          dragged &&
+          draggedTaskOf(dragged.extendedProps) !== undefined
+        )
+      }
       drop={(info) => {
         const taskId = info.draggedEl.dataset.calendarTask;
         if (taskId && !info.allDay) props.taskSessions?.plan(taskId, info.date);

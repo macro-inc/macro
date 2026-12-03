@@ -642,10 +642,13 @@ blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
 `task-logged:<id>`): planned outlined, logged tinted, and a planned block that
 ended unlogged dashed (missed). Dragging a desktop Tasks row (a FullCalendar
 `Draggable` over `data-calendar-task`) onto a timed slot plans an hour there,
-snapped to 30 minutes, with no dialog; all-day drops are refused. A planned or
-missed block moves by drag (long press on touch), resizes by its edges, and
-Option-drag plans a copy; logged blocks don't move. A block's circle completes
-its task, and a closed task's sessions that have not started are hidden. Clicking
+snapped to 30 minutes, with no dialog; all-day and Month drops are refused
+(`selectAllow`, since a `create: false` drag never reaches `eventAllow`), and a
+page that can't plan refuses the row (`dropAccept`). A planned or missed block of
+an open task moves by drag (long press on touch), resizes by its edges, and
+Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
+block's circle completes its task, and a closed task's sessions that have not
+started are hidden. Clicking
 a block opens a popover (a sheet on a phone): the task title, which opens it as a
 due flag's does, its time, Start timer (or the running count with Stop), `Log
 <length>` on a missed block, and Remove. A Tasks row shows a calendar-check mark

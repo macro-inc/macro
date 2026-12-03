@@ -32,6 +32,12 @@ export interface CalendarSessionBlock<T extends CalendarTask = CalendarTask>
   extends CalendarSessionSpan<T> {
   blockId: string;
   kind: CalendarSessionKind;
+  /**
+   * Whether a drag can move or resize it: planned time of an open task. A
+   * closed task's time stays put, as logged time does, so a move can never
+   * carry it ahead, where it would go.
+   */
+  movable: boolean;
 }
 
 /** The session or entry a rendered id stands for, or none for every other chip. */
@@ -76,6 +82,7 @@ export function calendarSessionBlocks<
           ...session,
           blockId: `${PLANNED_PREFIX}${session.id}`,
           kind: session.end <= now ? 'missed' : 'planned',
+          movable: !(session.task && isClosed(session.task)),
         },
       ];
     }),
@@ -84,6 +91,7 @@ export function calendarSessionBlocks<
         ...entry,
         blockId: `${LOGGED_PREFIX}${entry.id}`,
         kind: 'logged',
+        movable: false,
       })
     ),
   ];

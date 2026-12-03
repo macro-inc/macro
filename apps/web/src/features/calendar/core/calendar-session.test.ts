@@ -74,7 +74,27 @@ describe('calendarSessionBlocks', () => {
         'behind',
         'entry',
       ]);
+      expect(blocks.some((block) => block.movable)).toBe(false);
     }
+  });
+
+  it('lets planned time of an open task move, and keeps logged time put', () => {
+    expect(
+      calendarSessionBlocks(
+        [
+          span('ahead', at(8, 14), at(8, 15)),
+          span('behind', at(8, 9), at(8, 10)),
+          span('unread', at(8, 14), at(8, 15), undefined),
+        ],
+        [span('entry', at(8, 9), at(8, 10))],
+        NOW
+      ).map((block) => [block.id, block.movable])
+    ).toEqual([
+      ['ahead', true],
+      ['behind', true],
+      ['unread', true],
+      ['entry', false],
+    ]);
   });
 
   it('keeps a session whose task could not be read', () => {
