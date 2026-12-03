@@ -61,7 +61,7 @@ test('the set is the spec’s 24 tasks, 4 on conversation discipline and 3 on Ma
     'capability script': 3,
     'self-change': 3,
   });
-  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(32);
+  expect(new Set(fixtures.map(({ id }) => id)).size).toBe(33);
 });
 
 test('every request builds, from the package’s own builders', () => {
