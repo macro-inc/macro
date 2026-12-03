@@ -36,7 +36,8 @@
 
 .product-feature-intro h2 > span { display: inline-block; }
 
-.product-feature-intro p {
+.product-feature-intro p,
+.homepage-founder-letter-body p {
   max-width: none;
   color: var(--feature-copy-color, var(--color-ink-muted));
   font: 370 17.5px/1.8 'Inter Variable', Inter, sans-serif;

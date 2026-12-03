@@ -564,8 +564,10 @@ call service, light and dark:
 `bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
 The owner stopping a call's recording (clicking or tapping the Recording pill,
 which is a button only for the owner, or the More menu's item on desktop; the
-confirm, a failed stop, and the pill saying Recording stopped then leaving for
-everyone) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts`.
+confirm, a failed stop, and the pill saying Recording stopped, leaving for
+everyone else) and resuming it (the stopped pill or the More menu; everyone's
+pill back to Recording, and the consent notice again for whoever never
+agreed) runs in the full call host: `CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`.
 
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
@@ -2242,11 +2244,15 @@ re-applied on launch because the webview always starts at 100%. `RootFrame`, not
 
 ## Desktop file drops
 
-Keep `app.windows[].dragDropEnabled` false in `tauri/src-tauri/tauri.macos.conf.json`.
-Markdown editors and attachment inputs use browser events through `fileFolderDrop`
-and `fileDrop`; Tauri's native handler intercepts Finder drops before those handlers
-receive them. This config change requires a rebuilt macOS app; a frontend bundle
-update alone does not apply it.
+Keep `app.windows[].dragDropEnabled` false in `tauri/src-tauri/tauri.macos.conf.json`
+and the Windows config. Markdown editors and attachment inputs use browser events
+through `fileFolderDrop` and `fileDrop`; wry's native handler intercepts Finder
+drops before those handlers receive them. The CEF build (`tauri/desktop-cef`)
+enables it: its runtime still delivers the page's drop and reports the dropped
+paths, which large uploads stream from in Rust (see
+[desktop uploads from disk](tauri/src-tauri/README.md#desktop-uploads-from-disk)).
+This config change requires a rebuilt macOS app; a frontend bundle update alone
+does not apply it.
 
 Tauri replaces arrays when merging platform configuration. Keep the other macOS
 window settings aligned with `tauri/src-tauri/tauri.conf.json` when changing the

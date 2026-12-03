@@ -97,13 +97,18 @@ Inline calendar-invitation text actions remove the transparent border to keep al
 Top-level action rows use one appropriate shared interface icon, including Mute
 and Change icon. Match each action across header, context, preview, and mobile
 menus using the [canonical action icons](../../apps/web/src/components/icon/system/README.md#menu-action-icons);
-simple choices such as mute durations stay text-only. Copy actions
-retain the open menu and focused row; the explicit icon blurs and fades to a plain
-green check after the clipboard write succeeds, then resets after the last copy.
-Labels remain unchanged and success toasts do not appear. A failed copy keeps the
-original icon and reports the error. The same behavior applies to mobile action
-sheets. Ordinary actions close immediately without waiting; desktop Change icon
-and Add tag open the existing pickers inside submenus instead.
+simple choices such as mute durations stay text-only. Copy items in menus
+(dropdowns, context menus, overflow menus, and mobile action sheets) copy and
+close the menu like any other action, with no check and no toast; a failed
+copy reports the error. A copy button that stays on screen (share dialogs, the
+header Copy Share Link button, message hover toolbars, settings, popovers)
+keeps its label and turns its icon into a plain green check after the
+clipboard write succeeds. A keyboard shortcut or command-menu copy, which has
+no control left to show anything, confirms with a `Link copied to clipboard`
+toast. On desktop, the header Copy Share Link tooltip explains that sending
+the link in a Macro message updates recipients' access. Ordinary actions close
+immediately without waiting; desktop Change icon and Add tag open the existing
+pickers inside submenus instead.
 
 ## Entity icons and colors
 

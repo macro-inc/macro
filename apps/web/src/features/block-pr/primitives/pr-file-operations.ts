@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
 import type { FileOperation } from '@components/app/split-layout/components/SplitFileMenu';
 import { toast } from '@core/component/Toast/Toast';
-import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import GitBranch from '@icon/system/regular/git-branch.svg';
@@ -11,9 +10,15 @@ import type { PrForeignEntityData } from '../data/queries';
 import { prHtmlUrl } from '../util/prKey';
 import type { PrActions } from './create-pr-actions';
 
-async function copyToClipboard(text: string, confirmation: string) {
-  await navigator.clipboard.writeText(text);
-  toast.success(confirmation);
+/** Menu copy rows close with no toast; failures toast. */
+async function copyToClipboard(text: string, failure: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    toast.failure(failure);
+    return false;
+  }
 }
 
 /**
@@ -43,13 +48,11 @@ export function usePrFileOperations(
         group: 'sharing',
         label: t('entityActions.copyGithubLink'),
         icon: Link,
+        copy: true,
         action: () =>
-          fireAndForget(
-            copyToClipboard(
-              githubUrl,
-              t('entityActions.toastGithubLinkCopied')
-            ),
-            'pr-file-menu'
+          copyToClipboard(
+            githubUrl,
+            t('entityActions.toastGithubLinkCopyFailed')
           ),
       },
       {
@@ -65,13 +68,11 @@ export function usePrFileOperations(
         group: 'sharing',
         label: t('entityActions.copyBranchName'),
         icon: GitBranch,
+        copy: true,
         action: () =>
-          fireAndForget(
-            copyToClipboard(
-              headBranch,
-              t('entityActions.toastBranchNameCopied')
-            ),
-            'pr-file-menu'
+          copyToClipboard(
+            headBranch,
+            t('entityActions.toastCopyFailed', { count: 1 })
           ),
       });
     }
