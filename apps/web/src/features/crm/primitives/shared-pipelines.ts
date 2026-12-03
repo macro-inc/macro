@@ -31,7 +31,7 @@ export function createSharedPipelineNavigation(
       .find((pipeline) => pipeline.id === input.pipelineId());
   createEffect(
     on(
-      () => shown()?.id,
+      () => (input.lastOpened.known() ? shown()?.id : undefined),
       (id) => {
         if (id) input.lastOpened.remember(id);
       }

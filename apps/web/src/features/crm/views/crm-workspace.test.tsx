@@ -990,6 +990,16 @@ it('remembers the pipeline shown for the next time Customers opens', () => {
   expect(fixture.remembered).toHaveBeenCalledExactlyOnceWith('sales');
 });
 
+it('remembers a pipeline opened by URL once the signed-in person is known', () => {
+  const [known, setKnown] = createSignal(false);
+  fixture.viewerKnown = known;
+  const { activeTab } = setup('pipeline:sales');
+  expect(activeTab()).toBe('pipeline:sales');
+  expect(fixture.remembered).not.toHaveBeenCalled();
+  setKnown(true);
+  expect(fixture.remembered).toHaveBeenCalledExactlyOnceWith('sales');
+});
+
 it('reads the pipelines again before calling a linked pipeline unavailable', async () => {
   fixture.canAccess = () => false;
   const [pipelines, setPipelines] = createSignal([
