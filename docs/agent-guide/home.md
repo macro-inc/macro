@@ -38,7 +38,8 @@ its editor, and any other document (PDF, image, code, ...) as its preview
 card.
 
 - **Desktop Home**, under the composer (after Today and the priorities):
-  widgets sit on a four-column grid. Each has a header (name; "By <owner>"
+  widgets sit on a four-column grid as wide as the pane (up to 1200px),
+  centred under the composer's narrower column. Each has a header (name; "By <owner>"
   when it is someone else's; Open, the ↗↙ icon, in the focused split or a new
   one with Shift; a **…** menu with Move up, Move down, **Reset size**
   once resized, and Remove from Home) over the item. Dragging a header moves

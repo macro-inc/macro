@@ -73,11 +73,6 @@ export function gridBreakout(
   return { width, offset: (columnWidth - width) / 2 };
 }
 
-/** How many rows of cells to draw behind the grid: its rows and one more. */
-export function backdropRows(gridHeight: number): number {
-  return Math.max(MIN_WIDGET_ROWS, Math.ceil(gridHeight / GRID_ROW_PX) + 1);
-}
-
 /** The size a widget starts a resize at: its own, or what it shows now. */
 export function startingSize(
   size: WidgetSize | undefined,

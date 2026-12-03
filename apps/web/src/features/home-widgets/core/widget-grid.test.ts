@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  backdropRows,
   GRID_GAP_PX,
   GRID_ROW_PX,
   gridBreakout,
@@ -149,13 +148,5 @@ describe('gridBreakout', () => {
 
   it('never narrows below the column', () => {
     expect(gridBreakout(600, 500)).toEqual({ width: 600, offset: 0 });
-  });
-});
-
-describe('backdropRows', () => {
-  it('covers the grid and one row more', () => {
-    expect(backdropRows(0)).toBe(2);
-    expect(backdropRows(GRID_ROW_PX * 3)).toBe(4);
-    expect(backdropRows(GRID_ROW_PX * 3 + 1)).toBe(5);
   });
 });

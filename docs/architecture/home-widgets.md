@@ -60,7 +60,8 @@ order and how each shows; the web app draws each by its kind.
   widget of that kind shows.
 - **Desktop.** Under Home's composer, after Today and the priorities
   (`views/home-widgets.tsx`, from `HomeChatStart`), on a four-column grid
-  (`core/widget-grid.ts`): each widget in its own `HomeSectionBoundary`, a
+  (`core/widget-grid.ts`) that breaks out of the composer's 720px column to
+  the pane's width (up to 1200px), centred on it, measured from the pane: each widget in its own `HomeSectionBoundary`, a
   header with the name, the owner when it is someone else's (with **Remix to
   keep your own copy** for an artifact), Open (in the focused split, a new
   one with Shift) and a menu to move, reset or remove it, then the item. The
