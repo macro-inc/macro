@@ -493,6 +493,18 @@ board's deadline move) go through one server rule: the start never lands after
 the due date. A start set after it is saved as the due date, a due date set
 before the start moves the start to it, and neither write is refused.
 
+With `enable-whole-day-dates`, the web app reads a date without a time held at
+00:00 UTC as that local day, and writes every whole day there (pickers, quick
+input, board moves, Gantt drags, task template defaults). Task and project lists send the
+viewer's zone as `timeZone` on their Soup input, continuations included, so the
+server's filters, sorts, date groups and project due filters compare a whole
+day by the viewer's calendar day; the board's local sort and the cache's date
+groups use the same zone. Date saves send the writer's zone with
+`setEntityProperty`, so a timed start on a whole-day due date's day is kept.
+Without the flag, dates are read, written and compared by instant as before.
+To verify, use `Emulation.setTimezoneOverride` with zones west and east of
+UTC: a whole day shows, sorts and groups as the same date in each.
+
 A date arriving starts routines with **Task is due** or **Task starts**
 (`task.due`, `task.starting`; see the Routines section of
 [navigation](navigation.md#routines)): at its time, or at 9:00 on its day in the
