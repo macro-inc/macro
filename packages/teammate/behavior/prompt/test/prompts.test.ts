@@ -104,8 +104,18 @@ test('identity sections', () => {
   expect(known('# Ada\n\nI keep the launch on track.')).toMatchSnapshot(
     'known'
   );
-  expect(introduce(false)).toMatchSnapshot('introduce');
-  expect(introduce(true)).toMatchSnapshot('introduce, described');
+  // Fixed paths, so the snapshot doesn't depend on this checkout.
+  const hello = {
+    script: {
+      file: '/agent/node_modules/@macro-inc/teammate/behavior/index.ts',
+      name: 'Script',
+    },
+    chat: {
+      file: '/agent/node_modules/@macro-inc/teammate/behavior/capabilities/chat/index.ts',
+    },
+  };
+  expect(introduce(false, hello)).toMatchSnapshot('introduce');
+  expect(introduce(true, hello)).toMatchSnapshot('introduce, described');
 });
 
 test('wake requests', () => {

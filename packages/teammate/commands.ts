@@ -35,6 +35,7 @@ import { calling, execute, resultLine } from '@macro-inc/muppet/core/code';
 import { parallel } from '@macro-inc/muppet/runtimes/parallel';
 import { sourceHash } from '@macro-inc/muppet/utilities/scripts';
 import { checkDesktop } from './behavior/agent/desktop-doctor.ts';
+import { chatModule } from './behavior/capabilities/chat/index.ts';
 import {
   onlineRoute,
   reportsOnline,
@@ -218,9 +219,13 @@ const run = async (): Promise<void> => {
           await phase('agent.start.schedules', () =>
             ensureSchedules(assistant.decorations.schedules)
           );
-          // A new agent's first wake is to ask its owner who it is.
+          // A new agent's first wake is to ask its owner who it is, with the
+          // script that asks it.
           await phase('agent.start.introduction', () =>
-            ensureIntroduction(base, assistant.decorations.schedules)
+            ensureIntroduction(base, assistant.decorations.schedules, {
+              script: scripts.script,
+              chat: chatModule,
+            })
           );
           // No wake of an earlier process runs any more: its records go (a job's notes stay for its next run), before any wake starts.
           await phase('agent.start.steer', () => resetSteer(steer));
