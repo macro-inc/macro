@@ -140,7 +140,6 @@ export type CrmCapabilities = {
 
 import type { DealStage } from '../core/stages';
 
-export type { DealStage } from '../core/stages';
 export type PersonalCrmView = {
   id: string;
   name: string;
