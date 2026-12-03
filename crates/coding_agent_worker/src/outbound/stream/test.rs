@@ -544,3 +544,16 @@ fn the_wire_types_parse_as_the_servers() {
         assert_eq!(server.to_string(), scope.to_string());
     }
 }
+
+/// The heartbeat names mirror the server's, which the daemon cannot link.
+#[test]
+fn heartbeat_names_match_the_servers() {
+    assert_eq!(
+        STREAM_HEARTBEAT_HEADER,
+        event_stream::domain::models::STREAM_HEARTBEAT_HEADER
+    );
+    assert_eq!(
+        STREAM_HEARTBEAT_EVENT,
+        event_stream::domain::models::STREAM_HEARTBEAT_EVENT
+    );
+}

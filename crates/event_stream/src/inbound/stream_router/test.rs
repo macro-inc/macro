@@ -59,6 +59,113 @@ fn events_and_control_events_encode() {
     );
 }
 
+/// The SSE text axum writes for one item.
+async fn wire(item: StreamItem) -> String {
+    use axum::body::to_bytes;
+    let event = sse_event(item).expect("encodes");
+    let response = Sse::new(futures::stream::iter([Ok::<_, Infallible>(event)])).into_response();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    String::from_utf8(body.to_vec()).unwrap()
+}
+
+fn document_event() -> NormalizedEvent {
+    NormalizedEvent {
+        event_id: "0193b3a0-0000-7000-8000-000000000001".to_owned(),
+        schema_version: 1,
+        event_name: "document.updated".to_owned(),
+        entity_type: "document".to_owned(),
+        entity_id: "d".to_owned(),
+        ordering_key: "d".to_owned(),
+        occurred_at: chrono::Utc::now(),
+        broker_envelope: serde_json::json!({"event_type": "document.updated", "metadata": {}}),
+    }
+}
+
+/// A heartbeat has no id, so it never moves a client's resume cursor, and
+/// `{}` data, since SDK listeners JSON-parse every data line.
+#[tokio::test]
+async fn a_heartbeat_is_an_idless_event_with_empty_object_data() {
+    assert_eq!(
+        wire(StreamItem::Heartbeat).await,
+        "event: heartbeat\ndata: {}\n\n"
+    );
+}
+
+/// An agent teammate's delivery adds a top-level `traceparent` beside the
+/// envelope; any other delivery is the envelope alone.
+#[tokio::test]
+async fn a_traceparent_is_a_top_level_key_beside_the_envelope() {
+    let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+    let traced = wire(StreamItem::Event {
+        id: "e".to_owned(),
+        event: Arc::new(document_event()),
+        traceparent: Some(traceparent.to_owned()),
+    })
+    .await;
+    let data: serde_json::Value = serde_json::from_str(
+        traced
+            .lines()
+            .find_map(|line| line.strip_prefix("data: "))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        data,
+        serde_json::json!({
+            "event_type": "document.updated",
+            "metadata": {},
+            "traceparent": traceparent,
+        })
+    );
+
+    let plain = wire(StreamItem::Event {
+        id: "e".to_owned(),
+        event: Arc::new(document_event()),
+        traceparent: None,
+    })
+    .await;
+    assert!(
+        plain.contains(r#"data: {"event_type":"document.updated","metadata":{}}"#),
+        "{plain}"
+    );
+}
+
+#[test]
+fn resume_true_with_a_last_event_id_asks_any_stream_to_replay() {
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        LAST_EVENT_ID_HEADER,
+        " 0193b3a0-0000-7000-8000-000000000001 ".parse().unwrap(),
+    );
+    let yes = ResumeQuery {
+        resume: Some("true".to_owned()),
+    };
+    let other = ResumeQuery {
+        resume: Some("1".to_owned()),
+    };
+    let none = ResumeQuery { resume: None };
+
+    assert_eq!(
+        requested_resume(&headers, &yes, None),
+        Some(Resume::Requested(
+            "0193b3a0-0000-7000-8000-000000000001".to_owned()
+        ))
+    );
+    for query in [&other, &none] {
+        assert_eq!(
+            requested_resume(&headers, query, Some("1-0".to_owned())),
+            Some(Resume::LastEventId(
+                "0193b3a0-0000-7000-8000-000000000001".to_owned()
+            ))
+        );
+    }
+    assert_eq!(
+        requested_resume(&HeaderMap::new(), &yes, Some("1-0".to_owned())),
+        Some(Resume::Cursor("1-0".to_owned()))
+    );
+    assert_eq!(requested_resume(&HeaderMap::new(), &yes, None), None);
+}
+
 /// The router end to end over a fake stream service: which principal each
 /// credential becomes, and that a harness token streams.
 mod principals {
@@ -205,6 +312,61 @@ mod principals {
     #[derive(Clone, Default)]
     struct Streams {
         opened: Arc<Mutex<Vec<StreamPrincipal>>>,
+    }
+
+    /// Streams that never send anything, as a quiet stream does.
+    #[derive(Clone, Default)]
+    struct QuietStreams;
+
+    impl EventStreamService for QuietStreams {
+        async fn open_stream(
+            &self,
+            _request: OpenStream,
+        ) -> Result<BoxStream<'static, StreamItem>, StreamError> {
+            Ok(Box::pin(futures::stream::pending()))
+        }
+
+        async fn preview_enabled(&self, _principal: &StreamPrincipal) -> bool {
+            false
+        }
+    }
+
+    /// A quiet stream's first bytes are the `: open` comment, written at
+    /// once, so a gateway that forwards headers only with body bytes sends
+    /// them now; and every response advertises the heartbeat interval.
+    #[tokio::test(start_paused = true)]
+    async fn a_quiet_stream_opens_with_a_comment_and_advertises_heartbeats() {
+        use http_body_util::BodyExt as _;
+
+        let router: Router = event_stream_router(EventStreamRouterState::new(
+            QuietStreams,
+            Owners,
+            MacroAuthorizationState::new(Arc::new(Auth)),
+        ));
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/webhook/events/stream?scope=user&filters=%5B%7B%22events%22%3A%5B%22agent_trigger.new%22%5D%7D%5D")
+                    .header("authorization", "Bearer session")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        assert_eq!(
+            response.headers().get(STREAM_HEARTBEAT_HEADER).unwrap(),
+            "20"
+        );
+        let mut body = response.into_body();
+        let first = tokio::time::timeout(Duration::from_millis(10), body.frame())
+            .await
+            .expect("the comment is written before any keep-alive")
+            .unwrap()
+            .unwrap()
+            .into_data()
+            .unwrap();
+        assert_eq!(&first[..], b": open\n\n");
     }
 
     impl EventStreamService for Streams {

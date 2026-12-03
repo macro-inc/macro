@@ -12,6 +12,10 @@ use crate::domain::test_support::*;
 use event_access::{EntityType, Stage};
 use std::sync::atomic::Ordering;
 
+mod heartbeat;
+mod resume;
+mod trace;
+
 fn doc_event(name: &str) -> LogRecord {
     public(
         event(name, "document", DOC),

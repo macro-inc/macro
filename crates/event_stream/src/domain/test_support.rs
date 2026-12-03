@@ -10,10 +10,10 @@ use crate::domain::models::{
 use crate::domain::ports::LogPage;
 use crate::domain::ports::{
     AccessDirectory, AccessLookupError, ContactDirectory, CredentialCheck, EventLog, GithubClaims,
-    LimitKey, PreviewFlag, StreamLimiter, TeamDirectory, TeamRole,
+    LimitKey, PreviewFlag, StreamLimiter, TeamAgentDirectory, TeamDirectory, TeamRole,
 };
 use crate::domain::registry::Registry;
-use crate::domain::stream::{EventStreamService, OpenStream, StreamService};
+use crate::domain::stream::{EventStreamService, OpenStream, Resume, StreamService};
 use event_access::{Audience, EntityType, MinAccessLevel, Stage};
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
@@ -249,6 +249,8 @@ impl ContactDirectory for FakeContacts {
 pub struct FakeLog {
     pub entries: Arc<Mutex<Vec<(Cursor, LogRecord)>>>,
     pub floor: Arc<Mutex<Cursor>>,
+    /// The trace each entry was appended under, when a test gives one.
+    pub traces: Arc<Mutex<HashMap<Cursor, opentelemetry::Context>>>,
 }
 
 impl FakeLog {
@@ -279,7 +281,15 @@ impl EventLog for FakeLog {
             .map(|(cursor, record)| LogEntry {
                 cursor: *cursor,
                 record: record.clone(),
-                span: tracing::Span::none(),
+                span: match self.traces.lock().unwrap().get(cursor) {
+                    Some(parent) => {
+                        use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+                        let span = tracing::info_span!("events.log.receive");
+                        let _ = span.set_parent(parent.clone());
+                        span
+                    }
+                    None => tracing::Span::none(),
+                },
             })
             .collect();
         Ok(LogPage {
@@ -364,6 +374,28 @@ impl CredentialCheck for FakeCredential {
     }
 }
 
+/// Agent teammates, by user id.
+#[derive(Clone, Default)]
+pub struct FakeTeamAgents {
+    pub agents: Arc<Mutex<HashSet<String>>>,
+}
+
+impl FakeTeamAgents {
+    pub fn add(&self, user: &MacroUserIdStr<'static>) {
+        self.agents.lock().unwrap().insert(user.as_ref().to_owned());
+    }
+}
+
+impl TeamAgentDirectory for FakeTeamAgents {
+    fn is_team_agent<'a>(
+        &'a self,
+        user: &'a MacroUserIdStr<'static>,
+    ) -> futures::future::BoxFuture<'a, Result<bool, Report>> {
+        let agent = self.agents.lock().unwrap().contains(user.as_ref());
+        Box::pin(async move { Ok(agent) })
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct FakeGithub {
     pub claims: Arc<Mutex<HashSet<(String, String)>>>,
@@ -430,6 +462,7 @@ pub struct Harness {
     pub log: FakeLog,
     pub preview: FakePreview,
     pub github: FakeGithub,
+    pub team_agents: FakeTeamAgents,
     pub fan_out: FanOut<FakeAccess, FakeTeams, FakeContacts, FakeGithub>,
     pub service: TestService,
     next_ms: AtomicUsize,
@@ -444,6 +477,7 @@ impl Default for Harness {
         let log = FakeLog::default();
         let preview = FakePreview::default();
         let limiter = FakeLimiter::default();
+        let team_agents = FakeTeamAgents::default();
         let registry = Arc::new(Registry::default());
         let resolver = Arc::new(AudienceResolver::new(
             access.clone(),
@@ -459,7 +493,8 @@ impl Default for Harness {
             Arc::new(log.clone()),
             Arc::new(preview.clone()),
             Arc::new(limiter.clone()),
-        );
+        )
+        .with_team_agents(Arc::new(team_agents.clone()));
         Self {
             access,
             teams,
@@ -467,6 +502,7 @@ impl Default for Harness {
             github,
             log,
             preview,
+            team_agents,
             fan_out,
             service,
             next_ms: AtomicUsize::new(1_000),
@@ -580,6 +616,17 @@ impl Harness {
         filters: Vec<WebhookFilter>,
         resume: Option<String>,
     ) -> Result<Opened, crate::domain::stream::StreamError> {
+        self.open_resuming(principal, scope, filters, resume.map(Resume::Cursor))
+            .await
+    }
+
+    pub async fn open_resuming(
+        &self,
+        principal: StreamPrincipal,
+        scope: WebhookScope,
+        filters: Vec<WebhookFilter>,
+        resume: Option<Resume>,
+    ) -> Result<Opened, crate::domain::stream::StreamError> {
         let valid = Arc::new(AtomicBool::new(true));
         let items = self
             .service
@@ -587,10 +634,28 @@ impl Harness {
                 principal,
                 scope,
                 filters,
-                resume: resume.map(crate::domain::stream::Resume::Cursor),
+                resume,
                 credential: Arc::new(FakeCredential(valid.clone())),
             })
             .await?;
         Ok(Opened { items, valid })
+    }
+
+    /// Append at `cursor` and fan it out under `span`, as the tail would.
+    pub async fn publish_at(&self, cursor: Cursor, record: LogRecord, span: tracing::Span) {
+        use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+        self.log.push(cursor, record.clone());
+        self.log
+            .traces
+            .lock()
+            .unwrap()
+            .insert(cursor, span.context());
+        self.fan_out
+            .deliver(LogEntry {
+                cursor,
+                record,
+                span,
+            })
+            .await;
     }
 }
