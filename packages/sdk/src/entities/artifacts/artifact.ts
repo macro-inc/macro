@@ -149,8 +149,8 @@ export interface ArtifactPageOptions {
   /**
    * The database the page keeps its own data in: `true` for one of its own,
    * created owned by the artifact's owner at the first save that asks, or a
-   * database the owner owns. Once the artifact has one it keeps it; later
-   * versions may leave this out.
+   * database the owner owns that no other artifact keeps. Once the artifact
+   * has one it keeps it; later versions may leave this out.
    */
   database?: true | Database;
   /**

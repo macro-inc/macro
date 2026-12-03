@@ -145,6 +145,17 @@ import {
  * default), only after the owner approves it, and the page passes it
  * nothing.
  *
+ * A database backs one artifact: give a new artifact `database: true` or a
+ * database made for it, never one found in the workspace, which another
+ * artifact may already keep (the save is refused). Build a page a routine
+ * feeds in three programs, so a failure in one never makes you write another
+ * again: create its database (`macro.databases.create`) and add every
+ * column in one `applyOps` batch (columns added at once with `Promise.all`
+ * conflict); create the routine that writes into it and start its first
+ * run with `routine.execute()`, never a copy of the routine's code (it
+ * returns before the run ends, so rows may still be arriving); then
+ * publish the page with that `database`, `refresh` and its files.
+ *
  * The artifact stands for its own database and the routines that feed or
  * refresh it, as a form stands for its database. When you present what you
  * built, present one card, the artifact's (`{ type: 'document', id }`);
@@ -185,7 +196,8 @@ export class ArtifactNamespace {
 
   /**
    * The team gallery: artifacts teammates listed for the team to open and
-   * remix, most recently saved first. Remix one with `entry.artifact.remix()`.
+   * remix, most recently saved first; empty for someone on no team. Remix
+   * one with `entry.artifact.remix()`.
    *
    * @readonly
    */
