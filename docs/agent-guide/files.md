@@ -18,7 +18,7 @@ viewer identity is available, document inserts into Shared are rejected.
 
 Files opens **Drive** using the same shell as Tasks, on desktop and touch
 devices alike.
-The top of Drive's My Files, Recent and Shared lists (not folders) holds the Drive `TutorialRow`, outside the virtualized rows, and the top of Drive's sidebar holds the Docs `TutorialSidebarItem`, followed by Spreadsheets' and Databases' (all from `features/video-tutorials`, each once its video is in the catalog). While Drive's sidebar lists more than Docs, each item is labelled with its Block (**Macro Docs**, **Macro Spreadsheets**, **Macro Databases**) instead of **Watch tutorial**. Drive's list leaves Enter and Shift+Enter to a focused control marked `data-owns-enter` (`driveListHandlesKeyEvent`), as every tutorial entry and its **Dismiss** are, so Enter on one plays or dismisses the tutorial instead of opening the selected file; other buttons in the pane still leave Enter to the list. Moving with the arrows or j/k brings the keyboard into the list, so Enter then opens the file the highlight landed on.
+The top of Drive's My Files, Recent and Shared lists (not folders) holds the Drive `TutorialRow`, outside the virtualized rows, and the top of Drive's sidebar holds the Docs `TutorialSidebarItem`, followed by Spreadsheets' and Databases' (all from `features/video-tutorials`, each once its video is in the catalog). While Drive's sidebar lists more than Docs, each item is labelled with its Block (**Macro Docs**, **Macro Spreadsheets**, **Macro Databases**) instead of **Watch tutorial**.
 
 The document header's **Copy Share Link** and the Share dialog's **Copy Link**
 copy a standalone link to the selected file, not the current browser URL.
@@ -349,7 +349,13 @@ files opened from inside it. Browser
 Back and Forward restore the exact path saved with each entry, and renamed files
 update in mounted ancestor breadcrumbs without rewriting history. Cmd/Ctrl-clicking a
 row toggles selection; Shift-clicking a checkbox selects a range, and Shift+Enter
-opens the focused row in a new split. Cmd/Ctrl-clicking a row's folder link or
+opens the focused row in a new split.
+Enter and Shift+Enter open the focused row unless a button or link outside the
+file rows has focus (`driveListKeyboard`): Enter on a tab, a folder, **Filter**,
+**Sort**, **New**, **Search Drive**, a tutorial (the row above the files
+included) or **Try again** does what a click does, while a row's checkbox a click
+left focused still leaves Enter to the list. Moving with the arrows or j/k brings
+the keyboard into the list, so Enter then opens the file the highlight landed on. Cmd/Ctrl-clicking a row's folder link or
 search hit opens a new tab. Short filtered pages load more results automatically;
 a failed page shows a retry action instead of silently stopping. On touch, tabs
 switch from the sidebar sheet; on narrow desktop layouts the header keeps a plain

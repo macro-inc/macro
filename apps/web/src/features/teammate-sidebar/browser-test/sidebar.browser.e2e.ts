@@ -262,3 +262,19 @@ test('a member sees the head read only', async ({ page }) => {
     0
   );
 });
+
+test('a mailbox whose setup failed says why and when it is tried again', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=mail&mailbox=failed');
+  await expect(
+    sidebar.getByText('Couldn’t set up Atlas’s mailbox')
+  ).toBeVisible();
+  await expect(
+    sidebar.getByText(
+      'The mail provider’s mailbox limit is reached. Trying again in 5 minutes.'
+    )
+  ).toBeVisible();
+  await shot(page, 'mail-setup-failed');
+  expect(errors).toEqual([]);
+});
