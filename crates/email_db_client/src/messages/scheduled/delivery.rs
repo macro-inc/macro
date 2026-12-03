@@ -20,6 +20,51 @@ pub struct AttemptFacts {
     pub request: Option<serde_json::Value>,
     pub prepared_content: Option<serde_json::Value>,
 }
+/// The message a reply answers, in the reply's inbox, with its scheduled
+/// send when it has one.
+pub struct ReplyParent {
+    pub provider_id: Option<String>,
+    pub provider_thread_id: Option<String>,
+    pub schedule: Option<ParentScheduleRow>,
+}
+/// The parent's scheduled send.
+pub struct ParentScheduleRow {
+    pub send_time: chrono::DateTime<chrono::Utc>,
+    pub sent: bool,
+    pub delivery_status: String,
+}
+
+/// Read the message a reply answers when it is in the same inbox, without
+/// locking it: the reply only decides whether to wait for it.
+pub async fn reply_parent(
+    pool: &PgPool,
+    link_id: Uuid,
+    message_id: Uuid,
+) -> anyhow::Result<Option<ReplyParent>> {
+    let row = sqlx::query!(
+        r#"SELECT m.provider_id, m.provider_thread_id,
+                  s.send_time AS "send_time?", s.sent AS "sent?", s.delivery_status AS "delivery_status?"
+           FROM email_messages m
+           LEFT JOIN email_scheduled_messages s ON s.link_id = m.link_id AND s.message_id = m.id
+           WHERE m.id = $1 AND m.link_id = $2"#,
+        message_id,
+        link_id,
+    )
+    .fetch_optional(pool)
+    .await?;
+    Ok(row.map(|row| ReplyParent {
+        provider_id: row.provider_id,
+        provider_thread_id: row.provider_thread_id,
+        schedule: match (row.send_time, row.sent, row.delivery_status) {
+            (Some(send_time), Some(sent), Some(delivery_status)) => Some(ParentScheduleRow {
+                send_time,
+                sent,
+                delivery_status,
+            }),
+            _ => None,
+        },
+    }))
+}
 
 /// Lock the message before its schedule and return its sent flag.
 pub async fn message_sent(
