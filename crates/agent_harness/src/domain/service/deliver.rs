@@ -114,7 +114,15 @@ where
             // a computer or touching the stored hash; `bind` still decides
             // whether the session can attach.
             let presented = match &session.acp_session_id {
-                Some(acp) => self.runtimes.session_credential(session.bot_id, acp).await,
+                Some(acp) => {
+                    self.runtimes
+                        .session_credential(session.bot_id, acp)
+                        .instrument(tracing::info_span!(
+                            "agent.session.credential_ask",
+                            agent.session.id = %session.id
+                        ))
+                        .await
+                }
                 None => None,
             };
             // An external runtime is not ours to start - only its

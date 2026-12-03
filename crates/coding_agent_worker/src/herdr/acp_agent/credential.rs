@@ -230,7 +230,7 @@ impl Adapter {
             session_id = %session.id,
             outcome = tracing::field::Empty,
         );
-        async {
+        let result: Result<(), RpcError> = async {
             if lock(&session.native_id).is_none() {
                 tracing::Span::current().record("outcome", "no_native_id");
                 tracing::warn!(
@@ -239,25 +239,43 @@ impl Adapter {
                 );
                 return Ok(());
             }
-            let status = herdr.agent_info(&name).await.ok().map(|info| info.status);
-            match status.as_deref() {
-                Some("idle" | "done") => {}
-                Some("unknown") => {
-                    tracing::Span::current().record("outcome", "status_unknown");
+            match herdr.agent_info(&name).await {
+                Ok(info) => match info.status.as_str() {
+                    "idle" | "done" => {}
+                    "unknown" => {
+                        tracing::Span::current().record("outcome", "status_unknown");
+                        tracing::warn!(
+                            session = %session.id,
+                            "the native agent does not report idle status; it keeps its replaced credential for this prompt"
+                        );
+                        return Ok(());
+                    }
+                    _ => {
+                        tracing::Span::current().record("outcome", "busy");
+                        tracing::warn!(
+                            session = %session.id,
+                            "the native agent is busy; it keeps its replaced credential for this prompt"
+                        );
+                        return Ok(());
+                    }
+                },
+                Err(error) => {
+                    tracing::Span::current().record("outcome", "status_unavailable");
                     tracing::warn!(
                         session = %session.id,
-                        "the native agent does not report idle status; it keeps its replaced credential for this prompt"
+                        %error,
+                        "could not read the native agent's status; it keeps its replaced credential for this prompt"
                     );
                     return Ok(());
                 }
-                _ => {
-                    tracing::Span::current().record("outcome", "busy");
-                    tracing::warn!(
-                        session = %session.id,
-                        "the native agent is busy; it keeps its replaced credential for this prompt"
-                    );
-                    return Ok(());
-                }
+            }
+            // Disarm `seen_alive` before asking the agent to exit: if this
+            // relaunch is cancelled or `launch` fails after the agent exits,
+            // `report_if_closed` must not mistake macrod's own exit for a user
+            // closing the tab and emit `_session/closed`. If the agent stays
+            // running, the next successful poll sets `seen_alive` back to true.
+            if let Some(live) = guard.as_mut() {
+                live.seen_alive = false;
             }
             herdr
                 .prompt_agent(&name, exit_command(self.options.kind))
@@ -299,8 +317,17 @@ impl Adapter {
             );
             Ok(())
         }
-        .instrument(span)
-        .await
+        .instrument(span.clone())
+        .await;
+        result.inspect_err(|error| {
+            span.record("outcome", "failed");
+            tracing::warn!(
+                parent: &span,
+                session = %session.id,
+                error = %error.message,
+                "failed to relaunch the native agent with its current Macro credential"
+            );
+        })
     }
 }
 

@@ -316,7 +316,7 @@ pub struct RuntimeConnection<Sender> {
     /// serves any waiter.
     probe_answers: ProbeAnswers,
     /// Waiters for answers to requests the connection itself sent: its
-    /// `initialize` and `session/list`.
+    /// `initialize`, `session/list`, and `_session/credential`.
     answers: DashMap<RequestId, oneshot::Sender<RawJsonRpcMessage>>,
     routes: Mutex<Routes>,
     router: OnceLock<tokio::task::AbortHandle>,
@@ -923,7 +923,7 @@ fn connection_request_id() -> RequestId {
     ))
 }
 
-/// A handshake [`RuntimeConnection::list_sessions`] claimed; given back to
+/// A handshake [`RuntimeConnection::ensure_initialized`] claimed; given back to
 /// the sessions if the initialize it started never finishes.
 struct HandshakeClaim<'connection, Sender>
 where

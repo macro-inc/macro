@@ -396,5 +396,15 @@ async fn cancelling_a_prompt_ends_the_exit_wait_promptly() {
     assert!(result.is_err());
     assert_eq!(fixture.file("prompts"), "/exit\n");
     assert!(session.credential_stale.load(Ordering::SeqCst));
+    assert!(
+        !session
+            .live
+            .lock()
+            .await
+            .as_ref()
+            .expect("live session still held")
+            .seen_alive,
+        "sending /exit must disarm seen_alive so a later exit is not reported as _session/closed"
+    );
     fixture.adapter.shutdown.cancel();
 }
