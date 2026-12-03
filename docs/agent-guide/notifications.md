@@ -381,6 +381,11 @@ so the same WebSocket event should not create a second local notification. Tappi
 a notification opens its target; simply receiving one does not navigate. Check
 this with the app foregrounded, backgrounded, and after ordinary process death.
 Logout clears delivered notifications and disables receipt for the old account.
+In the desktop app, which shows notifications from the Soup websocket rather
+than push, sign out and sign in as another account (also without signing out
+first): no notification for the first account may appear, and each socket's
+`graphql.websocket.identity_check` span records
+`websocket.identity.outcome: verified`.
 After a transient native listener failure, verify that notification taps recover
 without restarting the app. Android alerts without display text show
 `New notification`; silent read/done clears must remain silent.
