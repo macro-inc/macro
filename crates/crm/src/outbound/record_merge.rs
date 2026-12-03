@@ -33,8 +33,9 @@ use uuid::Uuid;
 use messages::outbound::record_merge::MergedParent;
 
 use super::companies_repo::{
-    CompaniesRepositoryImpl, MemberRules, contact_merge::ContactMergeState,
-    merge::CompanyMergeState,
+    CompaniesRepositoryImpl, MemberRules,
+    contact_merge::{ContactMergeState, MergeContact},
+    merge::{CompanyMergeState, MergeCompany},
 };
 use crate::domain::{
     auth::CrmMemberAccess,
@@ -46,7 +47,7 @@ use crate::domain::{
         MergedRecord, PeopleGroupBlock, PeopleMergeChoice, PeopleMergeGroup, PeopleMergeOutcome,
         PeopleMerges, PipelineMoves, ReferenceHolder, SharedPipeline, SharingRulesChoice,
         SharingRulesPreview,
-        plan::{self, RecordValue, ValuePlan, ValueVisibility},
+        plan::{self, MergedName, RecordValue, ValuePlan, ValueVisibility},
         service::{ChangedEntityProperty, MergeCommitted, RecordMergeRepository, SharingOwner},
     },
 };
@@ -165,6 +166,8 @@ struct ContactFacts {
 struct Review {
     preview: MergePreview,
     values: ValuePlan,
+    /// What the Activity entry calls each record merged in.
+    merged: Vec<(Uuid, String)>,
 }
 
 /// One group of people sharing an address across a company merge's
@@ -609,7 +612,44 @@ fn company_review(
         )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
-    Review { preview, values }
+    let merged = plan::merged_record_names(
+        &company_name(&state.survivor),
+        &state.sources.iter().map(company_name).collect::<Vec<_>>(),
+    );
+    Review {
+        preview,
+        values,
+        merged,
+    }
+}
+
+/// A company as its merge's Activity entry may name it.
+fn company_name(company: &MergeCompany) -> MergedName<'_> {
+    MergedName {
+        id: company.id,
+        name: &company.name,
+        details: company
+            .domains
+            .first()
+            .map(|domain| domain.domain.as_str())
+            .into_iter()
+            .collect(),
+    }
+}
+
+/// A person as their merge's Activity entry may name them.
+fn contact_name(contact: &MergeContact) -> MergedName<'_> {
+    MergedName {
+        id: contact.id,
+        name: &contact.name,
+        details: contact
+            .addresses
+            .first()
+            .map(String::as_str)
+            .into_iter()
+            .chain(contact.company.as_ref().map(|(_, name)| name.as_str()))
+            .collect(),
+    }
 }
 
 /// The review of a contact merge, and the value plan behind it. People are
@@ -677,7 +717,15 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
         )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
-    Review { preview, values }
+    let merged = plan::merged_record_names(
+        &contact_name(&state.survivor),
+        &state.sources.iter().map(contact_name).collect::<Vec<_>>(),
+    );
+    Review {
+        preview,
+        values,
+        merged,
+    }
 }
 
 /// Each id as stored references may spell it: lowercase, as Macro writes
@@ -1412,12 +1460,11 @@ where
         let merge = RecordMerge {
             merge_id,
             merged: review
-                .preview
-                .sources
+                .merged
                 .iter()
-                .map(|source| MergedRecordName {
-                    id: source.id.to_string(),
-                    name: Some(source.name.clone()),
+                .map(|(id, name)| MergedRecordName {
+                    id: id.to_string(),
+                    name: Some(name.clone()),
                 })
                 .collect(),
             dropped,
