@@ -34,7 +34,15 @@ type Setup = {
 
 /** Customers as the workspace drives it: landing opens the pipeline tab. */
 function customers(setup: Setup) {
-  const [denied, setDenied] = createSignal(setup.denied ?? true);
+  const [access, setAccess] = createSignal<'allowed' | 'pending' | 'denied'>(
+    (setup.denied ?? true) ? 'denied' : 'allowed'
+  );
+  const denied = () => access() === 'denied';
+  /** A check of access passes through pending, as the authority's does. */
+  const setDenied = (value: boolean) => {
+    setAccess('pending');
+    setAccess(value ? 'denied' : 'allowed');
+  };
   const [tab, setTab] = createSignal(setup.tab ?? 'active');
   const [pipelineId, setPipelineId] = createSignal(setup.pipelineId);
   const [pipelines, setPipelines] = createSignal(setup.pipelines ?? []);

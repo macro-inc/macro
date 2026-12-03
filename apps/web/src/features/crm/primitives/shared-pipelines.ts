@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type Accessor,
   createEffect,
+  createMemo,
   createSignal,
   on,
   untrack,
@@ -22,6 +23,14 @@ type SharedPipelineNavigation = {
   land(pipelineId: string): void;
 };
 
+type Denial = {
+  denied: boolean;
+  /** Re-reads asked for so far, one per change into denied. */
+  read: number;
+  /** The list predates this denial until re-read `read` settles. */
+  stale: boolean;
+};
+
 /**
  * Keeps Customers usable for a member without CRM access: its default tab
  * opens one of their pipelines instead of the access-denied screen, and a
@@ -35,26 +44,35 @@ type SharedPipelineNavigation = {
 export function createSharedPipelineNavigation(
   input: SharedPipelineNavigation
 ) {
-  const [rereading, setRereading] = createSignal(false);
   const [lookingUp, setLookingUp] = createSignal<string>();
-  let denial = 0;
+  // A memo, so every effect below sees a denial before it can land on the
+  // list loaded while access was allowed.
+  const denial = createMemo<Denial>((before) => {
+    const denied = input.denied();
+    const read = before?.read ?? 0;
+    if (!denied)
+      return before && !before.denied ? before : { denied, read, stale: false };
+    if (before?.denied) return before;
+    return before && !untrack(input.source.loading)
+      ? { denied, read: read + 1, stale: true }
+      : { denied, read, stale: false };
+  });
+  const [settled, setSettled] = createSignal(0);
   createEffect(
-    on(input.denied, (denied, wasDenied) => {
-      denial += 1;
-      setRereading(false);
-      if (!denied || wasDenied !== false || untrack(input.source.loading))
-        return;
-      const current = denial;
-      setRereading(true);
-      fireAndForget(
-        input.source.refresh().finally(() => {
-          if (current === denial) setRereading(false);
-        }),
-        'crm.pipelines'
-      );
-    })
+    on(
+      () => (denial().stale ? denial().read : undefined),
+      (read) => {
+        if (read === undefined) return;
+        fireAndForget(
+          input.source.refresh().finally(() => {
+            setSettled((before) => Math.max(before, read));
+          }),
+          'crm.pipelines'
+        );
+      }
+    )
   );
-  const listCurrent = () => !(input.denied() && rereading());
+  const listCurrent = () => !denial().stale || settled() >= denial().read;
 
   const shown = () =>
     input.source
