@@ -4421,6 +4421,68 @@ export type ClaudeMode = 'macro_credits' | 'own_account';
 export type CloudStorageItemType = 'document' | 'chat' | 'project';
 
 /**
+ * An authoritative base-to-tip stack, including the current review's one-based position.
+ */
+export type CodeReviewStack = {
+    /**
+     * Stable opaque provider or derived stack identity.
+     */
+    id: string;
+    /**
+     * Complete ordered members. Providers must reject truncated or inconsistent snapshots.
+     */
+    items: Array<CodeReviewStackItem>;
+    /**
+     * Current review position; one is nearest the base branch.
+     */
+    position: number;
+    /**
+     * Relationship authority.
+     */
+    source: CodeReviewStackSource;
+};
+
+/**
+ * One member of an ordered stack.
+ */
+export type CodeReviewStackItem = {
+    /**
+     * A visible record in the anchor's source; absent for unindexed or inaccessible records.
+     */
+    macroPrId?: string | null;
+    /**
+     * Provider review number.
+     */
+    number: number;
+    /**
+     * Stable opaque provider identity; never use this as a Macro navigation ID.
+     */
+    providerId: string;
+    /**
+     * Normalized review state.
+     */
+    status: CodeReviewStackStatus;
+    /**
+     * Review title.
+     */
+    title: string;
+    /**
+     * Provider URL, including for members without a Macro record.
+     */
+    url: string;
+};
+
+/**
+ * Where the stack relationship comes from.
+ */
+export type CodeReviewStackSource = 'provider_native' | 'derived';
+
+/**
+ * A review's display state, independent of its provider.
+ */
+export type CodeReviewStackStatus = 'open' | 'draft' | 'merged' | 'closed';
+
+/**
  * A collab surface, as returned by the API.
  */
 export type CollabSurfaceResponse = {
@@ -13304,6 +13366,7 @@ export type GithubPullRequestComment = {
      * Only ever present on `review_comment` sources.
      */
     pullRequestReviewId?: number | null;
+    reviewState?: null | GithubPullRequestReviewState;
     /**
      * The GitHub source for the comment, such as `issue_comment` or `review_comment`.
      */
@@ -24088,11 +24151,20 @@ export type StoredGithubPullRequest = {
      */
     checks: Array<GithubPullRequestCheckRun>;
     /**
+     * When GitHub closed the pull request, including merges.
+     */
+    closedAt?: string | null;
+    closedBy?: null | GithubPullRequestUser;
+    /**
      * Comments from the pull request's conversation, reviews, and review threads.
      * Comment `authorId` intentionally retains the shared numeric GitHub comment contract;
      * convert it to a decimal string before comparing it with `authorGithubUserId`.
      */
     comments: Array<GithubPullRequestComment>;
+    /**
+     * The base repository's default branch, when known.
+     */
+    defaultBranch?: string | null;
     /**
      * Lines deleted across the pull request's changes.
      */
@@ -24105,6 +24177,10 @@ export type StoredGithubPullRequest = {
      * Whether the pull request is a draft.
      */
     draft: boolean;
+    /**
+     * When GitHub opened the pull request; unknown until the next sync for older rows.
+     */
+    githubCreatedAt?: string | null;
     /**
      * The pull request's `owner/repo/pull/number` key.
      */
@@ -24123,6 +24199,17 @@ export type StoredGithubPullRequest = {
      */
     labels: Array<GithubPullRequestLabel>;
     /**
+     * GitHub user ids linked to Macro users within the record's source, resolved at read time.
+     */
+    linkedMacroUsers?: {
+        [key: string]: string;
+    };
+    /**
+     * When GitHub merged the pull request.
+     */
+    mergedAt?: string | null;
+    mergedBy?: null | GithubPullRequestUser;
+    /**
      * The pull request number within its repository.
      */
     number: number;
@@ -24138,11 +24225,16 @@ export type StoredGithubPullRequest = {
      * Stable numeric GitHub user ids of the users asked to review.
      */
     requestedReviewerGithubUserIds: Array<string>;
+    /**
+     * The users asked to review.
+     */
+    requestedReviewers?: Array<GithubPullRequestUser>;
     reviewDecision?: null | GithubPullRequestReviewDecision;
     /**
      * Each reviewer's latest submitted review.
      */
     reviews: Array<GithubPullRequestReview>;
+    stack?: null | CodeReviewStack;
     /**
      * The normalized pull request status.
      */

@@ -30765,6 +30765,21 @@ export const getDocumentGithubPullRequestsResponse = zod
                       .describe(
                         'The id of the pull request review this comment was submitted with.\nOnly ever present on `review_comment` sources.'
                       ),
+                    reviewState: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .enum([
+                            'approved',
+                            'changes_requested',
+                            'commented',
+                            'dismissed',
+                          ])
+                          .describe(
+                            "What a reviewer's latest review on a pull request said."
+                          ),
+                      ])
+                      .optional(),
                     source: zod
                       .string()
                       .describe(
@@ -50637,6 +50652,10 @@ export const getGithubPullRequestResponseCommentsItemPullRequestReviewIdMin = 0;
 
 export const getGithubPullRequestResponseDeletionsMin = 0;
 
+export const getGithubPullRequestResponseStackItemsItemNumberMin = 0;
+
+export const getGithubPullRequestResponseStackPositionMin = 0;
+
 export const getGithubPullRequestResponse = zod
   .object({
     additions: zod
@@ -50719,6 +50738,28 @@ export const getGithubPullRequestResponse = zod
           .describe('A check run associated with a GitHub pull request.')
       )
       .describe("The latest check runs on the pull request's head commit."),
+    closedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When GitHub closed the pull request, including merges.'),
+    closedBy: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          ),
+      ])
+      .optional(),
     comments: zod
       .array(
         zod
@@ -50791,6 +50832,21 @@ export const getGithubPullRequestResponse = zod
               .describe(
                 'The id of the pull request review this comment was submitted with.\nOnly ever present on `review_comment` sources.'
               ),
+            reviewState: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum([
+                    'approved',
+                    'changes_requested',
+                    'commented',
+                    'dismissed',
+                  ])
+                  .describe(
+                    "What a reviewer's latest review on a pull request said."
+                  ),
+              ])
+              .optional(),
             source: zod
               .string()
               .describe(
@@ -50812,6 +50868,10 @@ export const getGithubPullRequestResponse = zod
       .describe(
         "Comments from the pull request's conversation, reviews, and review threads.\nComment `authorId` intentionally retains the shared numeric GitHub comment contract;\nconvert it to a decimal string before comparing it with `authorGithubUserId`."
       ),
+    defaultBranch: zod
+      .string()
+      .nullish()
+      .describe("The base repository's default branch, when known."),
     deletions: zod
       .number()
       .min(getGithubPullRequestResponseDeletionsMin)
@@ -50822,6 +50882,12 @@ export const getGithubPullRequestResponse = zod
       .nullish()
       .describe('The pull request body, as GitHub markdown.'),
     draft: zod.boolean().describe('Whether the pull request is a draft.'),
+    githubCreatedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        'When GitHub opened the pull request; unknown until the next sync for older rows.'
+      ),
     githubKey: zod
       .string()
       .describe("The pull request's `owner\/repo\/pull\/number` key."),
@@ -50863,6 +50929,34 @@ export const getGithubPullRequestResponse = zod
           .describe('A label on a GitHub pull request.')
       )
       .describe("The pull request's labels."),
+    linkedMacroUsers: zod
+      .record(zod.string(), zod.string())
+      .optional()
+      .describe(
+        "GitHub user ids linked to Macro users within the record's source, resolved at read time."
+      ),
+    mergedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When GitHub merged the pull request.'),
+    mergedBy: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          ),
+      ])
+      .optional(),
     number: zod
       .number()
       .describe('The pull request number within its repository.'),
@@ -50875,6 +50969,24 @@ export const getGithubPullRequestResponse = zod
     requestedReviewerGithubUserIds: zod
       .array(zod.string())
       .describe('Stable numeric GitHub user ids of the users asked to review.'),
+    requestedReviewers: zod
+      .array(
+        zod
+          .object({
+            githubUserId: zod
+              .string()
+              .describe('The stable numeric GitHub user id, as a string.'),
+            login: zod
+              .string()
+              .nullish()
+              .describe("The user's GitHub login, when known."),
+          })
+          .describe(
+            'A GitHub user named on a pull request, such as an assignee.'
+          )
+      )
+      .optional()
+      .describe('The users asked to review.'),
     reviewDecision: zod
       .union([
         zod.null(),
@@ -50911,6 +51023,65 @@ export const getGithubPullRequestResponse = zod
           .describe("A reviewer's latest submitted review on a pull request.")
       )
       .describe("Each reviewer's latest submitted review."),
+    stack: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            id: zod
+              .string()
+              .describe('Stable opaque provider or derived stack identity.'),
+            items: zod
+              .array(
+                zod
+                  .object({
+                    macroPrId: zod
+                      .uuid()
+                      .nullish()
+                      .describe(
+                        "A visible record in the anchor's source; absent for unindexed or inaccessible records."
+                      ),
+                    number: zod
+                      .number()
+                      .min(getGithubPullRequestResponseStackItemsItemNumberMin)
+                      .describe('Provider review number.'),
+                    providerId: zod
+                      .string()
+                      .describe(
+                        'Stable opaque provider identity; never use this as a Macro navigation ID.'
+                      ),
+                    status: zod
+                      .enum(['open', 'draft', 'merged', 'closed'])
+                      .describe(
+                        "A review's display state, independent of its provider."
+                      ),
+                    title: zod.string().describe('Review title.'),
+                    url: zod
+                      .string()
+                      .describe(
+                        'Provider URL, including for members without a Macro record.'
+                      ),
+                  })
+                  .describe('One member of an ordered stack.')
+              )
+              .describe(
+                'Complete ordered members. Providers must reject truncated or inconsistent snapshots.'
+              ),
+            position: zod
+              .number()
+              .min(getGithubPullRequestResponseStackPositionMin)
+              .describe(
+                'Current review position; one is nearest the base branch.'
+              ),
+            source: zod
+              .enum(['provider_native', 'derived'])
+              .describe('Where the stack relationship comes from.'),
+          })
+          .describe(
+            "An authoritative base-to-tip stack, including the current review's one-based position."
+          ),
+      ])
+      .optional(),
     status: zod
       .union([
         zod.null(),

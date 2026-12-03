@@ -476,6 +476,7 @@ fn from_stays_mails_where_only_email_is_left() {
     for query in [
         "from:me in:travel lunch",
         "from:ana@example.com OR from:me lunch",
+        "-from:ana@example.com OR -from:me lunch",
     ] {
         let (read, conditions) = apply_to(&mut mail_only.clone(), query);
         assert_eq!(read.operators, 0, "{query}: Mail's own field is unchanged");
@@ -587,6 +588,36 @@ fn a_minus_from_me_beside_me_or_an_address_keeps_the_mail() {
         conditions.mail_from,
         [mail_from(true, &["ana@example.com"])]
     );
+}
+
+#[test]
+fn a_minus_from_joined_by_or_beside_a_search_of_email_leaves_out_each_sender() {
+    let (filters, read, conditions) = apply("type:email -from:ana@example.com OR -from:me launch");
+    assert_eq!(kinds(&filters), ["emails"]);
+    assert_eq!(
+        read.terms,
+        ["launch"],
+        "Mail's operators would keep OR as a word"
+    );
+    assert_eq!(
+        filters.email_filters.text_matches,
+        [email_from("ana@example.com", true)]
+    );
+    assert_eq!(conditions.from_me, Some(false));
+}
+
+#[test]
+fn a_minus_from_joined_by_or_beside_an_inbox_leaves_out_each_sender() {
+    let (filters, read, conditions) =
+        apply("-from:ana OR -from:bo@example.com inbox:work@example.com launch");
+    assert_eq!(kinds(&filters), ["emails"]);
+    assert_eq!(read.terms, ["launch"]);
+    assert_eq!(
+        filters.email_filters.text_matches,
+        [email_from("ana", true), email_from("bo@example.com", true)],
+        "a name leaves out the mail Mail's -from: of it would"
+    );
+    assert_eq!(conditions.from_me, None);
 }
 
 #[test]
