@@ -22,9 +22,15 @@ const gatewayLoadBalancer = getGatewayAlb();
 
 const BASE_NAME = pulumi.getProject();
 const REPO_ROOT = '../../..';
+// One task alone cannot keep up with production's busy hours.
+const MIN_TASKS = stack === 'prod' ? 2 : 1;
+// Visible messages per running task that the backlog policy holds the
+// service to: about half a minute of one task's conversions.
+const BACKLOG_PER_TASK = 40;
 
 type CreateConvertServiceArgs = {
   convertQueueArn: pulumi.Output<string> | string;
+  convertQueueName: pulumi.Output<string> | string;
   vpc: {
     vpcId: pulumi.Output<string> | string;
     privateSubnetIds: pulumi.Output<string[]> | string[];
@@ -48,11 +54,13 @@ export class ConvertService extends pulumi.ComponentResource {
   public targetGroup: aws.lb.TargetGroup;
   public service: awsx.ecs.FargateService;
   public cloudStorageClusterName: pulumi.Output<string> | string;
+  private convertQueueName: pulumi.Output<string> | string;
 
   constructor(
     name: string,
     {
       convertQueueArn,
+      convertQueueName,
       vpc,
       tags,
       platform,
@@ -71,6 +79,7 @@ export class ConvertService extends pulumi.ComponentResource {
     }gateway.${BASE_DOMAIN}/convert`;
     this.tags = tags;
     this.cloudStorageClusterName = cloudStorageClusterName;
+    this.convertQueueName = convertQueueName;
 
     const queuePolicy = new aws.iam.Policy(
       `${BASE_NAME}-sqs-policy`,
@@ -256,7 +265,7 @@ export class ConvertService extends pulumi.ComponentResource {
             }`,
           },
         },
-        desiredCount: 1,
+        desiredCount: MIN_TASKS,
       },
       {
         parent: this,
@@ -320,7 +329,7 @@ export class ConvertService extends pulumi.ComponentResource {
       `${BASE_NAME}-service-scalable-target-${stack}`,
       {
         maxCapacity: stack === 'prod' ? 10 : 3,
-        minCapacity: 1,
+        minCapacity: MIN_TASKS,
         resourceId: pulumi.interpolate`service/${this.cloudStorageClusterName}/${this.service.service.name}`,
         scalableDimension: 'ecs:service:DesiredCount',
         serviceNamespace: 'ecs',
@@ -366,6 +375,76 @@ export class ConvertService extends pulumi.ComponentResource {
           },
           scaleInCooldown: 100,
           scaleOutCooldown: 300,
+        },
+      },
+      { parent: this }
+    );
+
+    // Conversions are judged on the queue they wait in: a task waiting on
+    // LibreOffice or S3 is busy at low CPU, and the request count sees only
+    // the HTTP endpoint. The queue's oldest-message age is no signal either:
+    // a failed attempt keeps its message for the visibility timeout and holds
+    // that age near ten minutes with nothing waiting. Target tracking scales
+    // in only when every policy agrees, so a backlog keeps the tasks.
+    new aws.appautoscaling.Policy(
+      `${BASE_NAME}-scaling-policy-backlog-${stack}`,
+      {
+        policyType: 'TargetTrackingScaling',
+        resourceId: serviceScalableTarget.resourceId,
+        scalableDimension: serviceScalableTarget.scalableDimension,
+        serviceNamespace: serviceScalableTarget.serviceNamespace,
+        targetTrackingScalingPolicyConfiguration: {
+          targetValue: BACKLOG_PER_TASK,
+          customizedMetricSpecification: {
+            metrics: [
+              {
+                id: 'visible',
+                returnData: false,
+                metricStat: {
+                  stat: 'Average',
+                  metric: {
+                    namespace: 'AWS/SQS',
+                    metricName: 'ApproximateNumberOfMessagesVisible',
+                    dimensions: [
+                      {
+                        name: 'QueueName',
+                        value: this.convertQueueName,
+                      },
+                    ],
+                  },
+                },
+              },
+              {
+                id: 'tasks',
+                returnData: false,
+                metricStat: {
+                  stat: 'Average',
+                  metric: {
+                    namespace: 'ECS/ContainerInsights',
+                    metricName: 'RunningTaskCount',
+                    dimensions: [
+                      {
+                        name: 'ClusterName',
+                        value: this.cloudStorageClusterName,
+                      },
+                      {
+                        name: 'ServiceName',
+                        value: this.service.service.name,
+                      },
+                    ],
+                  },
+                },
+              },
+              {
+                id: 'backlog_per_task',
+                expression: 'visible / tasks',
+                label: 'Visible messages per running task',
+                returnData: true,
+              },
+            ],
+          },
+          scaleInCooldown: 300,
+          scaleOutCooldown: 60,
         },
       },
       { parent: this }

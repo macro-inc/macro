@@ -9,7 +9,9 @@ synchronously via HTTP or asynchronously via SQS.
 ## Start here
 
 - `src/process/convert.rs` + `src/process/runner.rs`: the LibreOfficeKit
-  conversion pipeline and the SQS-driven worker loop.
+  conversion pipeline and the SQS-driven worker loop. The loop runs
+  `QUEUE_MAX_MESSAGES` conversions at once and receives only for its free
+  slots, so a slow conversion holds one slot, not the next receive.
 - `src/api/convert.rs`: the synchronous HTTP conversion endpoint.
 - `src/api/backfill.rs` + `helpers/backfill.ts`: backfilling existing documents
   through conversion (bun script, hits the deployed gateway endpoint).
@@ -52,6 +54,10 @@ synchronously via HTTP or asynchronously via SQS.
 - The convert queue's visibility timeout (`infra/stacks/convert-service`)
   must stay above `conversion_timeout`; failed messages go to the DLQ after
   their second receive.
+- A failed attempt keeps its message for the visibility timeout, which holds
+  the queue's oldest-message age near ten minutes even with nothing waiting:
+  judge the backlog by visible messages, as the stack's scaling policy does
+  (visible messages per running task).
 - DOCX conversions report `Completed`/`Failed` to the job update Lambda
   (`WEB_SOCKET_RESPONSE_LAMBDA`) only when the message's `notify_job` is set
   (`job_update` in `src/process/convert.rs`). The Lambda fails on job ids it
