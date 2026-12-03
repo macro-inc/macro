@@ -174,6 +174,10 @@ export default {
   detailSidePanel: 'Call side panel',
   detailSummary: 'Summary',
   detailTranscript: 'Transcript',
+  detailNotRecorded:
+    'This call wasn’t recorded, so it has no transcript or summary.',
+  detailRecordingStopped:
+    'Recording stopped at {{time}}. The rest of the call wasn’t recorded or transcribed.',
   detailChat: 'Chat',
   detailCallChat: 'Call chat',
   detailDetails: 'Details',
@@ -239,4 +243,32 @@ export default {
   microphoneAccessBrowser:
     'Macro needs the microphone for calls. Allow it in your browser’s site settings.',
   openSettings: 'Open Settings',
+  settingsDescription: 'Choose what happens on calls you start or organize.',
+  settingsRecording: 'Recording',
+  settingsRecordingDescription:
+    'Your choices apply to calls you start and meetings you organize, from the next call on. A call already in progress keeps the choices it started with.',
+  settingsRecordCalls: 'Record calls',
+  settingsRecordCallsDescription:
+    'Record and transcribe your calls, and write an AI summary when they end. When off, there is no recording, transcript, or summary.',
+  settingsRequireConsent: 'Ask people to agree before they’re recorded',
+  settingsRequireConsentDescription:
+    'Everyone else who joins starts with their microphone and camera off, and is asked to agree before anything they share is recorded. You are never asked.',
+  settingsRequireConsentNeedsRecording:
+    'Turn on Record calls to ask people to agree before they’re recorded.',
+  settingsLoadFailed: 'Your call settings couldn’t be loaded.',
+  settingsSaveFailed: 'Your call settings couldn’t be saved',
+  recordingNoticeTitle: 'This call is recorded and transcribed',
+  recordingNoticeBody:
+    'Your audio and video will be included in the recording and transcript only if you agree.',
+  agree: 'Agree',
+  stayMuted: 'Stay muted',
+  recording: 'Recording',
+  recordingDescription: 'This call is being recorded and transcribed',
+  recordingStopped: 'Recording stopped',
+  recordingStopAction: 'Recording, stop recording',
+  stopRecording: 'Stop recording',
+  stopRecordingTitle: 'Stop recording?',
+  stopRecordingBody:
+    'The rest of this call won’t be recorded or transcribed. What’s been recorded so far is kept.',
+  stopRecordingFailed: 'The recording couldn’t be stopped. Try again.',
 };

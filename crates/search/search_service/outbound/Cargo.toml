@@ -8,6 +8,7 @@ version = "0.1.0"
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_session = { workspace = true }
 async-trait = { workspace = true }
+calendar_events_core = { workspace = true, default-features = false }
 channels = { workspace = true, default-features = true, features = ["outbound"] }
 contacts_core = { workspace = true }
 email_db_client = { workspace = true }
@@ -32,5 +33,6 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
+futures = { workspace = true }
 macro_db_migrator = { workspace = true }
 sqlx = { workspace = true }

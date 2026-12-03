@@ -117,6 +117,16 @@ impl SessionToken {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Whether this token is the one `stored_hash` (a [`SessionToken::hash`])
+    /// was stored for, compared in constant time.
+    ///
+    /// For a token a runtime presents to keep its session's credential: the
+    /// comparison is over secret-derived bytes in memory, not an index lookup.
+    pub fn matches_hash(&self, stored_hash: &str) -> bool {
+        use subtle::ConstantTimeEq as _;
+        self.hash().as_bytes().ct_eq(stored_hash.as_bytes()).into()
+    }
 }
 
 // Redacted: a proxy logs every request it handles, and the credential is on

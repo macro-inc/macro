@@ -63,6 +63,7 @@ test-utils = [
   "messages_inbound?/test-utils",
   "messages_outbound?/test-utils",
 ]
+static_media = ["ports", "dep:messages_outbound", "messages_outbound/static_media"]
 
 [dependencies]
 activity = { workspace = true }

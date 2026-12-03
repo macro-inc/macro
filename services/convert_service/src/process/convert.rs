@@ -3,7 +3,14 @@ use nix::{
     unistd::{ForkResult, fork},
 };
 use rs_libreoffice_bindings::Office;
-use std::{borrow::Cow, fs::File, io::Write, path::Path, thread, time::Duration};
+use std::{
+    borrow::Cow,
+    fs::File,
+    io::Write,
+    path::Path,
+    thread,
+    time::{Duration, Instant},
+};
 
 use anyhow::Context;
 use shared_types::convert::ConvertQueueMessage;
@@ -11,10 +18,20 @@ use shared_types::convert::ConvertQueueMessage;
 use crate::{
     config::{LOK_PATH, WEB_SOCKET_RESPONSE_LAMBDA},
     model::{BomPart, DocxUploadJobData, DocxUploadJobResult, DocxUploadJobSuccessDataInner},
+    process::wait_sites,
     utils::{
         cleanup_folder, conversion_timeout, get_lok_filter_from_file_types, resolve_file_type,
     },
 };
+
+/// The LibreOffice user profile of one conversion, inside its job folder.
+const LOK_PROFILE_DIR: &str = "lok-profile";
+
+/// LibreOfficeKit load options for every conversion. `Batch=true` cancels
+/// every dialog LibreOffice opens in the child from then on, which nothing
+/// there can answer: a damaged package otherwise waits on "repair this file?"
+/// until the conversion times out.
+const LOK_LOAD_OPTIONS: &str = "Batch=true";
 
 pub(super) fn is_docx_key(key: &str) -> bool {
     key.to_ascii_lowercase().ends_with(".docx")
@@ -189,12 +206,30 @@ pub async fn convert(
     Ok(())
 }
 
+/// The `UserInstallation` URL that gives a conversion its own LibreOffice
+/// profile inside `job_folder`, so removing the folder removes the profile.
+///
+/// The worker runs several conversions at once, and LibreOffice crashes while
+/// starting (`DeploymentException`) when children initialize one shared
+/// profile together.
+pub(super) fn lok_user_installation(job_folder: &Path) -> anyhow::Result<String> {
+    url::Url::from_file_path(job_folder.join(LOK_PROFILE_DIR))
+        .map(String::from)
+        .map_err(|()| anyhow::anyhow!("job folder must be an absolute path"))
+}
+
+/// Milliseconds since `start`, as a number the JSON log keeps numeric.
+fn elapsed_ms(start: Instant) -> u64 {
+    u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
+}
+
 /// Converts `in_file_path` to `out_file_path` with LibreOfficeKit in a forked
 /// child process, killing it after `max_wait`.
 ///
 /// The child process keeps a LibreOffice crash or hang from taking down the
-/// worker. LibreOffice writes its scratch files into the input file's folder,
-/// so removing that folder cleans up after the child however it ended.
+/// worker. LibreOffice writes its scratch files and its user profile into the
+/// input file's folder, so removing that folder cleans up after the child
+/// however it ended.
 pub(crate) fn run_lok_conversion(
     job_id: &str,
     office_path: &str,
@@ -209,6 +244,7 @@ pub(crate) fn run_lok_conversion(
         .map(std::path::absolute)
         .context("input file should be inside a job folder")?
         .context("unable to resolve job folder")?;
+    let user_installation = lok_user_installation(&job_folder)?;
 
     let mut child_pids = vec![];
     match unsafe { fork() } {
@@ -224,22 +260,27 @@ pub(crate) fn run_lok_conversion(
                 // teardown, which a child killed at its timeout, crashed, or
                 // ended with `_exit` below never runs.
                 std::env::set_var("TMPDIR", &job_folder);
+                std::env::set_var("UserInstallation", &user_installation);
+
+                let started = Instant::now();
                 let office = Office::new(office_path)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to initialize lok")?;
-                tracing::trace!("office initialized");
+                tracing::info!(job_id=%job_id, init_ms=elapsed_ms(started), "child process: lok initialized");
 
+                let loading = Instant::now();
                 let document = office
-                    .load_document(in_file_path)
+                    .load_document_with_options(in_file_path, LOK_LOAD_OPTIONS)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to load document")?;
-                tracing::trace!("document loaded");
+                tracing::info!(job_id=%job_id, load_ms=elapsed_ms(loading), "child process: document loaded");
 
+                let saving = Instant::now();
                 document
                     .save_as(out_file_path, to_format, filter)
                     .map_err(|e| anyhow::anyhow!(e))
                     .context("unable to save document")?;
-                tracing::trace!("document saved");
+                tracing::info!(job_id=%job_id, save_ms=elapsed_ms(saving), "child process: document saved");
 
                 // The child exits right after this, so skip LibreOffice's
                 // teardown: Writer can crash while destroying a document it
@@ -268,17 +309,19 @@ pub(crate) fn run_lok_conversion(
 
     // Assume failure
     let mut status_code = 1;
-    let start_time = std::time::Instant::now();
+    let start_time = Instant::now();
+    let mut killed = false;
     loop {
         if child_pids.is_empty() {
             break;
         }
 
         // Check if we've exceeded the timeout
-        if start_time.elapsed() > max_wait {
-            tracing::error!(job_id=%job_id, "conversion timed out");
+        if !killed && start_time.elapsed() > max_wait {
+            killed = true;
             // Kill any remaining child processes
             for &pid in &child_pids {
+                tracing::error!(job_id=%job_id, wait_sites=%wait_sites::describe(pid), "conversion timed out");
                 tracing::trace!(job_id=%job_id, pid=%pid, "killing pid");
                 if let Err(e) = nix::sys::signal::kill(
                     nix::unistd::Pid::from_raw(pid.into()),

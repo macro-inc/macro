@@ -262,16 +262,25 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
         change: &TeamAgentProfileChange,
     ) -> Result<bool, Self::Err> {
         let name = change.name.as_ref().map(|name| name.as_str());
+        let portrait = change
+            .picture
+            .as_ref()
+            .and_then(|picture| picture.portrait)
+            .map(sqlx::types::Json);
         let mut transaction = self.pool.begin().await?;
 
         // The seed holds what the agent's repository is created from and
-        // what the list shows; only the keys that change are replaced.
+        // what the list shows; only the keys that change are replaced. A new
+        // picture drops the old portrait, then stores its own if it has one.
         let seat = sqlx::query_scalar!(
             r#"
             UPDATE team_agents
-            SET persona_seed = persona_seed || jsonb_strip_nulls(
-                jsonb_build_object('name', $3::text, 'job_description', $4::text)
-            )
+            SET persona_seed = CASE WHEN $5 THEN persona_seed - 'portrait' ELSE persona_seed END
+                || jsonb_strip_nulls(jsonb_build_object(
+                    'name', $3::text,
+                    'job_description', $4::text,
+                    'portrait', $6::jsonb
+                ))
             WHERE user_id = $1 AND team_id = $2
             RETURNING user_id
             "#,
@@ -279,6 +288,8 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             team_id,
             name,
             change.job_description.as_deref(),
+            change.picture.is_some(),
+            portrait as _,
         )
         .fetch_optional(&mut *transaction)
         .await?;
@@ -307,14 +318,14 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
             .await?;
         }
 
-        if let Some(avatar_url) = &change.avatar_url {
+        if let Some(picture) = &change.picture {
             sqlx::query!(
                 r#"
                 UPDATE macro_user_info SET profile_picture = $2
                 WHERE macro_user_id = (SELECT macro_user_id FROM "User" WHERE id = $1)
                 "#,
                 user_id.as_ref(),
-                avatar_url.as_deref(),
+                picture.url.as_deref(),
             )
             .execute(&mut *transaction)
             .await?;

@@ -183,6 +183,7 @@ async fn set_based_scan_applies_every_privacy_rule_like_thread_allowed(
         repo.change_email_privacy(
             team,
             OWNER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::AddDomain {
                 scope,
                 domain: domain.into(),
@@ -247,6 +248,7 @@ async fn set_based_scan_applies_every_privacy_rule_like_thread_allowed(
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,

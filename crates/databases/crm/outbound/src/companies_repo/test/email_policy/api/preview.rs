@@ -1,5 +1,6 @@
 use super::*;
 use chrono::Utc;
+use crm_core::email_policy_api::EmailPolicyActor;
 use crm_core::{email_policy_preview::*, email_privacy::EmailBlockScope};
 
 async fn start(app: &Router, rules: Value, previous: Option<Uuid>) -> (StatusCode, Value) {
@@ -44,6 +45,7 @@ async fn previews_are_consent_free_count_only_and_match_committed_eligibility_fo
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetThreadExclusion {
             thread_id: denied,
             excluded: true,
@@ -168,6 +170,7 @@ async fn preview_snapshot_is_stable_across_import_and_cannot_publish_after_priva
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::AddDomain {
             scope: EmailBlockScope::Personal,
             domain: "example.net".into(),

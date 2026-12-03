@@ -80,6 +80,8 @@ search = [
   "dep:crm_outbound",
   "crm_outbound/search",
 ]
+# The CRM Trash's expiry, for the deleted-item poller.
+trash_purge = ["dep:crm_outbound", "crm_outbound/trash_purge"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../workspace-hack" }

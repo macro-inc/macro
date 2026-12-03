@@ -11,6 +11,7 @@ macro_aws_config = { workspace = true }
 aws_lambda_events = { workspace = true, features = ["eventbridge"] }
 ai_chat = { workspace = true }
 chrono = { workspace = true }
+crm = { workspace = true, features = ["trash_purge"] }
 documents = { workspace = true }
 futures = { workspace = true }
 lambda_runtime = { workspace = true }

@@ -168,7 +168,7 @@ mcp_auth_proxy = { workspace = true }
 mcp_toolset = { workspace = true }
 connectors = { workspace = true }
 memory = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["broker", "delivery", "outbound"] }
+messages = { workspace = true, default-features = true, features = ["broker", "delivery", "outbound", "static_media"] }
 shared_types = { workspace = true, default-features = true, features = ["axum"] }
 email_types = { workspace = true }
 entity_kind = { workspace = true }
@@ -269,7 +269,6 @@ agent_git_service_url = { workspace = true }
 chat_id = { workspace = true }
 code_execution_core = { workspace = true }
 code_execution_outbound = { workspace = true }
-database_syncs = { workspace = true, features = ["inbound", "postgres"] }
 
 [dev-dependencies]
 capsolver_emulator = { workspace = true }

@@ -7,8 +7,8 @@ use search_service_core::unified_page::{
     MAX_SEARCH_TERMS, TooManyTerms, enforce_term_limits, to_property_filter_args, truncate_term,
 };
 use search_service_core::unified_search::{
-    RequestedSources, ResolvedSources, TurnInputs, UnifiedSearch, UnifiedSearchError,
-    UnifiedSearchService,
+    LeftOutSources, RequestedSources, ResolvedSources, TurnInputs, UnifiedSearch,
+    UnifiedSearchError, UnifiedSearchService,
 };
 
 use crate::api::search::caller::{caller_label, draws_api_key_allowance, search_caller};
@@ -16,8 +16,8 @@ use crate::api::search::email_operators::{
     EmailQuery, QueryClock, apply_email_operators, reported_filters, time_zone,
 };
 use crate::api::search::search_operators::{
-    SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators,
-    reaches_beyond_email,
+    LeftOut, MailFrom, SearchOperators, TagFilter, TypedConditions, apply_names,
+    apply_search_operators, leave_out_names, own_organizer_calendars, reaches_beyond_email,
 };
 use crate::api::{
     context::{SearchAuthorizationService, SearchHandlerState},
@@ -328,6 +328,11 @@ struct RequestSources<'a, Adapters: SearchAdapters> {
     include_crm: bool,
     crm_company_filters: item_filters::CrmCompanyFilters,
     from_me: Option<bool>,
+    mail_from: Vec<MailFrom>,
+    left_out: LeftOut,
+    /// The query has no words to match, so a minus alone lists what it does
+    /// not leave out.
+    no_terms: bool,
 }
 
 impl<Adapters: SearchAdapters> TurnInputs for RequestSources<'_, Adapters> {
@@ -344,6 +349,9 @@ impl<Adapters: SearchAdapters> TurnInputs for RequestSources<'_, Adapters> {
             include_crm,
             crm_company_filters,
             from_me,
+            mail_from,
+            mut left_out,
+            no_terms,
         } = self;
         // Calendar events are searched only where the flag allows, so an
         // organizer `me` reads no inboxes for a search that reaches no event.
@@ -369,9 +377,22 @@ impl<Adapters: SearchAdapters> TurnInputs for RequestSources<'_, Adapters> {
             requested_tags,
             user_id.as_ref(),
         );
+        leave_out_names(&typed, &named, &mut left_out);
+        if no_terms {
+            left_out.leave_out_unlisted(&mut filters);
+        }
+        let organizer_calendars = own_organizer_calendars(&typed, &named, &filters);
         Ok(ResolvedSources {
             tag_groups,
             property_filters,
+            left_out: LeftOutSources {
+                assignee_filters: left_out.assignee_filters(),
+                owners: left_out.owners,
+                senders: left_out.senders,
+                organizers: left_out.organizers,
+                organizer_calendars: left_out.organizer_calendars,
+            },
+            organizer_calendars,
             sources: RequestedSources {
                 documents: filters.should_include_documents,
                 document_filters: filters.document_filters,
@@ -393,6 +414,7 @@ impl<Adapters: SearchAdapters> TurnInputs for RequestSources<'_, Adapters> {
                 crm: include_crm,
                 crm_company_filters,
                 from_me,
+                mail_from,
             },
         })
     }
@@ -495,6 +517,8 @@ async fn search_unified_sources<
                 excluded_sub_types,
                 names_senders,
                 from_me: _,
+                left_out,
+                mail_from,
             },
         include_crm,
         from_me,
@@ -540,6 +564,7 @@ async fn search_unified_sources<
         emails: ctx.email_search(),
         agent_sessions: ctx.agent_session_search(),
     };
+    let no_terms = search_terms.is_empty();
     let page = service
         .search(
             &user_id,
@@ -575,6 +600,9 @@ async fn search_unified_sources<
                     include_crm,
                     crm_company_filters,
                     from_me,
+                    mail_from,
+                    left_out,
+                    no_terms,
                 },
             },
         )

@@ -25,3 +25,6 @@ pub mod pg_message_repo;
 /// Discussions and mentions that follow a merged CRM record.
 #[cfg(feature = "outbound")]
 pub mod record_merge;
+/// Displayed sizes of uploaded images and videos, read from their files.
+#[cfg(feature = "static_media")]
+pub mod static_media_sizes;

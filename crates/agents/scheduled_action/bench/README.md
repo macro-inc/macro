@@ -10,7 +10,7 @@ It runs on a local stack against the live model, one draft at a time.
 | File | What it holds |
 | --- | --- |
 | `workspace.ts` | The person's workspace, generated the same way every time: 12 people, 32 channels, 7 direct messages, 7 projects, 14 documents, 3 databases and about 250 tasks, in near-duplicate name families (`engineering`, `engineering-archive`, `eng`). Two people are called Jordan; nothing is called marketing. |
-| `cases.ts` | 20 requests close to what people type, what a good draft of each does, and for most how to run the drafted routine once and what that run must do. |
+| `cases.ts` | 22 requests close to what people type, what a good draft of each does, and for most how to run the drafted routine once and what that run must do. |
 | `arms.ts` | The two ways to get a draft: `draft`, the editor's Draft it as a blocking request (`POST /scheduled-actions/drafts`; background drafts run the same drafter as a job), and `bare`, an ordinary agent chat asked to create the routine. |
 | `runcheck.ts` | Putting the workspace back between drafts, and the run check. |
 | `judge.ts` | The blind model judge and its rubric. |

@@ -66,8 +66,6 @@ export type StatusNeeds = {
   readonly jobs: Pick<JobStore, 'list'>;
   /** The agent's function names: what scripts are said to use, and what no line may name. */
   readonly catalog: () => readonly string[];
-  /** Whether a schedule is the agent's own machinery, never shown as next. */
-  readonly internal: (name: string) => boolean;
   /** Asks a model one question (`context/side.ts`), its cost on the daily ledger. */
   readonly side: Side;
 };
@@ -193,7 +191,6 @@ const agentSide = (base: Base, { serve, brain }: AgentSide): Made => {
         upcoming({
           schedules: await given.schedules.list(),
           digests: (await given.jobs.list()).digests,
-          internal: given.internal,
         }),
       trace: base.trace,
       timeZone: base.config.timeZone,

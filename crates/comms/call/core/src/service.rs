@@ -9,6 +9,7 @@ mod meeting_invites;
 mod meetings;
 mod orphan_rooms;
 mod reconcile;
+mod recording;
 
 use connection_core::ports::ConnectionService;
 use entity_access_core::models::{
@@ -58,12 +59,12 @@ use super::meetings::{
 };
 use super::models::{
     ActiveCallsResponse, AddParticipantError, ArchivedCall, Call, CallActiveResponse, CallError,
-    CallPeople, CallRecord, CallRecordTranscriptSegment, CallTokenResponse,
-    CallTranscriptCustomSpeakerResult, EgressS3Config, EnrichedCallTranscript,
-    GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse, GetCallRecordsRequest,
-    JoinCallRequest, LeaveCallResponse, LiveCallKind, LiveCallParticipantsResponse,
-    LiveCallSummary, LiveCallsResponse, OnOtherCall, RingStatus, RingStatusResponse,
-    TranscriptSegmentRequest,
+    CallPeople, CallRecord, CallRecordTranscriptSegment, CallRecordingSettings,
+    CallRecordingStopped, CallTokenResponse, CallTranscriptCustomSpeakerResult, EgressS3Config,
+    EnrichedCallTranscript, GetBatchCallRecordPreviewRequest, GetBatchCallRecordPreviewResponse,
+    GetCallRecordsRequest, JoinCallRequest, LeaveCallResponse, LiveCallKind,
+    LiveCallParticipantsResponse, LiveCallSummary, LiveCallsResponse, OnOtherCall, RingStatus,
+    RingStatusResponse, TranscriptSegmentRequest,
 };
 use super::ports::{
     CallRecordQueryService, CallRecordReader, CallRepository, CallRtcClient, CallService,
@@ -418,6 +419,16 @@ impl<
         self.publish_call_notification(CallNotificationEvent::Ended(
             CallNotificationMetadata::new(archived.call_id, archived.channel_id),
         ));
+        // A recorder that finished while the call went on (its owner stopped
+        // it) stored its file on the live call; the record has it now.
+        if archived.recording_ready {
+            self.publish_call_event(&CallMacroEvent::recording_ready(
+                CallRecordingReadyMetadata {
+                    call_id: archived.call_id,
+                    channel_id: archived.channel_id,
+                },
+            ));
+        }
         if archived.has_recording {
             self.publish_call_notification(CallNotificationEvent::RecordingReady(
                 CallNotificationMetadata::new(archived.call_id, None),
@@ -763,6 +774,35 @@ impl<
     B: MacroEventBroker + Clone,
 > CallService for CallServiceImpl<R, C, Cn, E, N, S, Sm, V, Vr, B>
 {
+    #[tracing::instrument(err, skip_all)]
+    async fn get_recording_settings(
+        &self,
+        actor: MacroUserIdStr<'_>,
+    ) -> Result<CallRecordingSettings, CallError> {
+        self.owner_recording_settings(actor.as_ref()).await
+    }
+
+    #[tracing::instrument(err, skip_all, fields(call.recording_enabled = settings.recording_enabled, call.require_consent = settings.require_consent))]
+    async fn set_recording_settings(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        settings: CallRecordingSettings,
+    ) -> Result<CallRecordingSettings, CallError> {
+        self.repo
+            .set_recording_settings(actor.as_ref(), settings)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        Ok(settings)
+    }
+
+    async fn stop_call_recording(
+        &self,
+        actor: MacroUserIdStr<'_>,
+        call_id: Uuid,
+    ) -> Result<CallRecordingStopped, CallError> {
+        self.stop_recording(actor, call_id).await
+    }
+
     async fn programmatic_calls_enabled(&self, caller: MacroUserIdStr<'_>) -> bool {
         match &self.programmatic_call_gate {
             Some(gate) => gate.enabled_for(caller).await,
@@ -1004,6 +1044,7 @@ impl<
                 // Decided before the row exists, so nobody can read this call
                 // and see a discussion it will not keep.
                 let channel_thread = self.channel_threads.is_some();
+                let recording = self.owner_recording_settings(user_id.as_ref()).await?;
 
                 // Try to create call record; if another request won the race
                 // the ON CONFLICT returns None — re-read the existing call.
@@ -1015,6 +1056,7 @@ impl<
                         &room_name,
                         user_id.copied(),
                         channel_thread,
+                        recording,
                     )
                     .await?
                 {
@@ -1042,7 +1084,7 @@ impl<
                                         channel_id: call.channel_id,
                                         created_by: created_by.into_owned(),
                                         created_at: call.created_at,
-                                        recording_enabled: self.egress_s3_config.is_some(),
+                                        recording_enabled: self.records(recording),
                                     },
                                 ));
                                 let mut metadata =
@@ -1074,6 +1116,7 @@ impl<
                             server_url: self.server_url.clone(),
                             ring_status_base_url: self.ring_status_base_url.clone(),
                             egress_s3_config: self.egress_s3_config.clone(),
+                            recording,
                             event_broker: self.event_broker.clone(),
                         }
                         .spawn(
@@ -1102,6 +1145,12 @@ impl<
                 }
             }
         };
+
+        // Read before this join changes anything, so a failed read leaves no
+        // half-joined participant.
+        let recording = self
+            .recording_for_participant(&call, user_id.as_ref())
+            .await?;
 
         // A user is active in one call at a time; joining this one switches
         // them out of any other.
@@ -1158,6 +1207,9 @@ impl<
             token,
             room_name: call.room_name,
             server_url: self.server_url.clone(),
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
+            can_stop_recording: recording.can_stop,
         })
     }
 
@@ -1301,6 +1353,9 @@ impl<
                 "not a call participant or invitee".to_string(),
             ));
         }
+        let recording = self
+            .recording_for_participant(&call, user_id.as_ref())
+            .await?;
         if let Some((other_id, _)) = self
             .repo
             .find_active_call_for_user(user_id.copied())
@@ -1404,6 +1459,9 @@ impl<
             token,
             room_name: call.room_name,
             server_url: self.server_url.clone(),
+            recording_enabled: recording.recording_enabled,
+            consent_required: recording.consent_required,
+            can_stop_recording: recording.can_stop,
         })
     }
 
@@ -2145,6 +2203,21 @@ impl<
             .await
             .map_err(|e| CallError::Internal(e.into()))?
             .ok_or_else(|| CallError::NotFound(room_name.to_string()))?;
+
+        // Keep only what was said while the call was recorded: an agent that
+        // outlives its owner's stop, or a segment still in flight, adds
+        // nothing (nor a voice embedding). A segment without an end is taken
+        // to end now.
+        let recording = self
+            .repo
+            .get_call_recording(&call.id)
+            .await
+            .map_err(|e| CallError::Internal(e.into()))?;
+        let ended_at = segment.ended_at.unwrap_or_else(chrono::Utc::now);
+        if !recording.is_some_and(|recording| recording.transcribes(ended_at)) {
+            tracing::info!(call_id = %call.id, "dropped a transcript segment from after the recording stopped");
+            return Ok(());
+        }
 
         // Attach a stable voice id to each transcript row. Reuse an earlier
         // voice id for the same diarized speaker in this call before falling

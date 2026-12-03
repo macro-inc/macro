@@ -151,6 +151,53 @@ for (const { end, keys } of [
   }
 }
 
+test.describe("Home's start screen", () => {
+  for (const control of ['Filter Home', 'Search Home']) {
+    test(`Enter on ${control} presses it instead of moving into the chat box`, async ({
+      page,
+    }) => {
+      const { pressed } = await open(page, 'home-start');
+
+      await page.getByRole('button', { name: control }).focus();
+      await page.keyboard.press('Enter');
+      await expect(pressed).toHaveText(control);
+      await expect(
+        page.getByRole('textbox', { name: 'Chat' })
+      ).not.toBeFocused();
+    });
+  }
+
+  test('Enter on the tutorial plays it, and on its Dismiss dismisses it', async ({
+    page,
+  }) => {
+    const { tutorial } = await open(page, 'home-start');
+    const chat = page.getByRole('textbox', { name: 'Chat' });
+
+    await page
+      .getByRole('button', { name: /Learn how to use Macro Lists/ })
+      .focus();
+    await page.keyboard.press('Enter');
+    await expect(tutorial).toHaveText('playing');
+    await expect(chat).not.toBeFocused();
+
+    await page.getByRole('button', { name: 'Dismiss' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(tutorial).toHaveText('dismissed');
+    await expect(chat).not.toBeFocused();
+  });
+
+  test('Enter elsewhere on the screen moves into the chat box', async ({
+    page,
+  }) => {
+    const { pressed } = await open(page, 'home-start');
+
+    await page.getByRole('region', { name: 'Start' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('textbox', { name: 'Chat' })).toBeFocused();
+    await expect(pressed).toBeEmpty();
+  });
+});
+
 test('Home: an arrow that moves the highlight from the preview brings the keyboard into the list', async ({
   page,
 }) => {
@@ -262,6 +309,71 @@ test.describe('beside the Soup list keys', () => {
     await page.keyboard.press('Enter');
     await expect(opened).toHaveText('Budget 2026');
     await expect(tutorial).toBeEmpty();
+  });
+
+  for (const control of ['Filter', 'Sort', 'Actions', 'Clear']) {
+    test(`Enter on ${control} presses it instead of opening the highlighted item`, async ({
+      page,
+    }) => {
+      const { opened, pressed } = await open(page, 'soup');
+
+      await page.getByRole('button', { name: control, exact: true }).focus();
+      await page.keyboard.press('Enter');
+      await expect(pressed).toHaveText(control);
+      await expect(opened).toBeEmpty();
+    });
+  }
+
+  for (const key of ['Home', 'End']) {
+    test(`${key} after a click on Sort moves the keyboard back into the list`, async ({
+      page,
+    }) => {
+      const { opened, pressed } = await open(page, 'soup');
+      const sort = page.getByRole('button', { name: 'Sort', exact: true });
+
+      await sort.click();
+      await expect(pressed).toHaveText('Sort');
+      await expect(sort).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(page.getByTestId('soup-view')).toBeFocused();
+
+      await page.keyboard.press('Enter');
+      await expect(opened).toHaveText('Budget 2026');
+    });
+  }
+
+  test('Shift+Enter on Filter presses it instead of opening the highlighted item', async ({
+    page,
+  }) => {
+    const { pressed } = await open(page, 'soup');
+
+    await page.getByRole('button', { name: 'Filter', exact: true }).focus();
+    await page.keyboard.press('Shift+Enter');
+    await expect(pressed).toHaveText('Filter');
+  });
+
+  test("Enter on a row's checkbox that a click left focused still opens the item", async ({
+    page,
+  }) => {
+    const { opened, pressed } = await open(page, 'soup');
+    const checkbox = page
+      .getByRole('grid', { name: 'Companies' })
+      .getByRole('checkbox');
+
+    await checkbox.click();
+    await expect(checkbox).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(opened).toHaveText('Budget 2026');
+    await expect(pressed).toBeEmpty();
+  });
+
+  test("Enter on a row's reminder button presses it", async ({ page }) => {
+    const { opened, pressed } = await open(page, 'soup');
+
+    await page.getByRole('button', { name: 'Remind me', exact: true }).focus();
+    await page.keyboard.press('Enter');
+    await expect(pressed).toHaveText('Remind me');
+    await expect(opened).toBeEmpty();
   });
 
   for (const product of ['Docs', 'CRM', 'Calls']) {

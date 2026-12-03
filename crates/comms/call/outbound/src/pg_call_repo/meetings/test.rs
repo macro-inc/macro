@@ -54,7 +54,11 @@ async fn room_preparations_are_owner_bound_and_consumed_once(pool: PgPool) {
             .unwrap()
     );
     let (call, created) = repo
-        .get_or_create_meeting_call(&meeting.id, &preparation.id)
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &preparation.id,
+            CallRecordingSettings::default(),
+        )
         .await
         .unwrap();
     assert!(created);
@@ -154,7 +158,11 @@ fn meeting() -> Meeting {
 async fn start_with_guest(repo: &PgCallRepo, meeting: Meeting) -> (Meeting, Uuid, GuestId) {
     let meeting = repo.create_meeting(meeting).await.unwrap();
     let (call, _) = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7())
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await
         .unwrap();
     let guest = GuestId::generate();
@@ -229,7 +237,7 @@ async fn active_meetings_exclude_empty_cancelled_scheduled_and_channel_calls(poo
 
     repo.create_meeting(meeting()).await.unwrap();
     let empty = repo.create_meeting(meeting()).await.unwrap();
-    repo.get_or_create_meeting_call(&empty.id, &Uuid::now_v7())
+    repo.get_or_create_meeting_call(&empty.id, &Uuid::now_v7(), CallRecordingSettings::default())
         .await
         .unwrap();
 
@@ -286,7 +294,11 @@ async fn active_meetings_do_not_grant_discovery_from_an_earlier_session(pool: Pg
     assert!(repo.list_active_meetings(OWNER).await.unwrap().is_empty());
 
     let (next, _) = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7())
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await
         .unwrap();
     repo.add_guest(&next.id, GuestId::generate(), "Next guest")
@@ -358,7 +370,11 @@ async fn invitees_discover_only_the_invited_session_without_becoming_participant
         Some(0)
     );
     let (next, _) = repo
-        .get_or_create_meeting_call(&meeting.id, &Uuid::now_v7())
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
         .await
         .unwrap();
     repo.add_guest(&next.id, GuestId::generate(), "Next guest")

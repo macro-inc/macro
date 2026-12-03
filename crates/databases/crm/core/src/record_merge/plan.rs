@@ -437,6 +437,51 @@ pub fn different_companies_block(
     (!people.is_empty()).then_some(MergeBlock::DifferentCompanies { people })
 }
 
+/// A record in a merge, with what can tell it from another of the same name,
+/// best first: a person's primary address, then their company; a company's
+/// primary domain.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MergedName<'a> {
+    /// The record.
+    pub id: Uuid,
+    /// Its name, as listings show it.
+    pub name: &'a str,
+    /// What tells it apart, best first.
+    pub details: Vec<&'a str>,
+}
+
+/// How a merge's Activity entry names the records it merged in. The entry sits
+/// on the record that stays and calls it "this", so a merged-in name that the
+/// kept record or another merged-in record shares carries, in parentheses, the
+/// first of its details that none of those namesakes has; when none is its
+/// own, the name stays as it is.
+pub fn merged_record_names(
+    survivor: &MergedName<'_>,
+    sources: &[MergedName<'_>],
+) -> Vec<(Uuid, String)> {
+    let same_name = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
+    sources
+        .iter()
+        .map(|record| {
+            let namesakes: Vec<&MergedName<'_>> = std::iter::once(survivor)
+                .chain(sources)
+                .filter(|other| other.id != record.id && same_name(other.name, record.name))
+                .collect();
+            let own = record.details.iter().find(|detail| {
+                !namesakes.is_empty()
+                    && namesakes
+                        .iter()
+                        .all(|other| !other.details.contains(detail))
+            });
+            let name = match own {
+                Some(detail) => format!("{} ({detail})", record.name),
+                None => record.name.to_owned(),
+            };
+            (record.id, name)
+        })
+        .collect()
+}
+
 /// The preview's revision: a digest of everything the review shows, plus facts
 /// it doesn't show that would change what the commit writes (such as which
 /// revision of each teammate's sharing rules is active).

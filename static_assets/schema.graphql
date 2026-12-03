@@ -677,6 +677,15 @@ type CompleteMutationRoot {
 	"""
 	commitCrmMerge(input: CommitCrmMergeInput!): CrmMergePayload!
 	"""
+	Remove the companies and people only one mailbox added, as a preview
+	counted them, into the CRM Trash.
+	"""
+	removeCrmMailboxRecords(input: RemoveCrmMailboxRecordsInput!): CrmMailboxRemovalPayload!
+	"""
+	Put records from the CRM Trash back.
+	"""
+	restoreCrmTrashRecords(input: RestoreCrmTrashRecordsInput!): CrmTrashRestorePayload!
+	"""
 	Change a CRM company's name for its owning team.
 	"""
 	renameCrmCompany(input: RenameCrmCompanyInput!): CrmCompanyEditPayload!
@@ -1106,6 +1115,32 @@ type CrmCompanyEditPayload {
 }
 
 """
+A removal's identity and cache effects.
+"""
+type CrmMailboxRemovalPayload {
+	"""
+	The removal in the Trash; null when nothing could go.
+	"""
+	removalId: ID
+	"""
+	Whether this request stopped the mailbox sharing first.
+	"""
+	stoppedSharing: Boolean!
+	"""
+	Removed companies.
+	"""
+	companyIds: [ID!]!
+	"""
+	Removed people.
+	"""
+	contactIds: [ID!]!
+	"""
+	Tombstones for every removed record.
+	"""
+	result: GraphqlEntityMutationResult!
+}
+
+"""
 The committed merge's identity and cache effects.
 """
 type CrmMergePayload {
@@ -1345,6 +1380,69 @@ input CrmPipelineImportRowInput {
 	Initial cell values, by column identifier.
 	"""
 	cells: [CrmPipelineImportCellInput!]!
+}
+
+"""
+A record to restore from the CRM Trash.
+"""
+input CrmTrashRecordInput {
+	"""
+	Its kind.
+	"""
+	recordType: CrmTrashRecordType!
+	"""
+	Its id.
+	"""
+	id: ID!
+}
+
+"""
+The kind of a record in the CRM Trash.
+"""
+enum CrmTrashRecordType {
+	"""
+	A company.
+	"""
+	COMPANY
+	"""
+	A person.
+	"""
+	CONTACT
+}
+
+"""
+A restore's counts and cache effects.
+"""
+type CrmTrashRestorePayload {
+	"""
+	Companies back in CRM.
+	"""
+	restoredCompanyIds: [ID!]!
+	"""
+	People back in CRM.
+	"""
+	restoredContactIds: [ID!]!
+	"""
+	Companies left out because CRM holds their domain again.
+	"""
+	skippedCompanies: Int!
+	"""
+	People left out because CRM holds their address again, or their
+	company was left out.
+	"""
+	skippedContacts: Int!
+	"""
+	Companies still in the Trash.
+	"""
+	remainingCompanies: Int!
+	"""
+	People still in the Trash.
+	"""
+	remainingContacts: Int!
+	"""
+	Rows for every restored record.
+	"""
+	result: GraphqlEntityMutationResult!
 }
 
 """
@@ -5131,6 +5229,10 @@ enum GraphqlCrmEmailSharingChangeReason {
 	People (contacts) their rules named were merged.
 	"""
 	CONTACTS_MERGED
+	"""
+	A team admin stopped their mailbox sharing.
+	"""
+	STOPPED_BY_ADMIN
 }
 
 """
@@ -5415,6 +5517,12 @@ input GraphqlDatabaseLiteral @oneOf {
 	(`false`).
 	"""
 	hiddenInDrive: Boolean
+	"""
+	Match databases by how the viewer holds a grant on them: by name or
+	in a direct message, or only through a team or channel. A database
+	reached only through a form over it matches neither.
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -5689,6 +5797,10 @@ input GraphqlDocumentLiteral @oneOf {
 	Case-insensitive substring of the document name.
 	"""
 	nameContains: String
+	"""
+	Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -6889,6 +7001,11 @@ input GraphqlFormLiteral @oneOf {
 	Match forms kept out of Drive (`true`) or not (`false`).
 	"""
 	hiddenInDrive: Boolean
+	"""
+	Match forms by how the viewer holds a grant on them: by name or in a
+	direct message, or only through a team or channel.
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -8309,6 +8426,10 @@ input GraphqlProjectLiteral @oneOf {
 	The updated at option.
 	"""
 	updatedAt: GraphqlDateLiteral
+	"""
+	Viewer-relative share provenance (direct user/mention/DM vs team/channel).
+	"""
+	shareSource: GraphqlShareSource
 }
 
 """
@@ -9533,6 +9654,20 @@ enum GraphqlShareProvenanceKind {
 }
 
 """
+GraphQL input representing viewer-relative share provenance filtering.
+"""
+enum GraphqlShareSource {
+	"""
+	Shared directly with the viewer (direct person share, `@mention`, or DM).
+	"""
+	DIRECT
+	"""
+	Shared through a team or non-DM channel, and not also shared directly.
+	"""
+	TEAM_OR_CHANNEL
+}
+
+"""
 GraphQL input representing the shared email filter.
 """
 enum GraphqlSharedEmailFilter {
@@ -9741,6 +9876,11 @@ type GraphqlSoupAgentSession implements GraphqlSoupEntity {
 	Where the session is shown.
 	"""
 	visibility: GraphqlAgentSessionVisibility!
+	"""
+	Whether the session's owner follows it: they prompted it from the
+	session itself, which lists a hidden session for them.
+	"""
+	ownerFollows: Boolean!
 	"""
 	The session's last known status: `no_messages`, `disconnected`, or the
 	wire name of the most recent system event (for example `session/end`).
@@ -14286,6 +14426,24 @@ input RecordChannelActivityInput {
 }
 
 """
+Remove the companies and people a preview counted for one mailbox.
+"""
+input RemoveCrmMailboxRecordsInput {
+	"""
+	The mailbox.
+	"""
+	linkId: ID!
+	"""
+	The preview's revision.
+	"""
+	revision: String!
+	"""
+	The same key for every delivery of this removal.
+	"""
+	requestKey: ID!
+}
+
+"""
 Rename a company's team-local display name.
 """
 input RenameCrmCompanyInput {
@@ -14399,6 +14557,20 @@ input RespondToCalendarEventInput {
 }
 
 """
+Restore records from one removal in the CRM Trash.
+"""
+input RestoreCrmTrashRecordsInput {
+	"""
+	The removal.
+	"""
+	removalId: ID!
+	"""
+	The records to restore; every record of the removal when omitted.
+	"""
+	records: [CrmTrashRecordInput!]
+}
+
+"""
 One recipient of an email draft.
 """
 input SaveEmailDraftContactInput {
@@ -14448,7 +14620,9 @@ input SaveEmailDraftInput {
 	"""
 	linkId: ID
 	"""
-	Message this draft replies to, when it is a reply.
+	Message this draft replies to, when it is a reply: a server ID, or
+	the draft handle of a message sent from this client, resolved like
+	`draftId`.
 	"""
 	replyingToId: ID
 	"""

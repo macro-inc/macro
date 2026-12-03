@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import type { HarnessPorts } from '../../context/harness.ts';
-import { finishWake, outOfCredits } from '../billing.ts';
+import { finishWake } from '../billing.ts';
 
 const relayed = (
   answer: (request: Request) => Response | Promise<Response>
@@ -90,20 +90,4 @@ test('a harness that never answers does not hold the wake: the finish gives up i
     error: 'TimeoutError: the harness did not answer in time',
   });
   expect(performance.now() - started).toBeLessThan(2_000);
-});
-
-test('out of AI credits is the gateway code as a token, wherever a message starts, never the prose', () => {
-  expect(outOfCredits('out_of_ai_credits: add credits')).toBe(true);
-  expect(
-    outOfCredits(
-      'provider_error: 403 {"error":{"message":"out_of_ai_credits: add credits"}}'
-    )
-  ).toBe(true);
-  expect(outOfCredits('provider_error: not_out_of_ai_credits: x')).toBe(false);
-  expect(outOfCredits('provider_error: out_of_ai_credits')).toBe(false);
-  expect(
-    outOfCredits(
-      "provider_error: 403 You've used this period's included AI. Add credits or turn on automatic reload to keep going."
-    )
-  ).toBe(false);
 });

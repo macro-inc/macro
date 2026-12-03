@@ -15,6 +15,10 @@ payloads.
 - `core/src/turn.rs` / `core/src/action.rs`: turn and action framing.
 - `core/src/tool_approval.rs`: the approval message shapes used by owner
   approval flows.
+- `core/src/credential.rs`: the external-runtime credential extensions
+  (`_session/credential`, `_session/credential_stale`, the
+  `macro.dev/sessionCredential` capability). `PresentedCredential` redacts
+  `Debug` and wipes on drop; never log one.
 - `core/src/ports.rs`: the transport-agnostic wire port.
 - `outbound/src/websocket.rs`: the WebSocket transport adapter (behind the
   `transport` feature).

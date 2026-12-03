@@ -4,6 +4,7 @@ use email_core::scheduled_delivery::deletion::{
 };
 use email_core::scheduled_delivery::state::{
     self, ClaimStore, ClaimTransaction, CompletionQueries, DeliveryClaim, DeliveryTransitions,
+    ProviderAcceptance,
 };
 use email_db_client::messages::delete;
 use email_db_client::messages::scheduled::delivery;
@@ -48,6 +49,8 @@ impl ClaimTransaction for PgClaimTransaction {
                 delivery_claim_id: row.delivery_claim_id,
                 delivery_started_at: row.delivery_started_at,
                 delivery_message_id: row.delivery_message_id,
+                delivery_provider_id: row.delivery_provider_id,
+                delivery_provider_thread_id: row.delivery_provider_thread_id,
                 delivery_status: row.delivery_status,
                 approved_attachments: row.approved_attachments,
                 available: row.available,
@@ -88,6 +91,24 @@ impl DeliveryTransitions for PgDeliveryStore<'_> {
             claim.schedule.link_id,
             claim.token.0,
             lease,
+        )
+        .await
+    }
+    async fn record_acceptance(
+        &self,
+        claim: &DeliveryClaim,
+        acceptance: &ProviderAcceptance,
+    ) -> anyhow::Result<u64> {
+        let Some(header) = claim.message_id_header.as_deref() else {
+            return Ok(0);
+        };
+        delivery::record_acceptance(
+            self.0,
+            claim.schedule.message_id,
+            claim.schedule.link_id,
+            header,
+            &acceptance.provider_id,
+            acceptance.provider_thread_id.as_deref(),
         )
         .await
     }

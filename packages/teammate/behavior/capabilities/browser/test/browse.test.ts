@@ -103,6 +103,7 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
         url: 'https://evil.example/',
       },
     ],
+    tab: { index: 1, count: 2 },
   });
   const { spans, trace } = recording();
   const stepped = await step(ports(session, trace), { kind: 'snapshot' });
@@ -120,6 +121,12 @@ test('what a page says comes back wrapped as untrusted data: its snapshot, text,
   expect(stepped.tabs?.[0]?.index).toBe(0);
   expect(spans[0]?.fields['browser.dialog_open']).toBe(true);
   expect(spans[0]?.fields['browser.events']).toBe(1);
+  // Which tab it ended on, and what changed, for a tab bug: on the span only.
+  expect(spans[0]?.fields['browser.tabs_opened']).toBe(1);
+  expect(spans[0]?.fields['browser.tabs_closed']).toBeUndefined();
+  expect(spans[0]?.fields['browser.tab_index']).toBe(1);
+  expect(spans[0]?.fields['browser.tab_count']).toBe(2);
+  expect('tab' in stepped).toBe(false);
   expect(JSON.stringify(spans)).not.toContain('evil.example');
   expect(stepped.events).toContain(
     'a new tab opened and is now current: https://evil.example/'

@@ -1,6 +1,7 @@
 mod policy;
 use super::drain;
 use axum::{Json, Router, extract::State, http::StatusCode};
+use crm::domain::email_policy_api::EmailPolicyActor;
 use crm::domain::email_privacy::{EmailPrivacyChange, EmailPrivacyRepository};
 use crm::outbound::companies_repo::CompaniesRepositoryImpl;
 use email_types::email::service::backfill::{BackfillOperation, BackfillPubsubMessage};
@@ -135,6 +136,7 @@ async fn consent(pool: &PgPool) -> anyhow::Result<(CompaniesRepositoryImpl, Uuid
     repo.change_email_privacy(
         team,
         USER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: true,
             link_id: Some(link),
@@ -197,6 +199,7 @@ async fn legacy_history_cannot_adopt_selected_consent_or_a_withdrawn_grant(
     repo.change_email_privacy(
         team,
         USER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,
@@ -242,6 +245,7 @@ async fn withdrawn_consent_discards_pending_request(pool: PgPool) -> anyhow::Res
     repo.change_email_privacy(
         team,
         USER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,
@@ -306,6 +310,7 @@ async fn withdrawal_does_not_wait_for_publisher_row_lock(pool: PgPool) -> anyhow
         repo.change_email_privacy(
             team,
             USER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetConsent {
                 enabled: false,
                 link_id: None,
@@ -437,6 +442,7 @@ async fn consent_trace_survives_outbox_queue_and_deferral_without_payload_fields
         repo.change_email_privacy(
             team,
             USER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::RemoveDomain {
                 scope: crm::domain::email_privacy::EmailBlockScope::Personal,
                 domain: "example.org".into(),

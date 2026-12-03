@@ -79,17 +79,14 @@ impl CompaniesRepositoryImpl {
         ).fetch_all(&mut *conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Self::record_matching_changes(conn, team, "contact", &ids).await
     }
-    pub(in crate::companies_repo) async fn delete_referenced_orphan_contacts(
+    pub(in crate::companies_repo) async fn delete_referenced_contacts(
         conn: &mut PgConnection,
         team: Uuid,
+        contacts: &[Uuid],
     ) -> Result<(), CrmError> {
-        // Probe sources for each team contact; a global anti-join otherwise
-        // scans every mailbox source under fresh statistics.
         let ids = sqlx::query_scalar!(
-            r#"DELETE FROM crm_contacts ct WHERE ct.team_id=$1 AND ct.manually_created=FALSE
-               AND NOT EXISTS(SELECT 1 FROM crm_contact_sources WHERE contact_id=ct.id OFFSET 0)
-               RETURNING id"#,
-            team
+            "DELETE FROM crm_contacts WHERE id = ANY($1) RETURNING id",
+            contacts
         )
         .fetch_all(&mut *conn)
         .await
@@ -114,15 +111,18 @@ impl CompaniesRepositoryImpl {
         }
         Ok(())
     }
-    pub(in crate::companies_repo) async fn delete_referenced_orphan_companies(
+    pub(in crate::companies_repo) async fn delete_referenced_companies(
         conn: &mut PgConnection,
         team: Uuid,
+        companies: &[Uuid],
     ) -> Result<(), CrmError> {
         let ids = sqlx::query_scalar!(
-            r#"DELETE FROM crm_companies co WHERE co.team_id=$1 AND co.email_sync=TRUE AND co.manually_created=FALSE
-               AND NOT EXISTS(SELECT 1 FROM crm_contacts WHERE company_id=co.id) RETURNING id"#,
-            team
-        ).fetch_all(&mut *conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            "DELETE FROM crm_companies WHERE id = ANY($1) RETURNING id",
+            companies
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         if !ids.is_empty() {
             Self::invalidate_email_previews(conn, team).await?;
         }

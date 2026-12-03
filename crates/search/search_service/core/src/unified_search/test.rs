@@ -268,7 +268,10 @@ fn search(crm: bool) -> UnifiedSearch<Resolved> {
                 crm,
                 crm_company_filters: CrmCompanyFilters::default(),
                 from_me: None,
+                mail_from: Vec::new(),
             },
+            left_out: Default::default(),
+            organizer_calendars: Default::default(),
         }),
     }
 }

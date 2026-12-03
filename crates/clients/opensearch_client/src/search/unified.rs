@@ -74,6 +74,8 @@ impl From<UnifiedSearchArgs> for DocumentSearchArgs {
             excluded_sub_types: args.document_search_args.excluded_sub_types,
             mode: args.document_search_args.mode,
             property_filters: args.document_search_args.property_filters,
+            excluded_property_filters: args.document_search_args.excluded_property_filters,
+            excluded_owner_ids: args.document_search_args.excluded_owner_ids,
             tag_groups: args.document_search_args.tag_groups,
             term_matching: args.document_search_args.term_matching,
         }
@@ -142,6 +144,7 @@ impl From<UnifiedSearchArgs> for ChannelMessageSearchArgs {
             thread_ids: args.channel_message_search_args.thread_ids,
             mentions: args.channel_message_search_args.mentions,
             sender_ids: args.channel_message_search_args.sender_ids,
+            excluded_sender_ids: args.channel_message_search_args.excluded_sender_ids,
         }
     }
 }
@@ -176,6 +179,7 @@ impl From<UnifiedSearchArgs> for CallRecordSearchArgs {
             call_ids: args.call_record_search_args.call_ids,
             channel_ids: args.call_record_search_args.channel_ids,
             speaker_ids: args.call_record_search_args.speaker_ids,
+            excluded_speaker_ids: args.call_record_search_args.excluded_speaker_ids,
             tag_groups: args.call_record_search_args.tag_groups,
             mode: args.call_record_search_args.mode,
         }
@@ -212,6 +216,11 @@ impl From<UnifiedSearchArgs> for CalendarEventSearchArgs {
             link_ids: args.calendar_event_search_args.link_ids,
             statuses: args.calendar_event_search_args.statuses,
             organizer_emails: args.calendar_event_search_args.organizer_emails,
+            organizer_calendars: args.calendar_event_search_args.organizer_calendars,
+            excluded_organizer_emails: args.calendar_event_search_args.excluded_organizer_emails,
+            excluded_organizer_calendars: args
+                .calendar_event_search_args
+                .excluded_organizer_calendars,
             attendee_emails: args.calendar_event_search_args.attendee_emails,
             tag_groups: args.calendar_event_search_args.tag_groups,
         }
@@ -659,13 +668,14 @@ fn entity_name_clause<'a>(entity: &OpenSearchEntityType) -> QueryType<'a> {
     clause.build().into()
 }
 
-/// Whether the search lists channel senders' messages with no word.
+/// Whether the search lists channel senders' messages with no word, or
+/// every message but those of the senders left out.
 fn lists_senders_alone(args: &UnifiedSearchArgs) -> bool {
     let channels = &args.channel_message_search_args;
     args.search_indices
         .contains(&OpenSearchEntityType::Channels)
         && channels.terms.is_empty()
-        && !channels.sender_ids.is_empty()
+        && !(channels.sender_ids.is_empty() && channels.excluded_sender_ids.is_empty())
 }
 
 #[tracing::instrument(skip(args), err)]

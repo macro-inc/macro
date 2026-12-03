@@ -289,6 +289,7 @@ members = [
   "crates/comms/external_chat/core",
   "crates/comms/external_chat/inbound",
   "crates/comms/external_chat/outbound",
+  "crates/comms/media_shape",
   "crates/comms/messages",
   "crates/comms/messages/core",
   "crates/comms/messages/inbound",
@@ -306,10 +307,6 @@ members = [
   "crates/databases/database_sql_runner/core",
   "crates/databases/database_sql_runner/inbound",
   "crates/databases/database_sql_wasm",
-  "crates/databases/database_syncs",
-  "crates/databases/database_syncs/core",
-  "crates/databases/database_syncs/inbound",
-  "crates/databases/database_syncs/outbound",
   "crates/databases/database_webhooks",
   "crates/databases/database_webhooks/core",
   "crates/databases/database_webhooks/inbound",
@@ -1322,10 +1319,6 @@ database_sql_engine = { path = "crates/databases/database_sql_engine" }
 database_sql_runner = { path = "crates/databases/database_sql_runner" }
 database_sql_runner_core = { path = "crates/databases/database_sql_runner/core", default-features = false }
 database_sql_runner_inbound = { path = "crates/databases/database_sql_runner/inbound", default-features = false }
-database_syncs = { path = "crates/databases/database_syncs" }
-database_syncs_core = { path = "crates/databases/database_syncs/core", default-features = false }
-database_syncs_inbound = { path = "crates/databases/database_syncs/inbound", default-features = false }
-database_syncs_outbound = { path = "crates/databases/database_syncs/outbound", default-features = false }
 database_webhooks = { path = "crates/databases/database_webhooks" }
 database_webhooks_core = { path = "crates/databases/database_webhooks/core", default-features = false }
 database_webhooks_inbound = { path = "crates/databases/database_webhooks/inbound", default-features = false }
@@ -1577,6 +1570,7 @@ mcp_chatgpt_service_url = { path = "crates/service_urls/mcp_chatgpt_service_url"
 mcp_public_url = { path = "crates/service_urls/mcp_public_url" }
 mcp_service_url = { path = "crates/service_urls/mcp_service_url" }
 mcp_toolset = { path = "crates/ai/mcp_toolset" }
+media_shape = { path = "crates/comms/media_shape" }
 memory = { path = "crates/ai/memory" }
 memory_core = { path = "crates/ai/memory/core", default-features = false }
 memory_inbound = { path = "crates/ai/memory/inbound", default-features = false }

@@ -31,7 +31,7 @@ use super::models::{
     CalendarSyncFailure, CalendarSyncHealth, CalendarSyncStatus, DisconnectedCalendar,
     DueCalendarReminder, EventDetails, GoogleCalendarSyncSnapshot, GoogleEventSyncBatch,
     GoogleScopeSet, GoogleSyncPlan, GoogleWatchChannel, GoogleWatchConfig, GuestPolicy,
-    MeetingCopy, OccurrenceListing, OccurrenceRange, OwnedInbox, ProviderCalendar,
+    MeetingCopy, OccurrenceListing, OccurrenceRange, OwnOrganizers, OwnedInbox, ProviderCalendar,
     ProviderCalendarTarget, StoredGoogleCalendar, TeamOutOfOffice, VisibleCalendar,
 };
 use super::time_zone::{ResolvedTimeZone, TimeZoneFacts, TimeZoneSettings, TimeZoneSettingsChange};
@@ -536,6 +536,17 @@ pub trait CalendarEventLabelReader: Send + Sync + 'static {
         requester_id: &'a str,
         event_ids: &'a [Uuid],
     ) -> BoxFuture<'a, Result<HashMap<Uuid, EventLabels>, Report>>;
+
+    /// The organizers of the events the requester made: the address of each
+    /// of their own inboxes, and the Google group calendars those inboxes can
+    /// write, whose events are theirs only when they created them. A
+    /// calendar whose id is a person's address (a colleague's primary
+    /// calendar shared with edit rights) is never theirs, and delegated
+    /// inboxes are not theirs either.
+    fn own_organizers<'a>(
+        &'a self,
+        requester_id: &'a str,
+    ) -> BoxFuture<'a, Result<OwnOrganizers, Report>>;
 }
 
 /// Inbound service port for querying calendar occurrence projections.

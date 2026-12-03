@@ -61,6 +61,8 @@ outbound = [
 ]
 ports = ["entity_access/ports", "crm_core/ports"]
 search = ["ports", "crm_core/search"]
+# The CRM Trash's expiry, for the deleted-item poller. Pulls only sqlx.
+trash_purge = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }

@@ -121,6 +121,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/clients/turso-opfs": "not_hexagonal",
     "crates/comms/comms_db_client": "not_hexagonal",
     "crates/comms/connection": "no_inbound",
+    "crates/comms/media_shape": "not_hexagonal",
     "crates/comms/mention_utils": "not_hexagonal",
     "crates/databases/database_sql_engine": "not_hexagonal",
     "crates/databases/database_sql_runner": "no_outbound",

@@ -1,4 +1,5 @@
 use super::*;
+use crate::models::{MediaKind, MediaShape};
 
 fn png(width: u32, height: u32) -> Vec<u8> {
     let mut bytes = Vec::new();

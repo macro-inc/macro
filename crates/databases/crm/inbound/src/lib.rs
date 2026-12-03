@@ -23,3 +23,7 @@ pub mod pipeline_workflows;
 /// Merge review and commit routes.
 #[cfg(feature = "axum")]
 pub mod record_merge;
+
+/// Removing what one mailbox alone added, and the CRM Trash.
+#[cfg(feature = "axum")]
+pub mod mailbox_removal;

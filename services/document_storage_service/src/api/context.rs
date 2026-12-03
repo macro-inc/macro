@@ -251,6 +251,15 @@ pub(crate) type DssMergeState = crm::inbound::record_merge::MergeRouterState<
     AuthorizationService,
 >;
 
+pub(crate) type DssRemovalService = crm::domain::mailbox_removal::service::MailboxRemovalService<
+    crm::outbound::companies_repo::CompaniesRepositoryImpl,
+>;
+pub(crate) type DssRemovalState = crm::inbound::mailbox_removal::RemovalRouterState<
+    DssRemovalService,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 pub(crate) type DssCrmState = crm::inbound::axum_router::CrmRouterState<
     DssCrmService,
     DssCrmStageService,
@@ -1186,6 +1195,7 @@ pub(crate) struct ApiContext {
     pub pipeline_state: DssPipelineState,
     pub pipeline_workflow_state: DssPipelineWorkflowState,
     pub merge_state: DssMergeState,
+    pub removal_state: DssRemovalState,
 }
 
 env_var! {
@@ -1218,6 +1228,9 @@ impl FromRef<ApiContext> for PropertiesHandlerState {
 
 impl From<&ApiContext> for SearchHandlerState<PgSearchAdapters> {
     fn from(ctx: &ApiContext) -> Self {
+        let calendar_event_labels = Arc::new(CalendarService::new(PgCalendarRepository::new(
+            ctx.readonly_db.0.clone(),
+        ))) as Arc<dyn CalendarEventLabelReader>;
         SearchHandlerState {
             db: ctx.readonly_db.clone(),
             crm_db: ctx.db.clone(),
@@ -1227,9 +1240,7 @@ impl From<&ApiContext> for SearchHandlerState<PgSearchAdapters> {
             entity_access_service: ctx.entity_access_service.clone(),
             authorization_state: ctx.authorization_state.clone(),
             calendar_search_enabled: ctx.config.calendar_search_enabled,
-            calendar_event_labels: Arc::new(CalendarService::new(PgCalendarRepository::new(
-                ctx.readonly_db.0.clone(),
-            ))) as Arc<dyn CalendarEventLabelReader>,
+            calendar_event_labels: calendar_event_labels.clone(),
             term_matching_rollout: ctx.search_term_matching.clone(),
             search_lanes: ctx.search_lanes.clone(),
             api_key_search_buckets: ctx.api_key_search_buckets.clone(),
@@ -1246,6 +1257,7 @@ impl From<&ApiContext> for SearchHandlerState<PgSearchAdapters> {
                 ))
                     as Arc<dyn AgentSessionSearchMetadataService>,
                 people_names: ctx.search_people_names.clone(),
+                calendar_event_labels,
             },
         }
     }

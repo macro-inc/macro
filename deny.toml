@@ -243,7 +243,6 @@ deny = [
     "convert_service",           # process_message span status tests only (dev-dependency)
     "cursor_cloud_agents",       # Standalone ACP binary logging; stdout is the protocol, so macro_entrypoint cannot own it
     "dictation",                 # Metadata tracing and content-redaction tests only
-    "database_syncs",            # Source-content log leak tests only (dev-dependency)
     "document_storage_service",  # GraphQL telemetry span and log tests only (dev-dependency)
     "documents",                 # Dev logging only
     "email",                     # Dev logging only
@@ -306,7 +305,6 @@ deny = [
     "agent_inmem_core",          # Span tests of `agent_inmem` (dev-dependency)
     "calendar_events_outbound",  # Span tests of `calendar_events` (dev-dependency)
     "channels_outbound",         # Span tests of `channels` (dev-dependency)
-    "database_syncs_outbound",   # Span tests of `database_syncs` (dev-dependency)
     "email_core",                # Span tests of `email` (dev-dependency and its test-utils feature)
     "email_outbound",            # Span tests of `email` (dev-dependency)
     "granola_sync_outbound",     # Span tests of `granola_sync` (dev-dependency)

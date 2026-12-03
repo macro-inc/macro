@@ -6,6 +6,8 @@
 #[cfg(test)]
 mod test;
 
+use std::collections::BTreeSet;
+
 use bot_id::{BotId, BotIdStr};
 use chrono::DateTime;
 use futures::future;
@@ -16,8 +18,9 @@ use livekit_api::services::room::{CreateRoomOptions, RoomClient};
 use livekit_api::services::{ServiceError, TwirpError, TwirpErrorCode};
 use livekit_api::webhooks::WebhookReceiver;
 use livekit_protocol::{
-    AudioCodec, CreateAgentDispatchRequest, EgressInfo, EgressStatus, EncodedFileOutput,
-    EncodedFileType, S3Upload, TrackSource, VideoCodec, encoded_file_output, participant_info,
+    AgentDispatch, AudioCodec, CreateAgentDispatchRequest, EgressInfo, EgressStatus,
+    EncodedFileOutput, EncodedFileType, ParticipantInfo, S3Upload, TrackSource, VideoCodec,
+    encoded_file_output, participant_info,
 };
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -498,8 +501,12 @@ impl CallRtcClient for LivekitRtcClient {
 
     #[tracing::instrument(err, skip(self))]
     async fn stop_egress(&self, egress_id: &str) -> anyhow::Result<()> {
-        self.egress_client.stop_egress(egress_id).await?;
-        Ok(())
+        match self.egress_client.stop_egress(egress_id).await {
+            Ok(_) => Ok(()),
+            // Stopping again, or after the recorder finished on its own.
+            Err(error) if is_egress_already_ended(&error) => Ok(()),
+            Err(error) => Err(error.into()),
+        }
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -518,6 +525,64 @@ impl CallRtcClient for LivekitRtcClient {
 
         tracing::info!(room_name, agent_name, "dispatched transcription agent");
         Ok(())
+    }
+
+    #[tracing::instrument(
+        err,
+        skip(self),
+        fields(dispatches = tracing::field::Empty, agents = tracing::field::Empty)
+    )]
+    async fn stop_transcription(&self, room_name: &str) -> anyhow::Result<()> {
+        let Some(agent_name) = &self.transcription_agent_name else {
+            return Ok(());
+        };
+        let dispatches = match self.agent_dispatch_client.list_dispatch(room_name).await {
+            Ok(dispatches) => dispatches,
+            Err(error) if is_not_found(&error) => return Ok(()),
+            Err(error) => return Err(error.into()),
+        };
+        let dispatches: Vec<_> = dispatches
+            .into_iter()
+            .filter(|dispatch| &dispatch.agent_name == agent_name)
+            .collect();
+        // Cancel the dispatch first, so LiveKit doesn't start the agent again
+        // when its job ends; deleting it also ends the jobs it started.
+        for dispatch in &dispatches {
+            ignore_not_found(
+                self.agent_dispatch_client
+                    .delete_dispatch(&dispatch.id, room_name)
+                    .await
+                    .map(drop),
+            )?;
+        }
+        let participants = match self.room_client.list_participants(room_name).await {
+            Ok(participants) => participants,
+            Err(error) if is_not_found(&error) => Vec::new(),
+            Err(error) => return Err(error.into()),
+        };
+        // Disconnect the agents as well, rather than trust the job to end.
+        let agents = transcription_agent_identities(&dispatches, &participants);
+        tracing::Span::current()
+            .record("dispatches", dispatches.len())
+            .record("agents", agents.len());
+        for identity in &agents {
+            ignore_not_found(
+                self.room_client
+                    .remove_participant(room_name, identity)
+                    .await,
+            )?;
+        }
+        Ok(())
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    async fn announce_recording_stopped(&self, room_name: &str) -> anyhow::Result<()> {
+        ignore_not_found(
+            self.room_client
+                .update_room_metadata(room_name, RECORDING_STOPPED_ROOM_METADATA)
+                .await
+                .map(drop),
+        )
     }
 
     fn verify_access_token(&self, token: &str) -> anyhow::Result<VerifiedRingToken> {
@@ -609,6 +674,44 @@ fn is_not_found(error: &ServiceError) -> bool {
         error,
         ServiceError::Twirp(TwirpError::Twirp(code)) if code.code == TwirpErrorCode::NOT_FOUND
     )
+}
+
+/// A stop for an egress that has already ended: LiveKit answers that it is
+/// no longer active, or that it doesn't know it.
+fn is_egress_already_ended(error: &ServiceError) -> bool {
+    matches!(
+        error,
+        ServiceError::Twirp(TwirpError::Twirp(code))
+            if code.code == TwirpErrorCode::NOT_FOUND
+                || code.code == TwirpErrorCode::FAILED_PRECONDITION
+    )
+}
+
+/// Room metadata that tells every client in the room, including guests and
+/// whoever connects later, that the recording stopped. Call rooms carry no
+/// other metadata. The web app reads `recordingStopped`.
+const RECORDING_STOPPED_ROOM_METADATA: &str = r#"{"recordingStopped":true}"#;
+
+/// The room participants the transcription agent's dispatches put there:
+/// each job's agent, and any other LiveKit agent in the room, since only the
+/// transcription agent is dispatched to call rooms.
+fn transcription_agent_identities(
+    dispatches: &[AgentDispatch],
+    participants: &[ParticipantInfo],
+) -> BTreeSet<String> {
+    let jobs = dispatches
+        .iter()
+        .filter_map(|dispatch| dispatch.state.as_ref())
+        .flat_map(|state| &state.jobs)
+        .filter_map(|job| job.state.as_ref())
+        .map(|state| state.participant_identity.clone());
+    let agents = participants
+        .iter()
+        .filter(|participant| participant.kind == participant_info::Kind::Agent as i32)
+        .map(|participant| participant.identity.clone());
+    jobs.chain(agents)
+        .filter(|identity| !identity.is_empty())
+        .collect()
 }
 
 const EGRESS_ENDED_EVENT: &str = "egress_ended";

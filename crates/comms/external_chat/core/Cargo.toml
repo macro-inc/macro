@@ -8,9 +8,8 @@ version = "0.1.0"
 ports = [
   "dep:async-trait",
   "dep:entity_access_core",
-  "dep:image",
   "dep:macro_user_id",
-  "dep:nom",
+  "dep:media_shape",
   "dep:rootcause",
   "dep:sha2",
   "entity_access_core/ports",
@@ -30,9 +29,8 @@ async-trait = { workspace = true, optional = true }
 chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false, optional = true }
 entity_kind = { workspace = true }
-image = { workspace = true, optional = true }
 macro_user_id = { workspace = true, optional = true }
-nom = { workspace = true, optional = true }
+media_shape = { workspace = true, optional = true }
 permissions_types = { workspace = true }
 rootcause = { workspace = true, optional = true }
 serde = { workspace = true }
@@ -43,3 +41,7 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
+
+
+[dev-dependencies]
+image = { workspace = true }

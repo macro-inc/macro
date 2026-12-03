@@ -372,6 +372,14 @@ impl agent_session_core::ports::SessionTurnObserver for SignallingTurnObserver {
     fn runtime_closed(&self, id: AgentSessionId) {
         agent_session_core::ports::SessionTurnObserver::runtime_closed(&self.harness, id);
     }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        agent_session_core::ports::SessionTurnObserver::runtime_credential(
+            &self.harness,
+            id,
+            stale,
+        );
+    }
 }
 
 /// The test's half of [`SignallingTurnObserver`], plus the lifecycle facts

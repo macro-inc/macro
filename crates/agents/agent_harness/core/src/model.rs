@@ -691,6 +691,14 @@ pub enum HarnessCommand {
         /// Why the actor stopped.
         reason: String,
     },
+    /// The runtime reported whether the agent it runs for this session still
+    /// holds a replaced Macro credential: record it on the session. Run on
+    /// the session's worker so it lands after the bind that cleared it.
+    /// Internal, like [`Self::Turn`].
+    RuntimeCredential {
+        /// `true` while the running agent holds a replaced credential.
+        stale: bool,
+    },
     /// A tool call in the session's running turn started or stopped waiting
     /// for the owner's approval. Sent by the approval service from whichever
     /// replica held the call, and forwarded to the one managing the session,

@@ -16,6 +16,7 @@ mod permission_refresh;
 mod presentation;
 mod quota;
 mod runtime_access;
+mod runtime_credential;
 mod user_cleanup;
 mod warm;
 

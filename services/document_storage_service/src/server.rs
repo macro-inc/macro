@@ -1719,6 +1719,15 @@ async fn run_server() -> anyhow::Result<()> {
             messages::outbound::entity_access_audience::EntityAccessMessageReferences(
                 (*entity_access_service).clone(),
             ),
+        )
+        .with_media_sizes(
+            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+                static_file_service_client::StaticFileServiceClient::with_timeout(
+                    config.internal_api_key.to_string(),
+                    StaticFileServiceUrl::new()?.to_string(),
+                    std::time::Duration::from_secs(10),
+                ),
+            ),
         ),
     );
     let message_commands: Arc<dyn messages::domain::api::MessageCommands> = message_service.clone();
@@ -2143,6 +2152,16 @@ async fn run_server() -> anyhow::Result<()> {
             db.clone(),
             entity_access_service.clone(),
         )))
+        .with_notices(Arc::new(crm::outbound::record_merge::SharingNotices(
+            notification_ingress_service.clone(),
+        ))),
+    );
+
+    // Tells a member when an admin stops their mailbox sharing.
+    let removal_service = Arc::new(
+        crm::domain::mailbox_removal::service::MailboxRemovalService::new(
+            crm::outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
+        )
         .with_notices(Arc::new(crm::outbound::record_merge::SharingNotices(
             notification_ingress_service.clone(),
         ))),
@@ -2988,6 +3007,7 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_service.clone(),
         )
         .with_merge_service(merge_service.clone(), entity_access_service.clone())
+        .with_removal_service(removal_service.clone(), entity_access_service.clone())
         .with_pipeline_service(pipeline_service.clone(), entity_access_service.clone()),
         graphql_initiative_context: graphql_initiative::InitiativeGraphqlContext::new(
             initiative_service.clone(),
@@ -3205,6 +3225,11 @@ async fn run_server() -> anyhow::Result<()> {
         },
         merge_state: crm::inbound::record_merge::MergeRouterState {
             merges: merge_service,
+            entity_access: entity_access_service.clone(),
+            authorization: authorization_state.clone(),
+        },
+        removal_state: crm::inbound::mailbox_removal::RemovalRouterState {
+            removals: removal_service,
             entity_access: entity_access_service.clone(),
             authorization: authorization_state.clone(),
         },

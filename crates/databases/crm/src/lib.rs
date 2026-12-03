@@ -23,6 +23,7 @@ pub use crm_inbound as inbound;
     feature = "search",
     feature = "lookup",
     feature = "email_discovery",
-    feature = "call_link"
+    feature = "call_link",
+    feature = "trash_purge"
 ))]
 pub use crm_outbound as outbound;

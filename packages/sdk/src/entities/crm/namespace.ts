@@ -10,6 +10,10 @@ import type {
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { CrmEmailPrivacyNamespace } from '../crm-email-privacy/email-privacy';
+import {
+  CrmSharedMailboxNamespace,
+  CrmTrashNamespace,
+} from '../crm-mailbox-removal/mailbox-removal';
 import { CrmMergeNamespace } from '../crm-merges/merges';
 import type { Document } from '../documents/document';
 import type { SearchOpts } from '../search/options';
@@ -48,10 +52,18 @@ export class CrmNamespace {
   /** Pipelines, their records and sharing settings. */
   readonly pipelines: PipelineNamespace;
 
+  /** Mailboxes that share with CRM, and removing what one added. */
+  readonly sharedMailboxes: CrmSharedMailboxNamespace;
+
+  /** What mailbox removals took out of CRM, kept 30 days. */
+  readonly trash: CrmTrashNamespace;
+
   constructor(private readonly client: MacroClient) {
     this.pipelines = new PipelineNamespace(client);
     this.emailPrivacy = new CrmEmailPrivacyNamespace(client);
     this.merges = new CrmMergeNamespace(client);
+    this.sharedMailboxes = new CrmSharedMailboxNamespace(client);
+    this.trash = new CrmTrashNamespace(client);
   }
 
   /**

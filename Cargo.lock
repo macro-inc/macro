@@ -748,6 +748,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "subtle",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -1302,7 +1303,6 @@ dependencies = [
  "cursor_api_key",
  "cursor_cloud_agents",
  "database_sql_runner",
- "database_syncs",
  "databases",
  "datastore_env_vars",
  "dcs_types",
@@ -8070,13 +8070,14 @@ dependencies = [
  "macro_aws_config",
  "macro_config",
  "macro_cors",
- "macro_db_client",
+ "macro_db_migrator",
  "macro_entrypoint",
  "macro_env",
  "macro_env_var",
  "macro_middleware",
  "macro_queues",
  "macro_uuid",
+ "model_owner",
  "nix 0.29.0",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -8097,6 +8098,7 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "tracing-subscriber",
+ "url",
  "utoipa",
  "utoipa-swagger-ui",
  "workspace-hack",
@@ -9099,103 +9101,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "database_syncs"
-version = "0.1.0"
-dependencies = [
- "database_syncs_core",
- "database_syncs_inbound",
- "database_syncs_outbound",
- "workspace-hack",
-]
-
-[[package]]
-name = "database_syncs_core"
-version = "0.1.0"
-dependencies = [
- "call_core",
- "chrono",
- "databases_core",
- "databases_types",
- "entity_access_core",
- "import_notion_core",
- "macro_user_id",
- "opentelemetry",
- "rootcause",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "strum 0.27.2",
- "thiserror 2.0.18",
- "tokio",
- "tracing",
- "tracing-opentelemetry",
- "utoipa",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "database_syncs_inbound"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "axum",
- "call_core",
- "chrono",
- "database_syncs_core",
- "databases_core",
- "databases_types",
- "entity_access_core",
- "entity_access_inbound",
- "import_notion_core",
- "macro_authorization",
- "macro_user_id",
- "model_error_response",
- "rootcause",
- "serde",
- "serde_json",
- "thiserror 2.0.18",
- "tokio",
- "tokio-util",
- "tracing",
- "utoipa",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
-name = "database_syncs_outbound"
-version = "0.1.0"
-dependencies = [
- "async-trait",
- "call",
- "chrono",
- "database_syncs_core",
- "databases",
- "databases_types",
- "entity_access",
- "granola_sync",
- "hex",
- "import_notion",
- "macro_db_migrator",
- "macro_event_broker",
- "macro_user_id",
- "macro_uuid",
- "opentelemetry",
- "rootcause",
- "serde",
- "serde_json",
- "sqlx",
- "teams",
- "tokio",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "database_webhooks"
 version = "0.1.0"
 dependencies = [
@@ -9562,6 +9467,7 @@ dependencies = [
  "aws-sdk-sqs",
  "aws_lambda_events",
  "chrono",
+ "crm",
  "documents",
  "folder",
  "futures",
@@ -12113,7 +12019,7 @@ dependencies = [
  "entity_kind",
  "image",
  "macro_user_id",
- "nom 8.0.0",
+ "media_shape",
  "permissions_types",
  "rootcause",
  "serde",
@@ -16649,6 +16555,7 @@ dependencies = [
  "document_sub_type",
  "filter_ast",
  "item_filters",
+ "model_owner",
  "predicate-index",
  "system_properties",
  "thiserror 2.0.18",
@@ -18611,6 +18518,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7ebb8d8732c6a6df3d8f032a82911cfc747e00efb95cc46e8d0acd5b5b88570c"
 
 [[package]]
+name = "media_shape"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "nom 8.0.0",
+ "workspace-hack",
+]
+
+[[package]]
 name = "memchr"
 version = "2.8.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -18859,11 +18775,13 @@ dependencies = [
  "entity_access",
  "entity_access_outbound",
  "entity_kind",
+ "image",
  "macro_db_client",
  "macro_db_migrator",
  "macro_event_broker",
  "macro_user_id",
  "macro_uuid",
+ "media_shape",
  "message_id",
  "messages_core",
  "model_notifications",
@@ -18877,10 +18795,12 @@ dependencies = [
  "serde_json",
  "shared_types",
  "sqlx",
+ "static_file_service_client",
  "system_properties",
  "tokio",
  "tracing",
  "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -23650,7 +23570,7 @@ dependencies = [
 [[package]]
 name = "rs-libreoffice-bindings"
 version = "0.0.7"
-source = "git+https://github.com/macro-inc/rs-libreoffice-bindings?rev=056a40ddfac1d9650be30b9f0b4b934e9266c7dc#056a40ddfac1d9650be30b9f0b4b934e9266c7dc"
+source = "git+https://github.com/macro-inc/rs-libreoffice-bindings?rev=814a7638279aa1d5112d0e3f3d54b7732f47410f#814a7638279aa1d5112d0e3f3d54b7732f47410f"
 dependencies = [
  "bindgen",
  "cc",
@@ -24650,6 +24570,7 @@ version = "0.1.0"
 dependencies = [
  "agent_session",
  "async-trait",
+ "calendar_events_core",
  "channels",
  "contacts_core",
  "email_db_client",
@@ -24658,6 +24579,7 @@ dependencies = [
  "entity_kind",
  "favorites",
  "feature_flags",
+ "futures",
  "item_filters",
  "macro_db_migrator",
  "macro_user_id",
@@ -26738,6 +26660,8 @@ dependencies = [
  "anyhow",
  "bytes",
  "macro_aws_config",
+ "macro_tower_layers",
+ "nom 8.0.0",
  "reqwest 0.13.4",
  "serde",
  "serde_json",
@@ -27938,6 +27862,7 @@ dependencies = [
  "utoipa",
  "uuid",
  "workspace-hack",
+ "zeroize",
 ]
 
 [[package]]
@@ -28129,22 +28054,21 @@ version = "0.1.0"
 dependencies = [
  "agent_credentials",
  "agent_mailbox",
- "aws-sdk-kms",
  "chrono",
  "clap",
- "datastore_env_vars",
  "feature_flags",
- "macro_aws_config",
+ "macro_authorization",
  "macro_env_var",
  "macro_service_urls",
+ "macro_tower_layers",
  "macro_user_id",
+ "reqwest 0.13.4",
  "rootcause",
+ "serde",
  "sqlx",
  "team_agents",
- "thiserror 2.0.18",
  "tokio",
  "tracing",
- "uuid",
  "workspace-hack",
  "zeroize",
 ]

@@ -387,7 +387,9 @@ pub struct SaveEmailDraftInput {
     /// Sending inbox. Absent means the caller's primary inbox. Carried as a
     /// variable (not a header) so queued offline saves replay with it.
     pub link_id: Option<ID>,
-    /// Message this draft replies to, when it is a reply.
+    /// Message this draft replies to, when it is a reply: a server ID, or
+    /// the draft handle of a message sent from this client, resolved like
+    /// `draftId`.
     pub replying_to_id: Option<ID>,
     /// Provider-assigned draft ID, when the draft already exists upstream.
     pub provider_id: Option<String>,

@@ -9,7 +9,7 @@ use grouping_types::{GroupByField, GroupingConfig};
 use item_filters::ast::{
     EntityFilterAst, calendar_event::CalendarEventLiteral, chat::ChatLiteral,
     database::DatabaseLiteral, document::DocumentLiteral, form::FormLiteral,
-    project::ProjectLiteral,
+    project::ProjectLiteral, share_source::ShareSource,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -504,6 +504,138 @@ async fn grouped_requests_leave_out_broad_database_and_form_listings(pool: PgPoo
         .await,
         vec![("database".to_owned(), 1, ROADMAP)],
         "a folder names its databases; the broad form listing stays out"
+    );
+}
+
+#[sqlx::test(fixtures("test/drive.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn share_source_splits_databases_and_forms_by_the_grant_on_them(pool: PgPool) {
+    let shared_with_me = |source| {
+        Expr::and(
+            Expr::and(
+                Expr::val(DatabaseLiteral::Include),
+                Expr::is_not(Expr::val(DatabaseLiteral::Owner(
+                    Owner::from_principal_str("macro|viewer@drive.test").unwrap(),
+                ))),
+            ),
+            Expr::val(DatabaseLiteral::ShareSource(source)),
+        )
+    };
+    assert_eq!(
+        databases(&pool, viewer(), shared_with_me(ShareSource::Direct)).await,
+        vec![BUDGET],
+        "a grant naming the viewer is direct; one through a form over the \
+         database is no share of the database"
+    );
+    assert_eq!(
+        databases(&pool, viewer(), shared_with_me(ShareSource::TeamOrChannel)).await,
+        vec![HIRING]
+    );
+    assert_eq!(
+        databases(
+            &pool,
+            viewer(),
+            Expr::or(
+                Expr::val(DatabaseLiteral::ShareSource(ShareSource::Direct)),
+                Expr::val(DatabaseLiteral::ShareSource(ShareSource::TeamOrChannel)),
+            ),
+        )
+        .await,
+        vec![HIRING, BUDGET, ROADMAP],
+        "under OR, each literal checks its own grants"
+    );
+    assert_eq!(
+        databases(
+            &pool,
+            viewer(),
+            Expr::and(
+                include(),
+                Expr::is_not(Expr::val(DatabaseLiteral::ShareSource(ShareSource::Direct))),
+            ),
+        )
+        .await,
+        vec![INTAKE, HIRING],
+        "a negated literal keeps what no direct grant reaches"
+    );
+
+    let forms = |source| {
+        page_ids(
+            &pool,
+            viewer(),
+            SimpleSortMethod::UpdatedAt,
+            drive_of(
+                None,
+                Some(Expr::and(
+                    Expr::val(FormLiteral::Include),
+                    Expr::val(FormLiteral::ShareSource(source)),
+                )),
+            ),
+        )
+    };
+    assert_eq!(
+        forms(ShareSource::Direct).await,
+        vec![FEEDBACK, INTAKE_FORM, FEATURE_REQUESTS],
+        "every grant the viewer holds on these forms names them"
+    );
+    assert!(forms(ShareSource::TeamOrChannel).await.is_empty());
+}
+
+#[sqlx::test(fixtures("test/drive.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn share_source_on_databases_binds_beside_a_document_share_source(pool: PgPool) {
+    // Each arm names its own share source: the arrays are bound once and
+    // every arm reads them at the same slots.
+    let filter = EntityFilterAst {
+        document_filter: Some(Arc::new(Expr::and(
+            Expr::val(DocumentLiteral::Id(Uuid::nil())),
+            Expr::val(DocumentLiteral::ShareSource(ShareSource::Direct)),
+        ))),
+        ..drive_of(
+            Some(Expr::and(
+                include(),
+                Expr::val(DatabaseLiteral::ShareSource(ShareSource::TeamOrChannel)),
+            )),
+            Some(Expr::and(
+                Expr::val(FormLiteral::Include),
+                Expr::val(FormLiteral::ShareSource(ShareSource::Direct)),
+            )),
+        )
+    };
+    for sort in [
+        SimpleSortMethod::UpdatedAt,
+        SimpleSortMethod::CreatedAt,
+        SimpleSortMethod::ViewedUpdated,
+    ] {
+        let mut ids = page_ids(&pool, viewer(), sort, filter.clone()).await;
+        ids.sort();
+        assert_eq!(
+            ids,
+            vec![HIRING, FEATURE_REQUESTS, INTAKE_FORM, FEEDBACK],
+            "{sort:?}"
+        );
+    }
+
+    let named = [ROADMAP, BUDGET, HIRING, INTAKE]
+        .into_iter()
+        .map(|id| Expr::val(DatabaseLiteral::Id(id)))
+        .reduce(Expr::or)
+        .unwrap();
+    assert_eq!(
+        grouped_by_kind(
+            &pool,
+            Expr::and(
+                named,
+                Expr::val(DatabaseLiteral::ShareSource(ShareSource::Direct)),
+            ),
+            Expr::and(
+                Expr::val(FormLiteral::Id(FEEDBACK)),
+                Expr::val(FormLiteral::ShareSource(ShareSource::TeamOrChannel)),
+            ),
+        )
+        .await,
+        vec![
+            ("database".to_owned(), 2, BUDGET),
+            ("database".to_owned(), 2, ROADMAP),
+        ],
+        "grouped queries bind the arrays at their own slots"
     );
 }
 

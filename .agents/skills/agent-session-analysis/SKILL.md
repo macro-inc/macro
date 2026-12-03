@@ -23,6 +23,10 @@ Two sources, used together:
   `agent.acp.prompt` and `agent.turn`. The fields are listed in
   `crates/agents/agent_session/README.md`. Spans are sampled and kept 15 days; a
   missing span proves nothing. `--datadog` merges them into the viewer.
+  An agent teammate's own wakes, scripts, browser steps and CAPTCHA solves
+  are `service:macro-agent`, named by `resource_name`: start from
+  `@agent.wake_id:<id>` or `@computer_id:<uuid>` (packages/teammate
+  `ARCHITECTURE.md`, "Traces").
 
 ## One session
 

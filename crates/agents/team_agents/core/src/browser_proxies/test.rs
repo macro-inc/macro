@@ -161,6 +161,7 @@ impl TeamAgentRepository for World {
                 job_description: String::new(),
                 personality: String::new(),
                 voice: None,
+                portrait: None,
             },
             created_at: at(0),
             first_online_at: None,
@@ -1440,4 +1441,50 @@ async fn a_bad_proxy_that_passes_its_check_again_comes_back() {
         pool.own_network(agent_caller(ADA)).await.unwrap(),
         AgentBrowserNetwork::Residential { .. }
     ));
+}
+
+#[test]
+fn an_empty_or_exhausted_pool_is_a_state_not_a_failure() {
+    let counts = |usable, leased, waiting_asking| PoolCounts {
+        usable,
+        leased,
+        bad: 0,
+        lapsed: 0,
+        waiting: waiting_asking,
+        waiting_asking,
+    };
+    // No proxies at all: agents browse directly, by design.
+    assert_eq!(PoolState::of(counts(0, 0, 0)), PoolState::RunningLow);
+    assert_eq!(PoolState::of(counts(0, 0, 2)), PoolState::Exhausted);
+    assert_eq!(PoolState::of(counts(10, 10, 1)), PoolState::Exhausted);
+    assert_eq!(PoolState::of(counts(10, 8, 0)), PoolState::RunningLow);
+    assert_eq!(PoolState::of(counts(10, 2, 0)), PoolState::Healthy);
+    // Free proxies and asking waiters after the line was served: a defect.
+    assert_eq!(PoolState::of(counts(10, 2, 1)), PoolState::LineNotServed);
+}
+
+#[tokio::test]
+async fn an_empty_pool_with_an_asking_waiter_is_said_once_not_every_round() {
+    let (pool, _, _) = pool();
+    // Bob asks for a proxy from an empty pool: direct at once, in line.
+    assert_eq!(
+        pool.own_network(agent_caller(BOB)).await.unwrap(),
+        AgentBrowserNetwork::Direct {
+            reason: DirectReason::NoResidentialIp
+        }
+    );
+
+    let first = pool.round().await;
+    assert_eq!(PoolState::of(first.counts), PoolState::Exhausted);
+    assert_eq!(
+        pool.pool_state_changed(PoolState::of(first.counts)),
+        None,
+        "the round already noted the change"
+    );
+    pool.round().await;
+    assert_eq!(pool.pool_state_changed(PoolState::Exhausted), None);
+    assert_eq!(
+        pool.pool_state_changed(PoolState::Healthy),
+        Some(PoolState::Healthy)
+    );
 }

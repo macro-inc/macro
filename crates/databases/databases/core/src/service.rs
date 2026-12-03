@@ -48,12 +48,11 @@ use crate::models::{
     Database, DatabaseDetail, DatabaseError, DatabaseId, FirstTable, InferColumnType,
     InferColumnTypeOutcome, ListedDatabase, OpBatch, OptionId, PropertyDefinitionId,
     QueryDefinition, QueryId, RowId, RowRef, SavedQuery, SavedQueryError, SchemaError,
-    SharingError, SyncWriteFence, Table, TableDetail, TableId, TableVersion, ViewId, Viewer,
-    grant_writes,
+    SharingError, Table, TableDetail, TableId, TableVersion, ViewId, Viewer, grant_writes,
 };
 use crate::ports::{
     AccessDirectory, CellStore, ColumnDefinitionStore, DatabasesRepo, DatabasesService,
-    DatabasesSyncWrites, TableEventPublisher,
+    TableEventPublisher,
 };
 
 /// The name of the table every new database starts with, unless its creator
@@ -528,37 +527,6 @@ where
     }
 }
 
-impl<Repository, Definitions, Cells, Events, Access, Broker> DatabasesSyncWrites
-    for DatabasesServiceImpl<Repository, Definitions, Cells, Events, Access, Broker>
-where
-    Repository: DatabasesRepo,
-    Definitions: ColumnDefinitionStore,
-    Cells: CellStore,
-    Events: TableEventPublisher,
-    Access: AccessDirectory,
-    Broker: MacroEventBroker,
-{
-    // No `err`: a refusal quotes the cell value it refused, which here is a
-    // synced source's content. The caller records a content-free class.
-    #[tracing::instrument(
-        skip_all,
-        fields(fenced = fence.is_some(), ops = batch.ops.len(), refused = tracing::field::Empty)
-    )]
-    async fn apply_sync_ops(
-        &self,
-        receipt: EntityAccessReceipt<EditAccessLevel>,
-        viewer: Viewer,
-        batch: OpBatch,
-        fence: Option<SyncWriteFence>,
-    ) -> Result<Vec<databases_types::OpResult>, DatabaseError> {
-        let applied = self
-            .apply_sync_database_ops(receipt, viewer, batch, fence)
-            .await;
-        tracing::Span::current().record("refused", applied.is_err());
-        applied
-    }
-}
-
 impl<Repository, Definitions, Cells, Events, Access, Broker> DatabasesService
     for DatabasesServiceImpl<Repository, Definitions, Cells, Events, Access, Broker>
 where
@@ -870,7 +838,6 @@ where
             &viewer,
             &batch,
             &crate::journal::Restoration::default(),
-            None,
         )
         .await
     }

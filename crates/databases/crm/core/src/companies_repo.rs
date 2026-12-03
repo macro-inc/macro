@@ -534,25 +534,24 @@ pub trait CompaniesRepository:
         pairs: &[(uuid::Uuid, String)],
     ) -> impl Future<Output = Result<Vec<(uuid::Uuid, String)>, CrmError>> + Send;
 
-    /// Bulk counterpart to [`depopulate_contact`]: removes everything
-    /// the link contributed to a single team's CRM rows. In one
-    /// transaction:
-    ///   1. Delete every `crm_contact_sources` row whose `link_id`
-    ///      matches AND whose contact lives under `team_id`.
-    ///   2. Delete every `crm_contacts` row in `team_id` that has no
-    ///      remaining `crm_contact_sources` (orphaned by step 1 or by
-    ///      any earlier cleanup race).
-    ///   3. Delete every `crm_companies` row in `team_id` that has no
-    ///      remaining `crm_contacts` AND `email_sync = true`. Companies
-    ///      with `email_sync = false` are preserved so the team's
-    ///      explicit "off" choice survives the link teardown.
-    ///      `crm_domains` falls out via FK cascade.
+    /// Bulk counterpart to [`depopulate_contact`]: removes what the link
+    /// alone contributed to a single team's CRM rows. In one transaction:
+    ///   1. Find what only the link added and nobody worked on, by the
+    ///      rule a mailbox removal uses (`mailbox_removal/qualify.sql`):
+    ///      people whose only source is the link, and companies whose
+    ///      people all qualify. A record someone edited, noted, listed,
+    ///      favorited, set a reminder on or referenced is kept, and so are
+    ///      the people of a company kept for that reason. Archived
+    ///      companies and companies with `email_sync = false` are kept so
+    ///      the team's explicit "off" choice survives the link teardown.
+    ///   2. Delete those people, then those companies. `crm_domains`
+    ///      falls out via FK cascade.
+    ///   3. Delete the link's remaining `crm_contact_sources` rows under
+    ///      `team_id`: the records kept in step 1 lose the link's source.
     ///
     /// Scoping every query to `team_id` keeps the blast radius bounded
     /// — sources the link contributed to a *different* team (from a
-    /// prior membership) are untouched — and lets the orphan cleanup
-    /// run as a single SQL pass per layer instead of snapshotting
-    /// candidate ids into memory first.
+    /// prior membership) are untouched.
     ///
     /// Does NOT take per-`(team, domain)` advisory locks. A link can
     /// span many domains within a team, and a concurrent populate on
@@ -560,7 +559,7 @@ pub trait CompaniesRepository:
     /// membership change has propagated, so the race window is benign.
     ///
     /// Used by the `DepopulateCrmForUser` backfill step (fired when a
-    /// user is removed from a team).
+    /// user is removed from a team) and by mailbox deletion.
     fn depopulate_link_in_team(
         &self,
         team_id: &uuid::Uuid,
@@ -660,7 +659,9 @@ pub trait CompaniesRepository:
     /// callers can't reach a hidden contact or a contact under a
     /// hidden company. Returns [`CrmError::ContactNotFoundForTeam`]
     /// when the contact doesn't exist, belongs to another team, or is
-    /// hidden from the caller.
+    /// hidden from the caller. A renamed contact is marked
+    /// `manually_created`, as every other edit marks it: someone worked on
+    /// it, so removing a mailbox's records keeps it.
     ///
     /// [`get_contact_for_team`]: CompaniesRepository::get_contact_for_team
     fn set_contact_name(

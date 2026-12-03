@@ -256,11 +256,7 @@ export function ProjectTemplateControls(props: {
   return (
     <TemplateSelector
       {...pickerProps()}
-      disabled={
-        props.composer.pending() ||
-        props.composer.recovering() ||
-        props.definitions.loading()
-      }
+      disabled={props.composer.pending() || props.composer.recovering()}
     />
   );
 }

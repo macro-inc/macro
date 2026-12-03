@@ -638,7 +638,10 @@ the server still holds that message as a draft and refuses a reply to a draft.
 So a reply to a message this device is still delivering waits for it: the
 dispatcher submits the reply's send only once the target is delivered,
 cancelled or failed, and `draft-queue.ts` keeps the reply's latest save off the
-mutation queue until then.
+mutation queue until then. Both then name the target by the draft handle it was
+written under; the server resolves a reply target through the caller-scoped
+draft handle mapping, as it does the draft's own handle, and a sent message
+keeps its binding.
 Cancellation requested before any submission claim stays local; after a claim it
 requires authoritative server cancellation. The exception is a definitive inbox-access
 rejection of the first exclusive submission: the journal records local cancellation

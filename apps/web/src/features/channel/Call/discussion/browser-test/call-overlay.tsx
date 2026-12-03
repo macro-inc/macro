@@ -13,6 +13,7 @@ import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { QuickAccessProvider } from '@core/context/quickAccess/QuickAccessProvider';
@@ -40,6 +41,7 @@ import { CallOverlay } from '../../CallOverlay';
 import { ActiveCallHeader } from '../../views/ActiveCallHeader';
 import { ActiveCallPopover } from '../../views/ActiveCallPopover';
 import { CallMiniPlayer } from '../../views/CallMiniPlayer';
+import { RecordingConsentHost } from '../../views/RecordingConsentHost';
 import { CallDiscussionContent } from '../CallDiscussionContent';
 
 function SeedVolume() {
@@ -119,6 +121,7 @@ function Fixture() {
                             <CallFullscreenProvider
                               callId={() => 'fixture-call'}
                             >
+                              <RecordingConsentHost call={useCallContext()} />
                               <main
                                 class="h-screen bg-page text-ink"
                                 data-call-pin={activePin() ? 'pinned' : 'auto'}
@@ -207,6 +210,7 @@ function Fixture() {
                                   </Switch>
                                 </Suspense>
                               </main>
+                              <ToastRegion />
                             </CallFullscreenProvider>
                           </CallVolumeProvider>
                         </ChannelTabProvider>

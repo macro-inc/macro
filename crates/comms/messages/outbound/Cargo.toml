@@ -39,9 +39,17 @@ outbound = [
 ports = ["entity_access/ports", "messages_core/ports"]
 schema = ["channel_sender/schema", "messages_core/schema"]
 test-utils = ["ports", "messages_core/test-utils"]
+static_media = [
+  "dep:async-trait",
+  "dep:media_shape",
+  "dep:static_file_service_client",
+  "dep:tokio",
+  "ports",
+]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+async-trait = { workspace = true, optional = true }
 bot_id = { workspace = true }
 channel_sender = { workspace = true }
 chrono = { workspace = true }
@@ -51,6 +59,7 @@ entity_kind = { workspace = true, optional = true }
 macro_event_broker = { workspace = true, optional = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true, optional = true }
+media_shape = { workspace = true, optional = true }
 message_id = { workspace = true }
 messages_core = { workspace = true, default-features = false, features = ["ports"] }
 model_notifications = { workspace = true, optional = true }
@@ -63,7 +72,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 shared_types = { workspace = true, default-features = true, optional = true }
 sqlx = { workspace = true, optional = true }
+static_file_service_client = { workspace = true, optional = true }
 system_properties = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["time"], optional = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 
@@ -71,8 +82,10 @@ uuid = { workspace = true }
 async-trait = { workspace = true }
 entity_access = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
+image = { workspace = true }
 macro_db_client = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
 macro_uuid = { workspace = true }
 project = { workspace = true, features = ["postgres"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+wiremock = { workspace = true }

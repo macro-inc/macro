@@ -11,6 +11,9 @@ internal-auth-key-authenticated requests.
 - `src/lib.rs`: `StaticFileServiceClient`, constructed with the internal auth
   key and base URL; sets `x-internal-auth-key` on every request.
 - `src/put_file.rs`, `src/get_file.rs`, `src/delete_file.rs`: one request each.
+- `src/read_range.rs`: `read_file_range`, part of a file through the
+  distribution's `/file/{id}` with a `Range` header; a server that ignores the
+  range is read only as far as the range's end.
 
 ## Scope
 
@@ -20,10 +23,12 @@ internal-auth-key-authenticated requests.
 
 ## Boundaries
 
-- Depends on: `sfs_types`, `macro_aws_config`, `reqwest`.
+- Depends on: `sfs_types`, `macro_aws_config`, `macro_tower_layers` (trace
+  headers), `nom` (`Content-Range`), `reqwest`.
 - Used by: `services/document_storage_service`, `services/agent_harness_service`,
   `services/email_service`, `crates/comms/channels`, `crates/agents/cursor_cloud_agents`,
-  `crates/ai/agent_tools`, `crates/ai/image_generation`.
+  `crates/ai/agent_tools`, `crates/ai/image_generation`, `crates/comms/messages` (feature
+  `static_media`).
 
 ## Recipes
 

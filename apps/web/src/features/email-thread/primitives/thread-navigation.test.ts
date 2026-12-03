@@ -77,7 +77,13 @@ function navigationWithList(
   let handlers: EmailThreadKeyboardHandlers | undefined;
   const state = createRoot((dispose) => {
     const [snapshot, setSnapshot] = createSignal(
-      thread(ids.map((id) => message(id)))
+      thread(
+        ids.map((id, index) =>
+          message(id, {
+            internal_date_ts: `2026-09-01T10:00:${String(index).padStart(2, '0')}Z`,
+          })
+        )
+      )
     );
     const threadContext = createThreadContext({ thread: snapshot });
     const host: EmailThreadHost = {

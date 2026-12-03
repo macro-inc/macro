@@ -17,6 +17,7 @@ use item_filters::{
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use opensearch_types::OpenSearchEntityType;
 use opensearch_types::search::agent_sessions::{AgentSessionSearchArgs, AgentSessionSearchMode};
+use opensearch_types::search::calendar_events::OrganizerCalendars;
 use opensearch_types::search::call_records::CallRecordSearchMode;
 use opensearch_types::search::documents::{
     DocumentSearchMode, DocumentTermMatching, PropertyFilterArg,
@@ -28,7 +29,7 @@ use search_cursor_types::{SearchCursor, SearchCursorOption};
 use uuid::Uuid;
 
 use crate::access::{
-    AccessFacts, EmailSearch, ResolveError, SourceArgs, SourceFilters, SourceInclusion,
+    AccessFacts, EmailSearch, MailFrom, ResolveError, SourceArgs, SourceFilters, SourceInclusion,
     resolve_source_args,
 };
 use crate::admission::{AdmissionRefusal, admit};
@@ -101,6 +102,8 @@ pub struct RequestedSources {
     /// `from:me` (true) or `-from:me` (false): mail from one of the
     /// caller's own inboxes, or from none of them.
     pub from_me: Option<bool>,
+    /// Each `from:` joined by `OR`: mail from one of each one's senders.
+    pub mail_from: Vec<MailFrom>,
 }
 
 /// What a search reads in the caller's turn: the tag, inbox and channel
@@ -123,6 +126,27 @@ pub struct ResolvedSources {
     /// Property filters for the people the typed names named, added to the
     /// request's own.
     pub property_filters: Vec<PropertyFilterArg>,
+    /// What a minus before `from:`, `author:` or `assignee:` left out.
+    pub left_out: LeftOutSources,
+    /// The calendars whose events an organizer `me` reaches when the caller
+    /// made them.
+    pub organizer_calendars: OrganizerCalendars,
+}
+
+/// What a minus before `from:`, `author:` or `assignee:` left out, by the
+/// field each source says it by.
+#[derive(Debug, Default, Clone)]
+pub struct LeftOutSources {
+    /// Task property filters a hit must meet none of: the assignees left out.
+    pub assignee_filters: Vec<PropertyFilterArg>,
+    /// Who made a document or a task, by user id.
+    pub owners: Vec<String>,
+    /// Who sent a channel message or said a call segment, by user id.
+    pub senders: Vec<String>,
+    /// Who organized a calendar event, by address.
+    pub organizers: Vec<String>,
+    /// Calendars whose events made there by one of their creators are left out.
+    pub organizer_calendars: OrganizerCalendars,
 }
 
 /// A checked unified search request.
@@ -265,6 +289,8 @@ where
             sources,
             tag_groups,
             property_filters: named_property_filters,
+            left_out,
+            organizer_calendars,
         } = sources
             .resolve()
             .await
@@ -351,6 +377,8 @@ where
                     calls: &sources.call_filters,
                     calendar_events: &sources.calendar_event_filters,
                     from_me: sources.from_me,
+                    mail_from: &sources.mail_from,
+                    organizer_calendars: &organizer_calendars,
                 },
                 SourceInclusion {
                     documents: should_include_documents,
@@ -399,9 +427,12 @@ where
         filter_document_response.terms = search_terms.clone();
         filter_document_response.property_filters = property_filters;
         filter_document_response.excluded_sub_types = excluded_sub_types;
+        filter_document_response.excluded_property_filters = left_out.assignee_filters;
+        filter_document_response.excluded_owner_ids = left_out.owners;
         filter_document_response.tag_groups = tag_groups.clone();
         filter_document_response.term_matching = document_term_matching;
         filter_channel_response.terms = search_terms.clone();
+        filter_channel_response.excluded_sender_ids = left_out.senders.clone();
         filter_chat_response.terms = search_terms.clone();
         filter_chat_response.tag_groups = tag_groups.clone();
         let email_searchable = email.is_some();
@@ -421,10 +452,13 @@ where
         filter_email_response.terms = search_terms.clone();
         filter_email_response.tag_groups = tag_groups.clone();
         filter_call_record_response.terms = search_terms.clone();
+        filter_call_record_response.excluded_speaker_ids = left_out.senders;
         filter_call_record_response.tag_groups = tag_groups.clone();
         filter_project_response.terms = search_terms.clone();
         filter_project_response.tag_groups = tag_groups.clone();
         filter_calendar_event_response.terms = search_terms.clone();
+        filter_calendar_event_response.excluded_organizer_emails = left_out.organizers;
+        filter_calendar_event_response.excluded_organizer_calendars = left_out.organizer_calendars;
         filter_calendar_event_response.tag_groups = tag_groups;
 
         // Where each source resumes; the originals are needed again to

@@ -17,4 +17,5 @@ uuid = { workspace = true, features = ["js"] }
 [dev-dependencies]
 chrono = { workspace = true }
 document_sub_type = { workspace = true }
+model_owner = { workspace = true }
 system_properties = { workspace = true }

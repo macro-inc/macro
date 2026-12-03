@@ -29,7 +29,6 @@ where
         batch: &OpBatch,
         restoration: &Restoration,
     ) -> Result<AppliedOps, DatabaseError> {
-        self.apply_batch(receipt, viewer, batch, restoration, None)
-            .await
+        self.apply_batch(receipt, viewer, batch, restoration).await
     }
 }

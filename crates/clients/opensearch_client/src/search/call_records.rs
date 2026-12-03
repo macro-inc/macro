@@ -62,6 +62,7 @@ pub(crate) struct CallRecordQueryBuilder {
     inner: SearchQueryBuilder<CallRecordSearchConfig>,
     channel_ids: Vec<String>,
     speaker_ids: Vec<String>,
+    excluded_speaker_ids: Vec<String>,
     tag_groups: Vec<Vec<String>>,
     mode: CallRecordSearchMode,
 }
@@ -72,6 +73,7 @@ impl CallRecordQueryBuilder {
             inner: SearchQueryBuilder::new(terms),
             channel_ids: Vec::new(),
             speaker_ids: Vec::new(),
+            excluded_speaker_ids: Vec::new(),
             tag_groups: Vec::new(),
             mode: CallRecordSearchMode::default(),
         }
@@ -98,6 +100,13 @@ impl CallRecordQueryBuilder {
         self
     }
 
+    /// Leaves out the segments these people said: a call matches only by
+    /// what someone else said.
+    pub fn excluded_speaker_ids(mut self, excluded_speaker_ids: Vec<String>) -> Self {
+        self.excluded_speaker_ids = excluded_speaker_ids;
+        self
+    }
+
     /// Tag groups every hit must meet, each by any one of its option ids.
     pub fn tag_groups(mut self, tag_groups: Vec<Vec<String>>) -> Self {
         self.tag_groups = tag_groups;
@@ -121,8 +130,9 @@ impl CallRecordQueryBuilder {
             ));
         }
         // With no word, speakers list the calls they spoke in, as senders
-        // list their channel messages.
-        let speakers_alone = self.inner.terms.is_empty() && !self.speaker_ids.is_empty();
+        // list their channel messages, and speakers left out the calls
+        // someone else spoke in.
+        let speakers_alone = self.inner.terms.is_empty() && self.names_speakers();
         if self.inner.terms.is_empty() && !speakers_alone {
             return Err(crate::error::OpensearchClientError::NoTermsProvided);
         }
@@ -212,12 +222,38 @@ impl CallRecordQueryBuilder {
         Ok(bool_query)
     }
 
-    /// The calls one of the requested speakers spoke in, bounded as a word's
-    /// clause is: within the caller's calls, with the first
-    /// [`INNER_HITS_PER_RESULT`] of their segments each, in the order spoken,
-    /// whose text comes from the segment's start since no word matched it.
+    /// Whether the search names who spoke, to require or to leave out.
+    fn names_speakers(&self) -> bool {
+        !(self.speaker_ids.is_empty() && self.excluded_speaker_ids.is_empty())
+    }
+
+    /// A segment said by one of the requested speakers, when any are, and
+    /// by none of those left out.
+    fn speaker_filter<'a>(&'a self, segment: &mut BoolQueryBuilder<'a>) {
+        if !self.speaker_ids.is_empty() {
+            segment.must(QueryType::terms("speaker_id", self.speaker_ids.clone()));
+        }
+        if !self.excluded_speaker_ids.is_empty() {
+            segment.must_not(QueryType::terms(
+                "speaker_id",
+                self.excluded_speaker_ids.clone(),
+            ));
+        }
+    }
+
+    /// The calls one of the requested speakers spoke in, or anyone but those
+    /// left out, bounded as a word's clause is: within the caller's calls,
+    /// with the first [`INNER_HITS_PER_RESULT`] of their segments each, in
+    /// the order spoken, whose text comes from the segment's start since no
+    /// word matched it.
     fn speakers_alone_clause<'a>(&'a self) -> QueryType<'a> {
-        let spoken = QueryType::terms("speaker_id", self.speaker_ids.clone());
+        let spoken: QueryType = if self.excluded_speaker_ids.is_empty() {
+            QueryType::terms("speaker_id", self.speaker_ids.clone())
+        } else {
+            let mut spoken = BoolQueryBuilder::new();
+            self.speaker_filter(&mut spoken);
+            spoken.build().into()
+        };
         let inner_hits = InnerHits::new()
             .name("speakers")
             .size(INNER_HITS_PER_RESULT)
@@ -243,15 +279,15 @@ impl CallRecordQueryBuilder {
     }
 
     /// A segment matching `term`, spoken by one of the requested speakers
-    /// when any are.
+    /// when any are, and by none of those left out.
     fn segment_query<'a>(&'a self, term: &str) -> QueryType<'a> {
         let term_query = child_content_query(term, &self.inner.match_type);
-        if self.speaker_ids.is_empty() {
+        if !self.names_speakers() {
             return term_query;
         }
         let mut combined = BoolQueryBuilder::new();
         combined.must(term_query);
-        combined.must(QueryType::terms("speaker_id", self.speaker_ids.clone()));
+        self.speaker_filter(&mut combined);
         combined.build().into()
     }
 
@@ -334,6 +370,8 @@ pub struct CallRecordSearchArgs {
     pub call_ids: Vec<String>,
     pub channel_ids: Vec<String>,
     pub speaker_ids: Vec<String>,
+    /// Speakers whose segments are left out.
+    pub excluded_speaker_ids: Vec<String>,
     pub page: u32,
     pub page_size: u32,
     pub match_type: String,
@@ -353,6 +391,7 @@ impl From<CallRecordSearchArgs> for CallRecordQueryBuilder {
             .ids(args.call_ids)
             .channel_ids(args.channel_ids)
             .speaker_ids(args.speaker_ids)
+            .excluded_speaker_ids(args.excluded_speaker_ids)
             .collapse(args.collapse)
             .ids_only(args.ids_only)
             .tag_groups(args.tag_groups)

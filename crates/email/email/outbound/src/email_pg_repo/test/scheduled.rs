@@ -649,6 +649,9 @@ impl email_core::scheduled_delivery::ScheduledDeliveryRepo for ClaimRepo {
     async fn begin_send(&self, _: &Self::Claim) -> anyhow::Result<bool> {
         Ok(true)
     }
+    async fn record_acceptance(&self, _: &Self::Claim, _: &()) -> anyhow::Result<bool> {
+        Ok(true)
+    }
     async fn pause(
         &self,
         _: &Self::Claim,
@@ -662,6 +665,9 @@ impl email_core::scheduled_delivery::ScheduledDeliveryRepo for ClaimRepo {
         )
         .await?;
         Ok(())
+    }
+    async fn await_parent(&self, _: &Self::Claim) -> anyhow::Result<()> {
+        panic!("unexpected wait for a parent")
     }
 }
 

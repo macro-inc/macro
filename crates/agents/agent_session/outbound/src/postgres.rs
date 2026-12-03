@@ -358,6 +358,7 @@ struct AgentSessionRow {
     status_event_name: Option<String>,
     created_at: DateTime<Utc>,
     modified_at: DateTime<Utc>,
+    runtime_credential_stale: bool,
 }
 
 impl TryFrom<AgentSessionRow> for AgentSession {
@@ -424,6 +425,7 @@ impl TryFrom<AgentSessionRow> for AgentSession {
                     last_run_id: row.external_last_run_id,
                 }),
             status,
+            runtime_credential_stale: row.runtime_credential_stale,
             created_at: row.created_at,
             modified_at: row.modified_at,
         })
@@ -508,7 +510,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, created_at, modified_at,
+                status_event_name, created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -687,7 +689,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -797,7 +799,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -841,7 +843,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -878,7 +880,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -917,7 +919,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 id, name, archived_by::TEXT AS "archived_by?", archived_at, owner_id, thread_id, originating_message_id, bot_id,
                 model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,
                 mcp_scope, mcp_servers, acp_session_id, status,
-                status_event_name, agent_session.created_at, modified_at,
+                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
                  FROM comms_messages WHERE id = agent_session.thread_id)
                     AS "thread_parent?: Json<MessageParent>",
@@ -1010,6 +1012,30 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
         .await
         .context("failed to rotate session credential")?;
         Ok(())
+    }
+
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        let hash = sqlx::query_scalar!(
+            "SELECT egress_token_hash FROM agent_session WHERE id = $1",
+            id.as_uuid(),
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .context("failed to read session credential hash")?
+        .ok_or(AgentSessionError::NotFound(id))?;
+        Ok(hash)
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<bool> {
+        let result = sqlx::query!(
+            "UPDATE agent_session SET runtime_credential_stale = $2 WHERE id = $1 AND runtime_credential_stale <> $2",
+            id.as_uuid(),
+            stale,
+        )
+        .execute(&self.pool)
+        .await
+        .context("failed to record runtime credential state")?;
+        Ok(result.rows_affected() > 0)
     }
 
     async fn set_turn_prompter(&self, id: AgentSessionId, prompter: &TurnPrompter) -> Result<()> {
@@ -1760,6 +1786,142 @@ impl<B: BotFacts + 'static> AgentSessionLogRepo for PgAgentSessionRepo<B> {
         boundary: Option<agent_session_core::model::HistoryBoundary>,
         turn_state: Option<agent_fold::domain::model::TurnState>,
     ) -> Result<StoredAgentSessionLog> {
+        // Only a checked append can find its projection stale.
+        self.append_projected(log, claim, boundary, turn_state, ProjectionGuard::Unchecked)
+            .await?
+            .ok_or_else(|| anyhow::anyhow!("an unchecked log append stored nothing").into())
+    }
+
+    async fn create_projected_if_current(
+        &self,
+        log: AgentSessionLog,
+        turn_state: agent_fold::domain::model::TurnState,
+        folded_through: Option<Uuid>,
+    ) -> Result<Option<StoredAgentSessionLog>> {
+        self.append_projected(
+            log,
+            None,
+            None,
+            Some(turn_state),
+            ProjectionGuard::FoldedThrough(folded_through),
+        )
+        .await
+    }
+
+    async fn list_by_session(
+        &self,
+        agent_session_id: AgentSessionId,
+    ) -> Result<Vec<StoredAgentSessionLog>> {
+        let rows = sqlx::query_as!(
+            AgentSessionLogRow,
+            r#"
+            SELECT
+                log.id,
+                log.agent_session_id,
+                log.user_id AS "user_id: MacroUserIdStr",
+                log.direction,
+                log.content,
+                log.created_at
+            FROM agent_session_log AS log
+            WHERE log.agent_session_id = $1
+              AND (log.created_at, log.id) >= (
+                  SELECT COALESCE(boundary.created_at, '-infinity'::timestamptz),
+                         COALESCE(boundary.id, '00000000-0000-0000-0000-000000000000'::uuid)
+                  FROM agent_session AS session
+                  LEFT JOIN agent_session_log AS boundary
+                    ON boundary.id = session.history_start_log_id
+                   AND boundary.agent_session_id = session.id
+                   AND NOT session.has_trusted_notifications
+                  WHERE session.id = $1
+              )
+            ORDER BY log.created_at ASC, log.id ASC
+            "#,
+            agent_session_id.as_uuid(),
+        )
+        .fetch_all(&self.pool)
+        .await
+        .context("failed to list agent session log entries")?;
+
+        Ok(rows
+            .into_iter()
+            .map(TryInto::try_into)
+            .collect::<anyhow::Result<Vec<_>>>()?)
+    }
+
+    async fn list_action_history(
+        &self,
+        agent_session_id: AgentSessionId,
+        action: agent_runtime_protocol::domain::action::AgentActionId,
+    ) -> Result<Vec<StoredAgentSessionLog>> {
+        let rows = sqlx::query_as!(
+            AgentSessionLogRow,
+            r#"
+            SELECT id, agent_session_id, user_id AS "user_id: MacroUserIdStr",
+                   direction, content, created_at
+            FROM agent_session_log
+            WHERE agent_session_id = $1
+              AND EXISTS (
+                  SELECT 1 FROM agent_session_log AS prompt
+                  WHERE prompt.agent_session_id = $1
+                    AND prompt.direction IN ('to_runtime', 'notification')
+                    AND prompt.content->>'method' = 'session/prompt'
+                    AND prompt.content->>'id' = $2
+              )
+            ORDER BY created_at, id
+            "#,
+            agent_session_id.as_uuid(),
+            action.to_string(),
+        )
+        .fetch_all(&self.pool)
+        .await
+        .context("failed to read durable action history")?;
+        Ok(rows
+            .into_iter()
+            .map(TryInto::try_into)
+            .collect::<anyhow::Result<Vec<_>>>()?)
+    }
+
+    async fn participants(
+        &self,
+        agent_session_id: AgentSessionId,
+    ) -> Result<Vec<MacroUserIdStr<'static>>> {
+        let users = sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT log.user_id AS "user_id!: MacroUserIdStr"
+            FROM agent_session_log AS log
+            WHERE log.agent_session_id = $1
+              AND log.user_id IS NOT NULL
+            "#,
+            agent_session_id.as_uuid(),
+        )
+        .fetch_all(&self.pool)
+        .await
+        .context("failed to list agent session participants")?;
+        Ok(users)
+    }
+}
+
+/// Whether an append projects its turn state only from a fold of the whole
+/// stored log.
+enum ProjectionGuard {
+    /// The caller's fold is authoritative: the session's live writer.
+    Unchecked,
+    /// The fold read the log through this entry (`None`: an empty log), and
+    /// is stale if anything was stored after it.
+    FoldedThrough(Option<Uuid>),
+}
+
+impl<B: BotFacts + 'static> PgAgentSessionRepo<B> {
+    /// Append a frame and its projection in one transaction; `None` when
+    /// `guard` finds the caller's fold stale, having stored nothing.
+    async fn append_projected(
+        &self,
+        log: AgentSessionLog,
+        claim: Option<&SessionClaim>,
+        boundary: Option<agent_session_core::model::HistoryBoundary>,
+        turn_state: Option<agent_fold::domain::model::TurnState>,
+        guard: ProjectionGuard,
+    ) -> Result<Option<StoredAgentSessionLog>> {
         if claim.is_some_and(|claim| claim.session != log.agent_session_id)
             || (boundary.is_some() && claim.is_none())
         {
@@ -1798,6 +1960,33 @@ impl<B: BotFacts + 'static> AgentSessionLogRepo for PgAgentSessionRepo<B> {
             .context("lock fenced agent session")?;
             if locked_session.is_none() {
                 return Err(AgentSessionError::FencedOut(log.agent_session_id));
+            }
+        }
+
+        if let ProjectionGuard::FoldedThrough(folded_through) = guard {
+            // The live writer holds this row for each append, so locking it
+            // orders this check and append against that writer's.
+            sqlx::query_scalar!(
+                "SELECT id FROM agent_session WHERE id = $1 FOR UPDATE",
+                log.agent_session_id.as_uuid(),
+            )
+            .fetch_optional(&mut *transaction)
+            .await
+            .context("lock agent session for a checked log append")?;
+            let latest = sqlx::query_scalar!(
+                r#"
+                SELECT id FROM agent_session_log
+                WHERE agent_session_id = $1
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1
+                "#,
+                log.agent_session_id.as_uuid(),
+            )
+            .fetch_optional(&mut *transaction)
+            .await
+            .context("read the latest agent session log entry")?;
+            if latest != folded_through {
+                return Ok(None);
             }
         }
 
@@ -1923,103 +2112,11 @@ impl<B: BotFacts + 'static> AgentSessionLogRepo for PgAgentSessionRepo<B> {
             .await
             .context("commit fenced agent session log create")?;
 
-        Ok(StoredAgentSessionLog {
+        Ok(Some(StoredAgentSessionLog {
             id,
             created_at,
             entry: log,
-        })
-    }
-
-    async fn list_by_session(
-        &self,
-        agent_session_id: AgentSessionId,
-    ) -> Result<Vec<StoredAgentSessionLog>> {
-        let rows = sqlx::query_as!(
-            AgentSessionLogRow,
-            r#"
-            SELECT
-                log.id,
-                log.agent_session_id,
-                log.user_id AS "user_id: MacroUserIdStr",
-                log.direction,
-                log.content,
-                log.created_at
-            FROM agent_session_log AS log
-            WHERE log.agent_session_id = $1
-              AND (log.created_at, log.id) >= (
-                  SELECT COALESCE(boundary.created_at, '-infinity'::timestamptz),
-                         COALESCE(boundary.id, '00000000-0000-0000-0000-000000000000'::uuid)
-                  FROM agent_session AS session
-                  LEFT JOIN agent_session_log AS boundary
-                    ON boundary.id = session.history_start_log_id
-                   AND boundary.agent_session_id = session.id
-                   AND NOT session.has_trusted_notifications
-                  WHERE session.id = $1
-              )
-            ORDER BY log.created_at ASC, log.id ASC
-            "#,
-            agent_session_id.as_uuid(),
-        )
-        .fetch_all(&self.pool)
-        .await
-        .context("failed to list agent session log entries")?;
-
-        Ok(rows
-            .into_iter()
-            .map(TryInto::try_into)
-            .collect::<anyhow::Result<Vec<_>>>()?)
-    }
-
-    async fn list_action_history(
-        &self,
-        agent_session_id: AgentSessionId,
-        action: agent_runtime_protocol::domain::action::AgentActionId,
-    ) -> Result<Vec<StoredAgentSessionLog>> {
-        let rows = sqlx::query_as!(
-            AgentSessionLogRow,
-            r#"
-            SELECT id, agent_session_id, user_id AS "user_id: MacroUserIdStr",
-                   direction, content, created_at
-            FROM agent_session_log
-            WHERE agent_session_id = $1
-              AND EXISTS (
-                  SELECT 1 FROM agent_session_log AS prompt
-                  WHERE prompt.agent_session_id = $1
-                    AND prompt.direction IN ('to_runtime', 'notification')
-                    AND prompt.content->>'method' = 'session/prompt'
-                    AND prompt.content->>'id' = $2
-              )
-            ORDER BY created_at, id
-            "#,
-            agent_session_id.as_uuid(),
-            action.to_string(),
-        )
-        .fetch_all(&self.pool)
-        .await
-        .context("failed to read durable action history")?;
-        Ok(rows
-            .into_iter()
-            .map(TryInto::try_into)
-            .collect::<anyhow::Result<Vec<_>>>()?)
-    }
-
-    async fn participants(
-        &self,
-        agent_session_id: AgentSessionId,
-    ) -> Result<Vec<MacroUserIdStr<'static>>> {
-        let users = sqlx::query_scalar!(
-            r#"
-            SELECT DISTINCT log.user_id AS "user_id!: MacroUserIdStr"
-            FROM agent_session_log AS log
-            WHERE log.agent_session_id = $1
-              AND log.user_id IS NOT NULL
-            "#,
-            agent_session_id.as_uuid(),
-        )
-        .fetch_all(&self.pool)
-        .await
-        .context("failed to list agent session participants")?;
-        Ok(users)
+        }))
     }
 }
 

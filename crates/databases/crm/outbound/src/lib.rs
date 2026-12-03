@@ -35,6 +35,10 @@ pub mod thread_exclusions;
 #[cfg(feature = "outbound")]
 pub mod unfurl_resolver;
 
+/// The CRM Trash's expiry.
+#[cfg(any(feature = "outbound", feature = "trash_purge"))]
+pub mod crm_trash;
+
 /// Merges across every owner of rows that name the merged records.
 #[cfg(feature = "merge")]
 pub mod record_merge;

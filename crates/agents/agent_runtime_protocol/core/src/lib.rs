@@ -17,6 +17,8 @@ pub mod channel;
 pub mod connection;
 /// The log frame an agent leaves when it summarizes its own context.
 pub mod context;
+/// The Macro credential an external runtime's running agent holds.
+pub mod credential;
 /// The physical transport port.
 pub mod ports;
 /// The log frame a saved review leaves each time it changes.

@@ -9,6 +9,7 @@ mod targets;
 
 use super::helpers::*;
 use crate::companies_repo::CompaniesRepositoryImpl;
+use crm_core::email_policy_api::EmailPolicyActor;
 use crm_core::{
     email_policy::*,
     email_privacy::{EmailPrivacyChange, EmailPrivacyRepository},
@@ -382,6 +383,7 @@ async fn incarnation_initialization_is_atomic_and_immutable(pool: PgPool) -> any
     repo.change_email_privacy(
         team,
         OWNER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,

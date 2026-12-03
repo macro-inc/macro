@@ -1,32 +1,32 @@
 //! `teammates_admin proxies`: import residential browser proxies, read the
-//! pool's counts, and serve the waiting line. Uses the agent harness
-//! environment's database and KMS key.
+//! pool's counts, and serve the waiting line, through agent_harness_service's
+//! internal `/internal/browser-proxies` routes. The service encrypts the
+//! sign-ins with its own KMS grant, so the operator needs no AWS or database
+//! access: only the environment's internal API key.
 //!
 //! It prints counts only: never a proxy's host or sign-in, and never the
 //! list it reads.
 
 use std::path::PathBuf;
+use std::time::Duration;
 
-use chrono::{DateTime, NaiveDate, Utc};
-use datastore_env_vars::DatabaseUrl;
+use chrono::NaiveDate;
+use macro_authorization::INTERNAL_API_KEY_HEADER;
 use macro_env_var::env_vars;
-use macro_user_id::user_id::MacroUserIdStr;
-use sqlx::postgres::PgPoolOptions;
+use macro_service_urls::AgentHarnessServiceUrl;
+use reqwest::header::{HeaderMap, HeaderValue};
+use serde::Serialize;
 use team_agents::domain::browser_network::{ProxyCountry, ProxyScheme};
-use team_agents::domain::browser_proxies::{
-    BrowserProxyService, BrowserProxyServiceImpl, parse_proxy_list,
-};
-use team_agents::domain::models::{
-    ComputerDetails, ComputerId, ComputerPurchase, ComputerState, TeamAgentError,
-};
-use team_agents::domain::ports::Computers;
+use team_agents::inbound::browser_proxies_router::{DrainView, ImportView, StatusView};
 use zeroize::Zeroizing;
 
-use crate::environment;
-
 env_vars! {
-    struct AgentBrowserProxyKmsKeyId;
+    struct InternalApiKey;
 }
+
+/// How long one call may take: an import checks nothing, but writes the
+/// whole list and serves the line in one transaction.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, clap::Subcommand)]
 pub enum ProxyCommand {
@@ -57,97 +57,103 @@ pub enum ProxyCommand {
     Drain,
 }
 
-/// Refuses every computer call. The operator command only imports, counts
-/// and serves the line, none of which asks a computer; ending stale leases,
-/// which does, is the service's own round.
-struct NoComputers;
-
-#[derive(Debug, thiserror::Error)]
-#[error("the agent browser proxy command reads no computers")]
-struct NoComputersError;
-
-impl Computers for NoComputers {
-    async fn purchase(&self, _: ComputerPurchase) -> Result<ComputerId, TeamAgentError> {
-        Err(TeamAgentError::internal(NoComputersError))
-    }
-
-    async fn computer_for_agent(
-        &self,
-        _: uuid::Uuid,
-        _: &MacroUserIdStr<'_>,
-    ) -> Result<Option<ComputerId>, TeamAgentError> {
-        Err(TeamAgentError::internal(NoComputersError))
-    }
-
-    async fn agent_of(
-        &self,
-        _: ComputerId,
-    ) -> Result<Option<MacroUserIdStr<'static>>, TeamAgentError> {
-        Err(TeamAgentError::internal(NoComputersError))
-    }
-
-    async fn state(&self, _: uuid::Uuid, _: ComputerId) -> Result<ComputerState, TeamAgentError> {
-        Err(TeamAgentError::internal(NoComputersError))
-    }
-
-    async fn details(
-        &self,
-        _: uuid::Uuid,
-        _: ComputerId,
-    ) -> Result<ComputerDetails, TeamAgentError> {
-        Err(TeamAgentError::internal(NoComputersError))
-    }
-
-    async fn require_purchase_rollout(
-        &self,
-        _: &MacroUserIdStr<'static>,
-    ) -> Result<(), TeamAgentError> {
-        Err(TeamAgentError::internal(NoComputersError))
-    }
-
-    async fn release(&self, _: uuid::Uuid, _: ComputerId) -> Result<(), TeamAgentError> {
-        Err(TeamAgentError::internal(NoComputersError))
-    }
-
-    async fn agent_online(&self, _: uuid::Uuid, _: ComputerId) -> Result<(), TeamAgentError> {
-        Err(TeamAgentError::internal(NoComputersError))
-    }
+/// The import body: the list's lines, wiped when dropped.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportBody<'list> {
+    country: ProxyCountry,
+    scheme: ProxyScheme,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expires: Option<NaiveDate>,
+    lines: Vec<&'list str>,
 }
 
-/// The first instant after `last_day` (UTC).
-fn expiry(last_day: NaiveDate) -> Result<DateTime<Utc>, rootcause::Report> {
-    last_day
-        .succ_opt()
-        .and_then(|day| day.and_hms_opt(0, 0, 0))
-        .map(|instant| instant.and_utc())
-        .ok_or_else(|| rootcause::report!("--expires is out of range"))
+/// The harness's internal pool routes, as this environment's internal caller.
+struct PoolRoutes {
+    client: reqwest::Client,
+    base: String,
+    key: HeaderValue,
+}
+
+impl PoolRoutes {
+    fn new() -> Result<Self, rootcause::Report> {
+        let key = InternalApiKey::new()?;
+        let mut key = HeaderValue::from_str(key.as_ref())
+            .map_err(|_| rootcause::report!("INTERNAL_API_KEY is not a header value"))?;
+        key.set_sensitive(true);
+        Ok(Self {
+            client: reqwest::Client::builder()
+                .timeout(REQUEST_TIMEOUT)
+                .build()?,
+            base: AgentHarnessServiceUrl::new()?
+                .to_string()
+                .trim_end_matches('/')
+                .to_owned(),
+            key,
+        })
+    }
+
+    fn headers(&self) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        macro_tower_layers::inject_trace_headers(&mut headers);
+        headers.insert(INTERNAL_API_KEY_HEADER, self.key.clone());
+        headers
+    }
+
+    fn url(&self, route: &str) -> String {
+        format!("{}/internal/browser-proxies/{route}", self.base)
+    }
+
+    /// The answer's body, or its status and message (which never quote the
+    /// list: a refused list names line numbers).
+    async fn answer<T: serde::de::DeserializeOwned>(
+        response: reqwest::Response,
+    ) -> Result<T, rootcause::Report> {
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response.json().await?);
+        }
+        let message = response.text().await.unwrap_or_default();
+        Err(rootcause::report!(
+            "the harness answered {status}: {message}"
+        ))
+    }
+
+    async fn import(&self, body: &ImportBody<'_>) -> Result<ImportView, rootcause::Report> {
+        let response = self
+            .client
+            .post(self.url("import"))
+            .headers(self.headers())
+            .json(body)
+            .send()
+            .await?;
+        Self::answer(response).await
+    }
+
+    async fn status(&self) -> Result<StatusView, rootcause::Report> {
+        let response = self
+            .client
+            .get(self.url("status"))
+            .headers(self.headers())
+            .send()
+            .await?;
+        Self::answer(response).await
+    }
+
+    async fn drain(&self) -> Result<DrainView, rootcause::Report> {
+        let response = self
+            .client
+            .post(self.url("drain"))
+            .headers(self.headers())
+            .send()
+            .await?;
+        Self::answer(response).await
+    }
 }
 
 /// Run one `proxies` subcommand.
 pub async fn run(command: ProxyCommand) -> Result<(), rootcause::Report> {
-    let environment = environment::current()?;
-    let database_url = DatabaseUrl::new()?;
-    let kms_key_id = AgentBrowserProxyKmsKeyId::new()?;
-    let aws_config = macro_aws_config::get_macro_aws_config().await;
-    let db = PgPoolOptions::new()
-        .max_connections(2)
-        .connect(database_url.as_ref())
-        .await?;
-
-    let service = BrowserProxyServiceImpl::new(
-        team_agents::outbound::pg_browser_proxies::PgBrowserProxyStore::new(db.clone()),
-        team_agents::outbound::kms_proxy_credentials::KmsProxyCredentials::new(
-            team_agents::outbound::kms_proxy_credentials::AwsKmsCiphertexts::new(
-                aws_sdk_kms::Client::new(&aws_config),
-                kms_key_id.as_ref().to_owned(),
-            ),
-        ),
-        team_agents::outbound::http_proxy_prober::HttpProxyProber::new()?,
-        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db),
-        NoComputers,
-        team_agents::outbound::agent_addresses::AgentAddresses { environment },
-    );
-
+    let routes = PoolRoutes::new()?;
     match command {
         ProxyCommand::Import {
             file,
@@ -156,38 +162,43 @@ pub async fn run(command: ProxyCommand) -> Result<(), rootcause::Report> {
             expires,
         } => {
             let list = Zeroizing::new(std::fs::read_to_string(&file)?);
-            let expires_at = expires.map(expiry).transpose()?;
-            let proxies = parse_proxy_list(&list, country, scheme, expires_at)?;
-            let read = proxies.len();
-            let report = service.import(proxies).await?;
+            let report = routes
+                .import(&ImportBody {
+                    country,
+                    scheme,
+                    expires,
+                    lines: list.lines().collect(),
+                })
+                .await?;
             println!(
-                "read {read}: added {}, rotated {}, revived {}, unchanged {}; {} waiting agents served",
-                report.added, report.rotated, report.revived, report.unchanged, report.assigned
+                "read {}: added {}, rotated {}, revived {}, unchanged {}; {} waiting agents served",
+                report.read,
+                report.added,
+                report.rotated,
+                report.revived,
+                report.unchanged,
+                report.assigned
             );
         }
-        ProxyCommand::Status => {
-            let counts = service.counts().await?;
-            println!(
-                "usable {} (leased {}, free {}), bad {}, lapsed {}, waiting {} ({} asking)",
-                counts.usable,
-                counts.leased,
-                counts.free(),
-                counts.bad,
-                counts.lapsed,
-                counts.waiting,
-                counts.waiting_asking
-            );
-        }
+        ProxyCommand::Status => print_status(&routes.status().await?),
         ProxyCommand::Drain => {
-            let assigned = service.drain().await?;
-            let counts = service.counts().await?;
-            println!(
-                "{assigned} waiting agents served; {} still waiting ({} asking), {} free",
-                counts.waiting,
-                counts.waiting_asking,
-                counts.free()
-            );
+            let drained = routes.drain().await?;
+            println!("{} waiting agents served", drained.assigned);
+            print_status(&drained.status);
         }
     }
     Ok(())
+}
+
+fn print_status(counts: &StatusView) {
+    println!(
+        "usable {} (leased {}, free {}), bad {}, lapsed {}, waiting {} ({} asking)",
+        counts.usable,
+        counts.leased,
+        counts.free,
+        counts.bad,
+        counts.lapsed,
+        counts.waiting,
+        counts.waiting_asking
+    );
 }

@@ -38,6 +38,55 @@ impl OwnedInbox {
                 .iter()
                 .any(|id| id.eq_ignore_ascii_case(organizer_email))
     }
+
+    /// The calendars this inbox can write that are Google group calendars
+    /// (the secondary calendars a person makes), never one whose id is a
+    /// person's address. A colleague's primary calendar shared with edit
+    /// rights is writable too, but its id is the colleague's address.
+    pub fn group_calendars(&self) -> impl Iterator<Item = &str> {
+        self.writable_calendar_ids
+            .iter()
+            .map(String::as_str)
+            .filter(|id| is_google_group_calendar(id))
+    }
+}
+
+/// The domain of every Google group calendar's id.
+const GOOGLE_GROUP_CALENDAR_DOMAIN: &str = "@group.calendar.google.com";
+
+/// Whether a calendar id is a Google group calendar's.
+fn is_google_group_calendar(id: &str) -> bool {
+    id.len()
+        .checked_sub(GOOGLE_GROUP_CALENDAR_DOMAIN.len())
+        .and_then(|start| id.get(start..))
+        .is_some_and(|domain| domain.eq_ignore_ascii_case(GOOGLE_GROUP_CALENDAR_DOMAIN))
+}
+
+/// The organizers of the events a person made, as a reader outside the
+/// calendar asks for them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OwnOrganizers {
+    /// The address of each of the person's own inboxes.
+    pub addresses: Vec<String>,
+    /// The Google group calendars those inboxes can write. Google names the
+    /// group calendar as the organizer of an event made on it, whoever made
+    /// it, so such an event is the person's only when its creator is one of
+    /// `addresses`.
+    pub group_calendars: Vec<String>,
+}
+
+impl OwnOrganizers {
+    /// The organizers of the events `inboxes` made.
+    pub fn of(inboxes: &[OwnedInbox]) -> Self {
+        Self {
+            addresses: inboxes.iter().map(|inbox| inbox.email.clone()).collect(),
+            group_calendars: inboxes
+                .iter()
+                .flat_map(OwnedInbox::group_calendars)
+                .map(str::to_string)
+                .collect(),
+        }
+    }
 }
 
 /// The clicker's own connected inboxes.

@@ -6,7 +6,11 @@ import {
 } from '@app/components/list';
 import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
 import { MultiSelectCheckbox } from '@app/features/entity/components/MultiSelectCheckbox';
-import { useSoupViewHotkeys } from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
+import { registerHomeComposerEnter } from '@app/features/home/home-composer-enter';
+import {
+  createKeyboardReturn,
+  useSoupViewHotkeys,
+} from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
 import { TaskListContinuationRow } from '@app/features/tasks-view/components/task-list/TaskListContinuationRow';
 import {
   TutorialPillView,
@@ -223,6 +227,50 @@ function HomePane(props: { scopeId: string }) {
 }
 
 /**
+ * Home's start screen: Filter and Search beside the grid, the sidebar tutorial
+ * above its rows, and the chat composer where a preview would open, which
+ * takes Enter from the rest of the screen through Home's own key. The Start
+ * region stands in for the split itself, where focus rests between controls.
+ */
+function HomeStartPane(props: { scopeId: string }) {
+  const [grid, setGrid] = createSignal<HTMLDivElement>();
+  const list = useFixtureList(props.scopeId, grid);
+  let chat: HTMLDivElement | undefined;
+  registerHomeComposerEnter(props.scopeId, () => chat?.focus());
+  return (
+    <>
+      <PaneButton name="Filter Home" />
+      <PaneButton name="Search Home" />
+      <div
+        ref={setGrid}
+        role="grid"
+        aria-label="Home"
+        aria-activedescendant={list.focus.key()}
+        tabIndex={0}
+        class="flex flex-col gap-2 outline-none"
+      >
+        <TutorialSidebarItemView {...tutorialProps} />
+        <GridRows list={list} />
+      </div>
+      <section
+        aria-label="Start"
+        tabIndex={-1}
+        class="flex flex-col gap-2 rounded-lg p-3 outline-none"
+      >
+        <p>What should we get done in Macro?</p>
+        <div
+          ref={chat}
+          role="textbox"
+          aria-label="Chat"
+          contentEditable
+          class="min-h-8 rounded-md border border-edge px-2 py-1 text-sm"
+        />
+      </section>
+    </>
+  );
+}
+
+/**
  * Chat: a tree whose rows are buttons, and the empty conversation beside it
  * with the tutorial pill and a header control.
  */
@@ -333,15 +381,20 @@ function PlainPane(props: { scopeId: string }) {
 type SoupHotkeys = Parameters<typeof useSoupViewHotkeys>[0];
 
 /**
- * The tutorial row, pill and sidebar item beside a list that takes Enter from
- * the Soup list keys (CRM Companies, Calls), with a document highlighted.
+ * A list on the Soup list keys (CRM Companies, Calls), with a document
+ * highlighted: its filter bar and selection toolbar beside the rows, a row
+ * with its checkbox and a reminder button, the tutorial row that leads the
+ * rows, and the tutorial pill and sidebar item beside them.
  */
 function SoupPane(props: { scopeId: string }) {
+  const [view, setView] = createSignal<HTMLElement>();
+  const [rows, setRows] = createSignal<HTMLElement>();
   useSoupViewHotkeys({
     scopeId: props.scopeId,
     soup: {
-      navigate: { toFirst: () => undefined },
+      navigate: { toFirst: () => ({ index: 0 }), toLast: () => ({ index: 0 }) },
       focus: {
+        id: () => ITEMS[0],
         row: () => ({ getIsGrouped: () => false, getIsLoadMore: () => false }),
         item: () => ({ type: 'document', id: ITEMS[0] }),
       },
@@ -354,16 +407,46 @@ function SoupPane(props: { scopeId: string }) {
       setOpened(entity.id);
       return true;
     },
+    rows,
+    bringKeyboardIn: createKeyboardReturn(view, rows),
   });
   return (
     <>
-      <TutorialRowView {...tutorialProps} title="Learn how to use Macro Docs" />
+      <div class="flex gap-2">
+        <PaneButton name="Filter" />
+        <PaneButton name="Sort" />
+      </div>
+      <div role="toolbar" aria-label="Selection" class="flex gap-2">
+        <PaneButton name="Actions" />
+        <PaneButton name="Clear" />
+      </div>
       <TutorialPillView {...tutorialProps} title="Learn how to use Macro CRM" />
       <TutorialSidebarItemView
         {...tutorialProps}
         title="Learn how to use Macro Calls"
       />
-      <div role="grid" aria-label="Companies" tabIndex={0} />
+      <div ref={setView} tabIndex={-1} data-testid="soup-view">
+        <div ref={setRows} role="grid" aria-label="Companies" tabIndex={0}>
+          <TutorialRowView
+            {...tutorialProps}
+            title="Learn how to use Macro Docs"
+          />
+          <div class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
+            <MultiSelectCheckbox
+              checked={checked().includes(ITEMS[0])}
+              onChecked={(on) => toggleChecked(ITEMS[0], on)}
+            />
+            {ITEMS[0]}
+            <button
+              type="button"
+              data-reminder-action
+              onClick={() => setPressed('Remind me')}
+            >
+              Remind me
+            </button>
+          </div>
+        </div>
+      </div>
     </>
   );
 }
@@ -371,6 +454,7 @@ function SoupPane(props: { scopeId: string }) {
 const PANES: Record<string, (props: { scopeId: string }) => JSX.Element> = {
   tasks: TasksPane,
   home: HomePane,
+  'home-start': HomeStartPane,
   chat: ChatPane,
   reviews: ReviewsPane,
   plain: PlainPane,

@@ -26,6 +26,7 @@ team_agents_core = { workspace = true, default-features = false, features = ["in
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["chrono", "uuid"] }
 uuid = { workspace = true, features = ["serde", "v7"] }
+zeroize = { workspace = true }
 
 [dev-dependencies]
 axum = { workspace = true }

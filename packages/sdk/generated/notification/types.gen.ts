@@ -674,11 +674,11 @@ export type CrmDiscussionReason = 'mention' | 'reply' | 'owner';
 /**
  * Why someone's CRM email sharing rules changed without them.
  */
-export type CrmEmailSharingChangeReason = 'companies_merged' | 'contacts_merged';
+export type CrmEmailSharingChangeReason = 'companies_merged' | 'contacts_merged' | 'stopped_by_admin';
 
 /**
- * Metadata for a notice that the recipient's CRM email sharing rules
- * changed because of a teammate's action. It names no company, count or
+ * Metadata for a notice that the recipient's CRM email sharing changed
+ * because of a teammate's action. It names no company, count or
  * person: the recipient may not be able to see them, and their rules show
  * what changed.
  */

@@ -138,6 +138,7 @@ fn soup_agent_session(id: Uuid) -> SoupItem<()> {
         extra: (),
         source: soup_types::agent_session::AgentSessionSource::User,
         visibility: soup_types::agent_session::AgentSessionVisibility::Listed,
+        owner_follows: false,
     })
 }
 

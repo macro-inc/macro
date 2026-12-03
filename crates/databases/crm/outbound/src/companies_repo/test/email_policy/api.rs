@@ -385,12 +385,10 @@ async fn invalid_rules_and_scoped_credentials_never_initialize_or_share(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn first_activation_between_empty_reference_probe_and_delete_is_reconciled(
+async fn first_activation_before_teardown_locks_its_person_keeps_them(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    use crm_core::{
-        companies_repo::CompaniesRepository, email_policy_work::EmailPolicyWorkService,
-    };
+    use crm_core::companies_repo::CompaniesRepository;
     let (team, link, repo) = setup(&pool).await?;
     let contact = Uuid::now_v7();
     sqlx::query!("INSERT INTO crm_contacts(id,team_id,email,first_interaction,last_interaction) VALUES($1,$2,'person@example.com',now(),now())",contact,team).execute(&pool).await?;
@@ -405,7 +403,7 @@ async fn first_activation_between_empty_reference_probe_and_delete_is_reconciled
     let token = request(&app, "owner", "/policy", None).await.1["token"].clone();
     let gate = Arc::new(super::super::ContactWriteGate::default());
     let mut deleting = repo.clone();
-    deleting.before_unreferenced_teardown = Some(gate.clone());
+    deleting.before_teardown_locks_people = Some(gate.clone());
     let teardown =
         tokio::spawn(async move { deleting.depopulate_link_in_team(&team, &link).await });
     gate.entered.notified().await;
@@ -414,44 +412,33 @@ async fn first_activation_between_empty_reference_probe_and_delete_is_reconciled
     gate.resume.notify_one();
     teardown.await??;
     assert_eq!(result.0, StatusCode::OK, "{}", result.1);
+    // A sharing rule naming them is work: teardown reads the set again under
+    // its locks and keeps them, without the mailbox's source.
     assert_eq!(
         sqlx::query_scalar!("SELECT count(*) FROM crm_contacts WHERE id=$1", contact)
             .fetch_one(&pool)
             .await?,
+        Some(1)
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM crm_contact_sources WHERE contact_id=$1",
+            contact
+        )
+        .fetch_one(&pool)
+        .await?,
         Some(0)
     );
-    let event = sqlx::query!(
-        "SELECT source_kind,source_id FROM crm_email_policy_source_events WHERE team_id=$1",
-        team
-    )
-    .fetch_one(&pool)
-    .await?;
-    assert_eq!(event.source_kind, "team");
-    assert_eq!(event.source_id, team);
-    let before = metadata(&pool, team).await?;
-    let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
-    assert!(service.reconcile_source_page().await?);
-    let after = metadata(&pool, team).await?;
-    assert_ne!(after["work"]["work_id"], before["work"]["work_id"]);
-    assert_eq!(after["audit"], 2);
-    assert!(service.reconcile_source_page().await?);
-    assert!(!service.reconcile_source_page().await?);
     assert_eq!(
-        metadata(&pool, team).await?,
-        after,
-        "reconciliation must not reset history on replay"
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM crm_email_policy_source_events WHERE team_id=$1",
+            team
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(0),
+        "no rule names a deleted person"
     );
-
-    // A subsequent activation must revalidate the now-deleted live target.
-    let token = request(&app, "owner", "/policy", None).await.1["token"].clone();
-    let stale_target = json!({"if_policy":token,"request_id":Uuid::now_v7(),"change":{"action":"replace_rules","rules":{"schema_version":1,"include":[{"kind":"contact","contact_id":contact}]}}});
-    assert_eq!(
-        request(&app, "agent", "/policy", Some(stale_target))
-            .await
-            .0,
-        StatusCode::BAD_REQUEST
-    );
-    assert_eq!(metadata(&pool, team).await?, after);
     Ok(())
 }
 

@@ -565,6 +565,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
             thread_ids: vec!["id1".to_string(), "id2".to_string()],
             mentions: vec!["id1".to_string(), "id2".to_string()],
             sender_ids: vec!["id1".to_string(), "id2".to_string()],
+            ..Default::default()
         },
         chat_search_args: UnifiedChatSearchArgs {
             terms: vec!["test".to_string()],
@@ -897,6 +898,7 @@ fn test_build_unified_search_request_content() -> anyhow::Result<()> {
             thread_ids: vec!["id1".to_string(), "id2".to_string()],
             mentions: vec!["id1".to_string(), "id2".to_string()],
             sender_ids: vec!["id1".to_string(), "id2".to_string()],
+            ..Default::default()
         },
         chat_search_args: UnifiedChatSearchArgs {
             terms: vec!["test".to_string()],
@@ -1766,6 +1768,40 @@ fn a_sender_with_no_word_lists_their_messages_in_the_callers_channels() -> anyho
     assert!(
         build_unified_search_request(&no_sender).is_err(),
         "still needs a word"
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sender_left_out_with_no_word_lists_everyone_elses_messages() -> anyhow::Result<()> {
+    let args = UnifiedSearchArgs {
+        search_indices: vec![OpenSearchEntityType::Channels].into_iter().collect(),
+        user_id: "user".to_string(),
+        page_size: 20,
+        match_type: "partial".to_string(),
+        channel_message_search_args: UnifiedChannelMessageSearchArgs {
+            channel_ids: vec!["channel-1".to_string()],
+            excluded_sender_ids: vec!["macro|ana@example.com".to_string()],
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+
+    let json = build_unified_search_request(&args)?.to_json();
+
+    let channel = &json["query"]["bool"]["should"][0]["bool"];
+    assert!(channel.get("must").is_none(), "no word to match: {channel}");
+    assert_eq!(
+        channel["must_not"],
+        serde_json::json!([{"terms": {"sender_id": ["macro|ana@example.com"]}}])
+    );
+    assert!(
+        channel["filter"].to_string().contains("channel-1"),
+        "only the caller's channels: {channel}"
+    );
+    assert_eq!(
+        json["highlight"]["fields"]["content"]["no_match_size"],
+        super::super::SENDERS_ALONE_CONTENT_CHARS
     );
     Ok(())
 }

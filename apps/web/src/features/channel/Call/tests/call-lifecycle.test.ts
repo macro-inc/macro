@@ -27,6 +27,9 @@ const token: CallTokenResponse = {
   participantId: 'macro|test@example.com',
   started: false,
   shareToken: null,
+  recordingEnabled: true,
+  consentRequired: false,
+  canStopRecording: false,
 } satisfies CallTokenResponse;
 const cleanups: (() => void)[] = [];
 

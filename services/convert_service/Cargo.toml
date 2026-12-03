@@ -31,17 +31,17 @@ macro_authorization = { workspace = true, default-features = true, features = [
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_cors = { workspace = true }
 macro_config = { workspace = true }
-macro_db_client = { workspace = true, default-features = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_middleware = { workspace = true }
 macro_queues = { workspace = true }
 macro_uuid = { workspace = true }
+model_owner = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 s3_key = { workspace = true }
 nix = { version = "0.29.0", features = ["process", "signal"] }
-rs-libreoffice-bindings = { git = "https://github.com/macro-inc/rs-libreoffice-bindings", rev = "056a40ddfac1d9650be30b9f0b4b934e9266c7dc" }
+rs-libreoffice-bindings = { git = "https://github.com/macro-inc/rs-libreoffice-bindings", rev = "814a7638279aa1d5112d0e3f3d54b7732f47410f" }
 s3_client = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -52,12 +52,14 @@ tokio = { workspace = true }
 tower = { workspace = true }
 tower-http = { workspace = true }
 tracing = { workspace = true }
+url = { workspace = true }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 zip = { workspace = true, features = ["bzip2"] }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 
 [dev-dependencies]
+macro_db_migrator = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 docx_engine = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
@@ -66,3 +68,7 @@ pptx_engine = { workspace = true, default-features = true }
 tempfile = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Named only in `#[sqlx::test(migrator = "...")]` strings.
+ignored = ["macro_db_migrator"]

@@ -1,10 +1,20 @@
 //! Durable claim decisions over storage facts; SQL retains relational guards.
+use super::{DeliveryMode, RECONCILIATION_WINDOW_SECONDS};
 use email_types::service::message::ScheduledMessage;
 use uuid::Uuid;
 
 /// A unique ownership receipt; replacing it fences every older invocation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeliveryClaimToken(pub Uuid);
+
+/// The ids a provider returned for a submission, recorded before completion.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderAcceptance {
+    /// The provider's id for the sent message.
+    pub provider_id: String,
+    /// The provider's id for the thread the message joined.
+    pub provider_thread_id: Option<String>,
+}
 
 /// Facts acquired atomically before any provider I/O.
 pub struct DeliveryClaim {
@@ -16,6 +26,10 @@ pub struct DeliveryClaim {
     pub message_id_header: Option<String>,
     /// Whether a provider submission may already have happened.
     pub requires_reconciliation: bool,
+    /// When the provider submission began, if it did.
+    pub submitted_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The provider's answer to that submission, if it was recorded.
+    pub accepted: Option<ProviderAcceptance>,
     /// Immutable approved content, when admitted through GraphQL.
     /// Attachment identities retained for every scheduled send.
     pub approved_attachments: serde_json::Value,
@@ -40,6 +54,10 @@ pub struct ScheduleFacts {
     pub delivery_started_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Stable provider Message-ID.
     pub delivery_message_id: Option<String>,
+    /// Provider message id recorded when the provider accepted the submission.
+    pub delivery_provider_id: Option<String>,
+    /// Provider thread id recorded with it.
+    pub delivery_provider_thread_id: Option<String>,
     /// Stored recovery state.
     pub delivery_status: String,
     /// Approved attachment identities.
@@ -102,6 +120,12 @@ pub trait DeliveryTransitions: Sync {
         &self,
         claim: &DeliveryClaim,
         lease: i32,
+    ) -> impl Future<Output = anyhow::Result<u64>> + Send;
+    /// Record the provider's answer if the schedule still holds this submission.
+    fn record_acceptance(
+        &self,
+        claim: &DeliveryClaim,
+        acceptance: &ProviderAcceptance,
     ) -> impl Future<Output = anyhow::Result<u64>> + Send;
     /// Release preparation without changing the storage predicates.
     fn release_preparation(
@@ -167,6 +191,12 @@ pub async fn claim_delivery(
             )
         })
     });
+    let accepted = schedule
+        .delivery_provider_id
+        .map(|provider_id| ProviderAcceptance {
+            provider_id,
+            provider_thread_id: schedule.delivery_provider_thread_id,
+        });
     let token = DeliveryClaimToken(macro_uuid::generate_uuid_v7());
     tx.acquire(
         link_id,
@@ -192,6 +222,8 @@ pub async fn claim_delivery(
         token,
         message_id_header: header,
         requires_reconciliation: reconcile,
+        submitted_at: schedule.delivery_started_at,
+        accepted,
         approved_attachments: schedule.approved_attachments,
         approved_snapshot: attempt.as_ref().and_then(|attempt| attempt.request.clone()),
         prepared_content: attempt.and_then(|attempt| attempt.prepared_content),
@@ -210,6 +242,20 @@ pub async fn begin_submission(
     lease_seconds: i32,
 ) -> anyhow::Result<bool> {
     Ok(pool.begin_submission(claim, lease_seconds).await? == 1)
+}
+
+/// Persist the provider's answer for the claim's submission.
+#[tracing::instrument(
+    target = "email_db_client::messages::scheduled::delivery",
+    skip(pool, claim, acceptance),
+    err
+)]
+pub async fn record_acceptance(
+    pool: &impl DeliveryTransitions,
+    claim: &DeliveryClaim,
+    acceptance: &ProviderAcceptance,
+) -> anyhow::Result<bool> {
+    Ok(pool.record_acceptance(claim, acceptance).await? == 1)
 }
 
 /// Back off preparation before submission.
@@ -258,6 +304,26 @@ pub async fn complete_delivery(
         return Ok(false);
     }
     Ok(tx.complete(claim).await? == 1)
+}
+
+impl DeliveryClaim {
+    /// The work this claim permits at `now`. A recorded provider answer can
+    /// always be adopted; otherwise a possible submission is looked up only
+    /// within the reconciliation window.
+    pub fn mode(&self, now: chrono::DateTime<chrono::Utc>) -> DeliveryMode {
+        if !self.requires_reconciliation {
+            return DeliveryMode::Send;
+        }
+        let window = chrono::Duration::seconds(i64::from(RECONCILIATION_WINDOW_SECONDS));
+        let lookup_over = self
+            .submitted_at
+            .is_some_and(|submitted| now - submitted > window);
+        if self.accepted.is_none() && lookup_over {
+            DeliveryMode::Unresolved
+        } else {
+            DeliveryMode::Reconcile
+        }
+    }
 }
 
 #[cfg(test)]

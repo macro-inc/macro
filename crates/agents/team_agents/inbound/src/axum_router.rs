@@ -97,7 +97,8 @@ impl IntoResponse for TeamAgentApiError {
             | TeamAgentError::InvalidPurchaseKey
             | TeamAgentError::InvalidAgentId
             | TeamAgentError::InvalidCursor
-            | TeamAgentError::NothingToChange => StatusCode::BAD_REQUEST,
+            | TeamAgentError::NothingToChange
+            | TeamAgentError::PortraitWithoutPicture => StatusCode::BAD_REQUEST,
             TeamAgentError::UnknownVoice
             | TeamAgentError::InvalidMonth
             | TeamAgentError::InvalidMailPage => StatusCode::BAD_REQUEST,

@@ -9,6 +9,7 @@ mod call_roots;
 mod event_posts;
 mod guest_chat;
 mod initiative;
+mod media_sizes;
 
 #[derive(Clone)]
 struct Repo {

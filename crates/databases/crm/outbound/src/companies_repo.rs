@@ -19,6 +19,7 @@ mod contact_update;
 mod email_policy;
 mod email_privacy;
 mod import_requests;
+mod mailbox_removal;
 #[cfg(feature = "merge")]
 pub(crate) mod merge;
 #[cfg(feature = "merge")]
@@ -83,7 +84,7 @@ pub struct CompaniesRepositoryImpl {
     #[cfg(test)]
     after_depopulate_source: Option<std::sync::Arc<test::ContactWriteGate>>,
     #[cfg(test)]
-    before_unreferenced_teardown: Option<std::sync::Arc<test::ContactWriteGate>>,
+    before_teardown_locks_people: Option<std::sync::Arc<test::ContactWriteGate>>,
     #[cfg(test)]
     after_personal_company: Option<std::sync::Arc<test::ContactWriteGate>>,
     #[cfg(test)]
@@ -99,7 +100,7 @@ impl CompaniesRepositoryImpl {
             #[cfg(test)]
             after_depopulate_source: None,
             #[cfg(test)]
-            before_unreferenced_teardown: None,
+            before_teardown_locks_people: None,
             #[cfg(test)]
             after_personal_company: None,
             #[cfg(test)]
@@ -1959,7 +1960,11 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .collect())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(
+        skip(self),
+        fields(companies = tracing::field::Empty, contacts = tracing::field::Empty),
+        err
+    )]
     async fn depopulate_link_in_team(
         &self,
         team_id: &uuid::Uuid,
@@ -1972,8 +1977,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         // Match explicit edits' company-before-contact order. Lock before the
-        // orphan check so a company cannot be deleted from a stale snapshot
-        // after a contact has just been linked to it.
+        // check so a company cannot be deleted from a stale snapshot after a
+        // contact has just been linked to it.
         sqlx::query!(
             "SELECT id FROM crm_companies WHERE team_id = $1 ORDER BY id FOR UPDATE",
             team_id,
@@ -1982,7 +1987,57 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        // 1. Drop the link's source rows scoped to this team.
+        // 1. What only this link added and nobody worked on, by the rule a
+        //    removal uses. Archived companies stay with their people, as
+        //    companies with email sync off always have.
+        let found = Self::qualify_in(&mut tx, *team_id, *link_id, false)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let contacts_referenced = Self::has_contact_rule_references(&mut tx, *team_id).await?;
+        #[cfg(test)]
+        if let Some(gate) = &self.before_teardown_locks_people {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
+        }
+
+        // 2. Lock those people and read the set again, so a person renamed
+        //    since stays; a rule activated before the lock is reconciled below.
+        let found = Self::lock_qualified_people(&mut tx, *team_id, *link_id, found).await?;
+        let span = tracing::Span::current();
+        span.record("companies", found.companies.len());
+        span.record("contacts", found.contacts.len());
+
+        // 3. Delete those people (their sources cascade), then those
+        //    companies (crm_domains cascades).
+        let mut unreferenced_deleted = false;
+        if contacts_referenced {
+            Self::delete_referenced_contacts(&mut tx, *team_id, &found.contacts).await?;
+        } else {
+            unreferenced_deleted |= sqlx::query!(
+                "DELETE FROM crm_contacts WHERE id = ANY($1)",
+                &found.contacts,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .rows_affected()
+                > 0;
+        }
+        if Self::has_company_rule_references(&mut tx, *team_id).await? {
+            Self::delete_referenced_companies(&mut tx, *team_id, &found.companies).await?;
+        } else {
+            unreferenced_deleted |= sqlx::query!(
+                "DELETE FROM crm_companies WHERE id = ANY($1)",
+                &found.companies,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .rows_affected()
+                > 0;
+        }
+
+        // 4. Everyone else the link found stays, without its source.
         sqlx::query!(
             r#"
             DELETE FROM crm_contact_sources cs
@@ -1997,62 +2052,6 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .execute(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
-        // 2. Drop every contact in this team that no longer has any
-        //    source. Manually created or edited contacts are user data
-        //    and survive teardown even after their last source is removed.
-        let mut unreferenced_deleted = false;
-        if Self::has_contact_rule_references(&mut tx, *team_id).await? {
-            Self::delete_referenced_orphan_contacts(&mut tx, *team_id).await?;
-        } else {
-            #[cfg(test)]
-            if let Some(gate) = &self.before_unreferenced_teardown {
-                gate.entered.notify_one();
-                gate.resume.notified().await;
-            }
-            unreferenced_deleted |= sqlx::query!(
-                r#"
-            DELETE FROM crm_contacts ct
-            WHERE ct.team_id = $1
-              AND ct.manually_created = FALSE
-              AND NOT EXISTS (
-                  SELECT 1 FROM crm_contact_sources WHERE contact_id = ct.id
-              )
-            "#,
-                team_id,
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?
-            .rows_affected()
-                > 0;
-        }
-
-        // 3. Drop orphan non-killswitched companies. Manually created
-        //    companies survive even when empty — they're user data,
-        //    not derived from the departing link. crm_domains cascades
-        //    via FK.
-        if Self::has_company_rule_references(&mut tx, *team_id).await? {
-            Self::delete_referenced_orphan_companies(&mut tx, *team_id).await?;
-        } else {
-            unreferenced_deleted |= sqlx::query!(
-                r#"
-            DELETE FROM crm_companies co
-            WHERE co.team_id = $1
-              AND co.email_sync = TRUE
-              AND co.manually_created = FALSE
-              AND NOT EXISTS (
-                  SELECT 1 FROM crm_contacts WHERE company_id = co.id
-              )
-            "#,
-                team_id,
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?
-            .rows_affected()
-                > 0;
-        }
 
         if unreferenced_deleted {
             Self::reconcile_new_teardown_references(&mut tx, *team_id).await?;
@@ -2595,7 +2594,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         let updated = sqlx::query_scalar!(
             r#"
             UPDATE crm_contacts ct
-            SET name = $3
+            SET name = $3, manually_created = TRUE
             WHERE ct.id = $1
               AND ct.team_id = $2
               AND ($4 OR (ct.hidden = FALSE AND NOT EXISTS (

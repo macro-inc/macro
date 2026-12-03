@@ -135,7 +135,7 @@ macro_db_client = { workspace = true, features = [
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
 macro_event_broker = { workspace = true, default-features = true }
-messages = { workspace = true, default-features = true, features = ["broker", "delivery"] }
+messages = { workspace = true, default-features = true, features = ["broker", "delivery", "static_media"] }
 macro_env_var = { workspace = true }
 macro_queues = { workspace = true }
 macro_middleware = { workspace = true, features = [

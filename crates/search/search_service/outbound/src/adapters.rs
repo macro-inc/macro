@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use agent_session::domain::search::AgentSessionSearchMetadataService;
+use calendar_events_core::ports::CalendarEventLabelReader;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use favorites::outbound::pg_favorites_repo::PgFavoritesRepo;
@@ -29,6 +30,8 @@ pub struct PgSearchAdapters {
     /// The people a name after `from:`, `assignee:` or `author:` names in the
     /// caller's directory.
     pub people_names: Arc<dyn SearchPeopleNames>,
+    /// The calendar's reader of the caller's own organizers.
+    pub calendar_event_labels: Arc<dyn CalendarEventLabelReader>,
 }
 
 impl SearchAdapters for PgSearchAdapters {
@@ -50,6 +53,7 @@ impl SearchAdapters for PgSearchAdapters {
         OperatorNamesPgSource {
             db: self.db.clone(),
             people: self.people_names.clone(),
+            calendar: self.calendar_event_labels.clone(),
         }
     }
 

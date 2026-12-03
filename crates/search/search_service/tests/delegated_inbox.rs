@@ -199,6 +199,23 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
     > {
         Box::pin(async { Ok(std::collections::HashMap::new()) })
     }
+
+    fn own_organizers<'a>(
+        &'a self,
+        _requester_id: &'a str,
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<
+                        calendar_events::domain::models::OwnOrganizers,
+                        rootcause::Report,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async { Ok(calendar_events::domain::models::OwnOrganizers::default()) })
+    }
 }
 
 /// A directory whose names name nobody.
@@ -270,6 +287,7 @@ fn state(
             opensearch_client: index,
             agent_session_search_metadata: std::sync::Arc::new(NoSessions),
             people_names: std::sync::Arc::new(NoPeople),
+            calendar_event_labels: std::sync::Arc::new(NoLabels),
         },
     }
 }

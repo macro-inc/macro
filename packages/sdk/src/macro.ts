@@ -128,6 +128,19 @@ export type {
   CrmEmailRuleSet,
 } from './entities/crm-email-privacy/email-rules';
 export {
+  type CrmMailboxRemoval,
+  type CrmMailboxRemovalOutcome,
+  type CrmMailboxRemovalPreview,
+  type CrmSharedMailbox,
+  CrmSharedMailboxNamespace,
+  type CrmTrashCompany,
+  type CrmTrashContact,
+  type CrmTrashEntry,
+  CrmTrashNamespace,
+  CrmTrashRemoval,
+  type CrmTrashRestoreOutcome,
+} from './entities/crm-mailbox-removal/mailbox-removal';
+export {
   type CrmCompanyMerge,
   type CrmCompanyMergeCommit,
   type CrmContactMerge,
@@ -149,15 +162,6 @@ export {
   type OpResultOf,
 } from './entities/databases/database';
 export type { DatabaseRow } from './entities/databases/row';
-export {
-  DatabaseSync,
-  type DatabaseSyncColumn,
-  type DatabaseSyncDetachedColumn,
-  type DatabaseSyncJSON,
-  type DatabaseSyncSource,
-  type DatabaseSyncSources,
-  NotionDataSource,
-} from './entities/databases/sync';
 export type { DatabaseTable } from './entities/databases/table';
 export type { DatabaseView } from './entities/databases/view';
 export type { DatabaseWebhook } from './entities/databases/webhook';

@@ -11,6 +11,7 @@ use item_filters::{
 };
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use messages_core::models::SimpleMention;
+use opensearch_types::search::calendar_events::OrganizerCalendars;
 use opensearch_types::search::emails::{
     EmailLabelCondition, EmailSenderCondition, EmailTextCondition, EmailTextFields,
 };
@@ -159,6 +160,11 @@ pub struct SourceFilters<'a> {
     /// `from:me` (true) or `-from:me` (false): mail from one of the
     /// caller's own inboxes, or from none of them.
     pub from_me: Option<bool>,
+    /// Each `from:` joined by `OR`: mail from one of each one's senders.
+    pub mail_from: &'a [MailFrom],
+    /// The calendars whose events an organizer `me` reaches when the caller
+    /// made them.
+    pub organizer_calendars: &'a OrganizerCalendars,
 }
 
 /// Which sources a search reaches. A source left out reads nothing.
@@ -212,7 +218,8 @@ pub async fn resolve_source_args<Facts: AccessFacts, Source: EmailSearchSource>(
             user_id,
             filters.emails,
             include.emails,
-            filters.from_me
+            filters.from_me,
+            filters.mail_from,
         ),
         project_args(facts, user, filters.projects, include.projects),
         call_args(facts, user, filters.calls, include.calls),
@@ -220,6 +227,7 @@ pub async fn resolve_source_args<Facts: AccessFacts, Source: EmailSearchSource>(
             facts,
             user,
             filters.calendar_events,
+            filters.organizer_calendars,
             include.calendar_events
         ),
     )?;
@@ -355,6 +363,7 @@ async fn calendar_event_args<Facts: AccessFacts>(
     facts: &Facts,
     user_id: &str,
     filters: &CalendarEventFilters,
+    organizer_calendars: &OrganizerCalendars,
     include: bool,
 ) -> Result<UnifiedCalendarEventSearchArgs, ResolveError<Facts::Error>> {
     if !include {
@@ -370,6 +379,7 @@ async fn calendar_event_args<Facts: AccessFacts>(
         ids_only: scope.ids_only,
         statuses: filters.statuses.clone(),
         organizer_emails: filters.organizers.clone(),
+        organizer_calendars: organizer_calendars.clone(),
         attendee_emails: filters.attendees.clone(),
         ..Default::default()
     })
@@ -401,9 +411,64 @@ pub enum MailSenders {
     Nobody,
 }
 
+/// The senders of one `from:` joined by `OR`, any of whom mail meets it
+/// from: the caller's own inboxes when `me`, and `addresses`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailFrom {
+    /// The caller's own inboxes count as senders.
+    pub me: bool,
+    /// The other senders, by address.
+    pub addresses: Vec<String>,
+}
+
 /// What `from:me` (true) or `-from:me` (false) asks of the mail searched,
-/// given the addresses of the caller's own inboxes.
-pub fn mail_senders(from_me: Option<bool>, addresses: Vec<String>) -> MailSenders {
+/// given the addresses of the caller's own inboxes, and beside it each
+/// `from:` joined by `OR` (`joined`): mail from one of each one's senders,
+/// the caller's own inboxes standing in for `me`, from one of the caller's
+/// own inboxes too after `from:me`, and from none of them after `-from:me`.
+pub fn mail_senders(
+    from_me: Option<bool>,
+    addresses: Vec<String>,
+    joined: &[MailFrom],
+) -> MailSenders {
+    if !joined.is_empty() {
+        let names = |senders: &[String], sender: &str| {
+            senders
+                .iter()
+                .any(|known| known.eq_ignore_ascii_case(sender))
+        };
+        let mut kept: Option<Vec<String>> = None;
+        for from in joined {
+            let mine = if from.me { addresses.as_slice() } else { &[] };
+            let mut named: Vec<String> = Vec::new();
+            for sender in mine.iter().chain(&from.addresses) {
+                if !names(&named, sender) {
+                    named.push(sender.clone());
+                }
+            }
+            kept = Some(match kept {
+                None => named,
+                Some(kept) => kept
+                    .into_iter()
+                    .filter(|sender| names(&named, sender))
+                    .collect(),
+            });
+        }
+        let mut senders = kept.unwrap_or_default();
+        match from_me {
+            Some(true) => senders.retain(|sender| names(&addresses, sender)),
+            Some(false) => senders.retain(|sender| !names(&addresses, sender)),
+            None => {}
+        }
+        return if senders.is_empty() {
+            MailSenders::Nobody
+        } else {
+            MailSenders::Only(EmailSenderCondition {
+                addresses: senders,
+                exclude: false,
+            })
+        };
+    }
     match from_me {
         None => MailSenders::Anyone,
         Some(true) if addresses.is_empty() => MailSenders::Nobody,
@@ -417,7 +482,8 @@ pub fn mail_senders(from_me: Option<bool>, addresses: Vec<String>) -> MailSender
 
 /// Resolves the email threads `filters` reach for the caller, or `None` when
 /// emails are left out or no thread can match. `from_me` asks for mail from
-/// one of the caller's own inboxes (true) or from none of them (false).
+/// one of the caller's own inboxes (true) or from none of them (false), and
+/// `joined` for mail from one of the senders of each `from:` joined by `OR`.
 async fn email_search_args<Facts: AccessFacts, Source: EmailSearchSource>(
     facts: &Facts,
     email_search: &EmailSearchService<Source>,
@@ -425,6 +491,7 @@ async fn email_search_args<Facts: AccessFacts, Source: EmailSearchSource>(
     filters: &EmailFilters,
     include: bool,
     from_me: Option<bool>,
+    joined: &[MailFrom],
 ) -> Result<Option<EmailSearch>, ResolveError<Facts::Error>> {
     if !include {
         return Ok(None);
@@ -437,16 +504,17 @@ async fn email_search_args<Facts: AccessFacts, Source: EmailSearchSource>(
                 .map_err(ResolveError::Facts)
         },
         async {
-            match from_me {
-                Some(_) => facts
+            if from_me.is_some() || joined.iter().any(|from| from.me) {
+                facts
                     .own_inbox_addresses(user_id)
                     .await
-                    .map_err(ResolveError::Facts),
-                None => Ok(Vec::new()),
+                    .map_err(ResolveError::Facts)
+            } else {
+                Ok(Vec::new())
             }
         },
     )?;
-    let sender_condition = match mail_senders(from_me, own_addresses) {
+    let sender_condition = match mail_senders(from_me, own_addresses, joined) {
         MailSenders::Nobody => return Ok(None),
         MailSenders::Anyone => None,
         MailSenders::Only(condition) => Some(condition),

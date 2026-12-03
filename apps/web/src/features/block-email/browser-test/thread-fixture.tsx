@@ -12,12 +12,20 @@ import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { type Accessor, createSignal, onMount } from 'solid-js';
 import { render } from 'solid-js/web';
 import type { EmailComposeContext } from '../../email-compose/context/compose-capabilities';
+import type { EmailThreadSource } from '../../email-thread/context/email-thread-context';
 import type { EmailThread } from '../../email-thread/core/email-thread';
 import { createThreadContext } from '../../email-thread/tests/fixtures';
 import { EmailThreadSurface } from '../../email-thread/views/email-thread-surface';
 import { registerEmailHotkeys } from '../util/emailHotkeys';
 
-const compose: EmailComposeContext = {
+declare global {
+  interface Window {
+    /** How many times mail that arrived in the open thread was marked read. */
+    arrivalsSeen?: number;
+  }
+}
+
+export const fixtureCompose: EmailComposeContext = {
   createRecipientSource: undefined,
   drafts: {
     saveDraft: async () => ({
@@ -100,9 +108,27 @@ const compose: EmailComposeContext = {
  * thread, outside its message list, and the thread's keys are the shared
  * `registerEmailHotkeys` on the split's scope, over the real hotkey root.
  */
-function Thread(props: { thread: Accessor<EmailThread> }) {
+type FixtureOptions = {
+  compose?: EmailComposeContext;
+  source?: (base: EmailThreadSource) => EmailThreadSource;
+};
+
+function Thread(props: { thread: Accessor<EmailThread> } & FixtureOptions) {
+  const compose = props.compose ?? fixtureCompose;
   const [attachHotkeys, scopeId] = useHotkeyDOMScope('fixture-split');
   const [headerClicks, setHeaderClicks] = createSignal(0);
+  const base = createThreadContext({ thread: props.thread });
+  const threadContext: typeof base = {
+    ...base,
+    source: props.source ? props.source(base.source) : base.source,
+    createCommands: (snapshot) => ({
+      ...base.createCommands(snapshot),
+      markArrivalSeen: () => {
+        window.arrivalsSeen = (window.arrivalsSeen ?? 0) + 1;
+        return true;
+      },
+    }),
+  };
   let split!: HTMLDivElement;
   let frame: HTMLDivElement | undefined;
   onMount(() => {
@@ -115,7 +141,7 @@ function Thread(props: { thread: Accessor<EmailThread> }) {
         title="Quarterly update"
         threadId={() => 'thread'}
         context={{
-          thread: createThreadContext({ thread: props.thread }),
+          thread: threadContext,
           compose,
           rendering: {},
         }}
@@ -164,7 +190,7 @@ function Thread(props: { thread: Accessor<EmailThread> }) {
 }
 
 /** Providers in the order `routes/Root.tsx` mounts them. */
-function Fixture(props: { thread: Accessor<EmailThread> }) {
+function Fixture(props: { thread: Accessor<EmailThread> } & FixtureOptions) {
   useHotKeyRoot();
   return (
     <QueryClientProvider client={new QueryClient()}>
@@ -178,7 +204,7 @@ function Fixture(props: { thread: Accessor<EmailThread> }) {
                 >
                   <QuickAccessProvider>
                     <main class="min-h-screen bg-surface p-4 text-ink">
-                      <Thread thread={props.thread} />
+                      <Thread {...props} />
                     </main>
                   </QuickAccessProvider>
                 </ChannelDirectoryProvider>
@@ -192,8 +218,11 @@ function Fixture(props: { thread: Accessor<EmailThread> }) {
 }
 
 /** Mounts the thread view over `thread`, which a page may change. */
-export function mountThreadFixture(thread: Accessor<EmailThread>) {
+export function mountThreadFixture(
+  thread: Accessor<EmailThread>,
+  options: FixtureOptions = {}
+) {
   const root = document.getElementById('root');
   if (!root) throw new Error('Fixture root missing');
-  render(() => <Fixture thread={thread} />, root);
+  render(() => <Fixture thread={thread} {...options} />, root);
 }

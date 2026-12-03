@@ -108,40 +108,49 @@ async fn a_typed_prompt_records_its_tab_on_the_turn() {
 
 /// Following is recorded before the turn it opens publishes any session update, so a hidden
 /// session a person prompts directly reaches their lists with that turn's first update: every
-/// update the turn publishes re-reads the session as followed by them.
+/// update the turn publishes re-reads the session as followed by them. The owner's own follow,
+/// which Soup reports to every viewer as `ownerFollows`, reaches clients the same way.
 #[tokio::test]
 async fn a_direct_prompt_follows_the_session_before_its_turn_publishes_an_update() {
-    let ((service, _repo, containers, _announcer, _runtimes), mut turns) =
-        harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
-    let id = AgentSessionId::new();
-    let container = live_session(&service, &containers, id).await;
-    let agent = container.agent();
-    turns.settled(id).await;
-    let before = turns.published.followers_at_updates(id).len();
+    for prompter in [sender(), other_person()] {
+        let ((service, repo, containers, _announcer, _runtimes), mut turns) =
+            harness_with_signals(PromptContextMock::default(), PromptComposerMock::default());
+        let id = AgentSessionId::new();
+        let container = live_session(&service, &containers, id).await;
+        let agent = container.agent();
+        turns.settled(id).await;
+        let owner = repo.get(id).await.expect("the opened session").owner_id;
+        assert_eq!(
+            owner,
+            model_owner::Owner::User(sender()),
+            "the opening mention's sender owns the session"
+        );
+        let before = turns.published.followers_at_updates(id).len();
 
-    let prompted = service.control_event(
-        id,
-        ControlEvent {
-            action: AgentAction::prompt("typed into the session"),
-            action_id: None,
-            actor: Some(other_person()),
-            context: None,
-            client: None,
-            prompter: agent_session::domain::model::PrompterKind::User,
-        },
-    );
-    let (result, ()) = tokio::join!(prompted, agent.completes_prompt());
-    result.expect("a direct prompt should deliver");
-    turns.settled(id).await;
+        let prompted = service.control_event(
+            id,
+            ControlEvent {
+                action: AgentAction::prompt("typed into the session"),
+                action_id: None,
+                actor: Some(prompter.clone()),
+                context: None,
+                client: None,
+                prompter: agent_session_core::model::PrompterKind::User,
+            },
+        );
+        let (result, ()) = tokio::join!(prompted, agent.completes_prompt());
+        result.expect("a direct prompt should deliver");
+        turns.settled(id).await;
 
-    let during_turn = turns.published.followers_at_updates(id).split_off(before);
-    assert!(
-        !during_turn.is_empty(),
-        "the turn publishes session updates"
-    );
-    assert_eq!(
-        during_turn,
-        vec![vec![other_person()]; during_turn.len()],
-        "every update of the turn sees its prompter following"
-    );
+        let during_turn = turns.published.followers_at_updates(id).split_off(before);
+        assert!(
+            !during_turn.is_empty(),
+            "the turn publishes session updates"
+        );
+        assert_eq!(
+            during_turn,
+            vec![vec![prompter.clone()]; during_turn.len()],
+            "every update of the turn sees its prompter, {prompter}, following"
+        );
+    }
 }

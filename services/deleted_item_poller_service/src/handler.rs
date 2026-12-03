@@ -117,14 +117,16 @@ pub async fn handler(
 
     // Each kind runs to the end even when another fails: cancelling a
     // document run mid-page would waste the page it was on.
-    let (chats, documents, projects) = tokio::join!(
+    let (chats, documents, projects, crm_trash) = tokio::join!(
         handle_chats(&ctx),
         handle_documents(&ctx, deadline),
-        handle_projects(&ctx)
+        handle_projects(&ctx),
+        handle_crm_trash(&ctx)
     );
     chats?;
     documents?;
     projects?;
+    crm_trash?;
 
     Ok(())
 }
@@ -417,6 +419,24 @@ async fn handle_projects(ctx: &context::Context) -> anyhow::Result<()> {
         .await
         .context("unable to delete projects")?;
 
+    Ok(())
+}
+
+/// The most CRM removals one run deletes for good. Removals are rare, so a
+/// run every four hours keeps up; the rest wait for the next run.
+const CRM_TRASH_PURGE_LIMIT: i64 = 20;
+
+/// Delete CRM removals whose 30 days in the Trash are over, with their copies
+/// of the removed records.
+#[tracing::instrument(skip(ctx), err)]
+async fn handle_crm_trash(ctx: &context::Context) -> anyhow::Result<()> {
+    crm::outbound::crm_trash::purge_expired_removals(
+        &ctx.db,
+        chrono::Utc::now(),
+        CRM_TRASH_PURGE_LIMIT,
+    )
+    .await
+    .context("unable to purge the CRM Trash")?;
     Ok(())
 }
 

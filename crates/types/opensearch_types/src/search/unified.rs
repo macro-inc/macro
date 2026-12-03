@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use search_cursor_types::SearchCursorOption;
 
 use super::{
+    calendar_events::OrganizerCalendars,
     call_records::CallRecordSearchMode,
     documents::{DocumentSearchMode, DocumentTermMatching, PropertyFilterArg},
     emails::{EmailLabelCondition, EmailSenderCondition, EmailTextCondition},
@@ -83,6 +84,11 @@ pub struct UnifiedDocumentSearchArgs {
     pub mode: DocumentSearchMode,
     /// Property filters every hit must pass.
     pub property_filters: Vec<PropertyFilterArg>,
+    /// Property filters a hit must meet none of, such as the tasks assigned
+    /// to someone a minus left out.
+    pub excluded_property_filters: Vec<PropertyFilterArg>,
+    /// Owners whose documents and tasks are left out.
+    pub excluded_owner_ids: Vec<String>,
     /// Tag groups every hit must meet, each by any one of its option ids.
     pub tag_groups: Vec<Vec<String>>,
     /// How multi-term content queries combine their terms.
@@ -159,6 +165,8 @@ pub struct UnifiedChannelMessageSearchArgs {
     pub mentions: Vec<String>,
     /// Restricts hits to these senders when non-empty.
     pub sender_ids: Vec<String>,
+    /// Senders whose messages are left out.
+    pub excluded_sender_ids: Vec<String>,
 }
 
 /// Call record arguments of a unified search.
@@ -172,6 +180,8 @@ pub struct UnifiedCallRecordSearchArgs {
     pub channel_ids: Vec<String>,
     /// Restricts hits to segments by these speakers when non-empty.
     pub speaker_ids: Vec<String>,
+    /// Speakers whose segments are left out.
+    pub excluded_speaker_ids: Vec<String>,
     /// Search only `call_ids`, not the user's own calls.
     pub ids_only: bool,
     /// Tag groups every hit must meet, each by any one of its option ids.
@@ -193,6 +203,13 @@ pub struct UnifiedCalendarEventSearchArgs {
     pub statuses: Vec<String>,
     /// Restricts hits to events organized by these addresses when non-empty.
     pub organizer_emails: Vec<String>,
+    /// Calendars whose events count as organized by whoever made them there.
+    pub organizer_calendars: OrganizerCalendars,
+    /// Organizers whose events are left out.
+    pub excluded_organizer_emails: Vec<String>,
+    /// Calendars whose events made there by one of their creators are left
+    /// out too.
+    pub excluded_organizer_calendars: OrganizerCalendars,
     /// Restricts hits to events with these attendees when non-empty.
     pub attendee_emails: Vec<String>,
     /// Search only `calendar_event_ids`, not the user's own events.

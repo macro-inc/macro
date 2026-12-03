@@ -73,10 +73,14 @@ Team admins and owners can read the repo with their Macro credential.
    event sources and records the healthy HEAD. On its first start its
    first wake DMs its owner hello and asks what to take on: by the invite's
    description when there is one, and otherwise saying it doesn't know yet
-   what it is for. That wake is done only once its own receipts show the
-   DM: one that ends without it wakes again a minute later (three tries),
-   and after the last the owner gets a fixed hello with no model. The next
-   try is set before each wake runs, so a restart mid-wake still leaves one.
+   what it is for. Its request carries the script that sends the DM, so
+   the wake posts in one script with nothing to look up first; the script
+   checker starts warming once the online report is answered, ahead of
+   that script's check. That wake is done only once its own receipts show
+   the DM: one that ends without it wakes again a minute later (three
+   tries), and after the last the owner gets a fixed hello with no model.
+   The next try is set before each wake runs, so a restart mid-wake still
+   leaves one.
 
 `create_default_agent` at the computer's first connection keeps creating the
 default coding agent only on computers without an agent teammate.
@@ -203,7 +207,8 @@ child per step, in the computer's setup trace when the image passes
 `agent.capability_script` span whose context reaches the script's process.
 Its first child is the script's type check (`agent.capability_script.check`:
 passed or type errors, and how many), done in the agent's process by a
-checker on a thread of its own, built and warmed after the start
+checker on a thread of its own, built and warmed once the agent has
+reported online, or after a healthy boot if presence never opened
 (`agent.script_checker.build` and `.warm`), so a check costs only the
 script. A script with type errors never starts a process. One that passes
 runs in the script's process unchecked, if its text hashes to what was

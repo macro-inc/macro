@@ -38,11 +38,13 @@ export const captchaConfig = ({
   // The vision role reads screenshots; a teammate's `config/models.json` may
   // change its model, whose price comes from the model catalog. At $1 in and
   // $5 out per million tokens (input at its dearest, a long-lived cache write
-  // at twice input) the worst case is 6 x (60k in + 1k out), about $0.75.
+  // at twice input) the worst case is 10 x (60k in + 1k out), about $1.25.
+  // A tile grid takes a recognize, a turn of clicks and a verify per round,
+  // and a grid that fades in new tiles takes more than one round.
   fallback: {
     role: 'vision',
     timeoutMs: 60_000,
-    maxTurns: 6,
+    maxTurns: 10,
     maxOutputTokens: 1_024,
     inputCeilingTokens: 60_000,
   },

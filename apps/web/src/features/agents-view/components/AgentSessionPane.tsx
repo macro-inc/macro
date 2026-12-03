@@ -14,6 +14,7 @@ import {
   useAgentSessionHeader,
 } from '@app/features/block-agent/component/agent-session-header';
 import { useAutoArchiveFileOperations } from '@app/features/block-agent/component/auto-archive-file-operations';
+import { StaleRuntimeCredentialNotice } from '@app/features/block-agent/component/StaleRuntimeCredentialNotice';
 import { AgentSidePanelSections } from '@app/features/block-agent/component/sidepanel/AgentSidePanelSections';
 import { Transcript } from '@app/features/block-agent/component/Transcript';
 import { useAgentSession } from '@app/features/block-agent/context/AgentSessionContext';
@@ -409,6 +410,9 @@ function SessionContent(props: {
                         >
                           <ChangesHandoff />
                           <ReviewNotesDock />
+                          <StaleRuntimeCredentialNotice
+                            stale={session()?.runtimeCredentialStale ?? false}
+                          />
                           <Show when={session()?.botId}>
                             {(botId) => (
                               <SessionAgentRuntime

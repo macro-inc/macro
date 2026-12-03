@@ -46,6 +46,7 @@ pub struct MessageService<R, E> {
     references: std::sync::Arc<dyn MessageReferenceAccess>,
     mentions: std::sync::Arc<dyn MessageMentionExtractor>,
     groups: std::sync::Arc<dyn MessageGroupRecipients>,
+    media_sizes: std::sync::Arc<dyn StaticMediaSizes>,
 }
 
 impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
@@ -58,6 +59,7 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
             references: std::sync::Arc::new(DenyMessageReferences),
             mentions: std::sync::Arc::new(NoMessageMentionExtractor),
             groups: std::sync::Arc::new(NoMessageGroups),
+            media_sizes: std::sync::Arc::new(NoStaticMediaSizes),
         }
     }
 
@@ -79,6 +81,13 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
     /// Supply the reference access boundary for attachments and entity mentions.
     pub fn with_references(mut self, references: impl MessageReferenceAccess) -> Self {
         self.references = std::sync::Arc::new(references);
+        self
+    }
+
+    /// Read the size of uploaded images and videos a sender attached without
+    /// one, so every client can reserve their space before they load.
+    pub fn with_media_sizes(mut self, media_sizes: impl StaticMediaSizes) -> Self {
+        self.media_sizes = std::sync::Arc::new(media_sizes);
         self
     }
 
@@ -380,6 +389,7 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
         input.mentions = self
             .validate_references(&access, input.mentions, &input.attachments)
             .await?;
+        self.fill_media_sizes(&mut input.attachments, &[]).await;
         let canonical_root_id = match parent {
             MessageParent::Call(call_id) => {
                 if input.thread_id.is_some_and(|root| root != call_id) {
@@ -593,6 +603,10 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
                 input.attachments.as_deref().unwrap_or_default(),
             )
             .await?;
+        if let Some(attachments) = input.attachments.as_mut() {
+            self.fill_media_sizes(attachments, &current.attachments)
+                .await;
+        }
         // Reconciliation may repeat a bot's final reply after a process died
         // between patching it and recording success. Identical content must
         // not produce another edit event or completion notification.
@@ -867,6 +881,71 @@ impl<R: MessageRepository, E: MessageEventPublisher> MessageService<R, E> {
             }
         }
         Ok(resolved)
+    }
+
+    /// Fill in the size of each uploaded image or video attached without one.
+    /// Sizes a sender gave are kept. A file that can't be measured keeps no
+    /// size and the message still goes out: clients then draw a fallback box.
+    #[tracing::instrument(skip_all, fields(media.unsized = tracing::field::Empty))]
+    async fn fill_media_sizes(
+        &self,
+        attachments: &mut [NewAttachment],
+        existing: &[MessageAttachment],
+    ) {
+        let missing: Vec<_> = attachments
+            .iter_mut()
+            .filter(|attachment| attachment.width.is_none() || attachment.height.is_none())
+            .filter_map(|attachment| {
+                // A file already on the message keeps the size it was stored
+                // with, so an edit that resends it unsized neither reads it
+                // again nor changes its identity (the repository matches
+                // attachments by file and size).
+                if let Some(kept) = existing.iter().find(|kept| {
+                    kept.entity_id == attachment.entity_id
+                        && MessageReferenceKind::parse(&kept.entity_type)
+                            == MessageReferenceKind::parse(&attachment.entity_type)
+                }) {
+                    attachment.width = kept.width;
+                    attachment.height = kept.height;
+                    return None;
+                }
+                let kind = match MessageReferenceKind::parse(&attachment.entity_type)? {
+                    MessageReferenceKind::StaticImage => StaticMediaKind::Image,
+                    MessageReferenceKind::StaticVideo => StaticMediaKind::Video,
+                    _ => return None,
+                };
+                let file_id = Uuid::parse_str(&attachment.entity_id).ok()?;
+                Some((attachment, kind, file_id))
+            })
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        tracing::Span::current().record("media.unsized", missing.len());
+        let media_sizes = &self.media_sizes;
+        futures::future::join_all(missing.into_iter().map(
+            |(attachment, kind, file_id)| async move {
+                match media_sizes.size(kind, file_id).await {
+                    Ok(Some(size)) => {
+                        let side = |n: u32| i32::try_from(n).ok().filter(|n| *n > 0);
+                        match (side(size.width), side(size.height)) {
+                            (Some(width), Some(height)) => {
+                                attachment.width = Some(width);
+                                attachment.height = Some(height);
+                            }
+                            _ => tracing::warn!(%file_id, ?kind, "attachment size out of range"),
+                        }
+                    }
+                    Ok(None) => {
+                        tracing::warn!(%file_id, ?kind, "attachment size unknown");
+                    }
+                    Err(error) => {
+                        tracing::warn!(%file_id, ?kind, error = ?error, "attachment size unreadable");
+                    }
+                }
+            },
+        ))
+        .await;
     }
 
     /// Rejects malformed references and attachments the sender cannot view, and

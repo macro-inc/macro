@@ -165,11 +165,11 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         pairs: &[(uuid::Uuid, String)],
     ) -> impl Future<Output = Result<Vec<(uuid::Uuid, String)>, CrmError>> + Send;
 
-    /// Bulk teardown for one user's email link within one team: drops
-    /// the team's `crm_contact_sources` rows owned by `link_id`, then
-    /// cascades to `crm_contacts` and `crm_companies` for the rows
-    /// orphaned as a result. Companies with `email_sync = false` are
-    /// preserved. See
+    /// Bulk teardown for one user's email link within one team: deletes
+    /// the people and companies only `link_id` added and nobody worked on,
+    /// then drops the link's remaining `crm_contact_sources` rows in the
+    /// team, so the records someone worked on stay without it. Companies
+    /// with `email_sync = false` are preserved. See
     /// [`crate::companies_repo::CompaniesRepository::depopulate_link_in_team`].
     ///
     /// Used by the `DepopulateCrmForUser` backfill step. Unlike

@@ -61,10 +61,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`system_properties`](system_properties/AGENTS.md) | Part of the shared properties feature — database operations for system-managed properties: predefined properties (e.g. |
 | [`system_properties/core`](system_properties/core/AGENTS.md) (package `system_properties_core`) | Part of `system_properties`: the domain: models, ports and services. No I/O. |
 | [`system_properties/outbound`](system_properties/outbound/AGENTS.md) (package `system_properties_outbound`) | Part of `system_properties`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`database_syncs`](database_syncs/AGENTS.md) | Keeps tables in sync with Granola and Notion. |
-| [`database_syncs/core`](database_syncs/core/AGENTS.md) (package `database_syncs_core`) | Models, ports and services. |
-| [`database_syncs/inbound`](database_syncs/inbound/AGENTS.md) (package `database_syncs_inbound`) | Adapters that drive the core. |
-| [`database_syncs/outbound`](database_syncs/outbound/AGENTS.md) (package `database_syncs_outbound`) | Adapters that implement the core ports. |
 
 ## Recipes
 

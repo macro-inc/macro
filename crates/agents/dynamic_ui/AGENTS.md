@@ -19,7 +19,10 @@ web's TypeScript through specta.
   series: the saved-query chart's limits, since the web draws it the same way).
 - `src/decode.rs`: `decode_view` and `deserialize_view`. A field the types do
   not name is ignored. After decoding, `widgets_problem` checks what crosses
-  fields: a chart's labels are distinct and each series has one value per label.
+  fields: a chart's labels are distinct and each series has one value per label,
+  and a timeline's `channel_message` or `channel_thread` entity ref names its
+  `channelId` (the web loads and opens a message only through its channel). A
+  list's refs are not checked: it shows a message ref as unavailable anyway.
 
 ## Boundaries
 

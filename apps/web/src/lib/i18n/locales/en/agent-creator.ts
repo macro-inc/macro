@@ -1,8 +1,7 @@
 export default {
   title: 'Invite an agent',
   newAgent: 'New agent',
-  description:
-    'A teammate with its own computer and mailbox. It works on its own in Macro and asks you only when it needs a person.',
+  description: 'A Macro Bot of your own that can navigate your workspace',
   steps: 'Steps',
   stepName: 'Name',
   stepFace: 'Face',

@@ -6,7 +6,7 @@
 use std::num::NonZeroU16;
 use std::str::FromStr;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use nom::{
     IResult, Parser,
     bytes::complete::take_till1,
@@ -87,6 +87,15 @@ impl FromStr for ProxyLine {
             .map(|(_, line)| line)
             .map_err(|_| MalformedProxyLine)
     }
+}
+
+/// When proxies the provider serves through `last_day` (UTC) lapse: the
+/// first instant after it. `None` past the end of time.
+pub fn lapses_after(last_day: NaiveDate) -> Option<DateTime<Utc>> {
+    last_day
+        .succ_opt()
+        .and_then(|day| day.and_hms_opt(0, 0, 0))
+        .map(|instant| instant.and_utc())
 }
 
 /// The proxies in `list`, all in `country`, spoken to over `scheme`, served

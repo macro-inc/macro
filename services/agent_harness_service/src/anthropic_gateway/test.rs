@@ -675,12 +675,12 @@ mod brain_route {
             serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
                 .unwrap();
         assert_eq!(body["error"]["type"], "permission_error");
-        assert!(
-            body["error"]["message"]
-                .as_str()
-                .unwrap()
-                .starts_with("out_of_ai_credits: ")
-        );
+        // The refusal contract the teammate runtime reads.
+        let contract: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../crates/agents/brain_gateway/contract/refusals.json"
+        ))
+        .unwrap();
+        assert_eq!(body, contract["outOfAiCredits"]["bodies"]["anthropic"]);
         assert!(seen.lock().unwrap().is_empty());
         assert_eq!(
             *pauses.0.lock().unwrap(),

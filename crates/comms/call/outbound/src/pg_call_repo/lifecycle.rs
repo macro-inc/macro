@@ -20,7 +20,7 @@ impl PgCallRepo {
         // Fetch and lock the active call so concurrent archive_call callers serialize.
         let call = sqlx::query!(
             r#"
-            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_key, preview_url, recording_started_at, share_permission_id, share_with_team, meeting_id,
+            SELECT id, channel_id, room_name, created_by, created_at, egress_id, recording_key, preview_url, recording_started_at, recording_enabled, recording_stopped_at, share_permission_id, share_with_team, meeting_id,
                    (SELECT title FROM call_meetings WHERE id = calls.meeting_id) AS meeting_title
             FROM calls
             WHERE id = $1
@@ -73,6 +73,7 @@ impl PgCallRepo {
             .num_milliseconds()
             .max(0);
         let has_recording = call.egress_id.is_some();
+        let recording_ready = call.recording_key.is_some();
         let share_with_team =
             call_core::models::permitted_team_memory_intent(call.channel_id, call.share_with_team);
         // Insert into call_records (including egress_id and any early recording keys).
@@ -81,8 +82,8 @@ impl PgCallRepo {
         // dropped; new readers derive `share_with_team` from canonical state.
         sqlx::query!(
             r#"
-            INSERT INTO call_records (id, channel_id, room_name, created_by, started_at, ended_at, duration_ms, egress_id, recording_key, preview_url, recording_started_at, share_permission_id, share_with_team, meeting_id, custom_name)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            INSERT INTO call_records (id, channel_id, room_name, created_by, started_at, ended_at, duration_ms, egress_id, recording_key, preview_url, recording_started_at, share_permission_id, share_with_team, meeting_id, custom_name, recording_enabled, recording_stopped_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
             "#,
             call_id,
             call.channel_id,
@@ -99,6 +100,8 @@ impl PgCallRepo {
             share_with_team,
             call.meeting_id,
             call.meeting_title,
+            call.recording_enabled,
+            call.recording_stopped_at,
         )
         .execute(tx.as_mut())
         .await.map_err(super::map_database_error)?;
@@ -247,6 +250,7 @@ impl PgCallRepo {
             ended_at,
             duration_ms,
             has_recording,
+            recording_ready,
             participants,
             channel_thread,
         };

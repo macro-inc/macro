@@ -85,7 +85,7 @@ lexical_mention_extractor = { workspace = true }
 macro_aws_config = { workspace = true }
 macro_env_var = { workspace = true }
 macro_event_broker = { workspace = true, default-features = true }
-messages = { workspace = true, features = ["ai_tools", "broker", "delivery"] }
+messages = { workspace = true, features = ["ai_tools", "broker", "delivery", "static_media"] }
 macro_queues = { workspace = true }
 macro_user_id = { workspace = true }
 url = { workspace = true }

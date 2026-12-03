@@ -13,5 +13,5 @@ pub use messages_core as domain;
 pub use messages_inbound as inbound;
 
 /// Database and external delivery adapters.
-#[cfg(any(feature = "outbound", feature = "broker"))]
+#[cfg(any(feature = "outbound", feature = "broker", feature = "static_media"))]
 pub use messages_outbound as outbound;

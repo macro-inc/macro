@@ -6,6 +6,7 @@ use crate::companies_repo::CompaniesRepositoryImpl;
 use crate::no_op_resolver::NoOpCompanyMetadataResolver;
 use chrono::{Duration, Utc};
 use crm_core::companies_repo::CompaniesRepository;
+use crm_core::email_policy_api::EmailPolicyActor;
 use crm_core::model::{CrmError, CrmTeamSettingsPatch};
 use crm_core::service::{CrmService, CrmServiceImpl};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -525,6 +526,7 @@ async fn assigned_personal_sync_keeps_admission_archive_and_team_boundaries(
                 repo.change_email_privacy(
                     team,
                     OWNER,
+                    &EmailPolicyActor::member(),
                     EmailPrivacyChange::SetConsent {
                         enabled: false,
                         link_id: Some(link),

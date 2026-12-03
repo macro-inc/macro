@@ -86,7 +86,7 @@ calcom_webhooks = { workspace = true, features = ["axum", "outbound"] }
 call = { workspace = true, default-features = true }
 feature_flags = { workspace = true }
 channel_bots = { workspace = true }
-messages = { workspace = true, default-features = true, features = ["annotations", "broker", "delivery", "inbound"] }
+messages = { workspace = true, default-features = true, features = ["annotations", "broker", "delivery", "inbound", "static_media"] }
 # Thread-share query records decode the shared ChannelType through SQLx.
 channels = { workspace = true, default-features = true, features = ["entity_mutation", "list", "sqlx"] }
 channels_inbound = { workspace = true, features = ["axum", "kafka_consumer", "list"] }

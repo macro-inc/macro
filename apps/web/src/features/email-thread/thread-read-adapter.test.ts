@@ -120,6 +120,34 @@ describe('createThreadReadAdapter', () => {
     }
   });
 
+  it('marks mail that arrives while open read only as opening the thread did', () => {
+    setMarkReadOnOpen(false);
+    const off = createAdapter();
+    try {
+      setMarkReadOnOpen(true);
+      expect(off.adapter.markArrivalSeen()).toBe(false);
+    } finally {
+      off.dispose();
+    }
+
+    const { adapter, setRead, dispose } = createAdapter();
+    try {
+      setRead(true);
+      setRead(false);
+      expect(adapter.markArrivalSeen()).toBe(true);
+      expect(mocks.markSeen).toHaveBeenCalledExactlyOnceWith({
+        threadId: 'thread-1',
+        unread: true,
+      });
+
+      expect(adapter.markThreadUnread()).toBe(true);
+      expect(adapter.markArrivalSeen()).toBe(false);
+      expect(mocks.markSeen).toHaveBeenCalledOnce();
+    } finally {
+      dispose();
+    }
+  });
+
   it('keeps Mark unread after the unread write lands with the setting on', () => {
     const { adapter, setRead, dispose } = createAdapter();
     try {

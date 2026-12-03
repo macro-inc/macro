@@ -3,6 +3,7 @@
 //! old path.
 
 pub mod agent_sessions;
+pub mod calendar_events;
 pub mod call_records;
 pub mod channels;
 pub mod documents;
