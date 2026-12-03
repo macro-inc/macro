@@ -241,6 +241,7 @@ it.each([
   { blockName: 'md', message: 'Could not create the document' },
   { blockName: 'snippet', message: 'Could not create the snippet' },
   { blockName: 'canvas', message: 'Could not create the canvas' },
+  { blockName: 'slides', message: 'Could not create the deck' },
   { blockName: 'code', message: 'Could not create the code file' },
 ] as const)(
   'tells the user when a $blockName cannot be created',

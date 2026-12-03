@@ -35,6 +35,7 @@ const aliasBaseTypes: Record<BlockAlias, BlockName> = {
   task: 'md',
   snippet: 'md',
   skill: 'md',
+  slides: 'canvas',
 };
 
 /**

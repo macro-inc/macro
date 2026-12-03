@@ -370,6 +370,28 @@ export function runCreateAction(
         openCreated,
       }).catch(reportCreateBlockError);
       return;
+    case 'slides':
+      // A deck is a canvas opened as its slides; the first one is added as
+      // it opens.
+      createBlock({
+        blockName: 'slides',
+        loading: true,
+        createFn: async () => {
+          const result = await createCanvasFile({
+            title: t('create.slidesDefaultName'),
+            projectId: options.projectId,
+            source,
+          });
+          if ('error' in result) {
+            toast.failure(t('create.couldNotCreateDeck'));
+            return;
+          }
+          return result.documentId ?? undefined;
+        },
+        shouldInsert,
+        openCreated,
+      }).catch(reportCreateBlockError);
+      return;
     case 'task':
       // Raise the keyboard within this gesture; the composer mounts later.
       triggerFocusNewElement(NEW_TASK_TITLE_SELECTOR, { touchOnly: true });
@@ -763,6 +785,28 @@ const createBlocks = (
     hotkey: 'n',
     keyDownHandler: () => {
       createAction('canvas', {
+        shouldInsert: pressedKeys().has('shift'),
+      });
+      return true;
+    },
+  },
+  {
+    id: 'Deck',
+    get label() {
+      return t('create.slidesLabel');
+    },
+    icon: getIconConfig('slides').icon,
+    description: () => t('create.slidesDescription'),
+    get launcherHint() {
+      return t('create.slidesHint');
+    },
+    keywords: ['new', 'make', 'add', 'slides', 'presentation', 'deck', 'pitch'],
+    blockName: 'slides',
+    hotkeyToken: TOKENS.create.slides,
+    altHotkeyToken: TOKENS.create.slidesNewSplit,
+    hotkey: 'r',
+    keyDownHandler: () => {
+      createAction('slides', {
         shouldInsert: pressedKeys().has('shift'),
       });
       return true;

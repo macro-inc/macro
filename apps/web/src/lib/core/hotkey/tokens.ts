@@ -311,6 +311,8 @@ export const TOKENS = {
     chatNewSplit: 'create.chatNewSplit',
     canvas: 'create.canvas',
     canvasNewSplit: 'create.canvasNewSplit',
+    slides: 'create.slides',
+    slidesNewSplit: 'create.slidesNewSplit',
     photoshop: 'create.photoshop',
     photoshopNewSplit: 'create.photoshopNewSplit',
     design: 'create.design',

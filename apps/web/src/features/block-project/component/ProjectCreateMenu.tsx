@@ -170,6 +170,30 @@ const BLOCK_CREATE_SPECS: CreateSpec[] = [
   },
   {
     get label() {
+      return t('create.slidesLabel');
+    },
+    blockName: 'slides' as BlockAlias,
+    hotkeyToken: TOKENS.create.slides,
+    icon: () => (
+      <div class="size-4 shrink-0">
+        <EntityIcon targetType="slides" size="shrinkFill" theme="monochrome" />
+      </div>
+    ),
+    loading: true,
+    createFn: async (projectId) => {
+      const result = await createCanvasFile({
+        title: t('create.slidesDefaultName'),
+        projectId,
+      });
+      if ('error' in result) {
+        console.error(result.error);
+        throw new Error(t('create.couldNotCreateDeck'));
+      }
+      return result.documentId;
+    },
+  },
+  {
+    get label() {
       return t('create.photoshopLabel');
     },
     blockName: 'psd' as BlockName,

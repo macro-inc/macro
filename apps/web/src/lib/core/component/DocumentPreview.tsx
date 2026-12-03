@@ -562,6 +562,7 @@ export type DocumentPreviewContentProps = {
 function aliasNoun(alias: BlockAlias): string | undefined {
   return match(alias)
     .with('task', 'skill', 'snippet', (named) => named)
+    .with('slides', () => 'deck')
     .with('csv', () => undefined)
     .exhaustive();
 }
