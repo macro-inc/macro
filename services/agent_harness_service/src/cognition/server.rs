@@ -696,7 +696,7 @@ pub async fn build(
 
     // Nudges the user's connected clients when import rows flip, so setup
     // sections and chat surfaces update immediately instead of on the next
-    // poll (see import::outbound::gateway_notifier).
+    // poll (see import_outbound::gateway_notifier).
     let import_notify = import_outbound::gateway_notifier::gateway_import_notify(
         channels_connection_gateway.clone(),
     );

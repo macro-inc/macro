@@ -150,7 +150,7 @@ fn test_delete_tag_schema_validation() {
     );
 }
 
-// run `cargo test -p properties inbound::toolset::test::print_get_input_schema -- --nocapture --include-ignored`
+// run `cargo test -p properties_inbound toolset::test::print_get_input_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the input schema"]
 fn print_get_input_schema() {
@@ -160,7 +160,7 @@ fn print_get_input_schema() {
     println!("{}", serde_json::to_string_pretty(&schema).unwrap());
 }
 
-// run `cargo test -p properties inbound::toolset::test::print_set_input_schema -- --nocapture --include-ignored`
+// run `cargo test -p properties_inbound toolset::test::print_set_input_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the input schema"]
 fn print_set_input_schema() {
@@ -170,7 +170,7 @@ fn print_set_input_schema() {
     println!("{}", serde_json::to_string_pretty(&schema).unwrap());
 }
 
-// run `cargo test -p properties inbound::toolset::test::print_get_output_schema -- --nocapture --include-ignored`
+// run `cargo test -p properties_inbound toolset::test::print_get_output_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the output schema"]
 fn print_get_output_schema() {
@@ -178,7 +178,7 @@ fn print_get_output_schema() {
     println!("{}", serde_json::to_string_pretty(&schema).unwrap());
 }
 
-// run `cargo test -p properties inbound::toolset::test::print_set_output_schema -- --nocapture --include-ignored`
+// run `cargo test -p properties_inbound toolset::test::print_set_output_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the output schema"]
 fn print_set_output_schema() {

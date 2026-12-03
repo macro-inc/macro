@@ -728,7 +728,7 @@ fn actions(slot: &Slot, shown: &[FeedNotification]) -> Vec<InboxRowAction> {
 ///
 /// These are the notifications Chat's own lists read a channel's unread
 /// state and mention count from: the `topLevelMessagesOnly` notification
-/// filter (`notification::outbound::entity_notifications`) and the channel's
+/// filter (`notification_outbound::entity_notifications`) and the channel's
 /// unseen `channel_mention` notifications. Change the two together.
 pub fn unread_in_chat(row: &InboxRow, viewer: &MacroUserIdStr<'static>) -> bool {
     if row.id.group.entity().entity_type != EntityType::Channel {

@@ -9,7 +9,7 @@ check:
   cargo check -p documents_core --all-features
   cargo check -p documents_inbound --all-features
   cargo check -p documents_outbound --all-features
-  cargo check -p documents --all-features
+  cargo check -p documents_core -p documents_inbound -p documents_outbound -p documents_cli --all-features
 
 # Dry-run markdown lifecycle backfill against dev DB/sync-service.
 # Extra script flags can be passed directly after the recipe name, for example:

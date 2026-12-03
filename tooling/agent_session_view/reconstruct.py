@@ -263,6 +263,7 @@ def reconstruction_packages(path):
     packages = {role: candidates[0] for role, candidates in found.items()}
     tools = load(packages["tools"]["directory"] / "Cargo.toml")
     names = set()
+    layer_libraries = {}
     for table in [tools, *tools.get("target", {}).values()]:
         for key, dependency in table.get("dependencies", {}).items():
             if not isinstance(dependency, dict):
@@ -271,7 +272,15 @@ def reconstruction_packages(path):
             if dependency.get("workspace"):
                 dependency = workspace.get("dependencies", {}).get(key, {})
                 base = path
-            if not isinstance(dependency, dict) or dependency.get("package", key) != packages["prompt"]["package"]:
+            if not isinstance(dependency, dict):
+                continue
+            package = dependency.get("package", key)
+            if package in ("agent_code_mode_core", "cognition_core"):
+                library = key.replace("-", "_")
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", library):
+                    raise ReconstructionFailed("invalid target core dependency alias")
+                layer_libraries[package.removesuffix("_core")] = library
+            if package != packages["prompt"]["package"]:
                 continue
             if "path" not in dependency or (base / dependency["path"]).resolve() != packages["prompt"]["directory"]:
                 raise ReconstructionFailed("target prompt dependency must resolve to its local workspace member")
@@ -282,6 +291,7 @@ def reconstruction_packages(path):
     if len(names) != 1:
         raise ReconstructionFailed(f"target tools requires exactly one visible prompt dependency; found {len(names)}")
     packages["prompt"]["library"] = names.pop()
+    packages["tools"]["layer_libraries"] = layer_libraries
     return packages
 
 
@@ -293,6 +303,9 @@ def prepare_example(path, packages):
         f"extern crate {packages[role]['library']} as reconstruction_{role};\n"
         for role in ("tools", "prompt")
     )
+    for library, role in (("agent_code_mode", "code_mode"), ("cognition", "cognition")):
+        source = packages["tools"]["layer_libraries"].get(library, f"{library}::domain")
+        aliases += f"use {source} as reconstruction_{role};\n"
     text = EXAMPLE.read_text()
     marker = "// TARGET_CHECKOUT_LIBRARY_ALIASES\n"
     if text.count(marker) != 1:

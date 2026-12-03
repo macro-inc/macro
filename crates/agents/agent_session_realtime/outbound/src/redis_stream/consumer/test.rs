@@ -1,6 +1,6 @@
 //! Integration tests against a running Redis.
 //!
-//! Run with: `REDIS_URL=redis://localhost:6379 cargo test -p agent_session_realtime -- --ignored`
+//! Run with: `REDIS_URL=redis://localhost:6379 cargo test -p agent_session_realtime_outbound -- --ignored`
 
 use std::time::Duration;
 

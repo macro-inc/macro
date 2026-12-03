@@ -19,7 +19,7 @@
 //! ```
 //!
 //! None of the numbers live in code. All are mandatory Doppler values that
-//! every host loads at startup (`ai_billing::outbound::config`) into one [`AiPricing`] and injects
+//! every host loads at startup (`ai_billing_outbound::config`) into one [`AiPricing`] and injects
 //! into each billing component it composes ([`pricing`]). Change them
 //! in Doppler and redeploy. Usage and allowances are **cost cents**; credits,
 //! charges, caps and packs are **customer cents**. The conversions on
@@ -36,9 +36,9 @@
 //!   usage lands.
 //! - `ai_billing_inbound` — the axum router (summary, overage settings, credit
 //!   checkout, internal settle) and the scheduled sweep worker.
-//! - `ai_billing::outbound::composition` — how a host that does not own Stripe composes admission
+//! - `ai_billing_outbound::composition` — how a host that does not own Stripe composes admission
 //!   and the settling recorder.
-//! - `ai_billing::outbound::config` — startup configuration: the mandatory pricing values and the
+//! - `ai_billing_outbound::config` — startup configuration: the mandatory pricing values and the
 //!   `ENABLE_AI_USAGE_BILLING` loader, the default-off policy that gates
 //!   settlement in every environment.
 //!

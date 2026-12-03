@@ -12,7 +12,7 @@
 //! (Premium), `AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS`,
 //! `AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS` and
 //! `AI_USAGE_OVERAGE_MARKUP_PERCENT` from Doppler at startup (see
-//! `ai_billing::outbound::config`) and injects one [`AiPricing`] into each billing component
+//! `ai_billing_outbound::config`) and injects one [`AiPricing`] into each billing component
 //! it composes. Change the values in Doppler and redeploy to change pricing.
 //! The exact-money public-allowance policy in [`super::policy`] derives its
 //! figures from the same values, so the ledger and that policy can never

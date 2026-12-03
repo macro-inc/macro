@@ -6,4 +6,4 @@ prepare_db:
     just sqlx::prepare_db {{ DATABASE_URL }}
 
 check:
-  cargo check --all-features
+  cargo check -p referral_core -p referral_inbound -p referral_outbound --all-features

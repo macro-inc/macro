@@ -339,7 +339,7 @@ pub struct PopulateCrmContactPayload {
     /// (received-direction populates only update existing rows). When
     /// the company IS tracked, both directions insert-or-update the
     /// `crm_contacts` row and add a `crm_contact_sources` row. See
-    /// [`crm::domain::service::CrmService::populate_contact`] for the
+    /// [`crm_core::service::CrmService::populate_contact`] for the
     /// full matrix.
     #[serde(default)]
     pub is_sent: bool,

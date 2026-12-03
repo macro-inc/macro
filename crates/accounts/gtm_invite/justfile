@@ -6,4 +6,4 @@ prepare_db:
     just sqlx::prepare_db {{ DATABASE_URL }}
 
 check:
-  cargo check --all-features
+  cargo check -p gtm_invite_core -p gtm_invite_inbound -p gtm_invite_outbound --all-features

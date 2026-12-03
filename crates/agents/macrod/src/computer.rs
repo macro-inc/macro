@@ -17,7 +17,7 @@ use crate::config::MacroApi;
 #[cfg(test)]
 mod test;
 
-/// `agent_harness::domain::model::INTERNAL_MCP_NAME`, which macrod cannot
+/// `agent_harness_core::model::INTERNAL_MCP_NAME`, which macrod cannot
 /// depend on.
 const INTERNAL_MCP_NAME: &str = "macro_internal";
 /// The `macro_internal` MCP server's path, and the gateway's in its place.

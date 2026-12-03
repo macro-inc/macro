@@ -15,12 +15,12 @@
 //! Run against the local docker broker:
 //! ```sh
 //! ENVIRONMENT=local KAFKA_BROKERS=localhost:9092 \
-//!     cargo run -p channels --example channels_consumer
+//!     cargo run -p channels_inbound --example channels_consumer
 //! ```
 //! or against the dev MSK cluster (needs AWS credentials and network access):
 //! ```sh
 //! ENVIRONMENT=develop AWS_REGION=us-east-1 KAFKA_BROKERS=<bootstrapBrokersSaslIam> \
-//!     cargo run -p channels --example channels_consumer
+//!     cargo run -p channels_inbound --example channels_consumer
 //! ```
 
 use anyhow::Context as _;

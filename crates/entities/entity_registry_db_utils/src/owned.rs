@@ -15,7 +15,7 @@ use crate::{
 /// Atomic registration of an entity and all grants selected by its owner policy.
 ///
 /// Construct this at the composition root with historical bot facts (for
-/// example `bots::outbound::pg_bots_repo::PgBotsRepo`). Callers must authorize
+/// example `bots_outbound::pg_bots_repo::PgBotsRepo`). Callers must authorize
 /// creation and resolve the recorded owner before calling this persistence API.
 #[derive(Clone)]
 pub struct OwnedEntityRegistrar<B> {

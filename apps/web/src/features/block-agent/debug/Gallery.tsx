@@ -643,7 +643,7 @@ const FIXTURE_MESSAGE: FoldedMessage = {
       status: 'running',
       detail: {
         kind: 'terminal',
-        command: 'cargo test -p agent_fold',
+        command: 'cargo test -p agent_fold_core',
         output: 'running 14 tests\n[32mtest fold::turns ... ok[0m',
         exitCode: null,
       },
@@ -1190,7 +1190,7 @@ export default function AgentUiGallery() {
                   'The failing test is in `agent_fold`: the batch fold re-derives every message per frame, so the',
                 activity: {
                   label: 'Running command',
-                  detail: 'cargo test -p agent_fold',
+                  detail: 'cargo test -p agent_fold_core',
                   busy: true,
                 },
               }}
@@ -1199,7 +1199,7 @@ export default function AgentUiGallery() {
               presentation={{
                 kind: 'settled',
                 markdown:
-                  '**Fixed.** The incremental machine now handles the replay; `cargo test -p agent_fold` passes.',
+                  '**Fixed.** The incremental machine now handles the replay; `cargo test -p agent_fold_core` passes.',
               }}
             />
             <MagicChipStateDemo
@@ -1309,7 +1309,7 @@ export default function AgentUiGallery() {
           <Item label="ToolCard">
             <ToolCard
               title="Shell"
-              subtitle="cargo test -p agent_fold"
+              subtitle="cargo test -p agent_fold_core"
               status={status()}
             />
             <ToolCard
@@ -1337,7 +1337,7 @@ export default function AgentUiGallery() {
                 { id: 'edit', label: 'Edited model.rs', status: 'completed' },
                 {
                   id: 'shell',
-                  label: 'Running cargo test -p agent_fold',
+                  label: 'Running cargo test -p agent_fold_core',
                   status: 'running',
                 },
               ]}
@@ -1354,7 +1354,7 @@ export default function AgentUiGallery() {
               />
               <ToolCard
                 title="Shell"
-                subtitle="cargo test -p agent_fold"
+                subtitle="cargo test -p agent_fold_core"
                 status={pulse() ? 'running' : 'completed'}
               />
             </ToolGroup>
@@ -1441,7 +1441,7 @@ export default function AgentUiGallery() {
           <Item label="ToolErrorCard">
             <ToolErrorCard
               tool="Bash"
-              error="Bash: command timed out after 120s: cargo test -p agent_fold"
+              error="Bash: command timed out after 120s: cargo test -p agent_fold_core"
             />
           </Item>
 

@@ -1,5 +1,5 @@
 //! Reads and parses the repository's Rust sources, and resolves a path
-//! written in one module (`super::x::router`, `email::inbound::y`) to the file
+//! written in one module (`super::x::router`, `email_inbound::y`) to the file
 //! that declares the item.
 
 use std::cell::RefCell;

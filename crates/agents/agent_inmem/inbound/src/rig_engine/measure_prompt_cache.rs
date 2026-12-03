@@ -5,7 +5,7 @@
 //!
 //! ```text
 //! doppler run --project agent-harness-service --config dev -- \
-//!   cargo test -p agent_inmem measure_prompt_cache -- --ignored --nocapture
+//!   cargo test -p agent_inmem_inbound measure_prompt_cache -- --ignored --nocapture
 //! ```
 
 use super::*;

@@ -6,4 +6,4 @@ prepare_db:
     just sqlx::prepare_db {{ DATABASE_URL }}
 
 check:
-  cargo check --all-features
+  cargo check -p system_status_core -p system_status_inbound -p system_status_outbound --all-features

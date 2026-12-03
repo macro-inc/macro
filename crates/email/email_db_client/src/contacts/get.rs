@@ -135,7 +135,7 @@ pub async fn fetch_sent_message_recipient_contacts_by_link(
 /// `last_interaction` on already-tracked CRM companies (and create
 /// contacts at those companies). Received-direction populates never
 /// create new `crm_companies` rows — see
-/// [`crm::domain::companies_repo::CompaniesRepository::populate_contact`].
+/// [`crm_core::companies_repo::CompaniesRepository::populate_contact`].
 #[tracing::instrument(skip(pool), err)]
 pub async fn fetch_received_sender_contacts_by_link(
     pool: &PgPool,

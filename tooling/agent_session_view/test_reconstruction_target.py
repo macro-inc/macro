@@ -54,6 +54,31 @@ class TargetCheckout(unittest.TestCase):
                     self.assertEqual(reconstruct.render('fixture-sha', {'docs': []}), {'docs': []})
                     self.assertEqual(run.call_count, 2)
 
+    def test_direct_layers_and_legacy_domains_bind_to_the_same_template(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tools = WORKSPACES['current_tools']
+            self.workspace(root, tools, WORKSPACES['current_prompt'])
+            tools_manifest = root / tools / 'Cargo.toml'
+            legacy = reconstruct.prepare_example(root, reconstruct.reconstruction_packages(root))
+            self.assertIn('use agent_code_mode::domain as reconstruction_code_mode;', legacy.read_text())
+            self.assertIn('use cognition::domain as reconstruction_cognition;', legacy.read_text())
+
+            for name, alias in [('agent_code_mode_core', 'code_mode'), ('cognition_core', 'cognition_core')]:
+                layer = root / name
+                layer.mkdir()
+                (layer / 'Cargo.toml').write_text(
+                    '[package]\nname = ' + json.dumps(name) + '\nversion = "0.1.0"\n'
+                )
+                with tools_manifest.open('a') as manifest:
+                    relative = posixpath.relpath(name, tools)
+                    manifest.write(f'{alias} = {{ package = "{name}", path = "{relative}" }}\n')
+            target = reconstruct.prepare_example(root, reconstruct.reconstruction_packages(root))
+            text = target.read_text()
+            self.assertIn('use code_mode as reconstruction_code_mode;', text)
+            self.assertIn('use cognition_core as reconstruction_cognition;', text)
+            self.assertNotIn('::domain as reconstruction_', text)
+
     def test_declared_library_name_and_default_package_binding(self):
         for explicit in (None, 'prompt_api'):
             with self.subTest(explicit=explicit), tempfile.TemporaryDirectory() as directory:

@@ -294,7 +294,7 @@ impl FocusStandIns {
 /// The model: every question asked gets an answer, "yes" only to the Focus
 /// question, and to whether the latest message asks the owner something, about
 /// mail the scenario marked. The wire shape is the one
-/// `jev_classifier::outbound::SystemOneJev` speaks with TypeSafe.
+/// `jev_classifier_outbound::SystemOneJev` speaks with TypeSafe.
 async fn evaluate(
     State(classifier): State<FocusClassifier>,
     headers: HeaderMap,

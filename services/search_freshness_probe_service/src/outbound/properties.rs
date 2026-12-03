@@ -17,7 +17,7 @@ use crate::domain::ports::PropertyWrites;
 #[cfg(test)]
 mod test;
 
-/// Mirrors `properties::inbound::axum_router::entities::SetEntityPropertyRequest`,
+/// Mirrors `properties_inbound::axum_router::entities::SetEntityPropertyRequest`,
 /// which lives beside its handler.
 #[derive(Serialize)]
 struct SetEntityProperty {

@@ -453,7 +453,7 @@ fn push_filter(builder: &mut QueryBuilder<'_, Postgres>, expression: &Expr<Agent
 
 fn row_to_item(row: AgentSessionRow) -> Result<SoupItem<()>, sqlx::Error> {
     let owner_id = Owner::from_principal_str(&row.owner_id).map_err(super::type_err)?;
-    // Mirror `agent_session::domain::model::SessionStatus`'s wire shape: the
+    // Mirror `agent_session_core::model::SessionStatus`'s wire shape: the
     // event name is the status once one has arrived.
     let status = match row.status.as_str() {
         "event" => row.status_event_name.unwrap_or(row.status),

@@ -10,7 +10,7 @@
 //! pubsub queue; the port keeps the contract to domain types only. See
 //! the matching SQS adapter in `teams_outbound::crm_enqueuer`.
 //!
-//! Modeled on [`email::domain::ports::EmailMessageEnqueuer`].
+//! Modeled on [`email_core::ports::EmailMessageEnqueuer`].
 
 use macro_user_id::user_id::MacroUserIdStr;
 

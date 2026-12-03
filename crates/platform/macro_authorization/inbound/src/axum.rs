@@ -178,7 +178,7 @@ pub const BOT_ATTRIBUTE: &str = "auth.bot_id";
 pub const HARNESS_ATTRIBUTE: &str = "auth.harness_id";
 
 /// The domain of an agent teammate's synthetic address
-/// (`team_agents::domain::models::AGENT_EMAIL_DOMAIN`).
+/// (`team_agents_core::models::AGENT_EMAIL_DOMAIN`).
 const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
 
 /// The kind of a verified credential, as [`CREDENTIAL_ATTRIBUTE`] names it.

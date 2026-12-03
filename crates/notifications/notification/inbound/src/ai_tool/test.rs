@@ -58,7 +58,7 @@ fn test_list_notifications_deserialization() {
     );
 }
 
-// run `cargo test -p notification --features ai_tool inbound::ai_tool::test::print_list_notifications_input_schema -- --nocapture --include-ignored`
+// run `cargo test -p notification_inbound --features ai_tool ai_tool::test::print_list_notifications_input_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the input schema"]
 fn print_list_notifications_input_schema() {
@@ -68,7 +68,7 @@ fn print_list_notifications_input_schema() {
     println!("{}", serde_json::to_string_pretty(&schema).unwrap());
 }
 
-// run `cargo test -p notification --features ai_tool inbound::ai_tool::test::print_list_notifications_output_schema -- --nocapture --include-ignored`
+// run `cargo test -p notification_inbound --features ai_tool ai_tool::test::print_list_notifications_output_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the output schema"]
 fn print_list_notifications_output_schema() {
@@ -119,7 +119,7 @@ fn test_mark_notifications_seen_deserialization() {
     assert_eq!(tool.notification_ids.len(), 2);
 }
 
-// run `cargo test -p notification --features ai_tool inbound::ai_tool::test::print_mark_seen_input_schema -- --nocapture --include-ignored`
+// run `cargo test -p notification_inbound --features ai_tool ai_tool::test::print_mark_seen_input_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the input schema"]
 fn print_mark_seen_input_schema() {
@@ -129,7 +129,7 @@ fn print_mark_seen_input_schema() {
     println!("{}", serde_json::to_string_pretty(&schema).unwrap());
 }
 
-// run `cargo test -p notification --features ai_tool inbound::ai_tool::test::print_mark_done_input_schema -- --nocapture --include-ignored`
+// run `cargo test -p notification_inbound --features ai_tool ai_tool::test::print_mark_done_input_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the input schema"]
 fn print_mark_done_input_schema() {
@@ -139,7 +139,7 @@ fn print_mark_done_input_schema() {
     println!("{}", serde_json::to_string_pretty(&schema).unwrap());
 }
 
-// run `cargo test -p notification --features ai_tool inbound::ai_tool::test::print_output_schema -- --nocapture --include-ignored`
+// run `cargo test -p notification_inbound --features ai_tool ai_tool::test::print_output_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the output schema"]
 fn print_output_schema() {

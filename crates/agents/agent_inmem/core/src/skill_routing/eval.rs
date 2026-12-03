@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! doppler run --project agent-harness-service --config dev -- \
-//!   cargo test -p agent_inmem --lib route_evaluation -- --ignored --nocapture
+//!   cargo test -p agent_inmem_core --lib route_evaluation -- --ignored --nocapture
 //! ```
 
 use std::collections::BTreeMap;

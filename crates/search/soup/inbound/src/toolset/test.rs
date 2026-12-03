@@ -514,7 +514,7 @@ fn agent_listing_includes_sessions_and_excludes_legacy_chats() {
     );
 }
 
-// run `cargo test -p soup inbound::toolset::test::print_input_schema -- --nocapture --include-ignored`
+// run `cargo test -p soup_inbound toolset::test::print_input_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the input schema"]
 fn print_input_schema() {
@@ -524,7 +524,7 @@ fn print_input_schema() {
     println!("{}", serde_json::to_string_pretty(&schema).unwrap());
 }
 
-// run `cargo test -p soup inbound::toolset::test::print_output_schema -- --nocapture --include-ignored`
+// run `cargo test -p soup_inbound toolset::test::print_output_schema -- --nocapture --include-ignored`
 #[test]
 #[ignore = "prints the output schema"]
 fn print_output_schema() {

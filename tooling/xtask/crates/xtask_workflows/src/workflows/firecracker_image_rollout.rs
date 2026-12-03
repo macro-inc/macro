@@ -1,5 +1,5 @@
 //! `Firecracker image rollout` — rolls a new guest image onto chosen running
-//! Firecracker computers (`hosted_runtimes::domain::image_upgrade`), by hand
+//! Firecracker computers (`hosted_runtimes_core::image_upgrade`), by hand
 //! (`workflow_dispatch`). Development only: `environment` accepts only `dev`,
 //! checked before anything else runs.
 //!

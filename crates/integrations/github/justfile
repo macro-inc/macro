@@ -6,4 +6,4 @@ prepare_db:
     just sqlx::prepare_db {{ DATABASE_URL }}
 
 check:
-  cargo check --all-features
+  cargo check -p github_core -p github_inbound -p github_outbound --all-features

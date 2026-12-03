@@ -20,9 +20,9 @@
 
 use std::sync::Arc;
 
-use agent_code_mode::domain::{Guidance, select_documentation};
+use reconstruction_code_mode::{Guidance, select_documentation};
 use async_trait::async_trait;
-use cognition::domain::{
+use reconstruction_cognition::{
     Cognition, DecisionRequest, DecisionResponse, GenerateObjectRequest, GenerateObjectResponse,
     RoutingRequest,
 };

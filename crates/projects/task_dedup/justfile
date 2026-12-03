@@ -13,4 +13,4 @@ eval filter="":
     DATABASE_URL={{ DATABASE_URL }} cargo test -p task_dedup_cli --test eval {{ filter }} -- --ignored --nocapture
 
 test:
-  DATABASE_URL={{ DATABASE_URL }} cargo test
+  DATABASE_URL={{ DATABASE_URL }} cargo test -p task_dedup_core -p task_dedup_outbound -p task_dedup_cli

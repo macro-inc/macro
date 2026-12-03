@@ -19,7 +19,7 @@ use std::collections::HashSet;
 
 /// The occurrences the server keeps, which calendar windows stay inside:
 /// the calendar service's materialized range
-/// (`calendar_events::domain::models::OccurrenceRange::historical_sync`),
+/// (`calendar_events_core::models::OccurrenceRange::historical_sync`),
 /// whose reads return nothing outside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MaterializedRange {

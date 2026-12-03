@@ -1,6 +1,6 @@
 //! How the judge decides on realistic memory content, against the real model.
 //!
-//! `cargo test -p memory --lib jev_judge::eval -- --ignored --nocapture` with
+//! `cargo test -p memory_outbound --lib jev_judge::eval -- --ignored --nocapture` with
 //! `TYPESAFE_API_KEY` set asks TypeSafe's Jev; with only `CLOUDFLARE_ACCOUNT_ID`
 //! and `CLOUDFLARE_API_TOKEN` set it asks Clef Flash. It prints every rule's
 //! probability per piece, and fails when a piece is judged the wrong way.

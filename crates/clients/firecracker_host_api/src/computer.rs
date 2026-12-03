@@ -24,7 +24,7 @@ pub struct ComputerResources {
     pub home_disk_gib: u32,
 }
 
-/// The one-time `Enrollment` JSON (`hosted_runtimes::domain::enrollment`)
+/// The one-time `Enrollment` JSON (`hosted_runtimes_core::enrollment`)
 /// served to the guest at [`crate::mmds::ENROLLMENT_POINTER`]. Opaque to
 /// the agent by design: it never reads or validates it, only keeps it in
 /// the computer's record and serves it, so its shape belongs to the control

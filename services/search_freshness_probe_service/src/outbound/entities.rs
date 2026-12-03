@@ -37,7 +37,7 @@ fn token_of<F: PartialEq>(texts: &[(F, Token)], field: F) -> Option<Token> {
         .map(|(_, token)| token.clone())
 }
 
-/// Mirrors `documents::domain::models::CreateMarkdownDocumentRequest`.
+/// Mirrors `documents_core::models::CreateMarkdownDocumentRequest`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CreateMarkdown<'a> {
@@ -45,7 +45,7 @@ struct CreateMarkdown<'a> {
     markdown: Option<&'a str>,
 }
 
-/// Mirrors `documents::domain::models::CreateMarkdownDocumentResponse`.
+/// Mirrors `documents_core::models::CreateMarkdownDocumentResponse`.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct CreatedMarkdown {
@@ -78,7 +78,7 @@ fn private() -> UpdateSharePermissionRequestV2 {
     }
 }
 
-/// Mirrors `documents::domain::models::EditDocumentServiceArgs`'
+/// Mirrors `documents_core::models::EditDocumentServiceArgs`'
 /// `sharePermission` field.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -86,7 +86,7 @@ struct ShareDocument {
     share_permission: UpdateSharePermissionRequestV2,
 }
 
-/// Mirrors `documents::domain::models::EditDocumentServiceArgs`' name field.
+/// Mirrors `documents_core::models::EditDocumentServiceArgs`' name field.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct RenameDocument {

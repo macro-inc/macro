@@ -40,6 +40,6 @@ cargo test -p share_permission_db_utils --lib team_share
 cargo test -p documents_core -p documents_inbound -p documents_outbound --lib
 cargo test -p folder_outbound --lib pg_project_repo
 cargo test -p document_storage_service bot_tokens_keep_the_actor_without_inventing_a_user
-cargo test --no-run -p agent_tools -p memory -p github -p document_storage_service \
+cargo test --no-run -p agent_tools -p memory_core -p memory_inbound -p memory_outbound -p github_core -p github_inbound -p github_outbound -p document_storage_service \
   -p agent_harness_service -p document_upload_finalizer_handler \
-  -p webhook -p search_processing_service
+  -p webhook_core -p webhook_inbound -p webhook_outbound -p search_processing_service

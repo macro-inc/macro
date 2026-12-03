@@ -94,7 +94,7 @@ topics! {
     /// Agent session lifecycle facts: opened, turns, waiting for input, settled, stopped, renamed, deleted.
     MacroAgentSessionLifecycleTopic => "macro.agent_session_lifecycle",
     /// Retired: runs of appended agent session log frames now travel over a
-    /// Redis Stream (`agent_session_realtime::outbound::redis_stream`). Kept
+    /// Redis Stream (`agent_session_realtime_outbound::redis_stream`). Kept
     /// declared until every harness task publishing here has been replaced;
     /// remove it, and its cluster topic, after that rollout.
     MacroAgentSessionLogTopic => "macro.agent_session_log",

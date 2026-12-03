@@ -3,7 +3,7 @@
 
 use connectors::ApiResponse;
 use connectors::fake::{FakeConnection, FakeConnectors};
-use connectors::outbound::composition::Connectors;
+use connectors_outbound::composition::Connectors;
 use http::{HeaderMap, StatusCode};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;

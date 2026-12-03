@@ -1,7 +1,7 @@
 //! Outbound port for resolving [`DomainMetadata`] (display name,
 //! description, icon URL) from a contact's email domain.
 //!
-//! The default adapter (`crm::outbound::unfurl_resolver`) fetches
+//! The default adapter (`crm_outbound::unfurl_resolver`) fetches
 //! `https://{domain}` via the unfurl service and maps its
 //! `GetUnfurlResponse` onto [`DomainMetadata`].
 //! Keeping the port abstract here lets the crm domain stay free of HTTP
