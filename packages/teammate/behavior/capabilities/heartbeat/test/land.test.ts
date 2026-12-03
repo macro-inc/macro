@@ -524,6 +524,7 @@ test('a new capability with nothing tested beside it is refused before the check
       '-c',
       'printf " 3 pass\\n 1 fail\\n(fail) it breaks [0.40ms]\\n"; exit 1',
     ],
+    prepare: async () => undefined,
     failed: async () => undefined,
     tested: async (line) => {
       lines.push(line);

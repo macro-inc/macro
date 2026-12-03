@@ -5,7 +5,7 @@ description: |
   installed package) when a bug in it blocks you and a release would take too long.
   Use when you have found the line in a library that is wrong, not for your own code,
   which you change in a worktree and land.
-license: proprietary
+license: AGPL-3.0
 metadata:
   version: "1.0.0"
 ---
