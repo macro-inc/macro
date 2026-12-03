@@ -273,6 +273,16 @@ composer switch unchanged. Read it with `template.shareWithTeam()` and update it
 with `template.update({ shareWithTeam: false })`. Property-only updates retain it.
 Without a current team the composer hides the switch and ignores the saved value.
 
+`dates` accepts independent `start` and `due` defaults: `null` for no date,
+`{ type: 'fixed', date: '2026-12-01' }` for a fixed calendar date, or
+`{ type: 'relative', days: 14 }` for a whole-day offset. Start offsets use the
+apply date; due offsets use the draft's start, falling back to the apply date.
+The app resolves calendar days in the applying user's time zone and follows
+start changes until the due date is edited directly. Read the tagged rules with
+`template.dates()`. Unrelated updates preserve them. Legacy absolute property
+defaults remain fixed when `dates` is absent; no stored values are migrated.
+The generated MCP methods expose the same additive tagged union.
+
 Pass a client-generated UUID as `idempotencyKey` and retain it with the same input
 when retrying creation. The server returns the same template rather than creating
 a duplicate; changed content or ownership conflicts.
@@ -285,6 +295,7 @@ const creation: Parameters<typeof macro.taskTemplates.create>[0] = {
   name: 'Bug report',
   title: 'Investigate issue',
   shareWithTeam: false, // create private tasks even from a team-owned template
+  dates: { start: { type: 'relative', days: 0 }, due: { type: 'relative', days: 14 } },
   team: await macro.teams.current(), // omit for a personal template
   properties: [{ property: effort, defaultValue: { type: 'number', value: 0 } }],
   descriptionMarkdown: '## Details\n\n- [ ] Describe the task',
@@ -299,6 +310,44 @@ Current team members can use team templates; the creator and current team admins
 can edit or delete them. Ownership cannot change. Updates and `template.delete()`
 use the observed revision; after a conflict, read a fresh handle before retrying.
 Template edits and deletion never change tasks already created from them.
+
+### Project templates
+
+`macro.projectTemplates` creates, lists, captures, and manages personal or team-owned
+project templates. `capture(project, { timeZone })` reads reusable defaults and
+ordered starter tasks from an existing initiative without saving a template.
+Property, assignee, and referenced task-template values come back as handles.
+A template's `team` controls ownership, not its `shareWithTeam` project default.
+`title` is the default project name, separate from the template name.
+
+Project and starter-task `dates` preserve independent tagged `start` and `due`
+defaults: `{ type: 'fixed', date: '2026-12-01' }`,
+`{ type: 'relative', days: 7 }`, or `null`. Unrelated updates keep saved rules.
+Update and delete use the handle's observed revision; after a conflict, read a
+fresh handle. Edits never change projects already created from the template.
+
+```ts
+const project = macro.initiatives.byId(existingProjectId);
+const draft = await macro.projectTemplates.capture(project, { timeZone: 'UTC' });
+const template = await macro.projectTemplates.create({
+  name: 'Planning',
+  idempotencyKey: crypto.randomUUID(), // reuse with the same input on retry
+  ...draft,
+});
+const input = {
+  creationId: crypto.randomUUID(), // reuse this with identical project fields on retry
+  timeZone: 'UTC',
+  project: { name: 'Next plan' },
+};
+const result = await template.apply(input);
+// Even on partial_failure, result.project and result.createdTasks are handles.
+// Retry with the admitted revision to finish missing starter tasks, even if the
+// template changed or was deleted. Keep creationId and project fields identical.
+const retry = await macro.projectTemplates.byId(template.id).apply({
+  ...input,
+  revision: result.templateRevision,
+});
+```
 
 ### Databases
 

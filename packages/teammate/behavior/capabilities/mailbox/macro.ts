@@ -5,7 +5,14 @@
  * agent account. Nothing here can name another mailbox or reach the
  * connected inboxes of `macro.email`.
  */
-import { AgentMailMessage, type Macro } from '@macro-inc/sdk';
+import {
+  AgentMailMessage,
+  AgentMailQueued,
+  type AgentMailSendResult,
+  type Macro,
+  QueuedSendInProgressError,
+} from '@macro-inc/sdk';
+import { match } from 'ts-pattern';
 import type { Trace } from '../../agent/trace.ts';
 
 /** The mailbox as the agent sees it. */
@@ -58,7 +65,25 @@ export type MailPage = {
   readonly nextCursor: string | undefined;
 };
 
-export type Sent = { readonly id: string; readonly threadId?: string };
+/** An email the provider took: it is on its way. */
+export type Sent = {
+  readonly status: 'sent';
+  readonly id: string;
+  readonly threadId?: string;
+};
+
+/**
+ * An email past the mailbox's send caps (10 an hour, 40 a day): Macro sends
+ * it at `sendAt` (ISO), unless it is cancelled by its `id` first.
+ */
+export type Queued = {
+  readonly status: 'queued';
+  readonly id: string;
+  readonly sendAt: string;
+};
+
+/** What a send or reply came to. */
+export type SendResult = Sent | Queued;
 
 /**
  * Which one email this is, by stable ids (a task, a message, a date): with
@@ -83,11 +108,16 @@ export type Mailbox = {
       readonly subject: string;
       readonly text: string;
     } & Purpose
-  ) => Promise<Sent>;
+  ) => Promise<SendResult>;
   readonly reply: (
     messageId: string,
     message: { readonly text: string } & Purpose
-  ) => Promise<Sent>;
+  ) => Promise<SendResult>;
+  /**
+   * Cancel a queued send by its id: `sending` when Macro is sending it now
+   * (it goes out); fails once it is no longer queued.
+   */
+  readonly cancelQueued: (queuedId: string) => Promise<'cancelled' | 'sending'>;
 };
 
 /**
@@ -188,10 +218,25 @@ const described = async (message: AgentMailMessage): Promise<Mail> => ({
   untrusted: await headers(message),
 });
 
-const sentFrom = async (message: AgentMailMessage): Promise<Sent> => ({
-  id: message.id,
-  threadId: await message.threadId(),
-});
+const sentFrom = async (result: AgentMailSendResult): Promise<SendResult> =>
+  match(result)
+    .with(
+      { status: 'sent' },
+      async ({ message }): Promise<SendResult> => ({
+        status: 'sent',
+        id: message.id,
+        threadId: await message.threadId(),
+      })
+    )
+    .with(
+      { status: 'queued' },
+      async ({ queued, sendAt }): Promise<SendResult> => ({
+        status: 'queued',
+        id: queued.id,
+        sendAt: sendAt.toISOString(),
+      })
+    )
+    .exhaustive();
 
 /** The mailbox, through the SDK, as the agent's own account. */
 export const sdkMailbox = ({
@@ -255,5 +300,18 @@ export const sdkMailbox = ({
           ),
         })
       );
+    }),
+  cancelQueued: (queuedId) =>
+    trace('mailbox.cancel_queued', async () => {
+      const macroClient = await macro();
+      try {
+        await macroClient.agentMailbox.cancelQueued(
+          AgentMailQueued.byId(macroClient._client, queuedId)
+        );
+        return 'cancelled';
+      } catch (error) {
+        if (error instanceof QueuedSendInProgressError) return 'sending';
+        throw error;
+      }
     }),
 });

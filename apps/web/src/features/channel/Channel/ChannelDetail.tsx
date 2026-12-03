@@ -17,7 +17,10 @@ import {
   DmWorkProvider,
   DmWorkToggle,
 } from '@app/features/agent-work/views/dm-work';
-import { TeamAgentDmStatusChip } from '@app/features/settings/views/team-agent-dm-status';
+import {
+  TeamAgentDmActivityLine,
+  TeamAgentDmStatusChip,
+} from '@app/features/settings/views/team-agent-dm-status';
 import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
 import {
   TeammateSidebarFrame,
@@ -426,10 +429,18 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
               onSelect: setActiveTab,
             }}
           >
-            <ChannelDetailTitle
-              channelId={props.channelId}
-              fallbackName={props.fallbackName}
-            />
+            {/* An agent teammate's status line sits under its name. */}
+            <span class="flex min-w-0 flex-col items-start">
+              <ChannelDetailTitle
+                channelId={props.channelId}
+                fallbackName={props.fallbackName}
+              />
+              <Show when={channelType() === ChannelType.direct_message}>
+                <DebugSuspense name="ChannelDetail.touch-agent-activity">
+                  <TeamAgentDmActivityLine channelId={props.channelId} />
+                </DebugSuspense>
+              </Show>
+            </span>
             <CaretDownIcon class="size-3 shrink-0" />
           </ChannelTitleSheet>
         </DebugSuspense>

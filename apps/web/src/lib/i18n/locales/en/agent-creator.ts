@@ -67,9 +67,8 @@ export default {
   add: 'Add agent',
   adding: 'Adding…',
   tryAgain: 'Try again',
-  declined: 'Your card was declined. Nothing was charged.',
   noRoom:
-    "There's no room for a new computer right now. Nothing was charged. Try again in a few minutes.",
+    "There's no room for a new computer right now. Try again in a few minutes.",
   addedNotOpened:
     "{{name}} was added, but its DM didn't open. Use Add agent to open it.",
   noComputer: 'No computer is on sale right now. Try again later.',

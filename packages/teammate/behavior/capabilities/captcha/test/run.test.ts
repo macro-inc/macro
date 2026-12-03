@@ -16,6 +16,7 @@ import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
+import type { StatusSignal } from '../../status/signals.ts';
 import { nextStep, solveCaptcha } from '../index.ts';
 import {
   type Page,
@@ -99,7 +100,8 @@ const sent = (harness: typeof fixture, before: number) =>
  * channel dm1, is running. The browser session's current tab is the newest
  * one unless a test names another (`currentTab`); `withTab` reaches a tab by
  * its target id unless a test gives its own. `posted` collects each line
- * said; `spans` each span's attributes by name.
+ * said; `signals` what the status line was told; `spans` each span's
+ * attributes by name.
  */
 const solveOn = async ({
   harness = fixture,
@@ -148,6 +150,7 @@ const solveOn = async ({
     lease: join(directory, 'run', 'solver-lease.json'),
     now: () => Date.now(),
   });
+  const signals: StatusSignal[] = [];
   const spans: Record<string, Record<string, string | number | boolean>> = {};
   const watched: SubmitWatch[] = [];
   const trace: Trace = (name, run) => {
@@ -205,10 +208,15 @@ const solveOn = async ({
         posted.push({ channelId, text });
         return { messageId: `m${posted.length}` };
       },
+      status: {
+        signal: (signal) => {
+          signals.push(signal);
+        },
+      },
     },
     { reason: 'signing in to the shop' }
   );
-  return { answer, advisory, driving, posted, spans, watched };
+  return { answer, advisory, driving, posted, signals, spans, watched };
 };
 
 test.skipIf(!available)(
@@ -216,7 +224,8 @@ test.skipIf(!available)(
   async () => {
     await open(fixture, '/turnstile');
     const before = fixture.seen.length;
-    const { answer, driving, posted, spans, watched } = await solveOn();
+    const { answer, driving, posted, signals, spans, watched } =
+      await solveOn();
     expect(await driving.driver()).toEqual({ kind: 'agent' });
     // The page took it in place: its own submit is watched for, in the run.
     expect(watched).toEqual([
@@ -247,6 +256,11 @@ test.skipIf(!available)(
         text: `Working through a human check on ${host}; this can take a minute or two.`,
       },
       { channelId: 'dm1', text: `Got past the human check on ${host}.` },
+    ]);
+    // The status line hears the solve start, on the page's host only, and end.
+    expect(signals).toEqual([
+      { kind: 'captcha', phase: 'start', host },
+      { kind: 'captcha', phase: 'end' },
     ]);
     expect(spans['captcha.solve_captcha']?.['captcha.attempts']).toBe(1);
     expect(spans['captcha.solve_captcha']?.['captcha.run_id']).toBe(
@@ -542,7 +556,7 @@ test('a solver that throws ends the run as a solver failure and hands the check 
     },
   };
   const posted: { channelId: string; text: string }[] = [];
-  const { answer, driving, spans } = await solveOn({
+  const { answer, driving, signals, spans } = await solveOn({
     // Every look at the tab finds the check; the tab itself is out of reach.
     currentTab: async () => 'tab-1',
     withTab: <Value>(_targetId: string, use: (page: Page) => Promise<Value>) =>
@@ -566,4 +580,9 @@ test('a solver that throws ends the run as a solver failure and hands the check 
   expect(spans['captcha.solve_captcha']?.['captcha.outcome_line']).toBe(
     'handOff'
   );
+  // A page with no host still tells the status line the solve started and ended.
+  expect(signals).toEqual([
+    { kind: 'captcha', phase: 'start' },
+    { kind: 'captcha', phase: 'end' },
+  ]);
 });

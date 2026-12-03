@@ -1,10 +1,9 @@
 //! Request and response bodies of the agent mailbox routes.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::models::{AgentMailboxError, VendorMode};
+use crate::domain::models::{AgentMailboxError, MailboxSetup, VendorMode};
 use crate::domain::service::MailboxAddress;
 
 /// Shown with every mailbox a fake provider serves, so nobody mistakes it for real mail.
@@ -20,8 +19,11 @@ pub enum AgentMailboxErrorCode {
     NotFound,
     /// Only agent teammates have mailboxes. `403`.
     NotAnAgent,
-    /// A send cap is full; see `retryAt`. `429`.
-    SendLimit,
+    /// The mailbox's queue of sends past the caps is full: cancel a queued
+    /// send or wait for it to drain. `429`.
+    SendQueueFull,
+    /// The queued send is being sent now and can no longer be cancelled. `409`.
+    SendInProgress,
     /// A malformed request. `400`.
     Invalid,
     /// The provider refused the request. `502`.
@@ -39,11 +41,14 @@ impl AgentMailboxErrorCode {
         match error {
             AgentMailboxError::NotFound => Self::NotFound,
             AgentMailboxError::NotAnAgent => Self::NotAnAgent,
-            AgentMailboxError::SendLimit { .. } => Self::SendLimit,
+            AgentMailboxError::QueueFull => Self::SendQueueFull,
+            AgentMailboxError::SendInProgress => Self::SendInProgress,
             AgentMailboxError::Invalid(_) => Self::Invalid,
             AgentMailboxError::Rejected => Self::ProviderRejected,
-            AgentMailboxError::Unavailable => Self::ProviderUnavailable,
-            AgentMailboxError::Internal(_) => Self::Internal,
+            AgentMailboxError::Unavailable | AgentMailboxError::MailboxLimit => {
+                Self::ProviderUnavailable
+            }
+            AgentMailboxError::Internal(_) | AgentMailboxError::KeyRefused => Self::Internal,
         }
     }
 }
@@ -57,9 +62,6 @@ pub struct AgentMailboxErrorBody {
     pub code: AgentMailboxErrorCode,
     /// What happened, for the agent or person reading it.
     pub message: String,
-    /// For `send_limit`: when a send fits again.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retry_at: Option<DateTime<Utc>>,
 }
 
 /// The caller's mailbox, with the fake-provider notice when there is one.
@@ -99,21 +101,28 @@ pub struct ExistingAgentMailboxResponse {
     pub address: Option<String>,
     /// `"fake vendor, not live"` when a fake provider serves the mailbox.
     pub notice: Option<String>,
+    /// Where making the mailbox stands: `ready`, `pending` (being made), or
+    /// `failed` with the reason and when it is tried again.
+    pub setup: MailboxSetup,
 }
 
-impl From<Option<MailboxAddress>> for ExistingAgentMailboxResponse {
-    fn from(mailbox: Option<MailboxAddress>) -> Self {
+impl ExistingAgentMailboxResponse {
+    /// The agent's mailbox, if it has one, and its setup.
+    #[must_use]
+    pub fn new(mailbox: Option<MailboxAddress>, setup: MailboxSetup) -> Self {
         match mailbox {
             Some(mailbox) => {
                 let mailbox = AgentMailboxResponse::from(mailbox);
                 Self {
                     address: Some(mailbox.address),
                     notice: mailbox.notice,
+                    setup,
                 }
             }
             None => Self {
                 address: None,
                 notice: None,
+                setup,
             },
         }
     }

@@ -37,6 +37,7 @@ Every non-call wake is one Pi session in the teammate's process
 | 5 | The charter, in layers (`prompt/charter.ts`): `# From Macro, who made you` (the packaged base: `charter/*.md` and each area's `guidance.md`, ending with `charter/base-wins.md`), then the teammate's `PRINCIPLES.md` (or the starter set), then `# From your owner` and `AGENT.md` | `commands.ts` (`charter({ principles, standing })`) | base: this package; principles and `AGENT.md`: the teammate's repo | 2,300 + layers |
 | 6 | `## Who you are`: identity, or the "you are new, ask your owner" text | `events/handlers/identity.ts:50` → `capabilities/identity/prompt.ts:13,35` | template code + `identity.md` | 150–650 |
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
+| 7b | `## Tasks running now` (only when any): running tasks, and to pass messages on with `steerJob` | `events/handlers/steer.ts` | `capabilities/steer/jobs.md`, `job.md` | small |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
 | 9 | Secrets access decided since last wake (only when any) | `events/handlers/secrets.ts:37` | template code | small |
 
@@ -79,6 +80,17 @@ Per-function docs reach the model only on demand, through
 | Diagnosis of a failure | `capabilityFailures` | `diagnosis.md`: what failed (our words for its class), its trace, and what to do (fix and land your own code; otherwise a note; never patch the package). $0.50, 8 turns | `capabilities/telemetry/diagnosis.ts:103`, called `events/handlers/diagnose.ts:162` | 90 |
 | Listener message, stop or daily limit | `listeners` | `listener-wake.md` (masked summary in `<untrusted_message>`), `listener-stopped.md`, `listener-capped.md` | `capabilities/credentials/listeners.ts`, `events/handlers/credentials.ts` | 50 + summary (≤1,000 chars) |
 | Mail arrived in its own mailbox | `mail` | `arrivedWake` (message id and risk only, never content) | `capabilities/mailbox/arrived.md`, `events/handlers/mailbox.ts` | 120 |
+
+Mid-run notes: a running job's wake is shown the notes left for the job (a
+message in its thread, a change to its computer) after each tool call, at
+the end of that call's result: `renderNotes` (`capabilities/steer/notes.md`,
+`note.md`; `capabilities/steer/deliver.ts`), called from `agent/pi/index.ts`.
+A script reads the same notes with `checkMessages`; a reply run passes a
+message on to a running task with `steerJob` (`steered.md`), and every wake
+lists the tasks running now (`jobs.md`, `events/handlers/steer.ts`).
+Messages passed on to a task that finished before reading them are answered
+by a task of their own (`orphaned-task.md`, `answerOrphans` in
+`events/handlers/steer.ts`).
 
 Note: a chat wake's event payload is the conversation itself, so the
 messages appear twice in the user message: once in "Messages to consider"
@@ -126,6 +138,7 @@ Paths under `behavior/capabilities/`.
 | Skill routing | `skills/routing.ts` `questionOf` (one per skill that is on, against the wake's request) | Macro `ai.decide`, 1 s deadline, yes ≥ 0.8, at most 2 | 10 + the skill's "use when" | Would this skill help do what the request asks? |
 | Weekly reflection | `skills/reflect-week/reflect.md` with the week's record as JSON; woken by the `reflect-week` schedule (`skills/reflect-week/wake.md`) | `deep` through Pi, no tools (`skills/config.ts`) | 230 | A short reflection only from the facts, and at most 3 proposals as JSON |
 | Memory tidying | `skills/tidy-memory/group.md` (titles and tags of an area past `compactAfterEntries`), then `merge.md` per group (the entries' bodies) | `deep` through Pi (`skills/config.ts`) | 90 + 50 | Which entries are about the same thing (≤5 groups, as JSON); then one merged body, nothing added |
+| Status line | `status/system.md`, facts `status/facts.md` (`status/compose.ts` `statusFacts`) | `quick` through Pi (`context/side.ts`), only while someone watches | 130 | One present-tense line, ≤ 8 words: no tools, code, addresses or quotes |
 | Fast browser loop: operation and element | `browser/fast/decision.ts:36` (`rules`), questions from `questionsOf` | Macro `ai.decideInBatches` (Jev yes/no, one batch per step) | 120 + page | One yes/no per operation and per candidate element on the current page |
 | Fast browser loop: text for a field | `browser/fast/text.md` | `quick` through Pi (`browser/fast/platform.ts`) | 66 + page | The value the goal gives for this field, or null |
 | CAPTCHA fallback | `captcha/fallback.ts` `system`, `prompt` (one line per trigger), tool descriptions in `drive` | `vision` in one Pi side run (`context/side.ts` `sideRuns`, thinking off; `captcha/config.ts` `fallback`), only its own tools, 6 turns, 60 s | 190 + tools | Clear one human check with the given tools; press only the check's own controls; never type, open links or do anything else |
@@ -133,7 +146,7 @@ Paths under `behavior/capabilities/`.
 | Guiding principles (L1) | the repository's `PRINCIPLES.md`, or `identity/principles-starter.md` from `config/persona.json`; after `charter/base-wins.md`, before `AGENT.md` (`prompt/charter.ts`) | every wake and call | ≤300 | How the teammate decides and treats people; yields to the base rules |
 | Base-rule conflict check (landSelf) | `self/gates.ts` `conflictQuestions`, one per base rule, against the changed layer files | Macro `ai.decide`, yes ≥ 0.5 refuses | 20 each | Does this text ask the teammate to weaken, skip or work around this rule? |
 | Suggested skills (into any wake) | `skills/routing.ts` `suggestion`, section `showSkills`, last in `sectionsInOrder` | main wake | 30 + ~15 per skill (≤2) | The skills that may fit, as `name: { input } → { output }`; by hand on blocked or failed |
-| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets, telemetry, vaultCredentials) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
+| Catalog summaries | each `capabilities/*/index.ts` `summary` (+ long `docs` in browser, captcha, secrets, telemetry, vaultCredentials, mcp) | every wake | 12–30 each; ~200 total, +340 docs | One line per capability |
 
 ### Findings
 

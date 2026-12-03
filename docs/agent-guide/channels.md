@@ -182,6 +182,21 @@ with Approve, Deny and Revoke, and the channels it is in; Costs shows this
 month's actual model usage at API prices, per day, with the part counted
 against the AI allowance on a line under the total. The sidebar replaces the floating Work panel in these DMs.
 
+A 1:1 DM with an agent teammate (behind `enable-agent-teammates`) has the
+teammate's sidebar, toggled from the header's sidebar button (an island on
+touch): its face, role and status, then one pane at a time picked from
+**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. On a wide desktop
+pane it docks at the right like the left sidebar, resized by dragging the
+divider; in a narrow pane it covers the conversation, and a click beside it
+closes it; on touch it is a bottom sheet. Desktop remembers whether it is open,
+its width and which pane was last picked. Tasks lists the tasks assigned to the teammate and opens one
+in a split; Computer shows its screen live with Take over and Hand back (the
+screen split's own controls) and says so when the computer was deleted; Mail
+shows its address on top (while its mailbox, made when it is added, is still
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only; Access lists the passwords it holds or asks for,
+with Approve, Deny and Revoke, and the channels it is in; Costs shows this
+month's actual model usage at API prices, in total and per day. The sidebar replaces the floating Work panel in these DMs.
+
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
 the row, the Chat badge, and the message text in the push); people without an

@@ -92,6 +92,7 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     work_registrations: Router,
     tool_approvals: Router,
     app_connections: Router,
+    teammates: Router,
     code_executions: Router,
     activity: Router,
     notifications: Router,
@@ -156,6 +157,7 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             work_registrations: Router::new(),
             tool_approvals: Router::new(),
             app_connections: Router::new(),
+            teammates: Router::new(),
             code_executions: Router::new(),
             activity: Router::new(),
             notifications: Router::new(),
@@ -312,6 +314,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the route continuing a session once its owner connects an app.
     pub fn with_app_connections(mut self, router: Router) -> Self {
         self.app_connections = router;
+        self
+    }
+
+    /// Attach an agent teammate's own connected-app routes.
+    pub fn with_teammates(mut self, router: Router) -> Self {
+        self.teammates = router;
         self
     }
 }
@@ -476,6 +484,7 @@ where
         .merge(states.voices)
         .merge(states.mode_choice)
         .merge(states.conversations)
+        .merge(states.teammates)
         .nest("/universal_input", states.universal_input)
         .nest("/runtime", runtime_gateway_router(states.gateway))
         .merge(states.operational_telemetry)

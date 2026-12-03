@@ -62,7 +62,7 @@ import {
 /**
  * The real sidebar (frame, header, panes) in a stand-in DM with Atlas, an
  * agent teammate, over data held in memory: nothing reaches a backend.
- * `?pane=tasks|computer|mail|access|costs`, `?state=empty`, `?width=<px>`
+ * `?pane=tasks|computer|mail|access|costs`, `?state=empty`, `?mailbox=failed`, `?width=<px>`
  * for the DM pane on desktop, `?dark`.
  */
 const dark = params.has('dark');
@@ -126,8 +126,6 @@ const computer = {
   purchasedBy: 'macro|wolf@example.test',
   catalogEntry: 'standard-v1',
   agentCount: 1,
-  canRestore: false,
-  canUndoCancel: false,
   createdAt: '2026-11-20T00:00:00Z',
 } satisfies ComputerStatus;
 queryClient.setQueryData(computerKeys.list.queryKey, [computer]);
@@ -146,7 +144,22 @@ queryClient.setQueryData(teamKeys.currentTeam.queryKey, {
 });
 
 const address = 'atlas-7f2c@agents.macro.test';
-const mailbox: TeamAgentMailbox = { address: EMPTY ? null : address };
+// `?mailbox=failed`: its setup failed at the provider's limit and is retried
+// in five minutes.
+const setupFailed = params.get('mailbox') === 'failed';
+const mailbox: TeamAgentMailbox = {
+  address: EMPTY || setupFailed ? null : address,
+  setup: setupFailed
+    ? {
+        state: 'failed',
+        reason: 'mailbox_limit',
+        attempts: 2,
+        retry_at: new Date(Date.now() + 5 * 60_000).toISOString(),
+      }
+    : EMPTY
+      ? { state: 'pending' }
+      : { state: 'ready' },
+};
 queryClient.setQueryData(teamAgentKeys.mailbox(AGENT).queryKey, mailbox);
 const mail: TeamAgentMail[] = [
   {

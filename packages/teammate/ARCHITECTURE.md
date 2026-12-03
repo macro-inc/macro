@@ -142,7 +142,7 @@ internals:
 
 - **Hooks.** `sources.hooks.preWake` adds to a wake's system prompt: an
   area exports a `Section` (who the agent is, the tasks it has handed
-  itself, people cards, secrets decided), and `behavior/index.ts` lists them
+  itself, the tasks running now, people cards, secrets decided), and `behavior/index.ts` lists them
   once in `sectionsInOrder` (`events/handlers/prompt.ts`), so they always
   come in that order; `postReply` and `failed` (one hook, told apart by `kind`) react
   after. A hook handler reads `wake.event.name` and parses
