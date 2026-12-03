@@ -51,6 +51,7 @@ export const TOKENS = {
       favorite: 'entity.action.favorite',
       mute: 'entity.action.mute',
       createReminder: 'entity.action.createReminder',
+      planTime: 'entity.action.planTime',
       properties: 'entity.action.properties',
       tags: 'entity.action.tags',
       priority: 'entity.action.priority',

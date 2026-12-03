@@ -5,7 +5,11 @@ import { useCalendarTaskActions } from '@app/features/calendar/hooks/use-calenda
 import { useCalendarOpenTasks } from '@app/features/calendar/hooks/use-calendar-tasks';
 import { calendarTaskUrgency } from '@app/features/calendar/utils/calendar-task-entity';
 import { createDateBucketBoundariesSignal } from '@app/features/tasks-view/primitives/create-date-bucket-boundaries';
+import { openPlanTime } from '@app/features/time-tracking/plan-time';
 import { formatLocale, t } from '@app/lib/i18n';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { registerHotkey } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
@@ -42,9 +46,33 @@ export function CalendarTasksList() {
     setExpanded((value) => !value);
     button.scrollIntoView({ block: 'nearest' });
   };
+  let root: HTMLDivElement | undefined;
+  const focusedTask = () => {
+    const row = document.activeElement?.closest<HTMLElement>(
+      '[data-calendar-task]'
+    );
+    if (!row || !root?.contains(row)) return undefined;
+    return source.tasks().find((task) => task.id === row.dataset.calendarTask);
+  };
+  const panel = useSplitPanel();
+  if (panel)
+    registerHotkey({
+      hotkey: ['b'],
+      hotkeyToken: TOKENS.entity.action.planTime,
+      scopeId: panel.splitHotkeyScope,
+      description: () => t('timeTracking.planTitle'),
+      keyDownHandler: () => {
+        const task = focusedTask();
+        if (!task) return false;
+        openPlanTime({ id: task.id, name: task.title });
+        return true;
+      },
+      condition: () => focusedTask() !== undefined,
+      registrationType: 'add',
+    });
 
   return (
-    <div class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
+    <div ref={root} class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
       <Switch>
         <Match when={source.loading()}>
           <ListSkeleton.Root label={t('calendar.loadingTasks')}>
