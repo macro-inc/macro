@@ -22,6 +22,7 @@ async fn a_read_by_id_returns_only_the_named_live_uploaded_docx_files(
             "docx-trashed",
             "docx-not-uploaded",
             "pdf-named",
+            "docx-no-bom",
             "missing",
         ]),
     )

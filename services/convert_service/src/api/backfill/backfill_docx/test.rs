@@ -67,6 +67,7 @@ async fn a_backfill_by_id_reaches_only_the_named_docx_files(
             "docx-trashed",
             "docx-not-uploaded",
             "pdf-named",
+            "docx-no-bom",
             "missing",
         ]),
     };
@@ -81,7 +82,13 @@ async fn a_backfill_by_id_reaches_only_the_named_docx_files(
             enqueued: vec![],
             skipped: vec![],
             failed: ids(&["docx-a", "docx-b"]),
-            not_found: ids(&["docx-trashed", "docx-not-uploaded", "pdf-named", "missing"]),
+            not_found: ids(&[
+                "docx-trashed",
+                "docx-not-uploaded",
+                "pdf-named",
+                "docx-no-bom",
+                "missing",
+            ]),
         }
     );
     Ok(())

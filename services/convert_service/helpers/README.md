@@ -42,6 +42,12 @@ curl -X POST "$BASE_URL/internal/backfill/docx" \
 It takes 1 to 100 ids and ignores `limit` and `offset`. Each live, uploaded
 DOCX among them is rebuilt from its stored parts and queued for conversion,
 unless its converted PDF already exists. The answer lists every id under
-`enqueued`, `skipped` (already converted, or no stored parts), `failed` (see
-the service's logs) or `not_found` (missing, in the trash, never uploaded, or
-not a DOCX).
+`enqueued`, `skipped`, `failed` or `not_found`:
+
+- `skipped`: nothing was queued. The converted PDF already exists, the
+  document has no stored parts, or a stored part could not be read from S3.
+  The service's logs say which; send the id again after a read failure.
+- `failed`: the document could not be checked, rebuilt or queued (see the
+  service's logs).
+- `not_found`: missing, in the trash, never uploaded or unzipped, or not a
+  DOCX.

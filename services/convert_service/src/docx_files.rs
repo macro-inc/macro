@@ -141,8 +141,9 @@ pub(crate) async fn get_docx_files(
     Ok((documents, count))
 }
 
-/// The named documents that are live, uploaded DOCX files, by id; the others
-/// are left out. Takes at most [`MAX_DOCUMENT_IDS`] ids.
+/// The named documents that are live, uploaded DOCX files with a bill of
+/// materials, by id; the others are left out. Takes at most
+/// [`MAX_DOCUMENT_IDS`] ids.
 #[tracing::instrument(skip_all, fields(requested = document_ids.len()), err)]
 pub(crate) async fn get_docx_files_by_ids(
     db: &sqlx::PgPool,
@@ -171,7 +172,7 @@ pub(crate) async fn get_docx_files_by_ids(
             p.name as "project_name?"
         FROM
             "Document" d
-        LEFT JOIN LATERAL (
+        CROSS JOIN LATERAL (
             SELECT
                 b.id,
                 (
@@ -195,7 +196,7 @@ pub(crate) async fn get_docx_files_by_ids(
             ORDER BY
                 b."createdAt" DESC
             LIMIT 1
-        ) db ON true
+        ) db
         LEFT JOIN LATERAL (
             SELECT
                 p.name

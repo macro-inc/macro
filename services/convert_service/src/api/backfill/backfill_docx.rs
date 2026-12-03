@@ -73,8 +73,8 @@ pub(crate) struct DocxBackfillSummary {
     pub(crate) skipped: Vec<String>,
     /// Could not be checked, rebuilt or queued (logged).
     pub(crate) failed: Vec<String>,
-    /// Not a live, uploaded DOCX: missing, in the trash, never uploaded, or
-    /// another file type.
+    /// Not a live, uploaded DOCX with a bill of materials: missing, in the
+    /// trash, never uploaded or unzipped, or another file type.
     pub(crate) not_found: Vec<String>,
 }
 
