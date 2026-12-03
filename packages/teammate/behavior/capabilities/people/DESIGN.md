@@ -25,8 +25,11 @@ never numbers.
   from a different stance is dropped, so a stale opinion can't outlive the feeling.
 - **One way in** (`keep.ts`'s `observe`): every interaction comes through it. Chat: the
   `postReply` hook, and `failed` too, since a reply run that died still had someone talking to
-  the agent. Calls: `appraiseCall`, started by the call when it ends, any call, a group included
-  (each line's speaker is known: calls/DESIGN.md, "Hearing a group"; only a 1:1 is private).
+  the agent. Calls: `appraiseCall`, started by the call when it ends, any call, a group included.
+  On a group call everyone heard is seen, and only the lines a person's own listener heard on
+  their own audio are read: the main session tags a line with whoever it is linked to as the
+  turn ends, which a hand-over or someone leaving can make the wrong person (calls/DESIGN.md,
+  "Hearing a group"). A call is private only when one person spoke.
   Mail: the sender of mail that woke the agent, keyed `macro|<address>`, the shape Macro gives
   its users, so one person is one record. Each person in it gets an entry on their first
   interaction and `seen` (first, last, count) bumped on every one, with no model: nobody the
@@ -36,8 +39,9 @@ never numbers.
   ledger; it wakes nobody) reads it with what was said around it (a chat's last 12 lines, a
   call's own lines from the agent) and proposes events and details. Nothing waits on it. Mail is
   only seen, never appraised: its From is the sender's claim, and Macro doesn't say it was
-  proven, so reading it would let anyone put words on someone else's record.
-- **Reflection**: anyone an appraisal moved gets one or two first-person sentences written
+  proven, so reading it would let anyone put words on someone else's record; for the same reason
+  its display name never replaces the name on record.
+- **Reflection**: anyone an appraisal moved (a kept event; a detail moves no feeling) gets one or two first-person sentences written
   again, in a shared and a private version, so a reflection is never older than what it's
   about.
 
@@ -61,8 +65,8 @@ The model proposes; code decides. Whoever an event is about comes from the messa
 Values come from the table, not the model. Flattery, `told_how_to_feel`, gossip and bluster are
 inert acts, there so the model has somewhere to put them. One of each act per day and three
 events per person per day, whatever happens. Nothing is recorded from what someone said about
-another person. A call's line is recorded under the person whose own session or listener heard
-it.
+another person. On a group call only a line a person's own listener heard is read, under them,
+and what people said to each other there is shared, not private.
 
 A message with no `dm` flag counts as private. The `people` log stream has every proposal's
 fate and who each run was shown, not what.

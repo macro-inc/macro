@@ -103,13 +103,22 @@ test('a reply run that failed: the people who talked to the agent still did', as
   expect((await store.load(ada))?.seen?.count).toBe(1);
 });
 
-test('a group call: everyone heard gets an entry and is appraised under their own lines, as shared', async () => {
-  const { keeping, store, asked } = counting();
-  const line = (speaker: string, t: number, text: string) => ({
+test("a group call: everyone heard is seen; each person's own listener's lines are appraised under them, as shared", async () => {
+  const answer = JSON.stringify({
+    events: [
+      { message_id: 'call-1:2', act: 'kept_word', importance: 2, note: 'x' },
+      // The main session's line: not read, so not something the model may cite.
+      { message_id: 'call-1:1', act: 'helped', importance: 2, note: 'y' },
+    ],
+    details: [],
+  });
+  const { keeping, store, asked } = counting(answer);
+  const line = (speaker: string, t: number, text: string, by?: string) => ({
     t,
     type: 'turn.heard',
     who: speaker,
     text,
+    ...(by === undefined ? {} : { by }),
   });
   await appraiseCall(
     { keeping, clock },
@@ -117,17 +126,22 @@ test('a group call: everyone heard gets an entry and is appraised under their ow
       callId: 'call-1',
       events: [
         line(ada, 1, 'I sent the deck over this morning.'),
-        line(bo, 2, 'And I will review it by Friday.'),
+        line(bo, 2, 'And I will review it by Friday, as promised.', 'ear'),
         { t: 3, type: 'brain.text', text: 'Thanks, both.' },
       ],
     }
   );
   expect((await store.load(ada))?.seen?.count).toBe(1);
+  expect((await store.load(ada))?.events).toEqual([]);
   expect((await store.load(bo))?.seen?.count).toBe(1);
+  expect((await store.load(bo))?.events).toEqual([
+    expect.objectContaining({ act: 'kept_word', private: false }),
+  ]);
   // A Macro id is no name: the record keeps the address part, never `macro|`.
   expect((await store.load(bo))?.name).toBe('bo@example.com');
-  expect(asked).toHaveLength(1);
-  expect(asked[0]).toContain('"id":"call-1:2"');
+  // The appraisal, then Bo's reflection: Bo moved.
+  expect(asked).toHaveLength(2);
+  expect(asked[0]).not.toContain('"id":"call-1:1"');
 });
 
 test('a 1:1 call too short to read still counts, with no model', async () => {
@@ -211,8 +225,9 @@ test('mail that wakes the agent makes its sender an entry and counts it, with no
   };
   await seeSender(arrival, { mailbox, people, clock });
   await until(async () => (await store.load(ada)) !== undefined);
+  // The display name is the sender's claim: it never names the record.
   expect(await store.load(ada)).toMatchObject({
-    name: 'Ada Lovelace',
+    name: 'ada@example.com',
     seen: { count: 1 },
     events: [],
   });
@@ -266,4 +281,21 @@ test('a person an appraisal moved is reflected on at once, however little moved'
     messages: [said('n', who.owner, 'Nothing much to say about this one.')],
   });
   expect(asked).toHaveLength(3);
+});
+
+test('a detail alone moves no feeling, so it costs no reflection', async () => {
+  const { keeping, store, asked } = counting(
+    JSON.stringify({
+      events: [],
+      details: [
+        { message_id: 'm', fact: 'Lives in Lisbon', category: 'place' },
+      ],
+    })
+  );
+  await keeping.observe({
+    where: 'c',
+    messages: [said('m', ada, 'Please remember that I live in Lisbon now.')],
+  });
+  expect((await store.load(ada))?.details).toHaveLength(1);
+  expect(asked).toHaveLength(1);
 });

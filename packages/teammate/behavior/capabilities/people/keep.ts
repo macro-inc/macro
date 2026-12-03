@@ -10,6 +10,7 @@ import {
   type Ask,
   applyProposal,
   appraisePrompt,
+  detailOutcome,
   nameOf,
   type Outcome,
   parseProposal,
@@ -53,6 +54,8 @@ export type Interaction = {
   readonly messages: readonly Said[];
   /** What else was said around it, the agent's own lines included. A chat's recent history when left out. */
   readonly context?: readonly Said[];
+  /** Others who were there and said nothing that is read (a group call's): seen and counted all the same. */
+  readonly present?: readonly string[];
   /**
    * Who sent it isn't proven (mail's From is the sender's claim): its people
    * are seen and counted, and nothing they said is appraised, so nobody can
@@ -97,8 +100,11 @@ export const keeping = ({
     );
     for (const outcome of outcomes) await log.event(stream, outcome);
     // Anyone this moved gets thought about again, so a reflection is never older than what it's about.
+    // A detail moves no feeling: only a kept event does.
     const moved = new Set(
-      outcomes.filter(({ kept }) => kept).map((outcome) => outcome.who)
+      outcomes
+        .filter(({ kept, what }) => kept && what !== detailOutcome)
+        .map((outcome) => outcome.who)
     );
     for (const id of moved) {
       const person = await store.load(id);
@@ -132,7 +138,7 @@ export const keeping = ({
         await log.event(stream, { card: run, who: here.map(({ id }) => id) });
       return section(here, records, clock.now(), who);
     },
-    observe: async ({ where, messages, context, unproven }) => {
+    observe: async ({ where, messages, context, present, unproven }) => {
       const people = messages.filter(({ sender_id }) =>
         isPerson(sender_id, who)
       );
@@ -143,9 +149,18 @@ export const keeping = ({
           latest.set(message.sender_id, message);
       }
       for (const [id, message] of latest) {
-        await store.update(id, nameOf(message.from), (person) =>
-          touched(person, atOf(message).at)
+        // An unproven sender's name is only their claim: the record keeps its own.
+        await store.update(
+          id,
+          unproven === true ? '' : nameOf(message.from),
+          (person) => touched(person, atOf(message).at)
         );
+        await log.event(stream, { seen: id, where });
+      }
+      const at = clock.now().toString();
+      for (const id of present ?? []) {
+        if (latest.has(id) || !isPerson(id, who)) continue;
+        await store.update(id, '', (person) => touched(person, at));
         await log.event(stream, { seen: id, where });
       }
       if (unproven === true || !worthAppraising(people)) return [];

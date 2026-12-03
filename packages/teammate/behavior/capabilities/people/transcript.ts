@@ -12,22 +12,28 @@ export const CallEvent = z.object({
   type: z.string(),
   who: z.string().optional(),
   text: z.string().optional(),
+  /** `ear`: heard by that person's own listener, on their own audio. */
+  by: z.string().optional(),
 });
 export type CallEvent = z.infer<typeof CallEvent>;
 
 const heardType = 'turn.heard';
 const spokenType = 'brain.text';
+const ear = 'ear';
 /** A long call is read from its end: what was said last is what is remembered. */
 const maxHeard = 200;
 const maxSpoken = 100;
 const worthCharacters = 20;
 
 /**
- * What a call showed: every line a person said, under the person who said
- * it, and the agent's own lines as context. A group call too: each line
- * comes from the session linked to one person or that person's own listener,
- * so its speaker is known (calls/DESIGN.md, "Hearing a group"). Private
- * only when it was the agent and one other voice.
+ * What a call showed: everyone heard (`present`, each seen), the lines read
+ * for what they did, under who said them, and the agent's own lines as
+ * context. On a 1:1 call every line is the one person's, and private. On a
+ * group call only a line a person's own listener heard on their own audio is
+ * read: the main session's lines are tagged with whoever it is linked to as
+ * the turn ends, which a hand-over or someone leaving can make the wrong
+ * person (calls/DESIGN.md, "Hearing a group"), and a wrong name on a memory
+ * is worse than none. Undefined when no person was heard.
  */
 export const callSaid = (
   events: readonly CallEvent[],
@@ -35,27 +41,43 @@ export const callSaid = (
   at: string,
   who: Pick<Who, 'me' | 'name'>
 ):
-  | { readonly messages: readonly Said[]; readonly context: readonly Said[] }
+  | {
+      readonly present: readonly string[];
+      readonly messages: readonly Said[];
+      readonly context: readonly Said[];
+    }
   | undefined => {
   const heard = events.flatMap((event) =>
     event.type === heardType &&
     event.text !== undefined &&
     event.text !== '' &&
     isPerson(event.who, who)
-      ? [{ t: event.t, who: event.who, text: event.text }]
+      ? [
+          {
+            t: event.t,
+            who: event.who,
+            text: event.text,
+            ear: event.by === ear,
+          },
+        ]
       : []
   );
   if (heard.length === 0) return undefined;
-  const alone = new Set(heard.map((turn) => turn.who)).size === 1;
+  const present = [...new Set(heard.map((turn) => turn.who))];
+  const alone = present.length === 1;
   return {
-    messages: heard.slice(-maxHeard).map(({ t, who: speaker, text }) => ({
-      id: `${callId}:${t}`,
-      sender_id: speaker,
-      from: speaker,
-      at,
-      text,
-      dm: alone,
-    })),
+    present,
+    messages: heard
+      .filter((turn) => alone || turn.ear)
+      .slice(-maxHeard)
+      .map(({ t, who: speaker, text }) => ({
+        id: `${callId}:${t}`,
+        sender_id: speaker,
+        from: speaker,
+        at,
+        text,
+        dm: alone,
+      })),
     context: events
       .flatMap(({ type, t, text }) =>
         type === spokenType && text !== undefined && text !== ''

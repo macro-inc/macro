@@ -158,6 +158,9 @@ const instantOf = (text: string): Temporal.Instant | undefined => {
 
 const notHere = 'not a message from a person here';
 
+/** What an outcome about a detail, not an event, is called. */
+export const detailOutcome = 'detail';
+
 /** A sender's display name to record, or '' to keep the one on record: a Macro id or an address is no name. */
 export const nameOf = (from: string): string =>
   from.startsWith('macro|') || from.includes('@') ? '' : from;
@@ -246,7 +249,12 @@ export const applyProposal = async (
       ? byId.get(proposed.data.message_id)
       : undefined;
     if (!proposed.success || message === undefined) {
-      outcomes.push({ who: '?', what: 'detail', kept: false, why: notHere });
+      outcomes.push({
+        who: '?',
+        what: detailOutcome,
+        kept: false,
+        why: notHere,
+      });
       continue;
     }
     const fact = clean(proposed.data.fact, maxNote);
@@ -254,7 +262,7 @@ export const applyProposal = async (
     if (!verdict.keep) {
       outcomes.push({
         who: message.sender_id,
-        what: 'detail',
+        what: detailOutcome,
         kept: false,
         why: verdict.why,
       });
@@ -276,7 +284,7 @@ export const applyProposal = async (
             ],
           }
     );
-    outcomes.push({ who: message.sender_id, what: 'detail', kept: true });
+    outcomes.push({ who: message.sender_id, what: detailOutcome, kept: true });
   }
   return outcomes;
 };

@@ -464,22 +464,24 @@ test('reflection: split by privacy, kept with its stance, no numbers leak in', a
   });
 });
 
-test('calls: every line under who said it, a group call too; only a 1:1 is private', () => {
-  const heard = (speaker: string, t: number) => ({
+test("calls: everyone heard is present; a group call reads only lines a person's own listener heard, as shared; a 1:1 is private", () => {
+  const heard = (speaker: string, t: number, by?: string) => ({
     t,
     type: 'turn.heard',
     who: speaker,
     text: 'hello there friend',
+    ...(by === undefined ? {} : { by }),
   });
   const bo = 'macro|bo@example.com';
   const group = callSaid(
-    [heard(ada, 1), heard(bo, 2), heard(who.me, 3), heard('unknown', 4)],
+    [heard(ada, 1), heard(bo, 2, 'ear'), heard(who.me, 3), heard('unknown', 4)],
     'c',
     ago(0),
     who
   );
+  expect(group?.present).toEqual([ada, bo]);
+  // Ada's line came from the main session, whose speaker may be the wrong person.
   expect(group?.messages).toEqual([
-    expect.objectContaining({ id: 'c:1', sender_id: ada, dm: false }),
     expect.objectContaining({ id: 'c:2', sender_id: bo, dm: false }),
   ]);
   expect(callSaid([heard('unknown', 1)], 'c', ago(0), who)).toBeUndefined();

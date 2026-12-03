@@ -131,8 +131,9 @@ const CallEvents = z.array(CallEvent);
  *
  * `events` is the call's event log: `turn.heard` lines with `who` (a Macro
  * id) and `text`, and `brain.text` lines with what you said. Everyone heard
- * gets an entry, a group call included: each line's speaker is known. Only
- * a call with one other voice is private. `channelId` is the channel a
+ * gets an entry, a group call included; on a group call only the lines each
+ * person's own listener heard are read. Only a call with one other voice is
+ * private. `channelId` is the channel a
  * channel's call was in. It makes model calls and can take a minute or two:
  * start it and don't wait on it. `callId` mustn't be empty.
  */
@@ -157,6 +158,7 @@ export const appraiseCall = async (
     where: channelId ?? callId,
     messages: said.messages,
     context: said.context,
+    present: said.present,
   });
 };
 
