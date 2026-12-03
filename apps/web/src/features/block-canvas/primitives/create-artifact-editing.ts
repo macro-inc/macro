@@ -1,6 +1,10 @@
-import type { ArtifactContent, ArtifactItem } from '@macro-inc/graphics';
+import {
+  ARTIFACT_HTML_MAX_LENGTH,
+  type ArtifactContent,
+  type ArtifactItem,
+} from '@macro-inc/graphics';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
-import { artifactKind } from '../core/artifact-document';
+import { artifactKind, usesArtifactLibrary } from '../core/artifact-document';
 import {
   appendToArtifact,
   type ElementEdit,
@@ -47,8 +51,10 @@ export function createArtifactEditing(options: {
   const [pickedIn, setPickedIn] = createSignal<Picked>();
   const [typingIn, setTypingIn] = createSignal<string>();
   let send: (command: FrameCommand) => void = () => {};
-  // Source the frame produced itself, so it need not load it again.
-  let adopted: string | undefined;
+  // Source the frame produced itself, which it already shows.
+  let produced: string | undefined;
+  // A change the frame showed that the source refused: the frame loads again.
+  const [reloads, setReloads] = createSignal(0);
 
   const picked = () => {
     const state = pickedIn();
@@ -60,22 +66,33 @@ export function createArtifactEditing(options: {
   };
   const typing = () => !!typingIn() && typingIn() === options.item()?.id;
 
-  const kind = () => {
+  /**
+   * What is edited, or nothing for a page that uses shared components, whose
+   * elements the frame shows in places its source does not hold them.
+   */
+  const kind = createMemo(() => {
     const html = options.item()?.geometry.html;
-    return html === undefined ? undefined : artifactKind(html);
-  };
+    if (html === undefined) return undefined;
+    const found = artifactKind(html);
+    return found === 'page' && usesArtifactLibrary(html) ? undefined : found;
+  });
 
   /**
-   * What the frame loads: the artifact's source, except a change the frame
-   * made itself, which it already shows.
+   * Whether the artifact's source is a change the frame made itself, which it
+   * already shows, so it need not load it. Any other change, an undo of that
+   * one included, loads.
    */
-  const frameHtml = createMemo<string | undefined>((previous) => {
+  const inPlace = createMemo(() => {
     const html = options.item()?.geometry.html;
-    if (previous !== undefined && html !== undefined && html === adopted)
-      return previous;
-    adopted = undefined;
-    return html;
+    if (html !== undefined && html === produced) return true;
+    produced = undefined;
+    return false;
   });
+
+  function refuse(error: SourceEditError, adopt: boolean) {
+    options.onRefused?.(error);
+    if (adopt) setReloads((count) => count + 1);
+  }
 
   const source = createMemo(() => {
     const item = options.item();
@@ -86,9 +103,14 @@ export function createArtifactEditing(options: {
   });
 
   function write(item: ArtifactItem, html: string, adopt: boolean) {
-    if (html === item.geometry.html) return;
-    if (adopt) adopted = html;
+    if (html === item.geometry.html) return true;
+    if (html.length > ARTIFACT_HTML_MAX_LENGTH) {
+      refuse({ kind: 'too-large' }, adopt);
+      return false;
+    }
+    if (adopt) produced = html;
     options.change(item.id, { html });
+    return true;
   }
 
   function commit(edit: ElementEdit, path: ElementPath, adopt: boolean) {
@@ -103,11 +125,10 @@ export function createArtifactEditing(options: {
       edit
     );
     if (result.isErr()) {
-      options.onRefused?.(result.error);
+      refuse(result.error, adopt);
       return false;
     }
-    write(item, result.value, adopt);
-    return true;
+    return write(item, result.value, adopt);
   }
 
   function pick(element: PickedElement | undefined) {
@@ -208,7 +229,8 @@ export function createArtifactEditing(options: {
 
   return {
     kind,
-    frameHtml,
+    inPlace,
+    reloads,
     picked,
     source,
     typing,
@@ -243,7 +265,7 @@ export function createArtifactEditing(options: {
         options.onRefused?.(result.error);
         return;
       }
-      write(item, result.value.html, false);
+      if (!write(item, result.value.html, false)) return;
       // The frame reloads with it, and picks it again once ready.
       setPicked({
         path: result.value.path,

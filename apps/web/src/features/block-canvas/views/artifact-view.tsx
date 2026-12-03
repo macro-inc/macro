@@ -57,6 +57,7 @@ export function CanvasArtifactView(
           designWidth={props.item.geometry.designWidth}
           designHeight={props.item.geometry.designHeight}
           interactive={props.active}
+          still
           onKey={(key) => {
             if (key === 'Escape' && props.active) props.onExit();
           }}

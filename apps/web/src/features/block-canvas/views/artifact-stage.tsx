@@ -87,13 +87,16 @@ export function ArtifactStage(props: {
           {/* Rounded inside its own box: the text toolbar can float past the edge. */}
           <div class="absolute inset-0 overflow-hidden rounded-lg">
             <ArtifactFrame
-              html={props.editing?.frameHtml() ?? props.item.geometry.html}
+              html={props.item.geometry.html}
+              inPlace={props.editing?.inPlace()}
+              reload={props.editing?.reloads()}
               title={props.item.geometry.title || 'Slide'}
               designWidth={props.item.geometry.designWidth}
               designHeight={props.item.geometry.designHeight}
               interactive
               eager
-              editing={!!props.editing}
+              still
+              editing={!!props.editing?.kind()}
               onEdit={props.editing?.onEdit}
               onCommands={props.editing?.connect}
               onKey={props.onKey}

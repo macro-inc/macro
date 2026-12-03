@@ -1,4 +1,5 @@
 import { err, ok, type Result } from 'neverthrow';
+import { match } from 'ts-pattern';
 import type { ArtifactKind } from './artifact-document';
 
 /**
@@ -80,7 +81,28 @@ export type SourceEditError =
   | { kind: 'not-found' }
   /** Its text is written by the component's logic, so it can't be retyped. */
   | { kind: 'bound' }
-  | { kind: 'invalid' };
+  | { kind: 'invalid' }
+  /** The source would pass the length an artifact may be written at. */
+  | { kind: 'too-large' };
+
+/** What the person is told when a change cannot be made. */
+export const sourceEditMessage = (error: SourceEditError) =>
+  match(error)
+    .with(
+      { kind: 'bound' },
+      () => "These words come from the component's data."
+    )
+    .with(
+      { kind: 'too-large' },
+      () => 'That would make this artifact too large.'
+    )
+    .with(
+      { kind: 'malformed' },
+      { kind: 'not-found' },
+      { kind: 'invalid' },
+      () => 'That change could not be made.'
+    )
+    .exhaustive();
 
 const TAG = /^[a-z][a-z0-9-]*$/;
 const RUNTIME_ATTRIBUTE = /^data-dc-|^contenteditable$/i;

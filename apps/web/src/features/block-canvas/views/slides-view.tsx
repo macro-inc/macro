@@ -1,5 +1,6 @@
 import { beginInteraction } from '@app/observability/flow';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import type { HotkeyRegistrationOptions } from '@core/hotkey/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Undo from '@icon/system/regular/arrow-u-up-left.svg';
 import Redo from '@icon/system/regular/arrow-u-up-right.svg';
@@ -43,18 +44,21 @@ import { InspectorSection } from '../components/inspector-section';
 import { InspectorSelect } from '../components/inspector-select';
 import { useArtifactLibrary } from '../context/artifact-library';
 import { staticImageReference } from '../core/artifact-document';
-import { slideBackground } from '../core/artifact-source-edit';
+import {
+  slideBackground,
+  sourceEditMessage,
+} from '../core/artifact-source-edit';
 import {
   colorToHex,
   sourceColors,
   stylesheetFontFamilies,
 } from '../core/element-style';
 import {
-  DECK_STYLE,
   isSlideSource,
   SLIDE_TRANSITIONS,
   type SlideSize,
   type SlideTransition,
+  slideDeckStyle,
   slideNotes,
   slideTransition,
   withSlideNotes,
@@ -131,12 +135,7 @@ export function SlidesView(props: {
     change: slides.change,
     undo: editor.undo,
     redo: editor.redo,
-    onRefused: (error) =>
-      props.onRefused?.(
-        error.kind === 'bound'
-          ? "These words come from the component's data."
-          : 'That change could not be made.'
-      ),
+    onRefused: (error) => props.onRefused?.(sourceEditMessage(error)),
     onKey: (key) => {
       if (key.key === 'Escape') editing.pick(undefined);
       else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(key.key))
@@ -146,7 +145,14 @@ export function SlidesView(props: {
     },
   });
 
-  const deckCss = () => artifacts.library().styles[DECK_STYLE] ?? '';
+  // A canvas can hold more than one deck, each under its own style.
+  const deckStyle = createMemo(() =>
+    slideDeckStyle(slides.current()?.geometry.html ?? '')
+  );
+  const deckCss = () => {
+    const styles = artifacts.library().styles;
+    return Object.hasOwn(styles, deckStyle()) ? styles[deckStyle()]! : '';
+  };
   const fonts = createMemo(() => stylesheetFontFamilies(deckCss()));
   const colors = createMemo(() =>
     sourceColors(`${deckCss()}\n${slides.current()?.geometry.html ?? ''}`)
@@ -166,13 +172,13 @@ export function SlidesView(props: {
 
   const [attachScope, scopeId] = useHotkeyDOMScope('canvas-slides');
   const hotkey = (
-    keys: string | string[],
+    keys: HotkeyRegistrationOptions['hotkey'],
     description: string,
     action: () => boolean | void
   ) =>
     registerHotkey({
       scopeId,
-      hotkey: keys as never,
+      hotkey: keys,
       description,
       keyDownHandler: () => action() !== false,
     });

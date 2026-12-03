@@ -16,6 +16,12 @@ import {
   isArtifactLoadMarker,
 } from '../core/artifact-document';
 
+interface FrameLoad {
+  content: string;
+  generation: number;
+  reload: number | undefined;
+}
+
 /**
  * Runs artifact HTML in an opaque-origin frame, laid out at its design size and
  * scaled to fit. Never add `allow-same-origin`: with `allow-scripts` the document
@@ -35,8 +41,13 @@ export function ArtifactFrame(props: {
   still?: boolean;
   /** How many of a slide's fragments are revealed. */
   step?: number;
-  /** A link to another artboard, by its file path, was followed. */
-  onNavigate?: (path: string) => void;
+  /**
+   * The frame made this change of `html` itself and already shows it, so it
+   * keeps running instead of loading again.
+   */
+  inPlace?: boolean;
+  /** Load again when this changes, dropping what the frame changed itself. */
+  reload?: number;
   /** Let the person pick and retype elements; what they do arrives in `onEdit`. */
   editing?: boolean;
   /** A message from the editing script. It reports; the host decides. */
@@ -77,11 +88,21 @@ export function ArtifactFrame(props: {
         )
       : undefined
   );
-  const mounted = createMemo(() => {
+  // The source the current load shows, with the changes it made itself.
+  let showing: string | undefined;
+  // A new load reloads the frame.
+  const mounted = createMemo<FrameLoad | undefined>((previous) => {
     const content = srcdoc();
-    return content === undefined
-      ? undefined
-      : { content, generation: generation() };
+    if (content === undefined) return undefined;
+    const load = { content, generation: generation(), reload: props.reload };
+    const html = props.html;
+    const keep =
+      !!props.inPlace &&
+      html !== showing &&
+      previous?.generation === load.generation &&
+      previous.reload === load.reload;
+    showing = html;
+    return keep ? previous : load;
   });
   createEffect(
     on(srcdoc, () => {
@@ -135,12 +156,6 @@ export function ArtifactFrame(props: {
 
       // A slide has loaded: show it at the step the host is on.
       if ('macroSlideFragments' in data) sendStep();
-
-      if (
-        'macroArtifactNavigate' in data &&
-        typeof data.macroArtifactNavigate === 'string'
-      )
-        props.onNavigate?.(data.macroArtifactNavigate);
     };
     window.addEventListener('message', onFrameMessage);
     onCleanup(() => window.removeEventListener('message', onFrameMessage));

@@ -1,4 +1,6 @@
 import { beginInteraction } from '@app/observability/flow';
+import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import type { HotkeyRegistrationOptions } from '@core/hotkey/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import Undo from '@icon/system/regular/arrow-u-up-left.svg';
 import Redo from '@icon/system/regular/arrow-u-up-right.svg';
@@ -16,6 +18,7 @@ import {
 } from '../components/element-properties';
 import { useArtifactLibrary } from '../context/artifact-library';
 import { staticImageReference } from '../core/artifact-document';
+import { sourceEditMessage } from '../core/artifact-source-edit';
 import { sourceColors, stylesheetFontFamilies } from '../core/element-style';
 import { createArtifactEditing } from '../primitives/create-artifact-editing';
 import { ArtifactStage } from './artifact-stage';
@@ -56,12 +59,7 @@ export function ArtifactEditor(props: {
     change,
     undo: editor.undo,
     redo: editor.redo,
-    onRefused: (error) =>
-      props.onRefused?.(
-        error.kind === 'bound'
-          ? "These words come from the component's data."
-          : 'That change could not be made.'
-      ),
+    onRefused: (error) => props.onRefused?.(sourceEditMessage(error)),
     onKey: (key) => {
       if (key.key !== 'Escape') return;
       if (editing.picked()) editing.pick(undefined);
@@ -93,11 +91,36 @@ export function ArtifactEditor(props: {
 
   onMount(() => root.focus({ preventScroll: true }));
 
+  // Its own scope, cut off from the canvas behind it: Delete here must not
+  // delete the canvas's selection.
+  const [attachScope, scopeId] = useHotkeyDOMScope(
+    'canvas-artifact-editor',
+    true
+  );
+  const hotkey = (
+    keys: HotkeyRegistrationOptions['hotkey'],
+    description: string,
+    action: () => boolean | void
+  ) =>
+    registerHotkey({
+      scopeId,
+      hotkey: keys,
+      description,
+      keyDownHandler: () => action() !== false,
+    });
+  hotkey('cmd+z', 'Undo', editor.undo);
+  hotkey(['shift+cmd+z', 'cmd+y'], 'Redo', editor.redo);
+  hotkey(['delete', 'backspace'], 'Delete element', editing.remove);
+  hotkey('cmd+d', 'Duplicate element', editing.duplicate);
+
   return (
     <Show when={item()} fallback={<CloseWhenGone onGone={props.onClose} />}>
       {(current) => (
         <div
-          ref={root}
+          ref={(element) => {
+            root = element;
+            attachScope(element);
+          }}
           tabIndex={-1}
           class="absolute inset-0 z-40 flex flex-col bg-panel outline-none"
           role="dialog"
