@@ -1,7 +1,7 @@
 import { analytics } from '@app/lib/analytics';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import type { CalendarEvent as CalendarEventEntity } from '@service-calendar/generated/schemas/calendarEvent';
@@ -33,6 +33,7 @@ import {
   executeGraphqlRsvp,
   executeGraphqlUpdate,
   isCalendarEventCreating,
+  type QueuedCalendarAnswer,
 } from './graphql/mutations';
 import {
   type CalendarInvitationsData,
@@ -552,6 +553,11 @@ export interface DeleteCalendarEventArgs {
   recurrenceId?: string;
   /** Cache key of the occurrence, for the optimistic update. */
   occurrenceKey?: string;
+  /**
+   * Runs when the server refuses a delete the queue held after the delete
+   * was reported done; the event is back on the calendar by then.
+   */
+  onRefused?: (error: Error) => void;
 }
 
 function survivesDeletion(
@@ -645,7 +651,18 @@ async function deleteCalendarEvent(args: DeleteCalendarEventArgs) {
     span.setAttr('calendar.transport', host ? 'graphql' : 'rest');
     try {
       if (host) {
-        await executeGraphqlDelete(host, args);
+        const outcome = await executeGraphqlDelete(host, args);
+        span.setAttr('calendar.delete.disposition', outcome.kind);
+        if (outcome.kind === 'queued') {
+          span.setAttr('mutation_queue.item_id', outcome.mutationUuid);
+          fireAndForget(
+            followQueuedDelete(span.span('calendar.delete_event.answer'), {
+              args,
+              answer: outcome.answer,
+            }),
+            'calendar.delete_event'
+          );
+        }
         return;
       }
       return await throwOnErr(() =>
@@ -661,6 +678,33 @@ async function deleteCalendarEvent(args: DeleteCalendarEventArgs) {
       throw error;
     }
   });
+}
+
+/**
+ * A delete the queue held was reported done. One the server refuses later
+ * is undone in the cache, so the calendar reads again and whoever deleted it
+ * hears why. `span` lasts from the queueing to the answer.
+ */
+async function followQueuedDelete(
+  span: Span,
+  {
+    args,
+    answer,
+  }: { args: DeleteCalendarEventArgs; answer: Promise<QueuedCalendarAnswer> }
+): Promise<void> {
+  span.setAttr('calendar.event_id', args.eventId);
+  const answered = await answer;
+  span.setAttr('calendar.delete.outcome', answered.kind);
+  if (answered.kind !== 'refused') {
+    span.end();
+    return;
+  }
+  if (answered.error.code)
+    span.setAttr('calendar.error_code', answered.error.code);
+  span.error('Queued calendar event delete refused');
+  span.end();
+  refreshAfterWrite(args.eventId);
+  args.onRefused?.(answered.error);
 }
 
 /** Deletes an event (a recurring event's entire series) at the provider. */

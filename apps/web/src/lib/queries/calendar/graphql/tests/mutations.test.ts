@@ -1,4 +1,5 @@
 import { UNKNOWN_CACHE_GENERATION } from '@graphql-cache/generation-mirror';
+import type { CacheGenerationChange } from '@graphql-cache/host/types';
 import { CacheUnavailableError } from '@graphql-cache/host/worker-host';
 import {
   type CacheHost,
@@ -63,6 +64,12 @@ function fakeHost(
         [`GraphqlCalendarOccurrence:${occurrence.id}`, occurrence] as const
     ),
   ]);
+  const settlementListeners = new Set<
+    (settlement: MutationSettlement) => void
+  >();
+  const generationListeners = new Set<
+    (change: CacheGenerationChange) => void
+  >();
   return {
     calendarRange: vi.fn(async (args: CalendarRangeCacheArgs) => ({
       kind: 'range' as const,
@@ -92,6 +99,25 @@ function fakeHost(
         return record ? [{ recordKey, record }] : [];
       }),
     })),
+    onMutationSettled: (listener: (settlement: MutationSettlement) => void) => {
+      settlementListeners.add(listener);
+      return () => settlementListeners.delete(listener);
+    },
+    onCacheGenerationChanged: (
+      listener: (change: CacheGenerationChange) => void
+    ) => {
+      generationListeners.add(listener);
+      return () => generationListeners.delete(listener);
+    },
+    /** Pushes a settlement as the cache does, to every listener. */
+    settle(settlement: MutationSettlement) {
+      for (const listener of [...settlementListeners]) listener(settlement);
+    },
+    resetQueue() {
+      for (const listener of [...generationListeners])
+        listener({ storage: 'reset', queue: 'reset' });
+    },
+    listeners: () => settlementListeners.size + generationListeners.size,
   };
 }
 
@@ -928,6 +954,96 @@ describe('executeGraphqlDelete', () => {
       },
       UNKNOWN_CACHE_GENERATION
     );
+  });
+  describe('held by the queue', () => {
+    const refusal = (mutationUuid: string | undefined) => ({
+      mutationUuid,
+      transactionId: 'tx-1',
+      status: 'permanently-failed' as const,
+      error: '[GraphQL] this calendar is read-only',
+      errorCode: 'read_only',
+    });
+
+    async function queuedDelete(
+      beforeResult?: (host: ReturnType<typeof fakeHost>, uuid: string) => void
+    ) {
+      const host = fakeHost(graphqlEvent(), [instance(6)]);
+      const { calls, client } = fakeClient('queued', undefined, () =>
+        beforeResult?.(host, calls[0]!.optimistic.uuid)
+      );
+      const outcome = await executeGraphqlDelete(
+        host,
+        { eventId: 'event-1' },
+        client
+      );
+      if (outcome.kind !== 'queued') throw new Error('delete was not queued');
+      return { host, outcome, uuid: calls[0]!.optimistic.uuid };
+    }
+
+    it('reports the server refusing it after the call returned', async () => {
+      const { host, outcome, uuid } = await queuedDelete();
+
+      host.settle(refusal('another write'));
+      host.settle(refusal(uuid));
+
+      await expect(outcome.answer).resolves.toEqual({
+        kind: 'refused',
+        error: expect.objectContaining({
+          message: 'this calendar is read-only',
+          code: 'read_only',
+        }),
+      });
+      expect(outcome.mutationUuid).toBe(uuid);
+      expect(host.listeners()).toBe(0);
+    });
+
+    it('reports a refusal the queue settled before the call returned', async () => {
+      const { outcome } = await queuedDelete((host, uuid) =>
+        host.settle(refusal(uuid))
+      );
+
+      await expect(outcome.answer).resolves.toMatchObject({ kind: 'refused' });
+    });
+
+    it('reports a commit', async () => {
+      const { host, outcome, uuid } = await queuedDelete();
+
+      host.settle({
+        mutationUuid: uuid,
+        transactionId: 'tx-1',
+        status: 'committed',
+      });
+
+      await expect(outcome.answer).resolves.toEqual({ kind: 'committed' });
+    });
+
+    it('claims no answer once the queue may have lost it', async () => {
+      const { host, outcome } = await queuedDelete();
+
+      host.resetQueue();
+
+      await expect(outcome.answer).resolves.toEqual({ kind: 'unknown' });
+      expect(host.listeners()).toBe(0);
+    });
+  });
+
+  it('stops listening for a later answer once the server answers', async () => {
+    const committed = fakeHost(graphqlEvent(), [instance(6)]);
+    await executeGraphqlDelete(
+      committed,
+      { eventId: 'event-1' },
+      fakeClient('committed').client
+    );
+    const refused = fakeHost(graphqlEvent(), [instance(6)]);
+    await expect(
+      executeGraphqlDelete(
+        refused,
+        { eventId: 'event-1' },
+        fakeClient('failed').client
+      )
+    ).rejects.toMatchObject({ code: 'read_only' });
+
+    expect(committed.listeners() + refused.listeners()).toBe(0);
   });
 });
 

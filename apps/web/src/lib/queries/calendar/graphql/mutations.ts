@@ -8,6 +8,7 @@ import {
   readRecordsByKeys,
   selectRecords,
 } from '@graphql-cache/index';
+import type { MutationSettlement } from '@graphql-cache/protocol';
 import type { CalendarEvent } from '@service-calendar/generated/schemas/calendarEvent';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import {
@@ -44,6 +45,7 @@ import {
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
 import type { AnyVariables, Client, OperationResult } from '@urql/core';
+import { match } from 'ts-pattern';
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import type {
   CreateCalendarEventArgs,
@@ -95,6 +97,31 @@ export class CalendarMutationError extends Error {
 export type CalendarMutationOutcome =
   | { kind: 'committed'; payload?: Payload }
   | { kind: 'queued' };
+
+/**
+ * What the server made of a write the queue held. `unknown` when no answer
+ * will come here: the queue was reset and may have lost it, or a newer write
+ * replaced it.
+ */
+export type QueuedCalendarAnswer =
+  | { kind: 'committed' }
+  | { kind: 'refused'; error: CalendarMutationError }
+  | { kind: 'unknown' };
+
+/**
+ * A delete the queue holds is reported done before the server answers it,
+ * and carries that answer: the queue undoes a delete the server refuses.
+ */
+export type CalendarDeleteOutcome =
+  | { kind: 'committed'; payload?: Payload }
+  | {
+      kind: 'queued';
+      mutationUuid: string;
+      answer: Promise<QueuedCalendarAnswer>;
+    };
+
+type CalendarDeleteHost = CalendarMutationHost &
+  Pick<CacheHost, 'onMutationSettled' | 'onCacheGenerationChanged'>;
 
 const EVENT_TYPENAME = 'GraphqlCalendarEvent';
 const OCCURRENCE_TYPENAME = 'GraphqlCalendarOccurrence';
@@ -514,6 +541,46 @@ async function settle<TData, TVariables extends AnyVariables>(
   return { kind: 'committed', payload };
 }
 
+/** The server's message from a settlement's error, without urql's prefix. */
+function settledMessage(error: string): string {
+  const [first = error] = error.split('\n');
+  return first.replace(/^\[(GraphQL|Network)\] /, '');
+}
+
+function answerOf(settlement: MutationSettlement): QueuedCalendarAnswer {
+  return match(settlement)
+    .with({ status: 'committed' }, () => ({ kind: 'committed' as const }))
+    .with({ status: 'permanently-failed' }, ({ error, errorCode }) => ({
+      kind: 'refused' as const,
+      error: new CalendarMutationError(settledMessage(error), errorCode, false),
+    }))
+    .with({ status: 'superseded' }, () => ({ kind: 'unknown' as const }))
+    .exhaustive(() => ({ kind: 'unknown' as const }));
+}
+
+/**
+ * Waits for the server's answer to the write queued under `uuid`. Listens
+ * before the write is sent: a fast replay can settle before the call returns.
+ */
+function observeQueuedAnswer(host: CalendarDeleteHost, uuid: string) {
+  let finish!: (answer: QueuedCalendarAnswer) => void;
+  const answer = new Promise<QueuedCalendarAnswer>((resolve) => {
+    finish = resolve;
+  });
+  const stopSettled = host.onMutationSettled((settlement) => {
+    if (settlement.mutationUuid === uuid) stop(answerOf(settlement));
+  });
+  const stopGeneration = host.onCacheGenerationChanged((change) => {
+    if (change.queue === 'reset') stop({ kind: 'unknown' });
+  });
+  function stop(result: QueuedCalendarAnswer) {
+    stopSettled();
+    stopGeneration();
+    finish(result);
+  }
+  return { answer, stop: () => stop({ kind: 'unknown' }) };
+}
+
 function payloadOf(
   event: Partial<EventRecord> | undefined,
   occurrences: Array<Partial<OccurrenceRecord>>
@@ -854,16 +921,39 @@ export async function executeGraphqlUpdate(
 
 /** Deletes an event, one occurrence, or an occurrence onward. */
 export async function executeGraphqlDelete(
-  host: CalendarMutationHost,
+  host: CalendarDeleteHost,
   deletion: DeleteCalendarEventArgs,
   client: Client = getGraphqlSoupClient()
-): Promise<CalendarMutationOutcome> {
+): Promise<CalendarDeleteOutcome> {
   const args = withServerEventId(deletion);
   const [event, occurrences] = await Promise.all([
     cachedEvent(host, args.eventId),
     cachedOccurrences(host, args.eventId),
   ]);
   const plan = deletionPlan(event, occurrences, args);
+  const mutationUuid = uuidv4();
+  const queued = observeQueuedAnswer(host, mutationUuid);
+  let outcome: CalendarMutationOutcome;
+  try {
+    outcome = await sendDelete(host, client, args, plan, mutationUuid);
+  } catch (error) {
+    queued.stop();
+    throw error;
+  }
+  if (outcome.kind === 'committed') {
+    queued.stop();
+    return outcome;
+  }
+  return { kind: 'queued', mutationUuid, answer: queued.answer };
+}
+
+async function sendDelete(
+  host: CalendarMutationHost,
+  client: Client,
+  args: DeleteCalendarEventArgs,
+  plan: ReturnType<typeof deletionPlan>,
+  uuid: string
+): Promise<CalendarMutationOutcome> {
   const result = await executeOptimisticMutation(
     client,
     DeleteCalendarEventDocument,
@@ -887,7 +977,7 @@ export async function executeGraphqlDelete(
         }))
       ),
     } as OptimisticResponse<DeleteCalendarEventMutation>,
-    { uuid: uuidv4() }
+    { uuid }
   ).toPromise();
   return settle(host, result, result.data?.deleteCalendarEvent ?? undefined);
 }
