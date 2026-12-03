@@ -9,7 +9,6 @@
 //! checks do (`pipeline_access`, `crm_company_access`, `crm_contact_access`).
 
 use super::crm_company_access::team_role_to_access_level;
-use crate::sql_types::{AccessLevel as SqlAccessLevel, TeamRole as SqlTeamRole};
 use entity_access_core::models::{
     AccessLevel, CrmEntityAccess, ImportAccess, ImportMembership, TeamRole,
 };
@@ -67,7 +66,7 @@ pub async fn import_pipeline_access(
         r#"
         SELECT
             member.team_id AS "team_id?",
-            member.team_role AS "team_role?: SqlTeamRole",
+            member.team_role AS "team_role?: crate::sql_types::TeamRole",
             member.crm_allowed AS "crm_allowed?",
             (
                 SELECT max(grant_row.access_level)
@@ -86,7 +85,7 @@ pub async fn import_pipeline_access(
                          AND cp.user_id = $2
                          AND cp.left_at IS NULL
                    )
-            ) AS "access_level?: SqlAccessLevel"
+            ) AS "access_level?: crate::sql_types::AccessLevel"
         FROM (SELECT 1) AS one
         LEFT JOIN LATERAL (
             SELECT tu.team_id, tu.team_role, (tu.crm_access OR tu.team_role <> 'member') AS crm_allowed
@@ -117,7 +116,7 @@ pub async fn import_company_access(
         r#"
         SELECT
             tu.team_id AS "member_team_id?",
-            tu.team_role AS "team_role?: SqlTeamRole",
+            tu.team_role AS "team_role?: crate::sql_types::TeamRole",
             (tu.crm_access OR tu.team_role <> 'member') AS "crm_allowed?",
             c.team_id AS "company_team_id?",
             c.hidden AS "hidden?"
@@ -153,7 +152,7 @@ pub async fn import_contact_access(
         r#"
         SELECT
             tu.team_id AS "member_team_id?",
-            tu.team_role AS "team_role?: SqlTeamRole",
+            tu.team_role AS "team_role?: crate::sql_types::TeamRole",
             (tu.crm_access OR tu.team_role <> 'member') AS "crm_allowed?",
             ct.team_id AS "contact_team_id?",
             (ct.hidden OR c.hidden IS TRUE) AS "hidden?"

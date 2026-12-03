@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            tu.team_id AS \"member_team_id?\",\n            tu.team_role AS \"team_role?: SqlTeamRole\",\n            (tu.crm_access OR tu.team_role <> 'member') AS \"crm_allowed?\",\n            ct.team_id AS \"contact_team_id?\",\n            (ct.hidden OR c.hidden IS TRUE) AS \"hidden?\"\n        FROM (SELECT 1) AS one\n        LEFT JOIN team_user tu ON tu.user_id = $1\n        LEFT JOIN crm_contacts ct ON ct.id = $2\n        LEFT JOIN crm_companies c ON c.id = ct.company_id\n        ",
+  "query": "\n        SELECT\n            tu.team_id AS \"member_team_id?\",\n            tu.team_role AS \"team_role?: crate::sql_types::TeamRole\",\n            (tu.crm_access OR tu.team_role <> 'member') AS \"crm_allowed?\",\n            ct.team_id AS \"contact_team_id?\",\n            (ct.hidden OR c.hidden IS TRUE) AS \"hidden?\"\n        FROM (SELECT 1) AS one\n        LEFT JOIN team_user tu ON tu.user_id = $1\n        LEFT JOIN crm_contacts ct ON ct.id = $2\n        LEFT JOIN crm_companies c ON c.id = ct.company_id\n        ",
   "describe": {
     "columns": [
       {
@@ -10,7 +10,7 @@
       },
       {
         "ordinal": 1,
-        "name": "team_role?: SqlTeamRole",
+        "name": "team_role?: crate::sql_types::TeamRole",
         "type_info": {
           "Custom": {
             "name": "team_role",
@@ -54,5 +54,5 @@
       null
     ]
   },
-  "hash": "e8e59944d90ef780b696f9f52e99c768a84c798ca412902979ac07fad8dfe585"
+  "hash": "0840a14b45f59eb4e2d343f5ee4347543f11067386182adab18b9e5a7b739db7"
 }
