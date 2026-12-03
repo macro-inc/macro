@@ -9,6 +9,8 @@
 //! first (a restored archived company excludes its domains again), then the
 //! mailbox guard, then the removal's row, then writes the records.
 
+use std::collections::HashSet;
+
 use serde_json::json;
 use sqlx::PgConnection;
 use uuid::Uuid;
@@ -328,10 +330,11 @@ impl CompaniesRepositoryImpl {
             skipped_contacts: Vec::new(),
             excluded_domains,
         };
+        let skipped: HashSet<Uuid> = plan.skipped_companies.iter().copied().collect();
         for person in people {
             let company_skipped = person
                 .company_id
-                .is_some_and(|company| plan.skipped_companies.contains(&company));
+                .is_some_and(|company| skipped.contains(&company));
             if person.taken || company_skipped {
                 plan.skipped_contacts.push(person.id);
             } else {
