@@ -562,6 +562,7 @@ for (const device of DEVICES) {
         'restore:failed:imani-ltd',
       ]);
       await expect(restore).toBeEnabled();
+      if (!device.hasTouch) await expect(restore).toBeFocused();
       await expect(
         dialog.getByRole('button', { name: /^Merge \d/ })
       ).toHaveCount(0);

@@ -217,11 +217,12 @@ merge still runs once, and its toast (or, if it is refused, a failure toast)
 comes when it answers. Outside phone sheets, keyboard focus stays in the dialog
 as the steps change: the search, the record kept, Try again or Close, a ready
 review's Back (never the merge itself), and the merge when its review stays for
-another try. Tab stops once in each radio group, on its checked choice, also
-when it wraps. When the dialog closes without a merge it opened from the
-selection toolbar, focus returns to the toolbar's Merge; otherwise the list's
-focus and the keyboard return to the row of the record that stays after a
-merge, or else to the row the merge was opened from. The dialog
+another try, or Restore when a restore is refused. Tab stops once in each
+radio group, on its checked choice, also when it wraps. When a merge opened
+from the selection toolbar closes without merging, focus returns to the
+toolbar's Merge; otherwise the list's focus and the keyboard return to the row
+of the record that stays after a merge, or else to the row the merge was
+opened from. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows

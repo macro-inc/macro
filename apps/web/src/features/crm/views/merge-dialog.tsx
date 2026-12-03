@@ -315,14 +315,14 @@ export function MergeDialog(props: MergeDialogProps) {
   };
   const focusStep = () => focusSoon(stepControl);
   /** After a control that had focus goes away, focus returns to the step. */
-  const recoverFocus = () =>
+  const recoverFocus = (fallback = stepControl) =>
     focusSoon(() => {
       const current = document.activeElement;
       return current instanceof HTMLElement &&
         shell?.contains(current) &&
         !current.matches(':disabled')
         ? current
-        : stepControl();
+        : fallback();
     });
   const toStep = (next: Step) => {
     setStep(next);
@@ -393,20 +393,35 @@ export function MergeDialog(props: MergeDialogProps) {
     fireAndForget(load(), 'crm');
   };
 
-  /** Restores archived people the merge would merge, then reviews again. */
-  const restorePeople = async (people: ArchivedPeople) => {
+  const restorePeople = async (
+    people: ArchivedPerson[],
+    button: HTMLElement
+  ) => {
     if (restoring() || pending()) return;
     setRestoring(true);
     setNotice(undefined);
     const results = await Promise.allSettled(
-      people.contactIds.map((contactId) =>
-        restoreContact.mutateAsync({ contactId, hidden: false })
+      people.map((person) =>
+        restoreContact.mutateAsync({
+          contactId: person.contactId,
+          hidden: false,
+        })
       )
     );
     setRestoring(false);
-    if (results.some((result) => result.status === 'rejected'))
-      setNotice(t('crm.mergeRestoreFailed', { names: people.names }));
-    if (results.some((result) => result.status === 'fulfilled')) await load();
+    if (!props.open) return;
+    const refused = people.filter(
+      (_, index) => results[index]?.status === 'rejected'
+    );
+    if (refused.length > 0) {
+      setNotice(
+        t('crm.mergeRestoreFailed', {
+          names: joinNames(refused.map((person) => person.name)),
+        })
+      );
+      recoverFocus(() => (button.isConnected ? button : stepControl()));
+    }
+    if (refused.length < people.length) await load();
   };
 
   const keepFor = (group: MergePeopleGroup) =>
@@ -668,8 +683,8 @@ export function MergeDialog(props: MergeDialogProps) {
                       restore={{
                         restoring: restoring(),
                         busy: restoring() || pending(),
-                        run: (people) =>
-                          fireAndForget(restorePeople(people), 'crm'),
+                        run: (people, button) =>
+                          fireAndForget(restorePeople(people, button), 'crm'),
                       }}
                     />
                   )}
@@ -1462,13 +1477,12 @@ function PeopleGroup(props: {
   );
 }
 
-/** Archived people a merge needs restored, and their names for the copy. */
-type ArchivedPeople = { contactIds: string[]; names: string };
+type ArchivedPerson = { contactId: string; name: string };
 
 type RestorePeople = {
   restoring: boolean;
   busy: boolean;
-  run: (people: ArchivedPeople) => void;
+  run: (people: ArchivedPerson[], button: HTMLElement) => void;
 };
 
 function Blocked(props: {
@@ -1509,7 +1523,10 @@ function Blocked(props: {
   );
 }
 
-type PeopleMergeReason = { text: string; archived?: ArchivedPeople };
+type PeopleMergeReason = {
+  text: string;
+  archived?: { people: ArchivedPerson[]; names: string };
+};
 
 /** Why the people merges that would resolve a same-address block can't run. */
 function peopleMergeReasons(merges: MergePeopleMerges): PeopleMergeReason[] {
@@ -1523,20 +1540,22 @@ function peopleMergeReasons(merges: MergePeopleMerges): PeopleMergeReason[] {
       },
     ];
   return merges.groups.flatMap((group): PeopleMergeReason[] => {
-    const named = (ids: string[]) =>
-      joinNames(
-        group.people
-          .filter((person) => ids.includes(person.contactId))
-          .map((person) => person.name || person.addresses[0] || '')
-      );
+    const people = (ids: string[]) =>
+      group.people
+        .filter((person) => ids.includes(person.contactId))
+        .map((person) => ({
+          contactId: person.contactId,
+          name: person.name || person.addresses[0] || '',
+        }));
     return match(group.blocked ?? null)
       .with(null, () => [])
       .with({ kind: 'archived_people' }, (block) => {
-        const names = named(block.contactIds);
+        const archived = people(block.contactIds);
+        const names = joinNames(archived.map((person) => person.name));
         return [
           {
             text: t('crm.mergePeopleGroupArchived', { names }),
-            archived: { contactIds: block.contactIds, names },
+            archived: { people: archived, names },
           },
         ];
       })
@@ -1590,7 +1609,12 @@ function SameAddress(props: {
                           aria-label={t('crm.mergeRestorePeopleLabel', {
                             names: action().people.names,
                           })}
-                          onClick={() => action().restore.run(action().people)}
+                          onClick={(event) =>
+                            action().restore.run(
+                              action().people.people,
+                              event.currentTarget
+                            )
+                          }
                         >
                           <Show when={action().restore.restoring}>
                             <Spinner size="sm" decorative />
