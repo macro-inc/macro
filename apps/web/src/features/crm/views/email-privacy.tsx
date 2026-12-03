@@ -479,8 +479,7 @@ function LegacyEmailPrivacySettings(props: {
 
 type PrivacySettingsProps = {
   onOptIn?: () => void;
-  /** Sharing stopped from this mailbox. */
-  /** Sharing stopped; `returnFocus` is where focus goes after what follows. */
+  /** Sharing stopped from this mailbox; `returnFocus` is where focus goes after what follows. */
   onStopped?: (
     linkId: string | null | undefined,
     returnFocus: () => HTMLElement | undefined
