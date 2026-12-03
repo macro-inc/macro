@@ -4,6 +4,7 @@ import { layoutPhoneMonthWeek } from '../../calendar-view/core/phone-month-layou
 import { agendaEventsByDay } from '../primitives/agenda-window';
 import {
   type CalendarTask,
+  dueWindowState,
   isTaskDayItem,
   taskDayItem,
   taskDueDay,
@@ -182,6 +183,49 @@ describe("due flags among a day's events", () => {
     const layout = layoutPhoneMonthWeek([{ date: day, events: items }], 2);
     expect(layout.bars.map((bar) => bar.event.id)).toEqual(['early']);
     expect(layout.hidden).toEqual([2]);
+  });
+});
+
+describe('dueWindowState', () => {
+  const answered = {
+    isPending: false,
+    isPlaceholderData: false,
+    hasNextPage: false,
+    hasPageData: true,
+    isFetchNextPageError: false,
+    error: null,
+  };
+
+  it('reads on while the window has another page, and shows it only then', () => {
+    expect(dueWindowState({ ...answered, hasNextPage: true })).toBe('more');
+    expect(dueWindowState(answered)).toBe('ready');
+  });
+
+  it('shows nothing for a window cut short', () => {
+    expect(
+      dueWindowState({
+        ...answered,
+        hasNextPage: true,
+        isFetchNextPageError: true,
+        error: new Error('page'),
+      })
+    ).toBe('failed');
+    expect(
+      dueWindowState({
+        ...answered,
+        hasPageData: false,
+        error: new Error('first read'),
+      })
+    ).toBe('failed');
+  });
+
+  it('keeps a window it has through a failed refresh, and waits for one it has not', () => {
+    expect(dueWindowState({ ...answered, error: new Error('refresh') })).toBe(
+      'ready'
+    );
+    expect(
+      dueWindowState({ ...answered, isPending: true, hasPageData: false })
+    ).toBe('loading');
   });
 });
 

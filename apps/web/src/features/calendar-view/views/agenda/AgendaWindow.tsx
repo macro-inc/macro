@@ -83,7 +83,6 @@ function AgendaWindowBody(props: {
     isSourceVisible: view.isSourceVisible,
     refetchOnWindowFocus: () => props.active,
   });
-  const failed = () => data.occurrencesQuery.isError || team.isError();
   usePending(
     'calendar.agenda.overlay',
     () => queryWindow() !== undefined && team.isPending()
@@ -93,6 +92,8 @@ function AgendaWindowBody(props: {
     surface: () => 'agenda',
     isActive: () => true,
   });
+  const failed = () =>
+    data.occurrencesQuery.isError || team.isError() || tasks.failed();
   const visibleEvents = createMemo((): AgendaItem[] => [
     ...mergeCalendarOverlays(data.visibleEvents(), team.events()),
     ...tasks.tasks().flatMap((task) => {
@@ -167,7 +168,7 @@ function AgendaWindowBody(props: {
                       <Match
                         when={
                           data.isLoading() ||
-                          (team.isPending() &&
+                          ((team.isPending() || tasks.pending()) &&
                             !entry().events.length &&
                             !failed())
                         }

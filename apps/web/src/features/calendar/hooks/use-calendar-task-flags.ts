@@ -25,6 +25,8 @@ export interface CalendarTaskFlags extends CalendarTaskRowActions {
   tasks: Accessor<CalendarTaskItem[]>;
   /** Whether a window covering the page has yet to answer. */
   pending: Accessor<boolean>;
+  /** Whether a window covering the page failed, so its flags are missing. */
+  failed: Accessor<boolean>;
   /** The same flags as the grid takes them, by task id. */
   grid: CalendarGridTaskDues;
 }
@@ -61,6 +63,7 @@ export function useCalendarTaskFlags(options: {
   return {
     tasks: dues.tasks,
     pending: dues.pending,
+    failed: dues.failed,
     isOverdue,
     canComplete: actions.canComplete,
     complete,
