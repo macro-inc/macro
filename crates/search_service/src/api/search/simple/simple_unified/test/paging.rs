@@ -93,6 +93,7 @@ fn hit(seeded: &Seeded) -> SearchHit {
                 channel_message_id: Uuid::from_u128(message),
                 thread_id: None,
                 sender_id: "macro|sender@example.com".to_string(),
+                mentioned_user_ids: Vec::new(),
                 created_at: chrono::DateTime::UNIX_EPOCH,
                 updated_at: chrono::DateTime::UNIX_EPOCH,
             })),

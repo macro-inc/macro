@@ -4,14 +4,12 @@ use crate::{
         builder::{SearchQueryBuilder, SearchQueryConfig},
         properties::build_tag_filter,
         query::QueryKey,
-        utils::should_wildcard_field_query_builder,
+        utils::{millis_between_query, should_wildcard_field_query_builder},
     },
 };
 
 use models_opensearch::OpenSearchEntityType;
-use opensearch_query_builder::{
-    BoolQuery, BoolQueryBuilder, QueryType, Script, ScriptQuery, WildcardQuery,
-};
+use opensearch_query_builder::{BoolQuery, BoolQueryBuilder, QueryType, WildcardQuery};
 
 mod terms;
 
@@ -137,33 +135,9 @@ pub struct EmailLabelCondition {
     pub exclude: bool,
 }
 
-/// A message's sent time, read as the unified sort reads it.
-const SENT_AT_MILLIS: &str = "doc['sent_at_millis'].value.toInstant().toEpochMilli()";
-
-/// Messages sent at or after `after_millis` and before `before_millis`; mail
-/// with no sent time never matches. A range query on a date field fails the
-/// whole request under the plain highlighter unified search uses (OpenSearch
-/// 3.5), indexed or not, so the bounds are a script over the doc values.
-fn sent_between_query<'a>(
-    after_millis: Option<i64>,
-    before_millis: Option<i64>,
-) -> Option<QueryType<'a>> {
-    if after_millis.is_none() && before_millis.is_none() {
-        return None;
-    }
-    let mut conditions = vec!["doc['sent_at_millis'].size() > 0".to_string()];
-    let mut params = serde_json::Map::new();
-    if let Some(after) = after_millis {
-        conditions.push(format!("{SENT_AT_MILLIS} >= params.after"));
-        params.insert("after".to_string(), after.into());
-    }
-    if let Some(before) = before_millis {
-        conditions.push(format!("{SENT_AT_MILLIS} < params.before"));
-        params.insert("before".to_string(), before.into());
-    }
-    let script = Script::new(conditions.join(" && ")).params(serde_json::Value::Object(params));
-    Some(ScriptQuery::new(script).into())
-}
+/// The doc-values field a message's sent time is read from, as the unified
+/// sort reads it.
+const SENT_AT_MILLIS_FIELD: &str = "sent_at_millis";
 
 pub(crate) struct EmailQueryBuilder {
     inner: SearchQueryBuilder<EmailSearchConfig>,
@@ -510,7 +484,11 @@ impl EmailQueryBuilder {
             ));
         }
 
-        if let Some(sent) = sent_between_query(self.sent_after_millis, self.sent_before_millis) {
+        if let Some(sent) = millis_between_query(
+            SENT_AT_MILLIS_FIELD,
+            self.sent_after_millis,
+            self.sent_before_millis,
+        ) {
             content_bool_query.filter(sent);
         }
 

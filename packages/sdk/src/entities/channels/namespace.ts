@@ -37,6 +37,10 @@ const UPDATED_AT_SKEW_MS = 60_000;
  * `<m-document-card>{"documentId":"{form_id}","documentName":"{question}","blockName":"form","previewData":{"poll":{"optionCount":2}}}</m-document-card>`
  *
  * That message is the poll, and the card shares it with the channel. Never add a form chip, `/respond` link, `form:` link, or a second copy.
+ *
+ * ## Finding messages
+ *
+ * Find messages by sender, mention, thread, date or words with `macro.search` (types `['channel']`, the `channels` filter, an empty query when there is no word), reading each result's `r.hit`. One page holds 50 results by default, at most 100: follow `nextCursor`, or iterate `macro.search.all`, when every match matters. `activeSince` and `messagesAfter` are for catching up: `messagesAfter` returns thread roots only, and reading every thread costs a request each.
  */
 export class ChannelNamespace {
   /**
@@ -119,7 +123,9 @@ export class ChannelNamespace {
    * or reply is at or after `after`: the ones worth reading after a gap,
    * the most recently active first; `maxItems` caps how many. Pages through
    * the channels updated since then, newest first, before yielding; reads no
-   * messages.
+   * messages. For catching up on activity, not for finding messages by
+   * sender, mention or word: that is `macro.search` with its `channels`
+   * filter.
    *
    * @readonly
    */

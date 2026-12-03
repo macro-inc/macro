@@ -132,6 +132,9 @@ pub enum ExpandErr {
     /// email takes its view as a parameter of its own
     #[error("email_filters.{0} applies only to search")]
     SearchOnlyEmailFilter(&'static str),
+    /// a channel filter that only search applies, such as `created_after`
+    #[error("channel_filters.{0} applies only to search")]
+    SearchOnlyChannelFilter(&'static str),
 }
 
 /// CRM-scoped query authorization tag produced by [`EmailFilters`] expansion.

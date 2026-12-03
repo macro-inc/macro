@@ -60,6 +60,9 @@ logically-combinable query form.
   notification states) also implicitly opts in — don't assume an empty
   `include` flag means "show everything".
 - `#![deny(missing_docs)]`: every new public field needs a doc comment.
+- `ChannelFilters` `created_after` and `created_before` are search only too:
+  expansion is `ExpandErr::SearchOnlyChannelFilter`; add a new one to its
+  `search_only_filter`.
 - `EmailFilters` fields that only search applies (`view`, `exclude_views`,
   `text_matches`, `label_names`, `favorite`, `has_attachment`, `sent_after`,
   `sent_before`) make expansion into a list filter an

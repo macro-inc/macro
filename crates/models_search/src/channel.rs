@@ -146,6 +146,9 @@ pub struct ChannelMessageSearchResponseItem {
     pub thread_id: Option<uuid::Uuid>,
     /// The sender id
     pub sender_id: String,
+    /// The users the message @-mentions, by Macro user id, each once.
+    #[serde(default)]
+    pub mentioned_user_ids: Vec<String>,
     /// When the channel message was created
     pub created_at: DateTime<Utc>,
     /// When the channel message was last updated

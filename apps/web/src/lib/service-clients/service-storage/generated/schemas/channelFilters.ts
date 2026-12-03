@@ -4,6 +4,8 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { ChannelFiltersCreatedAfter } from './channelFiltersCreatedAfter';
+import type { ChannelFiltersCreatedBefore } from './channelFiltersCreatedBefore';
 import type { ChannelFiltersImportance } from './channelFiltersImportance';
 import type { ChannelFiltersIsParticipant } from './channelFiltersIsParticipant';
 import type { ChannelFiltersOrgId } from './channelFiltersOrgId';
@@ -16,8 +18,14 @@ import type { NotificationFilters } from './notificationFilters';
 export interface ChannelFilters {
   /** Channel IDs to search within. Examples: ['general']. Empty to search all accessible channels. */
   channel_ids?: string[];
-  /** Channel types to filter by. Examples: ['public'], ['direct_message', 'private']. Empty to search all channel types. */
+  /** Channel types to filter by, for channel names and messages alike.
+Examples: ['public'], ['direct_message', 'private']. Empty to search all
+channel types. */
   channel_types?: string[];
+  /** Only messages sent at or after this instant. Search only. */
+  created_after?: ChannelFiltersCreatedAfter;
+  /** Only messages sent before this instant. Search only. */
+  created_before?: ChannelFiltersCreatedBefore;
   /** Filter by channel importance. None to ignore, true to pass through (no clause), false to short-circuit and return nothing. */
   importance?: ChannelFiltersImportance;
   /** Filter by whether the requesting user is an active participant of the channel.
@@ -28,16 +36,21 @@ channels too. Soup listings apply the filter and its widening; channel
 search (`/search`) reads only the channels the user joined and ignores it.
 None to ignore (participant channels only, today's default). */
   is_participant?: ChannelFiltersIsParticipant;
-  /** Channel user mentions to search for. Examples: ['@username']. Empty if not filtering by mentions. */
+  /** Only messages that @-mention one of these users, by Macro user id.
+Examples: ['macro|user@example.com']. Empty if not filtering by
+mentions. */
   mentions?: string[];
   /** Filter by channel notification state. */
   notification_filters?: NotificationFilters;
   /** Channel organization ID to search within. Empty to ignore organization filtering. */
   org_id?: ChannelFiltersOrgId;
-  /** Sender IDs to search within. Examples: ['user1']. Empty to search all accessible senders. */
+  /** Only messages sent by one of these users, by Macro user id. Examples:
+['macro|user@example.com']. Empty to search every sender. */
   sender_ids?: string[];
   /** Channel team ID to search within. Empty to ignore team filtering. */
   team_id?: ChannelFiltersTeamId;
-  /** Channel thread IDs to search within. Examples: ['thread123']. Empty to search all threads. */
+  /** Thread ids to search within: the id of each thread's root message,
+which matches the root and every reply. Examples:
+['0199...']. Empty to search all threads. */
   thread_ids?: string[];
 }

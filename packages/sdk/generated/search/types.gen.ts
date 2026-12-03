@@ -98,7 +98,8 @@ export type CalendarEventFilters = {
      */
     calendar_event_ids?: Array<string>;
     /**
-     * Include master events ending after this instant.
+     * Include master events ending after this instant. Listing only: search
+     * ignores it.
      */
     ends_after?: string | null;
     /**
@@ -106,7 +107,8 @@ export type CalendarEventFilters = {
      */
     organizers?: Array<string>;
     /**
-     * Include master events starting before this instant.
+     * Include master events starting before this instant. Listing only:
+     * search ignores it.
      */
     starts_before?: string | null;
     /**
@@ -379,9 +381,19 @@ export type ChannelFilters = {
      */
     channel_ids?: Array<string>;
     /**
-     * Channel types to filter by. Examples: ['public'], ['direct_message', 'private']. Empty to search all channel types.
+     * Channel types to filter by, for channel names and messages alike.
+     * Examples: ['public'], ['direct_message', 'private']. Empty to search all
+     * channel types.
      */
     channel_types?: Array<string>;
+    /**
+     * Only messages sent at or after this instant. Search only.
+     */
+    created_after?: string | null;
+    /**
+     * Only messages sent before this instant. Search only.
+     */
+    created_before?: string | null;
     /**
      * Filter by channel importance. None to ignore, true to pass through (no clause), false to short-circuit and return nothing.
      */
@@ -397,7 +409,9 @@ export type ChannelFilters = {
      */
     is_participant?: boolean | null;
     /**
-     * Channel user mentions to search for. Examples: ['@username']. Empty if not filtering by mentions.
+     * Only messages that @-mention one of these users, by Macro user id.
+     * Examples: ['macro|user@example.com']. Empty if not filtering by
+     * mentions.
      */
     mentions?: Array<string>;
     /**
@@ -409,7 +423,8 @@ export type ChannelFilters = {
      */
     org_id?: number | null;
     /**
-     * Sender IDs to search within. Examples: ['user1']. Empty to search all accessible senders.
+     * Only messages sent by one of these users, by Macro user id. Examples:
+     * ['macro|user@example.com']. Empty to search every sender.
      */
     sender_ids?: Array<string>;
     /**
@@ -417,7 +432,9 @@ export type ChannelFilters = {
      */
     team_id?: string | null;
     /**
-     * Channel thread IDs to search within. Examples: ['thread123']. Empty to search all threads.
+     * Thread ids to search within: the id of each thread's root message,
+     * which matches the root and every reply. Examples:
+     * ['0199...']. Empty to search all threads.
      */
     thread_ids?: Array<string>;
 };
@@ -459,6 +476,10 @@ export type ChannelMessageSearchResponseItem = {
      * Standardized id field shared by all item types; the channel id.
      */
     id: string;
+    /**
+     * The users the message @-mentions, by Macro user id, each once.
+     */
+    mentioned_user_ids?: Array<string>;
     /**
      * The channel message id
      */
@@ -2656,8 +2677,15 @@ export type UnifiedSearchRequest = {
      */
     match_type: MatchType;
     /**
-     * The search query string. Must not be empty; one character is enough.
-     * It reads operators that choose what to search, each narrowing the
+     * The search query string; one character is enough. It may be empty
+     * only when the filters alone can list what the search reaches: channel
+     * messages narrowed by `channel_filters` sender, mention, thread or date
+     * filters or by a `from:` sender, calls by a `from:` sender, calendar
+     * events by a `from:` or `author:` organizer, and email narrowed by an
+     * email filter or operator, whatever `search_on` says; any other empty
+     * query is refused with a 400. Results come newest first by last
+     * update, never by relevance. It reads operators that choose what to
+     * search, each narrowing the
      * search to the kinds it applies to: `type:` `doc`, `task`, `email`,
      * `channel`, `call`, `folder`, `agent` or `calendar` (their plurals,
      * `documents` and `mail` too), or a file type narrowing to documents of
@@ -2693,11 +2721,12 @@ export type UnifiedSearchRequest = {
      * messages, call segments (a call still matches by what others said),
      * mail, documents and tasks they created, tasks assigned to them, and
      * events they organized; repeated or joined by `OR`, each person is left
-     * out. A minus before any other operator leaves out a word. With no word
-     * beside them, operators or minus words search email, and a `from:`,
-     * with or without a minus, also lists the channel messages and call
-     * segments it keeps, newest first; any other search with no word is
-     * refused with a 400.
+     * out. A minus before any other operator leaves out a word. Operators or
+     * minus words with no word beside them run under the rule an empty
+     * query does (`type:channel from:me` lists the caller's messages), and
+     * a `from:`, with or without a minus, also lists the call segments and
+     * calendar events it keeps, newest first; any other is refused with a
+     * 400.
      * When the search reaches email it also reads Gmail's operators:
      * `subject:`, `from:`, `to:`, `cc:`, `bcc:`, `in:` a Mail view (`inbox`,
      * `signal`, `noise`, `archived`, `sent`, `drafts`, `calendar`, `shared`,

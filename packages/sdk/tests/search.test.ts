@@ -6,6 +6,7 @@ import { Message } from '../src/entities/channels/message';
 import { Chat } from '../src/entities/chats/chat';
 import { Document } from '../src/entities/documents/document';
 import { EmailThread } from '../src/entities/email/thread';
+import { User } from '../src/entities/users/user';
 import { Macro } from '../src/macro';
 import { setDefaultSearchLimit } from '../src/utils/concurrency';
 
@@ -232,7 +233,7 @@ test('companies are searched only when asked for', async () => {
   expect(page.results[0]?.entity.id).toBe('acme');
 });
 
-test('rejects an empty query, an unknown type and an unknown tag before searching', async () => {
+test('rejects a bad page size, an unknown filter, an unknown type and an unknown tag before searching', async () => {
   let searches = 0;
   serve((request) => {
     if (new URL(request.url).hostname === 'properties.test')
@@ -240,9 +241,19 @@ test('rejects an empty query, an unknown type and an unknown tag before searchin
     searches++;
     return Response.json({ results: [] });
   });
-  await expect(macro().search.page('  ')).rejects.toThrow(
-    'Search query must not be empty',
+  await expect(macro().search.page('plan', { pageSize: 101 })).rejects.toThrow(
+    'Invalid search pageSize: 101',
   );
+  await expect(
+    // @ts-expect-error an unknown channel filter
+    macro().search.page('plan', { channels: { sender: [] } }),
+  ).rejects.toThrow('Invalid search channels.sender');
+  await expect(
+    macro().search.page('plan', { channels: { since: 'yesterday' } }),
+  ).rejects.toThrow('Invalid search channels.since');
+  await expect(
+    macro().search.page('plan', { channels: { senders: [] } }),
+  ).rejects.toThrow('Invalid search channels.senders: an empty list');
   await expect(
     // @ts-expect-error an unsupported type
     macro().search.page('plan', { types: ['spreadsheet'] }),
@@ -391,4 +402,96 @@ test('yields an item whose matches continue on the next page once, with every ma
     'chat:chat',
     'document:doc',
   ]);
+});
+
+test('channel message filters search by sender, mention and date alone, and seed each hit', async () => {
+  const requests: { url: URL; body: unknown }[] = [];
+  serve(async (request) => {
+    const url = new URL(request.url);
+    requests.push({ url, body: await request.json() });
+    return Response.json({
+      results: [
+        {
+          type: 'channelMessage',
+          id: 'channel',
+          channel_id: 'channel',
+          channel_type: 'public',
+          channel_name: 'launch',
+          message_id: 'message',
+          thread_id: 'root',
+          sender_id: 'macro|me@example.com',
+          mentioned_user_ids: ['macro|ada@example.com'],
+          created_at: '2026-01-15T10:00:00Z',
+          updated_at: '2026-01-15T10:05:00Z',
+          highlight: { content: ['ship it @ada'] },
+        },
+      ],
+    });
+  });
+  const client = macro();
+  const me = User.byId(client._client, 'macro|me@example.com');
+  const ada = User.byId(client._client, 'macro|ada@example.com');
+
+  const page = await client.search.page('', {
+    types: ['channel'],
+    pageSize: 100,
+    channels: {
+      senders: [me],
+      mentions: [ada],
+      since: new Date('2026-01-15T05:00:00Z'),
+    },
+  });
+
+  expect(requests[0]?.url.search).toBe('?page_size=100');
+  const body = requests[0]?.body as {
+    query: string;
+    filters: { channel_filters: unknown };
+  };
+  expect(body.query).toBe('');
+  expect(body.filters.channel_filters).toEqual({
+    sender_ids: ['macro|me@example.com'],
+    mentions: ['macro|ada@example.com'],
+    created_after: '2026-01-15T05:00:00.000Z',
+  });
+  const [result] = page.results;
+  if (result?.type !== 'channel_message') throw new Error('expected message');
+  expect('type' in result.hit).toBe(false);
+  expect(result.sender.id).toBe('macro|me@example.com');
+  expect(result.mentions.map((user) => user.id)).toEqual([
+    'macro|ada@example.com',
+  ]);
+  // Every field the hit holds reads without another request.
+  expect(await result.entity.createdAt()).toBe('2026-01-15T10:00:00Z');
+  expect(await result.entity.updatedAt()).toBe('2026-01-15T10:05:00Z');
+  expect((await result.entity.author()).id).toBe('macro|me@example.com');
+  expect(await result.channel.type()).toBe('public');
+  expect(await result.channel.name()).toBe('launch');
+  expect(requests).toHaveLength(1);
+});
+
+test('per-kind filters narrow their own kind beside the types left out', async () => {
+  let body: { filters: Record<string, unknown> } | undefined;
+  serve(async (request) => {
+    body = (await request.json()) as typeof body;
+    return Response.json({ results: [] });
+  });
+  const client = macro();
+  const ada = User.byId(client._client, 'macro|ada@example.com');
+
+  await client.search.page('roadmap', {
+    types: ['document', 'call'],
+    documents: { owners: [ada] },
+    calls: { speakers: [ada], status: 'attended' },
+    channels: { senders: [ada] },
+  });
+
+  expect(body?.filters.document_filters).toEqual({
+    owners: ['macro|ada@example.com'],
+  });
+  expect(body?.filters.call_filters).toEqual({
+    speaker_ids: ['macro|ada@example.com'],
+    status: 'ATTENDED',
+  });
+  // Channels are left out, so their filter gives way to the exclusion.
+  expect(body?.filters.channel_filters).toEqual({ channel_ids: [nil] });
 });

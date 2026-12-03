@@ -6,6 +6,7 @@
  */
 
 /**
- * Include master events starting before this instant.
+ * Include master events starting before this instant. Listing only:
+search ignores it.
  */
 export type CalendarEventFiltersStartsBefore = string | null;

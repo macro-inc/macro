@@ -17,6 +17,7 @@ import {
   timeline,
 } from '../messages/thread';
 import { entitySearch } from '../search/options';
+import type { CallHit } from '../search/types';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -252,6 +253,28 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
   }
 
   /**
+   * A handle seeded from a search hit: its channel, creator, status and times read without a request.
+   *
+   * @internal
+   */
+  static fromSearchHit(client: MacroClient, hit: CallHit): CallRecord {
+    const metadata = hit.metadata;
+    return new CallRecord(client, hit.call_id).withListed({
+      channelId: hit.channel_id ?? undefined,
+      ...(metadata
+        ? {
+            channelName: metadata.channel_name ?? undefined,
+            createdBy: metadata.created_by,
+            status: metadata.status,
+            startedAt: metadata.started_at,
+            endedAt: metadata.ended_at,
+            durationMs: metadata.duration_ms,
+          }
+        : {}),
+    });
+  }
+
+  /**
    * A message in this call's persistent chat. Fields load on first access.
    *
    * @readonly
@@ -397,10 +420,10 @@ export class CallRecord extends FavoritableEntity<CallRecordDetail> {
     );
   }
 
-  /** Search calls by name and transcript, most relevant first, auto-paginated; `maxItems` caps the total. */
+  /** Search calls by name and transcript, newest first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     filters: { call_filters: {} },
     type: 'call',
-    make: (client, hit) => new CallRecord(client, hit.call_id),
+    make: (client, hit) => CallRecord.fromSearchHit(client, hit),
   });
 }

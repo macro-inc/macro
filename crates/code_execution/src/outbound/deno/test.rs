@@ -1553,6 +1553,64 @@ export async function main({ macro }) {
 
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
+async fn a_read_per_search_result_past_the_budget_points_at_the_hit_metadata() {
+    let (_root, service) = setup(Limits {
+        max_calls_per_operation: 3,
+        ..Limits::default()
+    })
+    .await;
+    let (host, served) = counting_server(r#"{"results":[],"thread":{}}"#).await;
+    let source = r#"
+export async function main({ macro }) {
+  await macro._client.search.unifiedSearch({ body: { query: "launch", match_type: "partial" }, query: { page_size: 100 } });
+  for (;;) {
+    await macro._client.storage.entityMessageGetMessage({ path: { parent_type: "channel", parent_id: "c", id: "m" } });
+  }
+}
+"#;
+    // Both services reach the fixture, so the search succeeds and the reads
+    // run up to the budget.
+    let mut environment = session_run(&host, None);
+    for service_name in ["search", "storage"] {
+        environment
+            .endpoints
+            .hosts
+            .insert(service_name.into(), host.clone());
+    }
+    let outcome = collect(
+        service
+            .execute(
+                ExecuteRequest {
+                    source: source.into(),
+                    timeout_ms: 10_000,
+                },
+                environment,
+            )
+            .unwrap(),
+    )
+    .await
+    .1;
+    let Outcome::Failed { error } = outcome else {
+        panic!("{outcome:?}");
+    };
+    assert_eq!(
+        served.load(std::sync::atomic::Ordering::SeqCst),
+        4,
+        "one search and three reads reach the fixture"
+    );
+    assert!(
+        error
+            .message
+            .contains("storage.entityMessageGetMessage more than 3 times")
+            && error.message.contains("metadata in r.hit"),
+        "{}",
+        error.message
+    );
+    service.shutdown().await;
+}
+
+#[tokio::test]
+#[ignore = "requires pinned Deno runtime"]
 async fn the_call_budget_is_per_operation() {
     let (_root, service) = setup(Limits {
         max_calls_per_operation: 3,

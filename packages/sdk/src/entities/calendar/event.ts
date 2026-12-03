@@ -8,6 +8,7 @@ import type {
   CalendarUpdateScopeParam,
   ConferenceChange,
   EventReminders,
+  EventStatus,
   EventTime,
   EventTransparency,
   EventVisibility,
@@ -20,6 +21,7 @@ import type { MacroClient } from '../../utils/client';
 import type { Channel } from '../channels/channel';
 import { shareWithChannel } from '../channels/share';
 import { MacroEntity } from '../entity';
+import type { CalendarEventHit } from '../search/types';
 import { Calendar } from './calendar';
 import { CalendarReplacement } from './replacement';
 
@@ -126,6 +128,17 @@ export interface RsvpEventOptions {
   calendar?: Calendar;
 }
 
+const EVENT_STATUSES: readonly string[] = [
+  'confirmed',
+  'tentative',
+  'cancelled',
+] satisfies EventStatus[];
+
+/** Whether a status a search hit reported is one an event record holds. */
+function isEventStatus(status: string): status is EventStatus {
+  return EVENT_STATUSES.includes(status);
+}
+
 /**
  * A Macro calendar event: a handle exposing the event's synced fields and the
  * mutations that act on it ({@link CalendarEvent.update},
@@ -149,6 +162,32 @@ export class CalendarEvent extends MacroEntity<CalendarEventRecord> {
    * field on it throws (there is no fetch-by-id endpoint). */
   static byId(client: MacroClient, id: string): CalendarEvent {
     return new CalendarEvent(client, id);
+  }
+
+  /**
+   * A handle seeded from a search hit: its title, status, time and read-only
+   * flag read without a request. Its other fields still throw, since there is
+   * no fetch by id; read them from an occurrence.
+   *
+   * @internal
+   */
+  static fromSearchHit(
+    client: MacroClient,
+    hit: CalendarEventHit,
+  ): CalendarEvent {
+    const metadata = hit.metadata;
+    return new CalendarEvent(client, hit.id).withListed({
+      title: hit.name,
+      ...(metadata
+        ? {
+            ...(isEventStatus(metadata.status)
+              ? { status: metadata.status }
+              : {}),
+            time: metadata.time,
+            isReadOnly: metadata.isReadOnly,
+          }
+        : {}),
+    });
   }
 
   /** A handle seeded with a synced event record; reads resolve without a fetch. */

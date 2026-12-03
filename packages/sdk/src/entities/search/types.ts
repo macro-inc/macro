@@ -12,8 +12,10 @@ import type { Company } from '../crm/company';
 import type { Document } from '../documents/document';
 import type { EmailThread } from '../email/thread';
 import type { Project } from '../projects/project';
+import type { User } from '../users/user';
 import type { TagFilter } from '../workspace/query';
 import type { WorkspaceTag } from '../workspace/types';
+import type { KindFilters } from './filters';
 import type { SearchOn } from './options';
 
 /**
@@ -32,8 +34,13 @@ export type SearchType =
   | 'chat'
   | 'company';
 
-/** Options shared by {@link SearchNamespace.page} and {@link SearchNamespace.all}. */
-export type SearchOptions = {
+/**
+ * Options shared by {@link SearchNamespace.page} and {@link SearchNamespace.all}.
+ * `channels`, `documents`, `calls` and `calendarEvents` narrow their own kind
+ * only and leave every other kind as it is; pass `types` to search that kind
+ * alone.
+ */
+export type SearchOptions = KindFilters & {
   /**
    * Which kinds of item to search. Omit to search every kind but `company`;
    * set it only when the user scopes the request, and keep that scope on
@@ -71,7 +78,7 @@ export type SearchOptions = {
    * on none of their calendars.
    */
   calendarScope?: CalendarEventSearchScope;
-  /** Results per request, default 50. Iteration may fetch many pages. */
+  /** Results per request, 1 to 100, default 50. Iteration may fetch many pages. */
   pageSize?: number;
   /**
    * The IANA time zone typed dates are read in, such as `America/New_York`:
@@ -86,33 +93,97 @@ export type SearchPageOptions = SearchOptions & { cursor?: string };
 
 type Hit = UnifiedSearchResponseItem;
 
-type Entry<Kind extends Hit['type'], Type extends string, Entity> = {
+/** The search hit of one kind, without the wire's own `type`: the result's `type` names the kind. */
+type HitOf<Kind extends Hit['type']> = Omit<
+  Extract<Hit, { type: Kind }>,
+  'type'
+>;
+
+/** A document or task hit: `document_name`, `file_type`, `owner_id`, matching passages and `metadata` (created, updated, project). */
+export type DocumentHit = HitOf<'document'>;
+/** An email thread hit: `subject`, `participants`, `snippet`, `is_read`, matching messages. */
+export type EmailHit = HitOf<'email'>;
+/** A channel matched by its name: `channel_type`, the name `highlight` and `metadata`. */
+export type ChannelHit = HitOf<'channel'>;
+/**
+ * A channel message hit: `channel_name` (as the user sees it), `sender_id`,
+ * `mentioned_user_ids`, `thread_id` (absent for a thread's root),
+ * `created_at`, `updated_at`, `deleted_at` and `highlight.content`: the
+ * matched passage, or the message's start when the search had no word.
+ */
+export type ChannelMessageHit = HitOf<'channelMessage'>;
+/** A project hit: `name`, `created_at`, `updated_at` and `metadata`. */
+export type ProjectHit = HitOf<'project'>;
+/** A call transcript hit: `name`, `channel_id`, `participant_ids`, matching passages and `metadata` (start, end, status). */
+export type CallHit = HitOf<'call'>;
+/** A calendar event hit: `name` and `metadata` (time, status, organizer, role, calendar). */
+export type CalendarEventHit = HitOf<'calendarEvent'>;
+/** An agent session transcript hit: `name`, `created_at`, `updated_at` and matching messages. */
+export type AgentSessionHit = HitOf<'agentSession'>;
+/** An AI chat hit: `name` and matching messages. */
+export type ChatHit = HitOf<'chat'>;
+/** A CRM company hit: `name`, `domains`, `description`. */
+export type CompanyHit = HitOf<'company'>;
+
+type Entry<Type extends string, Entity, KindHit> = {
+  /** The kind of item. */
   type: Type;
-  /** A handle to the matching item, for reads and mutations; nothing is fetched yet. */
+  /**
+   * A handle to the matching item. The fields the hit already holds (names,
+   * times, sender) read without a request; anything else loads on first
+   * access, one request per item.
+   */
   entity: Entity;
   /** The search hit: name, highlights, matching passages and metadata, readable without another request. */
-  hit: Extract<Hit, { type: Kind }>;
+  hit: KindHit;
   /** The caller-visible tags on the item. */
   tags: WorkspaceTag[];
 };
 
-/** One match, discriminated by `type`. */
-export type SearchResult =
-  | Entry<'document', 'document', Document>
-  | Entry<'email', 'email', EmailThread>
-  | Entry<'channel', 'channel', Channel>
-  | (Entry<'channelMessage', 'channel_message', Message> & {
-      /** The channel the message was posted in. */
-      channel: Channel;
-    })
-  | Entry<'project', 'project', Project>
-  | Entry<'call', 'call', CallRecord>
-  | Entry<'calendarEvent', 'calendar_event', CalendarEvent>
-  | Entry<'agentSession', 'agent_session', AgentSession>
-  | Entry<'chat', 'chat', Chat>
-  | Entry<'company', 'company', Company>;
+export type DocumentResult = Entry<'document', Document, DocumentHit>;
+export type EmailResult = Entry<'email', EmailThread, EmailHit>;
+export type ChannelResult = Entry<'channel', Channel, ChannelHit>;
+export type ChannelMessageResult = Entry<
+  'channel_message',
+  Message,
+  ChannelMessageHit
+> & {
+  /** The channel the message was posted in. */
+  channel: Channel;
+  /** Who sent the message. */
+  sender: User;
+  /** The users the message @-mentions. */
+  mentions: User[];
+};
+export type ProjectResult = Entry<'project', Project, ProjectHit>;
+export type CallResult = Entry<'call', CallRecord, CallHit>;
+export type CalendarEventResult = Entry<
+  'calendar_event',
+  CalendarEvent,
+  CalendarEventHit
+>;
+export type AgentSessionResult = Entry<
+  'agent_session',
+  AgentSession,
+  AgentSessionHit
+>;
+export type ChatResult = Entry<'chat', Chat, ChatHit>;
+export type CompanyResult = Entry<'company', Company, CompanyHit>;
 
-/** A bounded page. A cursor means more results exist, not an exact total count. */
+/** One match, discriminated by its snake_case `type`: a {@link SearchType}, or `channel_message` for a message in a channel. */
+export type SearchResult =
+  | DocumentResult
+  | EmailResult
+  | ChannelResult
+  | ChannelMessageResult
+  | ProjectResult
+  | CallResult
+  | CalendarEventResult
+  | AgentSessionResult
+  | ChatResult
+  | CompanyResult;
+
+/** A bounded page, newest first by last update. A cursor means more results exist, not an exact total count. */
 export type SearchPage = {
   results: SearchResult[];
   nextCursor?: string | null;

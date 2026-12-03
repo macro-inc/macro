@@ -74,6 +74,9 @@ impl ExpandFrame<ChannelLiteral> for ChannelFilters {
     fn expand_ast(
         filter_request: ChannelFilters,
     ) -> Result<Option<Expr<ChannelLiteral>>, Self::Err> {
+        if let Some(filter) = filter_request.search_only_filter() {
+            return Err(ExpandErr::SearchOnlyChannelFilter(filter));
+        }
         let ChannelFilters {
             thread_ids,
             mentions,
@@ -85,6 +88,8 @@ impl ExpandFrame<ChannelLiteral> for ChannelFilters {
             importance,
             is_participant,
             notification_filters,
+            created_after: _,
+            created_before: _,
         } = filter_request;
 
         let thread_ids = thread_ids

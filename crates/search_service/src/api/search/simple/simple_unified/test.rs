@@ -73,6 +73,7 @@ fn a_cursor_from_a_cut_page_carries_its_last_message() {
         channel_message_id: message,
         thread_id: None,
         sender_id: "macro|sender@example.com".to_string(),
+        mentioned_user_ids: Vec::new(),
         created_at: ts(1000),
         updated_at: ts(1000),
     }));
@@ -2339,4 +2340,170 @@ fn a_left_out_word_is_cut_and_counted_as_terms_are() {
         with_conditions(MAX_SEARCH_TERMS - 1),
         Err(SearchError::TooManyTerms)
     ));
+}
+
+/// A search of channels and, when `with_email`, email, and of nothing else,
+/// as the SDK sends `types: ['channel']`.
+fn channels_alone(
+    channel_filters: item_filters::ChannelFilters,
+    with_email: bool,
+) -> SearchEntityFilters {
+    let filters = SearchEntityFilters::from(item_filters::EntityFilters {
+        document_filters: item_filters::DocumentFilters {
+            document_ids: vec![LEFT_OUT.to_string()],
+            ..Default::default()
+        },
+        chat_filters: item_filters::ChatFilters {
+            chat_ids: vec![LEFT_OUT.to_string()],
+            ..Default::default()
+        },
+        email_filters: item_filters::EmailFilters {
+            email_thread_ids: if with_email {
+                vec![]
+            } else {
+                vec![LEFT_OUT.to_string()]
+            },
+            ..Default::default()
+        },
+        project_filters: item_filters::ProjectFilters {
+            project_ids: vec![LEFT_OUT.to_string()],
+            ..Default::default()
+        },
+        call_filters: item_filters::CallFilters {
+            call_ids: vec![LEFT_OUT.to_string()],
+            ..Default::default()
+        },
+        calendar_event_filters: item_filters::CalendarEventFilters {
+            calendar_event_ids: vec![LEFT_OUT.to_string()],
+            ..Default::default()
+        },
+        channel_filters,
+        ..Default::default()
+    });
+    assert!(filters.should_include_channels);
+    assert_eq!(filters.should_include_emails, with_email);
+    assert!(!filters.should_include_documents && !filters.should_include_chats);
+    filters
+}
+
+/// Reads `query` as a request that did not ask for CRM companies.
+fn read_without_crm(
+    filters: &mut SearchEntityFilters,
+    query: &str,
+) -> Result<ReadQuery, SearchError> {
+    read_query(
+        filters,
+        false,
+        split_search_terms(&[query.to_string()]),
+        MatchType::Partial,
+        clock(),
+        SEARCHER,
+    )
+}
+
+fn from_ada() -> item_filters::ChannelFilters {
+    item_filters::ChannelFilters {
+        sender_ids: vec!["macro|ada@example.com".to_string()],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn an_empty_query_is_refused_when_nothing_narrows_what_it_reaches() {
+    let every_kind = read_without_crm(&mut every_kind_and_sessions(), "");
+    assert!(matches!(every_kind, Err(SearchError::EmptyQuery)));
+
+    let quotes = read_without_crm(&mut every_kind_and_sessions(), " \"\" ");
+    assert!(matches!(quotes, Err(SearchError::EmptyQuery)));
+
+    // Naming channels chooses where to look, not which messages.
+    let channels_named = read_without_crm(
+        &mut channels_alone(
+            item_filters::ChannelFilters {
+                channel_ids: vec!["0199a000-0000-7000-8000-000000000001".to_string()],
+                ..Default::default()
+            },
+            false,
+        ),
+        "",
+    );
+    assert!(matches!(channels_named, Err(SearchError::EmptyQuery)));
+
+    let email_unnarrowed = read_without_crm(&mut channels_alone(from_ada(), true), "");
+    assert!(matches!(email_unnarrowed, Err(SearchError::EmptyQuery)));
+}
+
+#[test]
+fn an_empty_query_lists_channel_messages_its_filters_narrow() {
+    for channel_filters in [
+        from_ada(),
+        item_filters::ChannelFilters {
+            mentions: vec!["macro|ada@example.com".to_string()],
+            ..Default::default()
+        },
+        item_filters::ChannelFilters {
+            thread_ids: vec!["0199a000-0000-7000-8000-000000000002".to_string()],
+            ..Default::default()
+        },
+        item_filters::ChannelFilters {
+            created_after: Some(chrono::DateTime::UNIX_EPOCH),
+            ..Default::default()
+        },
+        item_filters::ChannelFilters {
+            created_before: Some(chrono::DateTime::UNIX_EPOCH),
+            ..Default::default()
+        },
+    ] {
+        let read = read_without_crm(&mut channels_alone(channel_filters, false), "").unwrap();
+        assert!(read.terms.is_empty());
+        assert!(read.excluded_terms.is_empty());
+    }
+}
+
+#[test]
+fn a_filter_only_search_still_needs_a_word_for_kinds_that_match_words() {
+    let mut filters = every_kind_and_sessions();
+    filters.channel_filters = from_ada();
+
+    let refused = read_without_crm(&mut filters, "");
+    assert!(matches!(refused, Err(SearchError::EmptyQuery)));
+
+    let crm = read_query(
+        &mut channels_alone(from_ada(), false),
+        true,
+        vec![],
+        MatchType::Partial,
+        clock(),
+        SEARCHER,
+    );
+    assert!(
+        matches!(crm, Err(SearchError::EmptyQuery)),
+        "CRM companies match only names"
+    );
+}
+
+#[test]
+fn email_with_its_own_filter_lists_beside_narrowed_channel_messages() {
+    let mut filters = channels_alone(from_ada(), true);
+    filters.email_filters.senders = vec!["ada@example.com".to_string()];
+
+    let read = read_without_crm(&mut filters, "").unwrap();
+
+    assert!(read.terms.is_empty());
+}
+
+#[test]
+fn senders_typed_for_channels_alone_list_their_messages() {
+    let read = read_without_crm(&mut every_kind_and_sessions(), "type:channel from:me").unwrap();
+
+    assert!(read.terms.is_empty());
+    assert!(read.conditions.names_senders);
+}
+
+#[test]
+fn minus_words_beside_narrowed_channel_messages_leave_messages_out() {
+    let read = read_without_crm(&mut channels_alone(from_ada(), false), "-standup").unwrap();
+
+    assert!(read.terms.is_empty());
+    assert_eq!(read.excluded_terms, ["standup"]);
 }

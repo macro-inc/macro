@@ -17,6 +17,7 @@ import { shareWithChannel } from '../channels/share';
 import { PropertiedEntity } from '../entity';
 import { Project } from '../projects/project';
 import { entitySearch } from '../search/options';
+import type { EmailHit } from '../search/types';
 import { EntityAccess } from '../sharing/access';
 import {
   type SharePermissionOptions,
@@ -252,6 +253,20 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
       inbox_visible: preview.inboxVisible,
       link_id: preview.linkId,
       provider_id: preview.providerId,
+    });
+  }
+
+  /**
+   * A handle seeded from a search hit with the thread columns it carries:
+   * read and inbox state and its inbox.
+   *
+   * @internal
+   */
+  static fromSearchHit(client: MacroClient, hit: EmailHit): EmailThread {
+    return new EmailThread(client, hit.thread_id).withListed({
+      is_read: hit.is_read,
+      inbox_visible: hit.inbox_visible,
+      link_id: hit.link_id,
     });
   }
 
@@ -523,10 +538,10 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
     );
   }
 
-  /** Search email threads by subject and content, most relevant first, auto-paginated; `maxItems` caps the total. */
+  /** Search email threads by subject and content, newest first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     filters: { email_filters: {} },
     type: 'email',
-    make: (client, hit) => new EmailThread(client, hit.thread_id),
+    make: (client, hit) => EmailThread.fromSearchHit(client, hit),
   });
 }

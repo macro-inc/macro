@@ -1563,23 +1563,40 @@ pub(in crate::api::search) fn leave_out_names(
     }
 }
 
-/// Whether `filters` still reach a kind whose search needs a word to
-/// match: every kind but email, which its operators can search alone,
-/// channels and calls when `lists_senders`, since a sender lists what they
-/// sent or said there, and calendar events when `lists_organizers`, since an
-/// organizer lists the events they organized.
-pub(in crate::api::search) fn reaches_beyond_email(
+/// Whether a search with no word to match can run on its conditions alone:
+/// it reaches email, channel messages, calls or calendar events, and nothing
+/// else, and its conditions narrow every kind it reaches. Email is narrowed
+/// by any email condition, typed (`email_conditions`) or requested; channel
+/// messages by their sender, a mention, their thread or when they were sent
+/// ([`item_filters::ChannelFilters::narrows_messages`]); channel messages
+/// and calls by a typed sender (`lists_senders`), since a sender lists what
+/// they sent or said there; calendar events by a typed organizer
+/// (`lists_organizers`), since an organizer lists the events they organized.
+/// Every other kind's index matches words, and a channel's name says nothing
+/// of its messages.
+pub(in crate::api::search) fn lists_without_words(
     filters: &SearchEntityFilters,
     include_crm: bool,
+    email_conditions: bool,
     lists_senders: bool,
     lists_organizers: bool,
 ) -> bool {
-    include_crm
+    let reaches_word_only_kind = include_crm
         || filters.should_include_agent_sessions
         || filters.should_include_documents
         || filters.should_include_chats
-        || (filters.should_include_channels && !lists_senders)
         || filters.should_include_projects
         || (filters.should_include_call_records && !lists_senders)
-        || (filters.should_include_calendar_events && !lists_organizers)
+        || (filters.should_include_calendar_events && !lists_organizers);
+    let email_narrowed = !filters.should_include_emails
+        || email_conditions
+        || filters.email_filters != item_filters::EmailFilters::default();
+    let channels_narrowed = !filters.should_include_channels
+        || lists_senders
+        || filters.channel_filters.narrows_messages();
+    let reaches_any = filters.should_include_emails
+        || filters.should_include_channels
+        || filters.should_include_call_records
+        || filters.should_include_calendar_events;
+    !reaches_word_only_kind && email_narrowed && channels_narrowed && reaches_any
 }

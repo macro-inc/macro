@@ -34,6 +34,8 @@ could not be read. */
   highlight: SearchHighlight;
   /** Standardized id field shared by all item types; the channel id. */
   id: string;
+  /** The users the message @-mentions, by Macro user id, each once. */
+  mentioned_user_ids?: string[];
   /** The channel message id */
   message_id: string;
   /** we don't store this for channels atm but keeping it here for consistency */

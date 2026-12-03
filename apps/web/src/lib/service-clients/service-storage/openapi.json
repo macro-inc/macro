@@ -37269,7 +37269,7 @@
           "ends_after": {
             "type": ["string", "null"],
             "format": "date-time",
-            "description": "Include master events ending after this instant."
+            "description": "Include master events ending after this instant. Listing only: search\nignores it."
           },
           "organizers": {
             "type": "array",
@@ -37281,7 +37281,7 @@
           "starts_before": {
             "type": ["string", "null"],
             "format": "date-time",
-            "description": "Include master events starting before this instant."
+            "description": "Include master events starting before this instant. Listing only:\nsearch ignores it."
           },
           "statuses": {
             "type": "array",
@@ -39483,7 +39483,17 @@
             "items": {
               "type": "string"
             },
-            "description": "Channel types to filter by. Examples: ['public'], ['direct_message', 'private']. Empty to search all channel types."
+            "description": "Channel types to filter by, for channel names and messages alike.\nExamples: ['public'], ['direct_message', 'private']. Empty to search all\nchannel types."
+          },
+          "created_after": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Only messages sent at or after this instant. Search only."
+          },
+          "created_before": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Only messages sent before this instant. Search only."
           },
           "importance": {
             "type": ["boolean", "null"],
@@ -39498,7 +39508,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Channel user mentions to search for. Examples: ['@username']. Empty if not filtering by mentions."
+            "description": "Only messages that @-mention one of these users, by Macro user id.\nExamples: ['macro|user@example.com']. Empty if not filtering by\nmentions."
           },
           "notification_filters": {
             "$ref": "#/components/schemas/NotificationFilters",
@@ -39514,7 +39524,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Sender IDs to search within. Examples: ['user1']. Empty to search all accessible senders."
+            "description": "Only messages sent by one of these users, by Macro user id. Examples:\n['macro|user@example.com']. Empty to search every sender."
           },
           "team_id": {
             "type": ["string", "null"],
@@ -39525,7 +39535,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Channel thread IDs to search within. Examples: ['thread123']. Empty to search all threads."
+            "description": "Thread ids to search within: the id of each thread's root message,\nwhich matches the root and every reply. Examples:\n['0199...']. Empty to search all threads."
           }
         }
       },

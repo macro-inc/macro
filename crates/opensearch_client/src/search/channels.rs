@@ -10,7 +10,7 @@ use crate::{
             exclude_source_content, inject_fragment_size, parse_highlight_hit,
         },
         query::{Keys, TermCombine},
-        utils::millis_to_datetime,
+        utils::{millis_between_query, millis_to_datetime},
     },
 };
 
@@ -35,6 +35,14 @@ pub(crate) struct ChannelMessageIndex {
     pub updated_at_millis: Option<i64>,
 }
 
+/// The channel index field of when a message was sent, in epoch
+/// milliseconds, stored as doc values only.
+const CREATED_AT_MILLIS_FIELD: &str = "created_at_millis";
+
+/// The mention prefix of a user in the index's `mentions` field
+/// (`user:<macro user id>`).
+const USER_MENTION_PREFIX: &str = "user:";
+
 /// The channel index field of a message's link URLs.
 pub(crate) const LINKS_KEY: &str = "links";
 
@@ -56,13 +64,13 @@ pub(crate) struct ChannelMessageQueryBuilder {
     inner: SearchQueryBuilder<ChannelMessageSearchConfig>,
     /// No words to match: only the filters choose messages.
     no_terms: bool,
-    /// Whether a search of senders alone, with no words, lists their messages
-    /// instead of being refused.
-    lists_senders_alone: bool,
     thread_ids: Vec<String>,
     mentions: Vec<String>,
     sender_ids: Vec<String>,
     excluded_sender_ids: Vec<String>,
+    channel_types: Vec<String>,
+    created_after_millis: Option<i64>,
+    created_before_millis: Option<i64>,
 }
 
 impl ChannelMessageQueryBuilder {
@@ -97,12 +105,34 @@ impl ChannelMessageQueryBuilder {
         self
     }
 
-    /// Lists the senders' messages when there are no words, as find in a
-    /// channel does for `from:` alone, or every message but those of the
-    /// senders left out.
-    pub fn lists_senders_alone(mut self) -> Self {
-        self.lists_senders_alone = true;
+    /// Only messages in channels of these types (`public`, `private`,
+    /// `direct_message`, `team`).
+    pub fn channel_types(mut self, channel_types: Vec<String>) -> Self {
+        self.channel_types = channel_types;
         self
+    }
+
+    /// Only messages sent at or after `after_millis` and before
+    /// `before_millis`.
+    pub fn created_between(
+        mut self,
+        after_millis: Option<i64>,
+        before_millis: Option<i64>,
+    ) -> Self {
+        self.created_after_millis = after_millis;
+        self.created_before_millis = before_millis;
+        self
+    }
+
+    /// Whether a filter chooses messages by something besides their words
+    /// and channel, so a search with no words lists the messages it admits.
+    fn narrows_messages(&self) -> bool {
+        !self.sender_ids.is_empty()
+            || !self.excluded_sender_ids.is_empty()
+            || !self.mentions.is_empty()
+            || !self.thread_ids.is_empty()
+            || self.created_after_millis.is_some()
+            || self.created_before_millis.is_some()
     }
 
     // Copy function signature from SearchQueryBuilder
@@ -117,29 +147,26 @@ impl ChannelMessageQueryBuilder {
         fn excluded_terms(excluded_terms: Vec<String>) -> Self;
     }
 
-    /// Builds the main bool query for the index
+    /// Builds the main bool query for the index. A search with no words
+    /// lists the messages its sender, mention, thread and date filters admit
+    /// within the channels it reads (always an id allowlist); with none of
+    /// those it is refused, as a search with no words always was.
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
-        let senders_alone = self.lists_senders_alone
-            && self.no_terms
-            && !(self.sender_ids.is_empty() && self.excluded_sender_ids.is_empty());
-        let mut content_bool_query = if senders_alone {
+        let mut content_bool_query = if self.no_terms && self.narrows_messages() {
             self.inner.build_access_bool_query()?
         } else {
             self.inner.build_content_bool_query()?
         };
 
         // CUSTOM ATTRIBUTES SECTION
-        // Add thread_ids to must clause if provided
         if !self.thread_ids.is_empty() {
             content_bool_query.filter(QueryType::terms("thread_id", self.thread_ids.clone()));
         }
 
-        // Add mentions to must clause if provided
         if !self.mentions.is_empty() {
             content_bool_query.filter(QueryType::terms("mentions", self.mentions.clone()));
         }
 
-        // Add sender_ids to must clause if provided
         if !self.sender_ids.is_empty() {
             content_bool_query.filter(QueryType::terms("sender_id", self.sender_ids.clone()));
         }
@@ -148,6 +175,18 @@ impl ChannelMessageQueryBuilder {
                 "sender_id",
                 self.excluded_sender_ids.clone(),
             ));
+        }
+
+        if !self.channel_types.is_empty() {
+            content_bool_query.filter(QueryType::terms("channel_type", self.channel_types.clone()));
+        }
+
+        if let Some(created) = millis_between_query(
+            CREATED_AT_MILLIS_FIELD,
+            self.created_after_millis,
+            self.created_before_millis,
+        ) {
+            content_bool_query.filter(created);
         }
 
         // A term a minus left out drops every message it would match.
@@ -173,6 +212,9 @@ pub struct ChannelMessageSearchArgs {
     pub sender_ids: Vec<String>,
     /// Senders whose messages are left out.
     pub excluded_sender_ids: Vec<String>,
+    pub channel_types: Vec<String>,
+    pub created_after_millis: Option<i64>,
+    pub created_before_millis: Option<i64>,
     pub collapse: bool,
     pub ids_only: bool,
 }
@@ -191,6 +233,8 @@ impl From<ChannelMessageSearchArgs> for ChannelMessageQueryBuilder {
             .ids_only(args.ids_only)
             .sender_ids(args.sender_ids)
             .excluded_sender_ids(args.excluded_sender_ids)
+            .channel_types(args.channel_types)
+            .created_between(args.created_after_millis, args.created_before_millis)
     }
 }
 
@@ -206,6 +250,8 @@ pub struct ChannelSearchArgs {
     pub thread_ids: Vec<String>,
     pub mentions: Vec<String>,
     pub sender_ids: Vec<String>,
+    pub created_after_millis: Option<i64>,
+    pub created_before_millis: Option<i64>,
     pub sort_mode: ChannelSortMode,
 }
 
@@ -225,12 +271,12 @@ fn build_channel_search_request(
         mentions: args.mentions.clone(),
         sender_ids: args.sender_ids.clone(),
         excluded_sender_ids: Vec::new(),
+        channel_types: Vec::new(),
+        created_after_millis: args.created_after_millis,
+        created_before_millis: args.created_before_millis,
     };
 
-    // The channel's own search reads only the channels it is given
-    // (`ids_only`), so senders alone list their messages there and nowhere
-    // else.
-    let query_builder = ChannelMessageQueryBuilder::from(channel_search_args).lists_senders_alone();
+    let query_builder = ChannelMessageQueryBuilder::from(channel_search_args);
     let bool_query = query_builder.build_bool_query()?;
     let query: QueryType = bool_query.build().into();
     let query = query.to_owned();
@@ -267,9 +313,16 @@ fn build_channel_search_request(
             .pre_tags(vec![MacroEm::Open.to_string()])
             .post_tags(vec![MacroEm::Close.to_string()])
     };
-    // Senders listed with no word matched no text, so each message's text
-    // comes back from its start, as the unified search's listing does.
-    let content_field = if args.terms.is_empty() && !args.sender_ids.is_empty() {
+    // Messages listed by their filters with no word matched no text, so
+    // each message's text comes back from its start, as the unified
+    // search's listing does.
+    let lists_alone = args.terms.is_empty()
+        && (!args.sender_ids.is_empty()
+            || !args.mentions.is_empty()
+            || !args.thread_ids.is_empty()
+            || args.created_after_millis.is_some()
+            || args.created_before_millis.is_some());
+    let content_field = if lists_alone {
         em_field()
             .number_of_fragments(1)
             .no_match_size(super::SENDERS_ALONE_CONTENT_CHARS)
@@ -377,11 +430,27 @@ fn channel_hit_to_search_hit(hit: Hit<ChannelMessageIndex>) -> SearchHit {
             channel_message_id: a.message_id,
             thread_id: (a.thread_id != a.message_id).then_some(a.thread_id),
             sender_id: a.sender_id,
+            mentioned_user_ids: mentioned_user_ids(a.mentions),
             created_at: millis_to_datetime(a.created_at_millis).unwrap_or_default(),
             updated_at: millis_to_datetime(a.updated_at_millis).unwrap_or_default(),
         })),
         updated_at: millis_to_datetime(a.updated_at_millis),
     }
+}
+
+/// The users an indexed message mentions, by Macro user id, in the order it
+/// names them, each once. Mentions of anything but a user are left out.
+pub(crate) fn mentioned_user_ids(mentions: Vec<String>) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    mentions
+        .into_iter()
+        .filter_map(|mention| {
+            mention
+                .strip_prefix(USER_MENTION_PREFIX)
+                .map(str::to_string)
+        })
+        .filter(|user_id| seen.insert(user_id.clone()))
+        .collect()
 }
 
 fn build_channel_cursor(last: &SearchHit, mode: ChannelSortMode) -> Option<SearchMethodCursor> {

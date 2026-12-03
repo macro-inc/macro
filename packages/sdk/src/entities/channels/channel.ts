@@ -30,6 +30,7 @@ import {
 } from '../messages/thread';
 import { onlyType } from '../search/exclusions';
 import { entitySearch } from '../search/options';
+import type { ChannelHit, ChannelMessageHit } from '../search/types';
 import type { Team } from '../teams/team';
 import type { User } from '../users/user';
 import { ChannelAccessRequest } from './access-request';
@@ -228,6 +229,28 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
     });
   }
 
+  /**
+   * A handle seeded from a search hit for the channel, or for a message in
+   * it: its type, and for a message its name, read without a request.
+   *
+   * @internal
+   */
+  static fromSearchHit(
+    client: MacroClient,
+    hit: ChannelHit | ChannelMessageHit,
+  ): Channel {
+    // A message hit names its channel as the viewer sees it, a direct
+    // message after its other members, as the detail does.
+    const name =
+      'channel_name' in hit ? hit.channel_name?.trim() || undefined : undefined;
+    return new Channel(client, hit.channel_id).withListed({
+      ...(isChannelType(hit.channel_type)
+        ? { channel_type: hit.channel_type }
+        : {}),
+      ...(name ? { channel_name: name } : {}),
+    });
+  }
+
   /** Open (creating if needed) the DM channel with a user. */
   static async dm(client: MacroClient, recipient: User): Promise<Channel> {
     const { channel_id } = unwrap(
@@ -343,6 +366,10 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
   /**
    * Root messages created or replied to at or after `after`, most recent
    * first, auto-paginated; `maxItems` caps the total. Use it to catch up after a disconnect.
+   *
+   * It returns thread roots only, and reading each root's replies costs a
+   * request per thread, so it is not for finding messages by sender, mention,
+   * word or date: that is `macro.search` with its `channels` filter.
    *
    * @readonly
    */
@@ -699,15 +726,10 @@ export class Channel extends PropertiedEntity<ChannelDetail> {
     return { ...super.toJSON(), url: this.webUrl() };
   }
 
-  /** Search channels by content, most relevant first, auto-paginated; `maxItems` caps the total. */
+  /** Search channels by content, newest first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     type: 'channel',
     filters: onlyType('channel'),
-    make: (client, hit) =>
-      new Channel(client, hit.channel_id).withListed(
-        isChannelType(hit.channel_type)
-          ? { channel_type: hit.channel_type }
-          : {},
-      ),
+    make: (client, hit) => Channel.fromSearchHit(client, hit),
   });
 }

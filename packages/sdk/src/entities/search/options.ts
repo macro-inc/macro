@@ -34,7 +34,7 @@ export function searchTimeZone(timeZone?: string): string | undefined {
 /**
  * Build a `search(client, query, opts?)` function for one entity type: unified
  * search hits narrowed to `type`, each mapped through `make`.
- * Most relevant first, auto-paginated; `maxItems` caps the total.
+ * Newest first by last update, auto-paginated; `maxItems` caps the total.
  */
 export function entitySearch<T, K extends Hit['type']>(opts: {
   filters?: EntityFilters;

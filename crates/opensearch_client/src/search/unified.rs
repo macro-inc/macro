@@ -172,6 +172,9 @@ impl From<UnifiedSearchArgs> for ChannelMessageSearchArgs {
             mentions: args.channel_message_search_args.mentions,
             sender_ids: args.channel_message_search_args.sender_ids,
             excluded_sender_ids: args.channel_message_search_args.excluded_sender_ids,
+            channel_types: args.channel_message_search_args.channel_types,
+            created_after_millis: args.channel_message_search_args.created_after_millis,
+            created_before_millis: args.channel_message_search_args.created_before_millis,
         }
     }
 }
@@ -333,6 +336,12 @@ pub struct UnifiedChannelMessageSearchArgs {
     pub sender_ids: Vec<String>,
     /// Senders whose messages are left out.
     pub excluded_sender_ids: Vec<String>,
+    /// Only messages in channels of these types.
+    pub channel_types: Vec<String>,
+    /// Only messages sent at or after this time, in epoch milliseconds.
+    pub created_after_millis: Option<i64>,
+    /// Only messages sent before this time, in epoch milliseconds.
+    pub created_before_millis: Option<i64>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -655,6 +664,7 @@ impl From<Hit<UnifiedSearchIndex>> for SearchHit {
                     channel_message_id: a.message_id,
                     thread_id: (a.thread_id != a.message_id).then_some(a.thread_id),
                     sender_id: a.sender_id,
+                    mentioned_user_ids: super::channels::mentioned_user_ids(a.mentions),
                     created_at: millis_to_datetime(a.created_at_millis).unwrap_or_default(),
                     updated_at: millis_to_datetime(a.updated_at_millis).unwrap_or_default(),
                 })),
@@ -817,14 +827,20 @@ fn entity_name_clause<'a>(entity: &OpenSearchEntityType) -> QueryType<'a> {
     clause.build().into()
 }
 
-/// Whether the search lists channel senders' messages with no word, or
-/// every message but those of the senders left out.
-fn lists_senders_alone(args: &UnifiedSearchArgs) -> bool {
+/// Whether the search lists channel messages with no word, by their sender,
+/// a mention, their thread or when they were sent, or every message but those
+/// of the senders left out.
+fn lists_messages_alone(args: &UnifiedSearchArgs) -> bool {
     let channels = &args.channel_message_search_args;
     args.search_indices
         .contains(&OpenSearchEntityType::Channels)
         && channels.terms.is_empty()
-        && !(channels.sender_ids.is_empty() && channels.excluded_sender_ids.is_empty())
+        && (!channels.sender_ids.is_empty()
+            || !channels.excluded_sender_ids.is_empty()
+            || !channels.mentions.is_empty()
+            || !channels.thread_ids.is_empty()
+            || channels.created_after_millis.is_some()
+            || channels.created_before_millis.is_some())
 }
 
 #[tracing::instrument(skip(args), err)]
@@ -883,12 +899,11 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
         .contains(&OpenSearchEntityType::Channels)
     {
         let channel_message_search_args: ChannelMessageSearchArgs = args.clone().into();
-        // The channels are the caller's own (`ids_only`), so a sender with no
-        // word lists their messages there, as find in a channel does.
+        // The channels are the caller's own (`ids_only`), so filters with no
+        // word list the messages they admit there, as find in a channel does.
         let channel_message_query_builder =
             ChannelMessageQueryBuilder::from(channel_message_search_args)
-                .excluded_terms(args.excluded_terms.clone())
-                .lists_senders_alone();
+                .excluded_terms(args.excluded_terms.clone());
         let mut channel_message_bool_query = channel_message_query_builder.build_bool_query()?;
         channel_message_bool_query.filter(entity_name_clause(&OpenSearchEntityType::Channels));
         let query_type: QueryType = channel_message_bool_query.build().into();
@@ -971,9 +986,9 @@ fn build_unified_search_request(args: &UnifiedSearchArgs) -> Result<SearchReques
             .pre_tags(vec![MacroEm::Open.to_string()])
             .post_tags(vec![MacroEm::Close.to_string()])
     };
-    // A message listed by its sender with no word matched no text, so its
+    // A message listed by its filters with no word matched no text, so its
     // text comes back from the start of the message instead.
-    let content_field = if lists_senders_alone(args) {
+    let content_field = if lists_messages_alone(args) {
         em_field()
             .number_of_fragments(1)
             .no_match_size(super::SENDERS_ALONE_CONTENT_CHARS)
@@ -1184,7 +1199,7 @@ pub(crate) async fn search_unified(
 
     let (mut results, cursor) = paginate_unified_hits(result.hits.hits, args.page_size as usize);
     keep_readable_labels(&mut results, &args.email_search_args.label_link_ids);
-    if lists_senders_alone(&args) {
+    if lists_messages_alone(&args) {
         drop_unmatched_mail_text(&mut results);
     }
 

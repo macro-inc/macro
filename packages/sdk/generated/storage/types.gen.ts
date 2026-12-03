@@ -2261,7 +2261,8 @@ export type CalendarEventFilters = {
      */
     calendar_event_ids?: Array<string>;
     /**
-     * Include master events ending after this instant.
+     * Include master events ending after this instant. Listing only: search
+     * ignores it.
      */
     ends_after?: string | null;
     /**
@@ -2269,7 +2270,8 @@ export type CalendarEventFilters = {
      */
     organizers?: Array<string>;
     /**
-     * Include master events starting before this instant.
+     * Include master events starting before this instant. Listing only:
+     * search ignores it.
      */
     starts_before?: string | null;
     /**
@@ -3809,9 +3811,19 @@ export type ChannelFilters = {
      */
     channel_ids?: Array<string>;
     /**
-     * Channel types to filter by. Examples: ['public'], ['direct_message', 'private']. Empty to search all channel types.
+     * Channel types to filter by, for channel names and messages alike.
+     * Examples: ['public'], ['direct_message', 'private']. Empty to search all
+     * channel types.
      */
     channel_types?: Array<string>;
+    /**
+     * Only messages sent at or after this instant. Search only.
+     */
+    created_after?: string | null;
+    /**
+     * Only messages sent before this instant. Search only.
+     */
+    created_before?: string | null;
     /**
      * Filter by channel importance. None to ignore, true to pass through (no clause), false to short-circuit and return nothing.
      */
@@ -3827,7 +3839,9 @@ export type ChannelFilters = {
      */
     is_participant?: boolean | null;
     /**
-     * Channel user mentions to search for. Examples: ['@username']. Empty if not filtering by mentions.
+     * Only messages that @-mention one of these users, by Macro user id.
+     * Examples: ['macro|user@example.com']. Empty if not filtering by
+     * mentions.
      */
     mentions?: Array<string>;
     /**
@@ -3839,7 +3853,8 @@ export type ChannelFilters = {
      */
     org_id?: number | null;
     /**
-     * Sender IDs to search within. Examples: ['user1']. Empty to search all accessible senders.
+     * Only messages sent by one of these users, by Macro user id. Examples:
+     * ['macro|user@example.com']. Empty to search every sender.
      */
     sender_ids?: Array<string>;
     /**
@@ -3847,7 +3862,9 @@ export type ChannelFilters = {
      */
     team_id?: string | null;
     /**
-     * Channel thread IDs to search within. Examples: ['thread123']. Empty to search all threads.
+     * Thread ids to search within: the id of each thread's root message,
+     * which matches the root and every reply. Examples:
+     * ['0199...']. Empty to search all threads.
      */
     thread_ids?: Array<string>;
 };
