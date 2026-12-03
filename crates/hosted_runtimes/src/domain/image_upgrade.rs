@@ -5,10 +5,11 @@
 //!
 //! 1. stages the image on every host of those computers and on every
 //!    admitting Firecracker host, has each build the image's golden of every
-//!    shape new computers are created in ([`new_computer_shapes`]), and waits
-//!    until each host holds exactly these files and those goldens are ready
-//!    ([`UpgradeState::Staging`]), so no create or replacement waits on a
-//!    golden build;
+//!    shape new computers are created in ([`new_computer_shapes`]) and of
+//!    the shapes of the upgrade's computers on it, and waits until each host
+//!    holds exactly these files and those goldens are ready
+//!    ([`UpgradeState::Staging`]), so neither a create on an admitting host
+//!    nor a replacement waits on a golden build;
 //! 2. moves computers [`ImageUpgrade::batch_size`] at a time
 //!    ([`UpgradeState::Rolling`]): each waits until no one uses it (no agent
 //!    turn under way or queued, no screen open; terminal shells are not seen),

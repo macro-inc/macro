@@ -325,8 +325,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   synthesized.
 - The operator's goldens pass (every 60 s, every environment,
   `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
-  goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` that are not
-  ready (`hosted_runtimes` `operator::goldens`), so no create waits on one.
+  goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks
+  (`hosted_runtimes` `operator::goldens`), so creates rarely wait on one; a
+  failed golden is logged, not rebuilt.
 - `src/computers/moves.rs`: `POST /internal/computers/{id}/move` `{"toHost"}`
   and `GET /internal/computers/{id}/moves` (internal API key only): start and
   watch moving a computer to another host; the operator's move pass (every

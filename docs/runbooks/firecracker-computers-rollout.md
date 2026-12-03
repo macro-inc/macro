@@ -134,11 +134,13 @@ not shared across `zfs send`.
 - **Goldens stay warm**: the harness's goldens pass (every 60 s, every
   environment, span `computer.goldens.ensure`) builds, on every admitting
   Firecracker host, any golden of `COMPUTERS_IMAGE` and
-  `COMPUTERS_AGENT_IMAGE` in new computers' shape that is not ready or
-  building, and builds a failed one again. It covers switching those keys to
-  an image no rollout prepared, a host added later, and a golden a host lost;
-  it cannot stage files, so a host lacking the image is logged
-  (`image_missing`) until an image upgrade stages it there.
+  `COMPUTERS_AGENT_IMAGE` in new computers' shape that the host lacks. It
+  covers switching those keys to an image no rollout prepared, a host added
+  later (ready within a minute plus a build), and a golden a host lost. It
+  logs a failed golden as an error without building it again (a create or an
+  image upgrade retries it), and it cannot stage files, so a host lacking
+  the image is logged (`image_missing`) until an image upgrade stages it
+  there. Placement does not look at goldens.
 - **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
@@ -151,11 +153,14 @@ not shared across `zfs send`.
   published manifest. The harness's upgrade pass stages the image on each
   host of the named computers and on every admitting Firecracker host
   (checked by hash), has each build the image's golden for every shape new
-  computers are created in (`new_computer_shapes`), and rolls only once all
-  of them are ready; a golden that fails to build fails the upgrade before
-  any computer is touched, as a failed staging does. So a rollout prepares
-  every host new computers land on even when none of its computers is there,
-  and no create waits on a golden build. It then gives each idle computer (no agent turn under way or queued, no screen
+  computers are created in (`new_computer_shapes`) and for the shapes of the
+  upgrade's computers on it, and rolls only once all of them are ready; a
+  golden that fails to build fails the upgrade before any computer is
+  touched, as a failed staging does. Every admitting host gates the upgrade:
+  one that cannot be reached holds it in staging until the deadline. So a
+  rollout prepares every host new computers land on even when none of its
+  computers is there, and neither those creates nor its replacements wait on
+  a golden build. It then gives each idle computer (no agent turn under way or queued, no screen
   open; terminal shells are not seen) a fresh
   system disk of it with its own `/home` and identity, a batch at a time. A
   failed boot, or no macrod within the timeout, rolls that computer back to

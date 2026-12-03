@@ -5,7 +5,7 @@
 //! nothing. Every step is safe to repeat: a pass that dies halfway leaves the
 //! upgrade where the next pass picks it up.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use tracing::Instrument;
@@ -23,6 +23,7 @@ use crate::domain::lifecycle::Phase;
 use crate::domain::models::Computer;
 use crate::domain::ports::{ComputerRepo, Fleet, Fleets, Harnesses, SetupNotices};
 use crate::domain::service::{Clock, ComputerError};
+use crate::domain::spec::ComputerResources;
 
 /// Why a waiting computer does not start now.
 enum NotNow {
@@ -211,11 +212,19 @@ where
         upgrade: &mut ImageUpgrade,
         computers: &mut [ComputerUpgrade],
     ) -> Result<(), ComputerError> {
-        let mut hosts = BTreeSet::new();
+        // Each host and the shapes whose goldens it builds: new computers'
+        // everywhere, and on a host of the upgrade's computers also theirs,
+        // which their replacements restore from.
+        let mut hosts: BTreeMap<uuid::Uuid, Vec<ComputerResources>> = BTreeMap::new();
         for computer in computers.iter_mut() {
             match self.upgradable(computer.computer_id).await? {
                 Some(found) => {
-                    hosts.insert(found.host.into_inner());
+                    let shapes = hosts
+                        .entry(found.host.into_inner())
+                        .or_insert_with(|| new_computer_shapes().to_vec());
+                    if !shapes.contains(&found.resources) {
+                        shapes.push(found.resources);
+                    }
                 }
                 None if computer.state == ComputerUpgradeState::Waiting => {
                     computer.state = ComputerUpgradeState::Skipped;
@@ -225,19 +234,18 @@ where
                 None => {}
             }
         }
-        hosts.extend(
-            self.admitting_firecracker_hosts()
-                .await?
-                .into_iter()
-                .map(|record| record.id.into_inner()),
-        );
+        for record in self.admitting_firecracker_hosts().await? {
+            hosts
+                .entry(record.id.into_inner())
+                .or_insert_with(|| new_computer_shapes().to_vec());
+        }
         let Some(sources) = upgrade.sources.clone() else {
             upgrade.state = UpgradeState::Failed;
             upgrade.error = Some("the upgrade has no image sources left to stage".to_owned());
             return Ok(());
         };
         let mut all_ready = true;
-        for host in hosts {
+        for (host, shapes) in hosts {
             let host = HostId::new(host);
             let fleet = self.fleet_for(host).await?;
             self.renew_lease().await?;
@@ -265,7 +273,7 @@ where
             };
             match staged {
                 StagedImage::Ready(Some(files)) if upgrade.files.held_by(&files) => {
-                    match self.stage_goldens(upgrade, host, &fleet).await? {
+                    match self.stage_goldens(upgrade, host, &fleet, &shapes).await? {
                         StagedGoldens::Ready => {}
                         StagedGoldens::Building => all_ready = false,
                         StagedGoldens::Failed(reason) => {
@@ -314,7 +322,7 @@ where
     }
 
     /// Have `host`, which holds the upgrade's image, build its golden of
-    /// every shape new computers are created in. The first time this
+    /// each of `shapes`. The first time this
     /// replica asks, each is built unless ready or building (a golden that
     /// failed before this upgrade is built again); later passes read where
     /// each stands, so a build that failed since fails the upgrade. A golden
@@ -324,6 +332,7 @@ where
         upgrade: &ImageUpgrade,
         host: HostId,
         fleet: &Machines::Fleet,
+        shapes: &[ComputerResources],
     ) -> Result<StagedGoldens, ComputerError> {
         let image = upgrade.image.image();
         let asked = self
@@ -332,7 +341,7 @@ where
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .contains(&(upgrade.id, host));
         let mut building = false;
-        for shape in new_computer_shapes() {
+        for &shape in shapes {
             self.renew_lease().await?;
             let state = if asked {
                 fleet.golden(image, shape).await.map_err(internal)?

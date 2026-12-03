@@ -346,8 +346,8 @@ attempt, so a busy database never fails a computer or abandons an effect.
   its image and shape, built on first use (~75 s, answered `goldenNotReady`
   meanwhile). The control plane builds them ahead, through `HostImages`
   (`golden`, `build_golden`) for the shapes in
-  `image_upgrade::new_computer_shapes` (the computer spec's): an image
-  upgrade counts a host staged only once the image's goldens are ready on
+  `image_upgrade::new_computer_shapes` (the computer spec's) and, for an
+  upgrade, its computers' own: an image upgrade counts a host staged only once the image's goldens are ready on
   it, and stages on every admitting Firecracker host; the goldens pass
   (`operator::goldens`, every 60 s) keeps the configured images' goldens
   ready on every admitting Firecracker host. Placement does not yet look at

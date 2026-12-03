@@ -1,14 +1,17 @@
 //! The goldens pass: every admitting Firecracker host keeps a ready golden
 //! of each image new computers are created from, in every shape they are
-//! created in, so no create waits on a golden build. An image upgrade
+//! created in, so creates rarely wait on a golden build. An image upgrade
 //! builds its image's goldens before it rolls; this pass covers what it
 //! does not: the images new computers are configured with switching to one
 //! no upgrade prepared, a host added later, and a golden a host lost.
 //!
 //! Every replica runs it: building a golden that is ready or building is a
-//! no-op on the host. A host without an image's files cannot build its
-//! golden (an image upgrade stages them); that is logged, never fatal, and
-//! one unreachable host skips only itself.
+//! no-op on the host. A golden whose build failed is logged as an error and
+//! not built again here, so a failure that repeats never keeps the host's
+//! one build slot busy; a create or an image upgrade retries it. A host
+//! without an image's files cannot build its golden (an image upgrade
+//! stages them); that is logged, never fatal, and one unreachable host or
+//! golden skips only itself.
 
 use tracing::field::Empty;
 
@@ -28,13 +31,16 @@ pub struct GoldensPass {
     pub ready: usize,
     /// Goldens being built before this pass.
     pub building: usize,
-    /// Builds this pass started (absent or failed before).
+    /// Builds this pass started, of goldens the host lacked.
     pub started: usize,
-    /// Of those, builds of a golden whose last build failed.
-    pub retried: usize,
+    /// Goldens whose last build failed; left for a create or an image
+    /// upgrade to build again.
+    pub failed: usize,
     /// Goldens of an image the host does not hold.
     pub image_missing: usize,
-    /// Hosts that could not be asked.
+    /// Goldens that could not be read or built.
+    pub errors: usize,
+    /// Hosts whose fleet could not be built.
     pub unreachable: usize,
 }
 
@@ -61,8 +67,8 @@ where
     }
 
     /// One goldens pass: on every admitting Firecracker host, build each
-    /// golden of the configured images and new computers' shapes that is not
-    /// ready or building.
+    /// golden of the configured images and new computers' shapes the host
+    /// lacks.
     #[tracing::instrument(
         name = "computer.goldens.ensure",
         skip_all,
@@ -72,8 +78,9 @@ where
             ready = Empty,
             building = Empty,
             started = Empty,
-            retried = Empty,
+            failed = Empty,
             image_missing = Empty,
+            errors = Empty,
             unreachable = Empty,
         ),
         err
@@ -96,13 +103,15 @@ where
         span.record("ready", pass.ready);
         span.record("building", pass.building);
         span.record("started", pass.started);
-        span.record("retried", pass.retried);
+        span.record("failed", pass.failed);
         span.record("image_missing", pass.image_missing);
+        span.record("errors", pass.errors);
         span.record("unreachable", pass.unreachable);
         Ok(pass)
     }
 
     /// Build every golden `record`'s host lacks; counts each in `pass`.
+    /// One golden that cannot be asked about skips only itself.
     async fn ensure_host_goldens(
         &self,
         record: &HostRecord,
@@ -111,33 +120,38 @@ where
         let fleet = self.fleet.fleet(record).map_err(internal)?;
         for image in &self.golden_images {
             for shape in new_computer_shapes() {
-                let failure = match fleet.golden(image, shape).await.map_err(internal)? {
-                    GoldenState::Ready => {
-                        pass.ready += 1;
+                let state = match fleet.golden(image, shape).await {
+                    Ok(state) => state,
+                    Err(error) => {
+                        pass.errors += 1;
+                        tracing::warn!(host_id = %record.id, host = %record.name, %image, error = ?error, "could not read a host's golden");
                         continue;
                     }
-                    GoldenState::Building => {
-                        pass.building += 1;
-                        continue;
-                    }
-                    GoldenState::Absent => None,
-                    GoldenState::Failed(reason) => Some(reason),
                 };
-                match fleet.build_golden(image, shape).await {
-                    Ok(_) => {
-                        pass.started += 1;
-                        if let Some(reason) = &failure {
-                            pass.retried += 1;
-                            tracing::warn!(host_id = %record.id, host = %record.name, %image, vcpus = shape.vcpus.get(), memory_gib = shape.memory_gib.get(), reason, "building a golden again after its build failed");
-                        } else {
+                match state {
+                    GoldenState::Ready => pass.ready += 1,
+                    GoldenState::Building => pass.building += 1,
+                    // Not built again here: a deterministic failure would
+                    // rebuild every pass, queued before the builds creates
+                    // wait on. A create or an image upgrade retries it.
+                    GoldenState::Failed(reason) => {
+                        pass.failed += 1;
+                        tracing::error!(host_id = %record.id, host = %record.name, %image, vcpus = shape.vcpus.get(), memory_gib = shape.memory_gib.get(), reason, "a golden of an image new computers are created from failed to build");
+                    }
+                    GoldenState::Absent => match fleet.build_golden(image, shape).await {
+                        Ok(_) => {
+                            pass.started += 1;
                             tracing::info!(host_id = %record.id, host = %record.name, %image, vcpus = shape.vcpus.get(), memory_gib = shape.memory_gib.get(), "building a golden a host lacked");
                         }
-                    }
-                    Err(error) if error.is_refused() => {
-                        pass.image_missing += 1;
-                        tracing::warn!(host_id = %record.id, host = %record.name, %image, error = ?error, "a host lacks an image new computers are created from; an image upgrade stages it");
-                    }
-                    Err(error) => return Err(internal(error)),
+                        Err(error) if error.is_refused() => {
+                            pass.image_missing += 1;
+                            tracing::warn!(host_id = %record.id, host = %record.name, %image, error = ?error, "a host lacks an image new computers are created from; an image upgrade stages it");
+                        }
+                        Err(error) => {
+                            pass.errors += 1;
+                            tracing::warn!(host_id = %record.id, host = %record.name, %image, error = ?error, "could not build a host's golden");
+                        }
+                    },
                 }
             }
         }

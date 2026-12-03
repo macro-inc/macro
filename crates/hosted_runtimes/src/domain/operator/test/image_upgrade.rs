@@ -142,8 +142,11 @@ impl HostImages for FakeFleet {
         image: &GuestImage,
         shape: ComputerResources,
     ) -> Result<GoldenState, FakeFleetError> {
-        assert_eq!(shape, crate::domain::spec::COMPUTER_SPEC.resources());
-        self.calls.lock().unwrap().push(format!("golden {image}"));
+        self.calls.lock().unwrap().push(format!(
+            "golden {image} {}/{}",
+            shape.vcpus.get(),
+            shape.memory_gib.get()
+        ));
         Ok(self.next_golden())
     }
 
@@ -152,11 +155,11 @@ impl HostImages for FakeFleet {
         image: &GuestImage,
         shape: ComputerResources,
     ) -> Result<GoldenState, FakeFleetError> {
-        assert_eq!(shape, crate::domain::spec::COMPUTER_SPEC.resources());
-        self.calls
-            .lock()
-            .unwrap()
-            .push(format!("build golden {image}"));
+        self.calls.lock().unwrap().push(format!(
+            "build golden {image} {}/{}",
+            shape.vcpus.get(),
+            shape.memory_gib.get()
+        ));
         if self.listed(&self.missing_images, image) {
             return Err(FakeFleetError::Rejected);
         }
@@ -966,6 +969,47 @@ async fn a_golden_that_fails_to_build_fails_the_upgrade_before_any_computer() {
 }
 
 #[tokio::test]
+async fn staging_also_builds_the_golden_of_an_upgraded_computers_own_shape() {
+    let operator = upgrade_operator(vec![]).await;
+    let id = running(&operator, 1).await;
+    // Bought at a larger size before there was one computer.
+    operator
+        .repo
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&id)
+        .unwrap()
+        .resources
+        .memory_gib = crate::domain::spec::MemoryGib::new(16);
+    operator
+        .start_image_upgrade(&request(vec![id], 1))
+        .await
+        .unwrap()
+        .unwrap();
+    staged_everywhere(&operator);
+
+    operator.advance_image_upgrade().await.unwrap();
+    operator.advance_image_upgrade().await.unwrap();
+
+    assert_eq!(
+        operator
+            .fleet
+            .home
+            .logged(&format!("build golden {NEW_IMAGE} 4/8")),
+        1
+    );
+    assert_eq!(
+        operator
+            .fleet
+            .home
+            .logged(&format!("build golden {NEW_IMAGE} 4/16")),
+        1
+    );
+    assert_eq!(upgrade_state(&operator).0, UpgradeState::Rolling);
+}
+
+#[tokio::test]
 async fn an_upgrade_whose_computers_are_gone_still_prepares_every_admitting_host() {
     let operator = upgrade_operator(vec![]).await;
     operator.repo.other_admitting.lock().unwrap().push(MICROVM);
@@ -1027,9 +1071,9 @@ async fn the_goldens_pass_builds_what_an_admitting_host_lacks_and_leaves_ready_o
     assert_eq!(
         *operator.fleet.microvm.calls.lock().unwrap(),
         vec![
-            "golden macro-box-agent/2026-12-01a".to_owned(),
-            "golden macro-box/2026-12-01a".to_owned(),
-            "build golden macro-box/2026-12-01a".to_owned(),
+            "golden macro-box-agent/2026-12-01a 4/8".to_owned(),
+            "golden macro-box/2026-12-01a 4/8".to_owned(),
+            "build golden macro-box/2026-12-01a 4/8".to_owned(),
         ]
     );
     // The home host is a local Docker host: no goldens.
@@ -1037,7 +1081,7 @@ async fn the_goldens_pass_builds_what_an_admitting_host_lacks_and_leaves_ready_o
 }
 
 #[tokio::test]
-async fn the_goldens_pass_retries_a_failed_build_and_counts_an_image_the_host_lacks() {
+async fn the_goldens_pass_leaves_a_failed_build_and_counts_an_image_the_host_lacks() {
     let operator = upgrade_operator(vec![]).await.with_golden_images(vec![
         GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
         GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
@@ -1053,7 +1097,6 @@ async fn the_goldens_pass_retries_a_failed_build_and_counts_an_image_the_host_la
     *operator.fleet.microvm.goldens.lock().unwrap() = vec![
         GoldenState::Absent,
         GoldenState::Failed("the guest never settled".to_owned()),
-        GoldenState::Building,
     ];
 
     let pass = operator.ensure_goldens().await.unwrap();
@@ -1062,10 +1105,16 @@ async fn the_goldens_pass_retries_a_failed_build_and_counts_an_image_the_host_la
         pass,
         crate::domain::operator::GoldensPass {
             hosts: 1,
-            started: 1,
-            retried: 1,
+            failed: 1,
             image_missing: 1,
             ..Default::default()
         }
+    );
+    assert_eq!(
+        operator
+            .fleet
+            .microvm
+            .logged("build golden macro-box/2026-12-01a"),
+        0
     );
 }
