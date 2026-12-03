@@ -109,6 +109,7 @@ import { workLogCapabilities } from './capabilities/work-log/index.ts';
 import type { Answer } from './context/harness.ts';
 import type { Base } from './context/index.ts';
 import { unclaimed } from './context/own.ts';
+import { settingsSection } from './context/settings.ts';
 import type { Side, SideRun } from './context/side.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
@@ -201,7 +202,7 @@ export const assistant = (
   });
   // Other areas hand the heartbeat their snapshot sections and prune rules here.
   const heartbeat = heartbeatContext(base, {
-    sections: [],
+    sections: [async () => settingsSection(base.config.unknownSettings)],
     // Two weeks of failures and wakes, then one line a day each.
     prune: rollupRules({
       failures: failuresAt(base.state, base.join),

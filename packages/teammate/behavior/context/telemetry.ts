@@ -553,7 +553,9 @@ export type EarlierStep = {
 export const traceStart = <Value>(
   environment: Environment,
   run: (phase: StartPhase) => Promise<Value>,
-  earlier: readonly EarlierStep[] = []
+  earlier: readonly EarlierStep[] = [],
+  /** Set on the start's span, masked (`maskSecrets`). */
+  attributes: Readonly<Record<string, string>> = {}
 ): Promise<Value> => {
   const processStart = Date.now() - process.uptime() * 1000;
   const launch = launchTimings(environment[launchTimingsVariable]);
@@ -562,6 +564,8 @@ export const traceStart = <Value>(
       'agent.start',
       { startTime: launch?.started ?? processStart },
       (span) => {
+        for (const [key, value] of Object.entries(attributes))
+          span.setAttr(key, maskSecrets(value).value);
         // The launcher's steps, then those in this process that ran before
         // telemetry could record them, backdated.
         if (launch !== undefined) recordLaunch(launch);

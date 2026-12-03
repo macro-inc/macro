@@ -148,6 +148,15 @@ const built = await orExit(
 export const base = built.base;
 export const wiring = built.wiring;
 
+// A key a newer template added, or a typo: ignored, and said once per start.
+if (runsTheAgent && base.config.unknownSettings.length > 0)
+  console.warn(
+    JSON.stringify({
+      event: 'teammate.settings.unknown_keys',
+      keys: base.config.unknownSettings,
+    })
+  );
+
 /** The files `cli.ts run` tells its launcher through: the last good HEAD, and the restart marker. */
 export const launcherFiles = (): Promise<RunFiles> =>
   orExit(runFiles(process.env));

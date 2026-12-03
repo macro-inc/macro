@@ -22,10 +22,17 @@ when present. With a name-only invite, the agent already knows its name from
 Inviting an agent teammate in Macro makes its account, buys it a computer and
 creates this repository for it on Macro's agent git server, rendered from
 `packages/starter-agent` in the Macro monorepo: `agent.json` names its owner
-(the admin who invited it) and itself. The computer's image clones the
-repository, provides `@macro-inc/teammate`, `@macro-inc/muppet`,
-`@macro-inc/sdk` and the programs the capabilities use, and runs
-`bin/agent run` as a system service.
+(the admin who invited it) and itself, with every other key of
+`agent.example.json`. The harness builds that template in, so it can be newer
+than the runtime on the computer's image: a key the runtime doesn't know is
+ignored and reported (a warning, `settings.unknown_keys` on the start span,
+and a line in the heartbeat), never a reason not to start. Runtimes before
+that refused such a key, so a new example key also waits for every
+environment's image to carry a runtime that reads or ignores it.
+
+The computer's image clones the repository, provides `@macro-inc/teammate`,
+`@macro-inc/muppet`, `@macro-inc/sdk` and the programs the capabilities use,
+and runs `bin/agent run` as a system service.
 
 When it needs to learn its role, it DMs you in Macro. That conversation is
 how it learns its purpose and how to talk. It writes what you tell it to
@@ -178,10 +185,10 @@ Exit codes of `run`: `0` stopped; `75` restart after a land; `78` a setting or
 credential is missing or invalid. A `78` that comes before the agent's own
 telemetry starts still exports one `agent.start.failed` span
 (`agent.start.failure` = `configuration`, `error.message` naming the
-variable, file or key, never a value; `macro.agent.id` = `unconfigured` when
-the agent isn't known yet) to the OTLP endpoint above, under
-`MACRO_SETUP_TRACEPARENT`, waiting at most 2 s for the export. The launcher (`start-agent`) adds: `78` when
-landed code needs a newer muppet than the selected runtime has (`muppetApi` above its
+variable, file or key, never a secret; `macro.agent.id` = `unconfigured`
+when the agent isn't known yet) to the OTLP endpoint above, under
+`MACRO_SETUP_TRACEPARENT`, waiting at most 2 s for the export. The launcher
+(`start-agent`) adds: `78` when landed code needs a newer muppet than the selected runtime has (`muppetApi` above its
 `apiLevel`) and last-good would run, so it rolls back; and `79` when there
 is nothing that would run to roll back to (a new agent, last-good itself, or a
 last-good that needs more too), which the service doesn't restart until the
