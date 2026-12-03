@@ -228,3 +228,37 @@ for (const viewport of [
     ).toBeVisible();
   });
 }
+
+test('a person without a calendar sees the same prompt on Availability and Booking page', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(`${fixture}?calendar=none`);
+  const tabs = page.getByRole('navigation', { name: 'Booking tabs' });
+
+  await tabs.getByRole('button', { name: 'Availability' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Connect your calendar' })
+  ).toBeVisible();
+  await expect(page.getByText('Set your working hours')).toHaveCount(0);
+  await expect(
+    page.getByText('Create a schedule to start accepting bookings.')
+  ).toHaveCount(0);
+  await capture(page, 'connect-calendar-availability');
+
+  await tabs.getByRole('button', { name: 'Booking page' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Connect your calendar' })
+  ).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Display name' })).toHaveCount(
+    0
+  );
+  await expect(
+    page.getByRole('button', { name: 'Save booking page' })
+  ).toHaveCount(0);
+  await capture(page, 'connect-calendar-booking-page');
+  await page.getByRole('button', { name: 'Connect calendar' }).click();
+  await expect(
+    page.getByText('Connect calendar selected (preview only)')
+  ).toBeVisible();
+});
