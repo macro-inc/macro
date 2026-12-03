@@ -1,7 +1,6 @@
 //! Wire-contract tests: the client's bodies and queries must deserialize
 //! into the mutation router's request DTOs, and the router's error bodies
 //! must map back to the domain failures they encode.
-#![cfg(feature = "mutation-client")]
 
 use chrono::{TimeZone, Utc};
 use reqwest::StatusCode;

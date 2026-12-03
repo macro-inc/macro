@@ -1,5 +1,3 @@
-extern crate notification as notification_crate;
-
 use crate::notification::send::push::PushNotificationData;
 use model_notifications::{
     ChannelInviteMetadata, ChannelMentionMetadata, ChannelMessageReactionMetadata,
@@ -76,7 +74,7 @@ use crate::{
                         EmptyResponse,
                         ErrorResponse,
                         CreateNotification,
-                        notification_crate::domain::models::device::DeviceRequest,
+                        notification_core::models::device::DeviceRequest,
                         UnsubscribeItemPathParams,
                         unsubscribe::items::BulkItem,
                         unsubscribe::items::BulkSetItemsRequest,
@@ -85,12 +83,12 @@ use crate::{
                         notification_settings::ChannelNotificationSettingsResponse,
                         notification_settings::ListChannelNotificationSettingsResponse,
                         notification_settings::UpdateChannelNotificationSettingsRequest,
-                        notification_crate::domain::channel_settings::ChannelNotificationKind,
+                        notification_core::channel_settings::ChannelNotificationKind,
                         notification_settings::sections::SectionNotificationSettingsResponse,
                         notification_settings::sections::ListSectionNotificationSettingsResponse,
                         notification_settings::sections::UpdateSectionNotificationSettingsRequest,
-                        notification_crate::domain::section_settings::ChannelSection,
-                        notification_crate::domain::section_settings::SectionMute,
+                        notification_core::section_settings::ChannelSection,
+                        notification_core::section_settings::SectionMute,
                         DeviceType,
                         PushNotificationData,
                         NewEmailMetadata,
@@ -132,7 +130,7 @@ use crate::{
                         user_notification::GetAllUserNotificationsResponse,
 
                         // WebSocket notification payload
-                        notification_crate::domain::models::queue_message::ConnGatewayNotificationPayload,
+                        notification_core::models::queue_message::ConnGatewayNotificationPayload,
                         notification_inbound::http::BulkGetByEventItemIdsRequest,
                         notification_inbound::http::preferences::GetNotificationTypePreferencesResponse,
                 ),

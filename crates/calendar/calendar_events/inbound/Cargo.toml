@@ -52,5 +52,5 @@ macro_user_id = { workspace = true }
 model_user = { workspace = true }
 tokio = { workspace = true }
 tower = { workspace = true }
-calendar_events_outbound = {workspace = true}
+calendar_events_outbound = { workspace = true, features = ["mutation-client"] }
 reqwest = {workspace = true, features = ["form", "hickory-dns", "json", "rustls"]}

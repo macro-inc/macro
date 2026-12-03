@@ -72,5 +72,6 @@ tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
 wiremock = { workspace = true }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
+feature_flags_outbound = { workspace = true }
 agent_runtime_protocol_outbound = {workspace = true, default-features = true}
 agent_fold_core = {workspace = true, features = ["test-utils"], default-features = false}

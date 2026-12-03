@@ -13,6 +13,9 @@ use crm_core::auth::CrmTeamReceipt;
 use crm_core::model::CrmCompanyForSoup;
 use crm_core::search_repo::CrmCompanySearchCursor;
 use crm_core::search_service::CrmSearchService;
+use entity_access_core::models::{
+    Entity, EntityAccessReceipt, EntityPermission, EntityType, MemberTeamRole,
+};
 use entity_access_core::ports::EntityAccessService;
 use item_filters::CrmCompanyFilters;
 use macro_user_id::user_id::MacroUserIdStr;

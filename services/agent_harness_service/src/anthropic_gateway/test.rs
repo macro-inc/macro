@@ -577,10 +577,6 @@ mod brain_route {
         feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
         feature_flags_core::fake::FakeFeatureFlags,
     };
-    use {
-        feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
-        feature_flags_core::fake::FakeFeatureFlags,
-    };
 
     const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
     const CREATOR: &str = "macro|admin@macro.com";
