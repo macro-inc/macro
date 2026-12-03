@@ -41,6 +41,7 @@ let
       OVERRIDE_AUTH_SERVICE_URL="http://127.0.0.1:9"
       OVERRIDE_DOCUMENT_COGNITION_SERVICE_URL="http://127.0.0.1:9"
       OVERRIDE_AGENT_HARNESS_SERVICE_URL="http://harness.test:8091"
+      OVERRIDE_AGENT_HARNESS_EGRESS_URL="http://harness.test:8091/egress"
       OVERRIDE_SCHEDULED_ACTION_SERVICE_URL="http://127.0.0.1:9"
       OVERRIDE_MCP_SERVICE_URL="http://127.0.0.1:9"
       OVERRIDE_CONNECTION_GATEWAY_WEBSOCKET_URL="ws://127.0.0.1:9"
@@ -509,7 +510,8 @@ pkgs.testers.runNixOSTest {
           agent.succeed("stat -c '%U %a' /var/lib/macrod/browser-network.env | grep -x 'root 600'")
           agent.succeed("grep -Fx 'MACRO_BROWSER_NETWORK_KEY=\"mbn_test\"' /var/lib/macrod/browser-network.env")
           agent.succeed("grep -Fx 'OVERRIDE_AGENT_HARNESS_SERVICE_URL=\"http://harness.test:8091\"' /var/lib/macrod/browser-network.env")
-          agent.fail("grep -F MACRO_API_KEY /var/lib/macrod/browser-network.env")
+          # The agent's own key too, for the browser network's usage reports.
+          agent.succeed("grep -Fx 'MACRO_API_KEY=\"mak_test\"' /var/lib/macrod/browser-network.env")
           agent.wait_until_succeeds("journalctl -u macro-agent.service | grep -F 'starting the runtime at'")
           # With muppet's maintenance hooks preloaded.
           agent.wait_until_succeeds("pgrep -u macro -f 'bun --preload [^ ]+/node_modules/@macro-inc/muppet/host/maintenance.ts /home/macro/agent/workspace/cli.ts run'")
@@ -721,6 +723,8 @@ pkgs.testers.runNixOSTest {
           refused = int(agent.succeed(f"{told} | grep -c '^refused key' || true").strip())
           agent.succeed(f"[ $({sandboxed} curl --silent --output /dev/null --write-out '%{{http_code}}' --header 'x-macro-user-api-key: {own_key}' http://harness.test:8091/team_agents/me/browser_network) = 403 ]")
           agent.succeed(f"[ $({told} | grep -c '^refused key') -gt {refused} ]")
+          # The bytes gost moved reach Macro as telemetry within a minute.
+          agent.wait_until_succeeds(f"{told} | grep -E '^usage [0-9a-f-]+ [1-9][0-9]*$'", timeout=120)
 
       with subtest("a lease Macro moves to another proxy in the same country moves the forwarder, not the browser"):
           before = agent.succeed(invocation).strip()

@@ -6,6 +6,7 @@
 mod confirm;
 mod environment;
 mod mail;
+mod proxies;
 
 use std::process::ExitCode;
 
@@ -23,12 +24,16 @@ enum Command {
     /// Agent teammates' mailboxes at the mail provider.
     #[command(subcommand)]
     Mail(mail::MailCommand),
+    /// Residential browser proxies leased by agent teammates.
+    #[command(subcommand)]
+    Proxies(proxies::ProxyCommand),
 }
 
 #[tokio::main]
 async fn main() -> ExitCode {
     let outcome = match Cli::parse().command {
         Command::Mail(command) => mail::run(command).await,
+        Command::Proxies(command) => proxies::run(command).await,
     };
     match outcome {
         Ok(()) => ExitCode::SUCCESS,

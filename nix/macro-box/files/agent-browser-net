@@ -103,6 +103,26 @@ endpoint="$(setting "$credentials" OVERRIDE_AGENT_HARNESS_SERVICE_URL)"
 endpoint="${endpoint%/}/team_agents/me/browser_network"
 gateway="$(setting "$credentials" MACRO_GATEWAY)"
 
+# The bytes gost moves, as telemetry: its running total per run, read from
+# its metrics on 127.0.0.1:<port + 1>, reported every minute and when it
+# stops to the harness's egress route (`POST /brain/proxy/usage`, the
+# agent's own brain key). Without the address or the key they go
+# unreported; a failed report is repeated by the next (the total is
+# idempotent).
+egress="$(setting "$credentials" OVERRIDE_AGENT_HARNESS_EGRESS_URL)"
+usage_headers=$(mktemp)
+usage_url=
+if [[ -n $egress && -n "$(setting "$credentials" MACRO_API_KEY)" ]]; then
+  usage_url="${egress%/}/brain/proxy/usage"
+  printf 'authorization: Bearer %s\ncontent-type: application/json\n' \
+    "$(setting "$credentials" MACRO_API_KEY)" >"$usage_headers"
+else
+  echo "browser network: no egress address or brain key; proxy bytes go unreported" >&2
+fi
+metrics_port=$((port + 1))
+usage_session=
+next_usage=0
+
 # The key goes in a header file, not argv, where other processes could read it.
 headers=$(mktemp)
 answer=$(mktemp)
@@ -158,8 +178,26 @@ disarm() {
   guarded=
 }
 
+# `report_usage`: gost's running total for this run, sent in the
+# background; nothing while gost isn't running or reporting is off.
+report_usage() {
+  local total
+  [[ -n $usage_url && -n $usage_session ]] || return 0
+  total=$(curl --silent --max-time 2 "http://127.0.0.1:$metrics_port/metrics" 2>/dev/null |
+    awk '/^gost_service_transfer_(input|output)_bytes_total[ {]/ { sum += $NF } END { printf "%.0f", sum }') || total=
+  [[ -n $total ]] || return 0
+  curl --silent --fail --output /dev/null --max-time 10 --header "@$usage_headers" \
+    --data "{\"sessionId\":\"$usage_session\",\"totalBytes\":$total}" \
+    "$usage_url" >/dev/null 2>&1 &
+}
+
 stop_forwarder() {
   disarm
+  # Its last total, before it goes.
+  if [[ -n $forwarder ]] && forwarder_running; then
+    report_usage
+  fi
+  usage_session=
   if [[ -n $forwarder ]]; then
     kill "$forwarder" 2>/dev/null || true
     wait "$forwarder" 2>/dev/null || true
@@ -175,8 +213,8 @@ stop_sender() {
     sender=
   fi
 }
-trap 'stopping=1; stop_forwarder; stop_sender; rm -f "$headers" "$answer" "$report_answer" "$setting" "$candidate"; exit 0' TERM INT
-trap 'stop_forwarder; stop_sender; rm -f "$headers" "$answer" "$report_answer"' EXIT
+trap 'stopping=1; stop_forwarder; stop_sender; rm -f "$headers" "$usage_headers" "$answer" "$report_answer" "$setting" "$candidate"; exit 0' TERM INT
+trap 'stop_forwarder; stop_sender; rm -f "$headers" "$usage_headers" "$answer" "$report_answer"' EXIT
 
 forwarder_running() {
   local process_state
@@ -357,8 +395,10 @@ try_residential() {
   stop_forwarder
   (
     umask 077
-    jq --arg listen "$staging" --arg probe "$probe_socket" '{
+    jq --arg listen "$staging" --arg probe "$probe_socket" \
+      --arg metrics "127.0.0.1:$metrics_port" '{
       log: {level: "fatal"},
+      metrics: {addr: $metrics, path: "/metrics"},
       services: [{
         name: "browser",
         addr: $listen,
@@ -390,6 +430,8 @@ try_residential() {
   # Its output could name the pool; only its exit matters.
   gost -C "$config" >/dev/null 2>&1 &
   forwarder=$!
+  usage_session=$(cat /proc/sys/kernel/random/uuid)
+  next_usage=$(($(now) + 60))
   guard
   while [[ ! -S $staging || ! -S $probe_socket ]] && forwarder_running && ((waited < 100)); do
     sleep 0.1
@@ -645,5 +687,9 @@ while true; do
   fi
   guard
   send_failures_soon
+  if [[ -n $forwarder ]] && (($(now) >= next_usage)); then
+    report_usage
+    next_usage=$(($(now) + 60))
+  fi
   sleep "$POLL_SECONDS"
 done

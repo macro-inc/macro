@@ -41,6 +41,8 @@ costs, and hands over to the new agent's DM, where its setup shows
 
 - Add never waits for the agent: it hands over to the DM once the server
   answers.
+- On phones the creator is a page of its own: an empty `accessory`
+  `FloatRegion` stands the floating New button down while it shows.
 - Face, role and personality go on the agent (`avatarUrl`,
   `jobDescription`, `personality`). Until Add the draft lives only in this
   tab (`agent-drafts`); a reload loses it. Leaving Face stores the portrait

@@ -221,6 +221,7 @@ async fn serve() -> anyhow::Result<()> {
                     crate::brain_gateways::AccessCallers(access.clone()),
                     Arc::new(brain_gateway::domain::ports::NoScreenNotices),
                     recorder.clone(),
+                    Arc::new(brain_gateway::domain::ports::NoWakeStamps),
                     tokio_util::task::TaskTracker::new(),
                 ),
             ))
@@ -257,6 +258,7 @@ async fn serve() -> anyhow::Result<()> {
                     crate::brain_gateways::AccessCallers(access.clone()),
                     Arc::new(brain_gateway::domain::ports::NoScreenNotices),
                     recorder.clone(),
+                    Arc::new(brain_gateway::domain::ports::NoWakeStamps),
                     tokio_util::task::TaskTracker::new(),
                 ),
             ))

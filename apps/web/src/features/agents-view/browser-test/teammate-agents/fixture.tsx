@@ -10,6 +10,7 @@ import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { UserContextProvider } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
 import { teamKeys } from '@queries/team/keys';
@@ -32,6 +33,8 @@ import { agentId, ago, ME, params, TEAM_ID } from './stubs/data';
 for (const [key, token] of Object.entries(themeCssVars(macroLightTheme)))
   document.documentElement.style.setProperty(key, token);
 document.documentElement.dataset.themeLight = 'true';
+// The same touch variant switch as the app entry point.
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
 analytics.posthog.init('local-browser-fixture', {
   api_host: location.origin,
@@ -83,8 +86,25 @@ const agents: TeamAgent[] = [
 
 queryClient.setQueryData(teamKeys.currentTeam.queryKey, {
   team: { id: TEAM_ID, name: 'Northwind' },
-  members: [{ user_id: ME, role: 'owner' }],
+  // An owner, or `?role=member`.
+  members: [{ user_id: ME, role: params.get('role') ?? 'owner' }],
 });
+// Removals from a row's ⋯, in `window.teammateRemovals`; the team's agents
+// read without them after.
+const removals: string[] = [];
+Object.assign(window, { teammateRemovals: removals });
+window.fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : input.toString();
+  if (init?.method === 'DELETE' && url.includes('/team_agents/')) {
+    removals.push(decodeURIComponent(url.split('/team_agents/')[1] ?? ''));
+    return new Response(null, { status: 204 });
+  }
+  if ((init?.method ?? 'GET') === 'GET' && url.endsWith('/team_agents'))
+    return Response.json({
+      agents: agents.filter((agent) => !removals.includes(agent.userId)),
+    });
+  return Response.json({}, { status: 404 });
+};
 queryClient.setQueryData(teamAgentKeys.list(TEAM_ID).queryKey, { agents });
 queryClient.setQueryData(computerKeys.rollout.queryKey, { enabled: true });
 

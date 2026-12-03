@@ -52,8 +52,8 @@ key issuance, and account merge/link flows.
 
 ## Agent browser proxy pool
 
-- The pool, its routes, round and `agent_browser_proxies` command run in
-  agent_harness_service (see its `AGENTS.md`). `AGENT_BROWSER_PROXY_KMS_KEY_ID`
+- The pool's routes and round run in agent_harness_service. Operators use
+  `teammates_admin proxies` (see `tooling/teammates_admin/AGENTS.md`). `AGENT_BROWSER_PROXY_KMS_KEY_ID`
   stays required here, unread, until a later change removes it after the
   harness has taken over in each environment.
 

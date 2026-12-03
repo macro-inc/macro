@@ -21,7 +21,7 @@ import * as datadog from '@pulumi/datadog';
 import { goalertWebhooks } from '../goalert';
 import { notify, RENOTIFY_MINUTES } from '../notify';
 
-const RUNBOOK = `Import more proxies with the agent harness service's \`agent_browser_proxies import\` CLI. See crates/team_agents/AGENTS.md.`;
+const RUNBOOK = `Import more proxies with \`teammates_admin proxies import\`. See tooling/teammates_admin/AGENTS.md.`;
 
 for (const environment of ['dev', 'prod'] as const) {
   const env = `env:${environment}`;

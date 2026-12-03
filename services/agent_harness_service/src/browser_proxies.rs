@@ -1,7 +1,7 @@
 //! The residential proxy pool agent teammates' browsers lease from
 //! (`team_agents::domain::browser_proxies`): its `/team_agents` routes, its
-//! round every [`ROUND_INTERVAL`] on every replica, and the
-//! `agent_browser_proxies` operator command ([`cli`]).
+//! round every [`ROUND_INTERVAL`] on every replica. Operators use
+//! `teammates_admin proxies` to manage the pool.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -28,8 +28,6 @@ use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
 use crate::config::Config;
-
-pub(crate) mod cli;
 
 /// How often the pool runs a round.
 const ROUND_INTERVAL: Duration = Duration::from_secs(60);

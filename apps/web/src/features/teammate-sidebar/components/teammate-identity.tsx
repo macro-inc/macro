@@ -21,7 +21,8 @@ export type TeammateIdentityEdits = {
  * The sidebar's head: the teammate's face large, its name, what it does and
  * how it is doing. The face is whatever avatar the caller renders. With
  * `edits`, the face opens the portrait editor and the name and role edit in
- * place; without, all of it is read only.
+ * place; without, all of it is read only. `menu` is the teammate's ⋯, in
+ * the head's top corner.
  */
 export function TeammateIdentity(props: {
   face: JSX.Element;
@@ -32,9 +33,13 @@ export function TeammateIdentity(props: {
   /** Smaller on phones, where the sheet is short. */
   compact?: boolean;
   edits?: TeammateIdentityEdits;
+  menu?: JSX.Element;
 }) {
   return (
-    <header class="flex flex-col items-center gap-1 px-4 pt-6 pb-4 text-center">
+    <header class="relative flex flex-col items-center gap-1 px-4 pt-6 pb-4 text-center">
+      <Show when={props.menu}>
+        <div class="absolute top-2 right-2">{props.menu}</div>
+      </Show>
       <div
         class={cn(
           'relative mb-2 shrink-0',
