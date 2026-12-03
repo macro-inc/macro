@@ -178,7 +178,7 @@ const NO_SITE_WORDS: [&str; 6] = ["http", "https", "www", "com", "org", "net"];
 /// The query a content term runs against a field of link URLs, which the
 /// built-in `pattern` analyzer splits at every character that is not an ASCII
 /// letter or digit (the index holds `_` as another character,
-/// `channels::indexed_link`): `https://app.sketchpad.example/Solar_System`
+/// `channels::link_for_index`): `https://app.sketchpad.example/Solar_System`
 /// is `https`, `app`, `sketchpad`, `example`, `solar`, `system`. The term is
 /// split the same way and matched by [`create_query`]'s rules for those
 /// words, as message text is: one word as a prefix, several in order with the

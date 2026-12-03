@@ -46,12 +46,12 @@ pub(crate) const LINKS_KEY: &str = "links";
 const LINK_UNDERSCORE: &str = "\u{FF3F}";
 
 /// A link as `links` holds it ([`LINK_UNDERSCORE`]).
-pub(crate) fn indexed_link(link: &str) -> String {
+pub(crate) fn link_for_index(link: &str) -> String {
     link.replace('_', LINK_UNDERSCORE)
 }
 
 /// A `links` highlight with its links as they were written.
-pub(crate) fn written_link(indexed: &str) -> String {
+pub(crate) fn link_as_written(indexed: &str) -> String {
     indexed.replace(LINK_UNDERSCORE, "_")
 }
 

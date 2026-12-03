@@ -440,7 +440,7 @@ const CHANNEL_BODY = {
       // `content_text` keeps as one token. Being built in, it needs no
       // analysis settings, so the field is added to a live index in place.
       // It keeps `_` inside a word, so the writer stores `_` as U+FF3F,
-      // which it splits at (opensearch_client `channels::indexed_link`).
+      // which it splits at (opensearch_client `channels::link_for_index`).
       links: {
         type: 'text',
         analyzer: 'pattern',

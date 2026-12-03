@@ -1,7 +1,8 @@
 //! A link a channel message shares is found by the words a person remembers
 //! about it: the site's name inside its host, the domain, the words of its
-//! path, each word of a name joined by underscores, and its label. The message is the result, with the matched part of
-//! the link as its snippet when its text did not match.
+//! path, each word of a name joined by underscores, and its label. The
+//! message is the result, with the matched part of the link as its snippet
+//! when its text did not match.
 
 use std::collections::BTreeSet;
 
@@ -88,7 +89,7 @@ struct Case {
     expected: &'static [u128],
 }
 
-const CASES: [Case; 22] = [
+const CASES: [Case; 23] = [
     // The site's name inside the host, which `content` keeps as one token.
     Case {
         terms: &["sketchpad"],
@@ -198,6 +199,11 @@ const CASES: [Case; 22] = [
     },
     Case {
         terms: &["deck_q3.docx"],
+        match_type: "partial",
+        expected: &[6],
+    },
+    Case {
+        terms: &["https://drive.example/files/board_deck_q3.docx"],
         match_type: "partial",
         expected: &[6],
     },
@@ -315,6 +321,11 @@ async fn seed_and_search(
             "deck",
             6,
             "https://drive.example/files/board_<macro_em>deck</macro_em>_q3.docx",
+        ),
+        (
+            "old_plan",
+            7,
+            "https://drive.example/files/<macro_em>old_plan_v2</macro_em>.pdf",
         ),
     ] {
         let (unified, _) = client

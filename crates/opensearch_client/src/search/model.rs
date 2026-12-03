@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use models_opensearch::SearchEntityType;
 
 use crate::search::{
-    channels::{LINKS_KEY, written_link},
+    channels::{LINKS_KEY, link_as_written},
     query::Keys,
 };
 
@@ -318,7 +318,7 @@ pub(crate) fn parse_highlight_hit(
                 .get(LINKS_KEY)
                 .map(|v| {
                     v.iter()
-                        .map(|f| normalize_highlight_fragment(&written_link(f)))
+                        .map(|f| normalize_highlight_fragment(&link_as_written(f)))
                         .collect()
                 })
                 .unwrap_or_default(),
