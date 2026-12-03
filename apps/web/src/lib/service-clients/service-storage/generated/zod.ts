@@ -4203,6 +4203,11 @@ export const meetingGuestJoinBody = zod
 export const meetingGuestJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
@@ -4510,6 +4515,11 @@ export const meetingJoinBody = zod
 export const meetingJoinResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
@@ -4866,6 +4876,12 @@ export const getCallRecordResponse = zod
       .describe(
         'When the egress recording actually began. `None` until the\n`egress_started` webhook arrives (typically a few seconds after\n`started_at`). Frontend should anchor transcript-to-audio sync to\nthis value when present, falling back to `started_at` otherwise.'
       ),
+    recordingStoppedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        "When the call's owner stopped its recording partway through, if they\ndid. The recording and transcript end there."
+      ),
     recordingUrl: zod
       .string()
       .nullish()
@@ -5110,6 +5126,11 @@ export const joinCallBody = zod
 export const joinCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
@@ -5256,6 +5277,26 @@ export const getCallParticipantsResponse = zod
 export const getCallRecordingParams = zod.object({
   call_id: zod.uuid().describe('Call ID'),
 });
+
+/**
+ * @summary Handler for `POST /call/record/{call_id}/recording/stop`. Stops recording
+and transcribing the rest of a live call; what was recorded so far is kept.
+Only the call's owner may; stopping again answers with the first stop.
+ */
+export const stopCallRecordingParams = zod.object({
+  call_id: zod.uuid().describe('The live call'),
+});
+
+export const stopCallRecordingResponse = zod
+  .object({
+    callId: zod.uuid().describe('The call whose recording stopped.'),
+    stoppedAt: zod.iso
+      .datetime({})
+      .describe(
+        'When it stopped. The recording, transcript and AI summary cover only\nthe call before this.'
+      ),
+  })
+  .describe("The answer to stopping a call's recording.");
 
 /**
  * @summary Read this account's ring state for a call.
@@ -5430,6 +5471,11 @@ export const getOrCreateCallParams = zod.object({
 export const getOrCreateCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()
@@ -5485,6 +5531,11 @@ export const startCallBody = zod
 export const startCallResponse = zod
   .object({
     callId: zod.uuid().describe('The call identifier.'),
+    canStopRecording: zod
+      .boolean()
+      .describe(
+        "Whether this participant may stop the recording: the call's owner,\nwhile the call is recorded."
+      ),
     channelId: zod
       .uuid()
       .nullish()

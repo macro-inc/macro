@@ -60,6 +60,9 @@ vi.mock('@queries/calendar/calendars', () => ({
     refetch: mocks.refetchCalendars,
   }),
 }));
+vi.mock('@queries/calendar/first-sync', () => ({
+  useCalendarFirstSync: () => () => false,
+}));
 vi.mock('@queries/email/link', () => ({
   useEmailLinksQuery: () => ({
     isSuccess: !mocks.linksError,

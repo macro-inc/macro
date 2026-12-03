@@ -110,6 +110,7 @@ it.each([
               shareToken: 'share',
               recordingEnabled: true,
               consentRequired: false,
+              canStopRecording: false,
             }),
             release: () => released,
             connect: async () => {

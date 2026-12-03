@@ -1,27 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import { getDocumentMentions, getMentionedItemIds } from './documentMentions';
 
-const mention = (documentId: string, blockName = 'md') =>
+const mention = (documentId: string, blockName = 'md', documentName = '') =>
   `<m-document-mention>${JSON.stringify({
     documentId,
-    documentName: '',
+    documentName,
     blockName,
     blockParams: {},
   })}</m-document-mention>`;
 
 describe('getDocumentMentions', () => {
-  it('lists mentions in order with their block names', () => {
-    const content = `see ${mention('a', 'image')} and ${mention('b', 'channel')}`;
+  it('lists mentions in order with their block names and names', () => {
+    const content = `see ${mention('a', 'image', 'a.png')} and ${mention('b', 'channel')}`;
     expect(getDocumentMentions(content)).toEqual([
-      { documentId: 'a', blockName: 'image' },
-      { documentId: 'b', blockName: 'channel' },
+      { documentId: 'a', blockName: 'image', documentName: 'a.png' },
+      { documentId: 'b', blockName: 'channel', documentName: '' },
     ]);
   });
 
   it('keeps the first occurrence of a repeated id', () => {
     const content = `${mention('a', 'md')} twice ${mention('a', 'image')}`;
     expect(getDocumentMentions(content)).toEqual([
-      { documentId: 'a', blockName: 'md' },
+      { documentId: 'a', blockName: 'md', documentName: '' },
     ]);
   });
 
@@ -34,7 +34,7 @@ describe('getDocumentMentions', () => {
       mention('ok'),
     ].join(' ');
     expect(getDocumentMentions(content)).toEqual([
-      { documentId: 'ok', blockName: 'md' },
+      { documentId: 'ok', blockName: 'md', documentName: '' },
     ]);
   });
 
@@ -42,7 +42,11 @@ describe('getDocumentMentions', () => {
     const content =
       '<m-document-mention>{"documentId":"a","documentName":"\\u003c/m-document-mention\\u003e \\u0026 Co","blockName":"md"}</m-document-mention> after';
     expect(getDocumentMentions(content)).toEqual([
-      { documentId: 'a', blockName: 'md' },
+      {
+        documentId: 'a',
+        blockName: 'md',
+        documentName: '</m-document-mention> & Co',
+      },
     ]);
   });
 
@@ -50,7 +54,7 @@ describe('getDocumentMentions', () => {
     const content =
       '<m-document-mention>{"documentId":"a","documentName":"Doc"}</m-document-mention>';
     expect(getDocumentMentions(content)).toEqual([
-      { documentId: 'a', blockName: undefined },
+      { documentId: 'a', blockName: undefined, documentName: 'Doc' },
     ]);
   });
 });

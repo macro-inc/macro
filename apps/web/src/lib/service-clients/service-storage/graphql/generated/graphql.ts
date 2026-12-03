@@ -1560,19 +1560,25 @@ export type GraphqlDatabaseLiteral =
    * Match databases behind a form kept out of Drive (`true`) or not
    * (`false`).
    */
-  hiddenInDrive: boolean; id?: never; include?: never; owner?: never; projectId?: never; trashed?: never; }
+  hiddenInDrive: boolean; id?: never; include?: never; owner?: never; projectId?: never; shareSource?: never; trashed?: never; }
   |  { hiddenInDrive?: never;   /** Match one database. */
-  id: string | number; include?: never; owner?: never; projectId?: never; trashed?: never; }
+  id: string | number; include?: never; owner?: never; projectId?: never; shareSource?: never; trashed?: never; }
   |  { hiddenInDrive?: never; id?: never;   /**
    * Opt this query into every database the viewer can open. Must be
    * `true`; omitting the filter excludes databases.
    */
-  include: boolean; owner?: never; projectId?: never; trashed?: never; }
+  include: boolean; owner?: never; projectId?: never; shareSource?: never; trashed?: never; }
   |  { hiddenInDrive?: never; id?: never; include?: never;   /** Match databases owned by this principal. */
-  owner: string; projectId?: never; trashed?: never; }
+  owner: string; projectId?: never; shareSource?: never; trashed?: never; }
   |  { hiddenInDrive?: never; id?: never; include?: never; owner?: never;   /** Match databases filed in this folder. */
-  projectId: string | number; trashed?: never; }
-  |  { hiddenInDrive?: never; id?: never; include?: never; owner?: never; projectId?: never;   /** Match databases in the trash (`true`) or out of it (`false`). */
+  projectId: string | number; shareSource?: never; trashed?: never; }
+  |  { hiddenInDrive?: never; id?: never; include?: never; owner?: never; projectId?: never;   /**
+   * Match databases by how the viewer holds a grant on them: by name or
+   * in a direct message, or only through a team or channel. A database
+   * reached only through a form over it matches neither.
+   */
+  shareSource: GraphqlShareSource; trashed?: never; }
+  |  { hiddenInDrive?: never; id?: never; include?: never; owner?: never; projectId?: never; shareSource?: never;   /** Match databases in the trash (`true`) or out of it (`false`). */
   trashed: boolean; };
 
 /** The two operands of a recursive `DatabaseRowFilterExpr` binary expression. */
@@ -1654,44 +1660,46 @@ export type GraphqlDocumentExpr =
 /** GraphQL input representing the document literal. */
 export type GraphqlDocumentLiteral =
   {   /** The created at option. */
-  createdAt: GraphqlDateLiteral; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  createdAt: GraphqlDateLiteral; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never;   /**
    * Associated with a CRM record through its Companies or Contacts
    * property or a reference to the record; a task also through a custom
    * entity property that names the record. Requires an expanded query
    * sorted by a timestamp or task due date.
    */
-  crmAssociated: GraphqlCrmAssociation; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  crmAssociated: GraphqlCrmAssociation; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never;   /** Uploaded from an email attachment sent by, or to, a matching address. */
-  emailAttachmentParticipant: GraphqlEmailValue; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  emailAttachmentParticipant: GraphqlEmailValue; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never;   /** The file assoc option. */
-  fileAssoc: string; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  fileAssoc: string; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never;   /** The file type option. */
-  fileType: string; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  fileType: string; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never;   /** The id option. */
-  id: string | number; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  id: string | number; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never;   /** The importance option. */
-  importance: boolean; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  importance: boolean; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never;   /** The include cbm atm nc option. */
-  includeCbmAtmNc: boolean; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  includeCbmAtmNc: boolean; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never;   /** The is email attachment option. */
-  isEmailAttachment: boolean; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  isEmailAttachment: boolean; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never;   /** Case-insensitive substring of the document name. */
-  nameContains: string; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  nameContains: string; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never;   /** Exact notification state for the requester. */
-  notificationState: NotificationState; owner?: never; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  notificationState: NotificationState; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never;   /**
    * The owner principal option — a user (`macro|<email>`), a bot
    * (`bot|<uuid>`), or a team (a bare hyphenated uuid).
    */
-  owner: string; projectId?: never; property?: never; subType?: never; updatedAt?: never; }
+  owner: string; projectId?: never; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never;   /** The project id option. */
-  projectId: string | number; property?: never; subType?: never; updatedAt?: never; }
+  projectId: string | number; property?: never; shareSource?: never; subType?: never; updatedAt?: never; }
   |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never;   /** An entity-property condition on the document or task. */
-  property: GraphqlFilterPropertiesLiteral; subType?: never; updatedAt?: never; }
-  |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never;   /** The sub type option. */
+  property: GraphqlFilterPropertiesLiteral; shareSource?: never; subType?: never; updatedAt?: never; }
+  |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never;   /** Viewer-relative share provenance (direct user/mention/DM vs team/channel). */
+  shareSource: GraphqlShareSource; subType?: never; updatedAt?: never; }
+  |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never;   /** The sub type option. */
   subType: GraphqlDocumentSubType; updatedAt?: never; }
-  |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; subType?: never;   /** The updated at option. */
+  |  { createdAt?: never; crmAssociated?: never; emailAttachmentParticipant?: never; fileAssoc?: never; fileType?: never; id?: never; importance?: never; includeCbmAtmNc?: never; isEmailAttachment?: never; nameContains?: never; notificationState?: never; owner?: never; projectId?: never; property?: never; shareSource?: never; subType?: never;   /** The updated at option. */
   updatedAt: GraphqlDateLiteral; };
 
 /** GraphQL input representing the document sub type. */
@@ -2102,19 +2110,24 @@ export type GraphqlFormExpr =
  */
 export type GraphqlFormLiteral =
   {   /** Match forms kept out of Drive (`true`) or not (`false`). */
-  hiddenInDrive: boolean; id?: never; include?: never; owner?: never; projectId?: never; trashed?: never; }
+  hiddenInDrive: boolean; id?: never; include?: never; owner?: never; projectId?: never; shareSource?: never; trashed?: never; }
   |  { hiddenInDrive?: never;   /** Match one form. */
-  id: string | number; include?: never; owner?: never; projectId?: never; trashed?: never; }
+  id: string | number; include?: never; owner?: never; projectId?: never; shareSource?: never; trashed?: never; }
   |  { hiddenInDrive?: never; id?: never;   /**
    * Opt this query into every form the viewer can open. Must be `true`;
    * omitting the filter excludes forms.
    */
-  include: boolean; owner?: never; projectId?: never; trashed?: never; }
+  include: boolean; owner?: never; projectId?: never; shareSource?: never; trashed?: never; }
   |  { hiddenInDrive?: never; id?: never; include?: never;   /** Match forms owned by this principal. */
-  owner: string; projectId?: never; trashed?: never; }
+  owner: string; projectId?: never; shareSource?: never; trashed?: never; }
   |  { hiddenInDrive?: never; id?: never; include?: never; owner?: never;   /** Match forms filed in this folder. */
-  projectId: string | number; trashed?: never; }
-  |  { hiddenInDrive?: never; id?: never; include?: never; owner?: never; projectId?: never;   /** Match forms in the trash (`true`) or out of it (`false`). */
+  projectId: string | number; shareSource?: never; trashed?: never; }
+  |  { hiddenInDrive?: never; id?: never; include?: never; owner?: never; projectId?: never;   /**
+   * Match forms by how the viewer holds a grant on them: by name or in a
+   * direct message, or only through a team or channel.
+   */
+  shareSource: GraphqlShareSource; trashed?: never; }
+  |  { hiddenInDrive?: never; id?: never; include?: never; owner?: never; projectId?: never; shareSource?: never;   /** Match forms in the trash (`true`) or out of it (`false`). */
   trashed: boolean; };
 
 /** GraphQL GitHub check-run state. */
@@ -2352,21 +2365,23 @@ export type GraphqlProjectExpr =
 /** GraphQL input representing the project literal. */
 export type GraphqlProjectLiteral =
   {   /** The created at option. */
-  createdAt: GraphqlDateLiteral; importance?: never; notificationState?: never; owner?: never; projectId?: never; projectIdSelf?: never; updatedAt?: never; }
+  createdAt: GraphqlDateLiteral; importance?: never; notificationState?: never; owner?: never; projectId?: never; projectIdSelf?: never; shareSource?: never; updatedAt?: never; }
   |  { createdAt?: never;   /** The importance option. */
-  importance: boolean; notificationState?: never; owner?: never; projectId?: never; projectIdSelf?: never; updatedAt?: never; }
+  importance: boolean; notificationState?: never; owner?: never; projectId?: never; projectIdSelf?: never; shareSource?: never; updatedAt?: never; }
   |  { createdAt?: never; importance?: never;   /** Exact notification state for the requester. */
-  notificationState: NotificationState; owner?: never; projectId?: never; projectIdSelf?: never; updatedAt?: never; }
+  notificationState: NotificationState; owner?: never; projectId?: never; projectIdSelf?: never; shareSource?: never; updatedAt?: never; }
   |  { createdAt?: never; importance?: never; notificationState?: never;   /**
    * The owner principal option — a user (`macro|<email>`), a bot
    * (`bot|<uuid>`), or a team (a bare hyphenated uuid).
    */
-  owner: string; projectId?: never; projectIdSelf?: never; updatedAt?: never; }
+  owner: string; projectId?: never; projectIdSelf?: never; shareSource?: never; updatedAt?: never; }
   |  { createdAt?: never; importance?: never; notificationState?: never; owner?: never;   /** The project id option. */
-  projectId: string | number; projectIdSelf?: never; updatedAt?: never; }
+  projectId: string | number; projectIdSelf?: never; shareSource?: never; updatedAt?: never; }
   |  { createdAt?: never; importance?: never; notificationState?: never; owner?: never; projectId?: never;   /** The project id self option. */
-  projectIdSelf: string | number; updatedAt?: never; }
-  |  { createdAt?: never; importance?: never; notificationState?: never; owner?: never; projectId?: never; projectIdSelf?: never;   /** The updated at option. */
+  projectIdSelf: string | number; shareSource?: never; updatedAt?: never; }
+  |  { createdAt?: never; importance?: never; notificationState?: never; owner?: never; projectId?: never; projectIdSelf?: never;   /** Viewer-relative share provenance (direct user/mention/DM vs team/channel). */
+  shareSource: GraphqlShareSource; updatedAt?: never; }
+  |  { createdAt?: never; importance?: never; notificationState?: never; owner?: never; projectId?: never; projectIdSelf?: never; shareSource?: never;   /** The updated at option. */
   updatedAt: GraphqlDateLiteral; };
 
 /**
@@ -2607,6 +2622,13 @@ export type GraphqlShareProvenanceKind =
   | 'DM'
   /** Shared with a team the viewer belongs to. */
   | 'TEAM';
+
+/** GraphQL input representing viewer-relative share provenance filtering. */
+export type GraphqlShareSource =
+  /** Shared directly with the viewer (direct person share, `@mention`, or DM). */
+  | 'DIRECT'
+  /** Shared through a team or non-DM channel, and not also shared directly. */
+  | 'TEAM_OR_CHANNEL';
 
 /** GraphQL input representing the shared email filter. */
 export type GraphqlSharedEmailFilter =

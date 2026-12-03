@@ -23,6 +23,26 @@ export function ComposerSubmit(
   props: { fullWidth?: boolean; f3?: boolean } = {}
 ) {
   const model = useCalendarComposer();
+  return (
+    <Show
+      when={!model.calendarFirstSync()}
+      fallback={
+        <span
+          role="status"
+          class="text-xs text-ink-muted"
+          classList={{ 'block py-2 text-center': props.fullWidth }}
+        >
+          {t('calendar.syncingCalendar')}
+        </span>
+      }
+    >
+      <ComposerSubmitButton {...props} />
+    </Show>
+  );
+}
+
+function ComposerSubmitButton(props: { fullWidth?: boolean; f3?: boolean }) {
+  const model = useCalendarComposer();
   const label = () =>
     model.isEdit() ? t('calendar.saveEvent') : t('calendar.createEvent');
   const size = () =>

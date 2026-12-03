@@ -406,12 +406,11 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
     `--force-webrtc-ip-handling-policy=disable_non_proxied_udp`,
     `--lang`/`--accept-lang` and `TZ` (journal `browser network:
     residential (<country>)`); direct with no proxy flags,
-    `--lang=en-US --accept-lang=en-US,en`, the computer's time zone and a
-    first tab from `browsingDirectlyPages` titled `Browsing directly:
-    <why>` (`no residential IP free`, `Macro unreachable`, `the
-    residential proxy failed`, `the proxy forwarder stopped`; journal
-    `browser network: direct (no residential IP)` or `browsing directly
-    (<reason>)`).
+    `--lang=en-US --accept-lang=en-US,en` and the computer's time zone,
+    silently: it opens no page of its own about the network on the agent's
+    screen (journal `browser network: direct (no residential IP)` or
+    `browsing directly (<reason>)`; Macro records the fallback as a
+    `direct` event and the teammate's Computer pane shows the network).
   - `macro-agent-browser-switch` (`files/agent-browser-switch`, in the
     agent's sandbox) compares the published file with root's snapshot
     (`browser_key`; a missing or invalid published file is direct, Macro

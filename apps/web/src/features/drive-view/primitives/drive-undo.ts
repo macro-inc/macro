@@ -89,9 +89,21 @@ export function createDriveUndoManager(
       return entry.items.some((item) => item.entity.id === entityId);
     });
 
+  const reinsertAtIndex = (
+    current: readonly DriveUndoAction[],
+    entry: DriveUndoAction,
+    originalIndex: number
+  ): DriveUndoAction[] => {
+    const clamped = Math.max(0, Math.min(originalIndex, current.length));
+    const next = [...current];
+    next.splice(clamped, 0, entry);
+    return next.slice(-50);
+  };
+
   const executeMoveUndo = async (
     action: Extract<DriveUndoAction, { kind: 'move' }>,
-    laterActions: readonly DriveUndoAction[]
+    laterActions: readonly DriveUndoAction[],
+    originalIndex: number
   ): Promise<DriveUndoResult> => {
     const eligibleItems = action.items.filter(
       (item) => !hasNewerActionForEntity(laterActions, 'move', item.entity.id)
@@ -105,7 +117,7 @@ export function createDriveUndoManager(
     );
     if (typeof outcome === 'boolean') {
       if (!outcome) {
-        setStack((current) => pushUndoAction(current, action));
+        setStack((current) => reinsertAtIndex(current, action, originalIndex));
         return { status: 'failed', action };
       }
       return { status: 'undone', action };
@@ -118,19 +130,22 @@ export function createDriveUndoManager(
         ...action,
         items: outcome.failedItems,
       };
-      setStack((current) => pushUndoAction(current, retryAction));
+      setStack((current) =>
+        reinsertAtIndex(current, retryAction, originalIndex)
+      );
       return { status: 'failed', action: retryAction };
     }
     return { status: 'undone', action };
   };
 
   const executeTrashUndo = async (
-    action: Extract<DriveUndoAction, { kind: 'trash' }>
+    action: Extract<DriveUndoAction, { kind: 'trash' }>,
+    originalIndex: number
   ): Promise<DriveUndoResult> => {
     const outcome = await executors.undoTrash(action.items);
     if (typeof outcome === 'boolean') {
       if (!outcome) {
-        setStack((current) => pushUndoAction(current, action));
+        setStack((current) => reinsertAtIndex(current, action, originalIndex));
         return { status: 'failed', action };
       }
       return { status: 'undone', action };
@@ -140,7 +155,9 @@ export function createDriveUndoManager(
         ...action,
         items: outcome.failedItems,
       };
-      setStack((current) => pushUndoAction(current, retryAction));
+      setStack((current) =>
+        reinsertAtIndex(current, retryAction, originalIndex)
+      );
       return { status: 'failed', action: retryAction };
     }
     return { status: 'undone', action };
@@ -148,7 +165,8 @@ export function createDriveUndoManager(
 
   const executeRenameUndo = async (
     action: Extract<DriveUndoAction, { kind: 'rename' }>,
-    laterActions: readonly DriveUndoAction[]
+    laterActions: readonly DriveUndoAction[],
+    originalIndex: number
   ): Promise<DriveUndoResult> => {
     if (hasNewerActionForEntity(laterActions, 'rename', action.entity.id)) {
       return { status: 'skipped', action };
@@ -162,7 +180,7 @@ export function createDriveUndoManager(
       return { status: 'skipped', action };
     }
     if (!outcome) {
-      setStack((current) => pushUndoAction(current, action));
+      setStack((current) => reinsertAtIndex(current, action, originalIndex));
       return { status: 'failed', action };
     }
     return { status: 'undone', action };
@@ -170,17 +188,20 @@ export function createDriveUndoManager(
 
   const executeUndo = async (
     action: DriveUndoAction,
-    laterActions: readonly DriveUndoAction[]
+    laterActions: readonly DriveUndoAction[],
+    originalIndex: number
   ): Promise<DriveUndoResult> => {
     setIsUndoing(true);
     try {
       if (action.kind === 'move') {
-        return await executeMoveUndo(action, laterActions);
+        return await executeMoveUndo(action, laterActions, originalIndex);
       }
-      if (action.kind === 'trash') return await executeTrashUndo(action);
-      return await executeRenameUndo(action, laterActions);
+      if (action.kind === 'trash') {
+        return await executeTrashUndo(action, originalIndex);
+      }
+      return await executeRenameUndo(action, laterActions, originalIndex);
     } catch {
-      setStack((current) => pushUndoAction(current, action));
+      setStack((current) => reinsertAtIndex(current, action, originalIndex));
       return { status: 'failed', action };
     } finally {
       setIsUndoing(false);
@@ -231,10 +252,11 @@ export function createDriveUndoManager(
 
     undoLatest: async () => {
       if (isUndoing()) return { status: 'busy' };
-      const { action, rest } = popLatestUndoAction(stack());
+      const current = stack();
+      const { action, rest } = popLatestUndoAction(current);
       if (!action) return { status: 'empty' };
       setStack(rest);
-      return executeUndo(action, []);
+      return executeUndo(action, [], rest.length);
     },
 
     undoById: async (id) => {
@@ -245,7 +267,11 @@ export function createDriveUndoManager(
       if (!action) return { status: 'empty' };
       const laterActions = index >= 0 ? current.slice(index + 1) : [];
       setStack(rest);
-      return executeUndo(action, laterActions);
+      return executeUndo(
+        action,
+        laterActions,
+        index >= 0 ? index : rest.length
+      );
     },
 
     clear: () => {

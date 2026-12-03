@@ -15,6 +15,11 @@ import {
   type DriveModifiedPresetId,
   isDriveCreatorPreset,
 } from '../core/drive-filters';
+import {
+  DRIVE_SHARE_SOURCE_FACET_ID,
+  type DriveShareScope,
+  driveShareScopeFromFacet,
+} from '../core/drive-share-provenance';
 
 export type DriveFilterGroupId =
   | 'type'
@@ -23,7 +28,7 @@ export type DriveFilterGroupId =
   | 'tags'
   | 'scope';
 
-export const DRIVE_TYPE_FILTER_OPTIONS = [
+const LEGACY_TYPE_FILTER_OPTIONS = [
   { id: 'database', label: 'Database', type: 'database' },
   { id: 'form', label: 'Form', type: 'form' },
   { id: 'doc-markdown', label: 'Markdown', type: 'md' },
@@ -38,6 +43,72 @@ export const DRIVE_TYPE_FILTER_OPTIONS = [
   { id: 'doc-skill', label: 'Skills', type: 'skill' },
   { id: 'file-other', label: 'Other', type: 'files' },
 ] as const;
+
+export function driveTypeFilterOptions() {
+  return [
+    {
+      id: 'database',
+      label: t('drive.filterTypeDatabase'),
+      type: 'database' as const,
+    },
+    { id: 'form', label: t('drive.filterTypeForm'), type: 'form' as const },
+    {
+      id: 'doc-markdown',
+      label: t('drive.filterTypeMarkdown'),
+      type: 'md' as const,
+    },
+    {
+      id: 'doc-canvas',
+      label: t('drive.filterTypeCanvas'),
+      type: 'canvas' as const,
+    },
+    {
+      id: 'doc-spreadsheet',
+      label: t('drive.filterTypeSpreadsheet'),
+      type: 'spreadsheet' as const,
+    },
+    {
+      id: 'file-code',
+      label: t('drive.filterTypeCode'),
+      type: 'code' as const,
+    },
+    {
+      id: 'file-image',
+      label: t('drive.filterTypeImages'),
+      type: 'image' as const,
+    },
+    {
+      id: 'file-pdf',
+      label: t('drive.filterTypePdfs'),
+      type: 'pdf' as const,
+    },
+    {
+      id: 'file-docx',
+      label: t('drive.filterTypeDocx'),
+      type: 'write' as const,
+    },
+    {
+      id: 'file-video',
+      label: t('drive.filterTypeVideos'),
+      type: 'video' as const,
+    },
+    {
+      id: 'doc-snippet',
+      label: t('drive.filterTypeSnippets'),
+      type: 'snippet' as const,
+    },
+    {
+      id: 'doc-skill',
+      label: t('drive.filterTypeSkills'),
+      type: 'skill' as const,
+    },
+    {
+      id: 'file-other',
+      label: t('drive.filterTypeOther'),
+      type: 'files' as const,
+    },
+  ] as const;
+}
 
 export function driveModifiedFilterOptions(): readonly {
   id: DriveModifiedPresetId;
@@ -84,6 +155,11 @@ export function useDriveFilters() {
     return location.kind === 'tab' && location.tab === 'recent';
   });
 
+  const isShared = createMemo(() => {
+    const location = state.value().location;
+    return location.kind === 'tab' && location.tab === 'shared';
+  });
+
   // Only the redesign names creators by contact; flag-off Drive keeps its
   // lookups as they were.
   const nonPresetCreatorIds = createMemo(() =>
@@ -109,7 +185,7 @@ export function useDriveFilters() {
         groups.push({
           id: 'type',
           label: 'Type',
-          options: DRIVE_TYPE_FILTER_OPTIONS.map((option) => ({
+          options: LEGACY_TYPE_FILTER_OPTIONS.map((option) => ({
             id: option.id,
             label: option.label,
             icon: () => <EntityIcon targetType={option.type} size="xs" />,
@@ -150,31 +226,37 @@ export function useDriveFilters() {
       groups.push({
         id: 'type',
         label: t('drive.filterTypeLabel'),
-        options: DRIVE_TYPE_FILTER_OPTIONS.map((option) => ({
+        options: driveTypeFilterOptions().map((option) => ({
           id: option.id,
           label: option.label,
           icon: () => <EntityIcon targetType={option.type} size="xs" />,
         })),
       });
 
+      const creatorPresets = [
+        ...(isShared()
+          ? []
+          : [
+              {
+                id: DRIVE_CREATOR_PRESET_ME,
+                label: t('drive.filterCreatedByMe'),
+              },
+            ]),
+        {
+          id: DRIVE_CREATOR_PRESET_MY_AGENTS,
+          label: t('drive.filterCreatedByMyAgents'),
+        },
+        {
+          id: DRIVE_CREATOR_PRESET_TEAM_AGENTS,
+          label: t('drive.filterCreatedByTeamAgents'),
+        },
+      ];
+
       groups.push({
         id: 'created-by',
         label: t('drive.filterCreatorLabel'),
         searchPlaceholder: t('drive.filterPeopleSearchPlaceholder'),
-        options: [
-          {
-            id: DRIVE_CREATOR_PRESET_ME,
-            label: t('drive.filterCreatedByMe'),
-          },
-          {
-            id: DRIVE_CREATOR_PRESET_MY_AGENTS,
-            label: t('drive.filterCreatedByMyAgents'),
-          },
-          {
-            id: DRIVE_CREATOR_PRESET_TEAM_AGENTS,
-            label: t('drive.filterCreatedByTeamAgents'),
-          },
-        ],
+        options: creatorPresets,
         createSource: useContactFilterOptions,
       });
 
@@ -273,11 +355,27 @@ export function useDriveFilters() {
     }
   };
 
+  const shareScope = () =>
+    driveShareScopeFromFacet(state.value().facets[DRIVE_SHARE_SOURCE_FACET_ID]);
+
+  const setShareScope = (next: DriveShareScope) => {
+    const existing = state.value().facets[DRIVE_SHARE_SOURCE_FACET_ID] ?? [];
+    for (const id of existing) {
+      if (id !== next) {
+        state.setFacetSelected(DRIVE_SHARE_SOURCE_FACET_ID, id, false);
+      }
+    }
+    if (next !== 'all' && !existing.includes(next)) {
+      state.setFacetSelected(DRIVE_SHARE_SOURCE_FACET_ID, next, true);
+    }
+  };
+
   const activeCount = () => {
     const { facets, scope } = state.value();
 
-    const facetCount = Object.values(facets).reduce(
-      (count, ids) => count + ids.length,
+    const facetCount = Object.entries(facets).reduce(
+      (count, [facetId, ids]) =>
+        facetId === DRIVE_SHARE_SOURCE_FACET_ID ? count : count + ids.length,
       0
     );
 
@@ -288,7 +386,10 @@ export function useDriveFilters() {
     groups,
     tagGroup,
     isRecent,
+    isShared,
     creatorLabel,
+    shareScope,
+    setShareScope,
     isSelected,
     selectedIds: (group: DriveFilterGroupId) =>
       group === 'scope'
