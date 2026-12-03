@@ -68,13 +68,29 @@ for (const layout of LAYOUTS) {
       await page.route('https://**', (route) => route.abort());
       await page.route(
         (url) => url.pathname.endsWith('/crm/contacts/by-email'),
+        (route) => {
+          const email = new URL(route.request().url()).searchParams.get(
+            'email'
+          );
+          if (email === 'kai@example.com')
+            return route.fulfill({ status: 500 });
+          return route.fulfill({
+            json:
+              email === 'pat@example.com'
+                ? { contact: { id: '01a239bd-1c42-7baf-8000-000000000004' } }
+                : { contact: null },
+          });
+        }
+      );
+      await page.route(
+        (url) => url.pathname.endsWith('/crm/companies/by-domain'),
         (route) =>
           route.fulfill({
             json:
-              new URL(route.request().url()).searchParams.get('email') ===
-              'pat@example.com'
-                ? { contact: { id: '01a239bd-1c42-7baf-8000-000000000004' } }
-                : { contact: null },
+              new URL(route.request().url()).searchParams.get('domain') ===
+              'harbor.example'
+                ? { company: { id: '01a239bd-1c42-7baf-8000-000000000005' } }
+                : { company: null },
           })
       );
       await page.goto(`${fixture}${layout.query}`);
@@ -93,11 +109,16 @@ for (const layout of LAYOUTS) {
           'company',
           '01a239bd-1c42-7baf-8000-000000000003',
         ],
-        // A chip without a CRM id finds the person by address.
+        // A chip without a CRM id finds the record by address.
         [
           'Person without a CRM id',
           'contact',
           '01a239bd-1c42-7baf-8000-000000000004',
+        ],
+        [
+          'Company without a CRM id',
+          'company',
+          '01a239bd-1c42-7baf-8000-000000000005',
         ],
       ] as const;
       for (const [label, type, id] of expected) {
@@ -114,6 +135,20 @@ for (const layout of LAYOUTS) {
       await expect(chip('Company without a domain')).toHaveText(
         'Harbor Supply'
       );
+
+      // An address no record has, or a lookup that fails, says so and opens
+      // nothing.
+      await page.locator('#opened').evaluate((output) => {
+        output.textContent = '';
+      });
+      await chip('Person not in the CRM').click();
+      await page.mouse.move(0, 0);
+      await expect(
+        page.getByText('This person isn’t in your CRM.')
+      ).toBeVisible();
+      await chip('Person whose lookup fails').click();
+      await expect(page.getByText('Couldn’t open this person.')).toBeVisible();
+      await expect(opened).toHaveText('');
     });
 
     test(`a long contact mention fits the message on ${layout.name}`, async ({

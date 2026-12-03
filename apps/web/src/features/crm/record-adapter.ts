@@ -6,7 +6,6 @@ import { useQuickAccess } from '@core/context/quickAccess/context';
 import { toCrmContactItem } from '@core/context/quickAccess/crm-contacts';
 import { contactUserItem } from '@core/context/quickAccess/person-items';
 import { debouncedDependent } from '@core/util/debounce';
-import { throwOnErr } from '@core/util/result';
 import { isCrmContactEntity } from '@entity/types/entity';
 import { createContactAliasWindow } from '@queries/contacts/alias-window';
 import { queryReadyGate } from '@queries/gate';
@@ -16,9 +15,12 @@ import {
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
 import { useQueryClient } from '@tanstack/solid-query';
+import { errAsync, type ResultAsync } from 'neverthrow';
 import { type Accessor, createMemo } from 'solid-js';
+import type { CrmRecordTarget } from './core/record';
 import {
   type CrmContactMention,
+  type CrmMentionLookupError,
   findCrmMentionRecordByAddress,
 } from './mention-record';
 import { createContactDiscovery } from './primitives/contact-discovery';
@@ -26,6 +28,7 @@ import { useSetCompanyHiddenMutation as createHiddenMutation } from './queries/c
 import { useCrmContactsQuery } from './queries/contact-suggestions';
 import { useCrmContactByEmailQuery as createContactByEmailQuery } from './queries/contacts';
 import { toCrmContactEntity } from './queries/graphql';
+import { crmMentionLookup } from './queries/mention-lookup';
 
 /** CRM record capabilities used by app-wide entity actions and user cards. */
 export function useSetCompanyHiddenMutation() {
@@ -47,22 +50,18 @@ export function useCrmContactByEmailQuery(
   );
 }
 
-/** A contact chip without a CRM id, resolved against the team's CRM. */
-export function findContactMentionRecord(mention: CrmContactMention) {
-  return findCrmMentionRecordByAddress(mention, {
-    contactByEmail: async (email) =>
-      (
-        await throwOnErr(() =>
-          storageServiceClient.getContactByEmail({ email })
-        )
-      ).contact?.id,
-    companyByDomain: async (domain) =>
-      (
-        await throwOnErr(() =>
-          storageServiceClient.getCompanyByDomain({ domain })
-        )
-      ).company?.id,
-  });
+/**
+ * A contact chip without a CRM id, resolved against the team's CRM; a member
+ * without CRM access is refused before asking.
+ */
+export function findContactMentionRecord(
+  mention: CrmContactMention
+): ResultAsync<CrmRecordTarget | undefined, CrmMentionLookupError> {
+  if (!crmAccessAllowed()) return errAsync({ kind: 'crm-access-denied' });
+  return findCrmMentionRecordByAddress(
+    mention,
+    crmMentionLookup({ storage: storageServiceClient })
+  ).mapErr(() => ({ kind: 'lookup-failed' }));
 }
 
 export { materializeCachedGraphqlCrmContacts } from './queries/graphql';

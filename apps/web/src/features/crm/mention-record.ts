@@ -1,3 +1,4 @@
+import { okAsync, type ResultAsync } from 'neverthrow';
 import { validate as isUuid } from 'uuid';
 import type { CrmRecordTarget } from './core/record';
 
@@ -8,10 +9,15 @@ export type CrmContactMention = {
   isCompany: boolean;
 };
 
-/** Team CRM lookups, answering a record id or nothing. */
-export type CrmMentionLookup = {
-  contactByEmail: (email: string) => Promise<string | undefined>;
-  companyByDomain: (domain: string) => Promise<string | undefined>;
+/** Why a chip without a CRM id could not be looked up. */
+export type CrmMentionLookupError =
+  | { kind: 'crm-access-denied' }
+  | { kind: 'lookup-failed' };
+
+/** Team CRM lookups, answering a record id, nothing, or a failed request. */
+export type CrmMentionLookup<E> = {
+  contactByEmail: (email: string) => ResultAsync<string | undefined, E>;
+  companyByDomain: (domain: string) => ResultAsync<string | undefined, E>;
 };
 
 /** The record a chip names by its CRM id. */
@@ -29,16 +35,29 @@ export function crmMentionRecord(
  * Chips written before contacts had CRM ids carry the person's address (or
  * the company's `@domain`) in place of an id, which only a lookup resolves.
  */
-export async function findCrmMentionRecordByAddress(
+export function findCrmMentionRecordByAddress<E>(
   mention: CrmContactMention,
-  lookup: CrmMentionLookup
-): Promise<CrmRecordTarget | undefined> {
-  const address = mention.emailOrDomain.trim();
-  if (!address) return;
+  lookup: CrmMentionLookup<E>
+): ResultAsync<CrmRecordTarget | undefined, E> {
+  const address = mentionAddress(mention);
+  if (!address) return okAsync(undefined);
   if (mention.isCompany) {
-    const id = await lookup.companyByDomain(address.replace(/^@/, ''));
-    return id ? { type: 'company', id } : undefined;
+    return lookup
+      .companyByDomain(address.replace(/^@/, ''))
+      .map((id) => (id ? { type: 'company', id } : undefined));
   }
-  const id = await lookup.contactByEmail(address);
-  return id ? { type: 'contact', id } : undefined;
+  return lookup
+    .contactByEmail(address)
+    .map((id) => (id ? { type: 'contact', id } : undefined));
+}
+
+/** The chip's address, or its id when that is the address it was written with. */
+function mentionAddress(mention: CrmContactMention): string | undefined {
+  const address =
+    mention.emailOrDomain.trim() ||
+    (isUuid(mention.contactId) ? '' : mention.contactId.trim());
+  const looksLikeOne = mention.isCompany
+    ? address.includes('.')
+    : address.includes('@');
+  return looksLikeOne ? address : undefined;
 }

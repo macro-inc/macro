@@ -1,3 +1,4 @@
+import { errAsync, okAsync } from 'neverthrow';
 import { describe, expect, it } from 'vitest';
 import {
   type CrmMentionLookup,
@@ -7,16 +8,20 @@ import {
 
 const id = '01a239bd-1c42-7baf-8000-000000000001';
 
-function lookups(found: { contact?: string; company?: string } = {}) {
+function lookups(
+  found: { contact?: string; company?: string; fails?: boolean } = {}
+) {
   const asked: string[] = [];
-  const lookup: CrmMentionLookup = {
-    contactByEmail: async (email) => {
+  const answer = (value: string | undefined) =>
+    found.fails ? errAsync('offline') : okAsync(value);
+  const lookup: CrmMentionLookup<string> = {
+    contactByEmail: (email) => {
       asked.push(`email:${email}`);
-      return found.contact;
+      return answer(found.contact);
     },
-    companyByDomain: async (domain) => {
+    companyByDomain: (domain) => {
       asked.push(`domain:${domain}`);
-      return found.company;
+      return answer(found.company);
     },
   };
   return { lookup, asked };
@@ -41,24 +46,55 @@ describe('contact chip records', () => {
       isCompany: true,
     };
     expect(crmMentionRecord(mention)).toBeUndefined();
-    await expect(
-      findCrmMentionRecordByAddress(mention, lookup)
-    ).resolves.toEqual({ type: 'company', id });
+    const found = await findCrmMentionRecordByAddress(mention, lookup);
+    expect(found._unsafeUnwrap()).toEqual({ type: 'company', id });
     expect(asked).toEqual(['domain:acme.example']);
+  });
+
+  it('reads the address from the id when the chip has none of its own', async () => {
+    const { lookup, asked } = lookups({ contact: id });
+    const found = await findCrmMentionRecordByAddress(
+      { contactId: 'pat@example.com', emailOrDomain: '', isCompany: false },
+      lookup
+    );
+    expect(found._unsafeUnwrap()).toEqual({ type: 'contact', id });
+    expect(asked).toEqual(['email:pat@example.com']);
   });
 
   it('finds nothing for an address no record has', async () => {
     const { lookup, asked } = lookups();
-    await expect(
-      findCrmMentionRecordByAddress(
-        {
-          contactId: 'pat@example.com',
-          emailOrDomain: 'pat@example.com',
-          isCompany: false,
-        },
-        lookup
-      )
-    ).resolves.toBeUndefined();
+    const found = await findCrmMentionRecordByAddress(
+      {
+        contactId: 'pat@example.com',
+        emailOrDomain: 'pat@example.com',
+        isCompany: false,
+      },
+      lookup
+    );
+    expect(found._unsafeUnwrap()).toBeUndefined();
     expect(asked).toEqual(['email:pat@example.com']);
+  });
+
+  it('asks nothing for a chip with no address', async () => {
+    const { lookup, asked } = lookups({ contact: id });
+    const found = await findCrmMentionRecordByAddress(
+      { contactId: 'person', emailOrDomain: 'Pat Lee', isCompany: false },
+      lookup
+    );
+    expect(found._unsafeUnwrap()).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+
+  it('reports a lookup that fails', async () => {
+    const { lookup } = lookups({ fails: true });
+    const found = await findCrmMentionRecordByAddress(
+      {
+        contactId: 'pat@example.com',
+        emailOrDomain: 'pat@example.com',
+        isCompany: false,
+      },
+      lookup
+    );
+    expect(found._unsafeUnwrapErr()).toBe('offline');
   });
 });

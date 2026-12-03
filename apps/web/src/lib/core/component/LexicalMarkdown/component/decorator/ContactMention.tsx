@@ -16,6 +16,7 @@ import { cn } from '@ui';
 import { COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND } from 'lexical';
 import { createSignal, Show, useContext } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { match } from 'ts-pattern';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { floatWithElement } from '../../directive/floatWithElement';
 import { autoRegister } from '../../plugins';
@@ -46,23 +47,37 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
       openWithSplit(record, { preferNewSplit });
       return;
     }
-    fireAndForget(
-      (async () => {
-        const found = await findContactMentionRecord(props);
-        if (found) {
-          openWithSplit(found, { preferNewSplit });
-          return;
-        }
-        toast.failure(
-          t(
-            props.isCompany
-              ? 'crm.mentionCompanyNotFound'
-              : 'crm.mentionContactNotFound'
+    fireAndForget(openByAddress(preferNewSplit), 'contact-mention');
+  };
+
+  const openByAddress = async (preferNewSplit: boolean) => {
+    const found = await findContactMentionRecord(props);
+    if (found.isErr()) {
+      toast.failure(
+        match(found.error)
+          .with({ kind: 'crm-access-denied' }, () => t('crm.accessDenied'))
+          .with({ kind: 'lookup-failed' }, () =>
+            t(
+              props.isCompany
+                ? 'crm.mentionCompanyLookupFailed'
+                : 'crm.mentionContactLookupFailed'
+            )
           )
-        );
-      })(),
-      'contact-mention'
-    );
+          .exhaustive()
+      );
+      return;
+    }
+    if (!found.value) {
+      toast.failure(
+        t(
+          props.isCompany
+            ? 'crm.mentionCompanyNotFound'
+            : 'crm.mentionContactNotFound'
+        )
+      );
+      return;
+    }
+    openWithSplit(found.value, { preferNewSplit });
   };
 
   const displayName = () => contactMentionDisplayName(props);

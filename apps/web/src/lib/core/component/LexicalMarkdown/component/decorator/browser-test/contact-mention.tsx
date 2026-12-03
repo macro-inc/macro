@@ -9,6 +9,8 @@ import type {
   SplitContent,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
+import { UserContextProvider } from '@core/context/user';
 import type { MessageData } from '@core/messages/types';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
@@ -44,6 +46,18 @@ const MESSAGES = [
     // Written before contacts had CRM ids: the address stands in for one.
     label: 'Person without a CRM id',
     content: `Thank ${contact({ contactId: 'pat@example.com', name: 'Pat Lee', emailOrDomain: 'pat@example.com', isCompany: false })} for the intro`,
+  },
+  {
+    label: 'Company without a CRM id',
+    content: `Visit ${contact({ contactId: '@harbor.example', name: 'Harbor', emailOrDomain: '@harbor.example', isCompany: true })} next week`,
+  },
+  {
+    label: 'Person not in the CRM',
+    content: `Meet ${contact({ contactId: 'sam@example.com', name: 'Sam Ito', emailOrDomain: 'sam@example.com', isCompany: false })} first`,
+  },
+  {
+    label: 'Person whose lookup fails',
+    content: `Ask ${contact({ contactId: 'kai@example.com', name: 'Kai Moss', emailOrDomain: 'kai@example.com', isCompany: false })} later`,
   },
 ];
 
@@ -116,6 +130,9 @@ function Fixture() {
               </For>
               <output id="opened" aria-label="Opened split" />
             </main>
+            <UserContextProvider>
+              <ToastRegion />
+            </UserContextProvider>
           </StaticMarkdownContext>
         </QueryClientProvider>
       </PosthogProvider>
