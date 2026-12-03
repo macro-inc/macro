@@ -116,6 +116,16 @@ test('recording is on by default and can be turned off, which turns the notice o
   await page.reload();
   await expect(recordCalls(page)).not.toBeChecked(PAGE_READY);
   await expect(tellPeople(page)).toBeDisabled();
+
+  // The notice choice was kept for when recording comes back on.
+  await recordCalls(page).click({ force: true });
+  await expect(recordCalls(page)).toBeChecked();
+  await expect(tellPeople(page)).toBeEnabled();
+  await expect(tellPeople(page)).toBeChecked();
+  expect(backend.saved.at(-1)).toEqual({
+    recordingEnabled: true,
+    participantNotice: true,
+  });
 });
 
 test('a failed save puts the switch back and says so', async ({ page }) => {
