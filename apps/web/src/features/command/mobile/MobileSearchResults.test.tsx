@@ -1697,7 +1697,7 @@ it.each([
 ])(
   'shows full-text results when $action while the name results read their query',
   ({ run }) => {
-    mocks.entitySearchQuery = undefined;
+    mocks.entitySearchQuery = undefined as Accessor<string> | undefined;
     render(() => (
       <>
         <MobileSearchInput />
