@@ -129,15 +129,22 @@ it('connects a new account when the person has no inbox', () => {
 });
 
 /** What Connect calendar starts while the inbox list is still loading. */
-async function startedWhileLoading(refetched: { links: Link[] } | undefined) {
+async function startedWhileLoading(
+  refetched: { links: Link[] } | undefined,
+  viewerAfterWait = VIEWER
+) {
   const started: unknown[] = [];
+  let viewer = VIEWER;
   await connectCalendar(
     {
       isPending: true,
       data: undefined,
-      refetch: async () => ({ data: refetched }),
+      refetch: async () => {
+        viewer = viewerAfterWait;
+        return { data: refetched };
+      },
     },
-    VIEWER,
+    () => viewer,
     async (options) => {
       started.push(options);
       return undefined;
@@ -166,4 +173,13 @@ it("connects another account when the inbox list can't be read", async () => {
   expect(await startedWhileLoading(undefined)).toEqual([
     { scopes: 'gmail_and_calendar', purpose: 'calendar' },
   ]);
+});
+
+it("never reconnects the previous viewer's inbox when the viewer changes during the wait", async () => {
+  expect(
+    await startedWhileLoading(
+      { links: [link({ needs_calendar_permission: true })] },
+      'macro|next@example.com'
+    )
+  ).toEqual([{ scopes: 'gmail_and_calendar', purpose: 'calendar' }]);
 });

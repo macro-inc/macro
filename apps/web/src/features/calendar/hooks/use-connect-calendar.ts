@@ -47,7 +47,7 @@ export function connectCalendarOptions(
 /** Starts {@link connectCalendarOptions} for the viewer's inboxes. */
 export async function connectCalendar(
   linksQuery: EmailLinksSource,
-  userId: string | undefined,
+  userId: () => string | undefined,
   startAddInbox: StartAddInbox
 ) {
   // Without the current list, an inbox without calendar access would read
@@ -55,8 +55,10 @@ export async function connectCalendar(
   const links = queryReadyGate(linksQuery)
     ? linksQuery.data.links
     : (await linksQuery.refetch()).data?.links;
+  // Read after the wait: a viewer who changed meanwhile owns none of the
+  // previous viewer's inboxes, so nothing of theirs is reconnected.
   return startAddInbox({
-    ...connectCalendarOptions(links ?? [], userId),
+    ...connectCalendarOptions(links ?? [], userId()),
     purpose: 'calendar',
   });
 }
@@ -66,5 +68,5 @@ export function useConnectCalendar() {
   const linksQuery = useEmailLinksQuery();
   const userId = useUserId();
   const startAddInbox = useAddInboxFlow();
-  return () => connectCalendar(linksQuery, userId(), startAddInbox);
+  return () => connectCalendar(linksQuery, userId, startAddInbox);
 }
