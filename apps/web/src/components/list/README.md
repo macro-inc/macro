@@ -102,9 +102,11 @@ again), unless it sits in one of the list's item rows (`role` row, treeitem or
 option, or an `li`): a button there that a click left focused, such as the
 row's checkbox, still leaves Enter to the list. Mark a button inside a row that
 must answer Enter itself (a Retry on a row that loads more) `data-owns-enter`.
-Moving the highlight with the arrows, j/k, Home or End, at either end or held
-while a page loads, and extending the selection with Shift+Arrow, bring the
-keyboard back into `element`, so Enter opens the item the highlight lands on.
+Moving the highlight with the arrows, j/k, Home or End, and extending the
+selection with Shift+Arrow, bring the keyboard back into `element`, so Enter
+opens the item the highlight lands on. A key that moves nothing (at either end,
+or held while a page loads) does so only from a button or link beside the list:
+content such as an open preview keeps the keyboard, and its own keys with it.
 A list's own `activation.shouldHandleKeyEvent` takes
 precedence (Mail, Agents, Notifications); a list without either keeps Enter over
 every control in its scope.

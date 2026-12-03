@@ -117,6 +117,44 @@ for (const { list, name, element, control } of LISTS) {
   });
 }
 
+for (const { end, keys } of [
+  { end: 'first', keys: ['k', 'Home', 'ArrowUp'] },
+  { end: 'last', keys: ['j', 'End', 'ArrowDown'] },
+]) {
+  test(`Home: on the ${end} row, ${keys.join(', ')} leave the keyboard in the preview beside the list, and its own keys still reach it`, async ({
+    page,
+  }) => {
+    const { pressed } = await open(page, 'home');
+    if (end === 'last') {
+      await page.getByRole('grid', { name: 'Home' }).focus();
+      await page.keyboard.press('End');
+    }
+    const preview = page.getByRole('region', { name: 'Preview' });
+    await preview.getByText('Three messages in this thread').click();
+    await expect(preview).toBeFocused();
+
+    for (const key of keys) {
+      await page.keyboard.press(key);
+      await expect(preview).toBeFocused();
+    }
+    await page.keyboard.press('n');
+    await expect(pressed).toHaveText('Next message');
+  });
+}
+
+test('Home: an arrow that moves the highlight from the preview brings the keyboard into the list', async ({
+  page,
+}) => {
+  const { opened } = await open(page, 'home');
+  const preview = page.getByRole('region', { name: 'Preview' });
+  await preview.getByText('Three messages in this thread').click();
+
+  await page.keyboard.press('j');
+  await expect(page.getByRole('grid', { name: 'Home' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(opened).toHaveText('Hiring plan');
+});
+
 for (const list of ['tasks', 'reviews']) {
   test(`${list}: Enter on a row's checkbox that a click left focused still opens the item`, async ({
     page,

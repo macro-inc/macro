@@ -5,7 +5,7 @@ import { HOTKEY_PRIORITY_HIGH } from '@core/hotkey/types';
 import { isScopeInActiveBranch } from '@core/hotkey/utils';
 import { type Accessor, onCleanup } from 'solid-js';
 import type { ListController } from './create-list-controller';
-import type { ListItemResult, ListNavigationOptions } from './types';
+import type { ListItemResult, ListKey, ListNavigationOptions } from './types';
 
 /** Minimal scrolling contract implemented by virtualized list handles. */
 export type ListScrollHandle = {
@@ -105,10 +105,9 @@ const ITEM_ROW = '[role="row"], [role="treeitem"], [role="option"], li';
  * more) answers Enter itself.
  */
 function listKeepsEnter(
-  event: KeyboardEvent | undefined,
+  target: EventTarget | null | undefined,
   element: HTMLElement | undefined
 ) {
-  const target = event?.target;
   if (!(target instanceof Element)) return true;
   if (!target.closest('button, a[href]')) return true;
   if (target.closest('[role="columnheader"], [data-owns-enter]')) return false;
@@ -137,12 +136,16 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   };
 
   // The keyboard follows the highlight, so Enter opens the item it lands on,
-  // not the button that had focus, even when an arrow at either end of the
-  // list, or one held while a page loads, leaves the highlight where it was.
-  const bringKeyboardIn = () => {
-    if (list.focus.key() !== undefined) {
-      options.element?.()?.focus({ preventScroll: true });
-    }
+  // not the button that had focus. When nothing moved (an arrow at either end
+  // of the list, or one held while a page loads), only a button or link beside
+  // the list hands it over: content such as an open preview keeps it, and its
+  // own keys with it.
+  const bringKeyboardIn = (moved: boolean) => {
+    if (list.focus.key() === undefined) return;
+    const element = options.element?.();
+    if (!element) return;
+    if (!moved && listKeepsEnter(document.activeElement, element)) return;
+    element.focus({ preventScroll: true });
   };
 
   const finishNavigation = (result: ListItemResult<TItem>) => {
@@ -157,12 +160,13 @@ export function useListInteractions<TItem, TMetadata = unknown>(
         current: list.focus.result(),
       }) === false
     ) {
-      bringKeyboardIn();
+      bringKeyboardIn(false);
       return true;
     }
 
+    const before = list.focus.key();
     const result = list.navigate.by(offset, options.navigation?.move);
-    bringKeyboardIn();
+    bringKeyboardIn(list.focus.key() !== before);
     options.navigation?.onNavigate?.({
       kind: 'move',
       direction: offset,
@@ -175,8 +179,9 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   };
 
   const first = () => {
+    const before = list.focus.key();
     const result = list.navigate.toFirst(options.navigation?.first);
-    bringKeyboardIn();
+    bringKeyboardIn(list.focus.key() !== before);
     options.navigation?.onNavigate?.({ kind: 'first', result });
     if (!result) return false;
 
@@ -185,8 +190,9 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   };
 
   const last = () => {
+    const before = list.focus.key();
     const result = list.navigate.toLast(options.navigation?.last);
-    bringKeyboardIn();
+    bringKeyboardIn(list.focus.key() !== before);
     options.navigation?.onNavigate?.({ kind: 'last', result });
     if (!result) return false;
 
@@ -211,8 +217,12 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   const extendSelection = (offset: 1 | -1) => {
     const currentKey = list.focus.key();
     if (currentKey === undefined) return false;
-    bringKeyboardIn();
+    const extended = extendSelectionFrom(currentKey, offset);
+    bringKeyboardIn(list.focus.key() !== currentKey);
+    return extended;
+  };
 
+  const extendSelectionFrom = (currentKey: ListKey, offset: 1 | -1) => {
     if (!list.selection.isSelectable(currentKey)) {
       const firstSelectable = list.navigate.by(
         offset,
@@ -393,7 +403,9 @@ export function useListInteractions<TItem, TMetadata = unknown>(
   const keepsEnter = (event: KeyboardEvent | undefined) => {
     const handles = options.activation?.shouldHandleKeyEvent;
     if (handles) return handles(event);
-    return options.element ? listKeepsEnter(event, options.element()) : true;
+    return options.element
+      ? listKeepsEnter(event?.target, options.element())
+      : true;
   };
 
   const open = (intent: ListInteractionActivationIntent) => {

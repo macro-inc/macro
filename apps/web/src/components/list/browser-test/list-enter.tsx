@@ -17,6 +17,7 @@ import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import {
   attachGlobalDOMScope,
+  registerHotkey,
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
@@ -166,7 +167,37 @@ function TasksPane(props: { scopeId: string }) {
   );
 }
 
-/** Home: Filter beside the grid; the sidebar tutorial sits above its rows. */
+/**
+ * The highlighted item open beside the list, with a key of its own (an email
+ * thread's n): a click on its text puts the keyboard on it, inside the pane.
+ */
+function Preview() {
+  const [attach, scopeId] = useHotkeyDOMScope('preview');
+  registerHotkey({
+    hotkey: 'n',
+    scopeId,
+    description: 'Next message',
+    keyDownHandler: () => {
+      setPressed('Next message');
+      return true;
+    },
+  });
+  return (
+    <section
+      ref={attach}
+      aria-label="Preview"
+      tabIndex={-1}
+      class="rounded-lg p-3 outline-none"
+    >
+      <p>Three messages in this thread</p>
+    </section>
+  );
+}
+
+/**
+ * Home: Filter beside the grid; the sidebar tutorial sits above its rows, and
+ * the highlighted item is open beside them.
+ */
 function HomePane(props: { scopeId: string }) {
   const [grid, setGrid] = createSignal<HTMLDivElement>();
   const list = useFixtureList(props.scopeId, grid);
@@ -184,6 +215,7 @@ function HomePane(props: { scopeId: string }) {
         <TutorialSidebarItemView {...tutorialProps} />
         <GridRows list={list} />
       </div>
+      <Preview />
     </>
   );
 }
