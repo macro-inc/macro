@@ -257,6 +257,16 @@ impl HomeWidgets for PgHomeWidgets {
         settings: &WidgetSettings,
         now: DateTime<Utc>,
     ) -> Result<(), ArtifactError> {
+        // One person's adds take turns, so two at once can't both pass the
+        // count below and keep a row the list never reads.
+        let mut tx = self.pool.begin().await.map_err(internal)?;
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended('artifact-home-widgets:' || $1, 0))",
+            user.as_ref(),
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(internal)?;
         sqlx::query!(
             r#"
             INSERT INTO artifact_home_widgets
@@ -280,9 +290,10 @@ impl HomeWidgets for PgHomeWidgets {
             now,
             i64::from(MAX_STORED_HOME_WIDGETS),
         )
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await
         .map_err(internal)?;
+        tx.commit().await.map_err(internal)?;
         Ok(())
     }
 
