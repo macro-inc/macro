@@ -443,9 +443,12 @@ scrolling the channel sideways, and the hover card wraps it whole. A chip opens
 its company or contact by the CRM id in `contactId`; a chip written before CRM
 ids carries an address there instead and is looked up by email or domain
 (`features/crm/mention-record.ts`), with a toast when nothing matches or the
-lookup fails. A company without a domain shows its name.
+lookup fails. A company without a domain shows its name. The hover card is for
+a pointer only: a finger's tap opens the chip without it, on a phone or a
+touchscreen laptop (`pointerType` touch).
 The backend-free regression mounts the real message body on desktop, a narrow
-split, and phone, and records what each chip opens:
+split, and phone, records what each chip opens, and checks that a tap never
+shows the card:
 `bunx playwright test --config src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/playwright.config.ts contact-mention.browser.e2e.ts`.
 
 A routine step's entity knobs (the real `RoutineSteps` and a `SuggestionCard`,

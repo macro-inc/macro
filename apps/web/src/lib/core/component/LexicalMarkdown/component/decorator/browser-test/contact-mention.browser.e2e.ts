@@ -99,6 +99,22 @@ for (const layout of LAYOUTS) {
           .getByRole('region', { name: label, exact: true })
           .locator('[data-contact-mention]');
       const opened = page.getByLabel('Opened split');
+      // A tap opens the record and never shows the hover card a pointer
+      // gets, not even until the next tap.
+      if (layout.touch)
+        await page.evaluate(() => {
+          new MutationObserver(() => {
+            if (document.querySelector('[data-contact-card]'))
+              document.body.dataset.hoverCardShown = 'true';
+          }).observe(document.body, { subtree: true, childList: true });
+        });
+      // Touch taps; a pointer clicks, then leaves so the chip's hover card
+      // can't cover the next one.
+      const press = async (label: string) => {
+        if (layout.touch) return chip(label).tap();
+        await chip(label).click();
+        await page.mouse.move(0, 0);
+      };
 
       const expected = [
         // A person opens by their CRM id, not their address.
@@ -122,9 +138,7 @@ for (const layout of LAYOUTS) {
         ],
       ] as const;
       for (const [label, type, id] of expected) {
-        await chip(label).click();
-        // Leave the chip, so its hover card can't cover the next one.
-        await page.mouse.move(0, 0);
+        await press(label);
         // Desktop opens a mention beside the current split; touch, in place.
         await expect(opened).toHaveText(
           JSON.stringify({ type, id, preferNewSplit: !layout.touch })
@@ -141,14 +155,35 @@ for (const layout of LAYOUTS) {
       await page.locator('#opened').evaluate((output) => {
         output.textContent = '';
       });
-      await chip('Person not in the CRM').click();
-      await page.mouse.move(0, 0);
+      await press('Person not in the CRM');
       await expect(
         page.getByText('This person isn’t in your CRM.')
       ).toBeVisible();
-      await chip('Person whose lookup fails').click();
+      await press('Person whose lookup fails');
       await expect(page.getByText('Couldn’t open this person.')).toBeVisible();
       await expect(opened).toHaveText('');
+      if (layout.touch)
+        await expect(page.locator('body')).not.toHaveAttribute(
+          'data-hover-card-shown'
+        );
+    });
+
+    test(`a finger on a touchscreen laptop gets no hover card on ${layout.name}`, async ({
+      page,
+    }) => {
+      // A phone's own taps are covered above; here the mouse is the main
+      // pointer, so only the event's pointer type says a finger touched.
+      if (layout.touch) return;
+      await page.route('https://**', (route) => route.abort());
+      await page.goto(`${fixture}${layout.query}`);
+      const chip = page
+        .getByRole('region', { name: 'Person', exact: true })
+        .locator('[data-contact-mention]');
+      await expect(chip).toBeVisible({ timeout: 30_000 });
+      // A tap fires a touch pointer's enter, then the compatibility mouse enter.
+      await chip.dispatchEvent('pointerenter', { pointerType: 'touch' });
+      await chip.dispatchEvent('mouseenter');
+      await expect(page.locator('[data-contact-card]')).toHaveCount(0);
     });
 
     test(`a long contact mention fits the message on ${layout.name}`, async ({
