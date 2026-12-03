@@ -5,7 +5,7 @@
 use super::models::EntityType;
 use crate::domain::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
-    ChannelRoleResult, CrmEntityAccess, CrmPermissionWithTeam, EmailThreadsAccess,
+    ChannelRoleResult, CrmEntityAccess, CrmPermissionWithTeam, EditAccessLevel, EmailThreadsAccess,
     EntityAccessReceipt, EntityAudience, EntityPermission, EntityShareProvenance, ImportAccess,
     RequiredPermission, TeamRole, UserTeamInfo, ViewAccessLevel,
 };
@@ -46,6 +46,19 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         user_id: &MacroUserId<Lowercase<'_>>,
         entities: &[(Uuid, EntityType)],
     ) -> impl Future<Output = Result<Vec<EntityShareProvenance>, AccessError>> + Send;
+
+    /// The people outside `viewer`'s team who can open one entity: those it
+    /// is shared with by name, and the active members of the channels it is
+    /// shared into that `viewer` is an active member of too. Agents,
+    /// deactivated accounts and `viewer` are left out; named grants first,
+    /// the newest first, at most `limit`.
+    fn get_outside_team_people(
+        &self,
+        viewer: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+        limit: u8,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
 
     /// Get the highest access level a user has for a chat.
     fn get_chat_access(
@@ -1179,4 +1192,18 @@ pub trait EntityShareProvenanceLookup: Clone + Send + Sync + 'static {
         user_id: &MacroUserId<Lowercase<'_>>,
         entities: &[(Uuid, EntityType)],
     ) -> impl Future<Output = Result<Vec<EntityShareProvenance>, AccessError>> + Send;
+}
+
+/// Lists the people outside an editor's team who can already open an entity,
+/// so they can be offered as its assignees.
+pub trait OutsideTeamPeopleLookup: Clone + Send + Sync + 'static {
+    /// The people outside the receipt's user's team who can open its entity,
+    /// as [`AccessRepository::get_outside_team_people`] lists them, at most
+    /// [`crate::domain::models::MAX_OUTSIDE_TEAM_PEOPLE`]. Only tasks and
+    /// projects (documents and initiatives) answer; other kinds are a bad
+    /// request, and a receipt without a signed-in user is unauthorized.
+    fn get_outside_team_people(
+        &self,
+        receipt: &EntityAccessReceipt<EditAccessLevel>,
+    ) -> impl Future<Output = Result<Vec<MacroUserIdStr<'static>>, AccessError>> + Send;
 }
