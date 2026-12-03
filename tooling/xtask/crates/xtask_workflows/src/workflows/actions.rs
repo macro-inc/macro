@@ -4915,6 +4915,11 @@ impl CallWebAppCheckMain {
         Self(CallJob::new("./.github/workflows/web-app-check-main.yml"))
     }
 
+    /// Passes the secret `IOS_ASC_READ_DOPPLER_TOKEN`: Doppler token for ios-release/prd_asc_read: the read-only App Store Connect key the iOS Native Check reads.
+    pub fn secret_ios_asc_read_doppler_token(self, value: impl ToString) -> Self {
+        Self(self.0.add_secret("IOS_ASC_READ_DOPPLER_TOKEN", value))
+    }
+
     /// Passes every secret the caller can read (`secrets: inherit`).
     pub fn inherit_secrets(self) -> Self {
         Self(self.0.inherit_secrets())

@@ -26,7 +26,6 @@ jobs:
     runs-on: namespace-profile-linux-small;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests' || 'sccache-ci' }}
     outputs:
       should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && 'true' || 'false' }}
-      doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
       query_data: ${{ steps.filter.outputs.query_data }}
       graphql_schema: ${{ steps.filter.outputs.graphql_schema }}
       rust_packages: ${{ steps.nextest-filter.outputs.rust_packages }}
@@ -80,13 +79,6 @@ jobs:
               - '.github/actions/teardown-nix/**'
               - '.github/actions/setup-sccache/**'
               - '.github/services-config.json'
-              - .github/workflows/code_check_cloud_storage.yml
-            doppler_candidates:
-              - '.github/services-config.json'
-              - '**/src/config.rs'
-              - '**/src/doppler_config.rs'
-              - '**/Cargo.toml'
-              - 'tooling/xtask/crates/xtask_doppler_bins/**'
               - .github/workflows/code_check_cloud_storage.yml
             graphql_schema:
               - 'static_assets/schema.graphql'

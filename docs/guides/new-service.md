@@ -98,12 +98,15 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
 ## 4. Config and secrets
 
 - Put every key the service reads into Doppler `<kebab-name>` for `dev` and `prd`,
-  with names identical to the code. The `doppler_config` CI check fails otherwise.
+  with names identical to the code, before the PR merges. The `Doppler Config
+  Check` workflow fails on `main` otherwise (it runs after merge: PR CI gets no
+  Doppler token). Run the binary locally with your own `DOPPLER_TOKEN` to check
+  first.
 - Add the keys to the shared `local/lcl_personal` config, and a `BootStubEnv`
   placeholder in `tooling/xtask/crates/xtask_local/src/local/local_env.rs` so
   `--no-doppler` still boots.
 - Add a `src/doppler_config.rs` binary like `services/contacts_service`'s so CI
-  validates your config against Doppler on every change.
+  validates your config against Doppler on every change that reaches `main`.
 
 ## 5. Service discovery
 

@@ -70,7 +70,6 @@ check	cloud_storage_tests.yml	test	test
 check	code_check_analytics_proxy.yml	test	Test
 check	code_check_cloud_storage.yml	path-check	path-check
 check	code_check_cloud_storage.yml	check	check
-check	code_check_cloud_storage.yml	doppler-config	doppler-config
 check	code_check_cloud_storage.yml	graphql-schema-compat	graphql-schema-compat
 check	code_check_conventions.yml	ast-grep	ast-grep Conventions
 check	code_check_conventions.yml	checks	Repository checks
@@ -135,6 +134,7 @@ check	desktop_windows.yml	build-windows-frontend	Build Windows frontend
 check	desktop_windows.yml	build-windows	Build Windows installer
 check	desktop_windows.yml	launch-windows	Launch Windows installer
 check	dev-deploy-alert.yml	alert	Tell Macro Alerts
+check	doppler_config_check.yml	doppler-config	Validate Doppler configs
 check	email_e2e.yml	email-e2e	Email end-to-end (${{ matrix.partition }}/3)
 check	email_e2e.yml	email-e2e-search	Email end-to-end (search)
 check	email_e2e.yml	email-e2e-known-bugs	Email end-to-end (known bugs)
@@ -175,7 +175,6 @@ check	observability_image.yml	build-image	Build observability image
 check	pr-ci.yml	start	Start
 check	pr-ci.yml	cloud-storage/path-check	Cloud Storage / path-check
 check	pr-ci.yml	cloud-storage/check	Cloud Storage / check
-check	pr-ci.yml	cloud-storage/doppler-config	Cloud Storage / doppler-config
 check	pr-ci.yml	cloud-storage/graphql-schema-compat	Cloud Storage / graphql-schema-compat
 check	pr-ci.yml	web-app/path-check	Web App / path-check
 check	pr-ci.yml	web-app/android-native-check	Web App / Android Native Check

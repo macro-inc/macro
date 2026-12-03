@@ -49,7 +49,9 @@ fn linux_job() -> Job {
         .runs_on(runners::Runner::RustCi.to_string())
         .add_step(steps::checkout(false, false))
         .add_step(steps::mount_cache_volume())
-        .add_step(steps::setup_nix_with_cache())
+        // A PR job: the Namespace /nix seed, never the S3 cache, which needs the
+        // deploy AWS keys.
+        .add_step(steps::setup_nix_with_seed())
         .add_step(steps::setup_dev_shell_named("agent-daemon"))
         .add_step(steps::configure_namespace_sccache(vars::CI_SCCACHE_NAME))
         .add_step(

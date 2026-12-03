@@ -395,6 +395,12 @@ constant (and the runner, if needed) and run `cargo x workflows`.
     and set `APPLE_DISTRIBUTION_CERTIFICATE_PATH` and its password.
 - **GitHub secrets**:
   - `IOS_RELEASE_DOPPLER_TOKEN` — a Doppler service token with read access to
-    `ios-release/prd`, used by the iOS workflows
+    `ios-release/prd`, used by the iOS release workflows. Never PR CI.
+  - `IOS_ASC_READ_DOPPLER_TOKEN` — a Doppler service token for
+    `ios-release/prd_asc_read` only, which holds a read-only App Store Connect
+    API key (`APPLE_API_KEY_ID`, `APPLE_API_ISSUER`, `APPLE_API_PRIVATE_KEY`).
+    The iOS Native Check in PR CI uses it: that job runs PR code, so it never
+    gets the release key, the distribution certificate or the rest of
+    `ios-release/prd`.
   - `POSTHOG_API_KEY` (already present) — embedded as `VITE_POSTHOG_API_KEY`
     in the release build

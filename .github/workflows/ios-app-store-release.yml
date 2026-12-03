@@ -426,17 +426,18 @@ jobs:
       - name: Fetch App Store Connect credentials from Doppler
         run: |
           set -euo pipefail
-          # Fetch the App Store Connect credentials from Doppler (ios-release/prd) —
-          # the same shape as the DMG workflow's notarization step — and hand them to
-          # later steps the way the iOS scripts expect them:
+          # Fetch the App Store Connect credentials from Doppler (ios-release/$DOPPLER_CONFIG,
+          # prd unless set) — the same shape as the DMG workflow's notarization step — and
+          # hand them to later steps the way the iOS scripts expect them:
           #   APPLE_API_KEY / APPLE_API_ISSUER            exported via GITHUB_ENV
           #   ~/.appstoreconnect/private_keys/AuthKey_<ID>.p8   the private key, where
           #     altool, tauri (APPLE_API_KEY_PATH default) and ios-app-store.mjs look
           # With IOS_DISTRIBUTION_CERTIFICATE=1 the optional Apple Distribution .p12 is
           # decoded to $RUNNER_TEMP and exported as APPLE_DISTRIBUTION_CERTIFICATE_PATH
           # / _PASSWORD for the signing step.
+          config="${DOPPLER_CONFIG:-prd}"
           if [ -z "${DOPPLER_TOKEN:-}" ]; then
-            echo "DOPPLER_TOKEN is empty: the IOS_RELEASE_DOPPLER_TOKEN secret is missing, or this is a fork PR (secrets are not available to forks; a maintainer must run the release from a branch in this repository, or add skip-ios-update if the change is non-breaking)." >&2
+            echo "DOPPLER_TOKEN is empty: the ${DOPPLER_TOKEN_SECRET:-IOS_RELEASE_DOPPLER_TOKEN} secret is missing, or this is a fork PR (secrets are not available to forks; a maintainer must run the release from a branch in this repository, or add skip-ios-update if the change is non-breaking)." >&2
             exit 1
           fi
 
@@ -445,12 +446,12 @@ jobs:
           trap 'rm -f "$secrets"' EXIT
           curl --fail --silent --show-error --retry 3 \
             --header "Authorization: Bearer $DOPPLER_TOKEN" \
-            'https://api.doppler.com/v3/configs/config/secrets/download?project=ios-release&config=prd&format=json' \
+            "https://api.doppler.com/v3/configs/config/secrets/download?project=ios-release&config=${config}&format=json" \
             > "$secrets"
 
           required() {
             jq -er --arg name "$1" '.[$name] | strings | select(length > 0)' "$secrets" \
-              || { echo "ios-release/prd is missing $1" >&2; exit 1; }
+              || { echo "ios-release/${config} is missing $1" >&2; exit 1; }
           }
           key_id=$(required APPLE_API_KEY_ID)
           issuer=$(required APPLE_API_ISSUER)
@@ -469,7 +470,7 @@ jobs:
           if [ "${IOS_DISTRIBUTION_CERTIFICATE:-}" = "1" ]; then
             certificate=$(jq -r '.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 // empty' "$secrets")
             if [ -z "$certificate" ]; then
-              echo "No APPLE_DISTRIBUTION_CERTIFICATE_BASE64 in ios-release/prd; the build will" \
+              echo "No APPLE_DISTRIBUTION_CERTIFICATE_BASE64 in ios-release/${config}; the build will" \
                 "rely on Xcode cloud signing via the API key."
               exit 0
             fi

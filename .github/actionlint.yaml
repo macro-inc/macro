@@ -18,6 +18,7 @@ self-hosted-runner:
     - namespace-profile-linux-rust-ci
     - namespace-profile-linux-rust-ci;job.priority=10
     - namespace-profile-linux-rust-ci;overrides.cache-tag=desktop-ci
+    - namespace-profile-linux-rust-ci;overrides.cache-tag=doppler-config
     - namespace-profile-linux-rust-ci;overrides.cache-tag=sccache-ci
     - namespace-profile-linux-small
     - namespace-profile-linux-small;job.priority=10

@@ -215,3 +215,31 @@ fn blobless_history_is_prepared() {
         }
     }
 }
+
+/// PR CI runs PR code, so it passes no callee every secret (`secrets:
+/// inherit`): only the web app checks get one secret, the Doppler token for
+/// the read-only App Store Connect key, and no callee reads any other.
+#[test]
+fn calls_pass_only_the_secrets_they_need() {
+    let workflow = rendered();
+    for call in CALLS {
+        let secrets = &workflow["jobs"][call.id]["secrets"];
+        if call.id == "web-app" {
+            let expected: serde_yaml::Value = serde_yaml::from_str(
+                "IOS_ASC_READ_DOPPLER_TOKEN: ${{ secrets.IOS_ASC_READ_DOPPLER_TOKEN }}",
+            )
+            .unwrap();
+            assert_eq!(secrets, &expected, "{}", call.id);
+        } else {
+            assert!(secrets.is_null(), "{} gets secrets: {secrets:?}", call.id);
+        }
+        let callee = serde_yaml::to_string(&called(call)).unwrap();
+        for line in callee.lines().filter(|line| line.contains("${{ secrets.")) {
+            assert!(
+                call.id == "web-app" && line.contains("secrets.IOS_ASC_READ_DOPPLER_TOKEN"),
+                "{} reads a secret PR CI does not pass: {line}",
+                uses(call)
+            );
+        }
+    }
+}
