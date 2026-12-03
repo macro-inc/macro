@@ -19,6 +19,7 @@ import { ReactiveMap } from '@solid-primitives/map';
 import type { Client } from '@urql/core';
 import {
   type Accessor,
+  batch as batchUpdates,
   createEffect,
   createMemo,
   createSignal,
@@ -200,6 +201,23 @@ export function createDriveShareProvenanceSource(options: {
   let generation = 0;
   let draining = false;
 
+  // One update per batch, so readers of the whole map run once per batch.
+  const setRows = (
+    entries: readonly Entry[],
+    read: (entry: Entry) => RowRead
+  ) =>
+    batchUpdates(() => {
+      for (const entry of entries) rows.set(entry.key, read(entry));
+    });
+
+  // Scans the rows once per batch change and shares the answer.
+  const isLoading = createMemo(() => {
+    for (const read of rows.values()) {
+      if (read === 'queued' || read === 'reading') return true;
+    }
+    return false;
+  });
+
   const isAsked = (key: string) => {
     const read = rows.get(key);
     return read === 'queued' || read === 'reading' || read === 'answered';
@@ -232,7 +250,7 @@ export function createDriveShareProvenanceSource(options: {
   const read = async (batch: readonly Entry[]) => {
     const current = generation;
     let settled = new Set<string>();
-    for (const entry of batch) rows.set(entry.key, 'reading');
+    setRows(batch, () => 'reading');
     try {
       const result = await fetchBatch(batch);
       if (current !== generation) return;
@@ -275,9 +293,9 @@ export function createDriveShareProvenanceSource(options: {
     } finally {
       // Read the rest again when the rows on screen next change.
       if (current === generation) {
-        for (const entry of batch) {
-          rows.set(entry.key, settled.has(entry.key) ? 'answered' : 'failed');
-        }
+        setRows(batch, (entry) =>
+          settled.has(entry.key) ? 'answered' : 'failed'
+        );
       }
     }
   };
@@ -294,8 +312,10 @@ export function createDriveShareProvenanceSource(options: {
         // Skip rows the list no longer shows; they are read when they return.
         const shown = new Set(wanted().map((entry) => entry.key));
         const batch = queued.entries.filter((entry) => shown.has(entry.key));
-        for (const entry of queued.entries)
-          if (!shown.has(entry.key)) rows.delete(entry.key);
+        batchUpdates(() => {
+          for (const entry of queued.entries)
+            if (!shown.has(entry.key)) rows.delete(entry.key);
+        });
         if (batch.length > 0) await queued.context.run(() => read(batch));
       }
     } finally {
@@ -329,7 +349,7 @@ export function createDriveShareProvenanceSource(options: {
       : Telemetry.captureContext();
     for (let start = 0; start < missing.length; start += BATCH) {
       const entries = missing.slice(start, start + BATCH);
-      for (const entry of entries) rows.set(entry.key, 'queued');
+      setRows(entries, () => 'queued');
       queue.push({ entries, context });
     }
     fireAndForget(drain(), 'drive-share-provenance');
@@ -341,12 +361,7 @@ export function createDriveShareProvenanceSource(options: {
     byKey,
     get: (entity) =>
       byKey().get(driveShareProvenanceKey(entity.type, entity.id)),
-    isLoading: () => {
-      for (const read of rows.values()) {
-        if (read === 'queued' || read === 'reading') return true;
-      }
-      return false;
-    },
+    isLoading,
     hasError: () => wanted().some((entry) => rows.get(entry.key) === 'failed'),
     refresh: () => {
       // Keep the labels on screen until their rows are read again.
