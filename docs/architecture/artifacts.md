@@ -180,11 +180,6 @@ public link's routes take no credential.
 | `GET`, `POST`, `DELETE /artifacts/{id}/consent` | view, a person in the app | Read, grant (keeping a live one) or withdraw the viewer's consent. |
 | `GET /artifacts/pins` | a person in the app | The caller's rail pins to artifacts they can still open, oldest first. |
 | `PUT`, `DELETE /artifacts/{id}/pin` | view to pin; none to unpin | Pin to or remove from the caller's rail; at most 12, 409 past it. |
-| `GET /artifacts/home-widgets` | a person in the app | The caller's Home widgets of artifacts they can still open, in order, with their settings. |
-| `PUT /artifacts/{id}/home-widget` | view, a person in the app | Add it last on the caller's Home with a scene, props and height; at most 6, 409 past it; adding one already there changes nothing. 204. |
-| `PATCH /artifacts/{id}/home-widget` | a person in the app | Replace the settings of the caller's widget; 404 when there is none, so a late save never adds one back. 204. |
-| `DELETE /artifacts/{id}/home-widget` | a person in the app | Remove it from the caller's Home. 204. |
-| `PUT /artifacts/home-widgets/order` | a person in the app | Put the caller's widgets in the order given; any not named follow. 204. |
 | `POST /artifacts/{id}/remix` | view, not a visitor | A new artifact the caller owns from the current version; see [Remix](#remix). 201. |
 | `GET /artifacts/{id}/preview` | view, not a visitor | The newest stored picture of its page, `image/webp`; 404 before the first render. See [Previews](#previews). |
 | `GET /artifacts/gallery` | signed in | The team's gallery: listed artifacts the caller can open, newest saved first; empty for someone on no team. |
@@ -205,8 +200,7 @@ The runtime routes (`inbound/runtime_router.rs`, merged into the same
 caller and refuse any program (`is_program_run`): a scoped credential, an
 account manager's, a bot, an internal caller, an agent run or code mode. So a
 page can never get a credential, grant itself consent or pin itself; the
-frame also refuses those paths before sending. Nothing but the person adds a
-widget to their own Home.
+frame also refuses those paths before sending.
 
 Bodies are limited to 32 MiB of inline base64. File contents are only ever
 returned as JSON on the API origin, never as a page: a Macro origin never
@@ -564,55 +558,18 @@ a pin whose access ended stays stored and comes back with access.
 
 ## Home widgets
 
-A person shows artifacts live on their own Home, as widgets
-(`artifact_home_widgets (user_id, document_id, position, scene, props,
-height, added_at)`, `HomeWidgets` in `runtime_ports.rs`, the runtime routes).
-They are personal: every route is `person_in_app`, so a page, an agent or a
-program never adds one for anyone, and nothing sets them for a team.
-
-- **What one shows.** The settings a document embed keeps: an optional
-  `scene`, `props` (name to string, number or boolean, checked for shape on
-  the server, `WidgetSettings`) and the page's last measured height, so Home
-  reserves the slot while the page loads. As for an embed, the app passes the
-  page only the props the version it shows declares, of their type, and opens
-  the main page when the version no longer has the scene.
-- **Who sees which.** The list shows only artifacts the person can still open
-  (one batch access query) and that are not in the trash, at most 6
-  (`MAX_HOME_WIDGETS`); a widget whose access ended stays stored and comes
-  back with access. At most 32 rows are kept per person, within what the list
-  reads. Adding needs view on the artifact; changing settings, reordering and
-  removing need none, since the widget is the person's own. A settings save
-  never adds a widget back: it answers 404 once the widget is gone.
-- **Adding.** Always the person's click: **Add to Home** in the artifact's
-  title menu (with the scene the block shows), on its chat card and on the
-  Artifacts page, and **Add widget** on desktop Home, which opens the
-  `/artifact` picker. Each then asks for the props the version declares. One
-  added from the team gallery that someone else owns is remixed first and the
-  copy added, so their later edits never run on this person's Home as them;
-  a widget of someone else's artifact offers **Remix to keep your own copy**,
-  which swaps it for the person's own copy.
-- **Desktop.** Under Home's composer, after Today and the priorities
-  (`block-artifact/views/home-widgets.tsx`, from `HomeChatStart`): each
-  widget in its own `HomeSectionBoundary`, a header with the name, the owner
-  when it is someone else, Open (full screen in the focused split, as a rail
-  pin opens) and a menu to move it or remove it, then the page through
-  `ArtifactSurface host="embed"`, as tall as its content up to 480px. Add
-  widget follows them.
-- **Touch.** Touch Home is the Notifications list: a compact **Widgets**
-  section heads its first tab (`views/mobile/home-widgets.tsx`), folded or
-  not as the person last left it. Pages take no input (`interactive={false}`)
-  and stop at 240px; a tap opens the artifact full screen. Adding and
-  removing go through the title menu.
-- **Loading.** Nothing is read or mounted until Home has painted and the
-  browser is idle (`createIdleStart`): each artifact's origin loads the page
-  runtime on its own. A page whose view is refused, or which isn't ready
-  within 8 seconds (`ArtifactSurface`'s `onLoadState`), collapses to one
-  line, "Couldn't load <name> · Remove"; Home never goes blank for a widget.
-- **Native apps.** Widgets and their add actions are web only
-  (`useHomeWidgetsAvailable`). The native navigation plugin allows only the
-  app's own origins, and WebKit asks it about iframes too, so on iOS an
-  artifact's frame is cancelled and opened in Safari. The macOS app's
-  Chromium runtime asks only about the main frame.
+A person can show an artifact live on their own Home, as a widget; Home
+widgets are [their own feature](home-widgets.md), for documents and databases
+of every kind. What is particular to an artifact: the widget keeps the
+settings a document embed keeps, an optional `scene` and `props` (checked for
+shape on the server), and the app passes the page only the props the version
+it shows declares, of their type, opening the main page when the version no
+longer has the scene. Its title menu adds it with the scene the block shows,
+and adding asks for the props the version declares. One added from the team
+gallery that someone else owns is remixed first and the copy added, so their
+later edits never run on this person's Home as them; a widget of someone
+else's artifact offers **Remix to keep your own copy**, which swaps it for
+the person's own copy.
 
 ## Sharing
 
@@ -1107,21 +1064,17 @@ around `artifact.content`
 `artifact.credential` (document id, level, scope, limited, consented) around
 `artifact.credential.request` to the authentication service,
 `artifact.consent.read`, `.grant` and `.revoke`, `artifact.pins` (stored,
-shown), `artifact.pin` and `artifact.unpin`, `artifact.home_widgets` (stored,
-shown), `artifact.home_widget.add` (document id, whether it was added),
-`.update`, `.remove` and `.reorder` (count). In the web app each page request
+shown), `artifact.pin` and `artifact.unpin`. In the web app each page request
 is an `artifact.page_request` span (kind, write, status, gesture), and each
 Present an `artifact.present` interaction (document id, whether the browser
 entered full screen). In chat, each mount of a page is an `artifact.chat`
 flow (artifact id, `artifact.chat.mount` counting remounts) over its
 `artifact.view` and `artifact.frame` phases, and the view request joins it;
 **Open beside the conversation** is an `artifact.chat.open` interaction that
-the opened artifact view joins. On Home, `home.widgets` covers loading the
-list (`home.widgets.list`) and every widget's `artifact.home_widget` flow
-(artifact id) over its `artifact.view` and `artifact.frame` phases; adding
-one is an `artifact.home_widget.add` interaction (artifact id, source,
-whether it remixed) that the remix and add requests join, and Open an
-`artifact.home_widget.open` interaction. Tokens and credentials are never recorded.
+the opened artifact view joins. On Home, adding an artifact is an
+`artifact.home_widget.add` interaction (artifact id, source, whether it
+remixed) that the remix and add requests join; Home's own widget spans are in
+[Home widgets](home-widgets.md#telemetry). Tokens and credentials are never recorded.
 
 Previews: `artifact.preview.render_round` per renderer round (claimed)
 around `artifact.preview.render_due`, then `artifact.preview.render` per

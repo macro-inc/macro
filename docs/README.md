@@ -21,6 +21,9 @@ Artifacts: [static artifacts](architecture/artifacts.md) (versions, the content
 domain, the frame and the content token) and the
 [platform design](design/artifacts-platform.md).
 
+Home: [widgets](architecture/home-widgets.md) (documents, artifacts and
+databases shown live on a person's Home).
+
 Email: [frontend architecture](architecture/email.md) and
 [backend composition and boundaries](architecture/email-backend.md).
 

@@ -21,10 +21,33 @@ Notifications title; the leading preview control restores the list. The Home
 composer remains desktop-only. Restored detail URLs stay inline when wide and
 redirect to standalone pages when folded.
 
-Artifact widgets: desktop Home shows the person's artifacts live under the
-composer, after Today and the priorities, with **Add widget** after them;
-touch Notifications shows them in a foldable **Widgets** section at the top
-of Signal. Web only. See [Artifacts on Home](artifacts.md#on-home).
+## Widgets
+
+Anyone can show documents and databases they can open live on their own
+Home, as widgets. **Add to Home** is in an item's title menu (desktop and
+touch; a database page's own **…** menu on desktop), and **Add widget** under
+desktop Home's widgets opens a picker of documents and databases. "Added to
+Home" confirms; a seventh says "Home shows at most 6 widgets. Remove one
+first." Widgets are per person and kept on the server; nobody else, and no
+agent, adds one for you. They are web only, and roll out with artifacts.
+
+Each kind shows its own way: an artifact as its live page (see
+[Artifacts on Home](artifacts.md#on-home) for its props, scenes and remix), a
+database as its table with table and view switches, a note or canvas live in
+its editor, and any other document (PDF, image, code, ...) as its preview
+card.
+
+- **Desktop Home**, under the composer (after Today and the priorities):
+  each widget has a header (name; "By <owner>" when it is someone else's;
+  Open, the ↗↙ icon, in the focused split or a new one with Shift; a **…**
+  menu with Move up, Move down and Remove from Home) over the item, at most
+  480px tall. **Add widget** follows the widgets.
+- **Touch Home** (Notifications): a **Widgets** section with a caret at the
+  top of the Signal tab, only when the person has widgets; folding it is
+  remembered. Widgets take no input, stop at 240px, and a tap opens the item.
+- Widgets start after Home has painted, at idle. An artifact page that is
+  refused or not ready within 8 seconds collapses to "Couldn't load <name> ·
+  Remove"; the other kinds show their own loading and error states.
 
 Drag existing email threads, documents, tasks, channels, Drive items or projects
 onto the Home composer to add mention context without moving the items. See

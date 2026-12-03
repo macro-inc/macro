@@ -137,30 +137,15 @@ to an artifact the person can no longer open is not shown.
 
 ## On Home
 
-Anyone who can open an artifact can show it live on their own Home: **Add to
-Home** in its title menu (desktop and touch, with the scene the block
-shows), the house button on its chat card and on each card or row of the
-Artifacts page, and **Add widget** under desktop Home's widgets, which opens
-the same picker as `/artifact`. Each asks for the props the artifact declares
+An artifact shows on Home as its live page; Home's widgets themselves are
+described in [Home widgets](home.md#widgets). What is particular to an
+artifact: **Add to Home** in its title menu adds it with the scene the block
+shows, and the house button on its chat card and on each card or row of the
+Artifacts page adds it too. Each asks for the props the artifact declares
 before adding. Adding one from the Team gallery that someone else owns
-remixes it first ("Remixed into <name>") and adds the copy. "Added to Home"
-confirms; a seventh says "Home shows at most 6 artifacts. Remove one first."
-Widgets are per person and kept on the server; nobody else, and no agent,
-adds one for you. They are web only: the native apps show none and offer no
-Add to Home.
-
-- **Desktop Home**, under the composer (after Today and the priorities):
-  each widget has a header (name; "By <owner>" and **Remix to keep your own
-  copy** when it is someone else's; Open, the ↗↙ icon, full screen in the
-  focused split; a **…** menu with Move up, Move down and Remove from Home)
-  over the live page, as tall as its content up to 480px. **Add widget**
-  follows the widgets.
-- **Touch Home** (Notifications): a **Widgets** section with a caret at the
-  top of the Signal tab, only when the person has widgets; folding it is
-  remembered. Pages take no input, stop at 240px, and a tap opens the
-  artifact full screen.
-- Widgets start after Home has painted, at idle. A page that is refused or
-  not ready within 8 seconds collapses to "Couldn't load <name> · Remove".
+remixes it first ("Remixed into <name>") and adds the copy; a widget of
+someone else's artifact offers **Remix to keep your own copy** in its header.
+Its page is as tall as its content up to Home's limit.
 
 ## Driving it
 
