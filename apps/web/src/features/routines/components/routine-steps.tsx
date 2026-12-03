@@ -66,6 +66,8 @@ type StepsContextValue = {
   unusableItems: Accessor<readonly UnusableItem[]>;
   /** Knobs a new routine from a template still needs, `<output>:<name>`. */
   missingKnobs: Accessor<readonly string[]>;
+  /** Ask AI steps, by id, whose agent a new routine still needs. */
+  missingAgents: Accessor<readonly string[]>;
 };
 
 const StepsContext = createContext<StepsContextValue>();
@@ -86,6 +88,8 @@ export type RoutineStepsProps = {
   unusableItems?: readonly UnusableItem[];
   /** Knobs a new routine from a template still needs, `<output>:<name>`. */
   missingKnobs?: readonly string[];
+  /** Ask AI steps, by id, whose agent a new routine still needs. */
+  missingAgents?: readonly string[];
 };
 
 /** What every step editor reads: slots and the AI that writes steps. */
@@ -106,6 +110,7 @@ export function StepsProvider(
         author,
         unusableItems: () => props.unusableItems ?? [],
         missingKnobs: () => props.missingKnobs ?? [],
+        missingAgents: () => props.missingAgents ?? [],
       }}
     >
       {props.children}
@@ -489,10 +494,19 @@ function AgentBody(props: {
   onChange(step: StepDraft): void;
 }) {
   const steps = useSteps();
+  const missing = () => steps.missingAgents().includes(props.step.id);
   return (
     <div class="grid min-w-0 gap-3">
       <Field label="Who">
-        <div class="flex min-w-0">
+        {/* A new routine from a template still needs its agent picked. */}
+        <div
+          class={cn(
+            'flex min-w-0 rounded-lg',
+            missing() &&
+              'text-failure ring-1 ring-failure ring-offset-2 ring-offset-surface'
+          )}
+          data-missing-field={missing() ? props.step.id : undefined}
+        >
           <steps.slots.ExecutionPicker
             target={props.step.target}
             onChange={(target) => props.onChange({ ...props.step, target })}

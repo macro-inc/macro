@@ -41,7 +41,12 @@ export function routineSections(props: {
    * Fields a new routine from a template still needs: trigger ids, and
    * knobs as `<step output>:<knob name>`.
    */
-  missing?: Accessor<{ triggers: readonly string[]; knobs: readonly string[] }>;
+  missing?: Accessor<{
+    triggers: readonly string[];
+    knobs: readonly string[];
+    /** Ask AI steps, by id, whose agent must be picked. */
+    agents: readonly string[];
+  }>;
 }) {
   const triggers = () => props.draft()?.triggers ?? [];
   const hasCodeStep = () => {
@@ -119,6 +124,7 @@ export function routineSections(props: {
                 slots={props.slots}
                 unusableItems={props.unusableItems?.()}
                 missingKnobs={props.missing?.().knobs}
+                missingAgents={props.missing?.().agents}
               />
             </Show>
           </>

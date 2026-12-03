@@ -35,6 +35,8 @@ export default {
   whenItRuns: 'When it runs',
   // {{item}} is a kind of item: "document", "channel".
   missingMention: 'Missing {{item}} in the instructions',
+  // {{step}} is the Ask AI step's number on the page.
+  missingAgent: 'Agent for step {{step}}',
   createRoutine: 'Create routine',
   creating: 'Creating…',
   viewTemplate: 'View template',

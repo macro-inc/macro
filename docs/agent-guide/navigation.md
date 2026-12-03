@@ -1816,7 +1816,9 @@ is filled in as it is; the viewer edits any field they want. A value that
 can't be filled in for the viewer is required, and its field shows red: an
 item knob naming something they can't open (emptied, with its dashed **+**
 pick), the items an event trigger watches (**Choose …**), a task property
-filter's projects they can't open, a once time already past, and a mention in
+filter's projects they can't open, a once time already past, an Ask AI
+step's agent that their own agent picker doesn't offer (emptied; its **Who**
+picker shows red, listed as **Agent for step N**), and a mention in
 the instructions of an item they can't open, which becomes a red **Missing
 document** (or channel …) placeholder, named by kind only, that they replace
 by mentioning one of theirs or delete. Above the trigger, **From author’s
@@ -1827,9 +1829,9 @@ create it**, sits above the bottom **Create routine**, which stays disabled
 until it is empty. Choosing a listed value scrolls to its field and flashes
 it. Either Create creates the viewer's own routine with everything as filled
 in, by activating the template, and opens it, with **From a template ↗**
-under its title linking back; a placeholder is never posted. Until the server
-serves a per-viewer draft, the browser derives it from the template
-(`core/template-draft.ts`). The draft is kept like a new routine's, so leaving
+under its title linking back; a placeholder is never posted. The browser
+builds the viewer's draft from the template (`core/template-draft.ts`). The
+draft is kept like a new routine's, so leaving
 and coming back to the same template keeps the edits.
 
 A channel message that mentions a shared routine shows a template card under

@@ -136,6 +136,7 @@ describe('templateDraftFor', () => {
     const opened = templateDraftFor({
       template: TEMPLATE,
       viewer: ACTIVATOR,
+      agents: new Set(),
       access: new Map([
         ['channel-private', false],
         ['channel-1', true],
@@ -210,6 +211,7 @@ describe('templateDraftFor', () => {
     const opened = templateDraftFor({
       template: TEMPLATE,
       viewer: ACTIVATOR,
+      agents: new Set(),
       access: new Map([['channel-private', true]]),
       now: new Date('2025-12-03T00:00:00Z'),
     });
@@ -235,6 +237,51 @@ describe('templateDraftFor', () => {
     });
   });
 
+  it('keeps an Ask AI step’s agent only when the viewer can run it', () => {
+    const onAgent = {
+      ...TEMPLATE,
+      task: {
+        steps: [
+          {
+            type: 'agent' as const,
+            agent: { bot_id: '0195a096-3d24-7000-8000-000000000009' },
+            model: 'override',
+            instructions: 'Reply in the thread.',
+          },
+        ],
+      },
+    };
+    const open = (agents: ReadonlySet<string>) =>
+      templateDraftFor({
+        template: onAgent,
+        viewer: ACTIVATOR,
+        access: new Map(),
+        agents,
+        now: new Date('2026-12-03T00:00:00Z'),
+      });
+
+    const missing = open(new Set());
+    expect(missing.routine.task).toEqual({
+      steps: [
+        {
+          type: 'agent',
+          agent: { bot_id: '' },
+          instructions: 'Reply in the thread.',
+        },
+      ],
+    });
+    expect(
+      missing.references.find((reference) => reference.at.part === 'agent')
+        ?.state
+    ).toBe('needs_pick');
+
+    const kept = open(new Set(['0195a096-3d24-7000-8000-000000000009']));
+    expect(kept.routine.task).toEqual(onAgent.task);
+    expect(
+      kept.references.find((reference) => reference.at.part === 'agent')?.state
+    ).toBe('suggested');
+  });
+
   it('needs a project filter picked again when the viewer can open none of its projects', () => {
     const opened = templateDraftFor({
       template: {
@@ -253,6 +300,7 @@ describe('templateDraftFor', () => {
         },
       },
       viewer: ACTIVATOR,
+      agents: new Set(),
       access: new Map([['project-private', false]]),
       now: new Date('2026-12-03T00:00:00Z'),
     });

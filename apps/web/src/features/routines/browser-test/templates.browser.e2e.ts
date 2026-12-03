@@ -33,20 +33,21 @@ for (const device of DEVICES) {
     }) => {
       await page.goto(FIXTURE, { waitUntil: 'networkidle' });
       const missing = page.getByRole('region', {
-        name: 'Fill in 5 values to create it',
+        name: 'Fill in 6 values to create it',
       });
       await expect(missing.getByRole('button')).toHaveText([
         'Launch plan',
         'Missing channel in the instructions',
+        'Agent for step 2',
         'Channels it watches',
         'Projects it watches',
         'When it runs',
       ]);
       // The card says how much was filled in, and lists the same values.
       await expect(review(page).getByRole('status')).toHaveText(
-        '10 template values inferred from your workspace, 5 require your attention'
+        '10 template values inferred from your workspace, 6 require your attention'
       );
-      await expect(review(page).getByRole('button')).toHaveCount(5);
+      await expect(review(page).getByRole('button')).toHaveCount(6);
       // Neither Create creates while anything is missing.
       await expect(
         review(page).getByRole('button', { name: 'Create routine' })
@@ -57,7 +58,7 @@ for (const device of DEVICES) {
 
       // Each field shows red, and the private channel is a placeholder named
       // by its kind only.
-      await expect(page.locator('[data-missing-field]')).toHaveCount(5);
+      await expect(page.locator('[data-missing-field]')).toHaveCount(6);
       await expect(
         page.getByRole('region', { name: 'Steps' }).getByText('Missing channel')
       ).toBeVisible();
@@ -72,7 +73,7 @@ for (const device of DEVICES) {
     test('a missing value in the list shows its field', async ({ page }) => {
       await page.goto(FIXTURE, { waitUntil: 'networkidle' });
       await page
-        .getByRole('region', { name: 'Fill in 5 values to create it' })
+        .getByRole('region', { name: 'Fill in 6 values to create it' })
         .getByRole('button', { name: 'Missing channel in the instructions' })
         .click();
       const field = page.locator('[data-missing-field="missing-1"]');
@@ -82,13 +83,34 @@ for (const device of DEVICES) {
       ).toBeGreaterThan(0);
     });
 
+    test('an agent the viewer can’t run is required until they pick one', async ({
+      page,
+    }) => {
+      await page.goto(FIXTURE, { waitUntil: 'networkidle' });
+      const who = page.locator('[data-missing-field]').filter({
+        hasText: 'Choose an agent',
+      });
+      await expect(who).toHaveCount(1);
+      await expect(page.getByText('Launch helper')).toHaveCount(0);
+      await who.getByRole('button', { name: 'Choose an agent' }).click();
+      await expect(
+        review(page).getByRole('button', { name: 'Agent for step 2' })
+      ).toHaveCount(0);
+      await expect(page.locator('[data-missing-field]')).toHaveCount(5);
+      await expect(page.getByText('Sam’s assistant')).toBeVisible();
+    });
+
     test('a template whose every value was filled in creates from its card', async ({
       page,
     }) => {
       await page.goto(`${FIXTURE}?access=all`, { waitUntil: 'networkidle' });
       await expect(page.locator('[data-missing-field]')).toHaveCount(0);
+      // An agent the viewer can run is kept.
+      const ask = page.getByRole('group', { name: 'Ask AI' });
+      await ask.getByRole('button', { expanded: false }).first().click();
+      await expect(ask.getByText('Launch helper')).toBeVisible();
       await expect(review(page).getByRole('status')).toHaveText(
-        'All 14 template values inferred from your workspace'
+        'All 15 template values inferred from your workspace'
       );
       await review(page)
         .getByRole('button', { name: 'Create routine' })
@@ -104,7 +126,7 @@ for (const device of DEVICES) {
         0
       );
       await expect(review(page).getByRole('status')).toHaveText(
-        '10 template values inferred from your workspace, 5 filled in by you'
+        '10 template values inferred from your workspace, 6 filled in by you'
       );
       await page.getByRole('button', { name: 'Create routine' }).last().click();
       await expect(page.getByText('From a template')).toBeVisible();

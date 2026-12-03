@@ -479,7 +479,8 @@ new routine page with its template review, and the created routine's page,
 over a fixture template with private items, the author's person knob and a
 scoped trigger) has a backend-free desktop/phone regression: the card's one
 button, each kind of missing value red and listed while both Creates stay
-off, a listed value scrolling to its flashed field, the top card's Create
+off, an Ask AI step's agent the viewer can't run required until picked (and
+kept when they can), a listed value scrolling to its flashed field, the top card's Create
 when every value was filled in, and Create once everything is filled in,
 posting no placeholder:
 `bunx playwright test --config src/features/routines/browser-test/playwright.config.ts templates.browser.e2e.ts`.

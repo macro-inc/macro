@@ -133,6 +133,7 @@ export function RoutineNewView(props: {
             missing: () => ({
               triggers: review()?.triggers ?? [],
               knobs: review()?.knobs ?? [],
+              agents: review()?.agents ?? [],
             }),
           })}
           creating

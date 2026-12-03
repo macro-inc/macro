@@ -38,6 +38,9 @@ function missingLabel(value: MissingValue) {
     .with({ part: 'mention' }, () =>
       t('routineTemplates.missingMention', { item: kindNoun(reference.kind) })
     )
+    .with({ part: 'agent' }, () =>
+      t('routineTemplates.missingAgent', { step: value.step ?? 1 })
+    )
     .with({ part: 'time_zone' }, () => reference.label)
     .exhaustive();
 }

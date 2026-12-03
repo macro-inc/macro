@@ -68,6 +68,11 @@ const draftFields = {
                 trigger: z.string().optional(),
               }),
               z.strictObject({ part: z.literal('once'), trigger: z.number() }),
+              z.strictObject({
+                part: z.literal('agent'),
+                step: z.number(),
+                stepId: z.string().optional(),
+              }),
               z.strictObject({ part: z.literal('time_zone') }),
             ]),
             kind: z.string(),

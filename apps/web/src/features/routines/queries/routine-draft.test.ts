@@ -827,7 +827,7 @@ describe('routines opened from a template', () => {
           },
           {
             type: 'agent',
-            model: 'model',
+            agent: { bot_id: '' },
             instructions: `Post it in ${PLACEHOLDER}.`,
           },
         ],
@@ -862,6 +862,12 @@ describe('routines opened from a template', () => {
         at: { part: 'once', trigger: 1 },
         kind: 'time',
         label: 'When it runs',
+        state: 'needs_pick',
+      },
+      {
+        at: { part: 'agent', step: 1 },
+        kind: 'agent',
+        label: 'Agent',
         state: 'needs_pick',
       },
     ],
@@ -928,6 +934,21 @@ describe('routines opened from a template', () => {
           : trigger
       ),
     }),
+    agent: (draft) =>
+      withNewDraftSteps(
+        draft,
+        draftSteps(draft).map((step) =>
+          step.kind === 'agent'
+            ? {
+                ...step,
+                target: {
+                  kind: 'agent',
+                  agentId: '0195a096-3d24-7000-8000-000000000001',
+                },
+              }
+            : step
+        )
+      ),
     once: (draft) => ({
       ...draft,
       triggers: draft.triggers?.map((trigger) =>
@@ -961,8 +982,16 @@ describe('routines opened from a template', () => {
     const review = templateReview(opened(), NOW);
     expect(
       review?.missing.map((value) => value.reference.at.part).sort()
-    ).toEqual(['knob', 'mention', 'once', 'trigger_property', 'trigger_scope']);
+    ).toEqual([
+      'agent',
+      'knob',
+      'mention',
+      'once',
+      'trigger_property',
+      'trigger_scope',
+    ]);
     expect(review?.knobs).toEqual(['post:channel']);
+    expect(review?.agents).toHaveLength(1);
     expect(review?.triggers).toHaveLength(3);
   });
 
@@ -971,7 +1000,7 @@ describe('routines opened from a template', () => {
       const fill = FILLS[part];
       if (!fill) throw new Error(part);
       const review = templateReview(fill(opened()), NOW);
-      expect(review?.missing).toHaveLength(4);
+      expect(review?.missing).toHaveLength(5);
       expect(
         review?.missing.map((value) => value.reference.at.part)
       ).not.toContain(part);

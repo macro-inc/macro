@@ -4,7 +4,7 @@ import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { DocumentMention } from '@core/component/LexicalMarkdown/component/decorator/DocumentMention';
-import { createSignal, For, type JSX, Match, Switch } from 'solid-js';
+import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import { RoutineTriggers as TriggerList } from '../components/routine-triggers';
 import { TemplateCard } from '../components/template-card';
@@ -22,13 +22,20 @@ import { RoutineNewView } from '../views/routine-new';
 import { ENTITY_NAMES } from './stubs/entities';
 import {
   ACCESS,
+  PRIVATE_AGENT,
   TEMPLATE,
   VIEWER,
+  VIEWER_AGENT,
   VIEWER_CHANNEL,
   VIEWER_PROJECT,
 } from './template-data';
 
 const params = new URLSearchParams(location.search);
+
+const AGENT_NAMES: Record<string, string> = {
+  [PRIVATE_AGENT]: 'Launch helper',
+  [VIEWER_AGENT]: 'Sam’s assistant',
+};
 document.documentElement.dataset.touchDevice = String(
   matchMedia('(pointer: coarse)').matches
 );
@@ -61,6 +68,10 @@ function openedDraft(): ScheduleDraft {
       access: everything
         ? new Map([...ACCESS].map(([id]) => [id, true]))
         : ACCESS,
+      // The author's agent is one only someone who can run it keeps.
+      agents: new Set(
+        everything ? [PRIVATE_AGENT, VIEWER_AGENT] : [VIEWER_AGENT]
+      ),
       now: NOW,
     })
   );
@@ -115,6 +126,7 @@ function stagedDraft(stage: string | null): ScheduleDraft {
       step.kind === 'agent'
         ? {
             ...step,
+            target: { kind: 'agent' as const, agentId: VIEWER_AGENT },
             instructions: step.instructions.replace(
               /<m-document-mention>[^<]*"blockName":"missing"[^<]*<\/m-document-mention>/,
               ownChannel
@@ -168,8 +180,27 @@ function Instructions(props: { initialValue: string }) {
 
 const SLOTS: RoutineEditorSlots = {
   PromptEditor: (props) => <Instructions initialValue={props.initialValue} />,
-  ExecutionPicker: () => (
-    <span class="text-sm text-ink-muted">Claude Sonnet 5.5</span>
+  // The model or agent an Ask AI step runs on, and a stand-in for the
+  // picker: one choice, the viewer's own agent.
+  ExecutionPicker: (props) => (
+    <Show
+      when={props.target.kind === 'agent' && props.target.agentId === ''}
+      fallback={
+        <span class="px-1 text-sm text-ink">
+          {props.target.kind === 'model'
+            ? 'Claude Sonnet 5.5'
+            : (AGENT_NAMES[props.target.agentId] ?? 'Agent')}
+        </span>
+      }
+    >
+      <button
+        type="button"
+        class="px-1 text-sm underline decoration-dashed underline-offset-4"
+        onClick={() => props.onChange({ kind: 'agent', agentId: VIEWER_AGENT })}
+      >
+        Choose an agent
+      </button>
+    </Show>
   ),
   Triggers: (props) => (
     <TriggerList

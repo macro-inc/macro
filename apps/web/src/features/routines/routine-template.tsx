@@ -32,6 +32,7 @@ import {
   Switch,
   untrack,
 } from 'solid-js';
+import { createAgentRosterSource } from '../agents-view/queries/agent-roster-source';
 import { TemplateCard } from './components/template-card';
 import type { ScheduleDraft } from './core/draft';
 import { describeTrigger } from './core/routine-triggers';
@@ -117,12 +118,18 @@ function EnabledRoutineFromTemplate(props: {
     return current ? templateItems(current) : [];
   });
   const viewer = useViewer();
+  // The agents the viewer's own agent picker offers.
+  const roster = createAgentRosterSource();
+  const agents = () => {
+    if (roster.loading()) return undefined;
+    if (roster.error()) return 'unknown' as const;
+    return new Set(roster.roster().flatMap((agent) => agent.botId ?? []));
+  };
   usePending('routine.template.load', () => query.isPending);
   usePending(
     'routine.template.access',
-    () => Boolean(template()) && access() === undefined
+    () => Boolean(template()) && (access() === undefined || !agents())
   );
-  // Built once everything it depends on has answered, then left to the page.
   // Built once, when everything it depends on has answered: a later refetch
   // (activation's own, or an access check's) must not remount the page.
   const draft = createMemo<ScheduleDraft | undefined>((built) => {
@@ -130,13 +137,15 @@ function EnabledRoutineFromTemplate(props: {
     const current = template();
     const known = access();
     const person = viewer();
-    if (!current || !known || !person) return undefined;
+    const usableAgents = agents();
+    if (!current || !known || !person || !usableAgents) return undefined;
     return untrack(() =>
       draftFromTemplateDraft(
         templateDraftFor({
           template: current,
           viewer: person,
           access: known,
+          agents: usableAgents === 'unknown' ? undefined : usableAgents,
           now: new Date(),
         })
       )

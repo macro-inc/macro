@@ -36,7 +36,7 @@ import {
   routineTargetsEqual,
 } from '../core/routine-target';
 import { hasMissingMention, routineTexts } from '../core/template';
-import { type TemplateDraft, withDraftTriggers } from '../core/template-draft';
+import { type TemplateDraft, withDraftIds } from '../core/template-draft';
 import { getCronTrigger } from './triggers';
 
 /** The apps a program requires, stored beside its steps. */
@@ -178,7 +178,7 @@ export function draftFromTemplateDraft(
     template: {
       id: opened.template.id,
       author: opened.template.author,
-      references: withDraftTriggers(draft, opened.references),
+      references: withDraftIds(draft, opened.references),
     },
   };
 }

@@ -1,6 +1,7 @@
 import type {
   ActionConfiguration,
   ActionTrigger,
+  AgentTask,
   EntityAppearance,
   EventFilterProperty,
   RoutineStep,
@@ -13,6 +14,7 @@ import { DEFAULT_RUN_VISIBILITY, type ScheduleDraft } from './draft';
 import { type Knob, knobFromWire, knobIsEmpty } from './knobs';
 import { draftSteps } from './routine-draft';
 import { codeSteps } from './routine-steps';
+import { routineAgentIdSchema } from './routine-target';
 import {
   isSameUser,
   MENTION_PATTERN,
@@ -43,6 +45,8 @@ export type TemplateReferenceAt =
   | { part: 'trigger_scope'; filter: number; trigger?: string }
   | { part: 'trigger_property'; filter: number; trigger?: string }
   | { part: 'once'; trigger: number }
+  // `stepId` is the draft step it became, once the draft is built.
+  | { part: 'agent'; step: number; stepId?: string }
   | { part: 'time_zone' };
 
 export type TemplateReference = {
@@ -57,8 +61,8 @@ export type TemplateReference = {
 /**
  * A template opened by one person: the routine as it would be created for
  * them, and each place it differs from the author's or holds the author's.
- * The shape of the planned `GET /scheduled-actions/{id}/template/draft`;
- * until it exists, `templateDraftFor` derives it in the browser.
+ * The browser builds it (`templateDraftFor`) from the template and what the
+ * viewer can open.
  */
 export type TemplateDraft = {
   template: {
@@ -94,6 +98,12 @@ export function templateDraftFor(args: {
   template: RoutineTemplate;
   viewer: TemplateViewer;
   access: ReadonlyMap<string, boolean>;
+  /**
+   * The agents the viewer can run an Ask AI step on, by bot id; undefined
+   * when they couldn't be read, which keeps the author's (Create's own
+   * checks refuse one the viewer can't use).
+   */
+  agents: ReadonlySet<string> | undefined;
   /** The trigger's time, for a once trigger already past. */
   now: Date;
 }): TemplateDraft {
@@ -153,6 +163,19 @@ export function templateDraftFor(args: {
       return tag;
     });
 
+  // Whether the Ask AI step at `step` keeps the author's agent: one the
+  // viewer's own agent picker offers.
+  const usableAgent = (botId: string, step: number) => {
+    const usable = args.agents?.has(botId) ?? true;
+    add({
+      at: { part: 'agent', step },
+      kind: 'agent',
+      label: 'Agent',
+      state: usable ? 'suggested' : 'needs_pick',
+    });
+    return usable;
+  };
+
   const fillKnob = (stepId: string, knob: Knob): Knob => {
     if (knob.type !== 'entity') return knob;
     const at = { part: 'knob' as const, step: stepId, knob: knob.name };
@@ -183,10 +206,18 @@ export function templateDraftFor(args: {
   const fillStep = (step: RoutineStep, index: number): RoutineStep =>
     match(step)
       .returnType<RoutineStep>()
-      .with({ type: 'agent' }, (agent) => ({
-        ...agent,
-        instructions: fillText(index)(agent.instructions),
-      }))
+      .with({ type: 'agent' }, (agent) => {
+        const filled = {
+          ...agent,
+          instructions: fillText(index)(agent.instructions),
+        };
+        if (!agent.agent) return filled;
+        // An agent the viewer can't run is emptied for them to pick; its
+        // model override goes with it.
+        if (usableAgent(agent.agent.bot_id, index)) return filled;
+        const { model: _model, ...rest } = filled;
+        return { ...rest, agent: { bot_id: '' } };
+      })
       .with({ type: 'code' }, (code) => {
         const stepId = code.id ?? String(index);
         return {
@@ -198,14 +229,19 @@ export function templateDraftFor(args: {
       })
       .exhaustive();
 
+  const singleAgent = (task: AgentTask) => {
+    const filled = {
+      ...task,
+      prompt: fillText(0)(task.prompt),
+      user_prompt: fillText(0)(task.user_prompt),
+    };
+    if (!task.agent || usableAgent(task.agent.bot_id, 0)) return filled;
+    return { ...filled, agent: { bot_id: '' }, model: null };
+  };
   const task: RoutineTask =
     'steps' in template.task
       ? { ...template.task, steps: template.task.steps.map(fillStep) }
-      : {
-          ...template.task,
-          prompt: fillText(0)(template.task.prompt),
-          user_prompt: fillText(0)(template.task.user_prompt),
-        };
+      : singleAgent(template.task);
 
   // A task property filter's values the viewer can't open are dropped; with
   // none left it must be picked again (empty would mean any value).
@@ -344,22 +380,34 @@ function draftTrigger(
 
 /**
  * The references with each event filter's tied to the draft trigger it
- * became, for a draft just built from the template's filters in order.
+ * became, and each Ask AI step's to the draft step, for a draft just built
+ * from the template in order.
  */
-export function withDraftTriggers(
+export function withDraftIds(
   draft: ScheduleDraft,
   references: readonly TemplateReference[]
 ): TemplateReference[] {
   const events = eventTriggers(draft);
-  return references.map((reference) =>
-    reference.at.part === 'trigger_scope' ||
-    reference.at.part === 'trigger_property'
-      ? {
-          ...reference,
-          at: { ...reference.at, trigger: events[reference.at.filter]?.id },
-        }
-      : reference
-  );
+  const steps = draftSteps(draft);
+  return references.map((reference) => {
+    const at = reference.at;
+    if (at.part === 'trigger_scope' || at.part === 'trigger_property')
+      return { ...reference, at: { ...at, trigger: events[at.filter]?.id } };
+    if (at.part === 'agent')
+      return { ...reference, at: { ...at, stepId: steps[at.step]?.id } };
+    return reference;
+  });
+}
+
+/** The draft step an Ask AI step became; none once the viewer removed it. */
+function draftStep(
+  draft: ScheduleDraft,
+  at: { step: number; stepId?: string }
+) {
+  const steps = draftSteps(draft);
+  return at.stepId === undefined
+    ? steps[at.step]
+    : steps.find((step) => step.id === at.stepId);
 }
 
 /**
@@ -370,6 +418,8 @@ export function withDraftTriggers(
 export type MissingValue = {
   reference: TemplateReference;
   field: string;
+  /** For an Ask AI step's agent, the step's number on the page. */
+  step?: number;
 };
 
 /** The fields a template draft still needs, each once. */
@@ -414,6 +464,15 @@ function missingFields(
         ? [at.id]
         : []
     )
+    .with({ part: 'agent' }, (at) => {
+      const step = draftStep(draft, at);
+      // Emptied, the step names no agent the scheduler would accept.
+      return step?.kind === 'agent' &&
+        step.target.kind === 'agent' &&
+        !routineAgentIdSchema.safeParse(step.target.agentId).success
+        ? [step.id]
+        : [];
+    })
     .with({ part: 'time_zone' }, () => [])
     .exhaustive();
 }
@@ -431,7 +490,15 @@ export function templateReview(draft: ScheduleDraft, now: Date) {
     .filter((reference) => reference.state === 'needs_pick')
     .flatMap((reference) =>
       missingFields(draft, reference, now).map(
-        (field): MissingValue => ({ reference, field })
+        (field): MissingValue =>
+          reference.at.part === 'agent'
+            ? {
+                reference,
+                field,
+                step:
+                  draftSteps(draft).findIndex((step) => step.id === field) + 1,
+              }
+            : { reference, field }
       )
     );
   const fields = (part: TemplateReferenceAt['part'][]) =>
@@ -455,5 +522,6 @@ export function templateReview(draft: ScheduleDraft, now: Date) {
     missing,
     triggers: fields(['trigger_scope', 'trigger_property', 'once']),
     knobs: fields(['knob']),
+    agents: fields(['agent']),
   };
 }

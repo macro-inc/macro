@@ -16,6 +16,9 @@ export const VIEWER_CHANNEL = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02';
 /** The author's private project a task property trigger watches, and the viewer's. */
 export const PRIVATE_PROJECT = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a03';
 export const VIEWER_PROJECT = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a04';
+/** The author's own agent, which the viewer can't run, and one of the viewer's. */
+export const PRIVATE_AGENT = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a05';
+export const VIEWER_AGENT = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a06';
 /** The system Project property. */
 const PROJECT_PROPERTY = '00000001-0000-0000-0000-000000000014';
 
@@ -150,7 +153,7 @@ export const TEMPLATE: RoutineTemplate = {
       },
       {
         type: 'agent',
-        model: 'anthropic/claude-sonnet-5-5',
+        agent: { bot_id: PRIVATE_AGENT },
         instructions: `Write a digest of the updates for ${ANA}. Call out anything blocked in ${TRACKER}, ask ${JORDAN} about open design questions, and post the digest in ${CRIT}.`,
       },
     ],
