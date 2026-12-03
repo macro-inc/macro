@@ -13,6 +13,7 @@ import {
 import {
   MessageThread,
   type TimelineOptions,
+  type TimelinePage,
   timeline,
 } from '../messages/thread';
 import { entitySearch } from '../search/options';
@@ -41,7 +42,9 @@ export class Company extends PropertiedEntity<CompanyDetail> {
    *
    * @readonly
    */
-  timelinePage(selection?: TimelineOptions<DiscussionComment>) {
+  timelinePage(
+    selection?: TimelineOptions<DiscussionComment>,
+  ): Promise<TimelinePage<DiscussionComment>> {
     return timeline(
       this.client,
       { type: 'crm_company', entity: this },
