@@ -115,7 +115,7 @@ or `402` (revoked key, quota) drops the definitions at once. Each poll is a
 definitions is logged.
 
 ```rust
-use feature_flags::outbound::posthog_local::PostHogLocalFeatureFlags;
+use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
 use macro_env::Environment;
 use std::time::Duration;
 

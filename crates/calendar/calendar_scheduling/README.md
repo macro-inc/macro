@@ -31,7 +31,7 @@ booking pins its calendar, so changing a link's account moves only later booking
 the host has not turned off (the Busy switch in Settings → Calendar, stored in
 `calendar_availability_preferences` and read in process, never through the
 calendar service's HTTP listing), plus meetings the host is in on any calendar
-(`calendar_events::domain::labels::attends_meeting`). Invitations and Google Meet links use the existing calendar mutation service.
+(`calendar_events_core::labels::attends_meeting`). Invitations and Google Meet links use the existing calendar mutation service.
 Deployed invitations include the private cancellation/rescheduling URL.
 
 The web entry points are Settings → Calendar, the calendar header shortcuts,
@@ -65,7 +65,7 @@ can be counted as completed, but this alone is not evidence of attendance.
 
 ## Verification
 
-- `cargo test -p calendar_scheduling --features postgres,inbound` with `DATABASE_URL` pointing
+- `cargo test -p calendar_scheduling_inbound --features postgres` with `DATABASE_URL` pointing
   to a disposable PostgreSQL server and `SQLX_OFFLINE` unset. The SQLx integration
   tests create isolated test databases and apply the actual scheduling migration.
 - `SQLX_OFFLINE=true cargo check -p calendar_service` checks production composition.

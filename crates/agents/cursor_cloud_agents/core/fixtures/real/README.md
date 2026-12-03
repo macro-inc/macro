@@ -69,7 +69,7 @@ That script's two passes (LLM + regex) operate on raw text, so it works on
 Skim the result anyway — it reports counts, never values, so a clean report is
 not the same as a read file.
 
-Then `cargo test -p cursor_cloud_agents && cargo insta review` to accept the new
+Then `cargo test -p cursor_cloud_agents_inbound && cargo insta review` to accept the new
 fixture's snapshots.
 
 ## The tool vocabulary, as observed

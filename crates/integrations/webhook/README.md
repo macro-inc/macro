@@ -424,7 +424,7 @@ Use a targeted `RUST_LOG` filter while diagnosing ingestion or delivery, for
 example:
 
 ```text
-RUST_LOG=info,webhook=trace,webhook::outbound::sqs_queue=trace
+RUST_LOG=info,webhook_inbound=trace,webhook_outbound::sqs_queue=trace
 ```
 
 Ingestion spans expose event ID/name, entity type/ID, accessor count, workspace

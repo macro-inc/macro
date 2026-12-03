@@ -284,16 +284,17 @@ environment without it (`RuntimeRegistry::apply_agent`), so an older image
 never hands it to its agent, and its browser browses directly.
 
 Only directly authenticated users with edit access may answer ACP permissions or
-elicitations (`agent_session::ControlEvent::authorized`). Agent runs may deny or
+elicitations (`agent_session_core::ports::ControlEvent::authorized`). Agent runs may deny or
 cancel held tool calls, but cannot approve or approve and remember them; the
-HTTP boundary refuses any program (`macro_authorization::is_program_run`:
+HTTP boundary refuses any program (`macro_authorization_inbound::is_program_run`:
 agent or routine attribution, or the execution header).
 
 ## Checks
 
 - Cross-adapter conversation journal tests run with
   `cargo test -p backend_integration_tests --test conversation_journal`.
-- `cargo nextest run -p agent_harness --lib --test-threads=2` (`SQLX_OFFLINE`
+- `cargo nextest run -p agent_harness_core -p agent_harness_inbound
+  -p agent_harness_outbound --lib --test-threads=2` (`SQLX_OFFLINE`
   unset). Use CI's process isolation for the full database-backed suite so each
   test has its own process and runtime.
 

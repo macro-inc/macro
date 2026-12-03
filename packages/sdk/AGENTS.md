@@ -152,7 +152,7 @@ enforced by the ordinary backend APIs.
 - `src/entities/crm/pipeline-entry.ts`: `PipelineEntry` handles from the
   name-based pipeline methods (`find`, `addRecords`, `updateEntries`,
   `removeRecords`, `edit`, `importCsv`/`exportCsv`), which call
-  `crm::inbound::pipeline_workflows`; field values are tagged by kind.
+  `crm_inbound::pipeline_workflows`; field values are tagged by kind.
 - `src/entities/saved-views/`: `macro.savedViews` over the revision-guarded
   `/saved_views/definitions` routes; `edit` and `remove` send the revision the
   handle last saw. Successful writes clear cached detail so chained writes reload the current revision even when appearance and definition responses arrive out of order. `appearance()` reads shared icon/color overrides; `setAppearance()` updates them without advancing the filter revision, and creation accepts optional initial appearance.
@@ -347,8 +347,8 @@ the existing gateway prefixes.
   (`crates/agents/code_mode_assets`) are generated from this source at build time and
   never committed; run `bun run test` in `../sdk-docs` and `../code-mode-sdk`
   after changing public API or comments.
-- `generated/agent-fold/` is not from OpenAPI: `cargo run -p agent_fold --bin
-  export_types` writes it, and `foldedLog()` casts the opaque wire schema to it.
+- `generated/agent-fold/` is not from OpenAPI: `cargo run -p agent_fold_inbound --bin
+  agent_fold_types` writes it, and `foldedLog()` casts the opaque wire schema to it.
 - System events project separately in fold metadata and never appear as user
   messages in `foldedLog()`; silent notification turns have no assistant message.
 - Fold metadata notifications use a generated `kind`-discriminated payload union;

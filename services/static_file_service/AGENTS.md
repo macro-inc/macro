@@ -39,7 +39,7 @@ handle upload.
 - A file is "pending" in DynamoDB until the S3 create event
   (`src/api/event/s3_create.rs`) marks it uploaded — a client finishing a
   presigned PUT does not itself update file state.
-- Every route runs behind `agent_correlation::inbound::enforce_signed_scope`:
+- Every route runs behind `agent_correlation_inbound::enforce_signed_scope`:
   a code-mode or routine dry-run credential is refused (403) outside the
   scope it signs (`agent_scope`). This service has no database, so it checks the signed
   claim, not the stored correlation; keep new routes inside `app`.

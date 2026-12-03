@@ -31,7 +31,7 @@ OpenSearch, and exposes backfill HTTP routes for each.
 
 - From repo root, `SQLX_OFFLINE` unset:
   `cargo test -p search_processing_service --no-default-features --features processing,service`
-- `cargo test -p agent_fold` and `cargo test -p opensearch_client` for the
+- `cargo test -p agent_fold_core -p agent_fold_inbound` and `cargo test -p opensearch_client` for the
   crates it depends on most.
 - With local OpenSearch on `localhost:9200`:
   `cargo test -p opensearch_client empty_index_accepts_both_authors -- --ignored`

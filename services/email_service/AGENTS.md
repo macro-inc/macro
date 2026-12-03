@@ -66,29 +66,29 @@ the gateway `/email` prefix.
   the email domain's `message_labels::gmail_ops` service there; their listener
   only decodes and acknowledges the domain disposition. Settlement transactions,
   Gmail calls, and retry publication are in `outbound/message_labels/gmail_ops.rs`.
-  Inbox sync composes `email::domain::mailbox::inbox_sync` with adapters in
+  Inbox sync composes `email_core::mailbox::inbox_sync` with adapters in
   `outbound/inbox_lifecycle/inbox_sync/`. Backfill's domain worker owns
   admission, retry/deferral, listing, thread/message import,
   initialization, completion accounting and leases, metadata, attachment and CRM
   policy, with adapters in `outbound/backfill_jobs/worker/`. Inbox sync's history and upsert
   orchestration also live in the domain; these adapters retain the existing
   journal, invitation, upload, notification and persistence implementations.
-  Link manager composes `email::domain::mailbox::link_manager` for delivery
+  Link manager composes `email_core::mailbox::link_manager` for delivery
   disposition, probes, reconnect notifications and physical deletion; its
   context holds only the service and receiver. `outbound/link_manager/deletion.rs`
   implements the cleanup capabilities without owning deletion policy.
   Backfill and inbox sync reuse the domain's catalog, contact and pending-label
   rules; inbox sync and link manager share notification-recipient selection.
   Adapters retain the existing atomic writes and savepoints.
-  SFS deletion composes `email::domain::attachment_cleanup::sfs_deletion` with
+  SFS deletion composes `email_core::attachment_cleanup::sfs_deletion` with
   `outbound/sfs_deletion.rs`; its listener only decodes and acknowledges the
   domain disposition. The domain deletes the file before its database row and
   accepts a file-service 404 as an already completed file deletion.
-  SFS uploads compose `email::domain::mailbox::contacts::sfs_upload` with
+  SFS uploads compose `email_core::mailbox::contacts::sfs_upload` with
   `outbound/sfs_upload.rs`; mapping fallback, best-effort writes, and self-contact
   refresh decisions live in the domain. Adapters reuse the existing image
   fetch/upload and gateway helpers with their original spans and failures.
-  CRM cleanup composes `email::domain::crm_cleanup` with `outbound/crm_cleanup.rs`;
+  CRM cleanup composes `email_core::crm_cleanup` with `outbound/crm_cleanup.rs`;
   the domain owns job state, pruning, dispatch, teardown guards and retry policy.
   Adapters retain the existing SQL and CRM teardown transactions, queue envelope,
   and UTC reads at the same two decision sites.
@@ -142,9 +142,9 @@ the gateway `/email` prefix.
   `src/api/context.rs` → `src/api/swagger.rs`.
 - Add a pubsub consumer: new module under `src/pubsub/` → wire into
   `src/pubsub/mod.rs` and the `pubsub_workers` binary.
-- Add a backfill step in `email::domain::backfill_jobs::worker`; wire its leaf
+- Add a backfill step in `email_core::backfill_jobs::worker`; wire its leaf
   capabilities in `outbound/backfill_jobs/worker/` and its durable publication
-  in `email::domain::backfill_jobs::outbox`.
+  in `email_core::backfill_jobs::outbox`.
 
 ## Checks
 
@@ -174,7 +174,7 @@ the gateway `/email` prefix.
   in `#[tracing::instrument]` and record `link_id` or provider ids instead.
 
 - Provider-sync deletions deferred by active sends publish no deletion event; scheduled recovery reconciles the retained marker before trying to claim delivery.
-- Scheduled delivery calls the email domain for durable claims, completion fences, provider identity adoption and retained deletions; its PostgreSQL capabilities are wired by `email::outbound::scheduled_delivery_pg`. The worker adapter retains provider I/O, event publication and attachment cleanup.
+- Scheduled delivery calls the email domain for durable claims, completion fences, provider identity adoption and retained deletions; its PostgreSQL capabilities are wired by `email_outbound::scheduled_delivery_pg`. The worker adapter retains provider I/O, event publication and attachment cleanup.
 
 - Draft edit routes carry `draft_generation` from the editing lifetime, including attachments, deletion, transfer, and schedules; regenerate OpenAPI clients when this contract changes.
 
@@ -243,7 +243,7 @@ the gateway `/email` prefix.
   requeue or redeliver a rate-limited message, never drop it. Up to twelve
   refused backfill requests per mailbox wait up to 20 s for room so backfill's
   slots don't idle; the rest are sent back as new, delayed messages
-  (`email::domain::backfill_jobs::worker`), because waiting out the visibility
+  (`email_core::backfill_jobs::worker`), because waiting out the visibility
   timeout would spend the queue's 20 deliveries. The provider reads behind
   opening or downloading an attachment (`attachment_reads`) use
   `RateBudget::LiveQueued` and the Outlook gate's `RequestBudget::LiveQueued`:
@@ -312,12 +312,12 @@ the gateway `/email` prefix.
   redeploy both services. Before rolling workers back past that release, turn
   it off and let the gmail-ops queues drain. Retire the single-message form
   only after every producer sends batches.
-- Message-label adapters call `email::domain::message_labels::state` with
+- Message-label adapters call `email_core::message_labels::state` with
   `PgLabelState` for transaction statements and `PgLabelCatalog` for pool reads
   and catalog statements; preserve the surrounding transaction and lock scope.
 - Gmail label writes leave a marker in `email_gmail_pending_label_writes`.
   Inbox sync keeps the local state of a label marked before or after it reads
-  Gmail (`email::domain::mailbox::inbox_sync`); a re-sync or recovery
+  Gmail (`email_core::mailbox::inbox_sync`); a re-sync or recovery
   backfill of a stored message also keeps labels Gmail's answer agrees with
   the pre-fetch snapshot on. gmail_ops sends only messages its write is the
   newest on, and sends them before an operation with a newer write still on
@@ -360,7 +360,7 @@ the gateway `/email` prefix.
 - Header addresses that Gmail accepts can fail `MacroUserIdStr::try_from_email`.
   Skip the bad address with a WARN that omits it (the parse error echoes it)
   instead of failing the step; see
-  `email::domain::mailbox::inbox_sync::build_contact_connections`.
+  `email_core::mailbox::inbox_sync::build_contact_connections`.
 - Link-manager messages go to one of two queues by
   `models_email`'s `LinkManagerMessage::lane(sender)`: the interactive
   `LinkManagerQueue` (a person's removal, account deletion, reauth notices,
@@ -379,7 +379,7 @@ the gateway `/email` prefix.
   times 20 s apart, before it goes back to the queue, so a short contention
   does not spend a receive. Contention that outlasts all six attempts on five
   deliveries still dead-letters the deletion.
-  `PurgePacing` (`email::domain::mailbox::link_manager::purge`) sets the purge's write rate.
+  `PurgePacing` (`email_core::mailbox::link_manager::purge`) sets the purge's write rate.
   Refresh and HealthCheck probes are capped at 240 s so a stalled probe is
   redelivered instead of held in flight. A probe returns an error, and so is
   redelivered toward the DLQ, only for transient failures. An `AuthRequired`

@@ -22,7 +22,7 @@ initializes markdown content.
 ## Scope
 
 - Owns: turning an S3 object-created event into a finalized document (file type
-  detection, legacy Office/`.xlsm` upgrade via `documents::domain::legacy_office_upgrade`,
+  detection, legacy Office/`.xlsm` upgrade via `documents_core::legacy_office_upgrade`,
   markdown initialization).
 - Not here: text/citation extraction from the finalized document →
   `document_text_extractor`; the docx-specific unzip/BOM pipeline →
@@ -30,7 +30,7 @@ initializes markdown content.
 - Not only here: document storage's internal `upload-ready` route marks a
   just-uploaded document ready first when its uploader asks (an email
   attachment being opened). Both decide by `upload_alone_makes_ready` in
-  `documents::domain::upload_finalize`: a type that needs work beyond its
+  `documents_core::upload_finalize`: a type that needs work beyond its
   bytes (Markdown, Word) must be left out of it. The Lambda then finds such a
   document ready and goes on to request a legacy Office upgrade as before.
 
@@ -43,7 +43,7 @@ initializes markdown content.
 ## Recipes
 
 - Add a new upgraded office format: `s3_key::UpgradedOfficeFormat` →
-  `src/app.rs` (`upgraded_file_type`) → `documents::domain::legacy_office_upgrade`.
+  `src/app.rs` (`upgraded_file_type`) → `documents_core::legacy_office_upgrade`.
 - Change what counts as "finalized": `src/app.rs` (`DocumentUploadFinalizer`) →
   `src/ports.rs` if a new capability is needed → `src/outbound.rs`.
 

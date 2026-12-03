@@ -23,7 +23,7 @@
 - `src/list.rs`: one module per kind under `src/list/`; provider defaults and
   `[[applies]]` overrides.
 - `src/list/http.rs`: the router walker. `src/repo.rs`: resolving a path such
-  as `email::inbound::axum::send_router::send_router` to its file.
+  as `email_inbound::axum::send_router::send_router` to its file.
 - `src/list/wire.rs`: the `match` column, from serde attributes.
 - `src/report.rs`: the join and its rules (what counts as proved, claimed,
   performed, waived, deferred, owned elsewhere or open).

@@ -118,8 +118,8 @@ Backfills are not automatically scheduled or started by deployment.
 Regression checks, from the repository root inside Nix, with `SQLX_OFFLINE` unset:
 
 ```bash
-cargo test -p agent_fold
-cargo test -p agent_session search
+cargo test -p agent_fold_core -p agent_fold_inbound
+cargo test -p agent_session_core search
 cargo test -p search_processing_service --no-default-features --features processing,service
 cargo test -p opensearch_client
 # With local OpenSearch running on localhost:9200; creates/deletes only a scratch index:

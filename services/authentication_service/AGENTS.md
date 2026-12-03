@@ -30,7 +30,7 @@ key issuance, and account merge/link flows.
   `ComputerService` built here), and agent teammates (`crates/agents/team_agents`
   at `/team_agents`, plus its internal enrollment and finish-removal
   routes; computer-facing
-  addresses come from `team_agents::outbound::agent_addresses`).
+  addresses come from `team_agents_outbound::agent_addresses`).
 - Not here: authorization/permission decisions on other entities →
   `crates/platform/macro_authorization`; metered AI credits → `crates/billing/ai_billing`;
   team lifecycle and seats → `crates/accounts/teams`; a person's interface language
@@ -106,7 +106,7 @@ authentication has no fleet selector or startup availability latch.
 - A Stripe customer maps to an account by `User.stripeCustomerId`; only an
   unmapped customer is read from Stripe once and matched by email.
 - A personal grant on a price that is neither a sold seat price nor in
-  `teams::domain::model::LEGACY_PREMIUM_PRICE_IDS` (historical prices that
+  `teams_core::model::LEGACY_PREMIUM_PRICE_IDS` (historical prices that
   keep Premium) dead-letters instead of guessing a tier. Revokes never fail:
   they remove the subscriber role and the subscription's own tier role
   (Premium for an unknown price), never another tier a team seat grants.

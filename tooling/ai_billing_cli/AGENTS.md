@@ -25,7 +25,7 @@ parses arguments and prints.
 
 ## Checks
 
-- `cargo test -p ai_billing credit_grant` (`SQLX_OFFLINE` unset).
+- `cargo test -p ai_billing_core credit_grant` (`SQLX_OFFLINE` unset).
 
 ## Gotchas
 

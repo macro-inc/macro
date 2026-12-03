@@ -38,5 +38,5 @@ tool inputs, cancellation, request/reply limits, deadlines, redirects, safe
 errors, and fake-port delegation. Run from the repository root:
 
 ```sh
-cargo test -p cognition
+cargo test -p cognition_core -p cognition_inbound -p cognition_outbound
 ```

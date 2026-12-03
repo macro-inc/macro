@@ -22,7 +22,7 @@ and removal operations under `agents`.
 ## Adding a subcommand
 
 1. Put the use case in the owning domain crate (a service method or a small
-   operator service there, like `agent_mailbox::domain::admin`), behind its
+   operator service there, like `agent_mailbox_core::admin`), behind its
    ports and tested there. This binary only composes and prints: no SQL, no
    raw provider calls, no policy.
 2. Add `src/<area>.rs` with its `Subcommand` enum and `run`, and a variant in
@@ -95,5 +95,7 @@ and removal operations under `agents`.
 ## Checks
 
 - `cargo check -p teammates_admin`; its use cases are tested in their domain
-  crates (`cargo test -p agent_mailbox --all-features` and
-  `cargo test -p team_agents --all-features`).
+  crates (`cargo test -p agent_mailbox_core -p agent_mailbox_inbound
+  -p agent_mailbox_outbound --all-features` and
+  `cargo test -p team_agents_core -p team_agents_inbound
+  -p team_agents_outbound --all-features`).

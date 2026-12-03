@@ -104,7 +104,7 @@ With the model router's provider keys in the environment, run it through the rea
 prompt, schema, model and resolver:
 
 ```sh
-cargo run -p universal_input --example thread_due_date_eval
+cargo run -p universal_input_inbound --example thread_due_date_eval
 ```
 
 It prints each case's result, the precision and recall of due dates and of event

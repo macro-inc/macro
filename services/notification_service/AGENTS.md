@@ -21,7 +21,7 @@ worker that sends email/mobile-push/websocket notifications.
   `sections.rs` for Chat section settings),
   `health.rs`.
 - The ingress worker reads Chat section membership through
-  `channel_labels::outbound::section_membership`, wired in `main.rs`.
+  `channel_labels_outbound::section_membership`, wired in `main.rs`.
 - `src/ping.rs` + `src/api/ping.rs`: pings
   (`POST /user_notifications/send`, the SDK's `notifications.send`). A ping
   is a required body of at most 280 characters (`MAX_BODY_CHARS`) and a link,
@@ -48,7 +48,7 @@ worker that sends email/mobile-push/websocket notifications.
   flag is read from. `Pings::send` reads it for the sender before anything
   else.
 - `src/model/notification.rs`: service-local request/response shapes.
-- Push payload schemas come from `notification::domain::models::apple`; keep the
+- Push payload schemas come from `notification_core::models::apple`; keep the
   frontend push validators generated from those same OpenAPI components.
 - `README.md`: local DB setup (`sqlx database setup` from
   `crates/notifications/notification_db_client`).

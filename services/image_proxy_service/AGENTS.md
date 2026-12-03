@@ -13,7 +13,7 @@ remote image URLs through an authenticated, SSRF-guarded fetch.
 - `src/api/proxy/resolver.rs`: the legacy generic proxy DNS guard.
 - `src/outbound/resolver.rs`: the stricter public-image DNS guard for logos.
 - `src/api/context.rs`: `ApiContext` / `AuthorizationService`.
-- `src/api.rs`: `agent_correlation::inbound::refuse_signed_scopes` wraps the
+- `src/api.rs`: `agent_correlation_inbound::refuse_signed_scopes` wraps the
   whole app: every route fetches what its caller names, so no scoped agent
   credential (a suggestion generation, or a run that sends nothing) reaches
   one.

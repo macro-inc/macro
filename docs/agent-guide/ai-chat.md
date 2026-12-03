@@ -709,7 +709,7 @@ the shimmer.
   resumed after the change) runs on its replacement: Haiku 4.5 on Haiku 5.5,
   GPT-6.1 Sol, GPT-5.6 and GPT-5.5 on GPT-6.2 Sol, the minis on GPT-6 Luna,
   and Gemini 3.8 Flash on Gemini 4 Hydrogen
-  (`chat::domain::models::RETIRED_MODELS`, mirrored by the web's
+  (`ai_chat_core::models::RETIRED_MODELS`, mirrored by the web's
   `RETIRED_MODELS`).
   Selecting a model here selects
   the default runtime and applies that model to the next send, hiding the repository controls while keeping the mode bar visible.

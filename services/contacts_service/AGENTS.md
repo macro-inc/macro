@@ -8,8 +8,8 @@ outbox worker that notifies `connection_gateway`.
 
 ## Start here
 
-- `src/main.rs`: wires `contacts::domain::service::ContactsDomainService`,
-  `contacts::inbound::http::contacts_router`, and the SQS/outbox workers — the
+- `src/main.rs`: wires `contacts_core::service::ContactsDomainService`,
+  `contacts_inbound::http::contacts_router`, and the SQS/outbox workers — the
   actual logic lives in `crates/comms/contacts/core` and its adapter crates, not here. The router reads through
   `FlaggedContactReads`, so `GET /contacts` and `GET /contacts/search` follow
   each caller's `contacts-list-reads` flag, while

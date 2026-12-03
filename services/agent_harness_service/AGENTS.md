@@ -64,9 +64,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - `src/trigger.rs`: turns channel/webhook triggers into sessions.
 - `src/pull_request_archive.rs`: consumes `macro.github_pull_requests` (group
   `agent-harness-pull-request-archive`) and auto-archives sessions whose
-  linked pull requests finished (`agent_session::domain::auto_archive`), and
+  linked pull requests finished (`agent_session_core::auto_archive`), and
   ends their work registrations first
-  (`agent_session::domain::work_registration`).
+  (`agent_session_core::work_registration`).
 - `src/internal_mcp.rs`: the internal MCP server exposed to running sessions.
   Each call runs in an `internal_mcp.call_tool` span parented from the
   request's `_meta` trace context, which the in-process agent sends
@@ -210,7 +210,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   header) and opens the teammate's pause; a sweep on `computer_tasks`, every
   minute on each replica that runs the computer operator (none without it),
   asks who pays now (`PgAgentCreators::seat_of`), reads each payer's
-  standing once (`ai_billing::outbound::composition::pg_standing_reader`) and, once
+  standing once (`ai_billing_outbound::composition::pg_standing_reader`) and, once
   they can spend again, closes the pause and wakes the computer through
   `agent_waker` (`WakeCause::UsageRestored`), retrying a failed wake with
   backoff. The runtime reads them from `POST
@@ -280,7 +280,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `captcha.image_bytes`, never the image or question).
 - `src/brain_status.rs` + `src/brain_status/`: `POST /brain/status` on the
   egress listener, an agent teammate's live status line
-  (`team_agents::domain::activity`). The brain key through its own
+  (`team_agents_core::activity`). The brain key through its own
   `PgBrainAuthenticator`, never the shared `HeldBrains`: a report goes
   through while a person drives. `enable-agent-teammates` for the creator
   is checked (`BrainRollout`, 403); admission is not, since a report spends
@@ -341,14 +341,14 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   test keys once each through the real adapter, and fails when
   `CAPSOLVER_API_KEY` is unset or blank.
 - `src/voice_gateway.rs`: `GET /voices` and `GET /voices/{model}/sample` for
-  team admins behind `enable-agent-teammates` (`team_agents::domain::voice`).
+  team admins behind `enable-agent-teammates` (`team_agents_core::voice`).
   The Deepgram catalog (Aura-2 only) is cached for a day, and each voice's
   fixed-line WAV sample per process, billed to the admin's team when it is
   synthesized.
 - `src/browser_proxies.rs`: the residential
   proxy pool agent teammates' browsers lease from
-  (`team_agents::domain::browser_proxies`, see `crates/agents/team_agents`).
-  `/team_agents` serves `team_agents::inbound::browser_network_router`: the
+  (`team_agents_core::browser_proxies`, see `crates/agents/team_agents`).
+  `/team_agents` serves `team_agents_inbound::browser_network_router`: the
   computer's `GET /team_agents/me/browser_network`, `POST .../renew` and
   `POST .../failed` with the computer's browser network key
   (`x-macro-browser-network-key`, never the agent's own; the computer calls
@@ -370,7 +370,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   with `teammates_admin proxies`, which calls this service's internal
   routes (`POST /internal/browser-proxies/import`, `GET .../status`,
   `POST .../drain`, internal key only,
-  `team_agents::inbound::browser_proxies_router`), so sign-ins are
+  `team_agents_inbound::browser_proxies_router`), so sign-ins are
   encrypted with this service's KMS grant; answers are counts only and the
   list is never logged. See `tooling/teammates_admin/AGENTS.md` for the
   commands.
@@ -387,7 +387,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   computer that gave up as the operator (`Event::OperatorRetry`).
 - The operator's image upgrade pass (every 10 s, development only:
   `image_upgrades_allowed` in `src/computers.rs`) advances the one unfinished
-  image upgrade (`hosted_runtimes::domain::image_upgrade`), which the
+  image upgrade (`hosted_runtimes_core::image_upgrade`), which the
   Firecracker image rollout workflow records with the `image-upgrade` binary.
 - `src/computers/agent_enrollment.rs`: the operator's `AgentEnrollmentSource`;
   every computer creation asks the auth service's internal
@@ -427,7 +427,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `HarnessId`; unwrap only at the harness/storage boundary.
 - `src/computers/claude.rs`: Claude sign-in on Macro computers. All routes
   require the caller's `enable-macro-computers` flag through
-  `hosted_runtimes::domain::rollout::ComputerRollout` (missing providers/flags
+  `hosted_runtimes_core::rollout::ComputerRollout` (missing providers/flags
   and evaluation errors return 403 with `code: rollout_disabled`; a caller
   without manage rights gets a 403 with no code) and an attached fleet (503).
   `POST /harnesses/{id}/claude-sign-in` → `{url}`,
@@ -572,7 +572,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `.driver_file`, and `ScreenService::reap`'s per round.
 - `src/computers/claude_expiry.rs`: the notices of the operator's
   `ClaudeSignIns` pass (every 60 s), whose sign-ins come from
-  `hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns` (active Claude
+  `hosted_runtimes_outbound::pg_sign_ins::PgClaudeSignIns` (active Claude
   logins with signer, `expires_at` and last notice, through harnesses'
   repository; the status pass lists awake computers with
   `ComputerOperator::awake_computers`); `IngressClaudeSignInNotices` addresses the team's owner and
@@ -606,7 +606,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   5xx); a scoped
   session's code is refused it, and its turn calls no remote MCP tool
   directly either (`ScopedToolGate::refuse_remote_mcp`). The actor MCP
-  transport is wrapped in `agent_egress::outbound::budgeted_mcp`, so each
+  transport is wrapped in `agent_egress_outbound::budgeted_mcp`, so each
   account's calls to an app are paced; a call still rate limited answers
   HTTP 429 to the SDK, which throws.
   Code execution's destination list in `src/code_mode.rs` (`SdkHost`) also
@@ -792,7 +792,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
 - The import service registers read-only Notion, Linear, Jira, Asana, HubSpot and Attio readers over the connectors' API connections, and the CRM writer both CRM imports share, wherever it is built (`cognition/server.rs` and `agent_tools::build_context`, which public MCP reuses). Authenticated `/import/workspaces/{source}` report and `/cancel` routes serve the shared review card; `/import/notion` remains for existing clients. Workspace tools stage reviewed plans; they never write upstream.
 - The agent approves a presented review after its account holder says yes in chat by submitting it with `DecideReview`: `Actions::session` reports the turn's prompter from `agent_session.turn_prompter`, and `approvable` refuses an import whose plan is not `ready` for that review.
 - Presenting an import review ties its plan to the review and the session (`attach_workspace_review`); the import then produces `import.planned` and `review.settled` for that session itself, in the run's transaction (`crates/integrations/import`). A run that is not planning or ready is refused before the review is saved (`ReviewActions::presentable`, from the run's report) and again when it is attached (`ImportError::RunNotReviewable`, answered as `CodeModeError::Unpresentable`, which dismisses the saved review); the agent is told why instead of an empty card being shown. `start_import` maps the write fence's refusal (`start_reviewed_write`) and a start that failed before anything changed (`ImportError::NotStarted`) to `CodeModeError::NotApprovable`; any later failure may have started the write, so it stays an unknown outcome.
-- The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness::domain::app_connections`).
+- The owner connecting an app a session asked for produces an `app.connected` event (`agent_harness_core::app_connections`).
 
 The composition root wires `PgExternalReplyStore` into the harness and recovers
 unfinished external chat replies alongside conversation recovery every ten seconds.
