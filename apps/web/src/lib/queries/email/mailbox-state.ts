@@ -21,6 +21,7 @@ import {
   type SetEmailThreadFolderStatesInput,
   SoupDocument,
   SoupPreviewPageDocument,
+  type SoupQuery,
 } from '@service-storage/graphql/generated/graphql';
 import {
   getGraphqlCacheHost,
@@ -47,6 +48,13 @@ const TRASH_RESTORE_SELECTION = selectRecords(
   EmailTrashRestoreFieldsFragmentDoc
 );
 
+type MailListThread = Extract<
+  SoupQuery['user']['soup']['items'][number],
+  { __typename: 'GraphqlSoupEmailThread' }
+>;
+
+/** What a Trash keeps of a thread besides its identity. Every Mail list row
+ * selects each of them, so a Trash takes them from the row it shows. */
 const RESTORE_FIELDS = [
   'cacheProjection',
   'inboxVisible',
@@ -57,7 +65,8 @@ const RESTORE_FIELDS = [
   'mailAllPreview',
   'mailDraftPreview',
   'mailSentPreview',
-] as const;
+] as const satisfies readonly (keyof MailListThread &
+  keyof EmailTrashRestoreFieldsFragment)[];
 
 const mailListDocuments = new Set([
   SoupDocument,
@@ -382,9 +391,14 @@ function carriesRestoreFields(
 function restoreFieldsOf(
   thread: EmailTrashRestoreFieldsFragment
 ): EmailTrashRestoreFieldsFragment {
+  // A list's preview selection has no `__typename`.
   const preview = (
     message: EmailTrashRestoreFieldsFragment['mailAllPreview']
-  ) => message && { __typename: message.__typename, id: message.id };
+  ) =>
+    message && {
+      __typename: 'GraphqlMailPreviewMessage' as const,
+      id: message.id,
+    };
   return {
     __typename: thread.__typename,
     id: thread.id,

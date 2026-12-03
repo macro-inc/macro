@@ -267,7 +267,8 @@ describe('setEmailMailboxFolderStates', () => {
       ...BEFORE_TRASH,
       cacheProjection: null,
       subject: 'Shown',
-      mailAllPreview: { ...BEFORE_TRASH.mailAllPreview, snippet: 'Shown' },
+      // A list's preview selection has no `__typename`.
+      mailAllPreview: { id: 'message', snippet: 'Shown' },
     });
     const restorePoint = emailTrashRestorePoint();
 
@@ -419,6 +420,28 @@ describe('setEmailMailboxFolderStates', () => {
     expect(
       mocks.readRecordsByKeys.mock.calls.map(([, , keys]) => keys.length)
     ).toEqual([32, 8]);
+  });
+
+  it('reads, batch by batch, only the threads no Mail list shows', async () => {
+    mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
+    const ids = Array.from({ length: 40 }, (_, index) => `shown-${index}`);
+    for (const id of ids)
+      if (id !== 'shown-7' && id !== 'shown-33')
+        mocks.shown.set(`GraphqlSoupEmailThread:${id}`, {
+          ...BEFORE_TRASH,
+          id,
+          cacheProjection: null,
+        });
+    const restorePoint = emailTrashRestorePoint();
+
+    await setEmailMailboxFolderStates(ids, 'TRASHED', true, { restorePoint });
+    expect(
+      mocks.readRecordsByKeys.mock.calls.map(([, , keys]) => keys)
+    ).toEqual([
+      ['GraphqlSoupEmailThread:shown-7'],
+      ['GraphqlSoupEmailThread:shown-33'],
+    ]);
+    expect(restorePoint.threads.size).toBe(38);
   });
 
   it('sends a Trash without what it could not read in time, and a plain restore', async () => {

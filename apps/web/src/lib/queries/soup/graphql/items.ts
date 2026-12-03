@@ -342,6 +342,15 @@ export function createGraphqlSoupItemsQuery(
         }
       : undefined
   );
+  const rendered = createMemo(() =>
+    projectDone(
+      source.queryScope(),
+      data(),
+      pendingDone(),
+      excludesDone(),
+      pendingDeleteKeys()
+    )
+  );
   return {
     ...source,
     // The current input's page or its own inserts hold a row; a previous
@@ -351,23 +360,26 @@ export function createGraphqlSoupItemsQuery(
       inserted().some((record) => soupItemKey(record) === key) ||
       (source.hasPageData() && byKey().has(key)),
     shownRecord: (key) => {
-      if (input()?.emailView === undefined || !byKey().get(key)?.entity)
+      const entity = byKey().get(key)?.entity;
+      // A pending Done or delete leaves the row out of what is rendered.
+      if (
+        input()?.emailView === undefined ||
+        !entity ||
+        !rendered()?.entities.includes(entity)
+      )
         return undefined;
+      const separator = key.indexOf(':');
+      const typename = key.slice(0, separator);
+      const id = key.slice(separator + 1);
       const shown = (records: readonly SoupLiveRecord[] | undefined) =>
-        records?.find((record) => soupItemKey(record) === key);
+        records?.find(
+          (record) => record.id === id && record.__typename === typename
+        );
       return shown(source.data()) ?? shown(inserted());
     },
     insertTarget: () => (feed() ? insertList(source.inputKey()) : undefined),
     takesInserts: async (key) =>
       feed() !== undefined && options().enabled && insertRows.takes(key),
-    data: createMemo(() =>
-      projectDone(
-        source.queryScope(),
-        data(),
-        pendingDone(),
-        excludesDone(),
-        pendingDeleteKeys()
-      )
-    ),
+    data: rendered,
   };
 }

@@ -8033,7 +8033,14 @@ describe('the record a list renders for a row', () => {
   async function list(emailView: SoupInitialInput['emailView']) {
     queryClient.clear();
     vi.clearAllMocks();
-    graphqlSoupEntityMock.mockImplementation((record) => record);
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      userId: 'viewer',
+      authenticated: true,
+    });
+    graphqlSoupEntityMock.mockImplementation((record) => ({
+      ...record,
+      type: 'email',
+    }));
     graphqlSoupRecordListedMock.mockImplementation(
       (record) => (record as { id: string }).id !== 'unlisted'
     );
@@ -8076,6 +8083,21 @@ describe('the record a list renders for a row', () => {
       expect(query.shownRecord?.(threadKey('unlisted'))).toBeUndefined();
       expect(query.shownRecord?.(threadKey('missing'))).toBeUndefined();
     } finally {
+      dispose();
+    }
+  });
+
+  it('is nothing for a row a pending Done hides', async () => {
+    const { query, dispose } = await list('INBOX');
+    const done = hideGraphqlSoupEntitiesAsDone({
+      entityIds: ['one'],
+      notificationIds: [],
+    });
+    try {
+      await vi.waitFor(() => expect(query.data()?.entities).toEqual([]));
+      expect(query.shownRecord?.(threadKey('one'))).toBeUndefined();
+    } finally {
+      done.release();
       dispose();
     }
   });
