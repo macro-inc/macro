@@ -9,7 +9,7 @@
   // is skipped silently. `typeAware` is a CLI flag rather than
   // `options.typeAware` because `just check` also lints apps/marketing with
   // this config, and tsgolint rejects its tsconfig.
-  "plugins": ["promise", "typescript"],
+  "plugins": ["promise", "typescript", "vitest"],
   "categories": {
     "correctness": "off"
   },
@@ -43,6 +43,28 @@
       }
     ]
   },
+  "overrides": [
+    {
+      // Rule FE-78 in .agents/rules/web/testing.md and writing-typescript-unit-tests.
+      // Zero-violation rules are CI errors now; rules with existing backlog warn
+      // until the test cleanup waves burn them down.
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "vitest/hoisted-apis-on-top": "error",
+        "vitest/no-commented-out-tests": "error",
+        "vitest/no-conditional-tests": "error",
+        "vitest/no-disabled-tests": "error",
+        "vitest/no-focused-tests": "error",
+        "vitest/require-awaited-expect-poll": "error",
+        "vitest/valid-describe-callback": "error",
+        "vitest/valid-expect-in-promise": "error",
+        "vitest/expect-expect": "warn",
+        "vitest/no-conditional-expect": "warn",
+        "vitest/no-identical-title": "warn",
+        "vitest/no-standalone-expect": "warn"
+      }
+    }
+  ],
   "ignorePatterns": [
     "**/node_modules/**",
     "**/dist/**",

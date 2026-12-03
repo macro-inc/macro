@@ -19,7 +19,15 @@ import {
   useSortableContext,
 } from '@thisbeyond/solid-dnd';
 import { Button, ConfirmDialog, cn, Tooltip } from '@ui';
-import { For, type JSX, Match, Show, Suspense, Switch } from 'solid-js';
+import {
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  Show,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import {
   SettingsCard,
   SettingsPage,
@@ -28,6 +36,10 @@ import {
 } from '../../settings/primitives';
 import { CrmStageIcon } from '../components/stage-icon';
 import { useCrmContext } from '../context/crm-context';
+import {
+  MailboxRemovalSettings,
+  TrashRemovalSettings,
+} from '../mailbox-removal-settings';
 import { createStageEditor } from '../primitives/stage-editor';
 import { CrmEmailPrivacySettings } from './email-privacy';
 import { EmailSyncSection } from './email-sync-settings';
@@ -504,49 +516,61 @@ function NoTeamState() {
 function CrmContent(props: { onOpenThread?: () => void }) {
   const { accessState, retryAccess, MemberAccess } = useCrmContext();
   const teamQuery = useCurrentTeamQuery();
+  const [trashRemoval, setTrashRemoval] = createSignal<string>();
 
   return (
     <Show when={teamQuery.data} fallback={<NoTeamState />}>
-      <CrmEmailPrivacySettings
-        onOpenThread={props.onOpenThread}
-        renderOverview={(content) => (
-          <SettingsPage
-            title="CRM"
-            description={t('crm.policySettingsDescription')}
-          >
-            <Suspense>
-              <MemberAccess />
-            </Suspense>
-            {content}
-            <Show when={accessState() === 'error'}>
-              <SettingsSection>
-                <SettingsCard>
-                  <SettingsRow
-                    label={
-                      <span role="alert" class="text-failure">
-                        {t('crm.accessCheckFailed')}
-                      </span>
-                    }
-                  >
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => fireAndForget(retryAccess(), 'crm')}
-                    >
-                      {t('crm.tryAgain')}
-                    </Button>
-                  </SettingsRow>
-                </SettingsCard>
-              </SettingsSection>
-            </Show>
-            {/* Only a proven denial removes them; the server decides the rest. */}
-            <Show when={accessState() !== 'denied'}>
-              <StagesSection />
-              <EmailSyncSection />
-            </Show>
-          </SettingsPage>
+      <Show when={accessState() !== 'denied' ? trashRemoval() : undefined}>
+        {(removalId) => (
+          <TrashRemovalSettings
+            removalId={removalId()}
+            onBack={() => setTrashRemoval(undefined)}
+          />
         )}
-      />
+      </Show>
+      <Show when={!trashRemoval() || accessState() === 'denied'}>
+        <CrmEmailPrivacySettings
+          onOpenThread={props.onOpenThread}
+          renderOverview={(content) => (
+            <SettingsPage
+              title="CRM"
+              description={t('crm.policySettingsDescription')}
+            >
+              <Suspense>
+                <MemberAccess />
+              </Suspense>
+              {content}
+              <Show when={accessState() === 'error'}>
+                <SettingsSection>
+                  <SettingsCard>
+                    <SettingsRow
+                      label={
+                        <span role="alert" class="text-failure">
+                          {t('crm.accessCheckFailed')}
+                        </span>
+                      }
+                    >
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => fireAndForget(retryAccess(), 'crm')}
+                      >
+                        {t('crm.tryAgain')}
+                      </Button>
+                    </SettingsRow>
+                  </SettingsCard>
+                </SettingsSection>
+              </Show>
+              {/* Only a proven denial removes them; the server decides the rest. */}
+              <Show when={accessState() !== 'denied'}>
+                <MailboxRemovalSettings onViewRemoval={setTrashRemoval} />
+                <StagesSection />
+                <EmailSyncSection />
+              </Show>
+            </SettingsPage>
+          )}
+        />
+      </Show>
     </Show>
   );
 }

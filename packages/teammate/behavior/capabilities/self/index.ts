@@ -1,6 +1,6 @@
 /**
  * Changing itself: how the teammate lands a change to its own layer (its
- * guiding principles, its persona, and, for what its owner said, its
+ * guiding principles and its persona; never AGENT.md, which is its owner's
  * standing instructions). The change passes every gate before it lands,
  * and every attempt goes in its changes log in memory.
  */
@@ -23,6 +23,8 @@ import {
   conflicts,
   coreResultOf,
   evalProblems,
+  type LayerChange,
+  layerChange,
   outsideLayer,
   personaFile,
   shapeProblems,
@@ -47,13 +49,12 @@ const evalTimeoutMs = 45 * 60_000;
 type Landed = Awaited<ReturnType<typeof land>>;
 
 /**
- * Land a change to your own layer: your guiding principles (PRINCIPLES.md),
- * your persona (config/persona.json), or your standing instructions
- * (AGENT.md), and nothing else. Commit it on a branch in a worktree, with
- * trailers on the last commit: `Self-Change: <why, in a sentence>`,
- * `Caused-By: wake <id>` (or `reflection <id>`), and for AGENT.md
- * `Owner-Said: <the id of your owner's message>`: AGENT.md records only what
- * your owner said.
+ * Land a change to your own layer: your guiding principles (PRINCIPLES.md)
+ * or your persona (config/persona.json), and nothing else; AGENT.md is your
+ * owner's standing instructions, recorded only in a run they are behind.
+ * Commit it on a branch in a worktree, with trailers on the last commit:
+ * `Self-Change: <why, in a sentence>` and `Caused-By: wake <id>` (or
+ * `reflection <id>`).
  *
  * Before it lands, the change is checked: the files' shape (at most 300
  * words and 5 to 12 bullets of principles; the persona's fields), that
@@ -151,7 +152,7 @@ export const landSelf = async (
   const principles = await shown(principlesFile);
   const persona = await shown(personaFile);
   const early = [
-    ...trailerProblems(changed, trailers),
+    ...trailerProblems(trailers),
     ...changed.flatMap((file) => rateRefusal(file, history, now) ?? []),
     ...shapeProblems({
       ...(principles === undefined ? {} : { principles }),
@@ -240,6 +241,75 @@ export const landSelf = async (
   return landed;
 };
 
+/**
+ * Change your own layer, in one step: your guiding principles or your
+ * persona (never AGENT.md: your owner's standing instructions). Give the
+ * whole new text of each file you change.
+ * It commits them on a branch with the trailers landSelf needs and lands
+ * them through its gates; a refusal says which gate. `why` is one sentence
+ * your owner will read in Activity; `cause` is `wake <id>` or
+ * `reflection <id>`, the run that led here.
+ */
+export const developCharacter = async (
+  context: Needs,
+  input: LayerChange
+): Promise<Landed> =>
+  context.trace('self.change', async (span) => {
+    const { why, files, trailers } = layerChange(input);
+    span.set('self.files', files.map(([path]) => path).join(','));
+    span.set('self.cause', input.cause.trim().split(' ')[0] ?? '');
+    const { join, disk, heartbeat } = context;
+    const { git, main } = repositoryOf(context);
+    const branch = `self-change-${crypto.randomUUID().slice(0, 8)}`;
+    const directory = await heartbeat.scratch.make();
+    const checkout = join(directory, 'change');
+    try {
+      const added = await git([
+        'worktree',
+        'add',
+        '-q',
+        '-b',
+        branch,
+        checkout,
+        main,
+      ]);
+      if (added.code !== 0)
+        throw new Error(
+          `can't make the change's worktree: ${added.stderr.trim()}`
+        );
+      for (const [path, text] of files) {
+        await disk.write(join(checkout, path), text);
+        await git(['add', '--', path], { cwd: checkout });
+      }
+      const committed = await git(
+        ['commit', '-q', '-m', `${why}\n\n${trailers.join('\n')}`],
+        { cwd: checkout }
+      );
+      if (committed.code !== 0)
+        throw new Error(
+          `can't commit the change: ${committed.stderr.trim() || 'nothing changed'}`
+        );
+    } finally {
+      await git(['worktree', 'remove', '--force', checkout]);
+      await heartbeat.scratch.remove(directory);
+    }
+    const landed = await landSelf(context, { branch, what: why });
+    span.set(
+      'self.outcome',
+      landed.status === 'landed' ? 'landed' : 'gate_failed'
+    );
+    if (landed.status === 'refused') {
+      span.set(
+        'self.gate',
+        /already changed|changes this week|frozen/.test(landed.reason)
+          ? 'rate_limited'
+          : 'refused'
+      );
+      await git(['branch', '-D', branch]);
+    }
+    return landed;
+  });
+
 /** How long after a revert lands its wake comes: the restart onto the reverted layer first. */
 const wakeAfterRevert = { minutes: 2 };
 
@@ -277,6 +347,7 @@ export const actOnReverts = async (
     const wakeLater = (name: string, text: string) =>
       schedules.set(name, {
         at: now.add(wakeAfterRevert).toString(),
+        internal: true,
         why: "tell the agent how its owner's revert went",
         data: { wake: text },
       });
@@ -363,9 +434,9 @@ export const actOnReverts = async (
 export const selfModule = module({
   name: 'self',
   summary:
-    'Change your own layer (principles, persona, what your owner said in AGENT.md) through its gates: landSelf.',
+    'Change your own layer (principles, persona) through its gates: developCharacter, or landSelf for a branch you made.',
   file: import.meta.path,
-  functions: { landSelf },
+  functions: { developCharacter, landSelf },
 });
 
 export const selfCapabilities = behavior<Needs>().capability(selfModule);

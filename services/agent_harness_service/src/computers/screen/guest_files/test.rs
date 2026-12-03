@@ -165,24 +165,29 @@ async fn a_hand_back_writes_the_record_with_its_note_off_the_callers_path() {
     assert!(record["returnedAt"].is_string());
 }
 
-/// The drive files as the agent's computer gets them: the record, then the
-/// advisory, and on hand-back the record with the note and no advisory. A
-/// computer that isn't an agent's is left alone.
+/// The drive files as the agent's computer gets them: the display gate's
+/// driver file, the record, then the advisory, and on hand-back the record
+/// with the note, no advisory and no driver file. A computer that isn't an
+/// agent's is left alone.
 #[tokio::test]
 async fn the_drive_files_land_where_the_agent_reads_them() {
     let state = std::env::temp_dir().join(format!("drive-test-{}", uuid::Uuid::now_v7()));
-    std::fs::create_dir_all(&state).unwrap();
+    let gate = state.join("display-gate");
+    std::fs::create_dir_all(&gate).unwrap();
     let tell = |state: &std::path::Path| {
         std::process::Command::new("sh")
             .args(["-c", TELL_SCRIPT, "sh"])
             .arg(state)
             .args(["human:d1:1", r#"{"driveId":"d1"}"#])
+            .arg(&gate)
             .output()
             .unwrap()
     };
     let read = |file: &str| std::fs::read_to_string(state.join(file)).unwrap();
 
     assert_eq!(String::from_utf8_lossy(&tell(&state).stdout).trim(), "told");
+    // The display gate's file, out of the agent's view, comes first.
+    assert!(gate.join("driver").exists());
     assert_eq!(read("screen-driver"), "human:d1:1\n");
     assert_eq!(read("screen-drive.json"), "{\"driveId\":\"d1\"}\n");
 
@@ -190,31 +195,50 @@ async fn the_drive_files_land_where_the_agent_reads_them() {
         .args(["-c", RELEASE_SCRIPT, "sh"])
         .arg(&state)
         .args([r#"{"driveId":"d1","note":"done"}"#, "human:d1:"])
+        .arg(&gate)
         .status()
         .unwrap();
     assert!(released.success());
     assert!(!state.join("screen-driver").exists());
+    assert!(!gate.join("driver").exists());
     assert_eq!(
         read("screen-drive.json"),
         "{\"driveId\":\"d1\",\"note\":\"done\"}\n"
     );
 
-    // A hand-back written after a newer take-over leaves that drive's files.
+    // A hand-back written after a newer take-over leaves that drive's files,
+    // the display gate's among them.
     std::fs::write(state.join("screen-driver"), "human:d2:2\n").unwrap();
     std::fs::write(state.join("screen-drive.json"), "{\"driveId\":\"d2\"}\n").unwrap();
+    std::fs::write(gate.join("driver"), "").unwrap();
     let late = std::process::Command::new("sh")
         .args(["-c", RELEASE_SCRIPT, "sh"])
         .arg(&state)
         .args([r#"{"driveId":"d1","note":"done"}"#, "human:d1:"])
+        .arg(&gate)
         .status()
         .unwrap();
     assert!(late.success());
     assert_eq!(read("screen-driver"), "human:d2:2\n");
     assert_eq!(read("screen-drive.json"), "{\"driveId\":\"d2\"}\n");
+    assert!(gate.join("driver").exists());
 
     assert_eq!(
         String::from_utf8_lossy(&tell(&state.join("absent")).stdout).trim(),
         "absent"
     );
+
+    // An agent's computer whose gate can't be shut refuses the take-over and
+    // tells the agent nothing.
+    std::fs::remove_file(state.join("screen-driver")).unwrap();
+    let ungated = std::process::Command::new("sh")
+        .args(["-c", TELL_SCRIPT, "sh"])
+        .arg(&state)
+        .args(["human:d3:3", r#"{"driveId":"d3"}"#])
+        .arg(state.join("no-gate"))
+        .output()
+        .unwrap();
+    assert!(!ungated.status.success());
+    assert!(!state.join("screen-driver").exists());
     std::fs::remove_dir_all(&state).unwrap();
 }

@@ -175,6 +175,7 @@ export const retimed = (
     ...(current.why === undefined ? {} : { why: current.why }),
     ...(current.data === undefined ? {} : { data: current.data }),
     ...(current.grace === undefined ? {} : { grace: current.grace }),
+    ...(current.internal === undefined ? {} : { internal: current.internal }),
   };
   if ('every' in timing) return { ...kept, every: timing.every };
   const catchUp = 'rule' in current ? current.catchUp : undefined;

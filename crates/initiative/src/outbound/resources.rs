@@ -57,6 +57,32 @@ where
                 .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))
         })
     }
+    fn initial_property_values(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        id: InitiativeId,
+        property_ids: Vec<uuid::Uuid>,
+    ) -> ResourceFuture<'_, HashMap<uuid::Uuid, PropertyValue>> {
+        Box::pin(async move {
+            if property_ids.is_empty() {
+                return Ok(HashMap::new());
+            }
+            let receipt = self
+                .access
+                .generate_entity_access_receipt::<ViewAccessLevel>(
+                    &owner,
+                    None,
+                    &id.to_string(),
+                    EntityType::Initiative,
+                )
+                .await
+                .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))?;
+            self.properties
+                .get_property_values(&receipt, &property_ids)
+                .await
+                .map_err(|error| InitiativeError::Internal(rootcause::report!(error).into()))
+        })
+    }
     fn set_initial_properties(
         &self,
         owner: MacroUserIdStr<'static>,

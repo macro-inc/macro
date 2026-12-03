@@ -35,11 +35,13 @@ use item_filters::{
         crm_association::CrmAssociation,
         crm_company::CrmCompanyLiteral,
         crm_contact::CrmContactLiteral,
+        database::DatabaseLiteral,
         database_row::DatabaseRowLiteral,
         date::DateLiteral,
         document::DocumentLiteral,
         email::{AttachmentKind, Email, EmailLiteral, SubjectQuery},
         foreign_entity::ForeignEntityLiteral,
+        form::FormLiteral,
         github_pull_request::{
             GithubPullRequestLiteral, GithubPullRequestReviewStatus, GithubPullRequestState,
         },
@@ -536,6 +538,12 @@ pub struct GraphqlEntityFilterAst {
     pub initiative_filter: Option<GraphqlInitiativeExpr>,
     /// The database row filter to apply. Rows are opt-in: name a table.
     pub database_row_filter: Option<GraphqlDatabaseRowExpr>,
+    /// The database filter to apply. Databases are opt-in. Grouped requests
+    /// list them only when this filter names them by id or folder.
+    pub database_filter: Option<GraphqlDatabaseExpr>,
+    /// The form filter to apply. Forms are opt-in. Grouped requests list
+    /// them only when this filter names them by id or folder.
+    pub form_filter: Option<GraphqlFormExpr>,
     /// The properties filter to apply.
     pub properties_filter: Option<GraphqlFilterPropertiesExpr>,
 }
@@ -578,6 +586,8 @@ impl GraphqlEntityFilterAst {
             properties_filter: optional_tree(self.properties_filter)?,
             initiative_filter: optional_tree(self.initiative_filter)?,
             database_row_filter: optional_tree(self.database_row_filter)?,
+            database_filter: optional_tree(self.database_filter)?,
+            form_filter: optional_tree(self.form_filter)?,
         })
     }
 }
@@ -1768,6 +1778,105 @@ impl IntoFilterExpr<CrmContactLiteral> for GraphqlCrmContactLiteral {
             Self::Email(email) => CrmContactLiteral::Email(email.trim().to_lowercase()),
             Self::Search(query) => CrmContactLiteral::Search(query.trim().to_owned()),
             Self::Hidden(hidden) => CrmContactLiteral::Hidden(hidden),
+        }))
+    }
+}
+
+filter_expr_input!(
+    GraphqlDatabaseExpr,
+    GraphqlDatabaseBinaryExpr,
+    GraphqlDatabaseLiteral,
+    DatabaseLiteral,
+    "DatabaseFilterExpr"
+);
+
+/// GraphQL input for selecting Macro databases through Soup. Trashed
+/// databases, and those behind a form kept out of Drive, are left out
+/// unless the filter names `trashed` or `hiddenInDrive`.
+#[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphqlDatabaseLiteral {
+    /// Opt this query into every database the viewer can open. Must be
+    /// `true`; omitting the filter excludes databases.
+    Include(bool),
+    /// Match one database.
+    Id(ID),
+    /// Match databases owned by this principal.
+    Owner(String),
+    /// Match databases filed in this folder.
+    ProjectId(ID),
+    /// Match databases in the trash (`true`) or out of it (`false`).
+    Trashed(bool),
+    /// Match databases behind a form kept out of Drive (`true`) or not
+    /// (`false`).
+    HiddenInDrive(bool),
+}
+
+impl IntoFilterExpr<DatabaseLiteral> for GraphqlDatabaseLiteral {
+    fn into_expr(self) -> InputResult<Expr<DatabaseLiteral>> {
+        Ok(Expr::val(match self {
+            // `include: false` is the default, not a literal: accepting it
+            // would opt the query in, the opposite of what was asked.
+            Self::Include(false) => {
+                return Err(InputError::new(
+                    "database `include` must be true; omit the filter to exclude databases",
+                ));
+            }
+            Self::Include(true) => DatabaseLiteral::Include,
+            Self::Id(id) => DatabaseLiteral::Id(parse_id(id, "id")?),
+            Self::Owner(owner) => DatabaseLiteral::Owner(parse_owner(owner, "owner")?),
+            Self::ProjectId(id) => DatabaseLiteral::ProjectId(parse_id(id, "projectId")?),
+            Self::Trashed(trashed) => DatabaseLiteral::Trashed(trashed),
+            Self::HiddenInDrive(hidden) => DatabaseLiteral::HiddenInDrive(hidden),
+        }))
+    }
+}
+
+filter_expr_input!(
+    GraphqlFormExpr,
+    GraphqlFormBinaryExpr,
+    GraphqlFormLiteral,
+    FormLiteral,
+    "FormFilterExpr"
+);
+
+/// GraphQL input for selecting Macro forms through Soup. Trashed forms, and
+/// forms kept out of Drive, are left out unless the filter names `trashed`
+/// or `hiddenInDrive`.
+#[cfg_attr(feature = "server", derive(async_graphql::OneofObject))]
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum GraphqlFormLiteral {
+    /// Opt this query into every form the viewer can open. Must be `true`;
+    /// omitting the filter excludes forms.
+    Include(bool),
+    /// Match one form.
+    Id(ID),
+    /// Match forms owned by this principal.
+    Owner(String),
+    /// Match forms filed in this folder.
+    ProjectId(ID),
+    /// Match forms in the trash (`true`) or out of it (`false`).
+    Trashed(bool),
+    /// Match forms kept out of Drive (`true`) or not (`false`).
+    HiddenInDrive(bool),
+}
+
+impl IntoFilterExpr<FormLiteral> for GraphqlFormLiteral {
+    fn into_expr(self) -> InputResult<Expr<FormLiteral>> {
+        Ok(Expr::val(match self {
+            Self::Include(false) => {
+                return Err(InputError::new(
+                    "form `include` must be true; omit the filter to exclude forms",
+                ));
+            }
+            Self::Include(true) => FormLiteral::Include,
+            Self::Id(id) => FormLiteral::Id(parse_id(id, "id")?),
+            Self::Owner(owner) => FormLiteral::Owner(parse_owner(owner, "owner")?),
+            Self::ProjectId(id) => FormLiteral::ProjectId(parse_id(id, "projectId")?),
+            Self::Trashed(trashed) => FormLiteral::Trashed(trashed),
+            Self::HiddenInDrive(hidden) => FormLiteral::HiddenInDrive(hidden),
         }))
     }
 }

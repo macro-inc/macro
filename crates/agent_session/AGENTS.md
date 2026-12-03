@@ -92,10 +92,10 @@ before the next real prompt attempts to attach quiet events.
 Discovery uses bounded cursor pages so callers can
 advance past unavailable sessions. Quiet batches bind to the actual prompt action ID;
 notification-only turns record `PrompterKind::System` and no human authority,
-except a batch of only `app.connected` events after the owner's turn that
-offered those apps' connect buttons, which the harness records as `Program`
-for the owner (see
-`agent_harness`'s `continues_for_owner`).
+except a batch of only `app.connected` events whose connect buttons the
+owner's turns offered, with no one else's turn and no system turn since,
+which the harness records as `Program` for the owner (see `agent_harness`'s
+`continues_for_owner`).
 A prompt from a program (`ControlPrincipal::Program`, including a session
 created with a first prompt) or a routine's agent step, and a queued prompt a
 program rewrote, record `PrompterKind::Program`: the user's access, never the
@@ -120,6 +120,13 @@ create carrying the first prompt). `ControlPrincipal::admit_client` admits it
 on both paths: refused from runtimes, dropped for programs. Every
 `set_turn_prompter` overwrites it, a system turn never stores one, and it only
 addresses that person's own tab (`agent_code_mode`'s `ui_commands`).
+
+`agent_session.runtime_credential_stale` is what the runtime last said with
+`_session/credential_stale` (the session actor's `Effect::RuntimeCredential`,
+through `SessionTurnObserver::runtime_credential`): its running agent holds a
+Macro credential the session has replaced. `set_runtime_credential_stale`
+writes only a change and then publishes `publish_updated`; the session
+response and `HarnessSession` expose it.
 
 Archive state lives on `agent_session`: `archived_by`
 (`agent_session_archive_cause`: `user`, `pull_request_merged`,
@@ -241,6 +248,19 @@ skips the turn before any model call; unset or unreadable, summaries run.
   sets them.
   Whoever can view a session reads its origin: `AgentSessionResponse`, the SDK's
   `AgentSession.origin()`, and `ReadAgentSession`.
+  The row's `depth` counts the agent sessions between the session and the
+  first non-agent cause of its work: 0 when a person or a routine opened it,
+  the acting session's depth plus one when an agent did from a recorded
+  session, and 1 for an agent whose session was not recorded or a dispatch.
+  An agent teammate's account counts as an agent: a session it causes, or one
+  opened for it, is one deeper. The insert reads it from the acting session's
+  own row, so it cannot disagree with the chain. Only `agent_trigger`'s
+  teammate depth limit acts on it.
+  `SessionLineageRepo` (`domain/lineage.rs`) reads the other way:
+  `acting_session` gives a session's depth and its chain's root (from its own
+  origin, `TriggerOrigin::chain_root`, else its owner), so `agent_trigger` can
+  name it in `Lineage::Session`; `is_teammate` says whether an account is an
+  agent teammate's.
 - Where a session is shown is `agent_session.visibility` (`listed`,
   `unlisted`, `hidden`), set at creation and changed later only by warm
   claims and the DM-context backfill (`list_visibility.rs`).
@@ -258,9 +278,17 @@ skips the turn before any model call; unset or unreadable, summaries run.
 - `ReadAgentSession` bounds its response, not storage work: it folds the full
   effective history like the app. Raw log limits break replay and turn numbering;
   bounded reads need a persisted conversation projection or a fold-aware port.
-- The row's fenced log writer and the Cursor projection both lock the
-  session row `FOR UPDATE`; never add a second `NOWAIT` locker without
-  checking both paths (see git history on `src/domain/control.rs`).
+- `agent_session.turn_state` is the fold's turn projected with each frame
+  that changes it. A writer with no claim (`record_frame` for held tool
+  calls, `mark_disconnected`) folds the log it read, so it appends through
+  `create_projected_if_current`, which refuses once another writer stored a
+  frame after that read; it then folds again. Otherwise a call settled as its
+  turn fails writes back `running` over the actor's `failed`, and the session
+  lists as working until its next turn.
+- The row's fenced log writer, the Cursor projection and the checked
+  unclaimed append (`create_projected_if_current`) all lock the session row
+  `FOR UPDATE`; never add a second `NOWAIT` locker without
+  checking them (see git history on `src/domain/control.rs`).
 - The search indexing lease (`SearchIndexingRepo::lock`) returns
   `GrantedLease::granted_at`, read from the database clock in the locking
   statement itself. search-processing sends it as the version of every write

@@ -683,10 +683,6 @@ export default {
     updateWebFailedLoadDescription:
       'Sebagian Macro tidak dapat dimuat karena versi baru telah dirilis. Muat ulang halaman untuk menggunakannya.',
     updateReload: 'Muat ulang',
-    updateReadyTitle: 'Update siap',
-    updateBundleDescription:
-      'Versi baru aplikasi desktop Macro sudah didownload. Update untuk mulai menggunakannya.',
-    updateAction: 'Update',
     updateDesktopReadyTitle: 'Update aplikasi desktop siap',
     updateNativeDescription:
       'Mulai ulang Macro untuk menginstalnya, atau lanjutkan bekerja dan update akan diinstal saat Anda keluar.',

@@ -252,6 +252,7 @@ const VALUES: SearchOperatorValues = {
   people: [{ id: 'u1', email: 'pine.martin@example.com', name: 'Pine Martin' }],
   tags: ['Finance', 'Legal', 'Q3 plan'],
   inboxes: ['me@example.com'],
+  ownInboxes: ['me@example.com'],
   channels: [
     { id: 'c1', name: 'general' },
     { id: 'c2', name: 'launch plans' },

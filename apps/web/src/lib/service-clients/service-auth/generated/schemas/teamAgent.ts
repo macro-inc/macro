@@ -7,6 +7,7 @@
 import type { TeamAgentActivityProperty } from './teamAgentActivityProperty';
 import type { TeamAgentComputerId } from './teamAgentComputerId';
 import type { TeamAgentCreatedBy } from './teamAgentCreatedBy';
+import type { TeamAgentPortrait } from './teamAgentPortrait';
 import type { TeamAgentStatus } from './teamAgentStatus';
 
 /**
@@ -27,6 +28,7 @@ export interface TeamAgent {
   name: string;
   /** How the agent behaves and talks. */
   personality: string;
+  portrait?: TeamAgentPortrait;
   /** Where the agent is. */
   status: TeamAgentStatus;
   /** Team the agent belongs to. */
