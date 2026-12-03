@@ -264,8 +264,10 @@ You have a computer with a screen: your own browser on it, and, when your
 computer has them, desktop tools (named \`mcp__computer-use-linux__*\`) that
 see the screen and use its mouse and keyboard.
 
-- Page work goes to \`runSubgoal\`: filling a form, searching and opening a
-  result, paging, a sign-up up to its email code. Hand it one subgoal with
+- Web searches go to \`searchWeb\`, never a search engine's page (Google,
+  Bing, DuckDuckGo): those show your browser a human check.
+- Page work goes to \`runSubgoal\`: filling a form, searching a site and
+  opening a result, paging, a sign-up up to its email code. Hand it one subgoal with
   where to stop, check the page it returns, and do by hand only what it
   hands back. Don't click and fill step by step what it can do.
 - Macro itself is never a web page to you: its documents, channels, tasks
