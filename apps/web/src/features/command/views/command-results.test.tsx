@@ -356,6 +356,58 @@ it('removes the line at once when the answer lands in a hidden tab', async () =>
   expect(lineShown()).toBe(false);
 });
 
+/** Turns the line's fade back 100 ms in, then forward again 60 ms later by a
+ * search that starts before the flag's drop, as when a busy thread takes the
+ * next keystroke first: the fade plays forward again from 40 ms. */
+async function replayFade(results: ReturnType<typeof renderResults>) {
+  await vi.advanceTimersByTimeAsync(400);
+  results.setSearching(false);
+  vi.setSystemTime(Date.now() + 60);
+  results.setSearching(true);
+}
+
+it('fades a replayed fade back from where it is when the answer lands before it has faded in again', async () => {
+  const results = renderResults();
+  await replayFade(results);
+
+  // 100 ms into its fade, though 220 ms after its first frame.
+  await vi.advanceTimersByTimeAsync(60);
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(95);
+  expect(lineShown()).toBe(true);
+  await vi.advanceTimersByTimeAsync(6);
+  expect(lineShown()).toBe(false);
+});
+
+it('holds a replayed fade once it has faded in again', async () => {
+  const results = renderResults();
+  await replayFade(results);
+
+  // Its fade ended 110 ms after it turned forward; held until 500 ms after
+  // the line first appeared.
+  await vi.advanceTimersByTimeAsync(120);
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(160);
+  expect(lineShown()).toBe(true);
+  await vi.advanceTimersByTimeAsync(61);
+  expect(lineShown()).toBe(false);
+});
+
+it('removes a line fading back out at once when a search changes in a hidden tab', async () => {
+  const results = renderResults();
+  await vi.advanceTimersByTimeAsync(400);
+  results.setSearching(false);
+  await vi.advanceTimersByTimeAsync(10);
+
+  Object.defineProperty(document, 'hidden', {
+    configurable: true,
+    value: true,
+  });
+  results.setSearching(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(lineShown()).toBe(false);
+});
+
 it('never shows a line whose search answers the moment it appears', async () => {
   const results = renderResults();
   while (!lineShown()) await vi.advanceTimersByTimeAsync(1);

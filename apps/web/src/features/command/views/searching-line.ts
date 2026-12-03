@@ -39,14 +39,15 @@ export function createSearchingLine(
   const motion = fades();
   const [present, setPresent] = createSignal(false);
   // The direction is kept here: `playbackRate` reads the old rate until the
-  // frame after it changes. `since` is when the frame the fade started on had
-  // laid the line out, `frame` what reports it.
+  // frame after it changes. `outAt` is when it was turned to fade back out.
+  // `since` is when the frame the fade started on had laid the line out,
+  // `frame` what reports it.
   let fade:
     | {
         animation: Animation;
-        out: boolean;
         frame: ResizeObserver;
         since?: number;
+        outAt?: number;
       }
     | undefined;
   // Whether the line is still fading in, timed from the frame its fade started
@@ -78,25 +79,34 @@ export function createSearchingLine(
     // A line whose rows went away goes with them.
     if (!rows) return remove();
     if (on && running) {
-      if (fade?.out) {
+      if (fade?.outAt !== undefined) {
         turn(fade.animation, 1);
-        fade.out = false;
+        // It fades in again from where its fade back had reached, so it is
+        // timed as if it had started that long ago.
+        const now = Date.now();
+        const reached = Math.min(
+          SEARCHING_LINE_FADE_MS,
+          fade.outAt - (fade.since ?? fade.outAt)
+        );
+        fade.since = now - Math.max(0, reached - (now - fade.outAt));
+        fade.outAt = undefined;
       }
       setPresent(true);
       return;
     }
     // A line starts only while the search runs, never under rows the answer
     // brought.
-    if (!untrack(present) || fade?.out) return;
+    if (!untrack(present)) return;
     // A hidden tab paints nothing and may run no frames for a fade to end on.
     if (document.hidden) return remove();
+    if (fade?.outAt !== undefined) return;
     // Answered while the line was still fading in (its rows can be listed
     // after the flag turned on): it fades back out now, whatever the flag
     // does. Not yet painted, it simply goes.
     if (motion && fadingIn()) {
       if (fade?.since === undefined) return remove();
       turn(fade.animation, -1);
-      fade.out = true;
+      fade.outAt = Date.now();
       return;
     }
     // A line that has faded in keeps the flag's hold, then goes at once.
@@ -121,15 +131,11 @@ export function createSearchingLine(
         frame.disconnect();
         current.since = Date.now();
       });
-      const current: NonNullable<typeof fade> = {
-        animation,
-        out: false,
-        frame,
-      };
+      const current: NonNullable<typeof fade> = { animation, frame };
       fade = current;
       frame.observe(element);
       animation.onfinish = () => {
-        if (fade !== current || !current.out) return;
+        if (fade !== current || current.outAt === undefined) return;
         frame.disconnect();
         fade = undefined;
         setPresent(false);
