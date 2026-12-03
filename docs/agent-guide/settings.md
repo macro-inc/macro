@@ -300,7 +300,9 @@ and the teammate sidebar sits beside it from the start with the face, role
 and "Not added yet". Where the conversation will be, the agent's face and
 name sit over one compact card: a step list (**Name**, **Face**, **Role**,
 **Personality**, **Confirm**), the current step, and "Pay as it works",
-"Step n of 5", **Back**, **Next** / **Add agent**.
+"Step n of 5", **Back**, **Next** / **Add agent**. The card is as tall as
+its tallest step on every step, so the footer stays put; shorter steps sit at
+the top.
 
 **Name** asks only for the name, with the agent's face beside it (its
 generated portrait, or the picture uploaded on **Face**).
@@ -315,8 +317,9 @@ banner and a generated portrait (a two-tone gradient with eyes) in a
 **Color** (six swatches; a random one to start) over a **Background**
 (**Waves**, **Dunes**, **Orbit**), or a picture uploaded with the pencil.
 **Next** on Face draws the portrait to a PNG and stores it as a static file
-("Saving its picture…"); Add sends that address as the agent's `avatarUrl`,
-so mentions and messages show the same face (the server takes only
+(**Next** shows **Saving…** meanwhile); Add sends that address as the
+agent's `avatarUrl`, so mentions and messages show the same face (the server
+takes only
 `https://` pictures). If storing fails, Face stays with "Couldn't save its
 picture.", **Try again** and **Continue without a picture** (the agent then
 shows its initials). Once added, the agent's DM keeps the draft's row in the

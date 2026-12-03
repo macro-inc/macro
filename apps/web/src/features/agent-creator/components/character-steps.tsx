@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
-import { Badge, Button, TextField } from '@ui';
-import { For, Match, Switch } from 'solid-js';
+import { Badge, Button, cn, TextField } from '@ui';
+import { For } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   type AgentFace,
@@ -40,6 +40,7 @@ export function FaceStep(props: {
   onRetry: () => void;
   onSkip: () => void;
 }) {
+  const failed = () => props.store.kind === 'failed';
   return (
     <div class="flex flex-col gap-3">
       <WorkInProgressHeading
@@ -51,19 +52,21 @@ export function FaceStep(props: {
         onFace={props.onFace}
         initial={props.initial}
       />
-      <Switch>
-        <Match when={props.store.kind === 'storing'}>
-          <p role="status" class="text-sm text-ink-muted">
-            {t('agentCreator.faceStoring')}
-          </p>
-        </Match>
-        <Match when={props.store.kind === 'failed'}>
-          <div
-            role="alert"
-            data-agent-face-failed
-            class="flex flex-wrap items-center gap-2 text-sm text-ink"
-          >
-            <span class="min-w-0 flex-1">{t('agentCreator.faceFailed')}</span>
+      {/*
+        A failed save's space is always kept, so it showing moves nothing.
+        Saving says so on the footer's Next.
+      */}
+      <div role="alert">
+        <div
+          data-agent-face-failed={failed() ? '' : undefined}
+          class={cn(
+            'flex flex-wrap items-center gap-2 text-sm text-ink',
+            !failed() && 'invisible'
+          )}
+          inert={!failed()}
+        >
+          <span class="grow">{t('agentCreator.faceFailed')}</span>
+          <div class="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="secondary"
@@ -81,8 +84,8 @@ export function FaceStep(props: {
               {t('agentCreator.faceSkip')}
             </Button>
           </div>
-        </Match>
-      </Switch>
+        </div>
+      </div>
     </div>
   );
 }
@@ -99,12 +102,12 @@ export function RoleStep(props: {
         hint={t('agentCreator.roleHint')}
       />
       <TextField value={props.role} onChange={props.onRole}>
+        {/* A fixed height, so the card keeps its; longer text scrolls. */}
         <TextField.TextArea
           aria-label={t('agentCreator.role')}
           placeholder={t('agentCreator.rolePlaceholder')}
           maxLength={MAX_PROFILE_CHARS}
           rows={4}
-          autoResize
         />
       </TextField>
     </div>
@@ -169,7 +172,6 @@ export function PersonalityStep(props: {
           placeholder={t('agentCreator.personalityPlaceholder')}
           maxLength={MAX_PROFILE_CHARS}
           rows={4}
-          autoResize
         />
       </TextField>
     </div>
