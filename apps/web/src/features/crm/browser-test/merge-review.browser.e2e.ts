@@ -498,7 +498,7 @@ for (const device of DEVICES) {
       expect(log).toContain('commit:people:sam-ltd<-sam-ceramics:keep');
     });
 
-    test('a group with an archived person keeps the block and says what to do', async ({
+    test('a group with an archived person keeps the block until Restore in the review', async ({
       page,
     }) => {
       await open(page, 'kind=company&people=archived');
@@ -519,6 +519,52 @@ for (const device of DEVICES) {
       await page.screenshot({
         path: test.info().outputPath('people-group-blocked.png'),
       });
+
+      // Restore in the review files her back and reviews the merge again.
+      await press(
+        device,
+        dialog.getByRole('button', { name: 'Restore Imani Oduya' })
+      );
+      await expect(calls(page)).toHaveText([
+        'review:ok',
+        'restore:imani-ltd:show',
+        'review:ok',
+      ]);
+      await expect(
+        dialog.getByRole('heading', {
+          name: 'People in more than one of these companies',
+        })
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole('button', { name: 'Merge 2 companies' })
+      ).toBeEnabled();
+      await page.screenshot({
+        path: test.info().outputPath('people-group-restored.png'),
+      });
+    });
+
+    test('a restore refused in the review says so and keeps the block', async ({
+      page,
+    }) => {
+      await open(page, 'kind=company&people=archived&restoreFails=1');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+
+      const restore = dialog.getByRole('button', {
+        name: 'Restore Imani Oduya',
+      });
+      await press(device, restore);
+      await expect(
+        dialog.getByText('Couldn’t restore Imani Oduya. Try again.')
+      ).toBeVisible();
+      await expect(calls(page)).toHaveText([
+        'review:ok',
+        'restore:failed:imani-ltd',
+      ]);
+      await expect(restore).toBeEnabled();
+      await expect(
+        dialog.getByRole('button', { name: /^Merge \d/ })
+      ).toHaveCount(0);
     });
   });
 }

@@ -97,6 +97,11 @@ vi.mock('../context/crm-context', () => ({
       fixture.commandsFor = recordType;
       return fixture.commands;
     },
+    hideContact: () => ({
+      isPending: false,
+      mutate: () => {},
+      mutateAsync: async () => {},
+    }),
     createPropertyValueLabel: () => (_property: string, value: unknown) =>
       (value as { value?: unknown } | null)?.value?.toString(),
     createCompanySuggestions: () => ({

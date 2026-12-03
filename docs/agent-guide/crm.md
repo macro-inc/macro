@@ -198,8 +198,9 @@ waits for it. One confirm merges the companies and every group in one
 transaction, each group a people merge of its own in the merge log (aliases,
 Activity, notification refiling); a teammate whose rules changed gets one
 notice, about companies if a company rule of theirs changed. A group with an
-archived person (restore them first), more than 11 people, or more than 50
-groups keeps the block, which says which. The API keeps
+archived person, more than 11 people, or more than 50 groups keeps the block,
+which says which; an archived person's line has Restore, which restores them
+and reviews again (a refused restore says so and keeps the block). The API keeps
 `blocked: same_address_people` beside `peopleMerges`, so an older client still
 shows the block; a commit resolves it by naming one people merge per group
 (`people`), and `keepPeople` on the preview chooses whom each keeps. A review that changed before the confirm is fetched again with a
@@ -216,9 +217,11 @@ merge still runs once, and its toast (or, if it is refused, a failure toast)
 comes when it answers. Outside phone sheets, keyboard focus stays in the dialog
 as the steps change: the search, the record kept, Try again or Close, a ready
 review's Back (never the merge itself), and the merge when its review stays for
-another try. When the dialog closes, the list's focus and the keyboard return to
-the row of the record that stays after a merge, or else to the row the merge
-was opened from. The dialog
+another try. Tab stops once in each radio group, on its checked choice, also
+when it wraps. When the dialog closes without a merge it opened from the
+selection toolbar, focus returns to the toolbar's Merge; otherwise the list's
+focus and the keyboard return to the row of the record that stays after a
+merge, or else to the row the merge was opened from. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
