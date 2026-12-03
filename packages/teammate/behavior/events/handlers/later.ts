@@ -56,6 +56,7 @@ import tasksText from '../../capabilities/later/handed.md' with {
   type: 'text',
 };
 import { deliver, type LaterContext } from '../../capabilities/later/index.ts';
+import type { StatusPorts } from '../../capabilities/status/context.ts';
 import type { Job, RunningWakes } from '../../capabilities/steer/running.ts';
 import type { Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
@@ -108,6 +109,8 @@ export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
     readonly running: Pick<RunningWakes, 'expect' | 'unexpect'>;
   };
   readonly work: Orphans['work'];
+  /** The status line, told which job runs. */
+  readonly status: Pick<StatusPorts, 'signal' | 'jobEnded'>;
 };
 
 /** The jobs one process runs at once. */
@@ -274,11 +277,13 @@ const runJob = async (
       await scheduleQuietCheck(context, job.id, quietAfter);
       // The wake asked this is the job's: a message in its thread finds it.
       await context.steer.running.expect(asked, steerJobOf(job));
+      context.status.signal({ kind: 'job', label: job.label });
       const woke = await context
         .wake(asked)
         .catch(
           (error: unknown): Woke => ({ kind: 'failed', error: String(error) })
-        );
+        )
+        .finally(() => context.status.jobEnded());
       // Its wake is over. A filing left behind only names a request no wake
       // is asked again; it is logged, and the run still settles.
       await context.steer.running.unexpect(asked).catch((error: unknown) => {

@@ -336,5 +336,129 @@ for (const device of DEVICES) {
       await expect(dialog).toBeHidden();
       await expect(page.locator('[data-record-row="northwind"]')).toBeFocused();
     });
+
+    test('people the companies share an address with merge with them, kept as chosen', async ({
+      page,
+    }) => {
+      await open(page, 'kind=company&people=1');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+
+      const people = dialog.getByRole('heading', {
+        name: 'People in more than one of these companies',
+      });
+      await expect(people).toBeVisible();
+      await expect(
+        dialog.getByText('Two people here have the same email address')
+      ).toHaveCount(0);
+      const imani = dialog.getByRole('radiogroup', {
+        name: 'Person to keep for imani@northwind.example',
+      });
+      await expect(
+        imani.getByRole('radio', { name: /Imani Oduya in Northwind Ceramics/ })
+      ).toBeChecked();
+      const confirm = dialog.getByRole('button', { name: 'Merge 2 companies' });
+      await expect(confirm).toBeEnabled();
+      await people.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: test.info().outputPath('people-merged-with-companies.png'),
+      });
+
+      // Keeping the other Sam reviews that people merge again, in place.
+      await press(
+        device,
+        dialog.locator('label', { hasText: 'Samuel Reyes in Northwind Ltd' })
+      );
+      await expect(calls(page)).toHaveText([
+        'review:ok',
+        'review:ok:keep=sam-ltd',
+      ]);
+      await expect(dialog.getByText('Moves to Samuel Reyes')).toBeVisible();
+      await dialog.getByText('Moves to Samuel Reyes').scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: test.info().outputPath('people-keep-chosen.png'),
+      });
+
+      await press(device, confirm);
+      await expect(dialog).toBeHidden();
+      const log = await calls(page).allTextContents();
+      expect(log).toContain('commit:people:imani-ceramics<-imani-ltd:keep');
+      expect(log).toContain('commit:people:sam-ltd<-sam-ceramics:keep');
+      expect(log.filter((call) => call.startsWith('commit:ok'))).toHaveLength(
+        1
+      );
+    });
+
+    test('a group’s choice to stop sharing holds when the group grows between reviews', async ({
+      page,
+    }) => {
+      await open(page, 'kind=company&people=grows');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+
+      await press(
+        device,
+        dialog.locator('label', { hasText: 'Stop sharing it' })
+      );
+      const stop = dialog.getByRole('radio', { name: 'Stop sharing it' });
+      await expect(stop).toBeChecked();
+
+      // Choosing the other Sam reviews again; meanwhile a third Imani was
+      // filed with the address, so her group has grown.
+      await press(
+        device,
+        dialog.locator('label', { hasText: 'Samuel Reyes in Northwind Ltd' })
+      );
+      await expect(calls(page)).toHaveText([
+        'review:ok',
+        'review:ok:keep=sam-ltd',
+      ]);
+      await expect(
+        dialog
+          .getByRole('radiogroup', {
+            name: 'Person to keep for imani@northwind.example',
+          })
+          .getByRole('radio', { name: /Imani O\. in Northwind Ltd/ })
+      ).toBeVisible();
+      await expect(stop).toBeChecked();
+      await stop.scrollIntoViewIfNeeded();
+      await page.screenshot({
+        path: test.info().outputPath('people-group-grew-stop-kept.png'),
+      });
+
+      await press(
+        device,
+        dialog.getByRole('button', { name: 'Merge 2 companies' })
+      );
+      await expect(dialog).toBeHidden();
+      const log = await calls(page).allTextContents();
+      expect(log).toContain(
+        'commit:people:imani-ceramics<-imani-ltd,imani-new:stop'
+      );
+      expect(log).toContain('commit:people:sam-ltd<-sam-ceramics:keep');
+    });
+
+    test('a group with an archived person keeps the block and says what to do', async ({
+      page,
+    }) => {
+      await open(page, 'kind=company&people=archived');
+      const dialog = page.getByRole('dialog');
+      await reviewKeeping(page, device, 'Northwind Ceramics');
+
+      await expect(
+        dialog.getByText('Two people here have the same email address')
+      ).toBeVisible();
+      await expect(
+        dialog.getByText(
+          'Restore Imani Oduya to merge them with these companies.'
+        )
+      ).toBeVisible();
+      await expect(
+        dialog.getByRole('button', { name: /^Merge \d/ })
+      ).toHaveCount(0);
+      await page.screenshot({
+        path: test.info().outputPath('people-group-blocked.png'),
+      });
+    });
   });
 }

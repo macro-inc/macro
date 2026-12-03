@@ -50,8 +50,10 @@ import {
   type Profile,
   spannedWakes,
   startedEntry,
+  toldStatus,
   toolGate,
   toolMaskedAttribute,
+  type WakeStatus,
   type WakeTool,
   wakePrompt,
 } from '../wake.ts';
@@ -263,6 +265,7 @@ export const agentPi = ({
   screenDriver,
   ownerRefused,
   processStopped = () => 0,
+  status,
 }: {
   /** A wake runs on `brain`. A job retries on `deep` after two failures. */
   readonly roles: Pick<Roles, 'brain' | 'deep'>;
@@ -319,6 +322,8 @@ export const agentPi = ({
   readonly ownerRefused?: () => Promise<void>;
   /** How many times this process was stopped so far (`processStops`), so a desktop call the process was stopped during says so. */
   readonly processStopped?: () => number;
+  /** Told as each wake starts and ends, and of its tool calls, for the status line. */
+  readonly status: WakeStatus;
   /**
    * A running wake's notes (a message about its job, a change to its
    * computer), as one text, each taken once: shown to it with the result of
@@ -412,7 +417,10 @@ export const agentPi = ({
           input: shown.input,
           cwd,
         });
-        if (reason === undefined) return undefined;
+        if (reason === undefined) {
+          status.tool(id, shown.tool, shown.input);
+          return undefined;
+        }
         refused.add(call.toolCallId);
         return { block: true, reason };
       });
@@ -736,13 +744,13 @@ export const agentPi = ({
     wakeId,
     billing,
     started: wakeStarted,
-    run: async (wake, id, span) => {
+    run: toldStatus(status, async (wake, id, span) => {
       await running.started(wake, id);
       try {
         return await wakeOnce(wake, id, span);
       } finally {
         await running.ended(id);
       }
-    },
+    }),
   });
 };

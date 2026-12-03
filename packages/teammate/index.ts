@@ -49,6 +49,7 @@ import {
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
 import { screenPorts } from './behavior/capabilities/screen/context.ts';
+import { wakeStatus } from './behavior/capabilities/status/context.ts';
 import { steerPorts } from './behavior/capabilities/steer/context.ts';
 import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
@@ -511,6 +512,7 @@ const side = sideCalls({
   spend,
   trace,
   now: () => base.clock.now().epochMilliseconds,
+  scriptWakeId: started.invocation?.wakeId,
 });
 
 /** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
@@ -635,6 +637,7 @@ const piAgent = agentPi({
     // A job's notes outlive its wake: the job's next run reads them, or its end answers them.
     ended: (wakeId) => steer.running.ended(wakeId),
   },
+  status: wakeStatus(base),
   record: async (entry) => {
     await base.log.event(wakesLog, entry);
     await spend(entry);

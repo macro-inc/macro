@@ -574,7 +574,10 @@ default for its calendars; a child color overrides it. Click a color dot to open
 the theme-matched picker: drag the color field and hue slider, choose a named
 swatch, or enter a three- or six-digit hex value. Arrow keys adjust the focused
 color field (Shift makes larger steps). A drag or key press saves once, on
-release. **Reset to default** clears the override. A calendar's own color is
+release. **Reset to default** clears the override. Events fill with a color
+the person picked (the calendar's own or the account default) exactly, with
+white text where it contrasts more than dark; a provider's color is evened out to a bounded
+lightness and stronger chroma under dark text. A calendar's own color is
 saved for the person's account (`calendar_color_preferences`, `PUT
 /calendar/calendars/{id}/color`, GraphQL `setCalendarColor`), so it follows them
 to every device, and each viewer of a delegated inbox picks their own; the calendar

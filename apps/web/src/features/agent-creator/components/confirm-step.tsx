@@ -1,8 +1,10 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import type { ComputerOffer } from '@service-auth/computers';
-import { Avatar, Button, Card } from '@ui';
+import { Button, Card } from '@ui';
 import { type JSX, Match, Show, Switch } from 'solid-js';
+import type { AgentFace } from '../core/character';
+import { AgentFaceAvatar } from './agent-face-avatar';
 
 /** The computer the agent gets, and what the Confirm step knows of it. */
 export type ConfirmComputer =
@@ -20,6 +22,8 @@ export type ConfirmComputer =
  */
 export function ConfirmStep(props: {
   name: string;
+  face: AgentFace;
+  role: string;
   /** The letter the agent's avatar draws. */
   initial: string;
   computer: ConfirmComputer;
@@ -29,14 +33,20 @@ export function ConfirmStep(props: {
     <div class="flex flex-col gap-5">
       <Card variant="raised">
         <Card.Body class="flex items-center gap-3">
-          <Avatar
-            size="lg"
-            class="shrink-0 bg-surface text-ink ring ring-edge-muted"
-          >
-            <Avatar.Fallback>{props.initial}</Avatar.Fallback>
-          </Avatar>
-          <div class="min-w-0 text-base font-medium text-ink wrap-anywhere">
-            {props.name.trim()}
+          <span class="size-10 shrink-0">
+            <AgentFaceAvatar face={props.face} initial={props.initial} />
+          </span>
+          <div class="flex min-w-0 flex-col">
+            <div class="text-base font-medium text-ink wrap-anywhere">
+              {props.name.trim()}
+            </div>
+            <Show when={props.role.trim()}>
+              {(role) => (
+                <div class="line-clamp-2 text-sm text-ink-muted wrap-anywhere">
+                  {role()}
+                </div>
+              )}
+            </Show>
           </div>
         </Card.Body>
       </Card>

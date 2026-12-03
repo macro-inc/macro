@@ -25,6 +25,7 @@ import {
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
+import { arrivedWake } from '../../capabilities/mailbox/prompt.ts';
 import { availablePrompt } from '../../capabilities/migrations/prompt.ts';
 import {
   appraisePrompt,
@@ -33,6 +34,10 @@ import {
 import { section } from '../../capabilities/people/card.ts';
 import { returnedWake } from '../../capabilities/screen/wake.ts';
 import { decidedNote, decidedWake } from '../../capabilities/secrets/access.ts';
+import {
+  statusFacts,
+  statusSystem,
+} from '../../capabilities/status/compose.ts';
 import { renderNotes } from '../../capabilities/steer/deliver.ts';
 import {
   jobsSection,
@@ -241,6 +246,12 @@ test('a hand-back after a take-over cut work short', () => {
   );
 });
 
+test('mail arrived', () => {
+  expect(
+    arrivedWake({ messageId: 'mail-1', injectionRisk: 'medium' })
+  ).toMatchSnapshot('mail arrived, wake');
+});
+
 test('people card', () => {
   expect(
     section(
@@ -286,6 +297,27 @@ test('call brain', () => {
 });
 
 test('side models', () => {
+  expect(statusSystem).toMatchSnapshot('status line, system');
+  expect(
+    statusFacts(
+      {
+        job: 'Sign up for the conference',
+        wakes: [
+          {
+            id: 'wake-1',
+            event: 'conversations',
+            request: 'Reply to the launch thread.',
+            messages: ['Can you sign me up for the conference?'],
+            startedAt: Temporal.Instant.from('2026-11-30T12:00:00Z'),
+            capabilities: ['solveCaptcha'],
+            desktop: 'left_click',
+            captcha: { host: 'conference.example' },
+          },
+        ],
+      },
+      []
+    )
+  ).toMatchSnapshot('status line, facts');
   expect(
     judgePrompt(
       {

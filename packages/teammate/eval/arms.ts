@@ -88,6 +88,12 @@ const pi =
     return {
       agent: agentPi({
         roles: on,
+        // The eval has no status line to keep.
+        status: {
+          started: () => undefined,
+          tool: () => undefined,
+          ended: () => undefined,
+        },
         openSession: piSessions({
           runtime: inputs.models,
           agentDirectory: join(inputs.runDirectory, 'pi', 'agent'),

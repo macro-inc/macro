@@ -707,10 +707,6 @@ export default {
     updateWebFailedLoadDescription:
       'Een deel van Macro kon niet laden omdat er een nieuwe versie is. Laad de pagina opnieuw om die te gebruiken.',
     updateReload: 'Opnieuw laden',
-    updateReadyTitle: 'Update klaar',
-    updateBundleDescription:
-      'Er is een nieuwe versie van de Macro-desktopapp gedownload. Werk bij om die te gebruiken.',
-    updateAction: 'Bijwerken',
     updateDesktopReadyTitle: 'Update desktopapp klaar',
     updateNativeDescription:
       'Start Macro opnieuw om te installeren, of werk door: de update wordt geïnstalleerd zodra je afsluit.',
