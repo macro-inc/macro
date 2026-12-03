@@ -72,6 +72,7 @@ fn domain_error(error: TimeTrackingError) -> async_graphql::Error {
     match error {
         TimeTrackingError::NotFound(_) => coded(message, "NOT_FOUND"),
         TimeTrackingError::NotAuthor => coded(message, "NOT_AUTHOR"),
+        TimeTrackingError::Forbidden => coded(message, "FORBIDDEN"),
         TimeTrackingError::InvalidInput(_) => coded(message, "BAD_USER_INPUT"),
         TimeTrackingError::TimerOverLimit(timer) => {
             async_graphql::Error::new(message).extend_with(|_, extensions| {

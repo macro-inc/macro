@@ -193,6 +193,9 @@ impl From<TimeTrackingError> for TimeTrackingApiError {
             TimeTrackingError::NotAuthor => {
                 Self::new(StatusCode::FORBIDDEN, Code::NotAuthor, message)
             }
+            TimeTrackingError::Forbidden => {
+                Self::new(StatusCode::FORBIDDEN, Code::Forbidden, message)
+            }
             TimeTrackingError::InvalidInput(_) => {
                 Self::new(StatusCode::BAD_REQUEST, Code::InvalidInput, message)
             }
