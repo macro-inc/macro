@@ -4,7 +4,7 @@
  * conversation and has the same repository, capabilities and knowledge as
  * its other runs. Text it writes is spoken as it streams, and it is
  * interrupted when someone talks over it. Its own tools: `hang_up`,
- * `hand_off` (real work goes to a run of its own, later, that outlives the
+ * `hand_off` (real work goes to a job of its own, started at once, that outlives the
  * call), `place_call`, `post_chat` (the call's chat sidebar), and the screen
  * when sharing was wired in; and a wake's bash, read, write and edit, under
  * the same guards.
@@ -455,7 +455,11 @@ export type BrainPorts = CallSessions & {
   /** The environment its tools run with: see `brainEnvironment`. */
   readonly environment: () => Promise<Record<string, string>>;
   readonly guards: readonly Guard[];
-  readonly work: Pick<Work, 'start'>;
+  readonly work: Pick<Work, 'start' | 'inFlight'>;
+  /** A span around one tool the call's brain runs; `end` gets its outcome. */
+  readonly toolSpan: (tool: string) => {
+    readonly end: (outcome: 'ok' | 'error') => void;
+  };
   /** Queues a call: the arbiter decides, and it rings once the agent is off this one. */
   readonly place: (input: PlaceInput) => Promise<PlaceOutcome>;
   /** Posts in a call's chat sidebar. */
@@ -498,7 +502,7 @@ const callTools = ({
 }: {
   readonly emit: Emit;
   readonly onHangUp: () => void;
-  readonly work: Pick<Work, 'start'>;
+  readonly work: Pick<Work, 'start' | 'inFlight'>;
   readonly channel: string | undefined;
   readonly speaker: (() => Speaker | undefined) | undefined;
   readonly place: BrainPorts['place'];
@@ -520,7 +524,7 @@ const callTools = ({
   piTool({
     name: 'hand_off',
     description:
-      'Hand yourself real work (code, signups, research, anything over a minute) to do in a run of its own after this call, which messages the asker when done.',
+      'Hand yourself real work (code, signups, research, anything over a minute) as a job of its own. It starts now, outside this call, never waits for the call to end, and messages the asker when done.',
     shape: {
       title: z
         .string()
@@ -539,9 +543,27 @@ const callTools = ({
           { work, emit },
           { task, title, channelId: channel }
         );
-        return said(`Handed off; it runs on its own as ${id}.`);
+        return said(
+          `Started job ${id}: it is running now, on its own, and messages the asker when done.`
+        );
       } catch (error) {
         return said(`Hand-off failed: ${error}`, true);
+      }
+    },
+  }),
+  piTool({
+    name: 'job_status',
+    description:
+      'Your jobs: running, waiting in line, blocked on someone, or just finished, each with its id and latest update. For "how is that going?" about work you handed off.',
+    shape: {},
+    run: async () => {
+      try {
+        const jobs = await work.inFlight();
+        emit('brain.job_status', { chars: jobs.length });
+        return said(jobs);
+      } catch (error) {
+        emit('brain.job_status', { error: String(error) });
+        return said(`Couldn't read your jobs: ${error}`, true);
       }
     },
   }),
@@ -622,6 +644,7 @@ export const piBrain = (
     environment,
     guards,
     work,
+    toolSpan,
     place,
     postChat,
     elapsed,
@@ -698,6 +721,15 @@ export const piBrain = (
             environment: env,
           });
           return reason === undefined ? undefined : { block: true, reason };
+        });
+        // Every tool the call's brain runs, its shell included, is a span.
+        const running = new Map<string, ReturnType<typeof toolSpan>>();
+        pi.on('tool_execution_start', ({ toolCallId, toolName }) => {
+          running.set(toolCallId, toolSpan(toolName));
+        });
+        pi.on('tool_execution_end', ({ toolCallId, isError }) => {
+          running.get(toolCallId)?.end(isError ? 'error' : 'ok');
+          running.delete(toolCallId);
         });
       };
       session = await openSession({
