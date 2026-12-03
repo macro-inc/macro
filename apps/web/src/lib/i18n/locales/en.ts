@@ -3,6 +3,7 @@ import agentAutoArchive from './en/agent-auto-archive';
 import agentControls from './en/agent-controls';
 import agentCreator from './en/agent-creator';
 import agentNavigation from './en/agent-navigation';
+import agentRequests from './en/agent-requests';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
@@ -77,6 +78,7 @@ export default {
   appearance,
   agentControls,
   agentNavigation,
+  agentRequests,
   agentScreen,
   accountManager,
   agentSetup,
