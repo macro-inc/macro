@@ -11,22 +11,21 @@ path = "src/main.rs"
 [dependencies]
 agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
 agent_mailbox = { path = "../../crates/agent_mailbox", features = ["outbound"] }
-aws-sdk-kms = { workspace = true }
 chrono = { workspace = true }
 clap = { workspace = true }
-database_env_vars = { path = "../../crates/database_env_vars" }
 feature_flags = { path = "../../crates/feature_flags" }
-macro_aws_config = { path = "../../crates/macro_aws_config" }
+macro_authorization = { path = "../../crates/macro_authorization", default-features = false, features = ["axum"] }
 macro_env_var = { path = "../../crates/macro_env_var" }
 macro_service_urls = { path = "../../crates/macro_service_urls" }
+macro_tower_layers = { path = "../../crates/macro_tower_layers" }
 macro_user_id = { path = "../../crates/macro_user_id" }
+reqwest = { workspace = true }
 rootcause = { workspace = true }
+serde = { workspace = true }
 sqlx = { workspace = true }
-team_agents = { path = "../../crates/team_agents", features = ["outbound"] }
-thiserror = { workspace = true }
+team_agents = { path = "../../crates/team_agents", features = ["inbound"] }
 tokio = { workspace = true }
 tracing = { workspace = true }
-uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 zeroize = { workspace = true }
 
