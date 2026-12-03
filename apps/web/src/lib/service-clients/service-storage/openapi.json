@@ -54064,7 +54064,7 @@
               },
               {
                 "$ref": "#/components/schemas/MacroUserIdStr",
-                "description": "The agent teammate whose computer this is, when it is one. People\nreach the agent by message; nothing else may run on its computer.\nSet on the caller-facing listings and on a patch's answer."
+                "description": "The agent teammate whose computer this is, when it is one. People\nreach the agent by message; nothing else may run on its computer.\nSet on the caller-facing listings, a patch's answer and\n`authorize_harness`."
               }
             ]
           },

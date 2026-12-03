@@ -564,9 +564,8 @@ required name and initial, the work-in-progress Face, Role and Personality
 steps with their presets, Confirm with the face, role, one computer and
 model-usage pricing (no computer price, no card), Back keeping what was filled, a declined card
 and no room in place, then the new agent's DM with its setup panel and chip
-until it runs, and a failed setup with Retry; its row's ⋯ and removal, no toast for its setup notifications, Connect Claude plan's one-screen sign-in with its
-expired, rejected and unreachable states, its row's Claude sign-in and switch
-back to credits, and the DM status banner have a backend-free
+until it runs, and a failed setup with Retry; its row's ⋯ and removal, no toast for its setup notifications, no Claude
+sign-in for anyone, and the DM status banner have a backend-free
 browser regression at desktop 1440 and phone 390 over a scripted auth
 service. `TEAM_AGENTS_SCREENSHOT_DIR` also copies its screenshots there. It launches Chromium with
 `--disable-web-security` because the scripted services answer for other origins:

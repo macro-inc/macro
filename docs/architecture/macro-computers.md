@@ -562,8 +562,11 @@ answer carry `team_agent_user_id` on the computer's harness, and
 `HarnessTeamAgents::harness_team_agent` answers for one harness. Saved agents
 (bots create/update/patch) and session opens (`persona_for_owner`, and a
 runtime's external create) refuse such a harness with 409 "This computer
-belongs to an agent teammate. Message them instead." The harness stays in
-`GET /harnesses`, where Connect Claude plan finds it by `computer_id`; the web app's
+belongs to an agent teammate. Message them instead." The agent runs on
+Macro's model access, so the Claude sign-in routes refuse its computer (400)
+and the sign-in started ahead of setup skips it (`ComputerSetup::AgentTeammate`).
+The harness stays in
+`GET /harnesses`, where the agent's DM banner finds it by `computer_id`; the web app's
 runtime lists read `useRunnableHarnessesQuery` /
 `useRunnableHarnessDirectoryQuery`, which drop it.
 
