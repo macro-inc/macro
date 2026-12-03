@@ -187,6 +187,7 @@ forms, database rows, initiatives, ...) and get back a single unified, paginated
 - Extend the existing dynamic query for property sorts and date-range groups; do not rebuild its source UNION in a candidate pipeline.
 - Keep property definition IDs unchecked like existing filters/grouping; enforce item visibility through the existing source access gates.
 - Order property pages by typed key with explicit ASC/DESC and NULLS LAST, then update timestamp and descending ID; keep timestamp SQL unchanged.
+- A date without a time (no `has_time`) stored at 00:00 UTC is a calendar day: given the viewer's zone, filters, property sorts and date-range groups read it as that day's midnight in the zone (`property_date_expression`). The zone rides on what reads dates, `DateRange`, `DynamicSort::Property` and `PropertyDateRanges`, set together by `read_whole_days_in`, so every renderer of a filter (flat, grouped, `source_items`, candidate gates) agrees. Without a zone the SQL is unchanged; timed values keep their instant.
 - Validate caller DATE ranges in REST/GraphQL input conversion; render typed UTC bounds with `to_rfc3339()` and map numeric range indices to caller keys in Rust.
 - Preserve projection-backed hydration, the UUID-keyed item/fact pools, and per-group total/has-more metadata through the shared grouped response.
 - Flat property sorts omit calendar events, email, channels, calls, companies, and agent sessions; grouped reads retain calendar events and timestamp queries retain their existing sources.

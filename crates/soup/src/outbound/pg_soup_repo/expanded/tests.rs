@@ -7227,6 +7227,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: Some(at),
                 end: Some(after),
+                whole_days_in: None,
             }),
             None,
             Some(doc_b),
@@ -7235,6 +7236,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: Some(before),
                 end: Some(at),
+                whole_days_in: None,
             }),
             None,
             None,
@@ -7243,6 +7245,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: None,
                 end: Some(after),
+                whole_days_in: None,
             }),
             None,
             Some(doc_b),
@@ -7251,6 +7254,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: None,
                 end: Some(at),
+                whole_days_in: None,
             }),
             None,
             None,
@@ -7259,6 +7263,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: Some(at),
                 end: None,
+                whole_days_in: None,
             }),
             None,
             Some(doc_b),
@@ -7267,6 +7272,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: Some(after),
                 end: None,
+                whole_days_in: None,
             }),
             None,
             None,
@@ -7275,6 +7281,7 @@ async fn date_property_boundaries_presence_and_clearing(db: Pool<Postgres>) -> a
             Some(DateRange {
                 start: None,
                 end: None,
+                whole_days_in: None,
             }),
             None,
             Some(doc_b),

@@ -443,12 +443,20 @@ export const endingOf = (
   return woke === 'done' ? 'failed' : woke;
 };
 
-/** Whether an answer came in after the open blocker was posted (while the run was still ending). */
+/**
+ * Whether an answer came in after the open blocker was posted (while the run
+ * was still ending). A blocker the run said again word for word waits on its
+ * first post, from before the run: the answer that started the run isn't one.
+ */
 export const answeredSinceBlocker = (digest: Digest): boolean => {
   const blocker = digest.blocker;
   if (blocker === undefined) return false;
+  const started = digest.run?.startedAt;
   return digest.answers.some(
-    ({ at: when }) => Temporal.Instant.compare(at(when), at(blocker.at)) >= 0
+    ({ at: when }) =>
+      Temporal.Instant.compare(at(when), at(blocker.at)) >= 0 &&
+      (started === undefined ||
+        Temporal.Instant.compare(at(when), at(started)) >= 0)
   );
 };
 

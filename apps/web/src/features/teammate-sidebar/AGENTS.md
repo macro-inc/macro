@@ -67,8 +67,6 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
   `draft` (no `teammate`): `teammateSubject` is then the draft, and
   `TeammateSidebarBody` shows its face, role and "Not added yet", with no
   panes until the agent exists.
-- In a teammate DM the floating Work panel (`DmWorkProvider disabled`) is off;
-  the sidebar replaces it.
 - In a teammate DM the header's account manager button and the in-chat
   account manager cards are off (`useTeammateSidebar()?.teammate()`); the
   Access pane's row replaces them.

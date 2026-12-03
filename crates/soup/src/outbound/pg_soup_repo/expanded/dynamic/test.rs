@@ -300,6 +300,7 @@ fn flat_timestamp_top_clauses_remain_lightweight() {
     let property = DynamicSort::Property {
         property_definition_id: SystemPropertyKey::DUE_DATE_UUID,
         direction: SoupSortDirection::Asc,
+        whole_days_in: None,
     };
     let mut arrays = DocumentIdArrays::starting_at(first_document_id_slot(property, false));
     let query = build_query(
@@ -332,6 +333,7 @@ fn property_queries_hoist_definition_and_option_lookups() {
         DynamicSort::Property {
             property_definition_id: SystemPropertyKey::DUE_DATE_UUID,
             direction: SoupSortDirection::Asc,
+            whole_days_in: None,
         },
     ] {
         let (query, _) = build_grouped_query(
@@ -373,6 +375,7 @@ fn option_sorts_build_one_uncorrelated_option_map() {
     let sort = DynamicSort::Property {
         property_definition_id: SystemPropertyKey::STATUS_UUID,
         direction: SoupSortDirection::Asc,
+        whole_days_in: None,
     };
     for grouped in [false, true] {
         let mut arrays = DocumentIdArrays::starting_at(first_document_id_slot(sort, grouped));
@@ -433,6 +436,7 @@ fn task_only_filters_omit_redundant_namespace_joins() {
         let sort = DynamicSort::Property {
             property_definition_id: SystemPropertyKey::DUE_DATE_UUID,
             direction: SoupSortDirection::Asc,
+            whole_days_in: None,
         };
         let grouping = GroupingConfig {
             field: GroupByField::Property {

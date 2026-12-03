@@ -6,6 +6,7 @@
  */
 import type {
   AgentApiKey,
+  AgentSetupParams,
   AgentSetupResponse,
   AgentVoice,
   AiBillingErrorBody,
@@ -3790,18 +3791,33 @@ export const ssoLogin = async (
 };
 
 /**
- * @summary Signs this device out and tries to end the user's single sign-on sessions
+ * It needs no valid access token. A client usually signs out after its access
+token expired, and requiring one left both cookies, with a refresh token
+that still worked, on the device. The cookies are always cleared. The SSO
+sessions end only for the FusionAuth user an access token FusionAuth issued
+for this application names, expired or not: anyone can send a cookie, but
+only FusionAuth can sign one. A browser request from a page outside
+Macro's origins is refused.
+ * @summary Signs this device out and tries to end the user's single sign-on sessions.
  */
 export type logoutResponse200 = {
   data: EmptyResponse;
   status: 200;
 };
 
+export type logoutResponse403 = {
+  data: void;
+  status: 403;
+};
+
 export type logoutResponseSuccess = logoutResponse200 & {
   headers: Headers;
 };
+export type logoutResponseError = logoutResponse403 & {
+  headers: Headers;
+};
 
-export type logoutResponse = logoutResponseSuccess;
+export type logoutResponse = logoutResponseSuccess | logoutResponseError;
 
 export const getLogoutUrl = () => {
   return `/logout`;
@@ -7858,8 +7874,9 @@ export const setTeamAgentVoice = async (
 };
 
 /**
- * Safe to repeat until the agent confirms it saved the token: a reload replaces
-the key, and a failed join stays pending for the next attempt.
+ * Safe to repeat until the agent confirms it saved the token: a repeat keeps
+the token already issued (the agent may be using it) unless `rotate` asks
+for a new one, and a failed join stays pending for the next attempt.
  * @summary Finishes an agent's signup: joins the team that invited it and mints its
 SDK token.
  */
@@ -7904,14 +7921,27 @@ export type agentSetupResponse =
   | agentSetupResponseSuccess
   | agentSetupResponseError;
 
-export const getAgentSetupUrl = () => {
-  return `/user/agent_setup`;
+export const getAgentSetupUrl = (params?: AgentSetupParams) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/user/agent_setup?${stringifiedParams}`
+    : `/user/agent_setup`;
 };
 
 export const agentSetup = async (
+  params?: AgentSetupParams,
   options?: RequestInit
 ): Promise<agentSetupResponse> => {
-  const res = await fetch(getAgentSetupUrl(), {
+  const res = await fetch(getAgentSetupUrl(params), {
     ...options,
     method: 'POST',
   });

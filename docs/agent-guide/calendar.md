@@ -106,6 +106,10 @@ cache serves again; then it moves to the server's id.
 
 ## Month and Agenda
 
+Week starts on Sunday or Monday consistently in the mini calendar, main grids,
+and Agenda ranges. Weekday headers use the calendar's date formatter so local
+time zones do not shift the labels relative to the dates and event columns.
+
 Desktop Month budgets event rows per day, so a busy neighbor cannot force a
 more-link into a day whose events fit. Resizing the calendar pane and changing
 between five- and six-week months recompute capacity, including during paging.
@@ -823,9 +827,11 @@ controls. Previous/next and Today precede the month title on the left; view tabs
 and New stay on the right. The hidden sidebar's toggle leads the same row.
 The header measures its own controls in both the full calendar and Home preview,
 restoring labels whenever they fit. It collapses Search to its expanding icon,
-view tabs to a menu, and New to + before shortening the month title and dropping
-the year. Today keeps its label until the narrowest fallback, where it shows the
-date number. These decisions follow content fit, not fixed pane breakpoints.
+view tabs to a menu, and New to + before shortening the month title, then
+tightens the spacing between controls before dropping the year. Today keeps its
+label until the narrowest fallback, where it shows the date number. These
+decisions follow content fit, not fixed pane breakpoints, so a label a pane drops
+stays dropped in every narrower pane.
 The title keeps the width of the year's longest month at each length, so paging
 between months never changes which labels fit or moves the grid. When even the
 shortest labels don't fit, the view menu, New and Search wrap to a second row
@@ -949,8 +955,13 @@ and calendar connect together). Calendar's entry points (this item, the setup
 banner's `Connect calendar`, Settings → Calendar's `Connect account`, the
 sidebar card, the phone sidebar's Calendars `+`, Booking links, an invitation
 card and an agent's event draft) title the chooser `Connect calendar` when
-they open it; Booking links opens it only to connect a new account, and goes
-straight to the consent of an inbox without calendar access. Every other
+they open it. Booking links, an invitation card's `Connect calendar` (shown
+when the viewer has no calendar) and an agent draft's (shown when its
+requested calendar's account is gone) open it only to connect a new account,
+and go straight to the consent of the viewer's own inbox without working
+calendar access (`useConnectCalendar`). A draft's `Reconnect calendar` (shown
+when its requested calendar's inbox lost access) goes straight to that inbox's
+consent. Every other
 entry point, the universal composer's Connect Google included, titles it
 `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar
@@ -1084,8 +1095,10 @@ The same command runs the desktop header's case (`browser-test/header/`, its own
 Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
 sidebar open or closed, the whole month and year sit on one row; paging through a
 year at narrow pane widths never changes the header's rows or height or moves the
-grid; and the loading skeleton shows the header's title and takes as many rows,
-except within 8px of where the header changes either.
+grid; the loading skeleton shows the header's title and takes as many rows,
+except within 8px of where the header changes either; a narrower pane never
+shows a label or longer title that a wider one dropped; and an open Search in a
+one-row pane hides the controls it covers.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,

@@ -77,15 +77,15 @@ use crate::domain::models::{
 use crate::outbound::pg_soup_repo::candidate_gates::PER_CANDIDATE;
 use crate::outbound::pg_soup_repo::grouping::{
     GroupJoinClause, group_join_clause, group_order_expr, group_select_expr,
-    property_date_expression, property_value_sql,
+    property_date_expression, property_value_sql, zone_of,
 };
 use crate::outbound::pg_soup_repo::{parse_folder_id, type_err};
 use models_grouping::{GroupByField, GroupingConfig, date_bucket_sql_order};
 
-fn property_sort_join(enabled: bool, parameter: usize) -> String {
-    if !enabled {
+fn property_sort_join(sort: DynamicSort, parameter: usize) -> String {
+    let DynamicSort::Property { whole_days_in, .. } = sort else {
         return String::new();
-    }
+    };
     let property_definition_id = format!("${parameter}::uuid");
     let data_type =
         format!("(SELECT data_type FROM property_definitions WHERE id = {property_definition_id})");
@@ -95,6 +95,7 @@ fn property_sort_join(enabled: bool, parameter: usize) -> String {
         &data_type,
         "NULL::jsonb",
         "po_group",
+        whole_days_in,
     );
     format!(
         r#" LEFT JOIN entity_properties ep_sort
@@ -309,7 +310,7 @@ fn page_order(sort: DynamicSort, key: &str, timestamp: &str, id: &str) -> String
 
 fn date_range_group_expression(grouping: &GroupingConfig) -> Option<String> {
     let (_, ranges) = grouping.field.date_ranges()?;
-    let date = property_date_expression("ep_group");
+    let date = property_date_expression("ep_group", ranges.whole_days_in);
     let mut sql = format!("CASE WHEN ep_group.data_type != 'DATE' OR ({date}) IS NULL THEN '-1'");
     for (index, range) in ranges.ranges.iter().enumerate() {
         let start = range
@@ -2098,6 +2099,31 @@ fn build_probed_properties_filter(
     }
 }
 
+/// `date_value` within `[start, end)`, either bound open when absent; a missing
+/// date matches no range, and neither does a range that ends before it starts.
+fn date_in_range(
+    date_value: &str,
+    start: Option<DateTime<Utc>>,
+    end: Option<DateTime<Utc>>,
+) -> String {
+    if let (Some(start), Some(end)) = (start, end)
+        && start > end
+    {
+        return "FALSE".to_owned();
+    }
+    let bound = |at: Option<DateTime<Utc>>| {
+        at.map_or_else(
+            || "NULL".to_owned(),
+            |at| format!("'{}'::timestamptz", at.to_rfc3339()),
+        )
+    };
+    format!(
+        "{date_value} <@ tstzrange({}, {}, '[)')",
+        bound(start),
+        bound(end)
+    )
+}
+
 /// An EXISTS check that the entity identified by `entity_id_sql` has a
 /// property value matching `literal`.
 fn property_literal_predicate(
@@ -2120,21 +2146,28 @@ fn property_literal_predicate(
             )
         }
         PropertyMatchValue::DateRange(range) => {
-            let date_value = property_date_expression("ep_prop");
-            let mut predicates = vec![format!("{date_value} IS NOT NULL")];
-            if let Some(start) = range.start {
-                predicates.push(format!(
-                    "{date_value} >= '{}'::timestamptz",
-                    start.to_rfc3339()
-                ));
+            let whole_days_in = zone_of(range.whole_days_in.as_ref());
+            let date_value = property_date_expression("ep_prop", whole_days_in);
+            if whole_days_in.is_some() {
+                // Reading whole days in a zone costs several casts per row, so
+                // the value is read once, against one range.
+                date_in_range(&date_value, range.start, range.end)
+            } else {
+                let mut predicates = vec![format!("{date_value} IS NOT NULL")];
+                if let Some(start) = range.start {
+                    predicates.push(format!(
+                        "{date_value} >= '{}'::timestamptz",
+                        start.to_rfc3339()
+                    ));
+                }
+                if let Some(end) = range.end {
+                    predicates.push(format!(
+                        "{date_value} < '{}'::timestamptz",
+                        end.to_rfc3339()
+                    ));
+                }
+                predicates.join(" AND ")
             }
-            if let Some(end) = range.end {
-                predicates.push(format!(
-                    "{date_value} < '{}'::timestamptz",
-                    end.to_rfc3339()
-                ));
-            }
-            predicates.join(" AND ")
         }
     };
     let entity_type_clause = match entity_type {
@@ -3252,7 +3285,7 @@ fn build_query_from<'a>(
     }
 
     builder.push(") all_items ");
-    builder.push(property_sort_join(property_sort, 9));
+    builder.push(property_sort_join(sort, 9));
 
     // Frecency exclusion join (only when exclude_frecency is true)
     if exclude_frecency {
@@ -4043,6 +4076,7 @@ fn build_grouped_items_cte(
             "ep_group.data_type",
             "ep_group.val",
             "po_group",
+            None,
         )
         .group_order
     } else {
@@ -4399,7 +4433,7 @@ fn build_grouped_query<'a>(
     }
 
     builder.push(") all_items ");
-    builder.push(property_sort_join(property_sort, 11));
+    builder.push(property_sort_join(sort, 11));
 
     // Frecency exclusion join (only when exclude_frecency is true)
     if exclude_frecency {
