@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import FilterIcon from '@icon/system/regular/funnel-simple.svg';
-import { Button, CountBadge, Dropdown } from '@ui';
+import { CountBadge, Dropdown } from '@ui';
 import { For } from 'solid-js';
 import type { InboxCategory } from '../core/inbox-filters';
 import { INBOX_FILTER_GROUPS } from './inbox-filter-groups';
@@ -40,12 +40,20 @@ export function InboxFilterMenu(
       </Dropdown.Trigger>
       <Dropdown.Content class="min-w-64 max-w-80">
         <div class="flex items-center justify-between gap-2 px-1">
-          <Button variant="ghost" size="xs" onClick={props.onReset}>
+          <Dropdown.Item
+            class="w-auto"
+            closeOnSelect={false}
+            onSelect={props.onReset}
+          >
             {t('notificationsInbox.selectAll')}
-          </Button>
-          <Button variant="ghost" size="xs" onClick={props.onNone}>
+          </Dropdown.Item>
+          <Dropdown.Item
+            class="w-auto"
+            closeOnSelect={false}
+            onSelect={props.onNone}
+          >
             {t('notificationsInbox.selectNone')}
-          </Button>
+          </Dropdown.Item>
         </div>
         <Dropdown.Separator class="my-1 border-t border-edge-divider" />
         <Dropdown.Group>

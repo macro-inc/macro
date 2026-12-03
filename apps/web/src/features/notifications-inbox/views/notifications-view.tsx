@@ -697,7 +697,8 @@ export function NotificationsView(props: NotificationsViewProps) {
   useListInteractions({
     controller: list,
     scopeId: panel.splitHotkeyScope,
-    enabled: panel.isPanelActive,
+    // Let the open filter menu own arrows, Home/End, and selection keys.
+    enabled: () => panel.isPanelActive() && !filterOpen(),
     scrollHandle: virtualizer,
     navigation: {
       onNavigate: (event) => {

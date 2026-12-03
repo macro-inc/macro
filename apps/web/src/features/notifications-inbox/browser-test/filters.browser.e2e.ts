@@ -34,7 +34,16 @@ test.describe('desktop notification filters', () => {
     await expect(
       page.getByRole('menuitemcheckbox', { name: 'Email', exact: true })
     ).toBeChecked();
-    await page.getByRole('button', { name: 'None', exact: true }).click();
+    // Bulk actions belong to the menu's roving keyboard focus too.
+    await page.keyboard.press('Home');
+    await expect(
+      page.getByRole('menuitem', { name: 'Select all', exact: true })
+    ).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(
+      page.getByRole('menuitem', { name: 'None', exact: true })
+    ).toBeFocused();
+    await page.keyboard.press('Enter');
     await page.keyboard.press('Escape');
     await expect(page.locator('#dm-ana')).toBeHidden();
     await expect(
