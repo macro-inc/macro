@@ -12,12 +12,19 @@ export type CrmContactMention = {
 /** Why a chip without a CRM id could not be looked up. */
 export type CrmMentionLookupError =
   | { kind: 'crm-access-denied' }
+  | { kind: 'signed-out' }
   | { kind: 'lookup-failed' };
 
 /** Team CRM lookups, answering a record id, nothing, or a failed request. */
 export type CrmMentionLookup<E> = {
-  contactByEmail: (email: string) => ResultAsync<string | undefined, E>;
-  companyByDomain: (domain: string) => ResultAsync<string | undefined, E>;
+  contactByEmail: (
+    email: string,
+    signal?: AbortSignal
+  ) => ResultAsync<string | undefined, E>;
+  companyByDomain: (
+    domain: string,
+    signal?: AbortSignal
+  ) => ResultAsync<string | undefined, E>;
 };
 
 /** The record a chip names by its CRM id. */
@@ -37,17 +44,18 @@ export function crmMentionRecord(
  */
 export function findCrmMentionRecordByAddress<E>(
   mention: CrmContactMention,
-  lookup: CrmMentionLookup<E>
+  lookup: CrmMentionLookup<E>,
+  signal?: AbortSignal
 ): ResultAsync<CrmRecordTarget | undefined, E> {
   const address = crmMentionAddress(mention);
   if (!address) return okAsync(undefined);
   if (mention.isCompany) {
     return lookup
-      .companyByDomain(address.replace(/^@/, ''))
+      .companyByDomain(address.replace(/^@/, ''), signal)
       .map((id) => (id ? { type: 'company', id } : undefined));
   }
   return lookup
-    .contactByEmail(address)
+    .contactByEmail(address, signal)
     .map((id) => (id ? { type: 'contact', id } : undefined));
 }
 

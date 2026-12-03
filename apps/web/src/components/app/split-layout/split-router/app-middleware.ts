@@ -58,7 +58,8 @@ type AppMiddlewareState = {
   isMobile?: () => boolean;
   /** The CRM record a link names by address; none once the reader is told why. */
   findCrmRecordByAddress?: (
-    mention: CrmContactMention
+    mention: CrmContactMention,
+    signal: AbortSignal
   ) => Promise<{ id: string } | undefined>;
 };
 
@@ -139,29 +140,48 @@ function withRouteParam(
   return { matches: [replace(first), ...rest.map(replace)] };
 }
 
+function sameAddressedRecord(
+  a: AddressedCrmRecord,
+  b: AddressedCrmRecord | undefined
+): boolean {
+  return (
+    b?.mention.isCompany === a.mention.isCompany &&
+    b.mention.contactId === a.mention.contactId
+  );
+}
+
 async function redirectToCrmRecordId(
-  { routes, to, redirect, cancel }: SplitRouterMiddlewareContext,
+  { routes, to, cause, signal, redirect, cancel }: SplitRouterMiddlewareContext,
   addressed: AddressedCrmRecord,
   findRecord: NonNullable<AppMiddlewareState['findCrmRecordByAddress']>
-): Promise<SplitRouterMiddlewareResult> {
-  const record = await findRecord(addressed.mention);
-  if (!record) return cancel();
-  const route = withRouteParam(to.location.route, addressed.param, record.id);
-  return redirect(formatPanePath(routes, route));
+): Promise<SplitRouterMiddlewareResult | undefined> {
+  const record = await findRecord(addressed.mention, signal);
+  if (record) {
+    const route = withRouteParam(to.location.route, addressed.param, record.id);
+    return redirect(formatPanePath(routes, route));
+  }
+  // A click opens nothing, as a chip does. Any other arrival still shows the
+  // page, with the rest of the redirects applied.
+  return cause === 'navigate' ? cancel() : undefined;
 }
 
 /**
  * Links from before contacts had CRM ids name a person by email and a company
- * by its @domain. They open the record at its id, so Copy link and Back use it;
- * when the team's CRM has no such record, they open nothing, as a chip does.
+ * by its @domain. They open the record at its id, so Copy link and Back use
+ * it. Runs after the legacy redirects, so it sees the device's own route.
  */
 function openCrmRecordByAddress(
   context: SplitRouterMiddlewareContext,
   findRecord: AppMiddlewareState['findCrmRecordByAddress']
-): Promise<SplitRouterMiddlewareResult> | undefined {
-  if (!findRecord) return;
+): Promise<SplitRouterMiddlewareResult | undefined> | undefined {
+  if (!findRecord || context.cause === 'search') return;
   const addressed = addressedCrmRecordOf(context.to.location.route);
   if (!addressed) return;
+  // A pane already on this address (one nothing matched) moves within it
+  // without asking again.
+  const from =
+    context.from && addressedCrmRecordOf(context.from.location.route);
+  if (sameAddressedRecord(addressed, from)) return;
   return redirectToCrmRecordId(context, addressed, findRecord);
 }
 
@@ -417,8 +437,8 @@ export function createAppSplitRouterMiddleware(
     // redirects still run when that tab is activated.
     openInNewTabMiddleware,
     redirectRetiredCrmDatabases,
-    (context) => openCrmRecordByAddress(context, state.findCrmRecordByAddress),
     (context) => redirectLegacyRoutes(context, state),
+    (context) => openCrmRecordByAddress(context, state.findCrmRecordByAddress),
     redirectLegacyCrmPipeline,
     migrateLegacySearch,
     // Last, so it records the entry that remains after every redirect.

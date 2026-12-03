@@ -9,6 +9,8 @@ import {
   appRoute,
   baseRoute,
   companiesRoute,
+  crmPipelineRecordRoute,
+  crmPipelineRoute,
   crmRecordRoute,
   homeSplitRoute,
   legacyContentRoute,
@@ -16,10 +18,11 @@ import {
 } from '@app/routes/routes';
 import { createAppSplitRouterMiddleware } from '@components/app/split-layout/split-router/app-middleware';
 import { createRoot } from 'solid-js';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type { CrmRecordTarget } from './core/record';
 import type { CrmContactMention } from './mention-record';
 
+const pipelineId = '01a1212c-74e5-79bd-8767-0d4943d55b15';
 const companyId = '01a1212c-74e5-79bd-8767-0d4943d55b16';
 const contactId = '01a1212c-74e5-79bd-8767-0d4943d55b17';
 
@@ -35,7 +38,13 @@ const routes: SplitRoutes = {
       ...appRoute,
       children: [
         homeSplitRoute,
-        { ...companiesRoute, children: [crmRecordRoute] },
+        {
+          ...companiesRoute,
+          children: [
+            { ...crmPipelineRoute, children: [crmPipelineRecordRoute] },
+            crmRecordRoute,
+          ],
+        },
         legacyContentRoute,
         notFoundRoute,
       ],
@@ -51,8 +60,12 @@ afterEach(() => {
   cleanup = undefined;
 });
 
-function openApp(url: string, touch = false) {
+function openApp(
+  url: string,
+  options: { touch?: boolean; answer?: Promise<void> } = {}
+) {
   const lookups: CrmContactMention[] = [];
+  const signals: AbortSignal[] = [];
   const history = createMemoryHistory(url);
   const testPolicy = createTestPolicy();
   const router = createRoot((dispose) => {
@@ -62,9 +75,11 @@ function openApp(url: string, touch = false) {
       paneStore: createMemoryPaneStore(),
       policy: testPolicy.policy,
       middleware: createAppSplitRouterMiddleware({
-        isTouchDevice: () => touch,
-        findCrmRecordByAddress: async (mention) => {
+        isTouchDevice: () => options.touch ?? false,
+        findCrmRecordByAddress: async (mention, signal) => {
           lookups.push(mention);
+          signals.push(signal);
+          await options.answer;
           return RECORDS[mention.contactId];
         },
       }),
@@ -79,6 +94,7 @@ function openApp(url: string, touch = false) {
   return {
     router,
     lookups,
+    signals,
     activated: testPolicy.activated,
     pane,
     url: () => {
@@ -111,7 +127,7 @@ it.each([
 ])(
   'opens %s on its own page at the record id on touch',
   async (link, opened) => {
-    const app = openApp(link, true);
+    const app = openApp(link, { touch: true });
     await app.router.settled();
 
     expect(app.url()).toBe(opened);
@@ -212,3 +228,86 @@ it.each([`/contact/${contactId}`, '/companies/contact/rowan'])(
     expect(app.lookups).toEqual([]);
   }
 );
+
+it.each([
+  [
+    `/companies/contact/rowan@example.com/emails`,
+    `/companies/contact/${contactId}/emails`,
+  ],
+  [
+    `/companies/pipeline/${pipelineId}/contact/rowan@example.com`,
+    `/companies/pipeline/${pipelineId}/contact/${contactId}`,
+  ],
+])('keeps the rest of %s', async (link, opened) => {
+  const app = openApp(link);
+  await app.router.settled();
+
+  expect(app.path()).toBe(opened);
+});
+
+it('keeps the Discussion message an old link names', async () => {
+  const app = openApp('/contact/rowan@example.com?comment_id=m1');
+  await app.router.settled();
+
+  expect(app.path()).toBe(`/companies/contact/${contactId}`);
+  expect(app.url()).toContain('s0.crm-record.commentId=m1');
+});
+
+it.each([
+  [
+    false,
+    '/contact/nobody@example.com',
+    '/companies/contact/nobody@example.com',
+  ],
+  [
+    true,
+    '/companies/contact/nobody@example.com',
+    '/contact/nobody@example.com',
+  ],
+])(
+  'still loads an unmatched address where the device shows records (touch: %s)',
+  async (touch, link, shown) => {
+    const app = openApp(link, { touch });
+    await app.router.settled();
+
+    expect(decodeURIComponent(app.path())).toBe(shown);
+    expect(app.lookups).toHaveLength(1);
+  }
+);
+
+it('asks once for an unmatched address the pane moves within', async () => {
+  const app = openApp('/companies/contact/nobody@example.com');
+  await app.router.settled();
+
+  await app.router.navigatePane(
+    app.pane(0),
+    '/companies/contact/nobody@example.com/emails'
+  );
+
+  expect(decodeURIComponent(app.path())).toBe(
+    '/companies/contact/nobody@example.com/emails'
+  );
+  expect(app.lookups).toHaveLength(1);
+});
+
+it('abandons the lookup when another navigation replaces the link', async () => {
+  let answer!: () => void;
+  const app = openApp('/companies', {
+    answer: new Promise((resolve) => {
+      answer = resolve;
+    }),
+  });
+  await app.router.settled();
+
+  const following = app.router.navigatePane(
+    app.pane(0),
+    '/contact/rowan@example.com'
+  );
+  await vi.waitFor(() => expect(app.signals).toHaveLength(1));
+  await app.router.navigatePane(app.pane(0), '/companies/company/acme');
+  answer();
+  await following;
+
+  expect(app.signals[0]!.aborted).toBe(true);
+  expect(app.path()).toBe('/companies/company/acme');
+});
