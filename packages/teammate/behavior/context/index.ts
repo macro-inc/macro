@@ -31,8 +31,20 @@ import {
   authority,
   authorityFiles,
 } from '../agent/authority.ts';
+import { guards } from '../agent/guards/index.ts';
 import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
+import {
+  ledgerDirectory,
+  limits as mcpLimits,
+  owner as mcpOwner,
+  routes as mcpRoutes,
+  outsideWake,
+} from '../capabilities/mcp/config.ts';
+import { gate } from '../capabilities/mcp/gate.ts';
+import type { ServerKind } from '../capabilities/mcp/guarded.ts';
+import { Apps, answer, harness } from '../capabilities/mcp/harness.ts';
+import { heldCallLedger } from '../capabilities/mcp/ledger.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -142,6 +154,10 @@ export type Wiring = {
    * relay, never its key. The relay starts on first use.
    */
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
+  /** A wake began: its scripts' connected-app calls count as its own. */
+  readonly wakeStarted: (wakeId: string) => void;
+  /** A wake is over: its id counts as no wake's. */
+  readonly wakeEnded: (wakeId: string) => void;
   /** The sessions of the runs in flight, which scripts' side effects are recorded in. */
   readonly effects: Pick<ReturnType<typeof effectLedger>, 'attach' | 'detach'>;
 };
@@ -273,6 +289,9 @@ export const shell: Shell = {
 };
 
 const logOwner = 'agent';
+
+/** How long the harness has to name a connected server for the relay's gate. */
+const serverNameTimeoutMs = 10_000;
 
 /** Every service the SDK knows, so a script's client sends none of them past the relay. */
 const allServices: readonly ServiceName[] = [
@@ -432,6 +451,46 @@ export const base = (
   const served = new Map<string, (request: Request) => Promise<Response>>([
     [effectsRoute, ledger.serve],
   ]);
+  // The wakes running now: only their ids count as a wake's for the caps.
+  const live = new Set<string>();
+  // The connected server's name, as the harness lists it, for the guards:
+  // the same client as a script's, so the same answer limit and failures.
+  const serverName =
+    (origin: string | undefined, key: string) =>
+    (kind: ServerKind, serverKey: string): Promise<string | undefined> =>
+      // A child of the gate's span, which joined the script's call.
+      trace('agent.mcp.server_name', async (span) => {
+        const sent = await harness({
+          fetch,
+          endpoint: async () => {
+            if (origin === undefined)
+              throw new Error('no agent harness address');
+            return { origin, key };
+          },
+          deadline: (ms) => AbortSignal.timeout(ms),
+          answerBytes: mcpLimits.answerBytes,
+        }).send({
+          method: 'GET',
+          path: mcpRoutes.apps,
+          timeoutMs: serverNameTimeoutMs,
+          traceparent: span.traceparent(),
+        });
+        if (sent.kind === 'answered')
+          span.set('http.response.status_code', sent.status);
+        const apps = answer(sent, Apps);
+        // Not knowing is a throw: the gate refuses rather than guess.
+        if (apps.kind !== 'ok') {
+          span.fail?.(apps.kind);
+          throw new Error(
+            `the harness didn't list the connected apps (${apps.kind})`
+          );
+        }
+        const found = apps.value.find(
+          (app) => app.kind === kind && app.key === serverKey
+        );
+        span.set('mcp.server.listed', found !== undefined);
+        return found?.name;
+      });
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
@@ -443,6 +502,23 @@ export const base = (
             apiKey,
             anthropic: anthropicUpstream(keys),
             local: (name) => served.get(name),
+            // Guards and caps on connected-app calls hold here, where a script can't reach around them.
+            gate: gate({
+              guards,
+              cwd: config.root,
+              ledger: heldCallLedger({
+                disk,
+                join,
+                directory: join(state.run(mcpOwner), ledgerDirectory),
+              }),
+              caps: config.mcpCalls,
+              timeZone: config.timeZone,
+              clock,
+              wakeKey: (wake) =>
+                wake !== undefined && live.has(wake) ? wake : outsideWake,
+              serverName: serverName(hosts['agent-harness'], apiKey),
+              trace,
+            }),
           })
         )
     );
@@ -556,6 +632,12 @@ export const base = (
     wiring: {
       addresses,
       relayed,
+      wakeStarted: (wakeId) => {
+        live.add(wakeId);
+      },
+      wakeEnded: (wakeId) => {
+        live.delete(wakeId);
+      },
       effects: ledger,
     },
   });
