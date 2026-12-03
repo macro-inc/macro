@@ -188,6 +188,18 @@ function Fixture() {
       },
       company: () => COMPANY,
     }),
+    createCompanyContactsSource: () => ({
+      contacts: [CONTACT],
+      loadedSearch: '',
+      isPending: false,
+      isSearching: false,
+      isError: false,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      isFetchNextPageError: false,
+      fetchNextPage: async () => undefined,
+      refetch: async () => undefined,
+    }),
     createContactSource: () => ({
       data: CONTACT,
       isPending: false,
