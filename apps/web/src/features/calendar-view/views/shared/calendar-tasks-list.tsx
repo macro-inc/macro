@@ -3,23 +3,40 @@ import { TaskSidebarRow } from '@app/features/calendar/components/tasks/TaskSide
 import { taskDueLabel } from '@app/features/calendar/core/calendar-task';
 import { useCalendarTaskActions } from '@app/features/calendar/hooks/use-calendar-task-actions';
 import { useCalendarOpenTasks } from '@app/features/calendar/hooks/use-calendar-tasks';
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { calendarTaskUrgency } from '@app/features/calendar/utils/calendar-task-entity';
 import { createDateBucketBoundariesSignal } from '@app/features/tasks-view/primitives/create-date-bucket-boundaries';
+import { TimeTrackingProvider } from '@app/features/time-tracking/time-tracking-provider';
 import { formatLocale, t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazyNamed } from '@core/util/lazyNamed';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
 import { cn } from '@ui/utils/classname';
-import { createSignal, Match, Show, Switch } from 'solid-js';
+import { createSignal, Match, Show, Suspense, Switch } from 'solid-js';
+import { PlannedTasks, type PlannedTasksHandle } from './planned-tasks';
+
+const TaskDragSource = lazyNamed(
+  () => import('./task-drag-source'),
+  'TaskDragSource'
+);
 
 const INLINE_LIMIT = 5;
 
 /**
  * My open tasks, soonest due first: the first five, and the rest on request.
- * Both side panels list them; each gives the list its own heading.
+ * Both side panels list them; each gives the list its own heading. With
+ * `dragToPlan`, a row dragged onto the grid plans an hour of it there.
  */
-export function CalendarTasksList() {
+export function CalendarTasksList(props: { dragToPlan?: boolean }) {
   const source = useCalendarOpenTasks();
+  const sessionsEnabled = useCalendarSessionsFlag();
+  const [planning, setPlanning] = createSignal<PlannedTasksHandle>();
+  const [root, setRoot] = createSignal<HTMLDivElement>();
+  const dragRoot = () =>
+    props.dragToPlan && planning()?.canPlan ? root() : undefined;
+  const titleOf = (taskId: string) =>
+    source.tasks().find((task) => task.id === taskId)?.title ?? '';
   const actions = useCalendarTaskActions();
   const calendar = createDateBucketBoundariesSignal();
   // The choice outlives count changes, as the team out-of-office list's does.
@@ -44,7 +61,19 @@ export function CalendarTasksList() {
   };
 
   return (
-    <div class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
+    <div ref={setRoot} class="flex min-w-0 flex-col gap-(--sidebar-row-gap)">
+      <Show when={sessionsEnabled()}>
+        <TimeTrackingProvider>
+          <PlannedTasks onHandle={setPlanning} />
+        </TimeTrackingProvider>
+      </Show>
+      <Show when={dragRoot()} keyed>
+        {(element) => (
+          <Suspense>
+            <TaskDragSource element={element} titleOf={titleOf} />
+          </Suspense>
+        )}
+      </Show>
       <Switch>
         <Match when={source.loading()}>
           <ListSkeleton.Root label={t('calendar.loadingTasks')}>
@@ -84,6 +113,7 @@ export function CalendarTasksList() {
                   task={task()}
                   dueLabel={dueLabel(task().due)}
                   urgency={calendarTaskUrgency(task(), calendar(), Date.now())}
+                  planned={planning()?.isPlanned(task().id) ?? false}
                   canComplete={actions.canComplete(task())}
                   onComplete={() => actions.complete(task(), 'sidebar')}
                   onOpen={() => actions.open(task(), 'sidebar')}
