@@ -62,7 +62,6 @@ mod entity_property_effects;
 mod form_activity;
 mod initiative;
 mod notification_inbox;
-mod registered_work;
 mod scheduled_actions;
 mod share_provenance;
 mod soup_patches;

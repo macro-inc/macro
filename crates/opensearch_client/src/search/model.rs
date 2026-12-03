@@ -6,7 +6,10 @@ use std::{collections::HashMap, fmt::Display};
 use chrono::{DateTime, Utc};
 use models_opensearch::SearchEntityType;
 
-use crate::search::{channels::LINKS_KEY, query::Keys};
+use crate::search::{
+    channels::{LINKS_KEY, link_as_written},
+    query::Keys,
+};
 
 /// Injects `fragment_size` into every highlight field config in the query JSON.
 /// The `opensearch_query_builder` crate doesn't support `fragment_size` natively,
@@ -306,11 +309,20 @@ pub(crate) fn parse_highlight_hit(
             .map(|v| v.to_string()),
         // A channel message found only through a link it shares has its
         // match under `links`, so that link stands in for the text.
-        content: highlight
-            .get(keys.content_key)
-            .or_else(|| highlight.get(LINKS_KEY))
-            .map(|v| v.iter().map(|f| normalize_highlight_fragment(f)).collect())
-            .unwrap_or_default(),
+        content: match highlight.get(keys.content_key) {
+            Some(fragments) => fragments
+                .iter()
+                .map(|f| normalize_highlight_fragment(f))
+                .collect(),
+            None => highlight
+                .get(LINKS_KEY)
+                .map(|v| {
+                    v.iter()
+                        .map(|f| normalize_highlight_fragment(&link_as_written(f)))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        },
         sender: highlight
             .get("sender_name")
             .or_else(|| highlight.get("sender"))

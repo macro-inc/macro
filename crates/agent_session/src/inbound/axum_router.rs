@@ -88,9 +88,6 @@ pub mod task;
 /// The caller's coding sessions waiting for them or stalled.
 pub mod updates;
 
-/// Registering sessions as an account's work.
-pub mod work_registration;
-
 mod owned_purge;
 
 /// Session-correlated activity read surface.

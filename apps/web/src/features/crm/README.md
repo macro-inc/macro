@@ -404,8 +404,12 @@ routes from workspace activity and record sections. Tasks, Emails and Calls
 record sections append only `<item-id>` because their section determines
 the renderer; Tasks also omit the redundant `md/task` suffix. These sections reject
 redundant typed item URLs rather than retaining fallback routes. Workspace activity
-retains `<item-type>/<item-id>` and document metadata; record Files and overview
-notes use document-metadata routes restricted to those sections. The route stores
+retains `<item-type>/<item-id>` and document metadata. Any other item opened
+from a record (Overview notes and Recent emails, Files, or a reference in the
+details on a tab that doesn't list its type, such as a task on Team or Emails)
+keeps `<item-type>/<item-id>`, with document metadata for documents, after the
+tab it was opened from, so closing it returns to that tab
+(`crmSectionListsItem` decides which route). The route stores
 the item name and record trail in entry state. Route params retain the record and
 section; pane search retains the workspace tab. `route-adapter.ts` owns item
 navigation and close/history restoration. Keep workspace/pipeline item variants

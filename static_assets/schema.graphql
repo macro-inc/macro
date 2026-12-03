@@ -841,15 +841,11 @@ type CompleteSubscriptionRoot {
 	"""
 	notificationInboxUnreadUpdates: [NotificationInboxUnreadCount!]!
 	"""
-	Changes to the registered work of `accountIds` that the authenticated
-	user can see: entries to show, entries to stop showing, and an
-	invalidation when changes may have been missed or sharing changed.
-	Each payload is one batch to apply together. Start it before fetching
-	`registeredWork` and refetch after an invalidation; the stream ends
-	with an error when its source ends, after which the client resubscribes
-	and refetches.
+	Changes to the removed registered work of `accountIds`. Never sends and
+	never ends, so clients built before the removal neither show work nor
+	resubscribe in a loop.
 	"""
-	registeredWorkUpdates(accountIds: [ID!]!): [GraphqlRegisteredWorkPatch!]!
+	registeredWorkUpdates(accountIds: [ID!]!): [GraphqlRegisteredWorkPatch!]! @deprecated(reason: "Registered work was removed; this never sends. Remove after 2027-01-05.")
 }
 
 """
@@ -8891,7 +8887,8 @@ A property value represented by a type-safe GraphQL union.
 union GraphqlPropertyValue = GraphqlBooleanPropertyValue | GraphqlNumberPropertyValue | GraphqlStringPropertyValue | GraphqlDatePropertyValue | GraphqlDateRangePropertyValue | GraphqlSelectOptionPropertyValue | GraphqlEntityReferencePropertyValue | GraphqlLinkPropertyValue
 
 """
-An agent session an account registered as its work.
+A removed registration of an agent session as an account's work. Never
+returned. Remove after 2027-01-05.
 """
 type GraphqlRegisteredWork {
 	"""
@@ -8913,7 +8910,8 @@ type GraphqlRegisteredWork {
 }
 
 """
-Changes may have been missed or sharing changed: refetch the list.
+A removed request to refetch registered work. Never returned. Remove after
+2027-01-05.
 """
 type GraphqlRegisteredWorkInvalidate {
 	"""
@@ -8923,12 +8921,14 @@ type GraphqlRegisteredWorkInvalidate {
 }
 
 """
-One change to the registered work of the subscribed accounts.
+One change to the registered work of the subscribed accounts. Never
+returned. Remove after 2027-01-05.
 """
 union GraphqlRegisteredWorkPatch = GraphqlRegisteredWorkUpsert | GraphqlRegisteredWorkRemove | GraphqlRegisteredWorkInvalidate
 
 """
-A registration that ended or whose session was archived.
+A removed registration to stop showing. Never returned. Remove after
+2027-01-05.
 """
 type GraphqlRegisteredWorkRemove {
 	"""
@@ -8938,7 +8938,7 @@ type GraphqlRegisteredWorkRemove {
 }
 
 """
-A registration to show, new or with its session's list fields changed.
+A removed registration to show. Never returned. Remove after 2027-01-05.
 """
 type GraphqlRegisteredWorkUpsert {
 	"""
@@ -13298,11 +13298,10 @@ type GraphqlUser {
 	"""
 	workFeed(input: WorkFeedInput): WorkFeedPage!
 	"""
-	The agent sessions `accountIds` registered as their work that the
-	authenticated user can view, newest first, at most 50 accounts.
-	Registrations of sessions the user cannot view are completely hidden.
+	The removed registered work of `accountIds`: always empty. Kept so
+	documents from older clients validate.
 	"""
-	registeredWork(accountIds: [ID!]!): [GraphqlRegisteredWork!]!
+	registeredWork(accountIds: [ID!]!): [GraphqlRegisteredWork!]! @deprecated(reason: "Registered work was removed; this is always empty. Remove after 2027-01-05.")
 	"""
 	A page of the authenticated user's notifications inbox, newest group
 	first: their pending notifications grouped by the entity they are

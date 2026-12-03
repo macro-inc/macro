@@ -2226,7 +2226,9 @@ Sessions also support **Share** from entity list menus and the entity sharing
 shortcut; with several list rows selected, list **Share** opens the bulk dialog
 in [Entity action dialogs](navigation.md#entity-action-dialogs) instead.
 **People with access** lists the owner and shared conversations;
-the owner can change or remove a conversation's access. When that list holds
+the owner can change or remove a conversation's access. On desktop, hover or
+focus a group conversation's shortened name to see its participants in a compact,
+wrapping tooltip with commas between names. When that list holds
 nobody but the owner — what a participant who cannot read the other grants
 sees — the section is titled **Owner** instead. **Link sharing** offers
 None / Public / Team and an access level. **Team access** shares directly with

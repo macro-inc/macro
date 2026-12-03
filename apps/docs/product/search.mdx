@@ -24,6 +24,8 @@ A result that matched inside its content opens at its first match; an email thre
 
 Search covers more than titles: document bodies, email threads, channel messages, call transcripts, and file contents are all indexed. You can also ask an [agent](/product/agents) to find things for you; agents use the same index.
 
+A channel message is also found by the words of the links it shares, even behind a label: the site's name, its domain, and the words of the page's address, including words joined by underscores. `system` finds a link to `wiki/Solar_System`.
+
 ## Search operators
 
 The Search field reads search operators: a name, a colon, and a value that narrows the search. Combine as many as you like with ordinary words, in any order. For example, `launch type:task status:in_progress assignee:me` finds your tasks in progress that mention "launch". Operators on their own list everything they match, most recently updated first.
