@@ -1,6 +1,6 @@
 # Universal Input behavior baseline
 
-`baseline.json` holds 29 input variants and their expected intent and fields.
+`baseline.json` holds 31 input variants and their expected intent and fields.
 It preserves multiline messages and checks the complete requested message body,
 task title/body/priority/deadline, event start/invitees, note body, and search
 category/sender/query. It also checks email To/Cc/subject/body separation and a
@@ -44,7 +44,7 @@ configured model providers. Fixture aliases resolve extracted names to expected
 addresses without looking up or creating actual accounts. The channel fixture
 represents an available channel the user belongs to; extracted names match its
 full name without regard to case. This runner checks extraction, while
-`apps/web/src/features/universal-input/core/recipients.test.ts` checks resolution
+`apps/web/src/features/universal-input/core/recipient-references.test.ts` checks resolution
 against the frontend's available recipient options, including a missing channel.
 Recipient order and priority capitalization are ignored. Title expectations list
 acceptable forms with or without a reporter prefix and ignore capitalization/trailing

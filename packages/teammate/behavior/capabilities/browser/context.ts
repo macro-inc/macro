@@ -13,12 +13,14 @@ import { type Page, chromium as playwright } from 'playwright-core';
 import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
+import type { Side } from '../../context/side.ts';
 import type {
   SecretFieldName,
   SecretTarget,
   StoredSecret,
   StoreSecret,
 } from '../../contracts.ts';
+import { screenPorts } from '../screen/context.ts';
 import {
   bridgeClient,
   bridgeHandler,
@@ -28,6 +30,7 @@ import {
 import { type Step, type Stepped, step } from './browse.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
+import { writeField } from './fast/platform.ts';
 import { browserSession } from './session.ts';
 
 /** A connection of a script's own to the current tab, for `withPage`. */
@@ -123,12 +126,24 @@ export const connectTo = async ({
 
 const makePorts = (base: Base): BrowserPorts => {
   const config = browserConfig(base);
-  const driving = driverPorts({
+  const read = driverPorts({
     advisory: config.screenDriver,
     lease: config.solverLease,
     now: () => base.clock.now().epochMilliseconds,
   });
-  const serve = base.serve;
+  // Every reader refuses its step when the owner drives (a step, attach,
+  // withPage's watch, a call's show): each is recorded, so the hand-back
+  // wakes the agent to carry on.
+  const screen = screenPorts(base);
+  const driving = {
+    ...read,
+    driver: async () => {
+      const current = await read.driver();
+      if (current.kind === 'owner' && current.driveId !== undefined)
+        await screen.interrupt(current.driveId);
+      return current;
+    },
+  };
   // The image may still be starting the browser (see desktop-ready.ts).
   const ready = () => waitForBrowser(config.endpoint);
   // Checked here too, so attaching is refused however a script reaches it.
@@ -147,7 +162,7 @@ const makePorts = (base: Base): BrowserPorts => {
     },
     driving,
   };
-  if (serve === undefined) {
+  if (base.side.kind === 'script') {
     // A script's (or a call's) process: the session is the agent's.
     const send = bridgeClient({
       relay: base.relay,
@@ -225,7 +240,7 @@ const makePorts = (base: Base): BrowserPorts => {
       },
       parent
     );
-  serve(routeName, bridgeHandler(guarded, save));
+  base.side.serve(routeName, bridgeHandler(guarded, save));
   return { ...shared, step: (action) => guarded(action), save };
 };
 
@@ -240,10 +255,16 @@ export const browserPorts = (base: Base): BrowserPorts => {
   return ports;
 };
 
-/** What the browser adds to the agent's context; `store` is how the agent's process stores a value it reads (saveToVault). */
-export const browserContext = (base: Base, store: StoreSecret) => {
+/**
+ * What the browser adds to the agent's context; `store` is how the agent's
+ * process stores a value it reads (saveToVault).
+ */
+export const browserContext = (base: Base, side: Side, store: StoreSecret) => {
   stores.set(base, store);
-  return behavior<Base>().decorate({ browser: browserPorts(base) });
+  return behavior<Base>().decorate({
+    browser: browserPorts(base),
+    writeBrowserField: writeField(side),
+  });
 };
 
 export type BrowserContext = ContextOf<ReturnType<typeof browserContext>>;

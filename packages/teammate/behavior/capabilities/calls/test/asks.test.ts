@@ -8,7 +8,7 @@ import {
   cleanNeed,
   parseSwitch,
   readAsks,
-  switchModel,
+  switchRole,
   topicOf,
   type Weigh,
   weigh,
@@ -270,7 +270,7 @@ test('the model is asked once, and a failure or a muddle is a stay with the reas
     need: 'prod',
     by: 'model',
   });
-  expect(asked).toEqual([[weighPrompt(input), switchModel]]);
+  expect(asked).toEqual([[weighPrompt(input), switchRole]]);
   const down = weigh(() => Promise.reject(new Error('claude exited 1')));
   expect(await down(input)).toEqual({
     go: false,

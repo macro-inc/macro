@@ -6,6 +6,7 @@ import type { Base } from '../../context/index.ts';
 import { batches } from '../../context/stream.ts';
 import type { Conversation, Queued } from './entry.ts';
 import { history } from './history.ts';
+import { sharpShrink } from './image.ts';
 import { Screen } from './listen.ts';
 import { sdkChat } from './macro.ts';
 import { observeOutgoing, recordOutgoing } from './outgoing.ts';
@@ -107,6 +108,8 @@ export const chatContext = (
   return behavior<Base>().decorate({
     chat,
     typing: typing({ send: chat.typing }),
+    /** Fits an attached image for the model. */
+    shrinkImage: sharpShrink,
     history: history({
       directory: join(state.private(owner), historyDirectory),
       queue: join(state.run(owner), queueDirectory),

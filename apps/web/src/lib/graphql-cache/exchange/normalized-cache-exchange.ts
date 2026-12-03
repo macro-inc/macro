@@ -89,6 +89,7 @@ import {
   TRACE_PARENT_CONTEXT_KEY,
 } from '../../urql-solid/trace-parent-exchange';
 import { CacheWriteSupersededError } from '../host/errors';
+import { isCacheNavigationCancellation } from '../host/navigation-error';
 import type { CacheHost } from '../host/types';
 import {
   type CacheReadPriority,
@@ -1386,7 +1387,9 @@ export function normalizedCacheExchange(
             { cause: error }
           );
           console.warn(`[graphql-cache] ${degraded.message}`, error);
-          options.onCacheError?.(degraded, op);
+          // A page leaving refused the patches, not the cache: nothing degraded.
+          if (!isCacheNavigationCancellation(error))
+            options.onCacheError?.(degraded, op);
           try {
             enqueue = await host.enqueueOptimisticMutation(
               {

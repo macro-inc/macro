@@ -756,10 +756,6 @@ export default {
     updateWebFailedLoadDescription:
       'Część Macro nie załadowała się, ponieważ jest dostępna nowa wersja. Załaduj stronę ponownie, aby z niej korzystać.',
     updateReload: 'Załaduj ponownie',
-    updateReadyTitle: 'Aktualizacja gotowa',
-    updateBundleDescription:
-      'Pobrano nową wersję aplikacji Macro na komputer. Zaktualizuj, aby zacząć z niej korzystać.',
-    updateAction: 'Aktualizuj',
     updateDesktopReadyTitle: 'Aktualizacja aplikacji na komputer gotowa',
     updateNativeDescription:
       'Uruchom ponownie Macro, aby ją zainstalować, lub pracuj dalej – zainstaluje się po zamknięciu aplikacji.',

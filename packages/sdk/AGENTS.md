@@ -53,8 +53,13 @@ enforced by the ordinary backend APIs.
   Other processes (agent teammates, workers, npm users) set none.
 - `src/entities/agent-mailbox/`: `macro.agentMailbox`, an agent teammate's own
   mailbox over email `/email/agent-mailbox` (`docs/design/agent-mailboxes.md`).
-  No method names a mailbox; a send or reply goes out at once, and needs only
-  an idempotency key.
+  No method names a mailbox; a send or reply needs only an idempotency key,
+  and goes out at once or, past a send cap, comes back `queued` with an
+  `AgentMailQueued` handle (`cancel()`) and its `sendAt`; `sendCaps()` reads
+  the caps and the queue. New mail wakes the agent as `mail.received` on its own
+  event stream (`macro.events.on('mail.received', …)`, hydrated in
+  `src/events/hydrate/agentMail.ts`): a `message` handle, `receivedAt`,
+  `injectionRisk` and the delivery's `traceparent`; ids only, never content.
 - `src/entities/calendar/booking-namespace.ts`: `macro.calendar.booking`, booking links
   (`BookingLink`), settings, booked meetings (`Booking`) and insights over calendar
   `/scheduling`. Link writes carry the user's quoted `userConfirmation`, which the
@@ -101,6 +106,8 @@ enforced by the ordinary backend APIs.
   creation keys, optional default task titles and task-sharing defaults, selected
   fields with optional defaults, and revision-guarded writes. Team membership and
   creator/admin management stay server-authorized.
+- `src/entities/project-templates/`: personal/team project templates, capture from initiative handles, and revision-guarded writes. Apply requires an explicit creationId and returns project/task handles and templateRevision, including on partial failure; retry on a fresh handle with the saved revision, creationId, and identical project fields to avoid fetching a deleted template. Preserve tagged date rules and starter task references. Shared task-template configuration maps property handles to wire IDs.
+- Task-template `dates` is an additive tagged union: fixed `YYYY-MM-DD` calendar labels or relative whole-day offsets; preserve absent legacy property dates and rules on unrelated edits.
 - `src/entities/time/`: `task.logTime`, `timeEntries`, `timeLogged` and
   `startTimer` (on `Task`), `TimeEntry` (`edit`, `remove`) and `Timer`
   (`macro.time.timer()`, `stop`, `discard`) over DSS `/time`. There is no

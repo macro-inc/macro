@@ -69,6 +69,7 @@ const served = () => {
     speech: 'http://127.0.0.1:1',
     apiKey: 'not-used',
     local: (name) => (name === routeName ? handler : undefined),
+    gate: async () => undefined,
   });
   const script = credentialsClient({
     relay: async () => ({ url: relay.url, token: relay.token }),
@@ -220,6 +221,34 @@ describe('a script using a credential over the relay', () => {
       await expect(socket.send('late')).rejects.toThrow(
         'that socket is closed'
       );
+    } finally {
+      relay.stop();
+    }
+  });
+
+  test('a method outside the set is refused before anything is fetched', async () => {
+    const { relay, wakes } = served();
+    try {
+      const response = await fetch(
+        new Request(`${relay.url}/local/${routeName}/request`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            [keyHeader]: relay.token,
+          },
+          body: JSON.stringify({
+            input: {
+              credential: { item, field: 'secret' },
+              url: 'https://slack.com/api/auth.test',
+              method: 'TRACE',
+            },
+          }),
+        })
+      );
+      const answer: unknown = await response.json();
+
+      expect(answer).toMatchObject({ ok: false });
+      expect(wakes).toEqual([]);
     } finally {
       relay.stop();
     }

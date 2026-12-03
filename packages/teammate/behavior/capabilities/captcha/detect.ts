@@ -30,7 +30,15 @@ export type PageFacts = {
   readonly scripts: readonly string[];
   /** Ids and classes of elements that only a challenge page has. */
   readonly markers: readonly string[];
+  /** A picture or slider puzzle in a captcha-named element of the page itself, if any. */
+  readonly puzzle?: Puzzle;
 };
+
+/**
+ * A check a person (or a model looking at it) answers by picture: a 3x3
+ * or 4x4 grid of images, or a slider to drag.
+ */
+export type Puzzle = 'imageTiles' | 'slider';
 
 /** A challenge CapSolver solves as a token, with what its task needs. */
 export type Challenge =
@@ -65,7 +73,9 @@ export type UnsupportedProvider =
   | 'arkose'
   | 'perimeterx'
   | 'friendlyCaptcha'
-  | 'mtcaptcha';
+  | 'mtcaptcha'
+  /** The site's own check, no known provider's. */
+  | 'siteOwn';
 
 export type Detection =
   | { readonly kind: 'none' }
@@ -75,7 +85,12 @@ export type Detection =
       /** The page's own callback for the token, when the widget names one. */
       readonly callback?: string;
     }
-  | { readonly kind: 'unsupported'; readonly provider: UnsupportedProvider };
+  | {
+      readonly kind: 'unsupported';
+      readonly provider: UnsupportedProvider;
+      /** Set when the page shows the check as a picture or slider puzzle. */
+      readonly puzzle?: Puzzle;
+    };
 
 const parsed = (url: string): URL | undefined => {
   try {
@@ -228,6 +243,26 @@ const interstitial = (facts: PageFacts, page: URL | undefined): boolean =>
   facts.markers.includes('cf-chl-widget') ||
   (page?.searchParams.has('__cf_chl_rt_tk') ?? false);
 
+/** Where a check's own frames live, as host and path prefix: everything in one belongs to the check. */
+export const checkFrames: readonly {
+  readonly host: string;
+  readonly path: string;
+}[] = [
+  ...[...recaptchaHosts].map((host) => ({ host, path: '/recaptcha/' })),
+  { host: 'challenges.cloudflare.com', path: '/' },
+  { host: 'hcaptcha.com', path: '/' },
+  { host: 'newassets.hcaptcha.com', path: '/' },
+];
+
+/** Whether a frame at `url` is a check's own: reCAPTCHA's (under `/recaptcha/`), Turnstile's or hCaptcha's. */
+export const isCheckFrame = (url: string): boolean => {
+  const frame = parsed(url);
+  if (frame === undefined) return false;
+  return checkFrames.some(
+    ({ host, path }) => frame.host === host && frame.pathname.startsWith(path)
+  );
+};
+
 /** What check, if any, the page shows. */
 export const detect = (facts: PageFacts): Detection => {
   const page = parsed(facts.url);
@@ -260,13 +295,21 @@ export const detect = (facts: PageFacts): Detection => {
       hosts.some((host) => onHost(url, host))
     );
     const byMarker = markers.some((marker) => facts.markers.includes(marker));
-    if (byHost || byMarker) return { kind: 'unsupported', provider };
+    if (byHost || byMarker)
+      return {
+        kind: 'unsupported',
+        provider,
+        ...(facts.puzzle === undefined ? {} : { puzzle: facts.puzzle }),
+      };
   }
 
   for (const script of scripts) {
     const challenge = v3Script(script);
     if (challenge !== undefined) return { kind: 'supported', challenge };
   }
+
+  if (facts.puzzle !== undefined)
+    return { kind: 'unsupported', provider: 'siteOwn', puzzle: facts.puzzle };
 
   return { kind: 'none' };
 };

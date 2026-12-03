@@ -19,13 +19,16 @@ use super::models::{
     AGENT_EMAIL_DOMAIN, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
     CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey,
     TeamAgent, TeamAgentError, TeamAgentInvite, TeamAgentRecord, TeamAgentStatus, TeamAgents,
+    UpdateTeamAgent,
 };
 use super::ports::{
-    AgentApiKeys, AgentConnections, AgentMailboxes, AgentReadyNotices, AgentRepos, Computers,
-    EnrollmentEnvironment, TeamAgentRepository, TeamAgentService, TeamMembership,
+    AgentApiKeys, AgentConnections, AgentMailboxes, AgentPictureEvents, AgentReadyNotices,
+    AgentRepos, Computers, EnrollmentEnvironment, TeamAgentRepository, TeamAgentService,
+    TeamMembership,
 };
 use super::voice::AgentVoice;
 
+mod profile;
 mod removal;
 #[cfg(test)]
 mod test;
@@ -84,6 +87,8 @@ pub struct TeamAgentServiceImpl<
     /// The agent's connected apps, revoked when the agent is removed.
     connections: Connections,
     environment: Box<dyn EnrollmentEnvironment>,
+    /// Tells other clients an agent's picture changed.
+    picture_events: Box<dyn AgentPictureEvents>,
 }
 
 impl<
@@ -128,6 +133,7 @@ impl<
         mailboxes: Mailboxes,
         connections: Connections,
         environment: impl EnrollmentEnvironment,
+        picture_events: impl AgentPictureEvents,
     ) -> Self {
         Self {
             repository,
@@ -141,6 +147,7 @@ impl<
             mailboxes,
             connections,
             environment: Box::new(environment),
+            picture_events: Box::new(picture_events),
         }
     }
 }
@@ -167,41 +174,45 @@ fn slug(name: &str) -> String {
     }
 }
 
+/// A job description or personality, trimmed. Empty is fine: an agent
+/// invited by name only asks its owner what to take on.
+fn profile_text(text: &str) -> Result<String, TeamAgentError> {
+    let text = text.trim();
+    if text.chars().count() > MAX_PROFILE_CHARS {
+        return Err(TeamAgentError::InvalidProfile);
+    }
+    Ok(text.to_owned())
+}
+
+/// A profile picture, which must be an `https://` URL.
+fn avatar_url(avatar: Option<String>) -> Result<Option<String>, TeamAgentError> {
+    match avatar {
+        Some(avatar) if !avatar.starts_with("https://") => Err(TeamAgentError::InvalidAvatar),
+        avatar => Ok(avatar),
+    }
+}
+
 fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError> {
     let name = AgentName::try_new(&request.name)?;
     let purchase_key = PurchaseKey::try_new(request.purchase_key)
         .map_err(|_| TeamAgentError::InvalidPurchaseKey)?;
-    let job_description = request.job_description.trim().to_owned();
-    let personality = request.personality.trim().to_owned();
-    for profile in [&job_description, &personality] {
-        // Empty is fine: an agent invited by name only asks its owner what to take on.
-        if profile.chars().count() > MAX_PROFILE_CHARS {
-            return Err(TeamAgentError::InvalidProfile);
-        }
-    }
-    if let Some(avatar) = &request.avatar_url
-        && !avatar.starts_with("https://")
-    {
-        return Err(TeamAgentError::InvalidAvatar);
-    }
     Ok(TeamAgentInvite {
         purchase_key,
         name,
-        job_description,
-        personality,
-        size: request.size,
-        avatar_url: request.avatar_url,
+        job_description: profile_text(&request.job_description)?,
+        personality: profile_text(&request.personality)?,
+        avatar_url: avatar_url(request.avatar_url)?,
         voice: request.voice,
     })
 }
 
-fn team_id<Permission: RequiredPermission>(
+pub(crate) fn team_id<Permission: RequiredPermission>(
     receipt: &EntityAccessReceipt<Permission>,
 ) -> Result<Uuid, TeamAgentError> {
     Uuid::parse_str(&receipt.entity().entity_id).map_err(TeamAgentError::internal)
 }
 
-fn acting_user<Permission: RequiredPermission>(
+pub(crate) fn acting_user<Permission: RequiredPermission>(
     receipt: &EntityAccessReceipt<Permission>,
 ) -> Result<MacroUserIdStr<'static>, TeamAgentError> {
     receipt
@@ -245,7 +256,7 @@ fn env_entry(
 
 /// What [`TeamAgentServiceImpl::prepare`] led to.
 enum Prepared {
-    /// A new account, joined to the team, with its repo.
+    /// A new account, not on the team yet.
     New(MacroUserIdStr<'static>, PersonaSeed),
     /// The invite's purchase key already made this agent.
     Repeat(TeamAgentRecord),
@@ -265,7 +276,7 @@ struct Undo {
     joined_team: bool,
     repo: bool,
     /// The purchase started: its computer may have been handed the agent's
-    /// credentials (key, mailbox) before the charge settled.
+    /// credentials (key, mailbox) before the purchase answered.
     credentials: bool,
 }
 
@@ -363,7 +374,8 @@ where
             });
     }
 
-    /// Everything before the purchase, recording each step in `undo`.
+    /// The agent's account, recorded in `undo`; the rest of the invite runs
+    /// in [`Self::join_and_buy`] beside [`Self::seed_repo`].
     async fn prepare(
         &self,
         receipt: &EntityAccessReceipt<AdminTeamRole>,
@@ -421,29 +433,6 @@ where
             return Ok(Prepared::Repeat(*record));
         }
         undo.account = Some(user_id.clone());
-
-        self.membership.add_agent(receipt.clone(), &user_id).await?;
-        undo.joined_team = true;
-
-        // Marked first: a create whose answer is lost may still have made
-        // the repo, and deleting a missing one is a no-op.
-        undo.repo = true;
-        let seed_span = tracing::info_span!(
-            "team_agents.invite.repo_seed",
-            outcome = tracing::field::Empty,
-            otel.status_code = tracing::field::Empty,
-        );
-        let seeded = self
-            .repos
-            .create(&user_id, team_id, &seed)
-            .instrument(seed_span.clone())
-            .await;
-        seed_span.record("outcome", if seeded.is_ok() { "ok" } else { "error" });
-        if seeded.is_err() {
-            seed_span.record("otel.status_code", "ERROR");
-        }
-        seeded?;
-
         Ok(Prepared::New(user_id, seed))
     }
 
@@ -484,18 +473,25 @@ where
             team_id,
             created_by: created_by.clone(),
             agent: user_id.clone(),
-            size: request.size,
             name: request.name.clone(),
         };
         // The computer is handed the agent's credentials as soon as it
-        // connects, without waiting for the charge, so a declined charge
-        // must revoke them too.
+        // connects, so a purchase that fails after creating it must revoke
+        // them too.
         undo.credentials = true;
-        let computer_id = match self.computers.purchase(purchase).await {
+        // Marked first: a create whose answer is lost may still have made
+        // the repo, and deleting a missing one is a no-op.
+        undo.repo = true;
+        let ((), (), bought) = futures::join!(
+            self.seed_repo(&user_id, team_id, &seed),
+            self.provision_mailbox(&user_id),
+            self.join_and_buy(&receipt, &user_id, purchase, &mut undo),
+        );
+        let computer_id = match bought {
             Ok(computer_id) => computer_id,
             Err(error) => {
-                // A refused or failed purchase charged nothing (hosted_runtimes
-                // keeps an unknown outcome as a pending computer instead).
+                // A refused or failed purchase gives no computer (hosted_runtimes
+                // keeps a reservation it didn't convert for its confirm worker).
                 self.undo(receipt, undo).await;
                 return Err(error);
             }
@@ -516,6 +512,78 @@ where
         }))
     }
 
+    /// Put the agent on the team and buy its computer, recording the join
+    /// in `undo`.
+    async fn join_and_buy(
+        &self,
+        receipt: &EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'static>,
+        purchase: ComputerPurchase,
+        undo: &mut Undo,
+    ) -> Result<ComputerId, TeamAgentError> {
+        self.membership.add_agent(receipt.clone(), agent).await?;
+        undo.joined_team = true;
+        self.computers.purchase(purchase).await
+    }
+
+    /// Make the agent's mailbox beside the rest of the invite, so it has its
+    /// address from the start. Safe beside the join: the mailbox needs only
+    /// the agent's seat (its `team_agents` row), made in `prepare` before. Never fails the invite: a failure is retried
+    /// in the background (agent_mailbox's reconciler) and shown in its Mail
+    /// pane. A failed invite's undo releases it with its credentials.
+    async fn provision_mailbox(&self, agent: &MacroUserIdStr<'_>) {
+        let span = tracing::info_span!(
+            "team_agents.invite.mailbox",
+            outcome = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
+        );
+        let provisioned = self
+            .mailboxes
+            .provision(agent)
+            .instrument(span.clone())
+            .await;
+        match provisioned {
+            Ok(()) => {
+                span.record("outcome", "ok");
+            }
+            Err(error) => {
+                span.record("outcome", "error");
+                span.record("otel.status_code", "ERROR");
+                tracing::warn!(parent: &span, error = ?error,
+                    "could not make the agent's mailbox; it is retried in the background");
+            }
+        }
+    }
+
+    /// Create the agent's repository ahead of its enrollment, beside the
+    /// rest of the invite, without a token ([`AgentRepos::seed`]): the
+    /// computer may enroll before this answers, and enrollment's token must
+    /// stay the live one. Best effort: enrollment creates a missing repo,
+    /// so a failure here only moves that work onto the agent's start.
+    async fn seed_repo(&self, agent: &MacroUserIdStr<'_>, team_id: Uuid, seed: &PersonaSeed) {
+        let seed_span = tracing::info_span!(
+            "team_agents.invite.repo_seed",
+            outcome = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
+        );
+        let seeded = self
+            .repos
+            .seed(agent, team_id, seed)
+            .instrument(seed_span.clone())
+            .await;
+        match seeded {
+            Ok(()) => {
+                seed_span.record("outcome", "ok");
+            }
+            Err(error) => {
+                seed_span.record("outcome", "error");
+                seed_span.record("otel.status_code", "ERROR");
+                tracing::warn!(parent: &seed_span, error = ?error,
+                    "could not create the agent's repository; its enrollment creates it");
+            }
+        }
+    }
+
     /// A repeat of an invite (a double click, or a retry after a lost
     /// answer) answers with the agent the first request made, and changes
     /// nothing: the first request owns the setup and its undo. Until that
@@ -530,8 +598,9 @@ where
         Ok(agent)
     }
 
-    /// Whether the agent's computer was released, e.g. by a declined charge
-    /// after its agent was handed over; it must get no credentials.
+    /// Whether the agent's computer was released, e.g. because the agent was
+    /// removed while its enrollment was being issued; it must get no
+    /// credentials.
     async fn released(
         &self,
         team_id: Uuid,
@@ -624,7 +693,7 @@ where
         request: CreateTeamAgent,
     ) -> Result<TeamAgent, TeamAgentError> {
         // `created`, `repeated`, or the refusal's kind (`no_room`,
-        // `payment_declined`, `repo_unavailable`, ...), so a slow or failed
+        // `repo_unavailable`, ...), so a slow or failed
         // invite can be filtered without logs.
         let created = self.invite(receipt, request).await;
         let outcome = match &created {
@@ -667,8 +736,8 @@ where
         receipt: EntityAccessReceipt<AdminTeamRole>,
         agent: &MacroUserIdStr<'_>,
     ) -> Result<(), TeamAgentError> {
-        // Not gated: an admin can always remove an agent, so its computer
-        // stops billing even after the rollout is turned off.
+        // Not gated: an admin can always remove an agent and release its
+        // computer, even after the rollout is turned off.
         self.remove(receipt, agent).await
     }
 
@@ -725,6 +794,27 @@ where
             .set_voice(&record.user_id, record.team_id, &voice.model)
             .await?;
         Ok(voice)
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.update",
+        skip_all,
+        fields(
+            team_id = %receipt.entity().entity_id,
+            agent_user_id = %agent_credentials::telemetry_id(agent.as_ref()),
+            rename = request.name.is_some(),
+            picture = request.avatar_url.is_some(),
+            job_description = request.job_description.is_some(),
+        ),
+        err
+    )]
+    async fn update(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        request: UpdateTeamAgent,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        self.change_profile(receipt, agent, request).await
     }
 
     #[tracing::instrument(
@@ -829,10 +919,8 @@ where
             })?
             .ok_or(AgentEnrollmentError::NotFound)?;
 
-        // A computer being removed may still redial before the seat goes,
-        // and the agent is handed over before its purchase's charge settles,
-        // so one released meanwhile (a declined charge) may too: no fresh key
-        // or repository for it, or they would outlive the release.
+        // A computer being removed may still redial before the seat goes: no
+        // fresh key or repository for it, or they would outlive the release.
         let state = self
             .computers
             .state(record.team_id, computer_id)
@@ -873,11 +961,11 @@ where
                 AgentEnrollmentError::IssuanceFailed
             })?;
 
-        // A release while these were issued (a declined charge, or the agent
-        // removed) may have revoked the agent's credentials before they
-        // existed: revoke the key again and void the repo token by issuing
-        // one nobody gets, as removing an agent does. The repository stays:
-        // a removal keeps it, and a decline's take-back deletes it.
+        // A release while these were issued (the agent removed, or a second
+        // failed first start) may have revoked the agent's credentials
+        // before they existed: revoke the key again and void the repo token
+        // by issuing one nobody gets, as removing an agent does. The
+        // repository stays: a removal keeps it, and a take-back deletes it.
         if self.released(record.team_id, computer_id).await? {
             self.api_keys.revoke_all(&agent).await.map_err(|error| {
                 tracing::error!(error = ?error, "could not revoke a released computer's agent key");

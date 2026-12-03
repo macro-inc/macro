@@ -10,7 +10,10 @@ import { listen } from '@tauri-apps/api/event';
 import { createSignal, onCleanup, onMount } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { Snapshot, Status } from './generated/native-update-status';
-import { createNativeUpdatePreparation } from './native-update-preparation';
+import {
+  createNativeUpdatePreparation,
+  RESTART_BLOCKED_MESSAGE,
+} from './native-update-preparation';
 import { stageDeployedBundle } from './stage-bundle';
 
 /**
@@ -99,9 +102,8 @@ export function createNativeUpdates(flush: () => Promise<void>) {
         }),
       ]);
       await staging;
-      // A call, upload or import may have started while the bundle downloaded.
-      if (hasAutomaticReloadHolds())
-        throw new Error('Finish your current work before restarting Macro.');
+      // Work a reload would lose may have started while the bundle downloaded.
+      if (hasAutomaticReloadHolds()) throw new Error(RESTART_BLOCKED_MESSAGE);
       await invoke('restart_native_update');
     } catch (error) {
       setPreparing(false);
@@ -200,5 +202,7 @@ export function createNativeUpdates(flush: () => Promise<void>) {
     restart,
     preparing,
     registerPreparation: preparation.register,
+    /** Saves registered editors and local query persistence. */
+    prepare: preparation.prepare,
   };
 }

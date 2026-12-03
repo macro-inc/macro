@@ -100,10 +100,10 @@ async fn watched_computer(pool: &PgPool) {
     sqlx::query!(
         r#"
         INSERT INTO computer_reservation (
-            id, team_id, host_id, size, vcpus, memory_gib, disk_gib, catalog_entry, name,
+            id, team_id, host_id, vcpus, memory_gib, disk_gib, catalog_entry, name,
             purchase_key, created_by, extra_items, expires_at, agent_user_id
         )
-        VALUES ($1, $2, $3, 'standard', 4, 8, 100, 'standard@2026-11', 'Bot', 'buy-bot',
+        VALUES ($1, $2, $3, 4, 8, 100, 'standard@2026-11', 'Bot', 'buy-bot',
                 'macro|admin@example.com', '[]', now() + interval '1 hour', $4)
         "#,
         computer,

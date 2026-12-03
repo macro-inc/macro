@@ -184,6 +184,13 @@ export type AccountManagerGrant = {
 export type AccountManagerGrantStatus = 'pending' | 'approved' | 'declined' | 'active' | 'revoked' | 'expired';
 
 /**
+ * Where the caller and one other account stand.
+ */
+export type AccountManagerPair = {
+    grant?: null | AccountManagerGrant;
+};
+
+/**
  * One side of a grant.
  */
 export type AccountManagerRole = 'managed' | 'manager';
@@ -449,6 +456,19 @@ export type AgentHarnessSelection = {
      */
     harness: string;
     harness_id?: null | HarnessId;
+};
+
+/**
+ * Mail arrived in an agent teammate's mailbox and passed the screen
+ * for automated and high-risk mail.
+ */
+export type AgentMailTopicEvent = {
+    event_type: 'mail.received';
+    /**
+     * Mail arrived in an agent teammate's mailbox and passed the screen
+     * for automated and high-risk mail.
+     */
+    metadata: MailReceivedMetadata;
 };
 
 /**
@@ -1414,6 +1434,75 @@ export type ApplyOpsResponse = {
      */
     results: Array<OpResult>;
 };
+
+/**
+ * Immutable input for one project creation identity.
+ */
+export type ApplyRequest = {
+    /**
+     * Fields explicitly cleared in the draft; do not reapply their defaults.
+     */
+    clearedPropertyIds?: Array<string>;
+    /**
+     * Idempotency identity, scoped to the requesting user.
+     */
+    creationId: string;
+    /**
+     * Explicit project fields; missing values inherit template defaults.
+     */
+    project: CreateInitiativeRequest;
+    /**
+     * Expected template revision.
+     */
+    revision: number;
+    /**
+     * Template to apply.
+     */
+    templateId: string;
+    /**
+     * IANA time zone used to calculate calendar dates.
+     */
+    timeZone: string;
+};
+
+/**
+ * Progress returned even when the entity port fails.
+ */
+export type ApplyResponse = {
+    /**
+     * Number of acknowledged starters.
+     */
+    completedTasks: number;
+    /**
+     * Acknowledged task identities in blueprint order.
+     */
+    createdTaskIds: Array<string>;
+    /**
+     * Whether the project exists; incomplete attempts retain this same identity.
+     */
+    projectCreated: boolean;
+    /**
+     * Stable project ID.
+     */
+    projectId: string;
+    /**
+     * Current state.
+     */
+    state: ApplyState;
+    /**
+     * Admitted revision to retain across retries, even after the template changes or is deleted.
+     */
+    templateRevision: number;
+    /**
+     * Number of prepared starters.
+     */
+    totalTasks: number;
+};
+
+/**
+ * Result state for one application attempt.
+ */
+export type ApplyState = 'complete' | 'partial_failure';
 
 /**
  * Request to approve a pairing and register the harness.
@@ -3219,6 +3308,16 @@ export type CanvasUnavailable = {
      * Why no referenced resource was loaded.
      */
     reason: string;
+};
+
+/**
+ * Time zone for calendar-day capture.
+ */
+export type CaptureProjectTemplateRequest = {
+    /**
+     * IANA time zone.
+     */
+    timeZone: string;
 };
 
 /**
@@ -5770,6 +5869,28 @@ export type CreateProjectResponse = {
      * Indicates if an error occurred
      */
     error: boolean;
+};
+
+/**
+ * Create a personal template or one owned by a current team.
+ */
+export type CreateProjectTemplateRequest = {
+    /**
+     * Reusable task fields and description.
+     */
+    configuration: ProjectTemplateConfiguration;
+    /**
+     * Client-generated creation identity; reuse the same ID and input when retrying.
+     */
+    id?: string | null;
+    /**
+     * Template name.
+     */
+    name: string;
+    /**
+     * Owning team; omission creates a personal template.
+     */
+    teamId?: string | null;
 };
 
 export type CreateSavedViewDefinitionRequest = {
@@ -13340,6 +13461,33 @@ export type GroupedPageParams = {
 };
 
 /**
+ * A person in a group of people who share an address across the merged
+ * companies.
+ */
+export type GroupedPerson = {
+    /**
+     * Every address it holds, lowercased.
+     */
+    addresses: Array<string>;
+    /**
+     * Whether the contact is archived.
+     */
+    archived: boolean;
+    /**
+     * The merged company it is filed under.
+     */
+    companyId: string;
+    /**
+     * Contact id.
+     */
+    contactId: string;
+    /**
+     * Contact name, when it has one.
+     */
+    name?: string | null;
+};
+
+/**
  * Response for fetching a page within one group.
  */
 export type GroupedSoupGroupPage = {
@@ -14248,6 +14396,12 @@ export type InitiativeSummary = {
 };
 
 /**
+ * The mail provider's prompt-injection verdict on a message. Advisory: it
+ * is pattern-based, and a message rated `none` is still untrusted.
+ */
+export type InjectionRisk = 'none' | 'low' | 'medium' | 'high';
+
+/**
  * The pending question was answered or withdrawn.
  */
 export type InputReceivedMetadata = {
@@ -14785,6 +14939,29 @@ export type LoggedTime = {
 export type MacroUserIdStr = string;
 
 /**
+ * Metadata for [`AgentMailTopicEvent::Received`].
+ */
+export type MailReceivedMetadata = {
+    /**
+     * The provider's prompt-injection verdict.
+     */
+    injectionRisk: InjectionRisk;
+    /**
+     * The message, as the agent's mailbox names it (`readMyEmail`).
+     */
+    messageId: string;
+    /**
+     * When the mailbox received it.
+     */
+    receivedAt: string;
+    /**
+     * The W3C `traceparent` of the delivery that noticed the mail, so the
+     * agent's handling joins that trace. Telemetry only.
+     */
+    traceparent?: string | null;
+};
+
+/**
  * Why a domain exclusion would hide an affected mailbox's entire history.
  */
 export type MailboxDomainConflict = 'company' | 'personal_provider';
@@ -14919,6 +15096,17 @@ export type MergeBlock = {
  */
 export type MergeCommitRequest = {
     /**
+     * For a company merge whose review lists `peopleMerges`: one entry per
+     * group, its `keep` as `survivorId` and its other people as
+     * `sourceIds`, merging them in the same commit. This is how the
+     * review's `same_address_people` block is resolved; without it the
+     * merge is refused with `merge_conflict`. It resolves only a review
+     * with no `tooManyGroups` and no group `blocked`: until an archived
+     * person is restored, or the merge takes fewer companies, the merge
+     * stays refused.
+     */
+    people?: Array<PeopleMergeRequest>;
+    /**
      * The kind of record merged.
      */
     recordType: MergeRecordType;
@@ -15032,6 +15220,10 @@ export type MergeOutcome = {
      */
     mergedIds: Array<string>;
     /**
+     * The people merges a company merge ran in the same commit.
+     */
+    peopleMerges?: Array<PeopleMergeOutcome>;
+    /**
      * The kind of record merged.
      */
     recordType: MergeRecordType;
@@ -15063,6 +15255,7 @@ export type MergePreview = {
      * What moves.
      */
     moves: MergeMoves;
+    peopleMerges?: null | PeopleMerges;
     /**
      * The kind of record merged.
      */
@@ -15090,6 +15283,15 @@ export type MergePreview = {
  * The records a merge names.
  */
 export type MergePreviewRequest = {
+    /**
+     * For a company merge whose review lists `peopleMerges`: whom each
+     * group keeps, one contact from each group (of several, the lowest id).
+     * A group left out keeps its default `keep`: someone not archived,
+     * under the company that stays when the group has someone there, else
+     * under the first merged company, in the order named, that has someone
+     * in the group.
+     */
+    keepPeople?: Array<string>;
     /**
      * The kind of record merged.
      */
@@ -16898,9 +17100,9 @@ export type PasswordAgentPatchItem = {
 };
 
 /**
- * Accepted disclosure intent. Typing is a later additive value.
+ * Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.
  */
-export type PasswordAgentPurpose = 'copy';
+export type PasswordAgentPurpose = 'copy' | 'request_header';
 
 /**
  * Wire request status.
@@ -17108,26 +17310,40 @@ export type PasswordCreateFolderBody = {
 };
 
 /**
+ * An HTTP token header name that neither frames nor routes the request.
+ * Checked when it is built or deserialized.
+ */
+export type PasswordCredentialHeader = string;
+
+/**
+ * A lower-cased DNS hostname of at least two labels, optionally behind one
+ * `*.` label. The last label must contain a letter, so IP addresses fail.
+ * Checked when it is built or deserialized.
+ */
+export type PasswordCredentialHost = string;
+
+/**
  * How the runtime injects the value into an outbound request.
  */
 export type PasswordCredentialScheme = 'bearer' | {
     /**
      * The value as the whole value of this header, for example `X-Api-Key`.
      */
-    header: string;
+    header: PasswordCredentialHeader;
 };
 
 /**
  * Where and how an item's value may be sent when an agent uses it as a
- * credential. Pinned once per item; agents cannot change it.
+ * credential. Pinned once per item; agents cannot change it. Every value is
+ * valid: it is checked whenever it is deserialized or built.
  */
 export type PasswordCredentialUse = {
     /**
-     * One to five https hostnames, each exact (`slack.com`) or with one
-     * leading wildcard label (`*.slack.com`). Lower-cased; no scheme, port,
-     * path or IP address.
+     * One to five distinct https hostnames, each exact (`example.com`) or with
+     * one leading wildcard label (`*.example.com`). Lower-cased; no scheme,
+     * port, path or IP address.
      */
-    hosts: Array<string>;
+    hosts: Array<PasswordCredentialHost>;
     /**
      * How the value is sent.
      */
@@ -18024,6 +18240,144 @@ export type PendingClaimResponse = {
     status: string;
 };
 
+/**
+ * Why a group of people can't be merged with their companies.
+ */
+export type PeopleGroupBlock = {
+    /**
+     * The archived people in the group.
+     */
+    contactIds: Array<string>;
+    kind: 'archived_people';
+} | {
+    kind: 'too_many_people';
+    /**
+     * The most one merge takes: the one kept and ten more.
+     */
+    max: number;
+    /**
+     * People in the group.
+     */
+    people: number;
+};
+
+/**
+ * People filed under different companies of the merge, linked by addresses
+ * they share. Merging the companies files them under one company, so the
+ * group is merged into one person in the same commit.
+ */
+export type PeopleMergeGroup = {
+    /**
+     * The addresses held by people under more than one of the companies.
+     */
+    addresses: Array<string>;
+    blocked?: null | PeopleGroupBlock;
+    /**
+     * The person kept: as chosen with `keepPeople`; else someone not
+     * archived, under the company that stays when the group has someone
+     * there, else under the first merged company, in the order named, that
+     * has someone in the group; the lowest id among equals.
+     */
+    keep: string;
+    /**
+     * Everyone in the group, in id order.
+     */
+    people: Array<GroupedPerson>;
+    review?: null | PeopleMergeReview;
+};
+
+/**
+ * A people merge committed with a company merge; it has its own entry in
+ * the merge log.
+ */
+export type PeopleMergeOutcome = {
+    /**
+     * The people merge's id in the merge log.
+     */
+    mergeId: string;
+    /**
+     * The people merged into them; their ids now open the person kept.
+     */
+    mergedIds: Array<string>;
+    /**
+     * The person kept.
+     */
+    survivorId: string;
+};
+
+/**
+ * One group of the review's `peopleMerges`, whole, merged with the
+ * companies. Its people are linked by addresses they share; two of them need
+ * not share one.
+ */
+export type PeopleMergeRequest = {
+    /**
+     * What happens to teammates' email sharing that names a person merged
+     * away; keeps sharing it when left out.
+     */
+    sharingRules?: SharingRulesChoice;
+    /**
+     * Everyone else in the group.
+     */
+    sourceIds: Array<string>;
+    /**
+     * The person kept: the group's `keep` in the review.
+     */
+    survivorId: string;
+};
+
+/**
+ * What the people merge of one group would do, as a people merge's own
+ * review shows it.
+ */
+export type PeopleMergeReview = {
+    /**
+     * Team-visible values that differ.
+     */
+    conflicts: Array<FieldConflict>;
+    /**
+     * The addresses the person kept has afterwards, its own first.
+     */
+    identifiers: Array<string>;
+    /**
+     * What moves to the person kept.
+     */
+    moves: MergeMoves;
+    /**
+     * Pipelines where the person kept will have several entries.
+     */
+    sharedPipelines: Array<SharedPipeline>;
+    sharingRules?: null | SharingRulesPreview;
+    /**
+     * The people merged into them.
+     */
+    sources: Array<MergedRecord>;
+    /**
+     * The person kept.
+     */
+    survivor: MergedRecord;
+};
+
+/**
+ * The people merges a company merge can run in the same commit.
+ */
+export type PeopleMerges = {
+    /**
+     * One per group, ordered by the first person's id; empty when there are
+     * more groups than one merge takes.
+     */
+    groups: Array<PeopleMergeGroup>;
+    /**
+     * The most groups one merge takes.
+     */
+    maxGroups: number;
+    /**
+     * Set when there are more groups than one merge takes: how many there
+     * are.
+     */
+    tooManyGroups?: number | null;
+};
+
 export type PinRequest = {
     /**
      * The type of the pin
@@ -18631,6 +18985,83 @@ export type ProjectPreviewData = {
     owner: string;
     path: Array<string>;
     updatedAt?: string | null;
+};
+
+/**
+ * A personal or team-owned template with viewer-specific management capability.
+ */
+export type ProjectTemplate = {
+    /**
+     * Whether the current viewer can update or delete the template.
+     */
+    canManage: boolean;
+    /**
+     * Reusable project fields and starter task blueprints.
+     */
+    configuration: ProjectTemplateConfiguration;
+    /**
+     * Creation time.
+     */
+    createdAt: string;
+    /**
+     * Original creator; cleared when that account is deleted.
+     */
+    creatorId?: string | null;
+    /**
+     * Stable template ID.
+     */
+    id: string;
+    /**
+     * User-supplied template name.
+     */
+    name: string;
+    /**
+     * Positive revision used for conditional updates and deletes.
+     */
+    revision: number;
+    /**
+     * Owning team; absent for personal templates.
+     */
+    teamId?: string | null;
+    /**
+     * Last content update time.
+     */
+    updatedAt: string;
+    /**
+     * Personal owner; absent for team-owned templates.
+     */
+    userId?: string | null;
+};
+
+/**
+ * Project fields and ordered starter task blueprints.
+ */
+export type ProjectTemplateConfiguration = {
+    dates?: null | TemplateDates;
+    /**
+     * Defaults for selected fields only.
+     */
+    defaults?: Array<PropertyDefault>;
+    /**
+     * Markdown inserted only when the current description is blank.
+     */
+    descriptionMarkdown: string;
+    /**
+     * Visible definition IDs, including fields without a default value.
+     */
+    propertyIds: Array<string>;
+    /**
+     * Default project sharing, independent of template ownership.
+     */
+    shareWithTeam?: boolean | null;
+    /**
+     * Ordered tasks created when the template is applied.
+     */
+    starterTasks?: Array<StarterTask>;
+    /**
+     * Default project name, separate from the template name.
+     */
+    title?: string | null;
 };
 
 /**
@@ -21325,6 +21756,52 @@ export type SoupDatabaseRowSoupPropertiesField = {
 };
 
 /**
+ * A Macro database in the Soup feed: a collection of tables, shared and
+ * filed into folders like a document. Databases have no view history.
+ */
+export type SoupDatabaseSoupPropertiesField = {
+    /**
+     * Properties attached to the entity.
+     */
+    properties: Array<SoupProperty>;
+} & {
+    appearance?: null | EntityAppearance;
+    /**
+     * Creation timestamp.
+     */
+    createdAt: string;
+    /**
+     * Database identifier.
+     */
+    id: string;
+    /**
+     * Whether a form kept out of Drive, such as a channel poll, writes to
+     * this database, which then stays out of Drive with it.
+     */
+    isHiddenInDrive: boolean;
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * The database's owner.
+     */
+    ownerId: string;
+    /**
+     * The folder the database is filed in.
+     */
+    projectId?: string | null;
+    /**
+     * When the database was moved to the trash.
+     */
+    trashedAt?: string | null;
+    /**
+     * Last modification timestamp.
+     */
+    updatedAt: string;
+};
+
+/**
  * Sub type of a document with associated properties encoded in each variant.
  * This ensures type-safety: task properties only exist when the document is a task.
  */
@@ -21559,6 +22036,72 @@ export type SoupForeignEntity = {
 };
 
 /**
+ * A Macro form in the Soup feed: a questionnaire whose answers land as rows
+ * of one database table. Forms have no view history.
+ */
+export type SoupFormSoupPropertiesField = {
+    /**
+     * Properties attached to the entity.
+     */
+    properties: Array<SoupProperty>;
+} & {
+    appearance?: null | EntityAppearance;
+    /**
+     * Who may respond.
+     */
+    audience: Audience;
+    /**
+     * Creation timestamp.
+     */
+    createdAt: string;
+    /**
+     * The database its responses are written to.
+     */
+    databaseId: string;
+    /**
+     * The form's introduction, shown above its questions.
+     */
+    description: string;
+    /**
+     * Form identifier.
+     */
+    id: string;
+    /**
+     * Whether the form was made in passing, such as a channel poll, and
+     * stays out of Drive.
+     */
+    isHiddenInDrive: boolean;
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * The form's owner.
+     */
+    ownerId: string;
+    /**
+     * The folder the form is filed in.
+     */
+    projectId?: string | null;
+    /**
+     * Whether the form takes responses, as its owner set it.
+     */
+    status: FormStatus;
+    /**
+     * The table its responses are written to.
+     */
+    tableId: string;
+    /**
+     * When the form was moved to the trash.
+     */
+    trashedAt?: string | null;
+    /**
+     * Last modification timestamp.
+     */
+    updatedAt: string;
+};
+
+/**
  * A paired runtime (a macrod machine), listed only by attention feeds: its
  * access requests and removals are notifications filed under it, and it has
  * no page of its own, so Settings → Machines opens it.
@@ -21709,6 +22252,18 @@ export type SoupItem = {
      */
     data: SoupDatabaseRowSoupPropertiesField;
     tag: 'databaseRow';
+} | {
+    /**
+     * Macro database item.
+     */
+    data: SoupDatabaseSoupPropertiesField;
+    tag: 'database';
+} | {
+    /**
+     * Macro form item.
+     */
+    data: SoupFormSoupPropertiesField;
+    tag: 'form';
 } | {
     /**
      * Paired runtime, listed only by attention feeds.
@@ -22995,6 +23550,21 @@ export type StartedTimer = {
 };
 
 /**
+ * Task assignee resolved against the project lead at creation.
+ */
+export type StarterAssignee = {
+    kind: 'unassigned';
+} | {
+    kind: 'lead';
+} | {
+    kind: 'person';
+    /**
+     * Fixed assignee's user ID.
+     */
+    user_id: string;
+};
+
+/**
  * Starter result. A missing database means the user already started or removed it.
  */
 export type StarterDatabase = {
@@ -23024,6 +23594,24 @@ export type StarterDocumentsResponse = {
      * Id of the user's "Macro how to guide".
      */
     how_to_guide_id: string;
+};
+
+/**
+ * One ordered snapshot with an optional task-template reference.
+ */
+export type StarterTask = {
+    /**
+     * Assignee choice for the newly created task.
+     */
+    assignee: StarterAssignee;
+    /**
+     * Task fields and description used when the reference is unavailable.
+     */
+    configuration: TaskTemplateConfiguration;
+    /**
+     * Referenced task template, resolved during creation; inline fields are the fallback.
+     */
+    taskTemplateId?: string | null;
 };
 
 /**
@@ -23634,6 +24222,7 @@ export type TaskTemplate = {
  * Selected fields, optional task title and sharing defaults, and description Markdown.
  */
 export type TaskTemplateConfiguration = {
+    dates?: null | TemplateDates;
     /**
      * Defaults for selected fields only.
      */
@@ -23903,6 +24492,31 @@ export type TeamOutOfOfficeResponse = {
  * Ordered least to most privileged so comparisons reflect access strength.
  */
 export type TeamRole = 'member' | 'admin' | 'owner';
+
+/**
+ * A calendar-day offset, or an explicitly retained fixed date.
+ */
+export type TemplateDate = {
+    /**
+     * Days from the apply date for start, or the start date for due.
+     */
+    days: number;
+    type: 'relative';
+} | {
+    /**
+     * Calendar label in the applying user's time zone (`YYYY-MM-DD`).
+     */
+    date: string;
+    type: 'fixed';
+};
+
+/**
+ * Start and due defaults. Absence of this object preserves legacy date properties.
+ */
+export type TemplateDates = {
+    due?: null | TemplateDate;
+    start?: null | TemplateDate;
+};
 
 /**
  * A text direction (`ST_TextVerticalType`).
@@ -24926,6 +25540,24 @@ export type UpdateMeetingRequest = {
 
 export type UpdateOperation = 'add' | 'remove' | 'replace';
 
+/**
+ * Replace content without changing ownership.
+ */
+export type UpdateProjectTemplateRequest = {
+    /**
+     * Replacement task fields and description.
+     */
+    configuration: ProjectTemplateConfiguration;
+    /**
+     * Replacement name.
+     */
+    name: string;
+    /**
+     * Revision observed when editing began.
+     */
+    revision: number;
+};
+
 export type UpdateSavedViewDefinitionRequest = {
     /**
      * Complete replacement configuration; absent keeps the current one.
@@ -25674,7 +26306,7 @@ export type Webhook = {
  * with the event payload. Endpoint validation additionally sends a
  * `WebhookValidationTestEvent`, which is not part of this union.
  */
-export type WebhookEvent = DocumentTopicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent;
+export type WebhookEvent = DocumentTopicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent | AgentMailTopicEvent;
 
 /**
  * Event and optional entity-id constraints used to match webhook deliveries.
@@ -26208,6 +26840,33 @@ export type RequestAccountManagerResponses = {
 };
 
 export type RequestAccountManagerResponse = RequestAccountManagerResponses[keyof RequestAccountManagerResponses];
+
+export type GetAccountManagerPairData = {
+    body?: never;
+    path: {
+        /**
+         * The other account (`macro|...`).
+         */
+        counterparty_id: string;
+    };
+    query?: never;
+    url: '/account-managers/with/{counterparty_id}';
+};
+
+export type GetAccountManagerPairErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetAccountManagerPairError = GetAccountManagerPairErrors[keyof GetAccountManagerPairErrors];
+
+export type GetAccountManagerPairResponses = {
+    200: AccountManagerPair;
+};
+
+export type GetAccountManagerPairResponse = GetAccountManagerPairResponses[keyof GetAccountManagerPairResponses];
 
 export type RevokeAccountManagerGrantData = {
     body?: never;
@@ -36981,6 +37640,12 @@ export type PasswordsAgentAccessRequestsData = {
          */
         itemId?: string | null;
         /**
+         * Agent account: list its pending requests and current access on every
+         * item the caller may manage instead of the pending queue. Not with
+         * `itemId`; the cursor is then an item id.
+         */
+        agentAccountId?: string | null;
+        /**
          * Page size, 1 to 100; default 50.
          */
         limit?: string | null;
@@ -37984,6 +38649,161 @@ export type AddPinHandlerResponses = {
 };
 
 export type AddPinHandlerResponse = AddPinHandlerResponses[keyof AddPinHandlerResponses];
+
+export type ListProjectTemplatesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        teamId?: string;
+        after?: string;
+    };
+    url: '/project_templates';
+};
+
+export type ListProjectTemplatesErrors = {
+    403: ErrorResponse;
+};
+
+export type ListProjectTemplatesError = ListProjectTemplatesErrors[keyof ListProjectTemplatesErrors];
+
+export type ListProjectTemplatesResponses = {
+    200: Array<ProjectTemplate>;
+};
+
+export type ListProjectTemplatesResponse = ListProjectTemplatesResponses[keyof ListProjectTemplatesResponses];
+
+export type CreateProjectTemplateData = {
+    body: CreateProjectTemplateRequest;
+    path?: never;
+    query?: never;
+    url: '/project_templates';
+};
+
+export type CreateProjectTemplateErrors = {
+    400: ErrorResponse;
+    403: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type CreateProjectTemplateError = CreateProjectTemplateErrors[keyof CreateProjectTemplateErrors];
+
+export type CreateProjectTemplateResponses = {
+    201: ProjectTemplate;
+};
+
+export type CreateProjectTemplateResponse = CreateProjectTemplateResponses[keyof CreateProjectTemplateResponses];
+
+export type ApplyProjectTemplateData = {
+    body: ApplyRequest;
+    path?: never;
+    query?: never;
+    url: '/project_templates/apply';
+};
+
+export type ApplyProjectTemplateErrors = {
+    400: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type ApplyProjectTemplateError = ApplyProjectTemplateErrors[keyof ApplyProjectTemplateErrors];
+
+export type ApplyProjectTemplateResponses = {
+    200: ApplyResponse;
+};
+
+export type ApplyProjectTemplateResponse = ApplyProjectTemplateResponses[keyof ApplyProjectTemplateResponses];
+
+export type CaptureProjectTemplateData = {
+    body: CaptureProjectTemplateRequest;
+    path: {
+        initiative_id: string;
+    };
+    query?: never;
+    url: '/project_templates/capture/{initiative_id}';
+};
+
+export type CaptureProjectTemplateErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+};
+
+export type CaptureProjectTemplateError = CaptureProjectTemplateErrors[keyof CaptureProjectTemplateErrors];
+
+export type CaptureProjectTemplateResponses = {
+    200: ProjectTemplateConfiguration;
+};
+
+export type CaptureProjectTemplateResponse = CaptureProjectTemplateResponses[keyof CaptureProjectTemplateResponses];
+
+export type DeleteProjectTemplateData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query: {
+        revision: number;
+    };
+    url: '/project_templates/{id}';
+};
+
+export type DeleteProjectTemplateErrors = {
+    404: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type DeleteProjectTemplateError = DeleteProjectTemplateErrors[keyof DeleteProjectTemplateErrors];
+
+export type DeleteProjectTemplateResponses = {
+    204: void;
+};
+
+export type DeleteProjectTemplateResponse = DeleteProjectTemplateResponses[keyof DeleteProjectTemplateResponses];
+
+export type GetProjectTemplateData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/project_templates/{id}';
+};
+
+export type GetProjectTemplateErrors = {
+    404: ErrorResponse;
+};
+
+export type GetProjectTemplateError = GetProjectTemplateErrors[keyof GetProjectTemplateErrors];
+
+export type GetProjectTemplateResponses = {
+    200: ProjectTemplate;
+};
+
+export type GetProjectTemplateResponse = GetProjectTemplateResponses[keyof GetProjectTemplateResponses];
+
+export type UpdateProjectTemplateData = {
+    body: UpdateProjectTemplateRequest;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/project_templates/{id}';
+};
+
+export type UpdateProjectTemplateErrors = {
+    404: ErrorResponse;
+    409: ErrorResponse;
+};
+
+export type UpdateProjectTemplateError = UpdateProjectTemplateErrors[keyof UpdateProjectTemplateErrors];
+
+export type UpdateProjectTemplateResponses = {
+    200: ProjectTemplate;
+};
+
+export type UpdateProjectTemplateResponse = UpdateProjectTemplateResponses[keyof UpdateProjectTemplateResponses];
 
 export type GetProjectsHandlerData = {
     body?: never;

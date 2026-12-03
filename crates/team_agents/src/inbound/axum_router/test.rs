@@ -1,7 +1,14 @@
 use super::*;
 use crate::domain::{
-    models::{ComputerId, ComputerSize, TeamAgents},
+    models::{ComputerId, TeamAgents},
+    oversight::{
+        CostMonth, MailPageRequest, TeamAgentCosts, TeamAgentMail, TeamAgentMailPage,
+        TeamAgentMailbox, TeamAgentOversight,
+    },
     voice::AgentVoice,
+};
+use crate::inbound::oversight_router::{
+    TeamAgentOversightRouterState, team_agent_oversight_router,
 };
 use axum::{
     body::Body,
@@ -80,6 +87,14 @@ impl TeamAgentService for Reached {
         _: &MacroUserIdStr<'_>,
         _: AgentVoice,
     ) -> Result<AgentVoice, TeamAgentError> {
+        self.reached()
+    }
+    async fn update(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: UpdateTeamAgent,
+    ) -> Result<TeamAgent, TeamAgentError> {
         self.reached()
     }
     async fn agent_online(
@@ -268,12 +283,13 @@ impl EntityAccessService for FakeEntityAccessService {
 }
 
 fn router(service: Arc<Reached>) -> axum::Router {
+    router_as(service, TeamRole::Owner)
+}
+
+fn router_as(service: Arc<Reached>, role: TeamRole) -> axum::Router {
     team_agents_router(TeamAgentsRouterState {
         service,
-        entity_access_service: Arc::new(FakeEntityAccessService::with_membership(
-            USER_ID,
-            TeamRole::Owner,
-        )),
+        entity_access_service: Arc::new(FakeEntityAccessService::with_membership(USER_ID, role)),
         authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
     })
 }
@@ -287,7 +303,7 @@ fn create(bearer: &str, code_execution: bool) -> Request<Body> {
     }
     request
         .body(Body::from(
-            r#"{"purchaseKey": "k", "name": "Ada", "jobDescription": "j", "personality": "p", "size": "standard"}"#,
+            r#"{"purchaseKey": "k", "name": "Ada", "jobDescription": "j", "personality": "p"}"#,
         ))
         .unwrap()
 }
@@ -327,6 +343,25 @@ async fn a_person_creates_a_team_agent() {
     assert_eq!(service.0.load(Ordering::SeqCst), 1);
 }
 
+/// An agent's computer is the one computer: a request naming a size is
+/// refused before anything is bought.
+#[tokio::test]
+async fn an_invite_naming_a_size_is_refused() {
+    let service = Arc::new(Reached::default());
+    let request = Request::post("/")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(
+            r#"{"purchaseKey": "k", "name": "Ada", "jobDescription": "j", "personality": "p", "size": "xl"}"#,
+        ))
+        .unwrap();
+
+    let response = router(service.clone()).oneshot(request).await.unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
 async fn error_body(error: TeamAgentError) -> (StatusCode, serde_json::Value) {
     let response = error.into_response();
     let status = response.status();
@@ -337,18 +372,10 @@ async fn error_body(error: TeamAgentError) -> (StatusCode, serde_json::Value) {
 }
 
 #[tokio::test]
-async fn no_room_is_a_coded_conflict_naming_the_size() {
-    let (status, body) = error_body(TeamAgentError::NoRoom(ComputerSize::Large)).await;
+async fn no_room_is_a_coded_conflict() {
+    let (status, body) = error_body(TeamAgentError::NoRoom).await;
     assert_eq!(status, StatusCode::CONFLICT);
     assert_eq!(body["code"], "no_room");
-    assert_eq!(body["size"], "large");
-}
-
-#[tokio::test]
-async fn a_declined_card_is_a_coded_payment_required() {
-    let (status, body) = error_body(TeamAgentError::PaymentDeclined).await;
-    assert_eq!(status, StatusCode::PAYMENT_REQUIRED);
-    assert_eq!(body["code"], "payment_declined");
     assert!(body.get("size").is_none());
 }
 
@@ -367,9 +394,7 @@ async fn an_invalid_purchase_key_is_a_bad_request_with_a_message() {
     let request = Request::post("/")
         .header(header::AUTHORIZATION, "Bearer valid")
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(
-            r#"{"purchaseKey": "has space", "name": "Ada", "size": "standard"}"#,
-        ))
+        .body(Body::from(r#"{"purchaseKey": "has space", "name": "Ada"}"#))
         .unwrap();
 
     let response = router(service.clone()).oneshot(request).await.unwrap();
@@ -384,6 +409,127 @@ async fn an_invalid_purchase_key_is_a_bad_request_with_a_message() {
         "the purchase key must be 1 to 128 printable ASCII characters"
     );
     assert!(body.get("code").is_none());
+}
+
+/// Counts every oversight read and answers it with `NotFound`, like
+/// [`Reached`].
+#[derive(Default)]
+struct OversightReached(AtomicUsize);
+
+impl OversightReached {
+    fn reached<T>(&self) -> Result<T, TeamAgentError> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err(TeamAgentError::NotFound)
+    }
+}
+
+impl TeamAgentOversight for OversightReached {
+    async fn mailbox(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<TeamAgentMailbox, TeamAgentError> {
+        self.reached()
+    }
+    async fn mail(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: MailPageRequest,
+    ) -> Result<TeamAgentMailPage, TeamAgentError> {
+        self.reached()
+    }
+    async fn mail_message(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: &str,
+    ) -> Result<TeamAgentMail, TeamAgentError> {
+        self.reached()
+    }
+    async fn costs(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: Option<CostMonth>,
+    ) -> Result<TeamAgentCosts, TeamAgentError> {
+        self.reached()
+    }
+}
+
+fn oversight_router(service: Arc<OversightReached>, role: TeamRole) -> axum::Router {
+    team_agent_oversight_router(TeamAgentOversightRouterState {
+        service,
+        entity_access_service: Arc::new(FakeEntityAccessService::with_membership(USER_ID, role)),
+        authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
+    })
+}
+
+const OVERSIGHT_PATHS: [&str; 4] = [
+    "/macro%7Cada%40agents.macro.invalid/mailbox",
+    "/macro%7Cada%40agents.macro.invalid/mailbox/messages?limit=10",
+    "/macro%7Cada%40agents.macro.invalid/mailbox/messages/msg-1",
+    "/macro%7Cada%40agents.macro.invalid/costs?month=2026-11",
+];
+
+/// An agent's mail and costs are for its team's admins and owner: a member
+/// is refused by the admin receipt before the service is asked.
+#[tokio::test]
+async fn a_team_member_cannot_read_an_agents_mail_or_costs() {
+    for path in OVERSIGHT_PATHS {
+        let service = Arc::new(OversightReached::default());
+
+        let response = oversight_router(service.clone(), TeamRole::Member)
+            .oneshot(
+                Request::get(path)
+                    .header(header::AUTHORIZATION, "Bearer valid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert!(response.status().is_client_error(), "{path}");
+        assert_eq!(service.0.load(Ordering::SeqCst), 0, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_team_admin_reaches_the_oversight_reads() {
+    for path in OVERSIGHT_PATHS {
+        let service = Arc::new(OversightReached::default());
+
+        let response = oversight_router(service.clone(), TeamRole::Admin)
+            .oneshot(
+                Request::get(path)
+                    .header(header::AUTHORIZATION, "Bearer valid")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+        assert_eq!(service.0.load(Ordering::SeqCst), 1, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_malformed_month_is_a_bad_request_before_the_service() {
+    let service = Arc::new(OversightReached::default());
+
+    let response = oversight_router(service.clone(), TeamRole::Owner)
+        .oneshot(
+            Request::get("/macro%7Cada%40agents.macro.invalid/costs?month=2026-13")
+                .header(header::AUTHORIZATION, "Bearer valid")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
 }
 
 /// Finishing a removal is for operators only: a team owner's own credential
@@ -427,4 +573,86 @@ async fn only_an_internal_caller_finishes_a_removal() {
     // Reached answers every call with not found.
     assert_eq!(as_internal.status(), StatusCode::NOT_FOUND);
     assert_eq!(service.0.load(Ordering::SeqCst), 1);
+}
+
+fn update(body: &str) -> Request<Body> {
+    Request::patch("/macro%7Cada%40agents.macro.invalid")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap()
+}
+
+/// Editing an agent is for its team's admins and owner, as its voice is: a
+/// member is refused by the admin receipt before the service is asked.
+#[tokio::test]
+async fn only_a_team_admin_or_owner_reaches_an_agents_edit() {
+    for (role, reached) in [
+        (TeamRole::Member, 0),
+        (TeamRole::Admin, 1),
+        (TeamRole::Owner, 1),
+    ] {
+        let service = Arc::new(Reached::default());
+        let voice = router_as(service.clone(), role)
+            .oneshot(
+                Request::put("/macro%7Cada%40agents.macro.invalid/voice")
+                    .header(header::AUTHORIZATION, "Bearer valid")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"model": "aura-2-thalia-en"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        let response = router_as(service.clone(), role)
+            .oneshot(update(r#"{"name": "Ada"}"#))
+            .await
+            .unwrap();
+
+        // The same answer as the voice route gives the same caller.
+        assert_eq!(response.status(), voice.status(), "{role:?}");
+        assert_eq!(service.0.load(Ordering::SeqCst), 2 * reached, "{role:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_edit_takes_a_null_picture_and_refuses_unknown_fields() {
+    let service = Arc::new(Reached::default());
+
+    let removal = router(service.clone())
+        .oneshot(update(r#"{"avatarUrl": null}"#))
+        .await
+        .unwrap();
+    assert_eq!(removal.status(), StatusCode::NOT_FOUND);
+    assert_eq!(service.0.load(Ordering::SeqCst), 1);
+
+    let unknown = router(service.clone())
+        .oneshot(update(r#"{"personality": "Dry"}"#))
+        .await
+        .unwrap();
+    assert_eq!(unknown.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(service.0.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_invalid_or_empty_edit_is_a_bad_request() {
+    for error in [TeamAgentError::InvalidName, TeamAgentError::NothingToChange] {
+        let (status, body) = error_body(error).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(body["message"].is_string());
+    }
+}
+
+#[test]
+fn a_missing_picture_is_kept_and_a_null_one_removed() {
+    let missing: UpdateTeamAgent = serde_json::from_str(r#"{"name": "Ada"}"#).unwrap();
+    assert_eq!(missing.avatar_url, None);
+    let removed: UpdateTeamAgent = serde_json::from_str(r#"{"avatarUrl": null}"#).unwrap();
+    assert_eq!(removed.avatar_url, Some(None));
+    let set: UpdateTeamAgent =
+        serde_json::from_str(r#"{"avatarUrl": "https://static.example.com/ada.png"}"#).unwrap();
+    assert_eq!(
+        set.avatar_url,
+        Some(Some("https://static.example.com/ada.png".to_owned()))
+    );
 }

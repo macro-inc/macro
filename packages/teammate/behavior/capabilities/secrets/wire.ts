@@ -11,6 +11,7 @@ import { z } from 'zod';
 import type {
   CredentialScheme as CredentialSchemeType,
   CredentialUse as CredentialUseType,
+  SecretFieldName,
 } from '../../contracts.ts';
 
 /** Every item kind the vault has: exactly the SDK's, which the type checks both ways. */
@@ -35,6 +36,20 @@ export type SecretField = FieldOf<AgentKind>;
 
 /** The field each agent kind can't be created without. */
 export const requiredField = { login: 'password', api: 'secret' } as const;
+
+/**
+ * Every field an agent may copy or write, as one schema: exactly the
+ * contract's `SecretFieldName`, and exactly the fields of `kindFields`,
+ * which the types check both ways.
+ */
+export const SecretFieldSchema = z.enum({
+  username: 'username',
+  password: 'password',
+  key: 'key',
+  secret: 'secret',
+} as const satisfies { readonly [Field in SecretFieldName]: Field } & {
+  readonly [Field in SecretField]: Field;
+});
 
 export const isAgentKind = (kind: ItemKind): kind is AgentKind =>
   kind in kindFields;
@@ -95,8 +110,12 @@ export const AgentEditableMetadata = z.strictObject({
 });
 export type AgentEditableMetadata = z.infer<typeof AgentEditableMetadata>;
 
-/** The one purpose v1 has: the value goes to the clipboard. */
+/** Why a value is disclosed: to the clipboard, the usual one. */
 export const purpose = 'copy';
+
+/** The other purpose: one request header the agent's own process sends to an MCP server it added. */
+export const headerPurpose = 'request_header';
+export type Purpose = typeof purpose | typeof headerPurpose;
 
 // The vault's answers.
 

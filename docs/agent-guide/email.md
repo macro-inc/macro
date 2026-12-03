@@ -18,6 +18,36 @@ its visible height and settle to natural sizing, with no clipped editor or
 attachments. Resizing the viewport and enabling reduced motion should settle
 immediately. Touch replies keep their existing drawer behavior.
 
+An open thread keeps the layout it opened with: each message's default
+expansion is decided the first time the thread shows it (expanded if it was the
+newest or unread then, or arrived after the thread opened), so later reads
+never fold a card the reader already sees. The newest message is always
+expanded, and one that becomes the newest (the newer one was deleted) stays
+expanded. Opening a thread marks its mail read before a cached copy's missing
+messages load, so arrivals are expanded whatever their read state. Mail that
+lands in it (its `new_email` notification reads the thread again) joins below,
+expanded, without collapsing the message being read, folding it into the
+hidden run or changing the hidden count. A reply sent from the thread joins
+below too and, as before, folds the cards the reader had seen above it; the
+thread knows it by the ids of this device's sends (`sends`, each send's draft
+handles and server id together), so mail the reader sent from another client
+or address folds nothing, and mail shown while a reply was being confirmed
+stays open when the server's copy replaces it. A reply box open at
+the bottom stays on the message it answers, keeping its focus and text, and the
+new message gets its own Reply buttons. The messages that were unread when the
+thread opened stay expanded and keep the hidden run open.
+
+Marking an unread thread read also brings back its messages' read flags
+(`markEmailThreadSeen` with `unread`), read from the primary after the write,
+so a thread read on an earlier visit opens folded instead of expanding its
+cached copies of mail that was unread then. To check on a local stack, open a long
+thread, scroll into its newest message, and deliver a reply into it through the
+Gmail or Outlook emulator (`POST /_emulator/mailboxes/{email}/messages` with
+`in_reply_to`): the new card appears below and nothing above it moves. Deliver
+two more while on the list, then open the thread: the cards its cached copy
+first shows stay as they are, and the two new messages appear below them,
+expanded.
+
 For an isolated check without account data, open
 `/src/features/email-message/browser-test/motion.html` on the Vite server. It
 uses the real message card and collapse transition with local sample content;
@@ -608,7 +638,8 @@ still closes the phone reply. A draft that cannot be
 read shows "Unable to load this draft" with Retry in place of the composer.
 After Retry the keyboard stays there: on the loading skeleton while the draft
 reloads, then on Retry again if it fails, or in the composer once it can be
-edited (the desktop composer's To field, a reply's text, a forward's To),
+edited (the draft composer's To field, or on a phone its recipients summary
+when the draft has recipients; a reply's text; a forward's To),
 unless the user moved focus, pressed or typed meanwhile.
 If local cache initialization fails, ordinary server threads must still load
 through the session's uncached GraphQL client, including the thread being opened.
@@ -1568,7 +1599,8 @@ notice into a persistent **Email failed to send**, and **Delivery unconfirmed**
 reports a send the provider did not confirm. An offline send shows **Email
 queued to send**, which expires as usual, and returns to the email list; once
 the send goes out a **Sending…** notice follows it the same way. The status panel shows a send only while it waits on this
-device (**Queued on this device**), needs attention, or is scheduled
+device (**Queued on this device**, or **Waiting for a connection.** once an
+attempt could not reach the server), needs attention, or is scheduled
 (**Scheduled**). On phones the panel sits below the safe area and the floating
 header. Only one active send can own a draft across tabs; queued composers
 remain read-only.

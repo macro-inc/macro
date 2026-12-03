@@ -20,6 +20,7 @@
 // refuses the hand-off.
 #[cfg(unix)]
 mod agent_env;
+mod codex_policy;
 mod computer;
 mod config;
 mod daemon;

@@ -30,7 +30,12 @@ import {
   isCurrentQueryAccount,
   mutationQueryAccount,
 } from '../auth/account-scope';
+import {
+  invalidateAiBillingSummary,
+  invalidateSubscriptionStatus,
+} from '../auth/ai-billing';
 import { useQueryAccount } from '../auth/use-query-account';
+import { invalidateUserInfo } from '../auth/user-info';
 import { queryClient } from '../client';
 import { queryReadyGate } from '../gate';
 import { type MutationCallbacks, withCallbacks } from '../utils';
@@ -123,6 +128,31 @@ export function useIsTeamAdmin(): (teamId?: string) => boolean {
   };
 }
 
+/**
+ * Reactive predicate: true iff the current user administers their current team
+ * and `memberUserId` is a member of that team.
+ */
+export function useIsAdminOfTeammate(): (memberUserId: string) => boolean {
+  const userId = useUserId();
+  const teamQuery = useCurrentTeamQuery();
+  return (memberUserId) => {
+    const uid = userId();
+    if (!uid || !memberUserId) return false;
+    if (!queryReadyGate(teamQuery)) return false;
+    const team = teamQuery.data;
+    if (!team) return false;
+    const viewerId = uid.toLowerCase();
+    const viewer = team.members.find(
+      (m) => m.user_id.toLowerCase() === viewerId
+    );
+    if (viewer?.role !== TeamRole.admin && viewer?.role !== TeamRole.owner) {
+      return false;
+    }
+    const target = memberUserId.toLowerCase();
+    return team.members.some((m) => m.user_id.toLowerCase() === target);
+  };
+}
+
 /** Reactive boolean: true iff the current user owns the current team. */
 export function useIsTeamOwner(): Accessor<boolean> {
   const userId = useUserId();
@@ -147,6 +177,17 @@ export function invalidateUserTeams() {
   queryClient.invalidateQueries({
     queryKey: teamKeys.currentTeam.queryKey,
   });
+}
+
+/**
+ * After the viewer joins a team: their teams, and their billing, which the
+ * join changes (a personal plan ends; a paid team pays for their seat).
+ */
+export function invalidateAfterJoiningTeam() {
+  invalidateUserTeams();
+  fireAndForget(invalidateUserInfo(), 'team-join');
+  fireAndForget(invalidateAiBillingSummary(), 'team-join');
+  fireAndForget(invalidateSubscriptionStatus(), 'team-join');
 }
 
 export function invalidateTeam(teamId: string) {

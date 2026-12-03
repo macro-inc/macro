@@ -1,0 +1,41 @@
+id: tsx-test-no-sleep
+language: tsx
+# Twin of ts-test-no-sleep — ast-grep rules are single-language.
+severity: warning
+message: Do not sleep with new Promise(... setTimeout ...) in unit tests. Use explicit deferred promises, real sync primitives, or fake timers.
+note: |-
+  Rule FE-77 in .agents/rules/web/testing.md and CODING.md (Tests). Wall-clock
+  sleeps slow down Vitest and flake under CI load. Timeout watchdogs that capture
+  their timer handle and clear it with clearTimeout(timer) are excluded.
+files:
+  - apps/web/src/**/*.test.tsx
+  - packages/*/src/**/*.test.tsx
+rule:
+  kind: new_expression
+  pattern: new Promise($$$)
+  has:
+    stopBy: end
+    any:
+      - pattern: setTimeout($$$)
+      - pattern: globalThis.setTimeout($$$)
+      - pattern: window.setTimeout($$$)
+  not:
+    all:
+      - has:
+          stopBy: end
+          any:
+            - pattern: const $TIMER = setTimeout($$$)
+            - pattern: let $TIMER = setTimeout($$$)
+            - pattern: $TIMER = setTimeout($$$)
+            - pattern: const $TIMER = globalThis.setTimeout($$$)
+            - pattern: let $TIMER = globalThis.setTimeout($$$)
+            - pattern: $TIMER = globalThis.setTimeout($$$)
+            - pattern: const $TIMER = window.setTimeout($$$)
+            - pattern: let $TIMER = window.setTimeout($$$)
+            - pattern: $TIMER = window.setTimeout($$$)
+      - has:
+          stopBy: end
+          any:
+            - pattern: clearTimeout($TIMER)
+            - pattern: globalThis.clearTimeout($TIMER)
+            - pattern: window.clearTimeout($TIMER)

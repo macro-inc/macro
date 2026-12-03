@@ -8,8 +8,12 @@
  * for slow work by habit, which is what left people unanswered.
  */
 import ts from 'typescript';
-import { bashCommand, type Guard, type ToolCall } from '../guard.ts';
-import { capabilityServer } from '../wake.ts';
+import {
+  bashCommand,
+  type Guard,
+  scriptTool,
+  type ToolCall,
+} from '../guard.ts';
 import { basename } from './path.ts';
 import { commands, program } from './shell.ts';
 
@@ -19,13 +23,8 @@ export const replyEvent = 'conversations';
 export const replyRunReason =
   'This run only talks, so the next message in the conversation is never kept waiting. Hand this to yourself with doLater (it posts your "on it" line once the task is saved), then end the run.';
 
-/** The longest a reply run's shell command may ask to run. */
-const longestCommandMs = 60_000;
-
-const ownTool = `mcp__${capabilityServer}__`;
-const scriptTool = `${ownTool}RunCapabilityScript`;
-/** Tools that start work of their own: a subagent, or a shell left running. */
-const detaching = new Set(['Task', 'Agent', 'Monitor']);
+/** The longest a reply run's shell command may ask to run, in seconds (bash's `timeout`). */
+const longestCommandSeconds = 60;
 
 /** What a reply run may not touch: the capability areas that drive the computer, and their functions. */
 export type Slow = {
@@ -118,23 +117,20 @@ export const replyRun =
   (call: ToolCall): string | undefined => {
     if (call.event?.name !== replyEvent) return undefined;
     const { tool, input } = call;
-    if (detaching.has(tool)) return replyRunReason;
     if (tool === scriptTool) {
       const source = field(input, 'source');
       return typeof source === 'string' && scriptReaches(source, slow)
         ? replyRunReason
         : undefined;
     }
-    // Any other MCP server is the computer's (the desktop) or another slow one.
-    if (tool.startsWith('mcp__') && !tool.startsWith(ownTool))
-      return replyRunReason;
+    // An MCP tool is the computer's (the desktop) or another slow one.
+    if (tool.startsWith('mcp__')) return replyRunReason;
     const command = bashCommand(call);
     if (command === undefined) return undefined;
     const timeout = field(input, 'timeout');
     if (
-      field(input, 'run_in_background') === true ||
       commands(command).some(({ background }) => background === true) ||
-      (typeof timeout === 'number' && timeout > longestCommandMs) ||
+      (typeof timeout === 'number' && timeout > longestCommandSeconds) ||
       commandReaches(command, slow)
     )
       return replyRunReason;

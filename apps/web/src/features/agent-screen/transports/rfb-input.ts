@@ -40,6 +40,23 @@ function keyEvent(keysym: number, down: boolean): Uint8Array<ArrayBuffer> {
   return message;
 }
 
+/** The longest guest clipboard the viewer takes, as the harness caps it. */
+export const MAX_GUEST_CLIPBOARD_CHARS = 1 << 20;
+
+/**
+ * The guest's clipboard as the frame decoded it, when it can be one: plain
+ * ServerCutText is Latin-1, one character per byte, and the harness passes
+ * at most `MAX_GUEST_CLIPBOARD_CHARS` bytes. Anything else is dropped.
+ */
+export function fromGuestClipboard(text: unknown): string | undefined {
+  if (typeof text !== 'string') return undefined;
+  if (text.length > MAX_GUEST_CLIPBOARD_CHARS) return undefined;
+  for (let index = 0; index < text.length; index++) {
+    if (text.charCodeAt(index) > 0xff) return undefined;
+  }
+  return text;
+}
+
 function clientCutText(text: string): Uint8Array<ArrayBuffer> {
   // Plain ClientCutText is Latin-1; anything else becomes '?'.
   const bytes = Array.from(text, (character) => {

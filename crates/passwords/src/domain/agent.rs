@@ -40,10 +40,10 @@ pub struct DirectoryAgent {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RunId(pub Uuid);
 
-/// Untrusted correlation of a credential fetch: the wake it ran in, or, for a
-/// long-running process between wakes, its run.
+/// Untrusted correlation of an agent action: the wake it ran in, or, for a
+/// credential fetch by a long-running process between wakes, its run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CredentialAttribution {
+pub enum Attribution {
     /// `X-Macro-Agent-Session-Id`.
     Wake(WakeId),
     /// `X-Macro-Agent-Run-Id`.
@@ -299,13 +299,16 @@ fn present<'de, D: Deserializer<'de>>(
     Option::<LoginUrl>::deserialize(deserializer).map(Some)
 }
 
-/// Accepted disclosure intent. Typing is a later additive value.
+/// Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = PasswordAgentPurpose)]
 pub enum AgentPurpose {
     /// The capability places the value on the clipboard.
     Copy,
+    /// The agent's own process puts the value in one request header to an
+    /// MCP server the agent added; it never reaches the model or a script.
+    RequestHeader,
 }
 
 /// One-field disclosure request.

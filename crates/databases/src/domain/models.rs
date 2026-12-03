@@ -1258,6 +1258,26 @@ pub enum DatabaseError {
     Repo(rootcause::Report),
 }
 
+impl DatabaseError {
+    /// What kind of failure this is, for telemetry: unlike its message, it
+    /// never quotes a cell's value, such as a refused URL or label.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            DatabaseError::RowInUse => "row_in_use",
+            DatabaseError::OptionInUse => "option_in_use",
+            DatabaseError::NotFound => "not_found",
+            DatabaseError::Unauthorized => "unauthorized",
+            DatabaseError::InvalidAppearance(_) => "invalid_appearance",
+            DatabaseError::InvalidSchemaOperation(_) => "invalid_schema_operation",
+            DatabaseError::InvalidSharing(_) => "invalid_sharing",
+            DatabaseError::VersionConflict => "version_conflict",
+            DatabaseError::InvalidOp(_) => "invalid_op",
+            DatabaseError::SyncLeaseLost => "sync_lease_lost",
+            DatabaseError::Repo(_) => "repo",
+        }
+    }
+}
+
 impl From<SchemaError> for DatabaseError {
     fn from(error: SchemaError) -> Self {
         DatabaseError::InvalidSchemaOperation(error)

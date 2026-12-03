@@ -12,7 +12,7 @@ import { createMemo, For, Show } from 'solid-js';
 import { AttachmentChip } from './AttachmentChip';
 import { splitMessageContent } from './agent-session-link';
 import { useMessage } from './context';
-import { DocumentImagePreview } from './DocumentImagePreview';
+import { DocumentImageGallery } from './DocumentImageGallery';
 import { MediaPreview } from './MediaPreview';
 
 type AttachmentsProps = {
@@ -34,13 +34,15 @@ export function Attachments(props: AttachmentsProps) {
       splitMessageContent(message()).body
     ).map((mention) => mention.documentId);
 
-    return buckets()
+    const ids = buckets()
       .documentAttachments.filter(
         (attachment) =>
           attachment.entity_type === 'document' &&
           !mentioned.includes(attachment.entity_id)
       )
       .map((attachment) => attachment.entity_id);
+    // A document attached twice previews once.
+    return [...new Set(ids)];
   });
   const hasAttachments = createMemo(
     () =>
@@ -72,9 +74,7 @@ export function Attachments(props: AttachmentsProps) {
           </div>
         </Show>
 
-        <For each={documentIds()}>
-          {(documentId) => <DocumentImagePreview documentId={documentId} />}
-        </For>
+        <DocumentImageGallery documentIds={documentIds()} />
 
         <Show when={buckets().documentAttachments.length > 0}>
           <div class="flex flex-row mt-2 gap-2 flex-wrap max-w-full">

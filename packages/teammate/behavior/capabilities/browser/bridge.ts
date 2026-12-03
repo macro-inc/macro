@@ -8,7 +8,7 @@
  */
 import { z } from 'zod';
 import type { SecretTarget, StoredSecret } from '../../contracts.ts';
-import { CredentialUse, ItemKind } from '../secrets/wire.ts';
+import { CredentialUse, ItemKind, SecretFieldSchema } from '../secrets/wire.ts';
 import type { AriaRole, Step, Stepped } from './browse.ts';
 import type { Saved, SaveToVault } from './context.ts';
 import { executed, targeted } from './fast/candidates.ts';
@@ -184,7 +184,7 @@ const SecretTargetSchema: z.ZodType<SecretTarget> = z.union([
 export const SaveSchema: z.ZodType<SaveToVault> = z.object({
   ref: z.string(),
   item: SecretTargetSchema,
-  field: z.enum(['username', 'password', 'key', 'secret']),
+  field: SecretFieldSchema,
 });
 
 const StoredSchema: z.ZodType<StoredSecret> = z.object({

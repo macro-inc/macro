@@ -4,9 +4,11 @@
  * the relay route scripts reach them by; in a script's process, a client of
  * that route. The only file of the area that touches the world.
  */
+
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { PasswordItem } from '@macro-inc/sdk';
 import type { Base } from '../../context/index.ts';
+import { errorClass } from '../../context/log.ts';
 import { keyHeader } from '../../context/relay.ts';
 import { wakeVariable } from '../secrets/config.ts';
 import {
@@ -79,8 +81,8 @@ const makePorts = (
   readonly vaultCredentials: CredentialsPorts;
   readonly listenerWakes: () => AsyncIterable<string>;
 } => {
-  const serve = base.serve;
-  if (serve === undefined) {
+  const side = base.side;
+  if (side.kind === 'script') {
     // A script's process: the values, the sockets and the listeners are the agent's.
     const given = process.env[wakeVariable];
     return {
@@ -131,7 +133,7 @@ const makePorts = (
       log({
         op: 'changes',
         outcome: 'unavailable',
-        error: error instanceof Error ? error.name : typeof error,
+        error: errorClass(error),
       });
     });
   };
@@ -177,7 +179,7 @@ const makePorts = (
         log({
           op: 'fetch',
           outcome: 'unexpected',
-          error: error instanceof Error ? error.name : typeof error,
+          error: errorClass(error),
         });
         return { kind: 'refused', code: 'unexpected' };
       }
@@ -211,7 +213,7 @@ const makePorts = (
     follow,
     trace: base.trace,
   });
-  serve(
+  side.serve(
     routeName,
     credentialsHandler(
       {
