@@ -2648,6 +2648,17 @@ heuristics decide this, so jsdom can't cover it. The backend-free browser
 regression is
 `bunx playwright test --config src/features/property/browser-test/playwright.config.ts`.
 
+### Assigning someone outside the team
+
+A task's Assignees pill (the real pill, `EntityEditor`, picker and Share over
+scripted service answers) has a backend-free regression: a whole address with
+no account offers Invite, which opens the task's Share with that address, and
+closing Share hands the keyboard back to the pill; inside a hover card Share
+opens on its own and stays as the card closes. The same page checks the bulk
+editor (`EntityPropertyEditor`): a whole address assigns an outsider with an
+account, and one without an account says so, also above Clear all:
+`bunx playwright test --config src/features/property/browser-test/playwright.config.ts outside-assignee.browser.e2e.ts`.
+
 Use `features/channel/channel-icon.tsx` for conversation identity in rows,
 favorites, and headers: channel pictures or hashtags, human/self-DM avatars,
 and bot personas share one renderer; keep surface sizing in the caller.
