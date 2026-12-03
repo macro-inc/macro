@@ -1,0 +1,27 @@
+crates/client/cache-turso/src/storage/test/agent_session_list_cost.rs
+  s_f9428878e579d5::t_86ad688df23035 2-3,44-45,56,70-71,112-115,117
+crates/client/cache-wasm/src/shell/test/agent_sessions.rs
+  s_f9428878e579d5::t_8a4b10558d4599 7-10,12,21,25-33,60-61,124-134,143
+crates/soup_filter_cache_adapter/AGENTS.md
+  s_f9428878e579d5::t_eb4409ae314056 38,40-41
+crates/soup_filter_cache_adapter/src/agent_sessions.rs
+  s_f9428878e579d5::t_275f06d2eb0e25 5-10,36,124-125,169
+crates/soup_filter_cache_adapter/src/agent_sessions/test.rs
+  s_f9428878e579d5::t_57262f57680264 20,24-25,36,48,65,67,200-201,210,215-222,227,231,234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8a932455cf070d8a66e82f656ed6882e82e6c1a1",
+  "prompts": {},
+  "sessions": {
+    "s_f9428878e579d5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e91d93c-e2af-4924-96cf-eec7fc81d132",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
