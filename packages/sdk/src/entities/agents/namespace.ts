@@ -96,8 +96,10 @@ export class AgentNamespace {
   /**
    * Replace the default instructions the user's team gives Macro, the built-in
    * agent, for everyone on the team, from each conversation's next turn. An
-   * empty string clears them; at most 20,000 characters. Any team member may;
-   * a user on no team, and an agent's program, are refused.
+   * empty string clears them; at most 20,000 characters. Any person on the
+   * team may; a user on no team is refused, and so is every agent: a
+   * program, an agent teammate's own account, and an account manager's or
+   * scoped credential.
    *
    * @write
    * @idempotent

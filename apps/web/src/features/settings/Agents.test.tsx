@@ -613,6 +613,27 @@ describe('Agents', () => {
     }
   });
 
+  it("won't save Macro's instructions past the server's 20,000-character cap", () => {
+    render(() => <Agents {...agentsPageProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Macro' }));
+    const editor = screen.getByRole('region', { name: 'Edit Macro' });
+    const save = within(editor).getByRole('button', {
+      name: 'Save changes',
+    }) as HTMLButtonElement;
+
+    fireEvent.input(within(editor).getByLabelText('Instructions'), {
+      target: { value: 'é'.repeat(20_000) },
+    });
+    expect(save.disabled).toBe(false);
+
+    fireEvent.input(within(editor).getByLabelText('Instructions'), {
+      target: { value: 'a'.repeat(20_001) },
+    });
+    expect(save.disabled).toBe(true);
+    fireEvent.click(save);
+    expect(macroAgentMocks.update).not.toHaveBeenCalled();
+  });
+
   it('shows loading and error states in the agent list', () => {
     agentMocks.query.isPending = true;
     agentMocks.query.isSuccess = false;

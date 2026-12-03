@@ -968,10 +968,14 @@ a team sees `Edit Macro` on it (never `Delete Macro`: Macro can't be
 deleted), which opens `Edit Macro`: Macro's name, `@macro`, where it runs,
 model and channels are shown read-only, with one **Instructions** editor and
 `Cancel` / `Save changes`. Saved instructions apply to Macro (`@macro`, agent
-DMs and the composer's Macro sessions) for everyone on the team, from each
-session's next turn; saving them empty clears them. Someone on no team sees
-the Macro row without `Edit Macro`. Backed by `GET`/`PUT /agents/macro` on
-document storage (an agent's program gets 403).
+DMs and the composer's Macro sessions, and the hidden Macro sessions that
+draft routines and generate or run suggestions) for everyone on the team,
+from each session's next turn; saving them empty clears them. They are at
+most 20,000 characters; the editor says so and won't save past it. Someone
+on no team sees the Macro row without `Edit Macro`. Backed by `GET`/`PUT
+/agents/macro` on document storage; agents are refused (403): programs,
+account managers' and scoped credentials, and agent teammates' own
+accounts.
 
 To change an agent's picture, open `Edit <name>`, choose an image with `Upload`,
 wait for `Uploading…` to finish, then click `Save changes`. Images up to 16 MB

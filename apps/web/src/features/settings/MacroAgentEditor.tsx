@@ -7,9 +7,15 @@ import MacroLogo from '@icon/macro-logo.svg';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import { useUpdateMacroAgentMutation } from '@queries/agents/macro-agent';
 import { Avatar, Button } from '@ui';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { AgentInstructionsEditor } from './components/instructions-editor';
 import { SettingsPage, SettingsSection } from './primitives';
+
+/**
+ * The longest instructions the server stores, in characters (Unicode code
+ * points, as Postgres counts them): bots' `MAX_MACRO_AGENT_INSTRUCTIONS_CHARS`.
+ */
+const MAX_INSTRUCTIONS_CHARS = 20_000;
 
 /**
  * Edits the default instructions the viewer's team gives the built-in Macro
@@ -26,8 +32,11 @@ export function MacroAgentEditor(props: {
   const [instructions, setInstructions] = createSignal(props.instructions);
   const update = useUpdateMacroAgentMutation();
   const pending = () => update.isPending;
+  const length = () => [...instructions().trim()].length;
+  const tooLong = () => length() > MAX_INSTRUCTIONS_CHARS;
 
   const save = async () => {
+    if (tooLong()) return;
     try {
       await update.mutateAsync(instructions().trim());
       toast.success('Macro updated');
@@ -106,6 +115,13 @@ export function MacroAgentEditor(props: {
                 class="rounded-lg border border-edge-muted bg-input px-3 py-2.5 focus-within:border-accent"
                 placeholder="How Macro should work for your team: tone, conventions, what to always or never do…"
               />
+              <Show when={tooLong()}>
+                <p class="mt-2 text-xs text-negative">
+                  {length().toLocaleString()} of{' '}
+                  {MAX_INSTRUCTIONS_CHARS.toLocaleString()} characters. Shorten
+                  the instructions to save them.
+                </p>
+              </Show>
             </div>
           </SettingsSection>
         </form>
@@ -124,7 +140,7 @@ export function MacroAgentEditor(props: {
             form="macro-agent-form"
             variant="secondary"
             size="sm"
-            disabled={pending()}
+            disabled={pending() || tooLong()}
           >
             {pending() ? 'Saving…' : 'Save changes'}
           </Button>
