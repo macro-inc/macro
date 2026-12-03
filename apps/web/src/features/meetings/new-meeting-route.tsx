@@ -87,6 +87,8 @@ function NewMeetingSetup(props: {
       member: true,
       channelId: null,
       nativeIosCalls: isNativeIosCallKitEnabled(),
+      // Its creator owns the call, and an owner is never asked.
+      mayAskConsent: false,
     });
   const source = (): MeetingPageState => ({
     kind: 'ready',

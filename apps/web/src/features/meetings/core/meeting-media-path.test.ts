@@ -1,21 +1,84 @@
 import { describe, expect, it } from 'vitest';
-import { meetingConnectMetadata, meetingMediaPath } from './meeting-media-path';
+import {
+  meetingConnectMetadata,
+  meetingMayAskConsent,
+  meetingMediaPath,
+} from './meeting-media-path';
 
 describe('meeting media path', () => {
   it.each([
-    { nativeIosCalls: true, member: true, channelId: null, path: 'native' },
-    { nativeIosCalls: true, member: false, channelId: null, path: 'browser' },
+    {
+      nativeIosCalls: true,
+      member: true,
+      channelId: null,
+      mayAskConsent: false,
+      path: 'native',
+    },
+    {
+      nativeIosCalls: true,
+      member: false,
+      channelId: null,
+      mayAskConsent: false,
+      path: 'browser',
+    },
     {
       nativeIosCalls: true,
       member: true,
       channelId: 'channel-1',
+      mayAskConsent: false,
       path: 'browser',
     },
-    { nativeIosCalls: false, member: true, channelId: null, path: 'browser' },
+    {
+      nativeIosCalls: false,
+      member: true,
+      channelId: null,
+      mayAskConsent: false,
+      path: 'browser',
+    },
+    {
+      nativeIosCalls: true,
+      member: true,
+      channelId: null,
+      mayAskConsent: true,
+      path: 'browser',
+    },
   ] as const)(
-    'uses $path media (iOS app=$nativeIosCalls, member=$member, channel=$channelId)',
+    'uses $path media (iOS app=$nativeIosCalls, member=$member, channel=$channelId, consent=$mayAskConsent)',
     ({ path, ...meeting }) => {
       expect(meetingMediaPath(meeting)).toBe(path);
+    }
+  );
+
+  it.each([
+    {
+      consentRequired: true,
+      recordingStopped: false,
+      canResumeRecording: false,
+      asks: true,
+    },
+    {
+      consentRequired: false,
+      recordingStopped: false,
+      canResumeRecording: false,
+      asks: false,
+    },
+    // A stopped recording's resume may ask anyone but its owner.
+    {
+      consentRequired: false,
+      recordingStopped: true,
+      canResumeRecording: false,
+      asks: true,
+    },
+    {
+      consentRequired: false,
+      recordingStopped: true,
+      canResumeRecording: true,
+      asks: false,
+    },
+  ])(
+    'may ask for recording consent: $asks (asks=$consentRequired, stopped=$recordingStopped, owner=$canResumeRecording)',
+    ({ asks, ...credentials }) => {
+      expect(meetingMayAskConsent(credentials)).toBe(asks);
     }
   );
 

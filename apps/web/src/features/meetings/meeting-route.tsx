@@ -37,6 +37,7 @@ import type { MeetingPageState } from './context/meeting-session';
 import { useMeetingSessionLifecycle } from './context/meeting-session-lifecycle';
 import {
   meetingConnectMetadata,
+  meetingMayAskConsent,
   meetingMediaPath,
 } from './core/meeting-media-path';
 import { MeetingPage } from './views/meeting-page';
@@ -133,11 +134,14 @@ export function MeetingRouteContent(props: {
       host={(panel) => <MeetingDiscussionHost>{panel()}</MeetingDiscussionHost>}
     />
   );
+  // Known once a join answers, before the call connects or its page shows.
+  const [mayAskConsent, setMayAskConsent] = createSignal(false);
   const mediaPath = () =>
     meetingMediaPath({
       member: authenticated() === true,
       channelId: meeting.isSuccess ? meeting.data.channelId : null,
       nativeIosCalls: isNativeIosCallKitEnabled(),
+      mayAskConsent: mayAskConsent(),
     });
 
   const source = (): MeetingPageState => {
@@ -187,8 +191,14 @@ export function MeetingRouteContent(props: {
         shareToken: () => props.shareToken,
         isInCall: call.isInCall,
         activeCallId: call.activeCallId,
-        join: (displayName) =>
-          join.mutateAsync({ shareToken: props.shareToken, displayName }),
+        join: async (displayName) => {
+          const credentials = await join.mutateAsync({
+            shareToken: props.shareToken,
+            displayName,
+          });
+          setMayAskConsent(meetingMayAskConsent(credentials));
+          return credentials;
+        },
         release: leaveMeeting,
         connect: (credentials, preferences) =>
           call.meetingSession.connectWithToken(credentials, {

@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { useCallContext } from '@channel/Call/CallContext';
+import { createCallEventsEffect } from '@channel/Call/call-events';
 import { RecordingChangeDialog } from '@channel/Call/components/RecordingChangeDialog';
 import { RecordingIndicator } from '@channel/Call/components/RecordingIndicator';
 import type { CallPanelState } from '@channel/Call/discussion/CallDiscussionContent';
@@ -26,6 +27,13 @@ export function NativeMeetingCall(props: {
   children?: JSX.Element;
 }) {
   const recording = useCallContext().recording;
+  // A native call has no web room whose metadata reports the owner stopping
+  // or resuming the recording; the participant events do.
+  createCallEventsEffect({
+    onRecordingStopped: ({ callId }) => recording.markStopped(callId),
+    onRecordingResumed: ({ callId, consentRequired }) =>
+      recording.markResumed(callId, consentRequired),
+  });
   const stopRecording = createRecordingChangeConfirm({
     allowed: recording.canStop,
     change: recording.stop,
