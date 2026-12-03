@@ -665,7 +665,8 @@ Back leaving a PDF opened as a phone or tablet's front pane (from a channel
 attachment or a document mention), by the pane's Back and by the edge swipe,
 and the iOS reload after a foreground WebContent kill starting without the pane
 that was opening (`lib/tauri/termination-recovery.ts`), but keeping it after a
-kill in the background, have a backend-free regression in the same suite:
+kill in the background, have a backend-free regression over the real split
+router and phone pane stack, with stand-in panes:
 `bunx playwright test --config src/components/app/mobile/navigation-browser-test/playwright.config.ts pdf-back.browser.e2e.ts`.
 
 CRM creation has backend-free desktop/phone coverage for name-only companies,
