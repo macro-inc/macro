@@ -639,7 +639,10 @@ tools/HTTP/GraphQL surfaces over them.
   them; never give teardown an orphan rule of its own. Like a removal, it
   locks the set's people after the companies and qualifies again before
   deleting: a rename locks only the person, and a deleted company takes its
-  people with it. A member removes for
+  people with it. One correspondent's teardown (`depopulate_contact`, from the
+  nightly cleanup and the `DepopulateCrmContact` job) passes the person as
+  `$4` and deletes what that returns, after locking their company and then
+  them. A member removes for
   their own mailbox, an admin for any;
   an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
   in its sharing history, and a notice to its owner sent after the removal,
