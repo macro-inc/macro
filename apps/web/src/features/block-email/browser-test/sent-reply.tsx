@@ -14,6 +14,8 @@ declare global {
     acceptSend: () => void;
     deliverSend: (serverId?: string) => void;
     sendCount: () => number;
+    /** The message the newest send replies to. */
+    lastReplyingTo: () => string | null;
   }
 }
 
@@ -35,6 +37,7 @@ const [current, setCurrent] = createSignal(
 );
 const [outgoing, setOutgoing] = createSignal<OutgoingEmail[]>([]);
 let sends = 0;
+let lastReplyingTo: string | null = null;
 const accepts: (() => void)[] = [];
 
 const compose: EmailComposeContext = {
@@ -54,6 +57,7 @@ const compose: EmailComposeContext = {
     // The outbox shows a send under the draft's client handle at once.
     sendMessage: async (input) => {
       const sendAttemptId = `attempt-${++sends}`;
+      lastReplyingTo = input.message.replying_to_id ?? null;
       const draftId =
         input.clientHandles?.draftId ?? input.message.db_id ?? sendAttemptId;
       setOutgoing((list) => [
@@ -92,6 +96,7 @@ const compose: EmailComposeContext = {
 };
 
 window.sendCount = () => sends;
+window.lastReplyingTo = () => lastReplyingTo;
 window.acceptSend = () => accepts.shift()?.();
 
 // The provider confirms the oldest send and the next read brings the server's

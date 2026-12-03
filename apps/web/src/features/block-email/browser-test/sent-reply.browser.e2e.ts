@@ -6,7 +6,10 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/__macro_dev/**', (route) => route.abort());
   await page.route('https://**', (route) => route.abort());
   await page.goto('/src/features/block-email/browser-test/sent-reply.html');
-  await expect(page.getByText('Message 6 of the thread.')).toBeVisible();
+  // The first test waits for the dev server to build the fixture.
+  await expect(page.getByText('Message 6 of the thread.')).toBeVisible({
+    timeout: 30_000,
+  });
 });
 
 const replyBox = (page: Page) =>
@@ -66,6 +69,13 @@ test("a reply on a sent reply stays open when the server's copy replaces it", as
   await page.keyboard.type(' reply');
   await expect(boxInUse(page)).toHaveText('Second reply');
   await expect(replyBox(page)).toHaveCount(1);
+
+  // The server knows the sent reply only by its copy's id.
+  await page.getByRole('button', { name: /^Send/ }).last().click();
+  await expect.poll(() => page.evaluate(() => window.sendCount())).toBe(2);
+  expect(await page.evaluate(() => window.lastReplyingTo())).toBe(
+    'server-copy'
+  );
 });
 
 test('a reply opened right after Send keeps the keyboard once that send is accepted', async ({

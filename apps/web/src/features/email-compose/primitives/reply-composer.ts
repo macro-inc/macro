@@ -185,6 +185,7 @@ export function createReplyComposer(
   // Each keyed composer owns a target and draft version. Parent props can already
   // point at the next target when Solid disposes this editor and flushes its save.
   const replyTarget = props.replyingTo();
+  const replyTargetId = () => ctx.replyTargetId?.() ?? replyTarget?.db_id;
   const draftSeed = props.draft;
   const initialThread = ctx.thread();
   const thread = () => {
@@ -682,7 +683,7 @@ export function createReplyComposer(
       body_html: prepared.bodyHtml,
       cc: form.recipients().cc.map(convertEmailRecipientToContactInfo),
       provider_id: draftSeed?.provider_id,
-      replying_to_id: replyTarget?.db_id,
+      replying_to_id: replyTargetId(),
       subject: form.subject(),
       to: form.recipients().to.map(convertEmailRecipientToContactInfo),
       body_macro: forDelivery ? prepareMacroBody(bodyMacro()) : undefined,
@@ -842,7 +843,8 @@ export function createReplyComposer(
         ? [change.draftId, change.originalDraftId].includes(savedDraftId()!)
         : !hasLocalChanges &&
           change.threadId === thread()?.db_id &&
-          change.replyingToId === replyTarget?.db_id,
+          (change.replyingToId === replyTarget?.db_id ||
+            change.replyingToId === replyTargetId()),
     ready: () => !sendLocked(),
     version: () => `${identityVersion}:${editVersion}:${session.epoch()}`,
     cancelPendingSave: () => {
@@ -1187,7 +1189,7 @@ export function createReplyComposer(
           db_id: snapshotDraftId,
           provider_id: draftSeed?.provider_id,
           provider_thread_id: currentThread.provider_id,
-          replying_to_id: replyTarget?.db_id,
+          replying_to_id: replyTargetId(),
           subject: form.subject(),
           thread_db_id: snapshotThreadId,
           to,
@@ -1347,7 +1349,7 @@ export function createReplyComposer(
           cc,
           provider_id: draftSeed?.provider_id,
           provider_thread_id: currentThread.provider_id,
-          replying_to_id: replyTarget?.db_id,
+          replying_to_id: replyTargetId(),
           subject: form.subject(),
           thread_db_id: currentThread.db_id,
           to,

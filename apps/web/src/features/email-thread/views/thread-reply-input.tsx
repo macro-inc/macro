@@ -12,6 +12,7 @@ import {
   onCleanup,
   type Setter,
   Show,
+  untrack,
 } from 'solid-js';
 import { isPersonalMessage } from '../../email-message/core/is-personal-message';
 import { useEmailThreadState } from '../context/email-thread-state-context';
@@ -49,6 +50,18 @@ export function ThreadReplyInput(props: ThreadReplyInputProps) {
 function ThreadReplyInputSession(props: ThreadReplyInputProps) {
   const ctx = useEmailThreadState();
   const viewContext = useEmailThreadViewContext();
+  // Saves and the send go to the message this card shows now, until the
+  // card shows another message.
+  const ownCard = untrack(() => {
+    const replyingTo = props.replyingTo();
+    return replyingTo ? ctx.messages.cardKey(replyingTo) : undefined;
+  });
+  const replyTargetId = () => {
+    const replyingTo = props.replyingTo();
+    return replyingTo && ctx.messages.cardKey(replyingTo) === ownCard
+      ? (replyingTo.db_id ?? undefined)
+      : undefined;
+  };
 
   // The seed identity of this composer: which version of which draft it
   // mounts from. When the server sends a newer save of that draft (a thread
@@ -143,6 +156,7 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
                 thread: ctx.thread,
                 recipientOptions: ctx.recipientOptions,
                 ownsThreadInbox: () => ctx.permissions().isOwner,
+                replyTargetId,
                 isPersonalReply: () => {
                   const message = props.replyingTo();
                   return (
