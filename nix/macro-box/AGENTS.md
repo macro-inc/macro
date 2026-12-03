@@ -186,11 +186,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   next (the path unit watches `PathChanged` and `PathExists`, so one staged
   after the last claim still starts it; the unit times out after 30 s, so a
   FIFO can't hold it). The agent's own path unit then starts it.
-- `macro-agent.service` is a system unit running as `macro`, the user
-  harnessd keeps Claude's sign-in for. It binds that sign-in
-  (`macro.box.harnessd.stateDirectory` + `/claude`) read-only and names it
-  in `HARNESSD_STATE_DIRECTORY`; the image's `claude` wrapper reads it.
-  `KillMode=process`: calls outlive a restart.
+- `macro-agent.service` runs as `macro`. Pi reaches the model gateways using
+  enrollment credentials. The agent sandbox masks harnessd's state, and
+  the agent's home is provisioned without Claude onboarding settings.
+  `KillMode=process` lets calls outlive a restart.
 - The agent and every unit of its desktop share one sandbox, in
   `macro-agent.slice`: user `macro` with group `macro-agent`,
   `ProtectHome=tmpfs` with only `/home/macro/agent` (its `HOME`) bound,
@@ -200,25 +199,31 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   `/tmp` (`JoinsNamespaceOf` the display), which holds only `:1`'s socket.
   They keep user namespaces (Chromium's sandbox) and W+X memory (JITs). The
   firewall rejects group `macro-agent` on 127.0.0.1:5900 and :9222 (macro's
-  own VNC and DevTools), and neither Xvnc listens on an abstract socket.
-- A person's take-over of the agent's screen freezes `macro-agent.service`:
-  `macro-agent-pause.socket` (`/run/macro-agent-pause/sock`, in a root:macro
-  0750 directory the sandbox hides whole with `InaccessiblePaths`, since the
-  agent is in group `macro` too) runs `files/macro-agent-pause` per
-  connection: `freeze|keep|thaw <drive>`, under one `flock`, fenced by the
-  drive in `/run/macro-agent-pause/paused`; a drive the harness thawed is
-  remembered (`ended`, the last 1024, each once) and never frozen again. A freeze arms a
-  transient timer (`macro-agent-autothaw-*`, 180 s, re-armed by `keep`; a new
-  one is armed before the old one stops; a replaced timer that fires late
-  does nothing) that thaws the unit on its own. A thaw that doesn't take
-  keeps the fence and the timer, and a timer whose thaw didn't take arms
-  another. The harness asks over the fleet's exec. A restart asked for while
-  frozen (`macro-agent-restart`) waits for the thaw. The agent's Xvnc runs
-  with `-SendPrimary=0`. `checks.macro-box-agent-pause` tests the helper
-  against a fake systemctl, including a late thaw racing a newer freeze. No
-  CI job builds the macro-box checks (`macro-box-agent-pause`,
-  `macro-box-boot`): run `nix build .#checks.x86_64-linux.<check>` by hand
-  when you change `nix/macro-box`.
+  own VNC and DevTools) and on its own display's VNC (5901) and X port
+  (6011), and neither Xvnc listens on an abstract socket.
+- A person's take-over of the agent's screen pauses only its computer use;
+  nothing freezes the agent. Its runtime refuses its own desktop and browser
+  steps while `~macro/agent/state/screen-driver` says a person drives, and
+  keeps running. The enforcement is the display: `macro-agent-xgate`
+  (`files/macro-agent-xgate.py`, its own user `macro-agent-xgate`) is the
+  only thing on `:1`'s socket and relays to Xvnc on loopback TCP `:11`,
+  turning XTEST FakeInput, the core SendEvent and WarpPointer, and XInput's
+  SendExtensionEvent and XIWarpPointer into NoOperation of the same length
+  while `/run/macro-agent-screen/driver` exists (written by the harness, as
+  macro, before a take-over counts, which is refused when it can't be, and
+  removed on the hand-back; hidden from the agent with `InaccessiblePaths`),
+  so not even a Bash `xdotool` reaches the screen. It fails closed: a
+  missing or unreadable `/run/macro-agent-screen` holds the input too. It
+  logs each change of state and each such error to the journal.
+  Screenshots, accessibility and the clipboard still pass. The agent's Xvnc
+  runs with `-SendPrimary=0`. `checks.macro-box-agent-xgate` tests its
+  framing and the driver state.
+- `macro-agent-restart` (from `macro-agent.path`) and the runtime updater's
+  switch take one lock, `/run/macro-agent-restart/lock` (root only), so a
+  restart never lands mid-switch. No CI job builds the macro-box checks
+  (`macro-box-agent-xgate`, `macro-box-boot`): run
+  `nix build .#checks.x86_64-linux.<check>` by hand when you change
+  `nix/macro-box`.
 - agent.env is a systemd credential (`LoadCredential`), never process
   environment: the runtime reads `MUPPET_CREDENTIALS_FILE`
   (`/run/credentials/macro-agent.service/agent.env`). The runtime contract
@@ -249,9 +254,11 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   unit. It reuses the agent sandbox and disables network and namespaces for
   inspection. Chromium retains its user namespaces. Boot-time pruning
   requires an empty agent cgroup because children can survive a restart.
-- The agent's desktop is five system units in that sandbox, none in
-  macro's session, wanted by `macro-agent-desktop.target`:
-  `macro-agent-display` (Xvnc `:1`, VNC 127.0.0.1:5901),
+- The agent's desktop is five system units in that sandbox, and the display
+  gate beside it, none in macro's session, wanted by
+  `macro-agent-desktop.target`: `macro-agent-display` (Xvnc `:11` on
+  loopback TCP 6011, reached as `:1` through `macro-agent-xgate`; VNC
+  127.0.0.1:5901),
   `macro-agent-openbox` (what its menu starts stays in the sandbox),
   `macro-agent-bus` (a session bus at `/run/macro-agent/bus` that activates
   only AT-SPI), `macro-agent-sound` (PulseAudio at
@@ -468,9 +475,8 @@ existing credentials: no new pairing and no Claude login.
   neither the agent's unit nor Openbox can reach `systemd-run --user`,
   macro's session bus, its files, `:0`, 5900 or 9222, and the agent's
   browser can't open macro's files or DevTools;
-  `claude` in its unit keeps the gateway environment without a sign-in and
-  gets `CLAUDE_CODE_OAUTH_TOKEN` from a (fake) `credential.json`, which it
-  cannot write;
+  the teammate unit has no Claude sign-in environment or onboarding file
+  and cannot read the harnessd credential fixture;
   three failed boots of a broken commit roll the workspace back to last-good;
   the restart marker restarts it; removing the file stops it.
   A fourth VM enrolls from a file against `files/test-fake-macro.py` on
@@ -499,8 +505,8 @@ existing credentials: no new pairing and no Claude login.
   build's `got:` lines, then run `checks.x86_64-linux.macro-box-desktop`.
 - `nix build .#checks.x86_64-linux.macro-box-desktop` boots an agent
   computer and drives its desktop as the agent would: computer-use-linux
-  from the agent's MCP config, under the same bubblewrap prefix as Claude
-  Code (`files/test-desktop-drive.py`). The server's `doctor` must report
+  from the agent's MCP config, under the same bubblewrap prefix as the
+  agent's tools (`files/test-desktop-drive.py`). The server's `doctor` must report
   no blockers. It types a URL into Chromium's
   address bar, opens the system file picker from a page's file input,
   picks a file by keys (Chromium's GTK picker has no accessibility tree;

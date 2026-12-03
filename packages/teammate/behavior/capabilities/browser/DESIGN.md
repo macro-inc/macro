@@ -43,11 +43,15 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   `withPage` is a `page` step first, so it is refused the same way before it connects. A step
   that waited behind others checks again when its turn comes. The relay keeps a browser step's
   request open past Bun's idle timeout, since a step may wait and run for longer.
-  Desktop tool calls are held the same way, in the session's `PreToolUse` hook
-  (`behavior/agent/computer.ts`): denied as `blocked_owner_control` or `blocked_solver`, and
+  Desktop tool calls are held the same way, at the Pi session's `tool_call` gate
+  (`behavior/agent/pi/index.ts`, `behavior/agent/computer.ts`): denied as `blocked_owner_control` or `blocked_solver`, and
   refused when who drives can't be read. Their spans also say who drove when a call ended
-  (`computer.driver_end`) and whether a take-over froze the agent mid-call (`computer.paused`:
-  the event loop stood still over 5 s, so a shorter freeze goes unseen and a long stall counts).
+  (`computer.driver_end`) and whether the process was stopped mid-call (`computer.paused`: the event loop stood still
+  over 5 s, so a shorter stop goes unseen and a long stall counts).
+  A take-over pauses only this computer use: the rest of the agent keeps running, a refused
+  step records its drive (`capabilities/screen`), and the hand-back wakes the agent to look again
+  and carry on. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the
+  image's display gate (`nix/macro-box`).
 - **`withPage` is the only way to Playwright.** It hands `run` the session's current tab over a
   connection of the script's own, disconnects after, and returns what `run` returned as untrusted
   JSON. Attaching checks who drives itself, and while `run` runs who drives is checked every
@@ -74,7 +78,9 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   (`browser.secrets_masked`). Screenshots aren't masked: an image of a token is a known gap.
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
-  clipboard. Typing a password with `fill` is what the docs tell it never to do.
+  clipboard. Typing a password with `fill` is what the docs tell it never to do. While the secret
+  is on the clipboard it is marked (`$HOME/state/shared/clipboard-secrets`, with when its time is up), and the harness keeps
+  the clipboard from a person driving the screen meanwhile.
 - **Storing a token a page shows:** `saveToVault` sends only the element's ref; the agent's process
   reads the field (`session.read`, in turn with the steps and checked against who drives) and
   stores it through the secrets area (`storeSecret`), and the script gets back the item. Its
@@ -88,7 +94,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
 - **On a call, a share shows this browser** (the calls area's `share_screen`, which opens its page
   with muppet's `withTab` outside the session): what it is signed in to is visible to everyone on
   the call. Passwords are pasted, never shown.
-- **Two speeds.** Claude plans; `runSubgoal` runs a subgoal in a fast inner loop (`fast/loop.ts`):
+- **Two speeds.** The wake's model plans; `runSubgoal` runs a subgoal in a fast inner loop (`fast/loop.ts`):
   an `observe` step (one `ariaSnapshot({ mode: 'ai', boxes: true })`, kept to the controls in the
   viewport, with password and one-time-code fields marked from their `type`/`autocomplete`; text
   and a human check count only in the viewport too, a bare text line by its nearest boxed
@@ -105,8 +111,9 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   several right next steps can all score high); one under 0.6 needs 0.35 and a 0.1 lead over the
   next, or the loop hands back as `unsure`. A checkbox, radio or switch the snapshot leaves bare
   reads as `unchecked`.
-- **TYPE_TEXT's value** comes from the text model (`macro.ai.structuredCompletion`, thinking low,
-  no tools) as `{"text": string | null}`, except for three kinds of field the session tells from
+- **TYPE_TEXT's value** comes from a single tool-free Pi call on the `quick`
+  role. The loop validates the answer as `{"text": string | null}`. For three
+  kinds of field the session tells from
   their attributes (`type`, `autocomplete`, `inputmode`) and the loop also from their names: an
   email field gets the agent's own address (`myEmailAddress`) unless the goal names one; a
   one-time-code field waits up to 2 minutes for mail that reached the agent's own mailbox after
@@ -120,7 +127,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   `page`, whose snapshot shows a placeholder for it. The mailbox is opened as the subgoal starts,
   but only an email or code field waits on it: if it can't be read, that field hands back
   (`no_mailbox`) and other work isn't held up.
-- **It hands back** on DONE (Claude checks the page), BLOCKED, unsure, 3 actions in a row that
+- **It hands back** on DONE (the wake's model checks the page), BLOCKED, unsure, 3 actions in a row that
   changed nothing, a text model that failed (`text_failed`), a human check the solver couldn't clear (the loop calls `solveCaptcha` itself, once per subgoal: on `solved`, `injected` or `noChallenge` it observes again and carries on, so the page's own Continue is Jev's next pick; it never steps while the solver holds the browser), a value the goal doesn't give, no code in the mailbox (`no_code`),
   a dialog, 2 refused actions in a row, or the step limit (25). Model output only picks among
   observed operations and refs, or becomes a field's value: never a selector, coordinate or code.

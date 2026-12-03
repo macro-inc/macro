@@ -139,11 +139,21 @@ the rows under the list's today sections), **Clear all**, and **Clear by kind**
 for each kind the filters show. It acts on the whole inbox, not only the
 loaded rows, and never on a kind the filters hide; under Unread the choices
 read **Clear today's unread** and **Clear all unread** and take unread rows
-only. Clearing marks the rows done, but unlike a row's Mark done it doesn't
-archive email threads; a cleared email row stays gone until new mail arrives.
-The clear belongs to the server: it finishes even if the tab closes, the
+only. While a type filter is on, the menu (and the sheet) first says what a
+clear takes, under the filter's funnel: **Filtered to Mentions and Email**,
+naming up to three kinds and counting the rest (**Mentions, Replies, and 5
+more**). Its choices then read **Clear today's filtered** and **Clear all
+filtered** (**Clear today's filtered unread** and **Clear all filtered unread**
+under Unread), and they still reach across the whole inbox for those kinds, not
+only the loaded rows. Under Unread, Clear by kind reads **Clear unread by
+kind**. Clear by kind lists the filtered kinds, and is left out
+when one kind is filtered, since Clear all filtered takes it. Clearing marks the
+rows done, but unlike a row's Mark done it doesn't archive email threads; a
+cleared email row stays gone until new mail arrives. The clear belongs to the server: it finishes even if the tab closes, the
 connection drops or the server restarts, and it takes only what had arrived
-when it started. Its rows leave at once, on the reader's other devices too. A
+when it started. Its rows leave at once, on the reader's other devices too,
+and none comes back while the clear works or as it ends, including rows from
+pages the list reads meanwhile. A
 toast says how many were cleared and offers **Undo**, as does `⌘Z`/`Ctrl+Z`; a
 large clear that is still at work says **so far; still clearing**, then
 announces its final count. Undo works while the clear is still at work and
@@ -478,7 +488,7 @@ computer id, name, and outcome; opening one reopens that computer's setup
 dialog on Bring your AI (see the Macro computers walkthrough in
 [settings.md](settings.md)). An agent teammate's computer notifies its
 inviter with the agent instead (`agent { userId, name }`): "<name> is ready",
-with **Message <name>** and, for owners and admins, **Connect Claude plan**, or
+with **Message <name>**, or
 "<name> couldn't be set up" with **Retry**; opening it goes to the DM or to
 Team → Members (see Agent teammates in [settings.md](settings.md)). With
 `enable-agent-teammates` off (or not loaded yet) the agent's setup toast is not

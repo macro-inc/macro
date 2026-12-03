@@ -1,4 +1,3 @@
-use std::str::FromStr;
 mod agent;
 mod data_disk;
 mod effect_concurrency;
@@ -24,7 +23,6 @@ use crate::domain::fakes::{FakeError, FakeRepo, FakeSetupNotices, FixedClock, HO
 use crate::domain::lifecycle::ComputerState;
 use crate::domain::models::{ControlPlaneId, HostRegistration, NewReservation};
 use crate::domain::ports::{DefaultAgent, GuestProcess, HostedPairing};
-use crate::domain::size::ComputerSize;
 
 const HARNESS: HarnessId =
     HarnessId::new_from_uuid(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0c0c));
@@ -473,21 +471,16 @@ async fn paid_computer<Machines: crate::domain::ports::Fleets>(
                 )
                 .unwrap(),
                 name: ComputerName::try_new("Ada").unwrap(),
-                size: ComputerSize::Standard,
-                resources: crate::domain::size::ComputerResources {
-                    vcpus: crate::domain::size::Vcpus::new(4),
-                    memory_gib: crate::domain::size::MemoryGib::new(8),
-                    disk_gib: crate::domain::size::DiskGib::new(100),
+                resources: crate::domain::spec::ComputerResources {
+                    vcpus: crate::domain::spec::Vcpus::new(4),
+                    memory_gib: crate::domain::spec::MemoryGib::new(8),
+                    disk_gib: crate::domain::spec::DiskGib::new(100),
                 },
-                catalog_entry: crate::domain::size::CatalogEntryId::try_new(
+                catalog_entry: crate::domain::spec::CatalogEntryId::try_new(
                     "standard@2026-11".to_owned(),
                 )
                 .unwrap(),
-                funding: crate::domain::models::Funding::Stripe {
-                    price_id: stripe::PriceId::from_str("price_standard").unwrap(),
-                },
                 created_by: MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap(),
-                extra_items: vec![],
                 provision_traceparent: None,
                 agent: None,
             },
@@ -498,13 +491,7 @@ async fn paid_computer<Machines: crate::domain::ports::Fleets>(
         .unwrap();
     operator
         .repo
-        .convert_reservation(
-            id,
-            crate::domain::lifecycle::Billing::Active {
-                subscription_item: "si_1".parse().unwrap(),
-            },
-            now(),
-        )
+        .convert_reservation(id, now())
         .await
         .unwrap()
         .unwrap();
@@ -600,12 +587,7 @@ async fn the_first_connection_gives_the_team_a_default_agent_once() {
         .into_healthy()
         .unwrap();
     assert_eq!(ready.default_agent_id, Some(DEFAULT_AGENT));
-    assert_eq!(
-        ready
-            .status(0, now(), crate::domain::fakes::policy())
-            .default_agent_id,
-        Some(DEFAULT_AGENT)
-    );
+    assert_eq!(ready.status(0, now()).default_agent_id, Some(DEFAULT_AGENT));
 }
 
 #[tokio::test]
@@ -778,7 +760,7 @@ async fn a_rejected_create_fails_the_computer_without_retrying() {
             retry: None,
         }
     );
-    let status = failed.status(0, now(), crate::domain::fakes::policy());
+    let status = failed.status(0, now());
     assert_eq!(
         status.status,
         crate::domain::models::ComputerStatusKind::Failed

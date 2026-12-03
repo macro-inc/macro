@@ -15,7 +15,6 @@ async function createFailure(status: number, body: unknown) {
     name: 'Ada',
     jobDescription: 'Triage support email.',
     personality: 'Warm.',
-    size: 'standard',
     purchaseKey: 'purchase-1',
   });
   const init = fetchWithToken.mock.calls[0]?.[1] as {
@@ -33,7 +32,6 @@ describe('teamAgentsClient', () => {
       name: 'Ada',
       jobDescription: 'Triage support email.',
       personality: 'Warm.',
-      size: 'xl',
       avatarUrl: null,
       purchaseKey: 'purchase-1',
     });
@@ -47,7 +45,6 @@ describe('teamAgentsClient', () => {
         name: 'Ada',
         jobDescription: 'Triage support email.',
         personality: 'Warm.',
-        size: 'xl',
         avatarUrl: null,
         purchaseKey: 'purchase-1',
       }),

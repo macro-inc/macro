@@ -42,9 +42,25 @@ import {
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { useDriveView } from '../context/drive-context';
+import { driveShareProvenanceLabel } from '../core/drive-share-provenance';
+import { driveListHandlesKeyEvent } from '../drive-list-activation';
 
 export function DriveList() {
-  const { state, source, list: listState, actions } = useDriveView();
+  const {
+    state,
+    source,
+    list: listState,
+    actions,
+    shareProvenance,
+  } = useDriveView();
+  const sharedTab = () => {
+    const location = state.value().location;
+    return location.kind === 'tab' && location.tab === 'shared';
+  };
+  const shareLabel = (entity: EntityData) =>
+    sharedTab()
+      ? driveShareProvenanceLabel(shareProvenance?.get(entity))
+      : undefined;
 
   const panel = useSplitPanelOrThrow();
 
@@ -68,9 +84,6 @@ export function DriveList() {
 
   const timestamp = (entity: EntityData) => {
     const { location, sort } = state.value();
-    if (entity.type === 'database' || entity.type === 'form')
-      return entity.createdAt;
-
     if (location.kind === 'tab' && location.tab === 'recent')
       return entity.touchedAt;
     if (entity.sortTs) return entity.sortTs;
@@ -162,6 +175,7 @@ export function DriveList() {
   });
 
   async function refresh() {
+    shareProvenance?.refresh();
     try {
       await source.refresh();
     } catch {
@@ -176,6 +190,9 @@ export function DriveList() {
     scrollHandle: virtualizer,
     navigation: {
       onNavigate: (event) => {
+        // The keyboard follows the highlight, so Enter opens the file it lands
+        // on, not the button that had focus.
+        if (event.result) grid()?.focus({ preventScroll: true });
         if (event.kind !== 'move' || event.direction !== 1) return;
         if (source.error()) return;
 
@@ -186,6 +203,7 @@ export function DriveList() {
     },
 
     activation: {
+      shouldHandleKeyEvent: driveListHandlesKeyEvent,
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
 
       alternateDescription: 'Open in new split',
@@ -281,20 +299,6 @@ export function DriveList() {
           tabIndex={0}
           class="@container/u-list relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
         >
-          <Show when={source.databaseError()}>
-            <div
-              role="alert"
-              class="flex shrink-0 items-center gap-2 border-b border-edge-muted p-3 text-xs text-ink-muted"
-            >
-              Databases couldn’t be loaded.
-              <Button
-                variant="secondary"
-                onClick={() => fireAndForget(refresh(), 'drive-view')}
-              >
-                Try again
-              </Button>
-            </div>
-          </Show>
           <ListLayoutProvider ref={grid}>
             <Switch>
               <Match when={!forceEmptyState() && showError()}>
@@ -458,6 +462,15 @@ export function DriveList() {
                                   showCalendarAttendance
                                   deferInteractions={source.deferInteractions()}
                                   timestamp={timestamp(row.entity)}
+                                  titleTrailing={
+                                    <Show when={shareLabel(row.entity)}>
+                                      {(label) => (
+                                        <span class="min-w-0 shrink truncate font-normal text-ink-extra-muted">
+                                          {label()}
+                                        </span>
+                                      )}
+                                    </Show>
+                                  }
                                   highlighted={list.focus.key() === row.id}
                                   checked={list.selection.isSelected(row.id)}
                                   onMouseMove={() => {

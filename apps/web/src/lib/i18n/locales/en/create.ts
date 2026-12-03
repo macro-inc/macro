@@ -1,4 +1,132 @@
 export default {
+  templateDiscardTitle: 'Discard template changes?',
+  templateDiscardBody: 'Your unsaved template changes will be lost.',
+  templateRelativeToStart: 'Relative to start',
+  templateRelativeToUseDay: 'Relative to the day used',
+  templateSameDay: 'Same day',
+  templateSameDayAsUse: 'Same day the template is used',
+  templateDayAfter: 'Day after',
+  templateDayBefore: 'Day before',
+  templateAfterDays: {
+    one: '{{count}} day after',
+    other: '{{count}} days after',
+  },
+  templateBeforeDays: {
+    one: '{{count}} day before',
+    other: '{{count}} days before',
+  },
+  templateAfterWeeks: {
+    one: '{{count}} week after',
+    other: '{{count}} weeks after',
+  },
+  templateBeforeWeeks: {
+    one: '{{count}} week before',
+    other: '{{count}} weeks before',
+  },
+  templateStartPlusDays: {
+    one: 'Start + {{count}} day',
+    other: 'Start + {{count}} days',
+  },
+  templateStartMinusDays: {
+    one: 'Start − {{count}} day',
+    other: 'Start − {{count}} days',
+  },
+  templateStartPlusWeeks: {
+    one: 'Start + {{count}} week',
+    other: 'Start + {{count}} weeks',
+  },
+  templateStartMinusWeeks: {
+    one: 'Start − {{count}} week',
+    other: 'Start − {{count}} weeks',
+  },
+  projectTemplateAddField: 'Add field',
+  projectTemplateName: 'Template name',
+  projectTemplateNew: 'New project template',
+  projectTemplateEdit: 'Edit project template',
+  projectTemplateSave: 'Save template',
+  projectTemplateSaveAs: 'Save project as template',
+  projectTemplatePicker: 'Project templates',
+  projectTemplateNone: 'No template',
+  projectTemplateSwitchTitle: 'Replace project draft?',
+  projectTemplateSwitchBody:
+    'Replace edited fields with this template? Your launch context stays unchanged.',
+  projectTemplateSwitch: 'Replace fields',
+  projectTemplateError:
+    'Could not save the project template. Your draft is unchanged.',
+  projectTemplateConflict:
+    'The template changed. Reopen it before saving again.',
+  projectTemplateTasksInvalid:
+    'Give every starter task a title and choose a person for fixed assignees.',
+  projectTemplateStarterTasks: 'Starter tasks',
+  projectTemplateTaskTitle: 'Task title',
+  projectTemplateTaskDescription: 'Task description (Markdown)',
+  projectTemplateAddTask: 'Add starter task',
+  projectTemplateRemoveTask: 'Remove',
+  projectTemplateMoveUp: 'Up',
+  projectTemplateMoveDown: 'Down',
+  projectTemplateInlineTask: 'Inline task',
+  projectTemplateMissingReference:
+    'Task template unavailable. The inline fields below will be used.',
+  projectTemplateFallbackFields:
+    'These fields are the fallback if the referenced task template becomes unavailable.',
+  projectTemplateAssignee: 'Assignee',
+  projectTemplateUnassigned: 'Unassigned',
+  projectTemplateProjectLead: 'Project lead',
+  projectTemplateFixedPerson: 'Fixed person',
+  projectTemplateProjectStart: 'Project start',
+  templateNamedOffset: {
+    one: '{{anchor}} {{offset}} day',
+    other: '{{anchor}} {{offset}} days',
+  },
+  templateDateSearch: 'Date or number of days',
+  templateSameDayAsStart: 'Same day as start',
+  templateDaysAfterStartRule: {
+    one: '{{count}} day after start',
+    other: '{{count}} days after start',
+  },
+  templateDaysBeforeStart: {
+    one: '{{count}} day before start',
+    other: '{{count}} days before start',
+  },
+  templateWeeksAfterStart: {
+    one: '{{count}} week after start',
+    other: '{{count}} weeks after start',
+  },
+  templateWeeksBeforeStart: {
+    one: '{{count}} week before start',
+    other: '{{count}} weeks before start',
+  },
+  templateDaysAfterTodayRule: {
+    one: '{{count}} day after the day used',
+    other: '{{count}} days after the day used',
+  },
+  templateDaysBeforeToday: {
+    one: '{{count}} day before the day used',
+    other: '{{count}} days before the day used',
+  },
+  templateWeeksAfterToday: {
+    one: '{{count}} week after the day used',
+    other: '{{count}} weeks after the day used',
+  },
+  templateWeeksBeforeToday: {
+    one: '{{count}} week before the day used',
+    other: '{{count}} weeks before the day used',
+  },
+  templateDateKind: 'Date type',
+  templateFixedDate: 'Fixed date',
+  templateRelativeDate: 'Relative date',
+  templateDaysAfterToday: 'Days from the apply date',
+  templateDaysAfterStart: 'Days after start (or apply date)',
+  templateApplyDate: 'Apply date',
+  templateNoDate: 'No date',
+  templateStartOffset: {
+    one: 'Apply date {{offset}} day',
+    other: 'Apply date {{offset}} days',
+  },
+  templateDueOffset: {
+    one: 'Start {{offset}} day',
+    other: 'Start {{offset}} days',
+  },
   // Creatable entries: label, command description, launcher hint
   emailLabel: 'Email',
   emailDescription: 'Create email',

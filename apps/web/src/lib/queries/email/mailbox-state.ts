@@ -320,11 +320,34 @@ function restorePrediction(
       return {
         threadId,
         error: null,
-        effect: threads.get(threadId) ?? {
+        effect: restoredThread(threads.get(threadId)) ?? {
           __typename: 'GraphqlSoupEmailThread' as const,
           id: threadId,
         },
       };
     }),
+  };
+}
+
+/**
+ * The thread as it was before the Trash, less what the Mail projection reads
+ * as a sort cleared: a predicted empty inbox time, or a capsule without an
+ * outbound time, leaves the thread's Mail facts unknown, so it would list only
+ * while a server page still does.
+ */
+function restoredThread(thread: EmailTrashRestoreFieldsFragment | undefined) {
+  if (!thread) return undefined;
+  const {
+    cacheProjection,
+    latestInboundMessageTs,
+    latestOutboundMessageTs,
+    ...restored
+  } = thread;
+  return {
+    ...restored,
+    ...(latestInboundMessageTs ? { latestInboundMessageTs } : {}),
+    ...(latestOutboundMessageTs && cacheProjection
+      ? { latestOutboundMessageTs, cacheProjection }
+      : {}),
   };
 }

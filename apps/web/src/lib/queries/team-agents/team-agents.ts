@@ -1,3 +1,4 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
@@ -14,6 +15,7 @@ import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
 import { invalidateHarnesses } from '../harnesses/harnesses';
 import { invalidateTeam } from '../team/teams';
+import { keepNewerActivity } from './activity-order';
 import { teamAgentKeys } from './keys';
 import { recordAgentTelemetryId } from './telemetry-id';
 
@@ -58,7 +60,15 @@ function teamAgentsQueryOptions(teamId: string, enabled: boolean) {
   return queryOptions({
     queryKey: teamAgentKeys.list(teamId).queryKey,
     enabled: enabled && !!teamId,
-    queryFn: () => throwOnErr(teamAgentsClient.list),
+    // A status line pushed while the read was in flight is newer than
+    // the one read: keep it (FE-49).
+    queryFn: async () =>
+      keepNewerActivity(
+        await throwOnErr(teamAgentsClient.list),
+        queryClient.getQueryData<TeamAgents>(
+          teamAgentKeys.list(teamId).queryKey
+        )
+      ),
     reconcile: 'userId',
     refetchInterval: (query) =>
       thrownResultErrorHasCode(query.state.error, 'UNAUTHORIZED')
@@ -88,14 +98,18 @@ export function useTeamAgentsQuery(
 
 async function invalidateAfterAgentChange(teamId: string) {
   // The agent is a team member with its own computer on the subscription,
-  // and that computer is one of the team's harnesses.
+  // and that computer is one of the team's harnesses. The offer it may have
+  // changed reloads behind the answer, so a refusal shows at once.
+  fireAndForget(
+    queryClient.invalidateQueries({ queryKey: computerKeys.offer.queryKey }),
+    'team-agent.add'
+  );
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: teamAgentKeys.list(teamId).queryKey,
     }),
     invalidateTeam(teamId),
     queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
-    queryClient.invalidateQueries({ queryKey: computerKeys.offers.queryKey }),
     invalidateHarnesses(),
     invalidateAiBillingSummary(),
   ]);
@@ -134,7 +148,6 @@ async function createTeamAgent(vars: CreateTeamAgentArgs) {
 
 async function inviteTeamAgent(vars: CreateTeamAgentArgs, span: Span) {
   span.setAttr('team.id', vars.teamId);
-  span.setAttr('computer.size', vars.request.size);
   if (vars.request.voice) span.setAttr('voice.model', vars.request.voice);
   let agent: TeamAgent;
   try {

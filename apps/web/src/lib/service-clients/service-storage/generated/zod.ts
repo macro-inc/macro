@@ -11002,10 +11002,42 @@ The records merged away are deleted; their ids keep opening the record
 that stays. Refused with `merge_preview_stale` when anything the review
 showed has changed.
  */
+export const commitCrmMergeBodyPeopleItemSourceIdsMax = 10;
+
+export const commitCrmMergeBodyPeopleMax = 50;
+
 export const commitCrmMergeBodySourceIdsMax = 10;
 
 export const commitCrmMergeBody = zod
   .object({
+    people: zod
+      .array(
+        zod
+          .object({
+            sharingRules: zod
+              .enum(['keep', 'stop'])
+              .optional()
+              .describe(
+                "What happens to a teammate's email-sharing rule that names a record merged\naway. A rule is never pointed at the record that stays, which would share\nmore than its owner chose."
+              ),
+            sourceIds: zod
+              .array(zod.uuid())
+              .min(1)
+              .max(commitCrmMergeBodyPeopleItemSourceIdsMax)
+              .describe('Everyone else in the group.'),
+            survivorId: zod
+              .uuid()
+              .describe("The person kept: the group's `keep` in the review."),
+          })
+          .describe(
+            "One group of the review's `peopleMerges`, whole, merged with the\ncompanies. Its people are linked by addresses they share; two of them need\nnot share one."
+          )
+      )
+      .max(commitCrmMergeBodyPeopleMax)
+      .optional()
+      .describe(
+        "For a company merge whose review lists `peopleMerges`: one entry per\ngroup, its `keep` as `survivorId` and its other people as\n`sourceIds`, merging them in the same commit. This is how the\nreview's `same_address_people` block is resolved; without it the\nmerge is refused with `merge_conflict`. It resolves only a review\nwith no `tooManyGroups` and no group `blocked`: until an archived\nperson is restored, or the merge takes fewer companies, the merge\nstays refused."
+      ),
     recordType: zod
       .enum(['company', 'contact'])
       .describe('The kind of record a merge combines.'),
@@ -11041,6 +11073,26 @@ export const commitCrmMergeResponse = zod
       .describe(
         'The records merged into it; their ids now open the record that stays.'
       ),
+    peopleMerges: zod
+      .array(
+        zod
+          .object({
+            mergeId: zod
+              .uuid()
+              .describe("The people merge's id in the merge log."),
+            mergedIds: zod
+              .array(zod.uuid())
+              .describe(
+                'The people merged into them; their ids now open the person kept.'
+              ),
+            survivorId: zod.uuid().describe('The person kept.'),
+          })
+          .describe(
+            'A people merge committed with a company merge; it has its own entry in\nthe merge log.'
+          )
+      )
+      .optional()
+      .describe('The people merges a company merge ran in the same commit.'),
     recordType: zod
       .enum(['company', 'contact'])
       .describe('The kind of record a merge combines.'),
@@ -11058,6 +11110,12 @@ export const previewCrmMergeBodySourceIdsMax = 10;
 
 export const previewCrmMergeBody = zod
   .object({
+    keepPeople: zod
+      .array(zod.uuid())
+      .optional()
+      .describe(
+        'For a company merge whose review lists `peopleMerges`: whom each\ngroup keeps, one contact from each group (of several, the lowest id).\nA group left out keeps its default `keep`: someone not archived,\nunder the company that stays when the group has someone there, else\nunder the first merged company, in the order named, that has someone\nin the group.'
+      ),
     recordType: zod
       .enum(['company', 'contact'])
       .describe('The kind of record a merge combines.'),
@@ -11077,6 +11135,26 @@ export const previewCrmMergeResponseMovesDiscussionMessagesMin = 0;
 export const previewCrmMergeResponseMovesPipelineEntriesMin = 0;
 
 export const previewCrmMergeResponseMovesReferencesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemBlockedMaxMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemBlockedPeopleMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesContactsMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesDiscussionMessagesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesPipelineEntriesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesReferencesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewSharedPipelinesItemEntriesAfterMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewSharingRulesTeammatesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesMaxGroupsMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesTooManyGroupsMin = 0;
 
 export const previewCrmMergeResponseSharedPipelinesItemEntriesAfterMin = 0;
 
@@ -11220,6 +11298,281 @@ export const previewCrmMergeResponse = zod
           ),
       })
       .describe('What moves to the record that stays.'),
+    peopleMerges: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            groups: zod
+              .array(
+                zod
+                  .object({
+                    addresses: zod
+                      .array(zod.string())
+                      .describe(
+                        'The addresses held by people under more than one of the companies.'
+                      ),
+                    blocked: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .union([
+                            zod
+                              .object({
+                                contactIds: zod
+                                  .array(zod.uuid())
+                                  .describe(
+                                    'The archived people in the group.'
+                                  ),
+                                kind: zod.enum(['archived_people']),
+                              })
+                              .describe(
+                                'A people merge refuses archived people: restore them first.'
+                              ),
+                            zod
+                              .object({
+                                kind: zod.enum(['too_many_people']),
+                                max: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemBlockedMaxMin
+                                  )
+                                  .describe(
+                                    'The most one merge takes: the one kept and ten more.'
+                                  ),
+                                people: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemBlockedPeopleMin
+                                  )
+                                  .describe('People in the group.'),
+                              })
+                              .describe(
+                                'More people than one people merge takes.'
+                              ),
+                          ])
+                          .describe(
+                            "Why a group of people can't be merged with their companies."
+                          ),
+                      ])
+                      .optional(),
+                    keep: zod
+                      .uuid()
+                      .describe(
+                        'The person kept: as chosen with `keepPeople`; else someone not\narchived, under the company that stays when the group has someone\nthere, else under the first merged company, in the order named, that\nhas someone in the group; the lowest id among equals.'
+                      ),
+                    people: zod
+                      .array(
+                        zod
+                          .object({
+                            addresses: zod
+                              .array(zod.string())
+                              .describe('Every address it holds, lowercased.'),
+                            archived: zod
+                              .boolean()
+                              .describe('Whether the contact is archived.'),
+                            companyId: zod
+                              .uuid()
+                              .describe(
+                                'The merged company it is filed under.'
+                              ),
+                            contactId: zod.uuid().describe('Contact id.'),
+                            name: zod
+                              .string()
+                              .nullish()
+                              .describe('Contact name, when it has one.'),
+                          })
+                          .describe(
+                            'A person in a group of people who share an address across the merged\ncompanies.'
+                          )
+                      )
+                      .describe('Everyone in the group, in id order.'),
+                    review: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            conflicts: zod
+                              .array(
+                                zod
+                                  .object({
+                                    dropped: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            recordId: zod
+                                              .uuid()
+                                              .describe(
+                                                'The record merged away that held it.'
+                                              ),
+                                            value: zod
+                                              .object({})
+                                              .describe('The value.'),
+                                          })
+                                          .describe('One value a merge drops.')
+                                      )
+                                      .describe(
+                                        'The values dropped, with the record each came from.'
+                                      ),
+                                    kept: zod
+                                      .object({})
+                                      .describe('The value kept.'),
+                                    propertyId: zod
+                                      .uuid()
+                                      .describe('The property definition.'),
+                                    propertyName: zod
+                                      .string()
+                                      .describe("The property's name."),
+                                  })
+                                  .describe(
+                                    'A team-visible field whose values differ. The value of the record that\nstays is kept; the others are dropped and kept in the merge log.'
+                                  )
+                              )
+                              .describe('Team-visible values that differ.'),
+                            identifiers: zod
+                              .array(zod.string())
+                              .describe(
+                                'The addresses the person kept has afterwards, its own first.'
+                              ),
+                            moves: zod
+                              .object({
+                                contacts: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesContactsMin
+                                  )
+                                  .describe(
+                                    'People filed under the records merged away.'
+                                  ),
+                                discussionMessages: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesDiscussionMessagesMin
+                                  )
+                                  .describe('Discussion messages on them.'),
+                                pipelineEntries: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesPipelineEntriesMin
+                                  )
+                                  .describe(
+                                    'Pipeline entries tracking the records merged away.'
+                                  ),
+                                references: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesReferencesMin
+                                  )
+                                  .describe(
+                                    'Tasks, notes, emails, calls, events and rows that reference them.'
+                                  ),
+                              })
+                              .describe('What moves to the record that stays.'),
+                            sharedPipelines: zod
+                              .array(
+                                zod
+                                  .object({
+                                    entriesAfter: zod
+                                      .number()
+                                      .min(
+                                        previewCrmMergeResponsePeopleMergesGroupsItemReviewSharedPipelinesItemEntriesAfterMin
+                                      )
+                                      .describe(
+                                        'Entries the record that stays has in it after the merge.'
+                                      ),
+                                    name: zod
+                                      .string()
+                                      .describe('Pipeline name.'),
+                                    pipelineId: zod
+                                      .uuid()
+                                      .describe('Pipeline id.'),
+                                  })
+                                  .describe(
+                                    'A pipeline in which the record that stays will have more than one entry.\nEntries are distinct deals, so they stay separate.'
+                                  )
+                              )
+                              .describe(
+                                'Pipelines where the person kept will have several entries.'
+                              ),
+                            sharingRules: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .object({
+                                    keepFits: zod
+                                      .boolean()
+                                      .describe(
+                                        'Whether every changed rule set still fits the rule limits when kept.'
+                                      ),
+                                    teammates: zod
+                                      .number()
+                                      .min(
+                                        previewCrmMergeResponsePeopleMergesGroupsItemReviewSharingRulesTeammatesMin
+                                      )
+                                      .describe(
+                                        "How many teammates' rules change."
+                                      ),
+                                  })
+                                  .describe(
+                                    'Teammates whose email-sharing rules name a record merged away. Whose rules\nthey are is not shown.'
+                                  ),
+                              ])
+                              .optional(),
+                            sources: zod
+                              .array(
+                                zod
+                                  .object({
+                                    id: zod.uuid().describe('Record id.'),
+                                    name: zod
+                                      .string()
+                                      .describe(
+                                        'Display name, as listings show it.'
+                                      ),
+                                  })
+                                  .describe('A record as the review names it.')
+                              )
+                              .describe('The people merged into them.'),
+                            survivor: zod
+                              .object({
+                                id: zod.uuid().describe('Record id.'),
+                                name: zod
+                                  .string()
+                                  .describe(
+                                    'Display name, as listings show it.'
+                                  ),
+                              })
+                              .describe('A record as the review names it.'),
+                          })
+                          .describe(
+                            "What the people merge of one group would do, as a people merge's own\nreview shows it."
+                          ),
+                      ])
+                      .optional(),
+                  })
+                  .describe(
+                    'People filed under different companies of the merge, linked by addresses\nthey share. Merging the companies files them under one company, so the\ngroup is merged into one person in the same commit.'
+                  )
+              )
+              .describe(
+                "One per group, ordered by the first person's id; empty when there are\nmore groups than one merge takes."
+              ),
+            maxGroups: zod
+              .number()
+              .min(previewCrmMergeResponsePeopleMergesMaxGroupsMin)
+              .describe('The most groups one merge takes.'),
+            tooManyGroups: zod
+              .number()
+              .min(previewCrmMergeResponsePeopleMergesTooManyGroupsMin)
+              .nullish()
+              .describe(
+                'Set when there are more groups than one merge takes: how many there\nare.'
+              ),
+          })
+          .describe(
+            'The people merges a company merge can run in the same commit.'
+          ),
+      ])
+      .optional(),
     recordType: zod
       .enum(['company', 'contact'])
       .describe('The kind of record a merge combines.'),
@@ -56566,6 +56919,767 @@ export const getItemsSoupResponse = zod
             .object({
               data: zod
                 .object({
+                  properties: zod
+                    .array(
+                      zod
+                        .object({
+                          definition: zod
+                            .object({
+                              created_at: zod.iso.datetime({}),
+                              data_type: zod
+                                .enum([
+                                  'BOOLEAN',
+                                  'DATE',
+                                  'DATE_RANGE',
+                                  'NUMBER',
+                                  'STRING',
+                                  'SELECT_NUMBER',
+                                  'SELECT_STRING',
+                                  'TAG',
+                                  'ENTITY',
+                                  'LINK',
+                                ])
+                                .describe(
+                                  'Data type for property values, determining storage and validation.'
+                                ),
+                              display_name: zod.string(),
+                              id: zod.uuid(),
+                              is_metadata: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                ),
+                              is_multi_select: zod.boolean(),
+                              is_system: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system property (stored in DB).'
+                                ),
+                              owner: zod
+                                .union([
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['user']),
+                                      user_id: zod.string(),
+                                    })
+                                    .describe('User-scoped property.'),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['team']),
+                                      team_id: zod.uuid(),
+                                    })
+                                    .describe('Team-scoped property.'),
+                                  zod
+                                    .object({
+                                      database_id: zod.uuid(),
+                                      scope: zod.enum(['database']),
+                                    })
+                                    .describe(
+                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                    ),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['system']),
+                                    })
+                                    .describe(
+                                      'System-owned property (no user, team, or database owner).'
+                                    ),
+                                ])
+                                .describe(
+                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                ),
+                              specific_entity_type: zod.union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'CALENDAR_EVENT',
+                                    'CALL_RECORD',
+                                    'CHANNEL',
+                                    'CHAT',
+                                    'COMPANY',
+                                    'DATABASE_ROW',
+                                    'CONTACT',
+                                    'DOCUMENT',
+                                    'INITIATIVE',
+                                    'PROJECT',
+                                    'TASK',
+                                    'THREAD',
+                                    'USER',
+                                  ])
+                                  .describe(
+                                    'Type of entity that can be referenced by entity properties.'
+                                  ),
+                              ]),
+                              updated_at: zod.iso.datetime({}),
+                            })
+                            .describe(
+                              'Property definition model (service representation).'
+                            ),
+                          id: zod
+                            .uuid()
+                            .describe(
+                              'Globally unique id of the assignment attaching this property to an entity.'
+                            ),
+                          value: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .union([
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Boolean']),
+                                      value: zod
+                                        .boolean()
+                                        .describe(
+                                          'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Number']),
+                                      value: zod
+                                        .number()
+                                        .describe(
+                                          'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['String']),
+                                      value: zod
+                                        .string()
+                                        .describe(
+                                          'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                    ),
+                                  zod
+                                    .object({
+                                      has_time: zod
+                                        .boolean()
+                                        .optional()
+                                        .describe(
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                        ),
+                                      type: zod.enum(['Date']),
+                                      value: zod.iso
+                                        .datetime({})
+                                        .describe(
+                                          'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['DateRange']),
+                                      value: zod
+                                        .object({
+                                          end: zod.iso
+                                            .datetime({})
+                                            .describe(
+                                              'Where it ends; never before the start.'
+                                            ),
+                                          start: zod.iso
+                                            .datetime({})
+                                            .describe('Where it starts.'),
+                                        })
+                                        .describe(
+                                          'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['SelectOption']),
+                                      value: zod
+                                        .array(zod.uuid())
+                                        .describe(
+                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['EntityReference']),
+                                      value: zod
+                                        .array(
+                                          zod
+                                            .object({
+                                              entity_id: zod.string(),
+                                              entity_type: zod
+                                                .enum([
+                                                  'CALENDAR_EVENT',
+                                                  'CALL_RECORD',
+                                                  'CHANNEL',
+                                                  'CHAT',
+                                                  'COMPANY',
+                                                  'DATABASE_ROW',
+                                                  'CONTACT',
+                                                  'DOCUMENT',
+                                                  'INITIATIVE',
+                                                  'PROJECT',
+                                                  'TASK',
+                                                  'THREAD',
+                                                  'USER',
+                                                ])
+                                                .describe(
+                                                  'Type of entity that can be referenced by entity properties.'
+                                                ),
+                                              specific_message_id: zod
+                                                .uuid()
+                                                .nullish()
+                                                .describe(
+                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'Entity reference for entity-type property values.'
+                                            )
+                                        )
+                                        .describe(
+                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Link']),
+                                      value: zod
+                                        .array(zod.string())
+                                        .describe(
+                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                    ),
+                                ])
+                                .describe(
+                                  'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                ),
+                            ])
+                            .optional(),
+                        })
+                        .describe(
+                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                        )
+                    )
+                    .describe('Properties attached to the entity.'),
+                })
+                .describe(
+                  'Property fields that can be flattened into property-bearing Soup items.'
+                )
+                .and(
+                  zod.object({
+                    appearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
+                    createdAt: zod.iso
+                      .datetime({})
+                      .describe('Creation timestamp.'),
+                    id: zod.uuid().describe('Database identifier.'),
+                    isHiddenInDrive: zod
+                      .boolean()
+                      .describe(
+                        'Whether a form kept out of Drive, such as a channel poll, writes to\nthis database, which then stays out of Drive with it.'
+                      ),
+                    name: zod.string().describe('Display name.'),
+                    ownerId: zod.string().describe("The database's owner."),
+                    projectId: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The folder the database is filed in.'),
+                    trashedAt: zod.iso
+                      .datetime({})
+                      .nullish()
+                      .describe('When the database was moved to the trash.'),
+                    updatedAt: zod.iso
+                      .datetime({})
+                      .describe('Last modification timestamp.'),
+                  })
+                )
+                .describe(
+                  'A Macro database in the Soup feed: a collection of tables, shared and\nfiled into folders like a document. Databases have no view history.'
+                ),
+              tag: zod.enum(['database']),
+            })
+            .describe('Macro database item.'),
+          zod
+            .object({
+              data: zod
+                .object({
+                  properties: zod
+                    .array(
+                      zod
+                        .object({
+                          definition: zod
+                            .object({
+                              created_at: zod.iso.datetime({}),
+                              data_type: zod
+                                .enum([
+                                  'BOOLEAN',
+                                  'DATE',
+                                  'DATE_RANGE',
+                                  'NUMBER',
+                                  'STRING',
+                                  'SELECT_NUMBER',
+                                  'SELECT_STRING',
+                                  'TAG',
+                                  'ENTITY',
+                                  'LINK',
+                                ])
+                                .describe(
+                                  'Data type for property values, determining storage and validation.'
+                                ),
+                              display_name: zod.string(),
+                              id: zod.uuid(),
+                              is_metadata: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                ),
+                              is_multi_select: zod.boolean(),
+                              is_system: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system property (stored in DB).'
+                                ),
+                              owner: zod
+                                .union([
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['user']),
+                                      user_id: zod.string(),
+                                    })
+                                    .describe('User-scoped property.'),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['team']),
+                                      team_id: zod.uuid(),
+                                    })
+                                    .describe('Team-scoped property.'),
+                                  zod
+                                    .object({
+                                      database_id: zod.uuid(),
+                                      scope: zod.enum(['database']),
+                                    })
+                                    .describe(
+                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                    ),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['system']),
+                                    })
+                                    .describe(
+                                      'System-owned property (no user, team, or database owner).'
+                                    ),
+                                ])
+                                .describe(
+                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                ),
+                              specific_entity_type: zod.union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'CALENDAR_EVENT',
+                                    'CALL_RECORD',
+                                    'CHANNEL',
+                                    'CHAT',
+                                    'COMPANY',
+                                    'DATABASE_ROW',
+                                    'CONTACT',
+                                    'DOCUMENT',
+                                    'INITIATIVE',
+                                    'PROJECT',
+                                    'TASK',
+                                    'THREAD',
+                                    'USER',
+                                  ])
+                                  .describe(
+                                    'Type of entity that can be referenced by entity properties.'
+                                  ),
+                              ]),
+                              updated_at: zod.iso.datetime({}),
+                            })
+                            .describe(
+                              'Property definition model (service representation).'
+                            ),
+                          id: zod
+                            .uuid()
+                            .describe(
+                              'Globally unique id of the assignment attaching this property to an entity.'
+                            ),
+                          value: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .union([
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Boolean']),
+                                      value: zod
+                                        .boolean()
+                                        .describe(
+                                          'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Number']),
+                                      value: zod
+                                        .number()
+                                        .describe(
+                                          'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['String']),
+                                      value: zod
+                                        .string()
+                                        .describe(
+                                          'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                    ),
+                                  zod
+                                    .object({
+                                      has_time: zod
+                                        .boolean()
+                                        .optional()
+                                        .describe(
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                        ),
+                                      type: zod.enum(['Date']),
+                                      value: zod.iso
+                                        .datetime({})
+                                        .describe(
+                                          'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['DateRange']),
+                                      value: zod
+                                        .object({
+                                          end: zod.iso
+                                            .datetime({})
+                                            .describe(
+                                              'Where it ends; never before the start.'
+                                            ),
+                                          start: zod.iso
+                                            .datetime({})
+                                            .describe('Where it starts.'),
+                                        })
+                                        .describe(
+                                          'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['SelectOption']),
+                                      value: zod
+                                        .array(zod.uuid())
+                                        .describe(
+                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['EntityReference']),
+                                      value: zod
+                                        .array(
+                                          zod
+                                            .object({
+                                              entity_id: zod.string(),
+                                              entity_type: zod
+                                                .enum([
+                                                  'CALENDAR_EVENT',
+                                                  'CALL_RECORD',
+                                                  'CHANNEL',
+                                                  'CHAT',
+                                                  'COMPANY',
+                                                  'DATABASE_ROW',
+                                                  'CONTACT',
+                                                  'DOCUMENT',
+                                                  'INITIATIVE',
+                                                  'PROJECT',
+                                                  'TASK',
+                                                  'THREAD',
+                                                  'USER',
+                                                ])
+                                                .describe(
+                                                  'Type of entity that can be referenced by entity properties.'
+                                                ),
+                                              specific_message_id: zod
+                                                .uuid()
+                                                .nullish()
+                                                .describe(
+                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'Entity reference for entity-type property values.'
+                                            )
+                                        )
+                                        .describe(
+                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Link']),
+                                      value: zod
+                                        .array(zod.string())
+                                        .describe(
+                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                    ),
+                                ])
+                                .describe(
+                                  'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                ),
+                            ])
+                            .optional(),
+                        })
+                        .describe(
+                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                        )
+                    )
+                    .describe('Properties attached to the entity.'),
+                })
+                .describe(
+                  'Property fields that can be flattened into property-bearing Soup items.'
+                )
+                .and(
+                  zod.object({
+                    appearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
+                    audience: zod
+                      .enum(['members', 'public'])
+                      .describe('Who may respond to a form.'),
+                    createdAt: zod.iso
+                      .datetime({})
+                      .describe('Creation timestamp.'),
+                    databaseId: zod
+                      .uuid()
+                      .describe('The database its responses are written to.'),
+                    description: zod
+                      .string()
+                      .describe(
+                        "The form's introduction, shown above its questions."
+                      ),
+                    id: zod.uuid().describe('Form identifier.'),
+                    isHiddenInDrive: zod
+                      .boolean()
+                      .describe(
+                        'Whether the form was made in passing, such as a channel poll, and\nstays out of Drive.'
+                      ),
+                    name: zod.string().describe('Display name.'),
+                    ownerId: zod.string().describe("The form's owner."),
+                    projectId: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The folder the form is filed in.'),
+                    status: zod
+                      .enum(['open', 'closed'])
+                      .describe(
+                        'Whether a form takes responses, as its owner set it. A form also stops\ntaking them once its closing time passes.'
+                      ),
+                    tableId: zod
+                      .uuid()
+                      .describe('The table its responses are written to.'),
+                    trashedAt: zod.iso
+                      .datetime({})
+                      .nullish()
+                      .describe('When the form was moved to the trash.'),
+                    updatedAt: zod.iso
+                      .datetime({})
+                      .describe('Last modification timestamp.'),
+                  })
+                )
+                .describe(
+                  'A Macro form in the Soup feed: a questionnaire whose answers land as rows\nof one database table. Forms have no view history.'
+                ),
+              tag: zod.enum(['form']),
+            })
+            .describe('Macro form item.'),
+          zod
+            .object({
+              data: zod
+                .object({
                   createdAt: zod.iso
                     .datetime({})
                     .describe('When the machine was paired.'),
@@ -61954,6 +63068,767 @@ export const postItemsSoupResponse = zod
             .object({
               data: zod
                 .object({
+                  properties: zod
+                    .array(
+                      zod
+                        .object({
+                          definition: zod
+                            .object({
+                              created_at: zod.iso.datetime({}),
+                              data_type: zod
+                                .enum([
+                                  'BOOLEAN',
+                                  'DATE',
+                                  'DATE_RANGE',
+                                  'NUMBER',
+                                  'STRING',
+                                  'SELECT_NUMBER',
+                                  'SELECT_STRING',
+                                  'TAG',
+                                  'ENTITY',
+                                  'LINK',
+                                ])
+                                .describe(
+                                  'Data type for property values, determining storage and validation.'
+                                ),
+                              display_name: zod.string(),
+                              id: zod.uuid(),
+                              is_metadata: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                ),
+                              is_multi_select: zod.boolean(),
+                              is_system: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system property (stored in DB).'
+                                ),
+                              owner: zod
+                                .union([
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['user']),
+                                      user_id: zod.string(),
+                                    })
+                                    .describe('User-scoped property.'),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['team']),
+                                      team_id: zod.uuid(),
+                                    })
+                                    .describe('Team-scoped property.'),
+                                  zod
+                                    .object({
+                                      database_id: zod.uuid(),
+                                      scope: zod.enum(['database']),
+                                    })
+                                    .describe(
+                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                    ),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['system']),
+                                    })
+                                    .describe(
+                                      'System-owned property (no user, team, or database owner).'
+                                    ),
+                                ])
+                                .describe(
+                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                ),
+                              specific_entity_type: zod.union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'CALENDAR_EVENT',
+                                    'CALL_RECORD',
+                                    'CHANNEL',
+                                    'CHAT',
+                                    'COMPANY',
+                                    'DATABASE_ROW',
+                                    'CONTACT',
+                                    'DOCUMENT',
+                                    'INITIATIVE',
+                                    'PROJECT',
+                                    'TASK',
+                                    'THREAD',
+                                    'USER',
+                                  ])
+                                  .describe(
+                                    'Type of entity that can be referenced by entity properties.'
+                                  ),
+                              ]),
+                              updated_at: zod.iso.datetime({}),
+                            })
+                            .describe(
+                              'Property definition model (service representation).'
+                            ),
+                          id: zod
+                            .uuid()
+                            .describe(
+                              'Globally unique id of the assignment attaching this property to an entity.'
+                            ),
+                          value: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .union([
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Boolean']),
+                                      value: zod
+                                        .boolean()
+                                        .describe(
+                                          'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Number']),
+                                      value: zod
+                                        .number()
+                                        .describe(
+                                          'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['String']),
+                                      value: zod
+                                        .string()
+                                        .describe(
+                                          'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                    ),
+                                  zod
+                                    .object({
+                                      has_time: zod
+                                        .boolean()
+                                        .optional()
+                                        .describe(
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                        ),
+                                      type: zod.enum(['Date']),
+                                      value: zod.iso
+                                        .datetime({})
+                                        .describe(
+                                          'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['DateRange']),
+                                      value: zod
+                                        .object({
+                                          end: zod.iso
+                                            .datetime({})
+                                            .describe(
+                                              'Where it ends; never before the start.'
+                                            ),
+                                          start: zod.iso
+                                            .datetime({})
+                                            .describe('Where it starts.'),
+                                        })
+                                        .describe(
+                                          'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['SelectOption']),
+                                      value: zod
+                                        .array(zod.uuid())
+                                        .describe(
+                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['EntityReference']),
+                                      value: zod
+                                        .array(
+                                          zod
+                                            .object({
+                                              entity_id: zod.string(),
+                                              entity_type: zod
+                                                .enum([
+                                                  'CALENDAR_EVENT',
+                                                  'CALL_RECORD',
+                                                  'CHANNEL',
+                                                  'CHAT',
+                                                  'COMPANY',
+                                                  'DATABASE_ROW',
+                                                  'CONTACT',
+                                                  'DOCUMENT',
+                                                  'INITIATIVE',
+                                                  'PROJECT',
+                                                  'TASK',
+                                                  'THREAD',
+                                                  'USER',
+                                                ])
+                                                .describe(
+                                                  'Type of entity that can be referenced by entity properties.'
+                                                ),
+                                              specific_message_id: zod
+                                                .uuid()
+                                                .nullish()
+                                                .describe(
+                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'Entity reference for entity-type property values.'
+                                            )
+                                        )
+                                        .describe(
+                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Link']),
+                                      value: zod
+                                        .array(zod.string())
+                                        .describe(
+                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                    ),
+                                ])
+                                .describe(
+                                  'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                ),
+                            ])
+                            .optional(),
+                        })
+                        .describe(
+                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                        )
+                    )
+                    .describe('Properties attached to the entity.'),
+                })
+                .describe(
+                  'Property fields that can be flattened into property-bearing Soup items.'
+                )
+                .and(
+                  zod.object({
+                    appearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
+                    createdAt: zod.iso
+                      .datetime({})
+                      .describe('Creation timestamp.'),
+                    id: zod.uuid().describe('Database identifier.'),
+                    isHiddenInDrive: zod
+                      .boolean()
+                      .describe(
+                        'Whether a form kept out of Drive, such as a channel poll, writes to\nthis database, which then stays out of Drive with it.'
+                      ),
+                    name: zod.string().describe('Display name.'),
+                    ownerId: zod.string().describe("The database's owner."),
+                    projectId: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The folder the database is filed in.'),
+                    trashedAt: zod.iso
+                      .datetime({})
+                      .nullish()
+                      .describe('When the database was moved to the trash.'),
+                    updatedAt: zod.iso
+                      .datetime({})
+                      .describe('Last modification timestamp.'),
+                  })
+                )
+                .describe(
+                  'A Macro database in the Soup feed: a collection of tables, shared and\nfiled into folders like a document. Databases have no view history.'
+                ),
+              tag: zod.enum(['database']),
+            })
+            .describe('Macro database item.'),
+          zod
+            .object({
+              data: zod
+                .object({
+                  properties: zod
+                    .array(
+                      zod
+                        .object({
+                          definition: zod
+                            .object({
+                              created_at: zod.iso.datetime({}),
+                              data_type: zod
+                                .enum([
+                                  'BOOLEAN',
+                                  'DATE',
+                                  'DATE_RANGE',
+                                  'NUMBER',
+                                  'STRING',
+                                  'SELECT_NUMBER',
+                                  'SELECT_STRING',
+                                  'TAG',
+                                  'ENTITY',
+                                  'LINK',
+                                ])
+                                .describe(
+                                  'Data type for property values, determining storage and validation.'
+                                ),
+                              display_name: zod.string(),
+                              id: zod.uuid(),
+                              is_metadata: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                ),
+                              is_multi_select: zod.boolean(),
+                              is_system: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system property (stored in DB).'
+                                ),
+                              owner: zod
+                                .union([
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['user']),
+                                      user_id: zod.string(),
+                                    })
+                                    .describe('User-scoped property.'),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['team']),
+                                      team_id: zod.uuid(),
+                                    })
+                                    .describe('Team-scoped property.'),
+                                  zod
+                                    .object({
+                                      database_id: zod.uuid(),
+                                      scope: zod.enum(['database']),
+                                    })
+                                    .describe(
+                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                    ),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['system']),
+                                    })
+                                    .describe(
+                                      'System-owned property (no user, team, or database owner).'
+                                    ),
+                                ])
+                                .describe(
+                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                ),
+                              specific_entity_type: zod.union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'CALENDAR_EVENT',
+                                    'CALL_RECORD',
+                                    'CHANNEL',
+                                    'CHAT',
+                                    'COMPANY',
+                                    'DATABASE_ROW',
+                                    'CONTACT',
+                                    'DOCUMENT',
+                                    'INITIATIVE',
+                                    'PROJECT',
+                                    'TASK',
+                                    'THREAD',
+                                    'USER',
+                                  ])
+                                  .describe(
+                                    'Type of entity that can be referenced by entity properties.'
+                                  ),
+                              ]),
+                              updated_at: zod.iso.datetime({}),
+                            })
+                            .describe(
+                              'Property definition model (service representation).'
+                            ),
+                          id: zod
+                            .uuid()
+                            .describe(
+                              'Globally unique id of the assignment attaching this property to an entity.'
+                            ),
+                          value: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .union([
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Boolean']),
+                                      value: zod
+                                        .boolean()
+                                        .describe(
+                                          'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Number']),
+                                      value: zod
+                                        .number()
+                                        .describe(
+                                          'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['String']),
+                                      value: zod
+                                        .string()
+                                        .describe(
+                                          'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                    ),
+                                  zod
+                                    .object({
+                                      has_time: zod
+                                        .boolean()
+                                        .optional()
+                                        .describe(
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                        ),
+                                      type: zod.enum(['Date']),
+                                      value: zod.iso
+                                        .datetime({})
+                                        .describe(
+                                          'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['DateRange']),
+                                      value: zod
+                                        .object({
+                                          end: zod.iso
+                                            .datetime({})
+                                            .describe(
+                                              'Where it ends; never before the start.'
+                                            ),
+                                          start: zod.iso
+                                            .datetime({})
+                                            .describe('Where it starts.'),
+                                        })
+                                        .describe(
+                                          'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['SelectOption']),
+                                      value: zod
+                                        .array(zod.uuid())
+                                        .describe(
+                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['EntityReference']),
+                                      value: zod
+                                        .array(
+                                          zod
+                                            .object({
+                                              entity_id: zod.string(),
+                                              entity_type: zod
+                                                .enum([
+                                                  'CALENDAR_EVENT',
+                                                  'CALL_RECORD',
+                                                  'CHANNEL',
+                                                  'CHAT',
+                                                  'COMPANY',
+                                                  'DATABASE_ROW',
+                                                  'CONTACT',
+                                                  'DOCUMENT',
+                                                  'INITIATIVE',
+                                                  'PROJECT',
+                                                  'TASK',
+                                                  'THREAD',
+                                                  'USER',
+                                                ])
+                                                .describe(
+                                                  'Type of entity that can be referenced by entity properties.'
+                                                ),
+                                              specific_message_id: zod
+                                                .uuid()
+                                                .nullish()
+                                                .describe(
+                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'Entity reference for entity-type property values.'
+                                            )
+                                        )
+                                        .describe(
+                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Link']),
+                                      value: zod
+                                        .array(zod.string())
+                                        .describe(
+                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                    ),
+                                ])
+                                .describe(
+                                  'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                ),
+                            ])
+                            .optional(),
+                        })
+                        .describe(
+                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                        )
+                    )
+                    .describe('Properties attached to the entity.'),
+                })
+                .describe(
+                  'Property fields that can be flattened into property-bearing Soup items.'
+                )
+                .and(
+                  zod.object({
+                    appearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
+                    audience: zod
+                      .enum(['members', 'public'])
+                      .describe('Who may respond to a form.'),
+                    createdAt: zod.iso
+                      .datetime({})
+                      .describe('Creation timestamp.'),
+                    databaseId: zod
+                      .uuid()
+                      .describe('The database its responses are written to.'),
+                    description: zod
+                      .string()
+                      .describe(
+                        "The form's introduction, shown above its questions."
+                      ),
+                    id: zod.uuid().describe('Form identifier.'),
+                    isHiddenInDrive: zod
+                      .boolean()
+                      .describe(
+                        'Whether the form was made in passing, such as a channel poll, and\nstays out of Drive.'
+                      ),
+                    name: zod.string().describe('Display name.'),
+                    ownerId: zod.string().describe("The form's owner."),
+                    projectId: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The folder the form is filed in.'),
+                    status: zod
+                      .enum(['open', 'closed'])
+                      .describe(
+                        'Whether a form takes responses, as its owner set it. A form also stops\ntaking them once its closing time passes.'
+                      ),
+                    tableId: zod
+                      .uuid()
+                      .describe('The table its responses are written to.'),
+                    trashedAt: zod.iso
+                      .datetime({})
+                      .nullish()
+                      .describe('When the form was moved to the trash.'),
+                    updatedAt: zod.iso
+                      .datetime({})
+                      .describe('Last modification timestamp.'),
+                  })
+                )
+                .describe(
+                  'A Macro form in the Soup feed: a questionnaire whose answers land as rows\nof one database table. Forms have no view history.'
+                ),
+              tag: zod.enum(['form']),
+            })
+            .describe('Macro form item.'),
+          zod
+            .object({
+              data: zod
+                .object({
                   createdAt: zod.iso
                     .datetime({})
                     .describe('When the machine was paired.'),
@@ -66666,6 +68541,767 @@ export const postItemsSoupAstResponse = zod
               tag: zod.enum(['databaseRow']),
             })
             .describe('Database row item.'),
+          zod
+            .object({
+              data: zod
+                .object({
+                  properties: zod
+                    .array(
+                      zod
+                        .object({
+                          definition: zod
+                            .object({
+                              created_at: zod.iso.datetime({}),
+                              data_type: zod
+                                .enum([
+                                  'BOOLEAN',
+                                  'DATE',
+                                  'DATE_RANGE',
+                                  'NUMBER',
+                                  'STRING',
+                                  'SELECT_NUMBER',
+                                  'SELECT_STRING',
+                                  'TAG',
+                                  'ENTITY',
+                                  'LINK',
+                                ])
+                                .describe(
+                                  'Data type for property values, determining storage and validation.'
+                                ),
+                              display_name: zod.string(),
+                              id: zod.uuid(),
+                              is_metadata: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                ),
+                              is_multi_select: zod.boolean(),
+                              is_system: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system property (stored in DB).'
+                                ),
+                              owner: zod
+                                .union([
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['user']),
+                                      user_id: zod.string(),
+                                    })
+                                    .describe('User-scoped property.'),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['team']),
+                                      team_id: zod.uuid(),
+                                    })
+                                    .describe('Team-scoped property.'),
+                                  zod
+                                    .object({
+                                      database_id: zod.uuid(),
+                                      scope: zod.enum(['database']),
+                                    })
+                                    .describe(
+                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                    ),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['system']),
+                                    })
+                                    .describe(
+                                      'System-owned property (no user, team, or database owner).'
+                                    ),
+                                ])
+                                .describe(
+                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                ),
+                              specific_entity_type: zod.union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'CALENDAR_EVENT',
+                                    'CALL_RECORD',
+                                    'CHANNEL',
+                                    'CHAT',
+                                    'COMPANY',
+                                    'DATABASE_ROW',
+                                    'CONTACT',
+                                    'DOCUMENT',
+                                    'INITIATIVE',
+                                    'PROJECT',
+                                    'TASK',
+                                    'THREAD',
+                                    'USER',
+                                  ])
+                                  .describe(
+                                    'Type of entity that can be referenced by entity properties.'
+                                  ),
+                              ]),
+                              updated_at: zod.iso.datetime({}),
+                            })
+                            .describe(
+                              'Property definition model (service representation).'
+                            ),
+                          id: zod
+                            .uuid()
+                            .describe(
+                              'Globally unique id of the assignment attaching this property to an entity.'
+                            ),
+                          value: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .union([
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Boolean']),
+                                      value: zod
+                                        .boolean()
+                                        .describe(
+                                          'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Number']),
+                                      value: zod
+                                        .number()
+                                        .describe(
+                                          'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['String']),
+                                      value: zod
+                                        .string()
+                                        .describe(
+                                          'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                    ),
+                                  zod
+                                    .object({
+                                      has_time: zod
+                                        .boolean()
+                                        .optional()
+                                        .describe(
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                        ),
+                                      type: zod.enum(['Date']),
+                                      value: zod.iso
+                                        .datetime({})
+                                        .describe(
+                                          'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['DateRange']),
+                                      value: zod
+                                        .object({
+                                          end: zod.iso
+                                            .datetime({})
+                                            .describe(
+                                              'Where it ends; never before the start.'
+                                            ),
+                                          start: zod.iso
+                                            .datetime({})
+                                            .describe('Where it starts.'),
+                                        })
+                                        .describe(
+                                          'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['SelectOption']),
+                                      value: zod
+                                        .array(zod.uuid())
+                                        .describe(
+                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['EntityReference']),
+                                      value: zod
+                                        .array(
+                                          zod
+                                            .object({
+                                              entity_id: zod.string(),
+                                              entity_type: zod
+                                                .enum([
+                                                  'CALENDAR_EVENT',
+                                                  'CALL_RECORD',
+                                                  'CHANNEL',
+                                                  'CHAT',
+                                                  'COMPANY',
+                                                  'DATABASE_ROW',
+                                                  'CONTACT',
+                                                  'DOCUMENT',
+                                                  'INITIATIVE',
+                                                  'PROJECT',
+                                                  'TASK',
+                                                  'THREAD',
+                                                  'USER',
+                                                ])
+                                                .describe(
+                                                  'Type of entity that can be referenced by entity properties.'
+                                                ),
+                                              specific_message_id: zod
+                                                .uuid()
+                                                .nullish()
+                                                .describe(
+                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'Entity reference for entity-type property values.'
+                                            )
+                                        )
+                                        .describe(
+                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Link']),
+                                      value: zod
+                                        .array(zod.string())
+                                        .describe(
+                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                    ),
+                                ])
+                                .describe(
+                                  'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                ),
+                            ])
+                            .optional(),
+                        })
+                        .describe(
+                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                        )
+                    )
+                    .describe('Properties attached to the entity.'),
+                })
+                .describe(
+                  'Property fields that can be flattened into property-bearing Soup items.'
+                )
+                .and(
+                  zod.object({
+                    appearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
+                    createdAt: zod.iso
+                      .datetime({})
+                      .describe('Creation timestamp.'),
+                    id: zod.uuid().describe('Database identifier.'),
+                    isHiddenInDrive: zod
+                      .boolean()
+                      .describe(
+                        'Whether a form kept out of Drive, such as a channel poll, writes to\nthis database, which then stays out of Drive with it.'
+                      ),
+                    name: zod.string().describe('Display name.'),
+                    ownerId: zod.string().describe("The database's owner."),
+                    projectId: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The folder the database is filed in.'),
+                    trashedAt: zod.iso
+                      .datetime({})
+                      .nullish()
+                      .describe('When the database was moved to the trash.'),
+                    updatedAt: zod.iso
+                      .datetime({})
+                      .describe('Last modification timestamp.'),
+                  })
+                )
+                .describe(
+                  'A Macro database in the Soup feed: a collection of tables, shared and\nfiled into folders like a document. Databases have no view history.'
+                ),
+              tag: zod.enum(['database']),
+            })
+            .describe('Macro database item.'),
+          zod
+            .object({
+              data: zod
+                .object({
+                  properties: zod
+                    .array(
+                      zod
+                        .object({
+                          definition: zod
+                            .object({
+                              created_at: zod.iso.datetime({}),
+                              data_type: zod
+                                .enum([
+                                  'BOOLEAN',
+                                  'DATE',
+                                  'DATE_RANGE',
+                                  'NUMBER',
+                                  'STRING',
+                                  'SELECT_NUMBER',
+                                  'SELECT_STRING',
+                                  'TAG',
+                                  'ENTITY',
+                                  'LINK',
+                                ])
+                                .describe(
+                                  'Data type for property values, determining storage and validation.'
+                                ),
+                              display_name: zod.string(),
+                              id: zod.uuid(),
+                              is_metadata: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                ),
+                              is_multi_select: zod.boolean(),
+                              is_system: zod
+                                .boolean()
+                                .describe(
+                                  'Flag to indicate if this is a system property (stored in DB).'
+                                ),
+                              owner: zod
+                                .union([
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['user']),
+                                      user_id: zod.string(),
+                                    })
+                                    .describe('User-scoped property.'),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['team']),
+                                      team_id: zod.uuid(),
+                                    })
+                                    .describe('Team-scoped property.'),
+                                  zod
+                                    .object({
+                                      database_id: zod.uuid(),
+                                      scope: zod.enum(['database']),
+                                    })
+                                    .describe(
+                                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                    ),
+                                  zod
+                                    .object({
+                                      scope: zod.enum(['system']),
+                                    })
+                                    .describe(
+                                      'System-owned property (no user, team, or database owner).'
+                                    ),
+                                ])
+                                .describe(
+                                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                ),
+                              specific_entity_type: zod.union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'CALENDAR_EVENT',
+                                    'CALL_RECORD',
+                                    'CHANNEL',
+                                    'CHAT',
+                                    'COMPANY',
+                                    'DATABASE_ROW',
+                                    'CONTACT',
+                                    'DOCUMENT',
+                                    'INITIATIVE',
+                                    'PROJECT',
+                                    'TASK',
+                                    'THREAD',
+                                    'USER',
+                                  ])
+                                  .describe(
+                                    'Type of entity that can be referenced by entity properties.'
+                                  ),
+                              ]),
+                              updated_at: zod.iso.datetime({}),
+                            })
+                            .describe(
+                              'Property definition model (service representation).'
+                            ),
+                          id: zod
+                            .uuid()
+                            .describe(
+                              'Globally unique id of the assignment attaching this property to an entity.'
+                            ),
+                          value: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .union([
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Boolean']),
+                                      value: zod
+                                        .boolean()
+                                        .describe(
+                                          'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Number']),
+                                      value: zod
+                                        .number()
+                                        .describe(
+                                          'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['String']),
+                                      value: zod
+                                        .string()
+                                        .describe(
+                                          'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                        ),
+                                    })
+                                    .describe(
+                                      'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                    ),
+                                  zod
+                                    .object({
+                                      has_time: zod
+                                        .boolean()
+                                        .optional()
+                                        .describe(
+                                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                        ),
+                                      type: zod.enum(['Date']),
+                                      value: zod.iso
+                                        .datetime({})
+                                        .describe(
+                                          'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['DateRange']),
+                                      value: zod
+                                        .object({
+                                          end: zod.iso
+                                            .datetime({})
+                                            .describe(
+                                              'Where it ends; never before the start.'
+                                            ),
+                                          start: zod.iso
+                                            .datetime({})
+                                            .describe('Where it starts.'),
+                                        })
+                                        .describe(
+                                          'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['SelectOption']),
+                                      value: zod
+                                        .array(zod.uuid())
+                                        .describe(
+                                          'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['EntityReference']),
+                                      value: zod
+                                        .array(
+                                          zod
+                                            .object({
+                                              entity_id: zod.string(),
+                                              entity_type: zod
+                                                .enum([
+                                                  'CALENDAR_EVENT',
+                                                  'CALL_RECORD',
+                                                  'CHANNEL',
+                                                  'CHAT',
+                                                  'COMPANY',
+                                                  'DATABASE_ROW',
+                                                  'CONTACT',
+                                                  'DOCUMENT',
+                                                  'INITIATIVE',
+                                                  'PROJECT',
+                                                  'TASK',
+                                                  'THREAD',
+                                                  'USER',
+                                                ])
+                                                .describe(
+                                                  'Type of entity that can be referenced by entity properties.'
+                                                ),
+                                              specific_message_id: zod
+                                                .uuid()
+                                                .nullish()
+                                                .describe(
+                                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'Entity reference for entity-type property values.'
+                                            )
+                                        )
+                                        .describe(
+                                          'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                    ),
+                                  zod
+                                    .object({
+                                      type: zod.enum(['Link']),
+                                      value: zod
+                                        .array(zod.string())
+                                        .describe(
+                                          'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                    ),
+                                ])
+                                .describe(
+                                  'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                ),
+                            ])
+                            .optional(),
+                        })
+                        .describe(
+                          'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                        )
+                    )
+                    .describe('Properties attached to the entity.'),
+                })
+                .describe(
+                  'Property fields that can be flattened into property-bearing Soup items.'
+                )
+                .and(
+                  zod.object({
+                    appearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
+                    audience: zod
+                      .enum(['members', 'public'])
+                      .describe('Who may respond to a form.'),
+                    createdAt: zod.iso
+                      .datetime({})
+                      .describe('Creation timestamp.'),
+                    databaseId: zod
+                      .uuid()
+                      .describe('The database its responses are written to.'),
+                    description: zod
+                      .string()
+                      .describe(
+                        "The form's introduction, shown above its questions."
+                      ),
+                    id: zod.uuid().describe('Form identifier.'),
+                    isHiddenInDrive: zod
+                      .boolean()
+                      .describe(
+                        'Whether the form was made in passing, such as a channel poll, and\nstays out of Drive.'
+                      ),
+                    name: zod.string().describe('Display name.'),
+                    ownerId: zod.string().describe("The form's owner."),
+                    projectId: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The folder the form is filed in.'),
+                    status: zod
+                      .enum(['open', 'closed'])
+                      .describe(
+                        'Whether a form takes responses, as its owner set it. A form also stops\ntaking them once its closing time passes.'
+                      ),
+                    tableId: zod
+                      .uuid()
+                      .describe('The table its responses are written to.'),
+                    trashedAt: zod.iso
+                      .datetime({})
+                      .nullish()
+                      .describe('When the form was moved to the trash.'),
+                    updatedAt: zod.iso
+                      .datetime({})
+                      .describe('Last modification timestamp.'),
+                  })
+                )
+                .describe(
+                  'A Macro form in the Soup feed: a questionnaire whose answers land as rows\nof one database table. Forms have no view history.'
+                ),
+              tag: zod.enum(['form']),
+            })
+            .describe('Macro form item.'),
           zod
             .object({
               data: zod
@@ -71976,6 +74612,775 @@ export const postItemsSoupAstGroupedResponse = zod
                   .object({
                     data: zod
                       .object({
+                        properties: zod
+                          .array(
+                            zod
+                              .object({
+                                definition: zod
+                                  .object({
+                                    created_at: zod.iso.datetime({}),
+                                    data_type: zod
+                                      .enum([
+                                        'BOOLEAN',
+                                        'DATE',
+                                        'DATE_RANGE',
+                                        'NUMBER',
+                                        'STRING',
+                                        'SELECT_NUMBER',
+                                        'SELECT_STRING',
+                                        'TAG',
+                                        'ENTITY',
+                                        'LINK',
+                                      ])
+                                      .describe(
+                                        'Data type for property values, determining storage and validation.'
+                                      ),
+                                    display_name: zod.string(),
+                                    id: zod.uuid(),
+                                    is_metadata: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                      ),
+                                    is_multi_select: zod.boolean(),
+                                    is_system: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system property (stored in DB).'
+                                      ),
+                                    owner: zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['user']),
+                                            user_id: zod.string(),
+                                          })
+                                          .describe('User-scoped property.'),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['team']),
+                                            team_id: zod.uuid(),
+                                          })
+                                          .describe('Team-scoped property.'),
+                                        zod
+                                          .object({
+                                            database_id: zod.uuid(),
+                                            scope: zod.enum(['database']),
+                                          })
+                                          .describe(
+                                            'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                          ),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['system']),
+                                          })
+                                          .describe(
+                                            'System-owned property (no user, team, or database owner).'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                      ),
+                                    specific_entity_type: zod.union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'CALENDAR_EVENT',
+                                          'CALL_RECORD',
+                                          'CHANNEL',
+                                          'CHAT',
+                                          'COMPANY',
+                                          'DATABASE_ROW',
+                                          'CONTACT',
+                                          'DOCUMENT',
+                                          'INITIATIVE',
+                                          'PROJECT',
+                                          'TASK',
+                                          'THREAD',
+                                          'USER',
+                                        ])
+                                        .describe(
+                                          'Type of entity that can be referenced by entity properties.'
+                                        ),
+                                    ]),
+                                    updated_at: zod.iso.datetime({}),
+                                  })
+                                  .describe(
+                                    'Property definition model (service representation).'
+                                  ),
+                                id: zod
+                                  .uuid()
+                                  .describe(
+                                    'Globally unique id of the assignment attaching this property to an entity.'
+                                  ),
+                                value: zod
+                                  .union([
+                                    zod.null(),
+                                    zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Boolean']),
+                                            value: zod
+                                              .boolean()
+                                              .describe(
+                                                'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Number']),
+                                            value: zod
+                                              .number()
+                                              .describe(
+                                                'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['String']),
+                                            value: zod
+                                              .string()
+                                              .describe(
+                                                'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                          ),
+                                        zod
+                                          .object({
+                                            has_time: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              ),
+                                            type: zod.enum(['Date']),
+                                            value: zod.iso
+                                              .datetime({})
+                                              .describe(
+                                                'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['DateRange']),
+                                            value: zod
+                                              .object({
+                                                end: zod.iso
+                                                  .datetime({})
+                                                  .describe(
+                                                    'Where it ends; never before the start.'
+                                                  ),
+                                                start: zod.iso
+                                                  .datetime({})
+                                                  .describe('Where it starts.'),
+                                              })
+                                              .describe(
+                                                'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['SelectOption']),
+                                            value: zod
+                                              .array(zod.uuid())
+                                              .describe(
+                                                'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['EntityReference']),
+                                            value: zod
+                                              .array(
+                                                zod
+                                                  .object({
+                                                    entity_id: zod.string(),
+                                                    entity_type: zod
+                                                      .enum([
+                                                        'CALENDAR_EVENT',
+                                                        'CALL_RECORD',
+                                                        'CHANNEL',
+                                                        'CHAT',
+                                                        'COMPANY',
+                                                        'DATABASE_ROW',
+                                                        'CONTACT',
+                                                        'DOCUMENT',
+                                                        'INITIATIVE',
+                                                        'PROJECT',
+                                                        'TASK',
+                                                        'THREAD',
+                                                        'USER',
+                                                      ])
+                                                      .describe(
+                                                        'Type of entity that can be referenced by entity properties.'
+                                                      ),
+                                                    specific_message_id: zod
+                                                      .uuid()
+                                                      .nullish()
+                                                      .describe(
+                                                        'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                      ),
+                                                  })
+                                                  .describe(
+                                                    'Entity reference for entity-type property values.'
+                                                  )
+                                              )
+                                              .describe(
+                                                'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Link']),
+                                            value: zod
+                                              .array(zod.string())
+                                              .describe(
+                                                'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                      ),
+                                  ])
+                                  .optional(),
+                              })
+                              .describe(
+                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              )
+                          )
+                          .describe('Properties attached to the entity.'),
+                      })
+                      .describe(
+                        'Property fields that can be flattened into property-bearing Soup items.'
+                      )
+                      .and(
+                        zod.object({
+                          appearance: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  color: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'gray',
+                                          'red',
+                                          'tomato',
+                                          'orange',
+                                          'amber',
+                                          'yellow',
+                                          'green',
+                                          'teal',
+                                          'blue',
+                                          'indigo',
+                                          'purple',
+                                          'pink',
+                                        ])
+                                        .describe(
+                                          'Named tint keys from the shared tag color palette.'
+                                        ),
+                                    ])
+                                    .optional(),
+                                  icon: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .union([
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['macro']),
+                                              name: zod
+                                                .string()
+                                                .describe(
+                                                  'Catalog name without the SVG extension.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A stable name from Macro's original, distinct icon catalog."
+                                            ),
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['emoji']),
+                                              value: zod
+                                                .string()
+                                                .describe(
+                                                  'Unicode emoji text, not markup or a URL.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'A single native emoji, including skin-tone and joined sequences.'
+                                            ),
+                                        ])
+                                        .describe(
+                                          "The source of an entity's custom icon."
+                                        ),
+                                    ])
+                                    .optional(),
+                                })
+                                .describe(
+                                  "An entity's optional icon and tint overrides; absent values retain type defaults."
+                                ),
+                            ])
+                            .optional(),
+                          createdAt: zod.iso
+                            .datetime({})
+                            .describe('Creation timestamp.'),
+                          id: zod.uuid().describe('Database identifier.'),
+                          isHiddenInDrive: zod
+                            .boolean()
+                            .describe(
+                              'Whether a form kept out of Drive, such as a channel poll, writes to\nthis database, which then stays out of Drive with it.'
+                            ),
+                          name: zod.string().describe('Display name.'),
+                          ownerId: zod
+                            .string()
+                            .describe("The database's owner."),
+                          projectId: zod
+                            .uuid()
+                            .nullish()
+                            .describe('The folder the database is filed in.'),
+                          trashedAt: zod.iso
+                            .datetime({})
+                            .nullish()
+                            .describe(
+                              'When the database was moved to the trash.'
+                            ),
+                          updatedAt: zod.iso
+                            .datetime({})
+                            .describe('Last modification timestamp.'),
+                        })
+                      )
+                      .describe(
+                        'A Macro database in the Soup feed: a collection of tables, shared and\nfiled into folders like a document. Databases have no view history.'
+                      ),
+                    tag: zod.enum(['database']),
+                  })
+                  .describe('Macro database item.'),
+                zod
+                  .object({
+                    data: zod
+                      .object({
+                        properties: zod
+                          .array(
+                            zod
+                              .object({
+                                definition: zod
+                                  .object({
+                                    created_at: zod.iso.datetime({}),
+                                    data_type: zod
+                                      .enum([
+                                        'BOOLEAN',
+                                        'DATE',
+                                        'DATE_RANGE',
+                                        'NUMBER',
+                                        'STRING',
+                                        'SELECT_NUMBER',
+                                        'SELECT_STRING',
+                                        'TAG',
+                                        'ENTITY',
+                                        'LINK',
+                                      ])
+                                      .describe(
+                                        'Data type for property values, determining storage and validation.'
+                                      ),
+                                    display_name: zod.string(),
+                                    id: zod.uuid(),
+                                    is_metadata: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                      ),
+                                    is_multi_select: zod.boolean(),
+                                    is_system: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system property (stored in DB).'
+                                      ),
+                                    owner: zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['user']),
+                                            user_id: zod.string(),
+                                          })
+                                          .describe('User-scoped property.'),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['team']),
+                                            team_id: zod.uuid(),
+                                          })
+                                          .describe('Team-scoped property.'),
+                                        zod
+                                          .object({
+                                            database_id: zod.uuid(),
+                                            scope: zod.enum(['database']),
+                                          })
+                                          .describe(
+                                            'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                          ),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['system']),
+                                          })
+                                          .describe(
+                                            'System-owned property (no user, team, or database owner).'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                      ),
+                                    specific_entity_type: zod.union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'CALENDAR_EVENT',
+                                          'CALL_RECORD',
+                                          'CHANNEL',
+                                          'CHAT',
+                                          'COMPANY',
+                                          'DATABASE_ROW',
+                                          'CONTACT',
+                                          'DOCUMENT',
+                                          'INITIATIVE',
+                                          'PROJECT',
+                                          'TASK',
+                                          'THREAD',
+                                          'USER',
+                                        ])
+                                        .describe(
+                                          'Type of entity that can be referenced by entity properties.'
+                                        ),
+                                    ]),
+                                    updated_at: zod.iso.datetime({}),
+                                  })
+                                  .describe(
+                                    'Property definition model (service representation).'
+                                  ),
+                                id: zod
+                                  .uuid()
+                                  .describe(
+                                    'Globally unique id of the assignment attaching this property to an entity.'
+                                  ),
+                                value: zod
+                                  .union([
+                                    zod.null(),
+                                    zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Boolean']),
+                                            value: zod
+                                              .boolean()
+                                              .describe(
+                                                'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Number']),
+                                            value: zod
+                                              .number()
+                                              .describe(
+                                                'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['String']),
+                                            value: zod
+                                              .string()
+                                              .describe(
+                                                'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                          ),
+                                        zod
+                                          .object({
+                                            has_time: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              ),
+                                            type: zod.enum(['Date']),
+                                            value: zod.iso
+                                              .datetime({})
+                                              .describe(
+                                                'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['DateRange']),
+                                            value: zod
+                                              .object({
+                                                end: zod.iso
+                                                  .datetime({})
+                                                  .describe(
+                                                    'Where it ends; never before the start.'
+                                                  ),
+                                                start: zod.iso
+                                                  .datetime({})
+                                                  .describe('Where it starts.'),
+                                              })
+                                              .describe(
+                                                'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['SelectOption']),
+                                            value: zod
+                                              .array(zod.uuid())
+                                              .describe(
+                                                'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['EntityReference']),
+                                            value: zod
+                                              .array(
+                                                zod
+                                                  .object({
+                                                    entity_id: zod.string(),
+                                                    entity_type: zod
+                                                      .enum([
+                                                        'CALENDAR_EVENT',
+                                                        'CALL_RECORD',
+                                                        'CHANNEL',
+                                                        'CHAT',
+                                                        'COMPANY',
+                                                        'DATABASE_ROW',
+                                                        'CONTACT',
+                                                        'DOCUMENT',
+                                                        'INITIATIVE',
+                                                        'PROJECT',
+                                                        'TASK',
+                                                        'THREAD',
+                                                        'USER',
+                                                      ])
+                                                      .describe(
+                                                        'Type of entity that can be referenced by entity properties.'
+                                                      ),
+                                                    specific_message_id: zod
+                                                      .uuid()
+                                                      .nullish()
+                                                      .describe(
+                                                        'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                      ),
+                                                  })
+                                                  .describe(
+                                                    'Entity reference for entity-type property values.'
+                                                  )
+                                              )
+                                              .describe(
+                                                'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Link']),
+                                            value: zod
+                                              .array(zod.string())
+                                              .describe(
+                                                'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                      ),
+                                  ])
+                                  .optional(),
+                              })
+                              .describe(
+                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              )
+                          )
+                          .describe('Properties attached to the entity.'),
+                      })
+                      .describe(
+                        'Property fields that can be flattened into property-bearing Soup items.'
+                      )
+                      .and(
+                        zod.object({
+                          appearance: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  color: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'gray',
+                                          'red',
+                                          'tomato',
+                                          'orange',
+                                          'amber',
+                                          'yellow',
+                                          'green',
+                                          'teal',
+                                          'blue',
+                                          'indigo',
+                                          'purple',
+                                          'pink',
+                                        ])
+                                        .describe(
+                                          'Named tint keys from the shared tag color palette.'
+                                        ),
+                                    ])
+                                    .optional(),
+                                  icon: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .union([
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['macro']),
+                                              name: zod
+                                                .string()
+                                                .describe(
+                                                  'Catalog name without the SVG extension.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A stable name from Macro's original, distinct icon catalog."
+                                            ),
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['emoji']),
+                                              value: zod
+                                                .string()
+                                                .describe(
+                                                  'Unicode emoji text, not markup or a URL.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'A single native emoji, including skin-tone and joined sequences.'
+                                            ),
+                                        ])
+                                        .describe(
+                                          "The source of an entity's custom icon."
+                                        ),
+                                    ])
+                                    .optional(),
+                                })
+                                .describe(
+                                  "An entity's optional icon and tint overrides; absent values retain type defaults."
+                                ),
+                            ])
+                            .optional(),
+                          audience: zod
+                            .enum(['members', 'public'])
+                            .describe('Who may respond to a form.'),
+                          createdAt: zod.iso
+                            .datetime({})
+                            .describe('Creation timestamp.'),
+                          databaseId: zod
+                            .uuid()
+                            .describe(
+                              'The database its responses are written to.'
+                            ),
+                          description: zod
+                            .string()
+                            .describe(
+                              "The form's introduction, shown above its questions."
+                            ),
+                          id: zod.uuid().describe('Form identifier.'),
+                          isHiddenInDrive: zod
+                            .boolean()
+                            .describe(
+                              'Whether the form was made in passing, such as a channel poll, and\nstays out of Drive.'
+                            ),
+                          name: zod.string().describe('Display name.'),
+                          ownerId: zod.string().describe("The form's owner."),
+                          projectId: zod
+                            .uuid()
+                            .nullish()
+                            .describe('The folder the form is filed in.'),
+                          status: zod
+                            .enum(['open', 'closed'])
+                            .describe(
+                              'Whether a form takes responses, as its owner set it. A form also stops\ntaking them once its closing time passes.'
+                            ),
+                          tableId: zod
+                            .uuid()
+                            .describe(
+                              'The table its responses are written to.'
+                            ),
+                          trashedAt: zod.iso
+                            .datetime({})
+                            .nullish()
+                            .describe('When the form was moved to the trash.'),
+                          updatedAt: zod.iso
+                            .datetime({})
+                            .describe('Last modification timestamp.'),
+                        })
+                      )
+                      .describe(
+                        'A Macro form in the Soup feed: a questionnaire whose answers land as rows\nof one database table. Forms have no view history.'
+                      ),
+                    tag: zod.enum(['form']),
+                  })
+                  .describe('Macro form item.'),
+                zod
+                  .object({
+                    data: zod
+                      .object({
                         createdAt: zod.iso
                           .datetime({})
                           .describe('When the machine was paired.'),
@@ -76670,6 +80075,775 @@ export const postItemsSoupAstGroupedResponse = zod
                   .object({
                     data: zod
                       .object({
+                        properties: zod
+                          .array(
+                            zod
+                              .object({
+                                definition: zod
+                                  .object({
+                                    created_at: zod.iso.datetime({}),
+                                    data_type: zod
+                                      .enum([
+                                        'BOOLEAN',
+                                        'DATE',
+                                        'DATE_RANGE',
+                                        'NUMBER',
+                                        'STRING',
+                                        'SELECT_NUMBER',
+                                        'SELECT_STRING',
+                                        'TAG',
+                                        'ENTITY',
+                                        'LINK',
+                                      ])
+                                      .describe(
+                                        'Data type for property values, determining storage and validation.'
+                                      ),
+                                    display_name: zod.string(),
+                                    id: zod.uuid(),
+                                    is_metadata: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                      ),
+                                    is_multi_select: zod.boolean(),
+                                    is_system: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system property (stored in DB).'
+                                      ),
+                                    owner: zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['user']),
+                                            user_id: zod.string(),
+                                          })
+                                          .describe('User-scoped property.'),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['team']),
+                                            team_id: zod.uuid(),
+                                          })
+                                          .describe('Team-scoped property.'),
+                                        zod
+                                          .object({
+                                            database_id: zod.uuid(),
+                                            scope: zod.enum(['database']),
+                                          })
+                                          .describe(
+                                            'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                          ),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['system']),
+                                          })
+                                          .describe(
+                                            'System-owned property (no user, team, or database owner).'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                      ),
+                                    specific_entity_type: zod.union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'CALENDAR_EVENT',
+                                          'CALL_RECORD',
+                                          'CHANNEL',
+                                          'CHAT',
+                                          'COMPANY',
+                                          'DATABASE_ROW',
+                                          'CONTACT',
+                                          'DOCUMENT',
+                                          'INITIATIVE',
+                                          'PROJECT',
+                                          'TASK',
+                                          'THREAD',
+                                          'USER',
+                                        ])
+                                        .describe(
+                                          'Type of entity that can be referenced by entity properties.'
+                                        ),
+                                    ]),
+                                    updated_at: zod.iso.datetime({}),
+                                  })
+                                  .describe(
+                                    'Property definition model (service representation).'
+                                  ),
+                                id: zod
+                                  .uuid()
+                                  .describe(
+                                    'Globally unique id of the assignment attaching this property to an entity.'
+                                  ),
+                                value: zod
+                                  .union([
+                                    zod.null(),
+                                    zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Boolean']),
+                                            value: zod
+                                              .boolean()
+                                              .describe(
+                                                'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Number']),
+                                            value: zod
+                                              .number()
+                                              .describe(
+                                                'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['String']),
+                                            value: zod
+                                              .string()
+                                              .describe(
+                                                'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                          ),
+                                        zod
+                                          .object({
+                                            has_time: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              ),
+                                            type: zod.enum(['Date']),
+                                            value: zod.iso
+                                              .datetime({})
+                                              .describe(
+                                                'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['DateRange']),
+                                            value: zod
+                                              .object({
+                                                end: zod.iso
+                                                  .datetime({})
+                                                  .describe(
+                                                    'Where it ends; never before the start.'
+                                                  ),
+                                                start: zod.iso
+                                                  .datetime({})
+                                                  .describe('Where it starts.'),
+                                              })
+                                              .describe(
+                                                'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['SelectOption']),
+                                            value: zod
+                                              .array(zod.uuid())
+                                              .describe(
+                                                'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['EntityReference']),
+                                            value: zod
+                                              .array(
+                                                zod
+                                                  .object({
+                                                    entity_id: zod.string(),
+                                                    entity_type: zod
+                                                      .enum([
+                                                        'CALENDAR_EVENT',
+                                                        'CALL_RECORD',
+                                                        'CHANNEL',
+                                                        'CHAT',
+                                                        'COMPANY',
+                                                        'DATABASE_ROW',
+                                                        'CONTACT',
+                                                        'DOCUMENT',
+                                                        'INITIATIVE',
+                                                        'PROJECT',
+                                                        'TASK',
+                                                        'THREAD',
+                                                        'USER',
+                                                      ])
+                                                      .describe(
+                                                        'Type of entity that can be referenced by entity properties.'
+                                                      ),
+                                                    specific_message_id: zod
+                                                      .uuid()
+                                                      .nullish()
+                                                      .describe(
+                                                        'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                      ),
+                                                  })
+                                                  .describe(
+                                                    'Entity reference for entity-type property values.'
+                                                  )
+                                              )
+                                              .describe(
+                                                'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Link']),
+                                            value: zod
+                                              .array(zod.string())
+                                              .describe(
+                                                'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                      ),
+                                  ])
+                                  .optional(),
+                              })
+                              .describe(
+                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              )
+                          )
+                          .describe('Properties attached to the entity.'),
+                      })
+                      .describe(
+                        'Property fields that can be flattened into property-bearing Soup items.'
+                      )
+                      .and(
+                        zod.object({
+                          appearance: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  color: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'gray',
+                                          'red',
+                                          'tomato',
+                                          'orange',
+                                          'amber',
+                                          'yellow',
+                                          'green',
+                                          'teal',
+                                          'blue',
+                                          'indigo',
+                                          'purple',
+                                          'pink',
+                                        ])
+                                        .describe(
+                                          'Named tint keys from the shared tag color palette.'
+                                        ),
+                                    ])
+                                    .optional(),
+                                  icon: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .union([
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['macro']),
+                                              name: zod
+                                                .string()
+                                                .describe(
+                                                  'Catalog name without the SVG extension.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A stable name from Macro's original, distinct icon catalog."
+                                            ),
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['emoji']),
+                                              value: zod
+                                                .string()
+                                                .describe(
+                                                  'Unicode emoji text, not markup or a URL.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'A single native emoji, including skin-tone and joined sequences.'
+                                            ),
+                                        ])
+                                        .describe(
+                                          "The source of an entity's custom icon."
+                                        ),
+                                    ])
+                                    .optional(),
+                                })
+                                .describe(
+                                  "An entity's optional icon and tint overrides; absent values retain type defaults."
+                                ),
+                            ])
+                            .optional(),
+                          createdAt: zod.iso
+                            .datetime({})
+                            .describe('Creation timestamp.'),
+                          id: zod.uuid().describe('Database identifier.'),
+                          isHiddenInDrive: zod
+                            .boolean()
+                            .describe(
+                              'Whether a form kept out of Drive, such as a channel poll, writes to\nthis database, which then stays out of Drive with it.'
+                            ),
+                          name: zod.string().describe('Display name.'),
+                          ownerId: zod
+                            .string()
+                            .describe("The database's owner."),
+                          projectId: zod
+                            .uuid()
+                            .nullish()
+                            .describe('The folder the database is filed in.'),
+                          trashedAt: zod.iso
+                            .datetime({})
+                            .nullish()
+                            .describe(
+                              'When the database was moved to the trash.'
+                            ),
+                          updatedAt: zod.iso
+                            .datetime({})
+                            .describe('Last modification timestamp.'),
+                        })
+                      )
+                      .describe(
+                        'A Macro database in the Soup feed: a collection of tables, shared and\nfiled into folders like a document. Databases have no view history.'
+                      ),
+                    tag: zod.enum(['database']),
+                  })
+                  .describe('Macro database item.'),
+                zod
+                  .object({
+                    data: zod
+                      .object({
+                        properties: zod
+                          .array(
+                            zod
+                              .object({
+                                definition: zod
+                                  .object({
+                                    created_at: zod.iso.datetime({}),
+                                    data_type: zod
+                                      .enum([
+                                        'BOOLEAN',
+                                        'DATE',
+                                        'DATE_RANGE',
+                                        'NUMBER',
+                                        'STRING',
+                                        'SELECT_NUMBER',
+                                        'SELECT_STRING',
+                                        'TAG',
+                                        'ENTITY',
+                                        'LINK',
+                                      ])
+                                      .describe(
+                                        'Data type for property values, determining storage and validation.'
+                                      ),
+                                    display_name: zod.string(),
+                                    id: zod.uuid(),
+                                    is_metadata: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system-generated metadata property.\nNot stored in database - computed at service layer.'
+                                      ),
+                                    is_multi_select: zod.boolean(),
+                                    is_system: zod
+                                      .boolean()
+                                      .describe(
+                                        'Flag to indicate if this is a system property (stored in DB).'
+                                      ),
+                                    owner: zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['user']),
+                                            user_id: zod.string(),
+                                          })
+                                          .describe('User-scoped property.'),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['team']),
+                                            team_id: zod.uuid(),
+                                          })
+                                          .describe('Team-scoped property.'),
+                                        zod
+                                          .object({
+                                            database_id: zod.uuid(),
+                                            scope: zod.enum(['database']),
+                                          })
+                                          .describe(
+                                            'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                                          ),
+                                        zod
+                                          .object({
+                                            scope: zod.enum(['system']),
+                                          })
+                                          .describe(
+                                            'System-owned property (no user, team, or database owner).'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                                      ),
+                                    specific_entity_type: zod.union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'CALENDAR_EVENT',
+                                          'CALL_RECORD',
+                                          'CHANNEL',
+                                          'CHAT',
+                                          'COMPANY',
+                                          'DATABASE_ROW',
+                                          'CONTACT',
+                                          'DOCUMENT',
+                                          'INITIATIVE',
+                                          'PROJECT',
+                                          'TASK',
+                                          'THREAD',
+                                          'USER',
+                                        ])
+                                        .describe(
+                                          'Type of entity that can be referenced by entity properties.'
+                                        ),
+                                    ]),
+                                    updated_at: zod.iso.datetime({}),
+                                  })
+                                  .describe(
+                                    'Property definition model (service representation).'
+                                  ),
+                                id: zod
+                                  .uuid()
+                                  .describe(
+                                    'Globally unique id of the assignment attaching this property to an entity.'
+                                  ),
+                                value: zod
+                                  .union([
+                                    zod.null(),
+                                    zod
+                                      .union([
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Boolean']),
+                                            value: zod
+                                              .boolean()
+                                              .describe(
+                                                'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Boolean value\nSerializes as: {\"type\": \"Boolean\", \"value\": true}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Number']),
+                                            value: zod
+                                              .number()
+                                              .describe(
+                                                'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Numeric value\nSerializes as: {\"type\": \"Number\", \"value\": 42.5}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['String']),
+                                            value: zod
+                                              .string()
+                                              .describe(
+                                                'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                              ),
+                                          })
+                                          .describe(
+                                            'String value\nSerializes as: {\"type\": \"String\", \"value\": \"text\"}'
+                                          ),
+                                        zod
+                                          .object({
+                                            has_time: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
+                                              ),
+                                            type: zod.enum(['Date']),
+                                            value: zod.iso
+                                              .datetime({})
+                                              .describe(
+                                                'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date value, with or without a time of day\nSerializes as: {\"type\": \"Date\", \"value\": \"2025-01-01T00:00:00Z\"}, plus \"has_time\": true when a time was set'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['DateRange']),
+                                            value: zod
+                                              .object({
+                                                end: zod.iso
+                                                  .datetime({})
+                                                  .describe(
+                                                    'Where it ends; never before the start.'
+                                                  ),
+                                                start: zod.iso
+                                                  .datetime({})
+                                                  .describe('Where it starts.'),
+                                              })
+                                              .describe(
+                                                'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Date range value\nSerializes as: {\"type\": \"DateRange\", \"value\": {\"start\": \"2025-01-01T00:00:00Z\", \"end\": \"2025-01-31T00:00:00Z\"}}'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['SelectOption']),
+                                            value: zod
+                                              .array(zod.uuid())
+                                              .describe(
+                                                'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Select option(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"SelectOption\", \"value\": [\"uuid\"]} (length 0 or 1)\nMulti-select: {\"type\": \"SelectOption\", \"value\": [\"uuid1\", \"uuid2\", ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['EntityReference']),
+                                            value: zod
+                                              .array(
+                                                zod
+                                                  .object({
+                                                    entity_id: zod.string(),
+                                                    entity_type: zod
+                                                      .enum([
+                                                        'CALENDAR_EVENT',
+                                                        'CALL_RECORD',
+                                                        'CHANNEL',
+                                                        'CHAT',
+                                                        'COMPANY',
+                                                        'DATABASE_ROW',
+                                                        'CONTACT',
+                                                        'DOCUMENT',
+                                                        'INITIATIVE',
+                                                        'PROJECT',
+                                                        'TASK',
+                                                        'THREAD',
+                                                        'USER',
+                                                      ])
+                                                      .describe(
+                                                        'Type of entity that can be referenced by entity properties.'
+                                                      ),
+                                                    specific_message_id: zod
+                                                      .uuid()
+                                                      .nullish()
+                                                      .describe(
+                                                        'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                                      ),
+                                                  })
+                                                  .describe(
+                                                    'Entity reference for entity-type property values.'
+                                                  )
+                                              )
+                                              .describe(
+                                                'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Entity reference(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"EntityReference\", \"value\": [{...}]} (length 0 or 1)\nMulti-select: {\"type\": \"EntityReference\", \"value\": [{...}, {...}, ...]} (length 0+)'
+                                          ),
+                                        zod
+                                          .object({
+                                            type: zod.enum(['Link']),
+                                            value: zod
+                                              .array(zod.string())
+                                              .describe(
+                                                'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                              ),
+                                          })
+                                          .describe(
+                                            'Link value(s) - always an array (check is_multi_select to determine if single or multi)\nSingle-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\"]} (length 0 or 1)\nMulti-select: {\"type\": \"Link\", \"value\": [\"https:\/\/example.com\", \"https:\/\/other.com\"]} (length 0+)'
+                                          ),
+                                      ])
+                                      .describe(
+                                        'Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to\/from JSONB in the database.'
+                                      ),
+                                  ])
+                                  .optional(),
+                              })
+                              .describe(
+                                'A property attached to a Soup item.\n\nThis is a simplified representation that includes only the definition and value,\nomitting the entity property assignment metadata and options.'
+                              )
+                          )
+                          .describe('Properties attached to the entity.'),
+                      })
+                      .describe(
+                        'Property fields that can be flattened into property-bearing Soup items.'
+                      )
+                      .and(
+                        zod.object({
+                          appearance: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  color: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'gray',
+                                          'red',
+                                          'tomato',
+                                          'orange',
+                                          'amber',
+                                          'yellow',
+                                          'green',
+                                          'teal',
+                                          'blue',
+                                          'indigo',
+                                          'purple',
+                                          'pink',
+                                        ])
+                                        .describe(
+                                          'Named tint keys from the shared tag color palette.'
+                                        ),
+                                    ])
+                                    .optional(),
+                                  icon: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .union([
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['macro']),
+                                              name: zod
+                                                .string()
+                                                .describe(
+                                                  'Catalog name without the SVG extension.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A stable name from Macro's original, distinct icon catalog."
+                                            ),
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['emoji']),
+                                              value: zod
+                                                .string()
+                                                .describe(
+                                                  'Unicode emoji text, not markup or a URL.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'A single native emoji, including skin-tone and joined sequences.'
+                                            ),
+                                        ])
+                                        .describe(
+                                          "The source of an entity's custom icon."
+                                        ),
+                                    ])
+                                    .optional(),
+                                })
+                                .describe(
+                                  "An entity's optional icon and tint overrides; absent values retain type defaults."
+                                ),
+                            ])
+                            .optional(),
+                          audience: zod
+                            .enum(['members', 'public'])
+                            .describe('Who may respond to a form.'),
+                          createdAt: zod.iso
+                            .datetime({})
+                            .describe('Creation timestamp.'),
+                          databaseId: zod
+                            .uuid()
+                            .describe(
+                              'The database its responses are written to.'
+                            ),
+                          description: zod
+                            .string()
+                            .describe(
+                              "The form's introduction, shown above its questions."
+                            ),
+                          id: zod.uuid().describe('Form identifier.'),
+                          isHiddenInDrive: zod
+                            .boolean()
+                            .describe(
+                              'Whether the form was made in passing, such as a channel poll, and\nstays out of Drive.'
+                            ),
+                          name: zod.string().describe('Display name.'),
+                          ownerId: zod.string().describe("The form's owner."),
+                          projectId: zod
+                            .uuid()
+                            .nullish()
+                            .describe('The folder the form is filed in.'),
+                          status: zod
+                            .enum(['open', 'closed'])
+                            .describe(
+                              'Whether a form takes responses, as its owner set it. A form also stops\ntaking them once its closing time passes.'
+                            ),
+                          tableId: zod
+                            .uuid()
+                            .describe(
+                              'The table its responses are written to.'
+                            ),
+                          trashedAt: zod.iso
+                            .datetime({})
+                            .nullish()
+                            .describe('When the form was moved to the trash.'),
+                          updatedAt: zod.iso
+                            .datetime({})
+                            .describe('Last modification timestamp.'),
+                        })
+                      )
+                      .describe(
+                        'A Macro form in the Soup feed: a questionnaire whose answers land as rows\nof one database table. Forms have no view history.'
+                      ),
+                    tag: zod.enum(['form']),
+                  })
+                  .describe('Macro form item.'),
+                zod
+                  .object({
+                    data: zod
+                      .object({
                         createdAt: zod.iso
                           .datetime({})
                           .describe('When the machine was paired.'),
@@ -81308,9 +85482,15 @@ export const passwordsAgentSearchResponse = zod
                 zod
                   .object({
                     hosts: zod
-                      .array(zod.string())
+                      .array(
+                        zod
+                          .string()
+                          .describe(
+                            'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                          )
+                      )
                       .describe(
-                        'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                        'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                       ),
                     scheme: zod
                       .union([
@@ -81322,7 +85502,7 @@ export const passwordsAgentSearchResponse = zod
                             header: zod
                               .string()
                               .describe(
-                                'The value as the whole value of this header, for example `X-Api-Key`.'
+                                'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                               ),
                           })
                           .describe(
@@ -81334,7 +85514,7 @@ export const passwordsAgentSearchResponse = zod
                       ),
                   })
                   .describe(
-                    "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+                    "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
                   ),
               ])
               .optional(),
@@ -81447,9 +85627,15 @@ export const passwordsAgentCreateBody = zod
         zod
           .object({
             hosts: zod
-              .array(zod.string())
+              .array(
+                zod
+                  .string()
+                  .describe(
+                    'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                  )
+              )
               .describe(
-                'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
               ),
             scheme: zod
               .union([
@@ -81461,7 +85647,7 @@ export const passwordsAgentCreateBody = zod
                     header: zod
                       .string()
                       .describe(
-                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                        'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                       ),
                   })
                   .describe(
@@ -81473,7 +85659,7 @@ export const passwordsAgentCreateBody = zod
               ),
           })
           .describe(
-            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
           ),
       ])
       .optional(),
@@ -81530,9 +85716,15 @@ export const passwordsAgentCreateResponse = zod
             zod
               .object({
                 hosts: zod
-                  .array(zod.string())
+                  .array(
+                    zod
+                      .string()
+                      .describe(
+                        'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                      )
+                  )
                   .describe(
-                    'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                    'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                   ),
                 scheme: zod
                   .union([
@@ -81544,7 +85736,7 @@ export const passwordsAgentCreateResponse = zod
                         header: zod
                           .string()
                           .describe(
-                            'The value as the whole value of this header, for example `X-Api-Key`.'
+                            'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                           ),
                       })
                       .describe(
@@ -81556,7 +85748,7 @@ export const passwordsAgentCreateResponse = zod
                   ),
               })
               .describe(
-                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
               ),
           ])
           .optional(),
@@ -81686,9 +85878,15 @@ export const passwordsAgentUpdateBody = zod
         zod
           .object({
             hosts: zod
-              .array(zod.string())
+              .array(
+                zod
+                  .string()
+                  .describe(
+                    'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                  )
+              )
               .describe(
-                'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
               ),
             scheme: zod
               .union([
@@ -81700,7 +85898,7 @@ export const passwordsAgentUpdateBody = zod
                     header: zod
                       .string()
                       .describe(
-                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                        'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                       ),
                   })
                   .describe(
@@ -81712,7 +85910,7 @@ export const passwordsAgentUpdateBody = zod
               ),
           })
           .describe(
-            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
           ),
       ])
       .optional(),
@@ -81769,9 +85967,15 @@ export const passwordsAgentUpdateResponse = zod
             zod
               .object({
                 hosts: zod
-                  .array(zod.string())
+                  .array(
+                    zod
+                      .string()
+                      .describe(
+                        'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                      )
+                  )
                   .describe(
-                    'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                    'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                   ),
                 scheme: zod
                   .union([
@@ -81783,7 +85987,7 @@ export const passwordsAgentUpdateResponse = zod
                         header: zod
                           .string()
                           .describe(
-                            'The value as the whole value of this header, for example `X-Api-Key`.'
+                            'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                           ),
                       })
                       .describe(
@@ -81795,7 +85999,7 @@ export const passwordsAgentUpdateResponse = zod
                   ),
               })
               .describe(
-                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+                "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
               ),
           ])
           .optional(),
@@ -82022,9 +86226,15 @@ export const passwordsAgentFetchCredentialBody = zod
         zod
           .object({
             hosts: zod
-              .array(zod.string())
+              .array(
+                zod
+                  .string()
+                  .describe(
+                    'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                  )
+              )
               .describe(
-                'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
               ),
             scheme: zod
               .union([
@@ -82036,7 +86246,7 @@ export const passwordsAgentFetchCredentialBody = zod
                     header: zod
                       .string()
                       .describe(
-                        'The value as the whole value of this header, for example `X-Api-Key`.'
+                        'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                       ),
                   })
                   .describe(
@@ -82048,7 +86258,7 @@ export const passwordsAgentFetchCredentialBody = zod
               ),
           })
           .describe(
-            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+            "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
           ),
       ])
       .optional(),
@@ -82060,9 +86270,15 @@ export const passwordsAgentFetchCredentialResponse = zod
     use: zod
       .object({
         hosts: zod
-          .array(zod.string())
+          .array(
+            zod
+              .string()
+              .describe(
+                'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+              )
+          )
           .describe(
-            'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+            'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
           ),
         scheme: zod
           .union([
@@ -82072,7 +86288,7 @@ export const passwordsAgentFetchCredentialResponse = zod
                 header: zod
                   .string()
                   .describe(
-                    'The value as the whole value of this header, for example `X-Api-Key`.'
+                    'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                   ),
               })
               .describe(
@@ -82084,7 +86300,7 @@ export const passwordsAgentFetchCredentialResponse = zod
           ),
       })
       .describe(
-        "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+        "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
       ),
     value: zod
       .string()
@@ -82121,9 +86337,9 @@ export const passwordsAgentDiscloseBody = zod
       .nullish()
       .describe('When given, the committed version must match.'),
     purpose: zod
-      .enum(['copy'])
+      .enum(['copy', 'request_header'])
       .describe(
-        'Accepted disclosure intent. Typing is a later additive value.'
+        "Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value."
       ),
     selector: zod
       .union([
@@ -82230,9 +86446,9 @@ export const passwordsAgentTotpCodeHeader = zod.object({
 export const passwordsAgentTotpCodeBody = zod
   .object({
     purpose: zod
-      .enum(['copy'])
+      .enum(['copy', 'request_header'])
       .describe(
-        'Accepted disclosure intent. Typing is a later additive value.'
+        "Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value."
       ),
   })
   .describe('Verification-code request.');
@@ -82289,6 +86505,12 @@ export const passwordsAgentAccessRequestsQueryParams = zod.object({
     .nullish()
     .describe(
       "Managed item: list every agent's access to it instead of the pending queue."
+    ),
+  agentAccountId: zod
+    .string()
+    .nullish()
+    .describe(
+      'Agent account: list its pending requests and current access on every\nitem the caller may manage instead of the pending queue. Not with\n`itemId`; the cursor is then an item id.'
     ),
   limit: zod.string().nullish().describe('Page size, 1 to 100; default 50.'),
   cursor: zod.string().nullish().describe('Cursor from the previous page.'),
@@ -82867,9 +87089,15 @@ export const passwordsListResponseItem = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -82881,7 +87109,7 @@ export const passwordsListResponseItem = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -82893,7 +87121,7 @@ export const passwordsListResponseItem = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83080,9 +87308,15 @@ export const passwordsCreateResponse = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83094,7 +87328,7 @@ export const passwordsCreateResponse = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83106,7 +87340,7 @@ export const passwordsCreateResponse = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83219,9 +87453,15 @@ export const passwordsMatchResponseItem = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83233,7 +87473,7 @@ export const passwordsMatchResponseItem = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83245,7 +87485,7 @@ export const passwordsMatchResponseItem = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83343,9 +87583,15 @@ export const passwordsDetailResponse = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83357,7 +87603,7 @@ export const passwordsDetailResponse = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83369,7 +87615,7 @@ export const passwordsDetailResponse = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83556,9 +87802,15 @@ export const passwordsUpdateResponse = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83570,7 +87822,7 @@ export const passwordsUpdateResponse = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83582,7 +87834,7 @@ export const passwordsUpdateResponse = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -83730,9 +87982,15 @@ export const passwordsPatchResponse = zod
           zod
             .object({
               hosts: zod
-                .array(zod.string())
+                .array(
+                  zod
+                    .string()
+                    .describe(
+                      'A lower-cased DNS hostname of at least two labels, optionally behind one\n`\*.` label. The last label must contain a letter, so IP addresses fail.\nChecked when it is built or deserialized.'
+                    )
+                )
                 .describe(
-                  'One to five https hostnames, each exact (`slack.com`) or with one\nleading wildcard label (`\*.slack.com`). Lower-cased; no scheme, port,\npath or IP address.'
+                  'One to five distinct https hostnames, each exact (`example.com`) or with\none leading wildcard label (`\*.example.com`). Lower-cased; no scheme,\nport, path or IP address.'
                 ),
               scheme: zod
                 .union([
@@ -83744,7 +88002,7 @@ export const passwordsPatchResponse = zod
                       header: zod
                         .string()
                         .describe(
-                          'The value as the whole value of this header, for example `X-Api-Key`.'
+                          'An HTTP token header name that neither frames nor routes the request.\nChecked when it is built or deserialized.'
                         ),
                     })
                     .describe(
@@ -83756,7 +88014,7 @@ export const passwordsPatchResponse = zod
                 ),
             })
             .describe(
-              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it."
+              "Where and how an item's value may be sent when an agent uses it as a\ncredential. Pinned once per item; agents cannot change it. Every value is\nvalid: it is checked whenever it is deserialized or built."
             ),
         ])
         .optional(),
@@ -84697,6 +88955,4250 @@ export const removePinHandlerResponse = zod.object({
     success: zod.boolean().describe('Indicates if the request was successful'),
   }),
   error: zod.boolean().describe('Indicates if an error occurred'),
+});
+
+export const listProjectTemplatesQueryParams = zod.object({
+  teamId: zod.uuid().optional(),
+  after: zod.uuid().optional(),
+});
+
+export const listProjectTemplatesResponseConfigurationDatesDueDaysMin = -3660;
+export const listProjectTemplatesResponseConfigurationDatesDueDaysMax = 3660;
+
+export const listProjectTemplatesResponseConfigurationDatesStartDaysMin = -3660;
+export const listProjectTemplatesResponseConfigurationDatesStartDaysMax = 3660;
+
+export const listProjectTemplatesResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMin =
+  -3660;
+export const listProjectTemplatesResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMax = 3660;
+
+export const listProjectTemplatesResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMin =
+  -3660;
+export const listProjectTemplatesResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMax = 3660;
+
+export const listProjectTemplatesResponseItem = zod
+  .object({
+    canManage: zod
+      .boolean()
+      .describe(
+        'Whether the current viewer can update or delete the template.'
+      ),
+    configuration: zod
+      .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                listProjectTemplatesResponseConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                listProjectTemplatesResponseConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                listProjectTemplatesResponseConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                listProjectTemplatesResponseConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
+        defaults: zod
+          .array(
+            zod
+              .object({
+                propertyId: zod
+                  .uuid()
+                  .describe('Definition that receives the default.'),
+                value: zod
+                  .union([
+                    zod
+                      .object({
+                        type: zod.enum(['boolean']),
+                        value: zod.boolean(),
+                      })
+                      .describe('Boolean true\/false value'),
+                    zod
+                      .object({
+                        has_time: zod.boolean().optional(),
+                        type: zod.enum(['date']),
+                        value: zod.iso.datetime({}),
+                      })
+                      .describe(
+                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['date_range']),
+                        value: zod
+                          .object({
+                            end: zod.iso
+                              .datetime({})
+                              .describe(
+                                'Where it ends; never before the start.'
+                              ),
+                            start: zod.iso
+                              .datetime({})
+                              .describe('Where it starts.'),
+                          })
+                          .describe(
+                            'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                          ),
+                      })
+                      .describe('Date range value'),
+                    zod
+                      .object({
+                        type: zod.enum(['number']),
+                        value: zod.number(),
+                      })
+                      .describe('Numeric value'),
+                    zod
+                      .object({
+                        type: zod.enum(['string']),
+                        value: zod.string(),
+                      })
+                      .describe('String\/text value'),
+                    zod
+                      .object({
+                        option_id: zod.uuid(),
+                        type: zod.enum(['select_option']),
+                      })
+                      .describe(
+                        'Select option by ID (for select-type properties)'
+                      ),
+                    zod
+                      .object({
+                        option_ids: zod.array(zod.uuid()),
+                        type: zod.enum(['multi_select_option']),
+                      })
+                      .describe(
+                        'Multiple select options by ID (for multi-select properties)'
+                      ),
+                    zod
+                      .object({
+                        reference: zod
+                          .object({
+                            entity_id: zod.string(),
+                            entity_type: zod
+                              .enum([
+                                'CALENDAR_EVENT',
+                                'CALL_RECORD',
+                                'CHANNEL',
+                                'CHAT',
+                                'COMPANY',
+                                'DATABASE_ROW',
+                                'CONTACT',
+                                'DOCUMENT',
+                                'INITIATIVE',
+                                'PROJECT',
+                                'TASK',
+                                'THREAD',
+                                'USER',
+                              ])
+                              .describe(
+                                'Type of entity that can be referenced by entity properties.'
+                              ),
+                            specific_message_id: zod
+                              .uuid()
+                              .nullish()
+                              .describe(
+                                'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                              ),
+                          })
+                          .describe(
+                            'Entity reference for entity-type property values.'
+                          ),
+                        type: zod.enum(['entity_reference']),
+                      })
+                      .describe('Entity reference'),
+                    zod
+                      .object({
+                        references: zod.array(
+                          zod
+                            .object({
+                              entity_id: zod.string(),
+                              entity_type: zod
+                                .enum([
+                                  'CALENDAR_EVENT',
+                                  'CALL_RECORD',
+                                  'CHANNEL',
+                                  'CHAT',
+                                  'COMPANY',
+                                  'DATABASE_ROW',
+                                  'CONTACT',
+                                  'DOCUMENT',
+                                  'INITIATIVE',
+                                  'PROJECT',
+                                  'TASK',
+                                  'THREAD',
+                                  'USER',
+                                ])
+                                .describe(
+                                  'Type of entity that can be referenced by entity properties.'
+                                ),
+                              specific_message_id: zod
+                                .uuid()
+                                .nullish()
+                                .describe(
+                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                ),
+                            })
+                            .describe(
+                              'Entity reference for entity-type property values.'
+                            )
+                        ),
+                        type: zod.enum(['multi_entity_reference']),
+                      })
+                      .describe(
+                        'Multiple entity references (for multi-select entity properties)'
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['link']),
+                        url: zod.string(),
+                      })
+                      .describe('Link value'),
+                    zod
+                      .object({
+                        type: zod.enum(['multi_link']),
+                        urls: zod.array(zod.string()),
+                      })
+                      .describe(
+                        'Multiple link values (for multi-select link properties)'
+                      ),
+                  ])
+                  .describe(
+                    'Type-safe enum for setting entity property values - provides compile-time validation.'
+                  ),
+              })
+              .describe(
+                "A reusable default using the task creation property's existing value contract."
+              )
+          )
+          .optional()
+          .describe('Defaults for selected fields only.'),
+        descriptionMarkdown: zod
+          .string()
+          .describe(
+            'Markdown inserted only when the current description is blank.'
+          ),
+        propertyIds: zod
+          .array(zod.uuid())
+          .describe(
+            'Visible definition IDs, including fields without a default value.'
+          ),
+        shareWithTeam: zod
+          .boolean()
+          .nullish()
+          .describe(
+            'Default project sharing, independent of template ownership.'
+          ),
+        starterTasks: zod
+          .array(
+            zod
+              .object({
+                assignee: zod
+                  .union([
+                    zod
+                      .object({
+                        kind: zod.enum(['unassigned']),
+                      })
+                      .describe('Leave the new task unassigned.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['lead']),
+                      })
+                      .describe('Use the lead selected for the new project.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['person']),
+                        user_id: zod
+                          .string()
+                          .describe("Fixed assignee's user ID."),
+                      })
+                      .describe('Assign a particular person.'),
+                  ])
+                  .describe(
+                    'Task assignee resolved against the project lead at creation.'
+                  ),
+                configuration: zod
+                  .object({
+                    dates: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            due: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            listProjectTemplatesResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMin
+                                          )
+                                          .max(
+                                            listProjectTemplatesResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                            start: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            listProjectTemplatesResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMin
+                                          )
+                                          .max(
+                                            listProjectTemplatesResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            'Start and due defaults. Absence of this object preserves legacy date properties.'
+                          ),
+                      ])
+                      .optional(),
+                    defaults: zod
+                      .array(
+                        zod
+                          .object({
+                            propertyId: zod
+                              .uuid()
+                              .describe(
+                                'Definition that receives the default.'
+                              ),
+                            value: zod
+                              .union([
+                                zod
+                                  .object({
+                                    type: zod.enum(['boolean']),
+                                    value: zod.boolean(),
+                                  })
+                                  .describe('Boolean true\/false value'),
+                                zod
+                                  .object({
+                                    has_time: zod.boolean().optional(),
+                                    type: zod.enum(['date']),
+                                    value: zod.iso.datetime({}),
+                                  })
+                                  .describe(
+                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['date_range']),
+                                    value: zod
+                                      .object({
+                                        end: zod.iso
+                                          .datetime({})
+                                          .describe(
+                                            'Where it ends; never before the start.'
+                                          ),
+                                        start: zod.iso
+                                          .datetime({})
+                                          .describe('Where it starts.'),
+                                      })
+                                      .describe(
+                                        'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                      ),
+                                  })
+                                  .describe('Date range value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['number']),
+                                    value: zod.number(),
+                                  })
+                                  .describe('Numeric value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['string']),
+                                    value: zod.string(),
+                                  })
+                                  .describe('String\/text value'),
+                                zod
+                                  .object({
+                                    option_id: zod.uuid(),
+                                    type: zod.enum(['select_option']),
+                                  })
+                                  .describe(
+                                    'Select option by ID (for select-type properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    option_ids: zod.array(zod.uuid()),
+                                    type: zod.enum(['multi_select_option']),
+                                  })
+                                  .describe(
+                                    'Multiple select options by ID (for multi-select properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    reference: zod
+                                      .object({
+                                        entity_id: zod.string(),
+                                        entity_type: zod
+                                          .enum([
+                                            'CALENDAR_EVENT',
+                                            'CALL_RECORD',
+                                            'CHANNEL',
+                                            'CHAT',
+                                            'COMPANY',
+                                            'DATABASE_ROW',
+                                            'CONTACT',
+                                            'DOCUMENT',
+                                            'INITIATIVE',
+                                            'PROJECT',
+                                            'TASK',
+                                            'THREAD',
+                                            'USER',
+                                          ])
+                                          .describe(
+                                            'Type of entity that can be referenced by entity properties.'
+                                          ),
+                                        specific_message_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'Entity reference for entity-type property values.'
+                                      ),
+                                    type: zod.enum(['entity_reference']),
+                                  })
+                                  .describe('Entity reference'),
+                                zod
+                                  .object({
+                                    references: zod.array(
+                                      zod
+                                        .object({
+                                          entity_id: zod.string(),
+                                          entity_type: zod
+                                            .enum([
+                                              'CALENDAR_EVENT',
+                                              'CALL_RECORD',
+                                              'CHANNEL',
+                                              'CHAT',
+                                              'COMPANY',
+                                              'DATABASE_ROW',
+                                              'CONTACT',
+                                              'DOCUMENT',
+                                              'INITIATIVE',
+                                              'PROJECT',
+                                              'TASK',
+                                              'THREAD',
+                                              'USER',
+                                            ])
+                                            .describe(
+                                              'Type of entity that can be referenced by entity properties.'
+                                            ),
+                                          specific_message_id: zod
+                                            .uuid()
+                                            .nullish()
+                                            .describe(
+                                              'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                            ),
+                                        })
+                                        .describe(
+                                          'Entity reference for entity-type property values.'
+                                        )
+                                    ),
+                                    type: zod.enum(['multi_entity_reference']),
+                                  })
+                                  .describe(
+                                    'Multiple entity references (for multi-select entity properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['link']),
+                                    url: zod.string(),
+                                  })
+                                  .describe('Link value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['multi_link']),
+                                    urls: zod.array(zod.string()),
+                                  })
+                                  .describe(
+                                    'Multiple link values (for multi-select link properties)'
+                                  ),
+                              ])
+                              .describe(
+                                'Type-safe enum for setting entity property values - provides compile-time validation.'
+                              ),
+                          })
+                          .describe(
+                            "A reusable default using the task creation property's existing value contract."
+                          )
+                      )
+                      .optional()
+                      .describe('Defaults for selected fields only.'),
+                    descriptionMarkdown: zod
+                      .string()
+                      .describe(
+                        'Markdown inserted only when the current description is blank.'
+                      ),
+                    propertyIds: zod
+                      .array(zod.uuid())
+                      .describe(
+                        'Visible definition IDs, including fields without a default value.'
+                      ),
+                    shareWithTeam: zod
+                      .boolean()
+                      .nullish()
+                      .describe(
+                        'Default task sharing, independent of template ownership; absence preserves the current choice.'
+                      ),
+                    title: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Default task title, separate from the template name; absence leaves the task untitled.'
+                      ),
+                  })
+                  .describe(
+                    'Selected fields, optional task title and sharing defaults, and description Markdown.'
+                  ),
+                taskTemplateId: zod
+                  .uuid()
+                  .nullish()
+                  .describe(
+                    'Referenced task template, resolved during creation; inline fields are the fallback.'
+                  ),
+              })
+              .describe(
+                'One ordered snapshot with an optional task-template reference.'
+              )
+          )
+          .optional()
+          .describe('Ordered tasks created when the template is applied.'),
+        title: zod
+          .string()
+          .nullish()
+          .describe('Default project name, separate from the template name.'),
+      })
+      .describe('Project fields and ordered starter task blueprints.'),
+    createdAt: zod.iso.datetime({}).describe('Creation time.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe('Original creator; cleared when that account is deleted.'),
+    id: zod.uuid().describe('Stable template ID.'),
+    name: zod.string().describe('User-supplied template name.'),
+    revision: zod
+      .number()
+      .describe('Positive revision used for conditional updates and deletes.'),
+    teamId: zod
+      .uuid()
+      .nullish()
+      .describe('Owning team; absent for personal templates.'),
+    updatedAt: zod.iso.datetime({}).describe('Last content update time.'),
+    userId: zod
+      .string()
+      .nullish()
+      .describe('Personal owner; absent for team-owned templates.'),
+  })
+  .describe(
+    'A personal or team-owned template with viewer-specific management capability.'
+  );
+export const listProjectTemplatesResponse = zod.array(
+  listProjectTemplatesResponseItem
+);
+
+export const createProjectTemplateBodyConfigurationDatesDueDaysMin = -3660;
+export const createProjectTemplateBodyConfigurationDatesDueDaysMax = 3660;
+
+export const createProjectTemplateBodyConfigurationDatesStartDaysMin = -3660;
+export const createProjectTemplateBodyConfigurationDatesStartDaysMax = 3660;
+
+export const createProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesDueDaysMin =
+  -3660;
+export const createProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesDueDaysMax = 3660;
+
+export const createProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesStartDaysMin =
+  -3660;
+export const createProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesStartDaysMax = 3660;
+
+export const createProjectTemplateBody = zod
+  .object({
+    configuration: zod
+      .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                createProjectTemplateBodyConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                createProjectTemplateBodyConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                createProjectTemplateBodyConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                createProjectTemplateBodyConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
+        defaults: zod
+          .array(
+            zod
+              .object({
+                propertyId: zod
+                  .uuid()
+                  .describe('Definition that receives the default.'),
+                value: zod
+                  .union([
+                    zod
+                      .object({
+                        type: zod.enum(['boolean']),
+                        value: zod.boolean(),
+                      })
+                      .describe('Boolean true\/false value'),
+                    zod
+                      .object({
+                        has_time: zod.boolean().optional(),
+                        type: zod.enum(['date']),
+                        value: zod.iso.datetime({}),
+                      })
+                      .describe(
+                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['date_range']),
+                        value: zod
+                          .object({
+                            end: zod.iso
+                              .datetime({})
+                              .describe(
+                                'Where it ends; never before the start.'
+                              ),
+                            start: zod.iso
+                              .datetime({})
+                              .describe('Where it starts.'),
+                          })
+                          .describe(
+                            'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                          ),
+                      })
+                      .describe('Date range value'),
+                    zod
+                      .object({
+                        type: zod.enum(['number']),
+                        value: zod.number(),
+                      })
+                      .describe('Numeric value'),
+                    zod
+                      .object({
+                        type: zod.enum(['string']),
+                        value: zod.string(),
+                      })
+                      .describe('String\/text value'),
+                    zod
+                      .object({
+                        option_id: zod.uuid(),
+                        type: zod.enum(['select_option']),
+                      })
+                      .describe(
+                        'Select option by ID (for select-type properties)'
+                      ),
+                    zod
+                      .object({
+                        option_ids: zod.array(zod.uuid()),
+                        type: zod.enum(['multi_select_option']),
+                      })
+                      .describe(
+                        'Multiple select options by ID (for multi-select properties)'
+                      ),
+                    zod
+                      .object({
+                        reference: zod
+                          .object({
+                            entity_id: zod.string(),
+                            entity_type: zod
+                              .enum([
+                                'CALENDAR_EVENT',
+                                'CALL_RECORD',
+                                'CHANNEL',
+                                'CHAT',
+                                'COMPANY',
+                                'DATABASE_ROW',
+                                'CONTACT',
+                                'DOCUMENT',
+                                'INITIATIVE',
+                                'PROJECT',
+                                'TASK',
+                                'THREAD',
+                                'USER',
+                              ])
+                              .describe(
+                                'Type of entity that can be referenced by entity properties.'
+                              ),
+                            specific_message_id: zod
+                              .uuid()
+                              .nullish()
+                              .describe(
+                                'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                              ),
+                          })
+                          .describe(
+                            'Entity reference for entity-type property values.'
+                          ),
+                        type: zod.enum(['entity_reference']),
+                      })
+                      .describe('Entity reference'),
+                    zod
+                      .object({
+                        references: zod.array(
+                          zod
+                            .object({
+                              entity_id: zod.string(),
+                              entity_type: zod
+                                .enum([
+                                  'CALENDAR_EVENT',
+                                  'CALL_RECORD',
+                                  'CHANNEL',
+                                  'CHAT',
+                                  'COMPANY',
+                                  'DATABASE_ROW',
+                                  'CONTACT',
+                                  'DOCUMENT',
+                                  'INITIATIVE',
+                                  'PROJECT',
+                                  'TASK',
+                                  'THREAD',
+                                  'USER',
+                                ])
+                                .describe(
+                                  'Type of entity that can be referenced by entity properties.'
+                                ),
+                              specific_message_id: zod
+                                .uuid()
+                                .nullish()
+                                .describe(
+                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                ),
+                            })
+                            .describe(
+                              'Entity reference for entity-type property values.'
+                            )
+                        ),
+                        type: zod.enum(['multi_entity_reference']),
+                      })
+                      .describe(
+                        'Multiple entity references (for multi-select entity properties)'
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['link']),
+                        url: zod.string(),
+                      })
+                      .describe('Link value'),
+                    zod
+                      .object({
+                        type: zod.enum(['multi_link']),
+                        urls: zod.array(zod.string()),
+                      })
+                      .describe(
+                        'Multiple link values (for multi-select link properties)'
+                      ),
+                  ])
+                  .describe(
+                    'Type-safe enum for setting entity property values - provides compile-time validation.'
+                  ),
+              })
+              .describe(
+                "A reusable default using the task creation property's existing value contract."
+              )
+          )
+          .optional()
+          .describe('Defaults for selected fields only.'),
+        descriptionMarkdown: zod
+          .string()
+          .describe(
+            'Markdown inserted only when the current description is blank.'
+          ),
+        propertyIds: zod
+          .array(zod.uuid())
+          .describe(
+            'Visible definition IDs, including fields without a default value.'
+          ),
+        shareWithTeam: zod
+          .boolean()
+          .nullish()
+          .describe(
+            'Default project sharing, independent of template ownership.'
+          ),
+        starterTasks: zod
+          .array(
+            zod
+              .object({
+                assignee: zod
+                  .union([
+                    zod
+                      .object({
+                        kind: zod.enum(['unassigned']),
+                      })
+                      .describe('Leave the new task unassigned.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['lead']),
+                      })
+                      .describe('Use the lead selected for the new project.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['person']),
+                        user_id: zod
+                          .string()
+                          .describe("Fixed assignee's user ID."),
+                      })
+                      .describe('Assign a particular person.'),
+                  ])
+                  .describe(
+                    'Task assignee resolved against the project lead at creation.'
+                  ),
+                configuration: zod
+                  .object({
+                    dates: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            due: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            createProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesDueDaysMin
+                                          )
+                                          .max(
+                                            createProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesDueDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                            start: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            createProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesStartDaysMin
+                                          )
+                                          .max(
+                                            createProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesStartDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            'Start and due defaults. Absence of this object preserves legacy date properties.'
+                          ),
+                      ])
+                      .optional(),
+                    defaults: zod
+                      .array(
+                        zod
+                          .object({
+                            propertyId: zod
+                              .uuid()
+                              .describe(
+                                'Definition that receives the default.'
+                              ),
+                            value: zod
+                              .union([
+                                zod
+                                  .object({
+                                    type: zod.enum(['boolean']),
+                                    value: zod.boolean(),
+                                  })
+                                  .describe('Boolean true\/false value'),
+                                zod
+                                  .object({
+                                    has_time: zod.boolean().optional(),
+                                    type: zod.enum(['date']),
+                                    value: zod.iso.datetime({}),
+                                  })
+                                  .describe(
+                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['date_range']),
+                                    value: zod
+                                      .object({
+                                        end: zod.iso
+                                          .datetime({})
+                                          .describe(
+                                            'Where it ends; never before the start.'
+                                          ),
+                                        start: zod.iso
+                                          .datetime({})
+                                          .describe('Where it starts.'),
+                                      })
+                                      .describe(
+                                        'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                      ),
+                                  })
+                                  .describe('Date range value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['number']),
+                                    value: zod.number(),
+                                  })
+                                  .describe('Numeric value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['string']),
+                                    value: zod.string(),
+                                  })
+                                  .describe('String\/text value'),
+                                zod
+                                  .object({
+                                    option_id: zod.uuid(),
+                                    type: zod.enum(['select_option']),
+                                  })
+                                  .describe(
+                                    'Select option by ID (for select-type properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    option_ids: zod.array(zod.uuid()),
+                                    type: zod.enum(['multi_select_option']),
+                                  })
+                                  .describe(
+                                    'Multiple select options by ID (for multi-select properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    reference: zod
+                                      .object({
+                                        entity_id: zod.string(),
+                                        entity_type: zod
+                                          .enum([
+                                            'CALENDAR_EVENT',
+                                            'CALL_RECORD',
+                                            'CHANNEL',
+                                            'CHAT',
+                                            'COMPANY',
+                                            'DATABASE_ROW',
+                                            'CONTACT',
+                                            'DOCUMENT',
+                                            'INITIATIVE',
+                                            'PROJECT',
+                                            'TASK',
+                                            'THREAD',
+                                            'USER',
+                                          ])
+                                          .describe(
+                                            'Type of entity that can be referenced by entity properties.'
+                                          ),
+                                        specific_message_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'Entity reference for entity-type property values.'
+                                      ),
+                                    type: zod.enum(['entity_reference']),
+                                  })
+                                  .describe('Entity reference'),
+                                zod
+                                  .object({
+                                    references: zod.array(
+                                      zod
+                                        .object({
+                                          entity_id: zod.string(),
+                                          entity_type: zod
+                                            .enum([
+                                              'CALENDAR_EVENT',
+                                              'CALL_RECORD',
+                                              'CHANNEL',
+                                              'CHAT',
+                                              'COMPANY',
+                                              'DATABASE_ROW',
+                                              'CONTACT',
+                                              'DOCUMENT',
+                                              'INITIATIVE',
+                                              'PROJECT',
+                                              'TASK',
+                                              'THREAD',
+                                              'USER',
+                                            ])
+                                            .describe(
+                                              'Type of entity that can be referenced by entity properties.'
+                                            ),
+                                          specific_message_id: zod
+                                            .uuid()
+                                            .nullish()
+                                            .describe(
+                                              'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                            ),
+                                        })
+                                        .describe(
+                                          'Entity reference for entity-type property values.'
+                                        )
+                                    ),
+                                    type: zod.enum(['multi_entity_reference']),
+                                  })
+                                  .describe(
+                                    'Multiple entity references (for multi-select entity properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['link']),
+                                    url: zod.string(),
+                                  })
+                                  .describe('Link value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['multi_link']),
+                                    urls: zod.array(zod.string()),
+                                  })
+                                  .describe(
+                                    'Multiple link values (for multi-select link properties)'
+                                  ),
+                              ])
+                              .describe(
+                                'Type-safe enum for setting entity property values - provides compile-time validation.'
+                              ),
+                          })
+                          .describe(
+                            "A reusable default using the task creation property's existing value contract."
+                          )
+                      )
+                      .optional()
+                      .describe('Defaults for selected fields only.'),
+                    descriptionMarkdown: zod
+                      .string()
+                      .describe(
+                        'Markdown inserted only when the current description is blank.'
+                      ),
+                    propertyIds: zod
+                      .array(zod.uuid())
+                      .describe(
+                        'Visible definition IDs, including fields without a default value.'
+                      ),
+                    shareWithTeam: zod
+                      .boolean()
+                      .nullish()
+                      .describe(
+                        'Default task sharing, independent of template ownership; absence preserves the current choice.'
+                      ),
+                    title: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Default task title, separate from the template name; absence leaves the task untitled.'
+                      ),
+                  })
+                  .describe(
+                    'Selected fields, optional task title and sharing defaults, and description Markdown.'
+                  ),
+                taskTemplateId: zod
+                  .uuid()
+                  .nullish()
+                  .describe(
+                    'Referenced task template, resolved during creation; inline fields are the fallback.'
+                  ),
+              })
+              .describe(
+                'One ordered snapshot with an optional task-template reference.'
+              )
+          )
+          .optional()
+          .describe('Ordered tasks created when the template is applied.'),
+        title: zod
+          .string()
+          .nullish()
+          .describe('Default project name, separate from the template name.'),
+      })
+      .describe('Project fields and ordered starter task blueprints.'),
+    id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'Client-generated creation identity; reuse the same ID and input when retrying.'
+      ),
+    name: zod.string().describe('Template name.'),
+    teamId: zod
+      .uuid()
+      .nullish()
+      .describe('Owning team; omission creates a personal template.'),
+  })
+  .describe('Create a personal template or one owned by a current team.');
+
+export const applyProjectTemplateBody = zod
+  .object({
+    clearedPropertyIds: zod
+      .array(zod.uuid())
+      .optional()
+      .describe(
+        'Fields explicitly cleared in the draft; do not reapply their defaults.'
+      ),
+    creationId: zod
+      .uuid()
+      .describe('Idempotency identity, scoped to the requesting user.'),
+    project: zod
+      .object({
+        description: zod
+          .string()
+          .nullish()
+          .describe(
+            'Initial markdown for the description surface. Not stored on the initiative; later\nedits happen in the collaborative description editor.'
+          ),
+        memberIds: zod
+          .array(zod.string())
+          .nullish()
+          .describe(
+            'Optional member user ids. Invalid ids fail at the service boundary.'
+          ),
+        name: zod.string().describe('Display name.'),
+        propertyValues: zod
+          .array(
+            zod
+              .object({
+                propertyDefinitionId: zod
+                  .uuid()
+                  .describe('Property definition to set.'),
+                value: zod
+                  .union([
+                    zod
+                      .object({
+                        type: zod.enum(['boolean']),
+                        value: zod.boolean(),
+                      })
+                      .describe('Boolean true\/false value'),
+                    zod
+                      .object({
+                        has_time: zod.boolean().optional(),
+                        type: zod.enum(['date']),
+                        value: zod.iso.datetime({}),
+                      })
+                      .describe(
+                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['date_range']),
+                        value: zod
+                          .object({
+                            end: zod.iso
+                              .datetime({})
+                              .describe(
+                                'Where it ends; never before the start.'
+                              ),
+                            start: zod.iso
+                              .datetime({})
+                              .describe('Where it starts.'),
+                          })
+                          .describe(
+                            'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                          ),
+                      })
+                      .describe('Date range value'),
+                    zod
+                      .object({
+                        type: zod.enum(['number']),
+                        value: zod.number(),
+                      })
+                      .describe('Numeric value'),
+                    zod
+                      .object({
+                        type: zod.enum(['string']),
+                        value: zod.string(),
+                      })
+                      .describe('String\/text value'),
+                    zod
+                      .object({
+                        option_id: zod.uuid(),
+                        type: zod.enum(['select_option']),
+                      })
+                      .describe(
+                        'Select option by ID (for select-type properties)'
+                      ),
+                    zod
+                      .object({
+                        option_ids: zod.array(zod.uuid()),
+                        type: zod.enum(['multi_select_option']),
+                      })
+                      .describe(
+                        'Multiple select options by ID (for multi-select properties)'
+                      ),
+                    zod
+                      .object({
+                        reference: zod
+                          .object({
+                            entity_id: zod.string(),
+                            entity_type: zod
+                              .enum([
+                                'CALENDAR_EVENT',
+                                'CALL_RECORD',
+                                'CHANNEL',
+                                'CHAT',
+                                'COMPANY',
+                                'DATABASE_ROW',
+                                'CONTACT',
+                                'DOCUMENT',
+                                'INITIATIVE',
+                                'PROJECT',
+                                'TASK',
+                                'THREAD',
+                                'USER',
+                              ])
+                              .describe(
+                                'Type of entity that can be referenced by entity properties.'
+                              ),
+                            specific_message_id: zod
+                              .uuid()
+                              .nullish()
+                              .describe(
+                                'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                              ),
+                          })
+                          .describe(
+                            'Entity reference for entity-type property values.'
+                          ),
+                        type: zod.enum(['entity_reference']),
+                      })
+                      .describe('Entity reference'),
+                    zod
+                      .object({
+                        references: zod.array(
+                          zod
+                            .object({
+                              entity_id: zod.string(),
+                              entity_type: zod
+                                .enum([
+                                  'CALENDAR_EVENT',
+                                  'CALL_RECORD',
+                                  'CHANNEL',
+                                  'CHAT',
+                                  'COMPANY',
+                                  'DATABASE_ROW',
+                                  'CONTACT',
+                                  'DOCUMENT',
+                                  'INITIATIVE',
+                                  'PROJECT',
+                                  'TASK',
+                                  'THREAD',
+                                  'USER',
+                                ])
+                                .describe(
+                                  'Type of entity that can be referenced by entity properties.'
+                                ),
+                              specific_message_id: zod
+                                .uuid()
+                                .nullish()
+                                .describe(
+                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                ),
+                            })
+                            .describe(
+                              'Entity reference for entity-type property values.'
+                            )
+                        ),
+                        type: zod.enum(['multi_entity_reference']),
+                      })
+                      .describe(
+                        'Multiple entity references (for multi-select entity properties)'
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['link']),
+                        url: zod.string(),
+                      })
+                      .describe('Link value'),
+                    zod
+                      .object({
+                        type: zod.enum(['multi_link']),
+                        urls: zod.array(zod.string()),
+                      })
+                      .describe(
+                        'Multiple link values (for multi-select link properties)'
+                      ),
+                  ])
+                  .describe(
+                    'Type-safe enum for setting entity property values - provides compile-time validation.'
+                  ),
+              })
+              .describe(
+                'A property value set on a new initiative as part of its create.'
+              )
+          )
+          .optional()
+          .describe(
+            'Property values set as the owner within the create. A value the properties\nservice rejects fails the whole create; no initiative is left behind.'
+          ),
+        shareWithTeam: zod
+          .boolean()
+          .nullish()
+          .describe(
+            "Share with the owner's team at create time. Defaults to true; users without\na team create an unshared initiative. Explicit false skips the team grant."
+          ),
+      })
+      .describe('Create-initiative HTTP body.'),
+    revision: zod.number().describe('Expected template revision.'),
+    templateId: zod.uuid().describe('Template to apply.'),
+    timeZone: zod
+      .string()
+      .describe('IANA time zone used to calculate calendar dates.'),
+  })
+  .describe('Immutable input for one project creation identity.');
+
+export const applyProjectTemplateResponseCompletedTasksMin = 0;
+
+export const applyProjectTemplateResponseTotalTasksMin = 0;
+
+export const applyProjectTemplateResponse = zod
+  .object({
+    completedTasks: zod
+      .number()
+      .min(applyProjectTemplateResponseCompletedTasksMin)
+      .describe('Number of acknowledged starters.'),
+    createdTaskIds: zod
+      .array(zod.uuid())
+      .describe('Acknowledged task identities in blueprint order.'),
+    projectCreated: zod
+      .boolean()
+      .describe(
+        'Whether the project exists; incomplete attempts retain this same identity.'
+      ),
+    projectId: zod.uuid().describe('Stable project ID.'),
+    state: zod
+      .enum(['complete', 'partial_failure'])
+      .describe('Result state for one application attempt.'),
+    templateRevision: zod
+      .number()
+      .describe(
+        'Admitted revision to retain across retries, even after the template changes or is deleted.'
+      ),
+    totalTasks: zod
+      .number()
+      .min(applyProjectTemplateResponseTotalTasksMin)
+      .describe('Number of prepared starters.'),
+  })
+  .describe('Progress returned even when the entity port fails.');
+
+export const captureProjectTemplateParams = zod.object({
+  initiative_id: zod.uuid(),
+});
+
+export const captureProjectTemplateBody = zod
+  .object({
+    timeZone: zod.string().describe('IANA time zone.'),
+  })
+  .describe('Time zone for calendar-day capture.');
+
+export const captureProjectTemplateResponseDatesDueDaysMin = -3660;
+export const captureProjectTemplateResponseDatesDueDaysMax = 3660;
+
+export const captureProjectTemplateResponseDatesStartDaysMin = -3660;
+export const captureProjectTemplateResponseDatesStartDaysMax = 3660;
+
+export const captureProjectTemplateResponseStarterTasksItemConfigurationDatesDueDaysMin =
+  -3660;
+export const captureProjectTemplateResponseStarterTasksItemConfigurationDatesDueDaysMax = 3660;
+
+export const captureProjectTemplateResponseStarterTasksItemConfigurationDatesStartDaysMin =
+  -3660;
+export const captureProjectTemplateResponseStarterTasksItemConfigurationDatesStartDaysMax = 3660;
+
+export const captureProjectTemplateResponse = zod
+  .object({
+    dates: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            due: zod
+              .union([
+                zod.null(),
+                zod
+                  .union([
+                    zod
+                      .object({
+                        days: zod
+                          .number()
+                          .min(captureProjectTemplateResponseDatesDueDaysMin)
+                          .max(captureProjectTemplateResponseDatesDueDaysMax)
+                          .describe(
+                            'Days from the apply date for start, or the start date for due.'
+                          ),
+                        type: zod.enum(['relative']),
+                      })
+                      .describe(
+                        'Whole calendar days, never elapsed 24-hour periods.'
+                      ),
+                    zod
+                      .object({
+                        date: zod.iso
+                          .date()
+                          .describe(
+                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                          ),
+                        type: zod.enum(['fixed']),
+                      })
+                      .describe(
+                        'A fixed calendar date, independent of the date the template is applied.'
+                      ),
+                  ])
+                  .describe(
+                    'A calendar-day offset, or an explicitly retained fixed date.'
+                  ),
+              ])
+              .optional(),
+            start: zod
+              .union([
+                zod.null(),
+                zod
+                  .union([
+                    zod
+                      .object({
+                        days: zod
+                          .number()
+                          .min(captureProjectTemplateResponseDatesStartDaysMin)
+                          .max(captureProjectTemplateResponseDatesStartDaysMax)
+                          .describe(
+                            'Days from the apply date for start, or the start date for due.'
+                          ),
+                        type: zod.enum(['relative']),
+                      })
+                      .describe(
+                        'Whole calendar days, never elapsed 24-hour periods.'
+                      ),
+                    zod
+                      .object({
+                        date: zod.iso
+                          .date()
+                          .describe(
+                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                          ),
+                        type: zod.enum(['fixed']),
+                      })
+                      .describe(
+                        'A fixed calendar date, independent of the date the template is applied.'
+                      ),
+                  ])
+                  .describe(
+                    'A calendar-day offset, or an explicitly retained fixed date.'
+                  ),
+              ])
+              .optional(),
+          })
+          .describe(
+            'Start and due defaults. Absence of this object preserves legacy date properties.'
+          ),
+      ])
+      .optional(),
+    defaults: zod
+      .array(
+        zod
+          .object({
+            propertyId: zod
+              .uuid()
+              .describe('Definition that receives the default.'),
+            value: zod
+              .union([
+                zod
+                  .object({
+                    type: zod.enum(['boolean']),
+                    value: zod.boolean(),
+                  })
+                  .describe('Boolean true\/false value'),
+                zod
+                  .object({
+                    has_time: zod.boolean().optional(),
+                    type: zod.enum(['date']),
+                    value: zod.iso.datetime({}),
+                  })
+                  .describe(
+                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                  ),
+                zod
+                  .object({
+                    type: zod.enum(['date_range']),
+                    value: zod
+                      .object({
+                        end: zod.iso
+                          .datetime({})
+                          .describe('Where it ends; never before the start.'),
+                        start: zod.iso
+                          .datetime({})
+                          .describe('Where it starts.'),
+                      })
+                      .describe(
+                        'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                      ),
+                  })
+                  .describe('Date range value'),
+                zod
+                  .object({
+                    type: zod.enum(['number']),
+                    value: zod.number(),
+                  })
+                  .describe('Numeric value'),
+                zod
+                  .object({
+                    type: zod.enum(['string']),
+                    value: zod.string(),
+                  })
+                  .describe('String\/text value'),
+                zod
+                  .object({
+                    option_id: zod.uuid(),
+                    type: zod.enum(['select_option']),
+                  })
+                  .describe('Select option by ID (for select-type properties)'),
+                zod
+                  .object({
+                    option_ids: zod.array(zod.uuid()),
+                    type: zod.enum(['multi_select_option']),
+                  })
+                  .describe(
+                    'Multiple select options by ID (for multi-select properties)'
+                  ),
+                zod
+                  .object({
+                    reference: zod
+                      .object({
+                        entity_id: zod.string(),
+                        entity_type: zod
+                          .enum([
+                            'CALENDAR_EVENT',
+                            'CALL_RECORD',
+                            'CHANNEL',
+                            'CHAT',
+                            'COMPANY',
+                            'DATABASE_ROW',
+                            'CONTACT',
+                            'DOCUMENT',
+                            'INITIATIVE',
+                            'PROJECT',
+                            'TASK',
+                            'THREAD',
+                            'USER',
+                          ])
+                          .describe(
+                            'Type of entity that can be referenced by entity properties.'
+                          ),
+                        specific_message_id: zod
+                          .uuid()
+                          .nullish()
+                          .describe(
+                            'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                          ),
+                      })
+                      .describe(
+                        'Entity reference for entity-type property values.'
+                      ),
+                    type: zod.enum(['entity_reference']),
+                  })
+                  .describe('Entity reference'),
+                zod
+                  .object({
+                    references: zod.array(
+                      zod
+                        .object({
+                          entity_id: zod.string(),
+                          entity_type: zod
+                            .enum([
+                              'CALENDAR_EVENT',
+                              'CALL_RECORD',
+                              'CHANNEL',
+                              'CHAT',
+                              'COMPANY',
+                              'DATABASE_ROW',
+                              'CONTACT',
+                              'DOCUMENT',
+                              'INITIATIVE',
+                              'PROJECT',
+                              'TASK',
+                              'THREAD',
+                              'USER',
+                            ])
+                            .describe(
+                              'Type of entity that can be referenced by entity properties.'
+                            ),
+                          specific_message_id: zod
+                            .uuid()
+                            .nullish()
+                            .describe(
+                              'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                            ),
+                        })
+                        .describe(
+                          'Entity reference for entity-type property values.'
+                        )
+                    ),
+                    type: zod.enum(['multi_entity_reference']),
+                  })
+                  .describe(
+                    'Multiple entity references (for multi-select entity properties)'
+                  ),
+                zod
+                  .object({
+                    type: zod.enum(['link']),
+                    url: zod.string(),
+                  })
+                  .describe('Link value'),
+                zod
+                  .object({
+                    type: zod.enum(['multi_link']),
+                    urls: zod.array(zod.string()),
+                  })
+                  .describe(
+                    'Multiple link values (for multi-select link properties)'
+                  ),
+              ])
+              .describe(
+                'Type-safe enum for setting entity property values - provides compile-time validation.'
+              ),
+          })
+          .describe(
+            "A reusable default using the task creation property's existing value contract."
+          )
+      )
+      .optional()
+      .describe('Defaults for selected fields only.'),
+    descriptionMarkdown: zod
+      .string()
+      .describe(
+        'Markdown inserted only when the current description is blank.'
+      ),
+    propertyIds: zod
+      .array(zod.uuid())
+      .describe(
+        'Visible definition IDs, including fields without a default value.'
+      ),
+    shareWithTeam: zod
+      .boolean()
+      .nullish()
+      .describe('Default project sharing, independent of template ownership.'),
+    starterTasks: zod
+      .array(
+        zod
+          .object({
+            assignee: zod
+              .union([
+                zod
+                  .object({
+                    kind: zod.enum(['unassigned']),
+                  })
+                  .describe('Leave the new task unassigned.'),
+                zod
+                  .object({
+                    kind: zod.enum(['lead']),
+                  })
+                  .describe('Use the lead selected for the new project.'),
+                zod
+                  .object({
+                    kind: zod.enum(['person']),
+                    user_id: zod.string().describe("Fixed assignee's user ID."),
+                  })
+                  .describe('Assign a particular person.'),
+              ])
+              .describe(
+                'Task assignee resolved against the project lead at creation.'
+              ),
+            configuration: zod
+              .object({
+                dates: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .object({
+                        due: zod
+                          .union([
+                            zod.null(),
+                            zod
+                              .union([
+                                zod
+                                  .object({
+                                    days: zod
+                                      .number()
+                                      .min(
+                                        captureProjectTemplateResponseStarterTasksItemConfigurationDatesDueDaysMin
+                                      )
+                                      .max(
+                                        captureProjectTemplateResponseStarterTasksItemConfigurationDatesDueDaysMax
+                                      )
+                                      .describe(
+                                        'Days from the apply date for start, or the start date for due.'
+                                      ),
+                                    type: zod.enum(['relative']),
+                                  })
+                                  .describe(
+                                    'Whole calendar days, never elapsed 24-hour periods.'
+                                  ),
+                                zod
+                                  .object({
+                                    date: zod.iso
+                                      .date()
+                                      .describe(
+                                        "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                      ),
+                                    type: zod.enum(['fixed']),
+                                  })
+                                  .describe(
+                                    'A fixed calendar date, independent of the date the template is applied.'
+                                  ),
+                              ])
+                              .describe(
+                                'A calendar-day offset, or an explicitly retained fixed date.'
+                              ),
+                          ])
+                          .optional(),
+                        start: zod
+                          .union([
+                            zod.null(),
+                            zod
+                              .union([
+                                zod
+                                  .object({
+                                    days: zod
+                                      .number()
+                                      .min(
+                                        captureProjectTemplateResponseStarterTasksItemConfigurationDatesStartDaysMin
+                                      )
+                                      .max(
+                                        captureProjectTemplateResponseStarterTasksItemConfigurationDatesStartDaysMax
+                                      )
+                                      .describe(
+                                        'Days from the apply date for start, or the start date for due.'
+                                      ),
+                                    type: zod.enum(['relative']),
+                                  })
+                                  .describe(
+                                    'Whole calendar days, never elapsed 24-hour periods.'
+                                  ),
+                                zod
+                                  .object({
+                                    date: zod.iso
+                                      .date()
+                                      .describe(
+                                        "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                      ),
+                                    type: zod.enum(['fixed']),
+                                  })
+                                  .describe(
+                                    'A fixed calendar date, independent of the date the template is applied.'
+                                  ),
+                              ])
+                              .describe(
+                                'A calendar-day offset, or an explicitly retained fixed date.'
+                              ),
+                          ])
+                          .optional(),
+                      })
+                      .describe(
+                        'Start and due defaults. Absence of this object preserves legacy date properties.'
+                      ),
+                  ])
+                  .optional(),
+                defaults: zod
+                  .array(
+                    zod
+                      .object({
+                        propertyId: zod
+                          .uuid()
+                          .describe('Definition that receives the default.'),
+                        value: zod
+                          .union([
+                            zod
+                              .object({
+                                type: zod.enum(['boolean']),
+                                value: zod.boolean(),
+                              })
+                              .describe('Boolean true\/false value'),
+                            zod
+                              .object({
+                                has_time: zod.boolean().optional(),
+                                type: zod.enum(['date']),
+                                value: zod.iso.datetime({}),
+                              })
+                              .describe(
+                                "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                              ),
+                            zod
+                              .object({
+                                type: zod.enum(['date_range']),
+                                value: zod
+                                  .object({
+                                    end: zod.iso
+                                      .datetime({})
+                                      .describe(
+                                        'Where it ends; never before the start.'
+                                      ),
+                                    start: zod.iso
+                                      .datetime({})
+                                      .describe('Where it starts.'),
+                                  })
+                                  .describe(
+                                    'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                  ),
+                              })
+                              .describe('Date range value'),
+                            zod
+                              .object({
+                                type: zod.enum(['number']),
+                                value: zod.number(),
+                              })
+                              .describe('Numeric value'),
+                            zod
+                              .object({
+                                type: zod.enum(['string']),
+                                value: zod.string(),
+                              })
+                              .describe('String\/text value'),
+                            zod
+                              .object({
+                                option_id: zod.uuid(),
+                                type: zod.enum(['select_option']),
+                              })
+                              .describe(
+                                'Select option by ID (for select-type properties)'
+                              ),
+                            zod
+                              .object({
+                                option_ids: zod.array(zod.uuid()),
+                                type: zod.enum(['multi_select_option']),
+                              })
+                              .describe(
+                                'Multiple select options by ID (for multi-select properties)'
+                              ),
+                            zod
+                              .object({
+                                reference: zod
+                                  .object({
+                                    entity_id: zod.string(),
+                                    entity_type: zod
+                                      .enum([
+                                        'CALENDAR_EVENT',
+                                        'CALL_RECORD',
+                                        'CHANNEL',
+                                        'CHAT',
+                                        'COMPANY',
+                                        'DATABASE_ROW',
+                                        'CONTACT',
+                                        'DOCUMENT',
+                                        'INITIATIVE',
+                                        'PROJECT',
+                                        'TASK',
+                                        'THREAD',
+                                        'USER',
+                                      ])
+                                      .describe(
+                                        'Type of entity that can be referenced by entity properties.'
+                                      ),
+                                    specific_message_id: zod
+                                      .uuid()
+                                      .nullish()
+                                      .describe(
+                                        'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                      ),
+                                  })
+                                  .describe(
+                                    'Entity reference for entity-type property values.'
+                                  ),
+                                type: zod.enum(['entity_reference']),
+                              })
+                              .describe('Entity reference'),
+                            zod
+                              .object({
+                                references: zod.array(
+                                  zod
+                                    .object({
+                                      entity_id: zod.string(),
+                                      entity_type: zod
+                                        .enum([
+                                          'CALENDAR_EVENT',
+                                          'CALL_RECORD',
+                                          'CHANNEL',
+                                          'CHAT',
+                                          'COMPANY',
+                                          'DATABASE_ROW',
+                                          'CONTACT',
+                                          'DOCUMENT',
+                                          'INITIATIVE',
+                                          'PROJECT',
+                                          'TASK',
+                                          'THREAD',
+                                          'USER',
+                                        ])
+                                        .describe(
+                                          'Type of entity that can be referenced by entity properties.'
+                                        ),
+                                      specific_message_id: zod
+                                        .uuid()
+                                        .nullish()
+                                        .describe(
+                                          'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                        ),
+                                    })
+                                    .describe(
+                                      'Entity reference for entity-type property values.'
+                                    )
+                                ),
+                                type: zod.enum(['multi_entity_reference']),
+                              })
+                              .describe(
+                                'Multiple entity references (for multi-select entity properties)'
+                              ),
+                            zod
+                              .object({
+                                type: zod.enum(['link']),
+                                url: zod.string(),
+                              })
+                              .describe('Link value'),
+                            zod
+                              .object({
+                                type: zod.enum(['multi_link']),
+                                urls: zod.array(zod.string()),
+                              })
+                              .describe(
+                                'Multiple link values (for multi-select link properties)'
+                              ),
+                          ])
+                          .describe(
+                            'Type-safe enum for setting entity property values - provides compile-time validation.'
+                          ),
+                      })
+                      .describe(
+                        "A reusable default using the task creation property's existing value contract."
+                      )
+                  )
+                  .optional()
+                  .describe('Defaults for selected fields only.'),
+                descriptionMarkdown: zod
+                  .string()
+                  .describe(
+                    'Markdown inserted only when the current description is blank.'
+                  ),
+                propertyIds: zod
+                  .array(zod.uuid())
+                  .describe(
+                    'Visible definition IDs, including fields without a default value.'
+                  ),
+                shareWithTeam: zod
+                  .boolean()
+                  .nullish()
+                  .describe(
+                    'Default task sharing, independent of template ownership; absence preserves the current choice.'
+                  ),
+                title: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'Default task title, separate from the template name; absence leaves the task untitled.'
+                  ),
+              })
+              .describe(
+                'Selected fields, optional task title and sharing defaults, and description Markdown.'
+              ),
+            taskTemplateId: zod
+              .uuid()
+              .nullish()
+              .describe(
+                'Referenced task template, resolved during creation; inline fields are the fallback.'
+              ),
+          })
+          .describe(
+            'One ordered snapshot with an optional task-template reference.'
+          )
+      )
+      .optional()
+      .describe('Ordered tasks created when the template is applied.'),
+    title: zod
+      .string()
+      .nullish()
+      .describe('Default project name, separate from the template name.'),
+  })
+  .describe('Project fields and ordered starter task blueprints.');
+
+export const getProjectTemplateParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const getProjectTemplateResponseConfigurationDatesDueDaysMin = -3660;
+export const getProjectTemplateResponseConfigurationDatesDueDaysMax = 3660;
+
+export const getProjectTemplateResponseConfigurationDatesStartDaysMin = -3660;
+export const getProjectTemplateResponseConfigurationDatesStartDaysMax = 3660;
+
+export const getProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMin =
+  -3660;
+export const getProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMax = 3660;
+
+export const getProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMin =
+  -3660;
+export const getProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMax = 3660;
+
+export const getProjectTemplateResponse = zod
+  .object({
+    canManage: zod
+      .boolean()
+      .describe(
+        'Whether the current viewer can update or delete the template.'
+      ),
+    configuration: zod
+      .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                getProjectTemplateResponseConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                getProjectTemplateResponseConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                getProjectTemplateResponseConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                getProjectTemplateResponseConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
+        defaults: zod
+          .array(
+            zod
+              .object({
+                propertyId: zod
+                  .uuid()
+                  .describe('Definition that receives the default.'),
+                value: zod
+                  .union([
+                    zod
+                      .object({
+                        type: zod.enum(['boolean']),
+                        value: zod.boolean(),
+                      })
+                      .describe('Boolean true\/false value'),
+                    zod
+                      .object({
+                        has_time: zod.boolean().optional(),
+                        type: zod.enum(['date']),
+                        value: zod.iso.datetime({}),
+                      })
+                      .describe(
+                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['date_range']),
+                        value: zod
+                          .object({
+                            end: zod.iso
+                              .datetime({})
+                              .describe(
+                                'Where it ends; never before the start.'
+                              ),
+                            start: zod.iso
+                              .datetime({})
+                              .describe('Where it starts.'),
+                          })
+                          .describe(
+                            'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                          ),
+                      })
+                      .describe('Date range value'),
+                    zod
+                      .object({
+                        type: zod.enum(['number']),
+                        value: zod.number(),
+                      })
+                      .describe('Numeric value'),
+                    zod
+                      .object({
+                        type: zod.enum(['string']),
+                        value: zod.string(),
+                      })
+                      .describe('String\/text value'),
+                    zod
+                      .object({
+                        option_id: zod.uuid(),
+                        type: zod.enum(['select_option']),
+                      })
+                      .describe(
+                        'Select option by ID (for select-type properties)'
+                      ),
+                    zod
+                      .object({
+                        option_ids: zod.array(zod.uuid()),
+                        type: zod.enum(['multi_select_option']),
+                      })
+                      .describe(
+                        'Multiple select options by ID (for multi-select properties)'
+                      ),
+                    zod
+                      .object({
+                        reference: zod
+                          .object({
+                            entity_id: zod.string(),
+                            entity_type: zod
+                              .enum([
+                                'CALENDAR_EVENT',
+                                'CALL_RECORD',
+                                'CHANNEL',
+                                'CHAT',
+                                'COMPANY',
+                                'DATABASE_ROW',
+                                'CONTACT',
+                                'DOCUMENT',
+                                'INITIATIVE',
+                                'PROJECT',
+                                'TASK',
+                                'THREAD',
+                                'USER',
+                              ])
+                              .describe(
+                                'Type of entity that can be referenced by entity properties.'
+                              ),
+                            specific_message_id: zod
+                              .uuid()
+                              .nullish()
+                              .describe(
+                                'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                              ),
+                          })
+                          .describe(
+                            'Entity reference for entity-type property values.'
+                          ),
+                        type: zod.enum(['entity_reference']),
+                      })
+                      .describe('Entity reference'),
+                    zod
+                      .object({
+                        references: zod.array(
+                          zod
+                            .object({
+                              entity_id: zod.string(),
+                              entity_type: zod
+                                .enum([
+                                  'CALENDAR_EVENT',
+                                  'CALL_RECORD',
+                                  'CHANNEL',
+                                  'CHAT',
+                                  'COMPANY',
+                                  'DATABASE_ROW',
+                                  'CONTACT',
+                                  'DOCUMENT',
+                                  'INITIATIVE',
+                                  'PROJECT',
+                                  'TASK',
+                                  'THREAD',
+                                  'USER',
+                                ])
+                                .describe(
+                                  'Type of entity that can be referenced by entity properties.'
+                                ),
+                              specific_message_id: zod
+                                .uuid()
+                                .nullish()
+                                .describe(
+                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                ),
+                            })
+                            .describe(
+                              'Entity reference for entity-type property values.'
+                            )
+                        ),
+                        type: zod.enum(['multi_entity_reference']),
+                      })
+                      .describe(
+                        'Multiple entity references (for multi-select entity properties)'
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['link']),
+                        url: zod.string(),
+                      })
+                      .describe('Link value'),
+                    zod
+                      .object({
+                        type: zod.enum(['multi_link']),
+                        urls: zod.array(zod.string()),
+                      })
+                      .describe(
+                        'Multiple link values (for multi-select link properties)'
+                      ),
+                  ])
+                  .describe(
+                    'Type-safe enum for setting entity property values - provides compile-time validation.'
+                  ),
+              })
+              .describe(
+                "A reusable default using the task creation property's existing value contract."
+              )
+          )
+          .optional()
+          .describe('Defaults for selected fields only.'),
+        descriptionMarkdown: zod
+          .string()
+          .describe(
+            'Markdown inserted only when the current description is blank.'
+          ),
+        propertyIds: zod
+          .array(zod.uuid())
+          .describe(
+            'Visible definition IDs, including fields without a default value.'
+          ),
+        shareWithTeam: zod
+          .boolean()
+          .nullish()
+          .describe(
+            'Default project sharing, independent of template ownership.'
+          ),
+        starterTasks: zod
+          .array(
+            zod
+              .object({
+                assignee: zod
+                  .union([
+                    zod
+                      .object({
+                        kind: zod.enum(['unassigned']),
+                      })
+                      .describe('Leave the new task unassigned.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['lead']),
+                      })
+                      .describe('Use the lead selected for the new project.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['person']),
+                        user_id: zod
+                          .string()
+                          .describe("Fixed assignee's user ID."),
+                      })
+                      .describe('Assign a particular person.'),
+                  ])
+                  .describe(
+                    'Task assignee resolved against the project lead at creation.'
+                  ),
+                configuration: zod
+                  .object({
+                    dates: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            due: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            getProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMin
+                                          )
+                                          .max(
+                                            getProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                            start: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            getProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMin
+                                          )
+                                          .max(
+                                            getProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            'Start and due defaults. Absence of this object preserves legacy date properties.'
+                          ),
+                      ])
+                      .optional(),
+                    defaults: zod
+                      .array(
+                        zod
+                          .object({
+                            propertyId: zod
+                              .uuid()
+                              .describe(
+                                'Definition that receives the default.'
+                              ),
+                            value: zod
+                              .union([
+                                zod
+                                  .object({
+                                    type: zod.enum(['boolean']),
+                                    value: zod.boolean(),
+                                  })
+                                  .describe('Boolean true\/false value'),
+                                zod
+                                  .object({
+                                    has_time: zod.boolean().optional(),
+                                    type: zod.enum(['date']),
+                                    value: zod.iso.datetime({}),
+                                  })
+                                  .describe(
+                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['date_range']),
+                                    value: zod
+                                      .object({
+                                        end: zod.iso
+                                          .datetime({})
+                                          .describe(
+                                            'Where it ends; never before the start.'
+                                          ),
+                                        start: zod.iso
+                                          .datetime({})
+                                          .describe('Where it starts.'),
+                                      })
+                                      .describe(
+                                        'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                      ),
+                                  })
+                                  .describe('Date range value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['number']),
+                                    value: zod.number(),
+                                  })
+                                  .describe('Numeric value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['string']),
+                                    value: zod.string(),
+                                  })
+                                  .describe('String\/text value'),
+                                zod
+                                  .object({
+                                    option_id: zod.uuid(),
+                                    type: zod.enum(['select_option']),
+                                  })
+                                  .describe(
+                                    'Select option by ID (for select-type properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    option_ids: zod.array(zod.uuid()),
+                                    type: zod.enum(['multi_select_option']),
+                                  })
+                                  .describe(
+                                    'Multiple select options by ID (for multi-select properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    reference: zod
+                                      .object({
+                                        entity_id: zod.string(),
+                                        entity_type: zod
+                                          .enum([
+                                            'CALENDAR_EVENT',
+                                            'CALL_RECORD',
+                                            'CHANNEL',
+                                            'CHAT',
+                                            'COMPANY',
+                                            'DATABASE_ROW',
+                                            'CONTACT',
+                                            'DOCUMENT',
+                                            'INITIATIVE',
+                                            'PROJECT',
+                                            'TASK',
+                                            'THREAD',
+                                            'USER',
+                                          ])
+                                          .describe(
+                                            'Type of entity that can be referenced by entity properties.'
+                                          ),
+                                        specific_message_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'Entity reference for entity-type property values.'
+                                      ),
+                                    type: zod.enum(['entity_reference']),
+                                  })
+                                  .describe('Entity reference'),
+                                zod
+                                  .object({
+                                    references: zod.array(
+                                      zod
+                                        .object({
+                                          entity_id: zod.string(),
+                                          entity_type: zod
+                                            .enum([
+                                              'CALENDAR_EVENT',
+                                              'CALL_RECORD',
+                                              'CHANNEL',
+                                              'CHAT',
+                                              'COMPANY',
+                                              'DATABASE_ROW',
+                                              'CONTACT',
+                                              'DOCUMENT',
+                                              'INITIATIVE',
+                                              'PROJECT',
+                                              'TASK',
+                                              'THREAD',
+                                              'USER',
+                                            ])
+                                            .describe(
+                                              'Type of entity that can be referenced by entity properties.'
+                                            ),
+                                          specific_message_id: zod
+                                            .uuid()
+                                            .nullish()
+                                            .describe(
+                                              'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                            ),
+                                        })
+                                        .describe(
+                                          'Entity reference for entity-type property values.'
+                                        )
+                                    ),
+                                    type: zod.enum(['multi_entity_reference']),
+                                  })
+                                  .describe(
+                                    'Multiple entity references (for multi-select entity properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['link']),
+                                    url: zod.string(),
+                                  })
+                                  .describe('Link value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['multi_link']),
+                                    urls: zod.array(zod.string()),
+                                  })
+                                  .describe(
+                                    'Multiple link values (for multi-select link properties)'
+                                  ),
+                              ])
+                              .describe(
+                                'Type-safe enum for setting entity property values - provides compile-time validation.'
+                              ),
+                          })
+                          .describe(
+                            "A reusable default using the task creation property's existing value contract."
+                          )
+                      )
+                      .optional()
+                      .describe('Defaults for selected fields only.'),
+                    descriptionMarkdown: zod
+                      .string()
+                      .describe(
+                        'Markdown inserted only when the current description is blank.'
+                      ),
+                    propertyIds: zod
+                      .array(zod.uuid())
+                      .describe(
+                        'Visible definition IDs, including fields without a default value.'
+                      ),
+                    shareWithTeam: zod
+                      .boolean()
+                      .nullish()
+                      .describe(
+                        'Default task sharing, independent of template ownership; absence preserves the current choice.'
+                      ),
+                    title: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Default task title, separate from the template name; absence leaves the task untitled.'
+                      ),
+                  })
+                  .describe(
+                    'Selected fields, optional task title and sharing defaults, and description Markdown.'
+                  ),
+                taskTemplateId: zod
+                  .uuid()
+                  .nullish()
+                  .describe(
+                    'Referenced task template, resolved during creation; inline fields are the fallback.'
+                  ),
+              })
+              .describe(
+                'One ordered snapshot with an optional task-template reference.'
+              )
+          )
+          .optional()
+          .describe('Ordered tasks created when the template is applied.'),
+        title: zod
+          .string()
+          .nullish()
+          .describe('Default project name, separate from the template name.'),
+      })
+      .describe('Project fields and ordered starter task blueprints.'),
+    createdAt: zod.iso.datetime({}).describe('Creation time.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe('Original creator; cleared when that account is deleted.'),
+    id: zod.uuid().describe('Stable template ID.'),
+    name: zod.string().describe('User-supplied template name.'),
+    revision: zod
+      .number()
+      .describe('Positive revision used for conditional updates and deletes.'),
+    teamId: zod
+      .uuid()
+      .nullish()
+      .describe('Owning team; absent for personal templates.'),
+    updatedAt: zod.iso.datetime({}).describe('Last content update time.'),
+    userId: zod
+      .string()
+      .nullish()
+      .describe('Personal owner; absent for team-owned templates.'),
+  })
+  .describe(
+    'A personal or team-owned template with viewer-specific management capability.'
+  );
+
+export const updateProjectTemplateParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const updateProjectTemplateBodyConfigurationDatesDueDaysMin = -3660;
+export const updateProjectTemplateBodyConfigurationDatesDueDaysMax = 3660;
+
+export const updateProjectTemplateBodyConfigurationDatesStartDaysMin = -3660;
+export const updateProjectTemplateBodyConfigurationDatesStartDaysMax = 3660;
+
+export const updateProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesDueDaysMin =
+  -3660;
+export const updateProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesDueDaysMax = 3660;
+
+export const updateProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesStartDaysMin =
+  -3660;
+export const updateProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesStartDaysMax = 3660;
+
+export const updateProjectTemplateBody = zod
+  .object({
+    configuration: zod
+      .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateProjectTemplateBodyConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                updateProjectTemplateBodyConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateProjectTemplateBodyConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                updateProjectTemplateBodyConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
+        defaults: zod
+          .array(
+            zod
+              .object({
+                propertyId: zod
+                  .uuid()
+                  .describe('Definition that receives the default.'),
+                value: zod
+                  .union([
+                    zod
+                      .object({
+                        type: zod.enum(['boolean']),
+                        value: zod.boolean(),
+                      })
+                      .describe('Boolean true\/false value'),
+                    zod
+                      .object({
+                        has_time: zod.boolean().optional(),
+                        type: zod.enum(['date']),
+                        value: zod.iso.datetime({}),
+                      })
+                      .describe(
+                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['date_range']),
+                        value: zod
+                          .object({
+                            end: zod.iso
+                              .datetime({})
+                              .describe(
+                                'Where it ends; never before the start.'
+                              ),
+                            start: zod.iso
+                              .datetime({})
+                              .describe('Where it starts.'),
+                          })
+                          .describe(
+                            'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                          ),
+                      })
+                      .describe('Date range value'),
+                    zod
+                      .object({
+                        type: zod.enum(['number']),
+                        value: zod.number(),
+                      })
+                      .describe('Numeric value'),
+                    zod
+                      .object({
+                        type: zod.enum(['string']),
+                        value: zod.string(),
+                      })
+                      .describe('String\/text value'),
+                    zod
+                      .object({
+                        option_id: zod.uuid(),
+                        type: zod.enum(['select_option']),
+                      })
+                      .describe(
+                        'Select option by ID (for select-type properties)'
+                      ),
+                    zod
+                      .object({
+                        option_ids: zod.array(zod.uuid()),
+                        type: zod.enum(['multi_select_option']),
+                      })
+                      .describe(
+                        'Multiple select options by ID (for multi-select properties)'
+                      ),
+                    zod
+                      .object({
+                        reference: zod
+                          .object({
+                            entity_id: zod.string(),
+                            entity_type: zod
+                              .enum([
+                                'CALENDAR_EVENT',
+                                'CALL_RECORD',
+                                'CHANNEL',
+                                'CHAT',
+                                'COMPANY',
+                                'DATABASE_ROW',
+                                'CONTACT',
+                                'DOCUMENT',
+                                'INITIATIVE',
+                                'PROJECT',
+                                'TASK',
+                                'THREAD',
+                                'USER',
+                              ])
+                              .describe(
+                                'Type of entity that can be referenced by entity properties.'
+                              ),
+                            specific_message_id: zod
+                              .uuid()
+                              .nullish()
+                              .describe(
+                                'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                              ),
+                          })
+                          .describe(
+                            'Entity reference for entity-type property values.'
+                          ),
+                        type: zod.enum(['entity_reference']),
+                      })
+                      .describe('Entity reference'),
+                    zod
+                      .object({
+                        references: zod.array(
+                          zod
+                            .object({
+                              entity_id: zod.string(),
+                              entity_type: zod
+                                .enum([
+                                  'CALENDAR_EVENT',
+                                  'CALL_RECORD',
+                                  'CHANNEL',
+                                  'CHAT',
+                                  'COMPANY',
+                                  'DATABASE_ROW',
+                                  'CONTACT',
+                                  'DOCUMENT',
+                                  'INITIATIVE',
+                                  'PROJECT',
+                                  'TASK',
+                                  'THREAD',
+                                  'USER',
+                                ])
+                                .describe(
+                                  'Type of entity that can be referenced by entity properties.'
+                                ),
+                              specific_message_id: zod
+                                .uuid()
+                                .nullish()
+                                .describe(
+                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                ),
+                            })
+                            .describe(
+                              'Entity reference for entity-type property values.'
+                            )
+                        ),
+                        type: zod.enum(['multi_entity_reference']),
+                      })
+                      .describe(
+                        'Multiple entity references (for multi-select entity properties)'
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['link']),
+                        url: zod.string(),
+                      })
+                      .describe('Link value'),
+                    zod
+                      .object({
+                        type: zod.enum(['multi_link']),
+                        urls: zod.array(zod.string()),
+                      })
+                      .describe(
+                        'Multiple link values (for multi-select link properties)'
+                      ),
+                  ])
+                  .describe(
+                    'Type-safe enum for setting entity property values - provides compile-time validation.'
+                  ),
+              })
+              .describe(
+                "A reusable default using the task creation property's existing value contract."
+              )
+          )
+          .optional()
+          .describe('Defaults for selected fields only.'),
+        descriptionMarkdown: zod
+          .string()
+          .describe(
+            'Markdown inserted only when the current description is blank.'
+          ),
+        propertyIds: zod
+          .array(zod.uuid())
+          .describe(
+            'Visible definition IDs, including fields without a default value.'
+          ),
+        shareWithTeam: zod
+          .boolean()
+          .nullish()
+          .describe(
+            'Default project sharing, independent of template ownership.'
+          ),
+        starterTasks: zod
+          .array(
+            zod
+              .object({
+                assignee: zod
+                  .union([
+                    zod
+                      .object({
+                        kind: zod.enum(['unassigned']),
+                      })
+                      .describe('Leave the new task unassigned.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['lead']),
+                      })
+                      .describe('Use the lead selected for the new project.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['person']),
+                        user_id: zod
+                          .string()
+                          .describe("Fixed assignee's user ID."),
+                      })
+                      .describe('Assign a particular person.'),
+                  ])
+                  .describe(
+                    'Task assignee resolved against the project lead at creation.'
+                  ),
+                configuration: zod
+                  .object({
+                    dates: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            due: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            updateProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesDueDaysMin
+                                          )
+                                          .max(
+                                            updateProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesDueDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                            start: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            updateProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesStartDaysMin
+                                          )
+                                          .max(
+                                            updateProjectTemplateBodyConfigurationStarterTasksItemConfigurationDatesStartDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            'Start and due defaults. Absence of this object preserves legacy date properties.'
+                          ),
+                      ])
+                      .optional(),
+                    defaults: zod
+                      .array(
+                        zod
+                          .object({
+                            propertyId: zod
+                              .uuid()
+                              .describe(
+                                'Definition that receives the default.'
+                              ),
+                            value: zod
+                              .union([
+                                zod
+                                  .object({
+                                    type: zod.enum(['boolean']),
+                                    value: zod.boolean(),
+                                  })
+                                  .describe('Boolean true\/false value'),
+                                zod
+                                  .object({
+                                    has_time: zod.boolean().optional(),
+                                    type: zod.enum(['date']),
+                                    value: zod.iso.datetime({}),
+                                  })
+                                  .describe(
+                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['date_range']),
+                                    value: zod
+                                      .object({
+                                        end: zod.iso
+                                          .datetime({})
+                                          .describe(
+                                            'Where it ends; never before the start.'
+                                          ),
+                                        start: zod.iso
+                                          .datetime({})
+                                          .describe('Where it starts.'),
+                                      })
+                                      .describe(
+                                        'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                      ),
+                                  })
+                                  .describe('Date range value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['number']),
+                                    value: zod.number(),
+                                  })
+                                  .describe('Numeric value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['string']),
+                                    value: zod.string(),
+                                  })
+                                  .describe('String\/text value'),
+                                zod
+                                  .object({
+                                    option_id: zod.uuid(),
+                                    type: zod.enum(['select_option']),
+                                  })
+                                  .describe(
+                                    'Select option by ID (for select-type properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    option_ids: zod.array(zod.uuid()),
+                                    type: zod.enum(['multi_select_option']),
+                                  })
+                                  .describe(
+                                    'Multiple select options by ID (for multi-select properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    reference: zod
+                                      .object({
+                                        entity_id: zod.string(),
+                                        entity_type: zod
+                                          .enum([
+                                            'CALENDAR_EVENT',
+                                            'CALL_RECORD',
+                                            'CHANNEL',
+                                            'CHAT',
+                                            'COMPANY',
+                                            'DATABASE_ROW',
+                                            'CONTACT',
+                                            'DOCUMENT',
+                                            'INITIATIVE',
+                                            'PROJECT',
+                                            'TASK',
+                                            'THREAD',
+                                            'USER',
+                                          ])
+                                          .describe(
+                                            'Type of entity that can be referenced by entity properties.'
+                                          ),
+                                        specific_message_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'Entity reference for entity-type property values.'
+                                      ),
+                                    type: zod.enum(['entity_reference']),
+                                  })
+                                  .describe('Entity reference'),
+                                zod
+                                  .object({
+                                    references: zod.array(
+                                      zod
+                                        .object({
+                                          entity_id: zod.string(),
+                                          entity_type: zod
+                                            .enum([
+                                              'CALENDAR_EVENT',
+                                              'CALL_RECORD',
+                                              'CHANNEL',
+                                              'CHAT',
+                                              'COMPANY',
+                                              'DATABASE_ROW',
+                                              'CONTACT',
+                                              'DOCUMENT',
+                                              'INITIATIVE',
+                                              'PROJECT',
+                                              'TASK',
+                                              'THREAD',
+                                              'USER',
+                                            ])
+                                            .describe(
+                                              'Type of entity that can be referenced by entity properties.'
+                                            ),
+                                          specific_message_id: zod
+                                            .uuid()
+                                            .nullish()
+                                            .describe(
+                                              'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                            ),
+                                        })
+                                        .describe(
+                                          'Entity reference for entity-type property values.'
+                                        )
+                                    ),
+                                    type: zod.enum(['multi_entity_reference']),
+                                  })
+                                  .describe(
+                                    'Multiple entity references (for multi-select entity properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['link']),
+                                    url: zod.string(),
+                                  })
+                                  .describe('Link value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['multi_link']),
+                                    urls: zod.array(zod.string()),
+                                  })
+                                  .describe(
+                                    'Multiple link values (for multi-select link properties)'
+                                  ),
+                              ])
+                              .describe(
+                                'Type-safe enum for setting entity property values - provides compile-time validation.'
+                              ),
+                          })
+                          .describe(
+                            "A reusable default using the task creation property's existing value contract."
+                          )
+                      )
+                      .optional()
+                      .describe('Defaults for selected fields only.'),
+                    descriptionMarkdown: zod
+                      .string()
+                      .describe(
+                        'Markdown inserted only when the current description is blank.'
+                      ),
+                    propertyIds: zod
+                      .array(zod.uuid())
+                      .describe(
+                        'Visible definition IDs, including fields without a default value.'
+                      ),
+                    shareWithTeam: zod
+                      .boolean()
+                      .nullish()
+                      .describe(
+                        'Default task sharing, independent of template ownership; absence preserves the current choice.'
+                      ),
+                    title: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Default task title, separate from the template name; absence leaves the task untitled.'
+                      ),
+                  })
+                  .describe(
+                    'Selected fields, optional task title and sharing defaults, and description Markdown.'
+                  ),
+                taskTemplateId: zod
+                  .uuid()
+                  .nullish()
+                  .describe(
+                    'Referenced task template, resolved during creation; inline fields are the fallback.'
+                  ),
+              })
+              .describe(
+                'One ordered snapshot with an optional task-template reference.'
+              )
+          )
+          .optional()
+          .describe('Ordered tasks created when the template is applied.'),
+        title: zod
+          .string()
+          .nullish()
+          .describe('Default project name, separate from the template name.'),
+      })
+      .describe('Project fields and ordered starter task blueprints.'),
+    name: zod.string().describe('Replacement name.'),
+    revision: zod.number().describe('Revision observed when editing began.'),
+  })
+  .describe('Replace content without changing ownership.');
+
+export const updateProjectTemplateResponseConfigurationDatesDueDaysMin = -3660;
+export const updateProjectTemplateResponseConfigurationDatesDueDaysMax = 3660;
+
+export const updateProjectTemplateResponseConfigurationDatesStartDaysMin =
+  -3660;
+export const updateProjectTemplateResponseConfigurationDatesStartDaysMax = 3660;
+
+export const updateProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMin =
+  -3660;
+export const updateProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMax = 3660;
+
+export const updateProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMin =
+  -3660;
+export const updateProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMax = 3660;
+
+export const updateProjectTemplateResponse = zod
+  .object({
+    canManage: zod
+      .boolean()
+      .describe(
+        'Whether the current viewer can update or delete the template.'
+      ),
+    configuration: zod
+      .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateProjectTemplateResponseConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                updateProjectTemplateResponseConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateProjectTemplateResponseConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                updateProjectTemplateResponseConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
+        defaults: zod
+          .array(
+            zod
+              .object({
+                propertyId: zod
+                  .uuid()
+                  .describe('Definition that receives the default.'),
+                value: zod
+                  .union([
+                    zod
+                      .object({
+                        type: zod.enum(['boolean']),
+                        value: zod.boolean(),
+                      })
+                      .describe('Boolean true\/false value'),
+                    zod
+                      .object({
+                        has_time: zod.boolean().optional(),
+                        type: zod.enum(['date']),
+                        value: zod.iso.datetime({}),
+                      })
+                      .describe(
+                        "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['date_range']),
+                        value: zod
+                          .object({
+                            end: zod.iso
+                              .datetime({})
+                              .describe(
+                                'Where it ends; never before the start.'
+                              ),
+                            start: zod.iso
+                              .datetime({})
+                              .describe('Where it starts.'),
+                          })
+                          .describe(
+                            'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                          ),
+                      })
+                      .describe('Date range value'),
+                    zod
+                      .object({
+                        type: zod.enum(['number']),
+                        value: zod.number(),
+                      })
+                      .describe('Numeric value'),
+                    zod
+                      .object({
+                        type: zod.enum(['string']),
+                        value: zod.string(),
+                      })
+                      .describe('String\/text value'),
+                    zod
+                      .object({
+                        option_id: zod.uuid(),
+                        type: zod.enum(['select_option']),
+                      })
+                      .describe(
+                        'Select option by ID (for select-type properties)'
+                      ),
+                    zod
+                      .object({
+                        option_ids: zod.array(zod.uuid()),
+                        type: zod.enum(['multi_select_option']),
+                      })
+                      .describe(
+                        'Multiple select options by ID (for multi-select properties)'
+                      ),
+                    zod
+                      .object({
+                        reference: zod
+                          .object({
+                            entity_id: zod.string(),
+                            entity_type: zod
+                              .enum([
+                                'CALENDAR_EVENT',
+                                'CALL_RECORD',
+                                'CHANNEL',
+                                'CHAT',
+                                'COMPANY',
+                                'DATABASE_ROW',
+                                'CONTACT',
+                                'DOCUMENT',
+                                'INITIATIVE',
+                                'PROJECT',
+                                'TASK',
+                                'THREAD',
+                                'USER',
+                              ])
+                              .describe(
+                                'Type of entity that can be referenced by entity properties.'
+                              ),
+                            specific_message_id: zod
+                              .uuid()
+                              .nullish()
+                              .describe(
+                                'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                              ),
+                          })
+                          .describe(
+                            'Entity reference for entity-type property values.'
+                          ),
+                        type: zod.enum(['entity_reference']),
+                      })
+                      .describe('Entity reference'),
+                    zod
+                      .object({
+                        references: zod.array(
+                          zod
+                            .object({
+                              entity_id: zod.string(),
+                              entity_type: zod
+                                .enum([
+                                  'CALENDAR_EVENT',
+                                  'CALL_RECORD',
+                                  'CHANNEL',
+                                  'CHAT',
+                                  'COMPANY',
+                                  'DATABASE_ROW',
+                                  'CONTACT',
+                                  'DOCUMENT',
+                                  'INITIATIVE',
+                                  'PROJECT',
+                                  'TASK',
+                                  'THREAD',
+                                  'USER',
+                                ])
+                                .describe(
+                                  'Type of entity that can be referenced by entity properties.'
+                                ),
+                              specific_message_id: zod
+                                .uuid()
+                                .nullish()
+                                .describe(
+                                  'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                ),
+                            })
+                            .describe(
+                              'Entity reference for entity-type property values.'
+                            )
+                        ),
+                        type: zod.enum(['multi_entity_reference']),
+                      })
+                      .describe(
+                        'Multiple entity references (for multi-select entity properties)'
+                      ),
+                    zod
+                      .object({
+                        type: zod.enum(['link']),
+                        url: zod.string(),
+                      })
+                      .describe('Link value'),
+                    zod
+                      .object({
+                        type: zod.enum(['multi_link']),
+                        urls: zod.array(zod.string()),
+                      })
+                      .describe(
+                        'Multiple link values (for multi-select link properties)'
+                      ),
+                  ])
+                  .describe(
+                    'Type-safe enum for setting entity property values - provides compile-time validation.'
+                  ),
+              })
+              .describe(
+                "A reusable default using the task creation property's existing value contract."
+              )
+          )
+          .optional()
+          .describe('Defaults for selected fields only.'),
+        descriptionMarkdown: zod
+          .string()
+          .describe(
+            'Markdown inserted only when the current description is blank.'
+          ),
+        propertyIds: zod
+          .array(zod.uuid())
+          .describe(
+            'Visible definition IDs, including fields without a default value.'
+          ),
+        shareWithTeam: zod
+          .boolean()
+          .nullish()
+          .describe(
+            'Default project sharing, independent of template ownership.'
+          ),
+        starterTasks: zod
+          .array(
+            zod
+              .object({
+                assignee: zod
+                  .union([
+                    zod
+                      .object({
+                        kind: zod.enum(['unassigned']),
+                      })
+                      .describe('Leave the new task unassigned.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['lead']),
+                      })
+                      .describe('Use the lead selected for the new project.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['person']),
+                        user_id: zod
+                          .string()
+                          .describe("Fixed assignee's user ID."),
+                      })
+                      .describe('Assign a particular person.'),
+                  ])
+                  .describe(
+                    'Task assignee resolved against the project lead at creation.'
+                  ),
+                configuration: zod
+                  .object({
+                    dates: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            due: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            updateProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMin
+                                          )
+                                          .max(
+                                            updateProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesDueDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                            start: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        days: zod
+                                          .number()
+                                          .min(
+                                            updateProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMin
+                                          )
+                                          .max(
+                                            updateProjectTemplateResponseConfigurationStarterTasksItemConfigurationDatesStartDaysMax
+                                          )
+                                          .describe(
+                                            'Days from the apply date for start, or the start date for due.'
+                                          ),
+                                        type: zod.enum(['relative']),
+                                      })
+                                      .describe(
+                                        'Whole calendar days, never elapsed 24-hour periods.'
+                                      ),
+                                    zod
+                                      .object({
+                                        date: zod.iso
+                                          .date()
+                                          .describe(
+                                            "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                                          ),
+                                        type: zod.enum(['fixed']),
+                                      })
+                                      .describe(
+                                        'A fixed calendar date, independent of the date the template is applied.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    'A calendar-day offset, or an explicitly retained fixed date.'
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            'Start and due defaults. Absence of this object preserves legacy date properties.'
+                          ),
+                      ])
+                      .optional(),
+                    defaults: zod
+                      .array(
+                        zod
+                          .object({
+                            propertyId: zod
+                              .uuid()
+                              .describe(
+                                'Definition that receives the default.'
+                              ),
+                            value: zod
+                              .union([
+                                zod
+                                  .object({
+                                    type: zod.enum(['boolean']),
+                                    value: zod.boolean(),
+                                  })
+                                  .describe('Boolean true\/false value'),
+                                zod
+                                  .object({
+                                    has_time: zod.boolean().optional(),
+                                    type: zod.enum(['date']),
+                                    value: zod.iso.datetime({}),
+                                  })
+                                  .describe(
+                                    "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['date_range']),
+                                    value: zod
+                                      .object({
+                                        end: zod.iso
+                                          .datetime({})
+                                          .describe(
+                                            'Where it ends; never before the start.'
+                                          ),
+                                        start: zod.iso
+                                          .datetime({})
+                                          .describe('Where it starts.'),
+                                      })
+                                      .describe(
+                                        'A span of time from `start` to `end`, both included. A write whose end\ncomes before its start is refused.'
+                                      ),
+                                  })
+                                  .describe('Date range value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['number']),
+                                    value: zod.number(),
+                                  })
+                                  .describe('Numeric value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['string']),
+                                    value: zod.string(),
+                                  })
+                                  .describe('String\/text value'),
+                                zod
+                                  .object({
+                                    option_id: zod.uuid(),
+                                    type: zod.enum(['select_option']),
+                                  })
+                                  .describe(
+                                    'Select option by ID (for select-type properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    option_ids: zod.array(zod.uuid()),
+                                    type: zod.enum(['multi_select_option']),
+                                  })
+                                  .describe(
+                                    'Multiple select options by ID (for multi-select properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    reference: zod
+                                      .object({
+                                        entity_id: zod.string(),
+                                        entity_type: zod
+                                          .enum([
+                                            'CALENDAR_EVENT',
+                                            'CALL_RECORD',
+                                            'CHANNEL',
+                                            'CHAT',
+                                            'COMPANY',
+                                            'DATABASE_ROW',
+                                            'CONTACT',
+                                            'DOCUMENT',
+                                            'INITIATIVE',
+                                            'PROJECT',
+                                            'TASK',
+                                            'THREAD',
+                                            'USER',
+                                          ])
+                                          .describe(
+                                            'Type of entity that can be referenced by entity properties.'
+                                          ),
+                                        specific_message_id: zod
+                                          .uuid()
+                                          .nullish()
+                                          .describe(
+                                            'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'Entity reference for entity-type property values.'
+                                      ),
+                                    type: zod.enum(['entity_reference']),
+                                  })
+                                  .describe('Entity reference'),
+                                zod
+                                  .object({
+                                    references: zod.array(
+                                      zod
+                                        .object({
+                                          entity_id: zod.string(),
+                                          entity_type: zod
+                                            .enum([
+                                              'CALENDAR_EVENT',
+                                              'CALL_RECORD',
+                                              'CHANNEL',
+                                              'CHAT',
+                                              'COMPANY',
+                                              'DATABASE_ROW',
+                                              'CONTACT',
+                                              'DOCUMENT',
+                                              'INITIATIVE',
+                                              'PROJECT',
+                                              'TASK',
+                                              'THREAD',
+                                              'USER',
+                                            ])
+                                            .describe(
+                                              'Type of entity that can be referenced by entity properties.'
+                                            ),
+                                          specific_message_id: zod
+                                            .uuid()
+                                            .nullish()
+                                            .describe(
+                                              'For CHANNEL, CHAT, THREAD entity types - optional specific message ID.\nThis allows referencing a specific message within a thread\/channel\/chat.'
+                                            ),
+                                        })
+                                        .describe(
+                                          'Entity reference for entity-type property values.'
+                                        )
+                                    ),
+                                    type: zod.enum(['multi_entity_reference']),
+                                  })
+                                  .describe(
+                                    'Multiple entity references (for multi-select entity properties)'
+                                  ),
+                                zod
+                                  .object({
+                                    type: zod.enum(['link']),
+                                    url: zod.string(),
+                                  })
+                                  .describe('Link value'),
+                                zod
+                                  .object({
+                                    type: zod.enum(['multi_link']),
+                                    urls: zod.array(zod.string()),
+                                  })
+                                  .describe(
+                                    'Multiple link values (for multi-select link properties)'
+                                  ),
+                              ])
+                              .describe(
+                                'Type-safe enum for setting entity property values - provides compile-time validation.'
+                              ),
+                          })
+                          .describe(
+                            "A reusable default using the task creation property's existing value contract."
+                          )
+                      )
+                      .optional()
+                      .describe('Defaults for selected fields only.'),
+                    descriptionMarkdown: zod
+                      .string()
+                      .describe(
+                        'Markdown inserted only when the current description is blank.'
+                      ),
+                    propertyIds: zod
+                      .array(zod.uuid())
+                      .describe(
+                        'Visible definition IDs, including fields without a default value.'
+                      ),
+                    shareWithTeam: zod
+                      .boolean()
+                      .nullish()
+                      .describe(
+                        'Default task sharing, independent of template ownership; absence preserves the current choice.'
+                      ),
+                    title: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Default task title, separate from the template name; absence leaves the task untitled.'
+                      ),
+                  })
+                  .describe(
+                    'Selected fields, optional task title and sharing defaults, and description Markdown.'
+                  ),
+                taskTemplateId: zod
+                  .uuid()
+                  .nullish()
+                  .describe(
+                    'Referenced task template, resolved during creation; inline fields are the fallback.'
+                  ),
+              })
+              .describe(
+                'One ordered snapshot with an optional task-template reference.'
+              )
+          )
+          .optional()
+          .describe('Ordered tasks created when the template is applied.'),
+        title: zod
+          .string()
+          .nullish()
+          .describe('Default project name, separate from the template name.'),
+      })
+      .describe('Project fields and ordered starter task blueprints.'),
+    createdAt: zod.iso.datetime({}).describe('Creation time.'),
+    creatorId: zod
+      .string()
+      .nullish()
+      .describe('Original creator; cleared when that account is deleted.'),
+    id: zod.uuid().describe('Stable template ID.'),
+    name: zod.string().describe('User-supplied template name.'),
+    revision: zod
+      .number()
+      .describe('Positive revision used for conditional updates and deletes.'),
+    teamId: zod
+      .uuid()
+      .nullish()
+      .describe('Owning team; absent for personal templates.'),
+    updatedAt: zod.iso.datetime({}).describe('Last content update time.'),
+    userId: zod
+      .string()
+      .nullish()
+      .describe('Personal owner; absent for team-owned templates.'),
+  })
+  .describe(
+    'A personal or team-owned template with viewer-specific management capability.'
+  );
+
+export const deleteProjectTemplateParams = zod.object({
+  id: zod.uuid(),
+});
+
+export const deleteProjectTemplateQueryParams = zod.object({
+  revision: zod.number(),
 });
 
 /**
@@ -90126,6 +98628,12 @@ export const listTaskTemplatesQueryParams = zod.object({
   teamId: zod.uuid().optional(),
 });
 
+export const listTaskTemplatesResponseConfigurationDatesDueDaysMin = -3660;
+export const listTaskTemplatesResponseConfigurationDatesDueDaysMax = 3660;
+
+export const listTaskTemplatesResponseConfigurationDatesStartDaysMin = -3660;
+export const listTaskTemplatesResponseConfigurationDatesStartDaysMax = 3660;
+
 export const listTaskTemplatesResponseItem = zod
   .object({
     canManage: zod
@@ -90135,6 +98643,99 @@ export const listTaskTemplatesResponseItem = zod
       ),
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                listTaskTemplatesResponseConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                listTaskTemplatesResponseConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                listTaskTemplatesResponseConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                listTaskTemplatesResponseConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod
@@ -90362,10 +98963,109 @@ export const listTaskTemplatesResponse = zod.array(
   listTaskTemplatesResponseItem
 );
 
+export const createTaskTemplateBodyConfigurationDatesDueDaysMin = -3660;
+export const createTaskTemplateBodyConfigurationDatesDueDaysMax = 3660;
+
+export const createTaskTemplateBodyConfigurationDatesStartDaysMin = -3660;
+export const createTaskTemplateBodyConfigurationDatesStartDaysMax = 3660;
+
 export const createTaskTemplateBody = zod
   .object({
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                createTaskTemplateBodyConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                createTaskTemplateBodyConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                createTaskTemplateBodyConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                createTaskTemplateBodyConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod
@@ -90584,6 +99284,12 @@ export const getTaskTemplateParams = zod.object({
   id: zod.uuid(),
 });
 
+export const getTaskTemplateResponseConfigurationDatesDueDaysMin = -3660;
+export const getTaskTemplateResponseConfigurationDatesDueDaysMax = 3660;
+
+export const getTaskTemplateResponseConfigurationDatesStartDaysMin = -3660;
+export const getTaskTemplateResponseConfigurationDatesStartDaysMax = 3660;
+
 export const getTaskTemplateResponse = zod
   .object({
     canManage: zod
@@ -90593,6 +99299,99 @@ export const getTaskTemplateResponse = zod
       ),
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                getTaskTemplateResponseConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                getTaskTemplateResponseConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                getTaskTemplateResponseConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                getTaskTemplateResponseConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod
@@ -90821,10 +99620,109 @@ export const updateTaskTemplateParams = zod.object({
   id: zod.uuid(),
 });
 
+export const updateTaskTemplateBodyConfigurationDatesDueDaysMin = -3660;
+export const updateTaskTemplateBodyConfigurationDatesDueDaysMax = 3660;
+
+export const updateTaskTemplateBodyConfigurationDatesStartDaysMin = -3660;
+export const updateTaskTemplateBodyConfigurationDatesStartDaysMax = 3660;
+
 export const updateTaskTemplateBody = zod
   .object({
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateTaskTemplateBodyConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                updateTaskTemplateBodyConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateTaskTemplateBodyConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                updateTaskTemplateBodyConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod
@@ -91030,6 +99928,12 @@ export const updateTaskTemplateBody = zod
   })
   .describe('Replace content without changing ownership.');
 
+export const updateTaskTemplateResponseConfigurationDatesDueDaysMin = -3660;
+export const updateTaskTemplateResponseConfigurationDatesDueDaysMax = 3660;
+
+export const updateTaskTemplateResponseConfigurationDatesStartDaysMin = -3660;
+export const updateTaskTemplateResponseConfigurationDatesStartDaysMax = 3660;
+
 export const updateTaskTemplateResponse = zod
   .object({
     canManage: zod
@@ -91039,6 +99943,99 @@ export const updateTaskTemplateResponse = zod
       ),
     configuration: zod
       .object({
+        dates: zod
+          .union([
+            zod.null(),
+            zod
+              .object({
+                due: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateTaskTemplateResponseConfigurationDatesDueDaysMin
+                              )
+                              .max(
+                                updateTaskTemplateResponseConfigurationDatesDueDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+                start: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .union([
+                        zod
+                          .object({
+                            days: zod
+                              .number()
+                              .min(
+                                updateTaskTemplateResponseConfigurationDatesStartDaysMin
+                              )
+                              .max(
+                                updateTaskTemplateResponseConfigurationDatesStartDaysMax
+                              )
+                              .describe(
+                                'Days from the apply date for start, or the start date for due.'
+                              ),
+                            type: zod.enum(['relative']),
+                          })
+                          .describe(
+                            'Whole calendar days, never elapsed 24-hour periods.'
+                          ),
+                        zod
+                          .object({
+                            date: zod.iso
+                              .date()
+                              .describe(
+                                "Calendar label in the applying user's time zone (`YYYY-MM-DD`)."
+                              ),
+                            type: zod.enum(['fixed']),
+                          })
+                          .describe(
+                            'A fixed calendar date, independent of the date the template is applied.'
+                          ),
+                      ])
+                      .describe(
+                        'A calendar-day offset, or an explicitly retained fixed date.'
+                      ),
+                  ])
+                  .optional(),
+              })
+              .describe(
+                'Start and due defaults. Absence of this object preserves legacy date properties.'
+              ),
+          ])
+          .optional(),
         defaults: zod
           .array(
             zod

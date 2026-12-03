@@ -28,9 +28,9 @@ import {
   logStream,
   reflectionsDirectory,
   selfOwner,
-  stepModel,
+  stepRole,
   switchesFile,
-  thinkModel,
+  thinkRole,
 } from './config.ts';
 import type { Skills } from './index.ts';
 import type { Kit, MemoryPolicy } from './kit.ts';
@@ -69,6 +69,8 @@ export const skillsContext = (
     readonly decide: RoutePorts['decide'];
     /** The agent's schedules, which self skills may retime. */
     readonly schedules: Pick<Schedules, 'list' | 'set'>;
+    /** The self area's developCharacter, for the develop-character skill. */
+    readonly develop: Kit['self']['develop'];
   }
 ) => {
   const listed: readonly Listed[] = packageSkills.map((skill) => ({
@@ -77,13 +79,13 @@ export const skillsContext = (
   }));
   const ask = sideAsk({
     side: areas.side,
-    defaultModel: stepModel,
+    role: stepRole,
     purpose: 'skills.step',
   });
   const step = areas.browser.step;
   const think = sideAsk({
     side: areas.side,
-    defaultModel: thinkModel,
+    role: thinkRole,
     purpose: 'skills.think',
   });
   const { disk, join, clock } = base;
@@ -156,6 +158,7 @@ export const skillsContext = (
   };
   const self = {
     memory,
+    develop: areas.develop,
     history: async (since: string) => ({
       since,
       skills: tallied(await linesSince(base.log.file(logStream), since)),

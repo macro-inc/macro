@@ -75,6 +75,9 @@ vi.mock('@app/features/projects/queries/project-sources', () => {
     }),
   };
 });
+vi.mock('@app/features/project-templates/queries/templates', () => ({
+  useProjectTemplates: () => ({ enabled: () => false }),
+}));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
 vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: false, loading: false }),

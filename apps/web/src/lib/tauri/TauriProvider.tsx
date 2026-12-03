@@ -2,6 +2,7 @@ import { NativeCallProvider } from '@channel/Call/native-call-state';
 import { useCallKitSetup } from '@channel/Call/use-callkit';
 import { useAndroidBack } from '@core/mobile/androidBack';
 import { useAndroidWindowInsets } from '@core/mobile/androidWindowInsets';
+import { startAppReviewTracking } from '@core/mobile/appReview';
 import { NativeAppUpdateRequiredDialog } from '@core/mobile/NativeAppUpdateRequiredDialog';
 import { nativeUpdateRequired } from '@core/mobile/nativeUpdateRequired';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -28,6 +29,12 @@ import {
   onMount,
   useContext,
 } from 'solid-js';
+import {
+  consumeBundleAutoApplied,
+  showBundleAppliedToast,
+  useDesktopBundleAutoApply,
+} from './bundle-auto-apply';
+import { useDesktopBundleUpdateChecks } from './bundle-update-checks';
 import {
   createNativeUpdates,
   type NativeUpdateStatus,
@@ -80,6 +87,25 @@ const LOADED_BUNDLE_BUILD = (() => {
   return Number.isSafeInteger(bundleBuild) ? bundleBuild : undefined;
 })();
 
+/**
+ * Tells the updater this document loaded, and on desktop says why the app
+ * reloaded when this is the reload a downloaded bundle started by itself.
+ */
+async function acknowledgeBundleReload(
+  loadedBundleBuild: number,
+  desktop: boolean
+) {
+  let landed = false;
+  try {
+    landed = await invoke<boolean>('ack_bundle_update_reload', {
+      loadedBundleBuild,
+    });
+  } catch (error) {
+    console.error('[bundle-update] ack_bundle_update_reload failed', error);
+  }
+  if (desktop && consumeBundleAutoApplied(landed)) showBundleAppliedToast();
+}
+
 function shouldShowNativeAppUpdateRequiredDialog(status: BundleUpdateStatus) {
   return (
     status.status === 'ClearRequired' ||
@@ -94,9 +120,24 @@ function TauriProvider(props: { children: JSX.Element }) {
   const [bundleUpdateStatus, setBundleUpdateStatus] =
     createSignal<BundleUpdateStatus>({ status: 'Idle' });
   const waitingForWifiPrompt = createWaitingForWifiPrompt(bundleUpdateStatus);
+  const desktop = isPlatform('desktop');
+  // Mobile checks and applies when the app returns to the foreground,
+  // natively; desktop does both from here.
+  const observeBundleChecks = desktop
+    ? useDesktopBundleUpdateChecks(bundleUpdateStatus, nativeUpdates.preparing)
+    : undefined;
+  const observeBundleAutoApply = desktop
+    ? useDesktopBundleAutoApply({
+        status: bundleUpdateStatus,
+        paused: nativeUpdates.preparing,
+        prepare: nativeUpdates.prepare,
+      })
+    : undefined;
   function receiveBundleUpdateStatus(status: BundleUpdateStatus) {
     setBundleUpdateStatus(status);
     waitingForWifiPrompt.observe(status);
+    observeBundleChecks?.(status);
+    observeBundleAutoApply?.(status);
   }
   const [
     nativeAppUpdateRequiredDialogOpen,
@@ -150,10 +191,9 @@ function TauriProvider(props: { children: JSX.Element }) {
       }
     );
     if (LOADED_BUNDLE_BUILD !== undefined) {
-      invoke<boolean>('ack_bundle_update_reload', {
-        loadedBundleBuild: LOADED_BUNDLE_BUILD,
-      }).catch((e) =>
-        console.error('[bundle-update] ack_bundle_update_reload failed', e)
+      fireAndForget(
+        acknowledgeBundleReload(LOADED_BUNDLE_BUILD, desktop),
+        'bundle-update'
       );
     }
     fireAndForget(syncNativeReloadHold(), 'bundle-update');
@@ -169,10 +209,15 @@ function TauriProvider(props: { children: JSX.Element }) {
         .catch((error) => Telemetry.error(error, { surface: 'bundle-update' }));
     });
 
+    const stopAppReviewTracking = startAppReviewTracking();
+    if (stopAppReviewTracking) onCleanup(stopAppReviewTracking);
+
     document.body.classList.add('tauri');
     document.body.classList.add(`tauri-${value.os}`);
 
     const onBundleUpdateVisibilityChange = () => {
+      // Desktop applies through useDesktopBundleAutoApply.
+      if (desktop) return;
       // iOS gives us a short JS execution window after the app is backgrounded.
       // Use it to ask Rust to apply a completed bundle before suspension;
       // native Ready/Resumed handlers cover cases where this window is missed.

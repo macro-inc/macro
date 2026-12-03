@@ -89,6 +89,27 @@ impl OvercommitRepo for FakeRepo {
         Ok(self.overcommit.hosts.lock().unwrap().get(&host).cloned())
     }
 
+    async fn held_disk_gib(&self) -> Result<Vec<crate::domain::spec::DiskGib>, FakeError> {
+        let mut held: Vec<crate::domain::spec::DiskGib> = self
+            .computers
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|computer| computer.state.is_live())
+            .map(|computer| computer.resources.disk_gib)
+            .chain(
+                self.reservations
+                    .lock()
+                    .unwrap()
+                    .values()
+                    .map(|reservation| reservation.resources.disk_gib),
+            )
+            .collect();
+        held.sort_unstable_by_key(|disk| disk.get());
+        held.dedup();
+        Ok(held)
+    }
+
     async fn record_memory_report(
         &self,
         host: HostId,

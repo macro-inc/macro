@@ -355,7 +355,10 @@ pub async fn build(
         ),
         ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
         macro_event_broker.clone(),
-    );
+    )
+    // Sharing changes name the viewers they left out, for Soup to remove the
+    // document from their lists.
+    .with_audience(entity_access_service.clone());
     // Messages sent by AI tools (chat, agents) dispatch the same side effects
     // as the document-storage message API, so mentions, replies and document
     // comments notify recipients and stream to connected clients.
@@ -992,7 +995,11 @@ pub async fn build(
             )
             .collect(),
     ))
-    .with_removed_hook(integration_analytics.hook(IntegrationChange::Disconnected));
+    .with_removed_hook(integration_analytics.hook(IntegrationChange::Disconnected))
+    // A teammate's connections are its owner's to change.
+    .with_managed_accounts(Arc::new(super::teammate_owners::TeammateOwners(
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+    )));
     let callbacks_state =
         connectors::inbound::callbacks::CallbacksState::new(composed.sign_ins.clone())
             .with_connected_hook(integration_analytics.hook(IntegrationChange::Connected));

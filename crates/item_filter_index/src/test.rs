@@ -466,6 +466,37 @@ fn initiative_queries_use_server_instead_of_incomplete_local_index() {
 }
 
 #[test]
+fn database_and_form_queries_use_server_instead_of_missing_local_index() {
+    use item_filters::ast::{database::DatabaseLiteral, form::FormLiteral};
+    let mut ast = excluded_deferred_partitions();
+    ast.database_filter = Some(Arc::new(Expr::val(DatabaseLiteral::Include)));
+    assert_eq!(
+        check_soup_flat_v3(&ast, request()),
+        Eligibility::Unsupported(UnsupportedReason::Partition("database"))
+    );
+
+    let mut ast = excluded_deferred_partitions();
+    ast.form_filter = Some(Arc::new(Expr::val(FormLiteral::Include)));
+    assert_eq!(
+        check_soup_flat_v3(&ast, request()),
+        Eligibility::Unsupported(UnsupportedReason::Partition("form"))
+    );
+
+    // A filter that cannot match opts nothing in, so the page stays local.
+    let mut ast = excluded_deferred_partitions();
+    ast.database_filter = Some(Arc::new(Expr::is_not(Expr::val(DatabaseLiteral::Include))));
+    ast.form_filter = Some(Arc::new(Expr::is_not(Expr::val(FormLiteral::Include))));
+    assert_ne!(
+        check_soup_flat_v3(&ast, request()),
+        Eligibility::Unsupported(UnsupportedReason::Partition("database"))
+    );
+    assert_ne!(
+        check_soup_flat_v3(&ast, request()),
+        Eligibility::Unsupported(UnsupportedReason::Partition("form"))
+    );
+}
+
+#[test]
 fn a_tables_rows_compile_to_the_database_row_partition() {
     use item_filters::ast::database_row::DatabaseRowLiteral;
     let deals = Uuid::from_u128(0x7ab00000_0000_0000_0000_000000000001);

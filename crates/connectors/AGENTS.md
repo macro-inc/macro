@@ -37,7 +37,13 @@ Pipedream, Macro Connect) or tell which one holds a connection.
 - `src/composition.rs`: `build`/`compose`, the only constructor of adapters.
   Call one once per process; the flag, overlay and Connect catalog caches
   live in what it returns. It re-exports the config types hosts fill in.
-- `src/inbound/`: `axum_router.rs` (`/connectors`), `callbacks.rs` (the
+- `src/inbound/`: `axum_router.rs` (`/connectors`), `managed.rs`
+  (`/teammates/{account}/connectors`: the same routes for an account the
+  caller manages, such as an agent teammate's for its owner; the host says
+  who manages whom through `ConnectorsRouterState::with_managed_accounts`,
+  anyone else's account is 404, only a person in the app manages (never an
+  account manager's or scoped run's credential, or a program), and a managed
+  account gets 403 changing its own connections on `/connectors`), `callbacks.rs` (the
   fixed-path routes vendors call: MCP OAuth callback and client metadata,
   Connect consent, Pipedream webhook), `toolset.rs` (`DiscoverConnectors`,
   `ConnectMcpServer`; `run` keeps refusals and outages apart for hosts that

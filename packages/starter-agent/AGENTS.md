@@ -1,8 +1,8 @@
 # starter-agent
 
-A template for a new agent on the muppet library: Claude, woken by events,
-running from this repository. Each copy is one particular agent, with an
-owner (`agent.json`).
+A template for a new agent on the muppet library: a model in a Pi session,
+woken by events, running from this repository. Each copy is one particular
+agent, with an owner (`agent.json`).
 
 Everything the agent does is the teammate package (`@macro-inc/teammate`,
 `../teammate`, in `node_modules` on a computer): its capabilities, prompts,
@@ -19,7 +19,8 @@ package's `AGENTS.md` and `PROMPTS.md` before changing what it does.
    charter or the code.
 2. `config/screen.json` is the relevance screen the agent tunes;
    `config/persona.json`, when present, is what its owner said about it at
-   invite (data the teammate package words until it writes its identity).
+   invite (data the teammate package words until it writes its identity);
+   `config/mcp.json`, when present, lists remote MCP servers it added itself.
 3. `capabilities/` holds the capabilities it wrote for itself (see its
    README): they join the package's in its catalog.
 4. Its memory is `state/memory/`: `shared/notes.md` first.
