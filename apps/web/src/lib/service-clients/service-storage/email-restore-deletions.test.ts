@@ -95,6 +95,7 @@ const update = (id: string) => ({
 type Frame = {
   data: { soupUpdates: unknown[] };
   errors?: { message: string }[];
+  extensions?: Record<string, unknown>;
 };
 
 type Recheck = {
@@ -102,6 +103,7 @@ type Recheck = {
   soupEntity?: Thread | null;
   /** The thread as the cache holds it after the re-read. */
   cached?: Thread;
+  /** The session the subscription was sent under. */
   generation?: string;
   /** The socket frame that carries the Trash's deletion of 'one'. */
   frame?: Frame;
@@ -173,6 +175,7 @@ async function deliver({
     delivered: delivered.map((result) => ({
       soupUpdates: result.data?.soupUpdates,
       failed: result.error !== undefined,
+      stamp: result.extensions?.cacheSessionGeneration,
     })),
     outcome: span.attributes['email.deletion_recheck.outcome'],
   };
@@ -224,6 +227,26 @@ describe('createEmailRestoreDeletionExchange', () => {
     expect(await deliver(read)).toEqual({
       delivered: [updateOfTwo],
       outcome: 'unread',
+    });
+  });
+
+  it('passes the deletion on under the session stamp of the frame that carried it', async () => {
+    const stamp = UNKNOWN_CACHE_GENERATION;
+    expect(
+      await deliver({
+        soupEntity: null,
+        generation: 'old',
+        frame: {
+          data: { soupUpdates: [deletion('one'), update('two')] },
+          extensions: { cacheSessionGeneration: stamp },
+        },
+      })
+    ).toEqual({
+      delivered: [
+        { ...updateOfTwo, stamp },
+        { soupUpdates: [deletion('one')], failed: false, stamp },
+      ],
+      outcome: 'deleted',
     });
   });
 

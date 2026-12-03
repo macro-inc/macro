@@ -110,7 +110,10 @@ export function createEmailRestoreDeletionExchange(
       threadId: string,
       deletion: unknown
     ) => {
+      // A socket stamps each frame; the operation keeps the session it was
+      // sent under.
       const generation: unknown =
+        frame.extensions?.cacheSessionGeneration ??
         frame.operation.context.cacheSessionGeneration;
       const isCurrent = () =>
         typeof generation !== 'string' ||
@@ -161,6 +164,7 @@ export function createEmailRestoreDeletionExchange(
             confirmed.next(
               makeResult(frame.operation, {
                 data: { soupUpdates: [deletion] },
+                extensions: frame.extensions,
               })
             );
         }),
