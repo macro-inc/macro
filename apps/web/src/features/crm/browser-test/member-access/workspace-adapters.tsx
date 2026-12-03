@@ -11,15 +11,6 @@ import { useCrmContext as usePrivacyContext } from '../privacy/preview-adapters'
 // Keep the production workspace, shell, navigation, authority and privacy source.
 // Record bodies, pipeline rows and collection controls are synthetic fixture data.
 const params = new URLSearchParams(location.search);
-export const authority = createCrmAccessAuthority({
-  fetchProof: async () => {
-    const response = await fetch('/fixture-authority');
-    const policy = response.headers.get('x-macro-crm-access');
-    if (!policy) throw new Error('Missing permission proof');
-    return policy;
-  },
-  retire: async () => {},
-});
 const [activeTab, setTab] = createSignal<string | undefined>(
   params.get('view') === 'pipeline' ? 'pipeline:shared' : 'active'
 );
@@ -64,34 +55,72 @@ const teamPipeline: Pipeline = {
   userId: 'teammate',
   sharing: 'team',
 };
-// With `team-pipeline`, the list starts as an allowed member's and each refresh
-// reads /fixture-pipelines, which a test answers with the ids still listed.
+// With `team-pipeline`, the list starts as an allowed member's and every read
+// asks /fixture-pipelines, which a test answers with the ids still listed. A
+// change of access cancels reads in flight, leaving the old list, then clears
+// the list and reads it again, as the app's query cache does.
 const servedList = params.has('team-pipeline');
-const [listed, setListed] = createSignal<Pipeline[]>(
-  params.has('no-pipelines')
+const [listed, setListed] = createSignal<{
+  pipelines: Pipeline[];
+  readAt?: number;
+}>({
+  pipelines: params.has('no-pipelines')
     ? []
     : servedList
       ? [teamPipeline, pipeline]
-      : [pipeline]
-);
+      : [pipeline],
+  readAt: 0,
+});
+let reads = 0;
+let reading = new AbortController();
+async function readPipelines() {
+  const { signal } = reading;
+  let next = listed().pipelines;
+  if (servedList) {
+    try {
+      const response = await fetch('/fixture-pipelines', { signal });
+      const ids: string[] = await response.json();
+      next = [teamPipeline, pipeline].filter((listed) =>
+        ids.includes(listed.id)
+      );
+    } catch (error) {
+      if (!signal.aborted) throw error;
+    }
+  }
+  if (signal.aborted) return;
+  reads += 1;
+  setListed({ pipelines: next, readAt: reads });
+}
+async function retirePipelines() {
+  reading.abort();
+  reading = new AbortController();
+  if (servedList) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    setListed({ pipelines: [] });
+  }
+  await readPipelines();
+}
 const pipelines: PipelinesSource = {
-  pipelines: listed,
+  pipelines: () => listed().pipelines,
   loading: () => false,
   error: () => false,
-  refresh: async () => {
-    if (!servedList) return;
-    const response = await fetch('/fixture-pipelines');
-    const ids: string[] = await response.json();
-    setListed(
-      [teamPipeline, pipeline].filter((listed) => ids.includes(listed.id))
-    );
-  },
+  readAt: () => listed().readAt,
+  refresh: readPipelines,
   create: async () => {
     throw new Error('Read-only fixture');
   },
   rename: async () => {},
   trash: async () => {},
 };
+export const authority = createCrmAccessAuthority({
+  fetchProof: async () => {
+    const response = await fetch('/fixture-authority');
+    const policy = response.headers.get('x-macro-crm-access');
+    if (!policy) throw new Error('Missing permission proof');
+    return policy;
+  },
+  retire: () => retirePipelines(),
+});
 const PipelineRows: PipelineEditor = (props) => (
   <section
     data-testid={`${props.pipeline.id}-pipeline`}

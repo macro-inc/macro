@@ -101,6 +101,7 @@ export function createPipelinesSource(
     pipelines: () => (queryReadyGate(query) ? query.data : []),
     loading: () => query.isLoading,
     error: () => query.isError,
+    readAt: () => (queryReadyGate(query) ? query.dataUpdatedAt : undefined),
     refresh,
     create: async (input) => {
       const canCache = captureQueryAuthorization();

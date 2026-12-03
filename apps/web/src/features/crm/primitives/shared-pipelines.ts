@@ -17,19 +17,26 @@ type SharedPipelineNavigation = {
   onDefaultTab: Accessor<boolean>;
   /** The pipeline the route names. */
   pipelineId: Accessor<string | undefined>;
-  source: Pick<PipelinesSource, 'pipelines' | 'loading' | 'error' | 'refresh'>;
+  source: Pick<
+    PipelinesSource,
+    'pipelines' | 'loading' | 'error' | 'readAt' | 'refresh'
+  >;
   lastOpened: LastPipeline;
   /** Shows a pipeline in place of the current location. */
   land(pipelineId: string): void;
 };
 
-type Denial = {
-  denied: boolean;
-  /** Re-reads asked for so far, one per change into denied. */
-  read: number;
-  /** The list predates this denial until re-read `read` settles. */
-  stale: boolean;
-};
+/**
+ * Access as Customers has seen it. `revoked` is a denial that arrived with
+ * Customers open, and `staleRead` the read time of the list it held then.
+ */
+type Access =
+  | { kind: 'allowed' }
+  | { kind: 'denied' }
+  | { kind: 'revoked'; staleRead: number | undefined };
+
+const ALLOWED: Access = { kind: 'allowed' };
+const DENIED: Access = { kind: 'denied' };
 
 /**
  * Keeps Customers usable for a member without CRM access: its default tab
@@ -37,43 +44,33 @@ type Denial = {
  * pipeline the cached list lacks is read again once, since nothing tells this
  * client that a pipeline was shared with the viewer.
  *
- * A list loaded before access turned denied still holds the team's pipelines,
- * so it is read again and nothing lands or is remembered until that read
- * settles.
+ * A list read before access turned denied still holds the team's pipelines.
+ * Only a later read counts, by its read time rather than by a refresh
+ * settling: the access change cancels queries and restores their old data,
+ * and a failed read keeps it too.
  */
 export function createSharedPipelineNavigation(
   input: SharedPipelineNavigation
 ) {
-  const [lookingUp, setLookingUp] = createSignal<string>();
-  // A memo, so every effect below sees a denial before it can land on the
-  // list loaded while access was allowed.
-  const denial = createMemo<Denial>((before) => {
-    const denied = input.denied();
-    const read = before?.read ?? 0;
-    if (!denied)
-      return before && !before.denied ? before : { denied, read, stale: false };
-    if (before?.denied) return before;
-    return before && !untrack(input.source.loading)
-      ? { denied, read: read + 1, stale: true }
-      : { denied, read, stale: false };
+  const access = createMemo<Access>((before) => {
+    if (!input.denied()) return ALLOWED;
+    if (before === undefined) return DENIED;
+    if (before.kind !== 'allowed') return before;
+    return { kind: 'revoked', staleRead: untrack(input.source.readAt) };
   });
-  const [settled, setSettled] = createSignal(0);
-  async function reread(read: number) {
-    try {
-      await input.source.refresh();
-    } finally {
-      setSettled((before) => Math.max(before, read));
-    }
-  }
   createEffect(
-    on(
-      () => (denial().stale ? denial().read : undefined),
-      (read) => {
-        if (read !== undefined) fireAndForget(reread(read), 'crm.pipelines');
-      }
-    )
+    on(access, (current) => {
+      if (current.kind === 'revoked')
+        fireAndForget(input.source.refresh(), 'crm.pipelines');
+    })
   );
-  const listCurrent = () => !denial().stale || settled() >= denial().read;
+  const listCurrent = () => {
+    const current = access();
+    if (current.kind !== 'revoked') return true;
+    const readAt = input.source.readAt();
+    return readAt !== undefined && readAt !== current.staleRead;
+  };
+  const rereading = () => !listCurrent() && !input.source.error();
 
   const shown = () =>
     input.source
@@ -88,20 +85,24 @@ export function createSharedPipelineNavigation(
       }
     )
   );
+
+  const [lookingUp, setLookingUp] = createSignal<string>();
+  const [lookedUp, setLookedUp] = createSignal<string>();
   const unopenable = () => {
     const id = input.lastOpened.id();
     if (
       !id ||
       !input.denied() ||
       !listCurrent() ||
-      input.source.loading() ||
+      input.source.readAt() === undefined ||
       input.source.error() ||
-      lookingUp() === id
+      input.source.pipelines().some((pipeline) => pipeline.id === id)
     )
       return;
-    return input.source.pipelines().some((pipeline) => pipeline.id === id)
-      ? undefined
-      : id;
+    // The route's own pipeline is read again once before it counts as gone.
+    if (id === input.pipelineId() && (lookedUp() !== id || lookingUp() === id))
+      return;
+    return id;
   };
   createEffect(
     on(unopenable, (id) => {
@@ -123,7 +124,6 @@ export function createSharedPipelineNavigation(
     )
   );
 
-  let lookedUp: string | undefined;
   async function lookUp(id: string) {
     setLookingUp(id);
     try {
@@ -139,8 +139,8 @@ export function createSharedPipelineNavigation(
   };
   createEffect(
     on(missing, (id) => {
-      if (!id || id === lookedUp) return;
-      lookedUp = id;
+      if (!id || id === lookedUp()) return;
+      setLookedUp(id);
       fireAndForget(lookUp(id), 'crm.pipelines');
     })
   );
@@ -151,7 +151,7 @@ export function createSharedPipelineNavigation(
       landsOnPipeline() &&
       (input.source.loading() ||
         !input.lastOpened.known() ||
-        !listCurrent() ||
+        rereading() ||
         landing() !== undefined),
     /** The route's pipeline is missing from the list, which is being read again. */
     lookingUp: () => {
