@@ -41,6 +41,7 @@ import {
   type TeammateDm,
   type TeammatePresence,
   type TeammateRow,
+  teammateListState,
   teammateRows,
   teammateUnavailable,
 } from '../../core/teammate-agents';
@@ -222,7 +223,8 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   const flag = useFeatureFlag(enableAgentTeammates);
   const enabled = () => !flag().loading && flag().enabled;
   const team = useCurrentTeamQuery(enabled);
-  const teamId = () => (team.isSuccess ? (team.data?.team.id ?? '') : '');
+  // The last team read, kept through a failed refresh.
+  const teamId = () => team.data?.team.id ?? '';
   const agents = useTeamAgentsQuery(teamId, enabled);
   const directory = useChannelDirectory();
   const viewerId = useUserId();
@@ -297,8 +299,13 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   });
   const folded = () => foldTeammates(matching(), expanded());
 
-  const loading = () => !flag().loading && enabled() && agents.isPending;
-  const failed = () => agents.isError && rows().length === 0;
+  const listState = () =>
+    teammateListState(
+      { status: team.status, hasTeam: teamId() !== '' },
+      agents.status
+    );
+  const loading = () => enabled() && listState() === 'loading';
+  const failed = () => listState() === 'failed' && rows().length === 0;
   const searching = () => props.search.trim().length > 0;
   // Hidden for teams without teammates the viewer can't invite, and for a
   // search no teammate matches.
