@@ -78,7 +78,7 @@ impl<B: AgentDmEligibility> AgentDmAuthorizer for BotServiceDmAuthorizer<B> {
             .authorize_agent_dm(user_id, bot_id)
             .await
             .map_err(|error| match error {
-                BotError::Unauthorized | BotError::NotFound(_) => {
+                BotError::Unauthorized | BotError::NotFound(_) | BotError::Forbidden(_) => {
                     ChannelMutationErr::Forbidden("This agent is unavailable to you".to_owned())
                 }
                 BotError::BadRequest(message) => ChannelMutationErr::BadRequest(message),

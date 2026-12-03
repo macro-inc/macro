@@ -6,8 +6,23 @@
 
 use super::*;
 use crate::domain::models::{
-    MAX_MACRO_AGENT_INSTRUCTIONS_CHARS, MacroAgentSettings, TeamMacroAgent, UpdateMacroAgentRequest,
+    MACRO_INSTRUCTIONS_AGENT_REFUSAL, MAX_MACRO_AGENT_INSTRUCTIONS_CHARS, MacroAgentSettings,
+    TeamMacroAgent, UpdateMacroAgentRequest,
 };
+
+/// The domain of an agent teammate's synthetic address
+/// (`team_agents::domain::models::AGENT_EMAIL_DOMAIN`, which bots does not
+/// depend on).
+const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
+
+/// Whether `user` is an agent teammate's account. An agent teammate is a team
+/// member signing in with its own key, so neither its team membership nor its
+/// credential's attribution tells it apart from a person.
+fn is_agent_account(user: &MacroUserIdStr<'_>) -> bool {
+    user.as_ref()
+        .rsplit_once('@')
+        .is_some_and(|(_, domain)| domain.eq_ignore_ascii_case(AGENT_EMAIL_DOMAIN))
+}
 
 /// What a team's stored Macro row looks like to one of its members.
 fn member_settings(team: TeamMacroAgent) -> MacroAgentSettings {
@@ -74,6 +89,11 @@ where
         caller: MacroUserIdStr<'static>,
         req: UpdateMacroAgentRequest,
     ) -> Result<MacroAgentSettings, BotError> {
+        // The instructions shape every teammate's Macro, so an agent never
+        // writes them: an injected instruction would stay in all of them.
+        if is_agent_account(&caller) {
+            return Err(BotError::Forbidden(MACRO_INSTRUCTIONS_AGENT_REFUSAL));
+        }
         let instructions = instructions_to_store(req)?;
         let team = self
             .repo

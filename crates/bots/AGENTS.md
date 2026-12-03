@@ -75,10 +75,13 @@ for bot mutations that channel bots, agent triggers, and memory build on.
   gets `auto_accept_permissions = Some(true)` when the harness allows bypass. The
   `macrod`⇔`harness_id` pairing is checked only for a runtime the request
   chooses; a patch that omits `harness` keeps an unbound agent editable.
-- Any member of a team may change Macro's team instructions (`PUT
+- Any person on a team may change Macro's team instructions (`PUT
   /agents/macro`, as with editing a team agent); a caller on no team reads a
-  non-editable Macro and is refused (401). An agent's program is refused (403,
-  `is_program_run`): the instructions shape every teammate's Macro. Nothing
+  non-editable Macro and is refused (401). Agents are refused (403), since the
+  instructions shape every teammate's Macro: a program (`is_program_run`), an
+  account manager's or scoped credential (`AccountHolderOrInternal`), and an
+  agent teammate's own account (`@agents.macro.invalid`, refused in the
+  service, `BotError::Forbidden`). Nothing
   can delete Macro: `DELETE /bots/{a1a1|a2a2}` stays refused by
   `ensure_manageable`'s system-bot check.
 - `POST /bots/{id}/tokens` and `POST /channels/{id}/bots/scoped` refuse an agent's program

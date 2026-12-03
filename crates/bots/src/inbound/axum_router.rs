@@ -7,8 +7,8 @@ use crate::domain::{
     models::{
         AddChannelBotRequest, Agent, Bot, BotChannel, BotChannelListCaller, BotId, BotOwnerProfile,
         BotToken, CreateAgentRequest, CreateBotRequest, CreateBotTokenRequest,
-        CreateBotTokenResponse, MacroAgentSettings, PatchAgentRequest, PatchBotRequest,
-        UpdateAgentRequest, UpdateMacroAgentRequest,
+        CreateBotTokenResponse, MACRO_INSTRUCTIONS_AGENT_REFUSAL, MacroAgentSettings,
+        PatchAgentRequest, PatchBotRequest, UpdateAgentRequest, UpdateMacroAgentRequest,
     },
     ports::{BotError, BotService},
 };
@@ -292,14 +292,10 @@ pub async fn get_macro_agent_handler<
     ))
 }
 
-/// Why an agent's program may not change Macro's team instructions: they
-/// shape every teammate's Macro, so a program rewriting them would be a
-/// standing prompt injection.
-pub(crate) const PROGRAM_MACRO_INSTRUCTIONS_REFUSAL: &str = "An agent's program cannot change Macro's team instructions. Tell the user to edit them in Settings, Agents, Macro.";
-
 /// Handler for `PUT /agents/macro`: replace the caller's team's default
-/// instructions for the built-in Macro agent. Any member of the team may;
-/// an agent's program may not.
+/// instructions for the built-in Macro agent. Any person on the team may; an
+/// agent may not, whether its program, an agent teammate's own account, or an
+/// account manager's or scoped credential (refused by the extractor).
 #[utoipa::path(
     put,
     tag = "agents",
@@ -320,7 +316,7 @@ pub async fn update_macro_agent_handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<BotsRouterState<S, Svc, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Json(req): Json<UpdateMacroAgentRequest>,
 ) -> Result<Json<MacroAgentSettings>, BotsHandlerErr> {
@@ -330,9 +326,7 @@ pub async fn update_macro_agent_handler<
             ?attribution,
             "refused a Macro instructions change from a program"
         );
-        return Err(BotsHandlerErr::Forbidden(
-            PROGRAM_MACRO_INSTRUCTIONS_REFUSAL,
-        ));
+        return Err(BotsHandlerErr::Forbidden(MACRO_INSTRUCTIONS_AGENT_REFUSAL));
     }
     Ok(Json(
         state
@@ -965,6 +959,7 @@ impl IntoResponse for BotsHandlerErr {
             Self::Bot(BotError::NotFound(_)) => StatusCode::NOT_FOUND,
             Self::Bot(BotError::AgentTeammateComputer) => StatusCode::CONFLICT,
             Self::Bot(BotError::Unauthorized) => StatusCode::UNAUTHORIZED,
+            Self::Bot(BotError::Forbidden(_)) => StatusCode::FORBIDDEN,
             Self::Bot(BotError::Unavailable(_)) => StatusCode::SERVICE_UNAVAILABLE,
             Self::Bot(BotError::Repo(_)) => StatusCode::INTERNAL_SERVER_ERROR,
         };

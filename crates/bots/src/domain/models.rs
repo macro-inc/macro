@@ -460,6 +460,11 @@ pub struct UpdateAgentRequest {
 /// characters. Every turn of every Macro session on the team carries them.
 pub const MAX_MACRO_AGENT_INSTRUCTIONS_CHARS: usize = 20_000;
 
+/// Why an agent may not change Macro's team instructions: they shape every
+/// teammate's Macro, so an agent rewriting them, whether its program or an
+/// agent teammate's own account, would be a standing prompt injection.
+pub const MACRO_INSTRUCTIONS_AGENT_REFUSAL: &str = "Agents can't change Macro's team instructions. Ask a person on the team to edit them in Settings, Agents, Macro.";
+
 /// The built-in Macro agent as the caller's team configured it. Macro is the
 /// registry's system bot, not a persisted agent: only its default
 /// instructions are the team's to set.
