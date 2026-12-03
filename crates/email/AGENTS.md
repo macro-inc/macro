@@ -503,7 +503,11 @@ tools — hexagonal, heavily feature-gated.
 - `domain/scheduled_delivery/{state,identity,deletion,parent}.rs` owns claim
   classification, sent-identity adoption, retained-deletion sequencing and the
   bounded wait of a Gmail reply for its parent, in the same inbox, that is
-  still being sent.
+  still being sent. The ids Gmail answers a send with are written onto the
+  schedule row before the completion transaction, so reconciliation adopts
+  them without a provider search; a send whose answer was never recorded is
+  looked up for `RECONCILIATION_WINDOW_SECONDS` after its submission, then
+  stays unconfirmed.
   `outbound/scheduled_delivery_pg.rs` supplies caller-owned and independent
   transaction capabilities using the statement-sized queries in `email_db_client`;
   keep relational guards in SQL. Compose `ScheduledDeliveryService` once while
