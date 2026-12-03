@@ -71,9 +71,9 @@ import {
   withListNavigationSource,
 } from '@app/features/soup/collection/list-navigation-source';
 import type { SplitHandle } from '@components/app/split-layout/layoutManager';
-import { ENTITY_ID_DATA_ATTRIBUTE } from '@core/dom-selectors';
 import { withSplitPanelOwner } from '@components/app/split-layout/layoutUtils';
 import { createOwnedSlots } from '@components/app/split-layout/utils/createOwnedSlots';
+import { ENTITY_ID_DATA_ATTRIBUTE } from '@core/dom-selectors';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import type { ValidHotkey } from '@core/hotkey/types';
 import type { EntityData } from '@entity';

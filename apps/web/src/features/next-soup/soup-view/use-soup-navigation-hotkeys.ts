@@ -381,6 +381,29 @@ export const useSoupNavigationHotkeys = (
     return true;
   };
 
+  const expandedToggle = () => {
+    const toggle = getCollapsibleToggle();
+    return toggle?.dataset.collapsibleState === 'expanded' ? toggle : undefined;
+  };
+
+  // Folds the chats Search lists under its best matches, from one of them.
+  const shownChatsFold = () => {
+    const search = options.search;
+    const focusedId = soup.focus.id();
+    if (!search?.active() || !focusedId) return undefined;
+    return search.shownChatIds().includes(focusedId)
+      ? search.foldChats
+      : undefined;
+  };
+
+  // H stays Remind me on rows other than tasks, unless Search has something
+  // open there.
+  const hCollapses = (openInSearch: boolean) => {
+    const row = soup.focus.row();
+    if (row && isTaskEntity(row.original)) return true;
+    return openInSearch && !!options.search?.active();
+  };
+
   registerHotkey({
     hotkey: ['h'],
     scopeId,
@@ -400,31 +423,23 @@ export const useSoupNavigationHotkeys = (
     description: 'Collapse item',
     hotkeyToken: TOKENS.unifiedList.navigation.parent,
     keyDownHandler: (event) => {
-      const search = options.search?.active() ? options.search : undefined;
-      const focusedRow = soup.focus.row();
-      const focusedId = soup.focus.id();
-      const toggle = getCollapsibleToggle();
-      const expandedToggle =
-        toggle?.dataset.collapsibleState === 'expanded' ? toggle : undefined;
-      const inShownChats =
-        !!focusedId && !!search?.shownChatIds().includes(focusedId);
-      // H stays Remind me on other rows, unless Search has something open.
+      const toggle = expandedToggle();
+      const foldChats = shownChatsFold();
       if (
         event?.key.toLowerCase() === 'h' &&
-        !(focusedRow && isTaskEntity(focusedRow.original)) &&
-        !(search && (expandedToggle || inShownChats))
+        !hCollapses(!!toggle || !!foldChats)
       )
         return false;
       const groupHandled = toggleFocusedGroupHeader(false);
       if (groupHandled !== undefined) return groupHandled;
 
-      if (expandedToggle) {
-        expandedToggle.click();
+      if (toggle) {
+        toggle.click();
         return true;
       }
 
-      if (inShownChats) {
-        search?.foldChats();
+      if (foldChats) {
+        foldChats();
         return true;
       }
 
