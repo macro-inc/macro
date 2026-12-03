@@ -60,7 +60,11 @@ import {
 const packageRoot = join(import.meta.dir, '..', '..');
 /** Scripts are written inside the package, so they resolve its packages. */
 const scriptsDirectory = join(packageRoot, 'eval', '.scripts');
-const scriptFile = join(import.meta.dir, 'script.ts');
+/** The world's `Script` type, which every script's `main` is held to. */
+export const script = {
+  file: join(import.meta.dir, 'script.ts'),
+  name: 'Script',
+};
 const execFile = join(import.meta.dir, 'exec.ts');
 
 /** Each stand-in with the real module it stands in for. */
@@ -281,7 +285,7 @@ export const worldContext = (
 /** Checks, writes and imports a script, as the agent's own loader does. */
 export const load = loader({
   directory: scriptsDirectory,
-  script: { file: scriptFile, name: 'Script' },
+  script,
   check: async (files) => check().check(files),
   id: () => crypto.randomUUID(),
   write: async (path, text) => {
@@ -377,7 +381,7 @@ export const world = ({
     code: codeMode(catalog, context, {
       load,
       signatures,
-      script: { file: scriptFile, name: 'Script' },
+      script,
       run: subprocess({
         runDirectory,
         endpoint,
