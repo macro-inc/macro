@@ -947,3 +947,43 @@ async fn an_agents_calls_are_its_creators_usage(pool: PgPool) {
     assert_eq!(seats.len(), 1);
     assert_eq!(seats[0].used_cents, 750);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agents_daily_cost_counts_its_billed_calls_and_its_own_older_ones(pool: PgPool) {
+    let creator = MacroUserIdStr::try_from("macro|creator@example.com".to_string()).unwrap();
+    let agent = MacroUserIdStr::try_from("macro|agent@agents.macro.invalid".to_string()).unwrap();
+    let sibling =
+        MacroUserIdStr::try_from("macro|sibling@agents.macro.invalid".to_string()).unwrap();
+    let repo = PgUsageRepo::new(pool.clone());
+    // (billed to, made by, total, counted)
+    for (user, by, total, counted) in [
+        // Billed to the creator, made by the agent.
+        (&creator, Some(&agent), 2.0, true),
+        (&creator, Some(&agent), 50.0, false),
+        // Before agent_user_id, recorded as the agent's own.
+        (&agent, None, 0.25, true),
+        // The creator's own calls and another agent's are not this agent's.
+        (&creator, None, 4.0, true),
+        (&creator, Some(&sibling), 8.0, true),
+    ] {
+        let mut call = completion(user.clone(), AiFeature::AgentSession, total);
+        call.agent_user_id = by.cloned();
+        repo.insert_usage(&call, counted).await.unwrap();
+    }
+
+    let days = PgUsageReader::new(pool)
+        .daily_usage_cost_cents(
+            &agent,
+            BillingPeriod {
+                start: Utc::now() - Duration::hours(1),
+                end: Utc::now() + Duration::hours(1),
+            },
+        )
+        .await
+        .unwrap();
+
+    let cost: i64 = days.iter().map(|day| day.cost_cents).sum();
+    let counted: i64 = days.iter().map(|day| day.counted_cost_cents).sum();
+    assert_eq!(cost, 5225);
+    assert_eq!(counted, 225);
+}
