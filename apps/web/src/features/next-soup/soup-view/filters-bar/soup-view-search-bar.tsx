@@ -959,7 +959,7 @@ export function SearchbarInput(
         >
           {(host) => (
             <Portal mount={host()}>
-              <div class="border-b border-edge-muted p-1">
+              <div class="border-b border-edge-muted py-1 pr-1 pl-7">
                 {suggestions(true)}
               </div>
             </Portal>
