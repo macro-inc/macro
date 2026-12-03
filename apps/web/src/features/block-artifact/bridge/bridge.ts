@@ -296,7 +296,7 @@ export function createBridge(deps: BridgeDeps) {
 
   /**
    * The request's kind and the body to send: a workspace read the host holds
-   * to the own database (`ownWorkspaceRead`) goes as an own read, with the
+   * to the own database (`ownWorkspaceRead`, storage only) goes as an own read, with the
    * host's body; any other keeps the page's body, which a GET or HEAD has none of.
    */
   const hostRead = (
@@ -304,8 +304,13 @@ export function createBridge(deps: BridgeDeps) {
     method: string,
     pageBody: unknown
   ): { kind: RequestKind; body: ArrayBuffer | undefined } => {
+    // Only the storage service holds the own database: the same path on
+    // another service is no own read, whatever its body says.
+    const storage = deps.hosts.storage;
+    const toStorage =
+      storage !== undefined && route.url.startsWith(`${storage}/`);
     const held =
-      route.kind === 'workspace'
+      route.kind === 'workspace' && toStorage
         ? deps.ownWorkspaceRead?.(method, route.path, pageBody)
         : undefined;
     if (held) return { kind: 'own', body: held };

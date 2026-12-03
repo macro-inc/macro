@@ -194,6 +194,10 @@ describe('createBridge', () => {
     );
     const { bridge, sent, consent } = setup({
       level: () => 'view',
+      hosts: {
+        storage: 'https://gateway.test/dss',
+        email: 'https://gateway.test/email',
+      },
       ownWorkspaceRead,
     });
     consent.mockResolvedValue(false);
@@ -215,6 +219,16 @@ describe('createBridge', () => {
 
     const refused = await bridge.handle(request('GET', '/documents'), false);
     expect(refusal(refused)).toMatchObject({ code: 'consent_required' });
+
+    // The same path on another service is no own read.
+    const elsewhere = await bridge.handle(
+      {
+        ...request('POST', '/databases/query/read', { body: page }),
+        url: 'https://email.sdk.invalid/databases/query/read',
+      },
+      false
+    );
+    expect(refusal(elsewhere)).toMatchObject({ code: 'consent_required' });
     expect(sent).toHaveLength(1);
   });
 
