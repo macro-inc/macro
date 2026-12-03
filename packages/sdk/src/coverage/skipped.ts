@@ -388,6 +388,10 @@ export const storageExcluded = [
   // The company Team tab's paging; SDK callers read a company's whole contact
   // list with listCompanyContacts.
   'listCompanyContactsPage',
+  // Whether a person's calls are recorded is their own app setting; programs
+  // are refused, so it has no SDK surface.
+  'getCallRecordingSettings',
+  'setCallRecordingSettings',
   // Slack archive imports are browser-admin workflows, not SDK surface in v1.
   'cancelSlackImport',
   'completeSlackImportUploads',

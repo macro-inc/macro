@@ -1,13 +1,29 @@
 import type { ListFilterGroup } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
-import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
+import {
+  useContactFilterLabels,
+  useContactFilterOptions,
+} from '@core/user/use-contact-filter-options';
 import { useTagFilterGroup } from '@property/tags/use-tag-filter-group';
 import { createMemo } from 'solid-js';
 import { useDriveView } from '../context/drive-context';
+import {
+  DRIVE_CREATOR_PRESET_ME,
+  DRIVE_CREATOR_PRESET_MY_AGENTS,
+  DRIVE_CREATOR_PRESET_TEAM_AGENTS,
+  type DriveModifiedPresetId,
+  isDriveCreatorPreset,
+} from '../core/drive-filters';
 
-export type DriveFilterGroupId = 'type' | 'created-by' | 'tags' | 'scope';
+export type DriveFilterGroupId =
+  | 'type'
+  | 'created-by'
+  | 'modified'
+  | 'tags'
+  | 'scope';
 
-const typeOptions = [
+export const DRIVE_TYPE_FILTER_OPTIONS = [
   { id: 'database', label: 'Database', type: 'database' },
   { id: 'form', label: 'Form', type: 'form' },
   { id: 'doc-markdown', label: 'Markdown', type: 'md' },
@@ -23,28 +39,108 @@ const typeOptions = [
   { id: 'file-other', label: 'Other', type: 'files' },
 ] as const;
 
-/** Filter model shared by the desktop filter dropdown and the mobile drawer. */
+export function driveModifiedFilterOptions(): readonly {
+  id: DriveModifiedPresetId;
+  label: string;
+}[] {
+  return [
+    { id: 'today', label: t('drive.filterModifiedToday') },
+    { id: 'last-7-days', label: t('drive.filterModifiedLast7Days') },
+    { id: 'last-30-days', label: t('drive.filterModifiedLast30Days') },
+    { id: 'this-year', label: t('drive.filterModifiedThisYear') },
+    { id: 'last-year', label: t('drive.filterModifiedLastYear') },
+  ];
+}
+
+export function driveCreatorPresetLabel(id: string): string | undefined {
+  if (id === DRIVE_CREATOR_PRESET_ME) return t('drive.filterCreatedByMe');
+  if (id === DRIVE_CREATOR_PRESET_MY_AGENTS)
+    return t('drive.filterCreatedByMyAgents');
+  if (id === DRIVE_CREATOR_PRESET_TEAM_AGENTS)
+    return t('drive.filterCreatedByTeamAgents');
+  return undefined;
+}
+
+/**
+ * Filter model shared by Drive filter menus, drawers, and the redesign filter
+ * bar. Preserves exact legacy groups and labels when `redesignEnabled` is off.
+ */
 export function useDriveFilters() {
-  const { state } = useDriveView();
+  const { state, redesignEnabled } = useDriveView();
+  const isRedesign = () => redesignEnabled?.() ?? false;
 
   const tagGroup = useTagFilterGroup();
 
   // Menu structure only depends on location/scope, not the selected facets.
   // Reading the whole state in `groups` remounts its submenus on each selection.
-  const showCreators = createMemo(() => {
+  const showLegacyCreators = createMemo(() => {
     const { location, scope } = state.value();
-
     if (location.kind === 'folder') return true;
-
     return location.tab !== 'owned' || scope !== 'default';
   });
+
   const isRecent = createMemo(() => {
     const location = state.value().location;
     return location.kind === 'tab' && location.tab === 'recent';
   });
 
+  // Only the redesign names creators by contact; flag-off Drive keeps its
+  // lookups as they were.
+  const nonPresetCreatorIds = createMemo(() =>
+    isRedesign()
+      ? (state.value().facets['created-by'] ?? []).filter(
+          (id) => !isDriveCreatorPreset(id)
+        )
+      : []
+  );
+  const contactLabels = useContactFilterLabels(nonPresetCreatorIds);
+
+  const creatorLabel = (id: string) =>
+    driveCreatorPresetLabel(id) ?? contactLabels().get(id)?.label ?? id;
+
   const groups = createMemo(() => {
     const groups: ListFilterGroup<DriveFilterGroupId, string>[] = [];
+
+    if (!isRedesign()) {
+      if (!isRecent()) {
+        const tags = tagGroup();
+        if (tags.options.length > 0) groups.push(tags);
+
+        groups.push({
+          id: 'type',
+          label: 'Type',
+          options: DRIVE_TYPE_FILTER_OPTIONS.map((option) => ({
+            id: option.id,
+            label: option.label,
+            icon: () => <EntityIcon targetType={option.type} size="xs" />,
+          })),
+        });
+
+        if (showLegacyCreators()) {
+          groups.push({
+            id: 'created-by',
+            label: 'Created by',
+            searchPlaceholder: 'Search creators...',
+            options: [],
+            createSource: useContactFilterOptions,
+          });
+        }
+      }
+
+      groups.push({
+        id: 'scope',
+        label: 'Files',
+        selectionMode: 'single',
+        defaultOptionId: 'default',
+        options: [
+          { id: 'default', label: 'Default' },
+          { id: 'all', label: 'All files' },
+          { id: 'attachments', label: 'Email attachments' },
+        ],
+      });
+
+      return groups;
+    }
 
     if (!isRecent()) {
       const tags = tagGroup();
@@ -53,35 +149,55 @@ export function useDriveFilters() {
 
       groups.push({
         id: 'type',
-        label: 'Type',
-        options: typeOptions.map((option) => ({
+        label: t('drive.filterTypeLabel'),
+        options: DRIVE_TYPE_FILTER_OPTIONS.map((option) => ({
           id: option.id,
           label: option.label,
-
           icon: () => <EntityIcon targetType={option.type} size="xs" />,
         })),
       });
 
-      if (showCreators()) {
-        groups.push({
-          id: 'created-by',
-          label: 'Created by',
-          searchPlaceholder: 'Search creators...',
-          options: [],
-          createSource: useContactFilterOptions,
-        });
-      }
+      groups.push({
+        id: 'created-by',
+        label: t('drive.filterCreatorLabel'),
+        searchPlaceholder: t('drive.filterPeopleSearchPlaceholder'),
+        options: [
+          {
+            id: DRIVE_CREATOR_PRESET_ME,
+            label: t('drive.filterCreatedByMe'),
+          },
+          {
+            id: DRIVE_CREATOR_PRESET_MY_AGENTS,
+            label: t('drive.filterCreatedByMyAgents'),
+          },
+          {
+            id: DRIVE_CREATOR_PRESET_TEAM_AGENTS,
+            label: t('drive.filterCreatedByTeamAgents'),
+          },
+        ],
+        createSource: useContactFilterOptions,
+      });
+
+      groups.push({
+        id: 'modified',
+        label: t('drive.filterModifiedLabel'),
+        selectionMode: 'single',
+        options: driveModifiedFilterOptions().map((option) => ({
+          id: option.id,
+          label: option.label,
+        })),
+      });
     }
 
     groups.push({
       id: 'scope',
-      label: 'Files',
+      label: t('drive.filterSourceLabel'),
       selectionMode: 'single',
       defaultOptionId: 'default',
       options: [
-        { id: 'default', label: 'Default' },
-        { id: 'all', label: 'All files' },
-        { id: 'attachments', label: 'Email attachments' },
+        { id: 'default', label: t('drive.filterSourceDefault') },
+        { id: 'all', label: t('drive.filterScopeAll') },
+        { id: 'attachments', label: t('drive.filterScopeAttachments') },
       ],
     });
 
@@ -96,6 +212,18 @@ export function useDriveFilters() {
     if (selected) ids.push(id);
 
     state.setTags(ids);
+  };
+
+  const setModifiedPreset = (id: string | undefined) => {
+    const current = state.value().facets.modified ?? [];
+    for (const existing of current) {
+      if (existing !== id) {
+        state.setFacetSelected('modified', existing, false);
+      }
+    }
+    if (id && !current.includes(id)) {
+      state.setFacetSelected('modified', id, true);
+    }
   };
 
   const isSelected = (group: DriveFilterGroupId, id: string) => {
@@ -122,7 +250,27 @@ export function useDriveFilters() {
       return;
     }
 
+    if (group === 'modified') {
+      setModifiedPreset(selected ? id : undefined);
+      return;
+    }
+
     state.setFacetSelected(group, id, selected);
+  };
+
+  const clearGroup = (group: DriveFilterGroupId) => {
+    if (group === 'scope') {
+      state.setScope('default');
+      return;
+    }
+    if (group === 'tags') {
+      state.setTags([]);
+      return;
+    }
+    const existing = state.value().facets[group] ?? [];
+    for (const id of existing) {
+      state.setFacetSelected(group, id, false);
+    }
   };
 
   const activeCount = () => {
@@ -138,12 +286,16 @@ export function useDriveFilters() {
 
   return {
     groups,
+    tagGroup,
+    isRecent,
+    creatorLabel,
     isSelected,
     selectedIds: (group: DriveFilterGroupId) =>
       group === 'scope'
         ? [state.value().scope]
         : (state.value().facets[group] ?? []),
     setSelected,
+    clearGroup,
     activeCount,
     clear: state.clearFilters,
   };

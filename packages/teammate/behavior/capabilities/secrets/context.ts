@@ -76,7 +76,7 @@ export const secretsContext = (
     trace,
     log,
   }: Pick<Base, 'macro' | 'shell' | 'clock' | 'relay' | 'trace' | 'log'>,
-  schedules: Pick<Schedules, 'set' | 'list' | 'remove'>
+  schedules: Pick<Schedules, 'set' | 'list' | 'remove' | 'pause'>
 ) => {
   const secrets: SecretsPorts = {
     workLog: workLogPorts({ relay, trace, log }),

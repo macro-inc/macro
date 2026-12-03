@@ -7575,13 +7575,16 @@ describe('normalizedCacheExchange', () => {
         });
         ops.next(makeMutationOp(1, optimistic));
         await tick();
+        // The write that committed is named, for an owner that takes over
+        // the reads of particular writes.
         expect(delegateRevalidation).toHaveBeenCalledWith(
           client,
           {
             document: expect.any(Object),
             variables: { input: { limit: 2 } },
           },
-          undefined
+          undefined,
+          expect.objectContaining({ kind: 'mutation', key: 1 })
         );
         expect(vi.mocked(client.query)).toHaveBeenCalledTimes(handled ? 0 : 1);
         expect(results[0]?.error).toBeUndefined();

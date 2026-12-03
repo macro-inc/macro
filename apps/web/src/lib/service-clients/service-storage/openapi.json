@@ -4334,6 +4334,102 @@
         }
       }
     },
+    "/call/settings": {
+      "get": {
+        "tags": ["call::inbound::axum_router::recording_settings"],
+        "summary": "Handler for `GET /call/settings`.",
+        "operationId": "get_call_recording_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["call::inbound::axum_router::recording_settings"],
+        "summary": "Handler for `PUT /call/settings`. Calls already running keep the choices\nthey started with.",
+        "operationId": "set_call_recording_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallRecordingSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallRecordingSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/call/webhook": {
       "post": {
         "tags": ["call::inbound::axum_router"],
@@ -37870,6 +37966,7 @@
           "startedAt",
           "shareWithTeam",
           "isActive",
+          "recordingEnabled",
           "participants",
           "guests",
           "transcript"
@@ -37932,6 +38029,10 @@
               "$ref": "#/components/schemas/CallRecordParticipant"
             },
             "description": "Macro-account participants (both active and historic)."
+          },
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Whether the call's owner recorded it. When false, no recording,\ntranscript or AI summary was made. Imported calls are always true."
           },
           "recordingPreviewUrl": {
             "type": ["string", "null"],
@@ -38208,6 +38309,21 @@
           }
         }
       },
+      "CallRecordingSettings": {
+        "type": "object",
+        "description": "A person's recording choices for the calls they own: channel calls they\nstart and meetings they organize. Each call keeps the choices its owner\nhad when it started.",
+        "required": ["recordingEnabled", "requireConsent"],
+        "properties": {
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Record and transcribe calls. Off starts no recording, transcript or\nAI summary."
+          },
+          "requireConsent": {
+            "type": "boolean",
+            "description": "Ask everyone else who joins to agree to be recorded before their\nmicrophone, camera or screen is published. Has no effect while\nrecording is off."
+          }
+        }
+      },
       "CallStatus": {
         "type": "string",
         "description": "Viewer-relative attendance status for a call record.\nSerializes as `ATTENDED`, `MISSED`, or `UNATTENDED`.",
@@ -38222,7 +38338,9 @@
           "callId",
           "token",
           "roomName",
-          "serverUrl"
+          "serverUrl",
+          "recordingEnabled",
+          "consentRequired"
         ],
         "properties": {
           "callId": {
@@ -38235,9 +38353,17 @@
             "format": "uuid",
             "description": "The channel this call is associated with."
           },
+          "consentRequired": {
+            "type": "boolean",
+            "description": "Whether this participant must agree to be recorded before their\nmicrophone, camera or screen is published. Only on a recorded call\nwhose owner asked for it, and never for the owner."
+          },
           "participantId": {
             "type": "string",
             "description": "RTC participant identity."
+          },
+          "recordingEnabled": {
+            "type": "boolean",
+            "description": "Whether the call is recorded and transcribed, so the client can say so\nfor as long as the participant is in it."
           },
           "roomName": {
             "type": "string",
@@ -67093,6 +67219,7 @@
               "ownerId",
               "botId",
               "harness",
+              "ownerFollows",
               "status",
               "createdAt",
               "updatedAt"
@@ -67136,6 +67263,10 @@
               "name": {
                 "type": "string",
                 "description": "The user-facing name of the session"
+              },
+              "ownerFollows": {
+                "type": "boolean",
+                "description": "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
               },
               "ownerId": {
                 "type": "string",

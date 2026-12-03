@@ -58,6 +58,7 @@ describe('readChannelFindQuery', () => {
       'tag:finance',
       'assignee:me budget',
       'in:#general budget',
+      '-from:me budget',
     ]) {
       expect(read(text)).toEqual({
         kind: 'search',

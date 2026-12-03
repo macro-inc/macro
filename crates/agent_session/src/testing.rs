@@ -1071,6 +1071,28 @@ impl AgentSessionLogRepo for InMemoryAgentSessionRepo {
         self.create_projected(log, None, None, None).await
     }
 
+    // Check, then append: not atomic like the Postgres repo, which is enough
+    // for sequential tests but would let a concurrent one race through.
+    async fn create_projected_if_current(
+        &self,
+        log: AgentSessionLog,
+        turn_state: agent_fold::domain::model::TurnState,
+        folded_through: Option<macro_uuid::Uuid>,
+    ) -> Result<Option<StoredAgentSessionLog>> {
+        let latest = self
+            .logs
+            .lock()
+            .expect("in-memory log store is not poisoned")
+            .get(&log.agent_session_id)
+            .and_then(|rows| rows.last().map(|row| row.id));
+        if latest != folded_through {
+            return Ok(None);
+        }
+        self.create_projected(log, None, None, Some(turn_state))
+            .await
+            .map(Some)
+    }
+
     async fn participants(
         &self,
         agent_session_id: AgentSessionId,
