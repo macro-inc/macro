@@ -2,13 +2,13 @@ import type {
   CallRecordingStopped,
   CallTokenResponse,
 } from '@service-call/client';
-import type { Room } from 'livekit-client';
 import { err, ok, type Result } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createCallRecording,
   createStopRecordingConfirm,
+  type RecordingRoom,
   roomSaysRecordingStopped,
 } from '../primitives/create-call-recording';
 import { createRecordingConsent } from '../primitives/create-recording-consent';
@@ -35,17 +35,17 @@ const token = (
 
 /** A stand-in for the RTC room: its metadata and the listeners on it. */
 function fakeRoom(metadata?: string) {
-  const listeners = new Set<() => void>();
-  const room = {
+  const listeners = new Set<(metadata: string) => void>();
+  const room: { metadata: string | undefined } & RecordingRoom = {
     metadata,
-    on: (_event: string, listener: () => void) => listeners.add(listener),
-    off: (_event: string, listener: () => void) => listeners.delete(listener),
+    on: (_event, listener) => listeners.add(listener),
+    off: (_event, listener) => listeners.delete(listener),
   };
   return {
-    room: room as unknown as Room,
+    room,
     setMetadata(value: string) {
       room.metadata = value;
-      for (const listener of listeners) listener();
+      for (const listener of listeners) listener(value);
     },
     listeners,
   };
@@ -61,7 +61,7 @@ function setup(
 ) {
   return createRoot((dispose) => {
     const [activeCallId, setActiveCallId] = createSignal<string | null>(null);
-    const [room, setRoom] = createSignal<Room | null>(null);
+    const [room, setRoom] = createSignal<RecordingRoom | null>(null);
     const recording = createCallRecording({
       connect: async (joined) => {
         setActiveCallId(joined.callId);

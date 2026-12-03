@@ -3,7 +3,7 @@ import type {
   CallRecordingStopped,
   CallTokenResponse,
 } from '@service-call/client';
-import type { Room } from 'livekit-client';
+import type { RoomEvent } from 'livekit-client';
 import type { Result } from 'neverthrow';
 import {
   type Accessor,
@@ -35,6 +35,19 @@ type JoinedRecording = {
   stopped: boolean;
 };
 
+/** The part of the RTC room the recording follows: its metadata. */
+export type RecordingRoom = {
+  readonly metadata: string | undefined;
+  on(
+    event: RoomEvent.RoomMetadataChanged,
+    listener: (metadata: string) => void
+  ): unknown;
+  off(
+    event: RoomEvent.RoomMetadataChanged,
+    listener: (metadata: string) => void
+  ): unknown;
+};
+
 /** Room metadata the server sets when the owner stops the recording. */
 export function roomSaysRecordingStopped(metadata: string | undefined) {
   if (!metadata) return false;
@@ -59,7 +72,7 @@ export function roomSaysRecordingStopped(metadata: string | undefined) {
 export function createCallRecording(options: {
   connect: ConnectWithToken;
   activeCallId: Accessor<string | null>;
-  room: Accessor<Room | null | undefined>;
+  room: Accessor<RecordingRoom | null | undefined>;
   stopCallRecording: (
     callId: string
   ) => Promise<Result<CallRecordingStopped, unknown>>;

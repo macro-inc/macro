@@ -237,8 +237,9 @@ const recording = createRoot(() =>
     onStopped: recordingConsent.stopped,
   })
 );
-fireAndForget(
-  recording.connectWithToken({
+// `recording=stopped` joins a call whose owner already stopped its recording.
+async function joinFixtureCall() {
+  await recording.connectWithToken({
     started: false,
     callId,
     channelId,
@@ -250,9 +251,10 @@ fireAndForget(
     recordingEnabled: recorded,
     consentRequired: recorded && params.get('consent') === 'ask',
     canStopRecording: recorded && params.get('recording') === 'owner',
-  }),
-  'call-fixture-recording'
-);
+  });
+  if (params.get('recording') === 'stopped') recording.markStopped(callId);
+}
+fireAndForget(joinFixtureCall(), 'call-fixture-recording');
 window.addEventListener('fixture-recording-stopped', () =>
   recording.markStopped(callId)
 );

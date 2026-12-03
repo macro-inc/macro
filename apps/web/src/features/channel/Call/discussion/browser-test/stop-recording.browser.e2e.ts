@@ -164,6 +164,16 @@ test('an unrecorded call shows no recording pill', async ({ page }) => {
   await expect(pill(page)).toHaveCount(0);
 });
 
+test('a call joined after its recording stopped shows no recording pill', async ({
+  page,
+}) => {
+  await open(page, 'recording=stopped');
+  await expect(page.locator('[data-call-participant-stage]')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(pill(page)).toHaveCount(0);
+});
+
 test('stop recording lifts the consent ask for a participant', async ({
   page,
 }, testInfo) => {
