@@ -6,7 +6,7 @@ use hosted_runtimes::domain::{
     agent::ComputerAgents,
     lifecycle::Rejected,
     models::{self, FleetAttachment},
-    ports::{Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource},
+    ports::{ComputerRepo, FleetAttachmentSource, PaidPlan},
     runtime_update::RuntimeUpdates,
     service::{Clock, ComputerError, ComputerService},
 };
@@ -22,17 +22,17 @@ use crate::domain::ports::Computers;
 mod test;
 
 /// Buys and reads agents' computers with the computer service.
-pub struct HostedRuntimesComputers<Repo, Bill, Time, Attachment, Policy, Agents> {
-    service: Arc<ComputerService<Repo, Bill, Time, Attachment, Policy>>,
+pub struct HostedRuntimesComputers<Repo, Plan, Time, Attachment, Agents> {
+    service: Arc<ComputerService<Repo, Plan, Time, Attachment>>,
     agents: Agents,
 }
 
-impl<Repo, Bill, Time, Attachment, Policy, Agents>
-    HostedRuntimesComputers<Repo, Bill, Time, Attachment, Policy, Agents>
+impl<Repo, Plan, Time, Attachment, Agents>
+    HostedRuntimesComputers<Repo, Plan, Time, Attachment, Agents>
 {
     /// Wrap the computer service and the agent links.
     pub fn new(
-        service: Arc<ComputerService<Repo, Bill, Time, Attachment, Policy>>,
+        service: Arc<ComputerService<Repo, Plan, Time, Attachment>>,
         agents: Agents,
     ) -> Self {
         Self { service, agents }
@@ -47,11 +47,10 @@ fn purchase_error(error: ComputerError) -> TeamAgentError {
         ),
         ComputerError::RolloutDisabled => TeamAgentError::NotEnabled,
         ComputerError::SoldOut => TeamAgentError::NoRoom,
-        ComputerError::Billing(BillingError::PaymentFailed) => TeamAgentError::PaymentDeclined,
         ComputerError::PurchaseKeyConflict => TeamAgentError::ComputerUnavailable(
             "this invite was already used for a different purchase".to_owned(),
         ),
-        ComputerError::Billing(billing) => TeamAgentError::ComputerUnavailable(billing.to_string()),
+        ComputerError::PaidPlan(plan) => TeamAgentError::ComputerUnavailable(plan.to_string()),
         other => TeamAgentError::internal(other),
     }
 }
@@ -73,8 +72,8 @@ fn released<Released>(result: Result<Released, ComputerError>) -> Result<(), Tea
         Ok(_) | Err(ComputerError::NotFound | ComputerError::Rejected(Rejected::Released)) => {
             Ok(())
         }
-        // Still confirming, it may yet be charged; removing the agent now
-        // would cascade its reservation away and orphan the billed item.
+        // Still converting from its reservation: removing the agent now
+        // would cascade the reservation away under the purchase.
         Err(ComputerError::NotPurchased) => Err(TeamAgentError::PurchaseConfirming),
         Err(error) => Err(TeamAgentError::internal(error)),
     }
@@ -110,14 +109,13 @@ fn computer_state(
     }
 }
 
-impl<Repo, Bill, Time, Attachment, Policy, Agents> Computers
-    for HostedRuntimesComputers<Repo, Bill, Time, Attachment, Policy, Agents>
+impl<Repo, Plan, Time, Attachment, Agents> Computers
+    for HostedRuntimesComputers<Repo, Plan, Time, Attachment, Agents>
 where
     Repo: ComputerRepo + RuntimeUpdates,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
     Agents: ComputerAgents,
 {
     #[tracing::instrument(skip_all, err)]
@@ -136,13 +134,10 @@ where
         self.service
             .purchase_for_agent(
                 models::PurchaseRequest {
-                    // The service picks Stripe or a comp by team policy.
-                    billing: models::PurchaseBilling::Stripe,
                     purchase_key: purchase.purchase_key,
                     team_id: purchase.team_id,
                     created_by: purchase.created_by,
                     name: Some(purchase.name.into_string()),
-                    extra_items: vec![],
                 },
                 purchase.agent,
             )

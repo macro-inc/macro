@@ -126,8 +126,6 @@ const computer = {
   purchasedBy: 'macro|wolf@example.test',
   catalogEntry: 'standard-v1',
   agentCount: 1,
-  canRestore: false,
-  canUndoCancel: false,
   createdAt: '2026-11-20T00:00:00Z',
 } satisfies ComputerStatus;
 queryClient.setQueryData(computerKeys.list.queryKey, [computer]);
