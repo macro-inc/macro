@@ -7,9 +7,9 @@
 //! installer is Authenticode-signed when the signing variables are set (see
 //! [`vars::WINDOWS_SIGNING_AZURE_TENANT_ID`]) and published only when
 //! [`vars::WINDOWS_DESKTOP_RELEASE`] also allows it. A Windows failure never
-//! holds back the macOS and Linux release, but the release waits for the
-//! Windows jobs to end, so keep the signing environment free of required
-//! reviewers and wait timers.
+//! holds back the other platforms, but the update feed waits for the Windows
+//! jobs to end, so keep the signing environment free of required reviewers and
+//! wait timers.
 //!
 //! Every build installs the installer silently and checks what it registered;
 //! the launch job installs it again, checks the Start menu shortcut carries the
@@ -85,7 +85,7 @@ pub(crate) struct BuildWindowsOutputs {
     /// The installer and what it installs are signed.
     signed: JobOutput<Flag>,
     /// The installer may reach the release, the feed and the download pages.
-    publish: JobOutput<Flag>,
+    pub(crate) publish: JobOutput<Flag>,
 }
 
 /// Builds the installer, checks what it installs and uploads it.
@@ -99,6 +99,10 @@ pub(crate) const BUILD_WINDOWS: JobHandle<BuildWindowsOutputs> = JobHandle::new(
 /// Launches the installed app and uploads the installer for the release when
 /// it may be published.
 pub(crate) const LAUNCH_WINDOWS: JobHandle<()> = JobHandle::new("launch-windows", ());
+
+/// The workflow artifact of an installer that may be published, before
+/// `-<safe tag>`.
+pub(crate) const RELEASE_ARTIFACT: &str = "macro-windows";
 
 struct SigningOutputs {
     /// The installer and what it installs will be signed.
@@ -318,12 +322,12 @@ pub(crate) fn launch_job(ref_expr: Expr<Str>, purpose: Purpose) -> Job {
         .add_step(upload_release_installer())
 }
 
-/// `macro-windows-*` joins the release's `macro-*` build artifacts, once the
-/// installed app has launched.
+/// The [`RELEASE_ARTIFACT`] the release's `publish-windows` job attaches, once
+/// the installed app has launched.
 fn upload_release_installer() -> Step<Use> {
     steps::upload_artifact(
         &format!(
-            "macro-windows-{}",
+            "{RELEASE_ARTIFACT}-{}",
             steps::ARTIFACT_METADATA.outputs.safe_tag.read()
         ),
         xtask_paths::runtime_path!("artifacts/*"),
