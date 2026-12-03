@@ -643,6 +643,8 @@ pkgs.testers.runNixOSTest {
       # on the agent's screen; the journal and Macro's events say why), with
       # no proxy, and a site loads without a pool.
       def browsing_directly():
+          # The browser started direct (a switch from residential restarts it).
+          agent.wait_until_succeeds(f"{current_browser} | grep -E '^browser network: (direct \\(no residential IP\\)|browsing directly)'", timeout=120)
           agent.wait_until_succeeds(devtools, timeout=120)
           agent.fail("curl --fail --silent http://127.0.0.1:9223/json/list | grep -F -e 'file://' -e 'Browsing directly'")
           browser = agent.succeed("systemctl show macro-agent-browser.service --property=MainPID --value").strip()
