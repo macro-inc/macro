@@ -879,3 +879,69 @@ async fn a_cancel_while_approval_claims_its_rows_settles_them(pool: PgPool) {
     assert_eq!(settled.len(), 1, "{produced:?}");
     assert_eq!(settled[0].outcome, ImportOutcome::Cancelled);
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_approval_whose_rows_stay_busy_gives_up_and_leaves_the_plan(pool: PgPool) {
+    let owner = user("approval-busy-claim");
+    let (review, _, rows) = presented_while_planning(&pool, &owner).await;
+    let repo = PgImportRepo::new(pool.clone());
+    repo.transition_run(
+        &owner,
+        ImportSource::Notion,
+        &[RunStatus::Running],
+        RunStatus::Ready,
+        None,
+    )
+    .await
+    .unwrap();
+    let tracker = TaskTracker::new();
+    let service = ImportServiceImpl::new(
+        repo.clone(),
+        no_connections(),
+        Arc::new(Writer::default()),
+        Arc::new(ai_usage::NoOpUsageRecorder),
+    )
+    .with_notion_connections(Arc::new(Connected))
+    .with_job_shutdown(tokio_util::sync::CancellationToken::new(), tracker.clone());
+    // Another statement holds one of the approval's rows past every bound.
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        rows[0]
+    )
+    .fetch_one(&mut *blocker)
+    .await
+    .unwrap();
+
+    let started = tokio::time::timeout(
+        Duration::from_secs(20),
+        service.start_notion_write(&owner, review, NotionWriteChoices::default()),
+    )
+    .await
+    .expect("the approval gave up within its bound");
+    blocker.rollback().await.unwrap();
+    tracker.close();
+    tracker.wait().await;
+
+    match started {
+        Err(ImportError::NotStarted(cause)) => {
+            assert!(matches!(*cause, ImportError::LedgerBusy), "{cause:?}");
+        }
+        other => panic!("expected a busy approval that did not start, got {other:?}"),
+    }
+    // The plan is as it was: ready to approve again, nobody holding it.
+    let run = sqlx::query!(
+        r#"SELECT status::text AS "status!", lease_owner FROM import_run
+           WHERE user_id = $1 AND source = 'notion'"#,
+        owner.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(run.status, "ready");
+    assert_eq!(run.lease_owner, None);
+    for row in &rows {
+        let row = repo.get(&owner, *row).await.unwrap().unwrap();
+        assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+    }
+}

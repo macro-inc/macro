@@ -1352,7 +1352,9 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
     /// finds it still writing that review. A run a cancel (or anything else)
     /// moved meanwhile claims nothing and returns `None`, and the cancel,
     /// which locks the run before the rows, sees either no claim or every
-    /// claimed row.
+    /// claimed row. The run's `review_id` is set when the write takes its
+    /// lease (`hold_new_run`), so this is called after that. Bounded like a
+    /// fenced write: [`ImportError::LedgerBusy`] when the rows stay locked.
     fn claim_reviewed(
         &self,
         user: &MacroUserIdStr<'static>,

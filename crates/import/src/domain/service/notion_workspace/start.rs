@@ -181,7 +181,7 @@ where
             .collect();
         // Claimed only while the run still writes this review: a cancel that
         // landed since the fence settled the review, and this approval stops.
-        let Some(claimed) = self
+        let claimed = match self
             .repo
             .claim_reviewed(
                 user,
@@ -191,10 +191,24 @@ where
                 &shared,
                 team_id,
             )
-            .await?
-        else {
-            self.notify(user).await;
-            return Ok(self.report_after_start(user).await);
+            .await
+        {
+            Ok(Some(claimed)) => claimed,
+            Ok(None) => {
+                // Whatever moved the run dropped the lease too; giving it up
+                // here is a no-op unless the run still names it.
+                self.release_run(user, lease).await;
+                self.notify(user).await;
+                return Ok(self.report_after_start(user).await);
+            }
+            // Rows held past the bound: nothing was claimed, so the plan goes
+            // back to approvable (which drops the lease) and the approval can
+            // be retried.
+            Err(error @ ImportError::LedgerBusy) => {
+                self.reopen_plan(user, from).await;
+                return Err(error.not_started());
+            }
+            Err(error) => return Err(error),
         };
         let claimed: std::collections::HashSet<Uuid> =
             claimed.into_iter().map(|row| row.id).collect();

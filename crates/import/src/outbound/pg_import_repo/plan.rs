@@ -887,7 +887,12 @@ impl PgImportRepo {
     ) -> Result<Option<Vec<ImportEntity>>> {
         let mut attempt = 1;
         let rows = loop {
-            let mut transaction = self.pool.begin().await?;
+            // The reviewed claim holds the run while it waits on the rows,
+            // so it is bounded like a fenced write: renewal, release and a
+            // cancel wait for it.
+            let mut transaction = held::begin_held(&self.pool, reviewed.is_some())
+                .await
+                .map_err(held::bounded)?;
             if let Some((source, review_id)) = reviewed {
                 let writing = sqlx::query_scalar!(
                     r#"
@@ -901,7 +906,8 @@ impl PgImportRepo {
                     review_id,
                 )
                 .fetch_optional(&mut *transaction)
-                .await?;
+                .await
+                .map_err(held::bounded)?;
                 if writing.is_none() {
                     return Ok(None);
                 }
@@ -939,7 +945,7 @@ impl PgImportRepo {
             .await;
             match claimed {
                 Ok(rows) => {
-                    transaction.commit().await?;
+                    transaction.commit().await.map_err(held::bounded)?;
                     break rows;
                 }
                 Err(error) if is_unique_violation(&error) && attempt < CLAIM_ATTEMPTS => {
@@ -949,7 +955,8 @@ impl PgImportRepo {
                     );
                     attempt += 1;
                 }
-                Err(error) => return Err(error.into()),
+                // A lock or statement timeout, or a deadlock, is LedgerBusy.
+                Err(error) => return Err(held::bounded(error)),
             }
         };
         rows.into_iter()
