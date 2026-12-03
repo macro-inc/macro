@@ -19,7 +19,8 @@ pub struct DeletedUserInfo {
 ///
 /// The delete cascades widely and can cross another delete's cascade; a
 /// deadlock Postgres resolves against it is tried again.
-#[tracing::instrument(skip(db), fields(conflict_retries = tracing::field::Empty), err)]
+// Skips every argument: a profile id can carry an email address.
+#[tracing::instrument(skip_all, fields(conflict_retries = tracing::field::Empty), err)]
 pub async fn delete_user(
     db: &sqlx::Pool<sqlx::Postgres>,
     user_id: &str,
