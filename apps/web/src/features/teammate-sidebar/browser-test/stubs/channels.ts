@@ -23,3 +23,8 @@ export function useChannelDirectory() {
     complete: () => true,
   };
 }
+
+/** The DM is not in the directory: its name is the fallback it is given. */
+export function useChannelName(_channelId: string, fallback?: string) {
+  return () => fallback;
+}

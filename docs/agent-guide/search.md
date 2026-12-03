@@ -61,7 +61,11 @@ names that the directory matches to no one or to several holds the search.
 `from:` names who sent it on every kind with a sender (channel messages, call
 segments, the organizer of a calendar event, and mail from that address, or
 from a sender of that name; `from:me` is mail from any of the person's own
-inboxes, and events organized from any of them). Beside a calendar type
+inboxes, and events organized from any of them or that the person made on a
+Google group calendar (a team or other secondary calendar,
+`…@group.calendar.google.com`) one of them can edit; never an event a
+colleague made there, nor a colleague's own calendar shared with edit
+rights). Beside a calendar type
 (`type:meeting from:me`, `author:me type:event`) `author:` means the
 organizer too, so the field draws both as operators there; with no type
 `author:` still means a task's creator. `in:<name>`
@@ -81,11 +85,17 @@ while it holds a draft. Find in a channel and Command K's
 names, then their values (types, statuses, priorities, `me` and people, the
 person's tags, inboxes, and channels and DMs, a DM by the other person's name as `in:#"Ana Lima"`), under it as they are typed: arrow keys
 move the highlight and leave the cursor where it is, Enter, Tab or a click writes
-the highlighted row, and Escape hides them. The rows offer no value the search
+the highlighted row, and Escape hides them until the next edit. As in Mail's
+field, every edit counts, the same text typed again included: the rows come
+back after Escape and open with none highlighted. Focus coming back to the
+field also opens them unhighlighted, but leaves rows hidden with Escape
+hidden. The rows offer no value the search
 already names: no kind or file type for `type:`, by any of its names (beside
 `type:meeting`, no `type:calendar`), and no person or tag it already has, whatever
-its case or quotes (beside `from:me`, neither `from:me` nor the person's own
-inbox addresses), on desktop and phone alike. Inside a box that scrolls
+its case or quotes (beside `from:me`, neither `from:me` nor the addresses of
+the inboxes the person owns; someone who shared their inbox with the person
+is still offered, as `from:me` leaves that inbox out), on desktop and phone
+alike. Inside a box that scrolls
 (Command K's card) the rows take the room left below the field and scroll
 within it, keeping the highlighted row in view while the field stays put. With
 no row highlighted, Enter and

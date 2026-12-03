@@ -26,6 +26,7 @@ import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sideRuns } from '../../../context/side.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
+import { unmarked } from '../../browser/busy.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
@@ -255,6 +256,7 @@ const solveWithFallback = async (
         },
         fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
         watchSubmit: () => undefined,
+        busy: unmarked,
       },
       config: { me: 'agent-1@example.invalid' },
       relay: () =>

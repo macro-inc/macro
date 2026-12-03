@@ -7,6 +7,7 @@
 import type { UpdateTeamAgentAvatarUrl } from './updateTeamAgentAvatarUrl';
 import type { UpdateTeamAgentJobDescription } from './updateTeamAgentJobDescription';
 import type { UpdateTeamAgentName } from './updateTeamAgentName';
+import type { UpdateTeamAgentPortrait } from './updateTeamAgentPortrait';
 
 /**
  * A team admin's edit of an existing agent: any of its name, picture and
@@ -20,4 +21,5 @@ removes the picture, leaving it out keeps it. */
   jobDescription?: UpdateTeamAgentJobDescription;
   /** New display name, checked as at invite. */
   name?: UpdateTeamAgentName;
+  portrait?: UpdateTeamAgentPortrait;
 }

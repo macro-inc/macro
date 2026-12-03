@@ -2,22 +2,43 @@
 // #12978, here over the team's agent teammates.
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { AgentFaceAvatar } from '@app/features/agent-creator/components/agent-face-avatar';
+import {
+  type AgentDraft,
+  agentDrafts,
+  forgetAgentDraft,
+} from '@app/features/agent-creator/primitives/agent-drafts';
 import { WorkingDots } from '@app/features/block-agent/ui/WorkingDots';
 import { useCanInviteAgents } from '@app/features/settings/primitives/can-invite-agents';
+import {
+  RemoveTeamAgentDialog,
+  RemoveTeamAgentMenuItem,
+} from '@app/features/settings/views/remove-team-agent';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { formatLocale, t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
+import { agentInitial } from '@core/user/agent-initial';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { getTypingUsers } from '@queries/messages/typing';
 import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
+import type { TeamAgent } from '@service-auth/team-agents';
 import { Key } from '@solid-primitives/keyed';
-import { cn, pressHandlers } from '@ui';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { cn, Dropdown, pressHandlers } from '@ui';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   foldTeammates,
@@ -26,8 +47,9 @@ import {
   type TeammateDm,
   type TeammatePresence,
   type TeammateRow,
+  teammateFaceDimmed,
+  teammateListState,
   teammateRows,
-  teammateUnavailable,
 } from '../../core/teammate-agents';
 
 function presenceLabel(presence: TeammatePresence): string {
@@ -77,17 +99,48 @@ function PresenceBadge(props: { presence: TeammatePresence }) {
   );
 }
 
+/**
+ * A row's ⋯, in its trailing lane: shown on hover or focus, and always on
+ * touch, as the Chat sidebar's label rows show theirs.
+ */
+function TeammateRowMenu(props: { name: string; onRemove: () => void }) {
+  return (
+    <span class="absolute top-1/2 right-(--sidebar-action-inset) flex -translate-y-1/2">
+      <Dropdown placement="bottom-end">
+        <Dropdown.Trigger
+          as={ViewSidebar.Control}
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t('teamAgents.railActionsFor', { name: props.name })}
+          tooltip={t('teamAgents.railActionsFor', { name: props.name })}
+          class="opacity-0 transition-opacity group-hover/teammate-row:opacity-100 group-focus-within/teammate-row:opacity-100 focus-visible:opacity-100 data-expanded:opacity-100 touch:opacity-100"
+        >
+          <DotsThreeIcon class="size-3.5 touch:size-4" />
+        </Dropdown.Trigger>
+        <Dropdown.Content class="min-w-44">
+          <RemoveTeamAgentMenuItem onSelect={props.onRemove} />
+        </Dropdown.Content>
+      </Dropdown>
+    </span>
+  );
+}
+
 function TeammateAgentRow(props: {
   row: TeammateRow;
   active: boolean;
   onOpen: () => void;
+  /** Owners and admins: asks before removing the teammate. */
+  onRemove?: () => void;
 }) {
-  const unavailable = () => teammateUnavailable(props.row.presence);
+  const dimmed = () => teammateFaceDimmed(props.row.presence);
   return (
     <ViewSidebar.Item
       as="div"
       active={props.active}
-      class="relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16"
+      class={cn(
+        'group/teammate-row relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16',
+        props.onRemove && 'pr-9 touch:pr-12'
+      )}
       data-teammate-agent={props.row.agent.userId}
       data-presence={props.row.presence}
     >
@@ -103,7 +156,7 @@ function TeammateAgentRow(props: {
         <span
           class={cn(
             'block size-full overflow-hidden rounded-full',
-            unavailable() && 'opacity-40 grayscale'
+            dimmed() && 'opacity-40 grayscale'
           )}
         >
           <UserIcon
@@ -122,6 +175,51 @@ function TeammateAgentRow(props: {
         </span>
         <span class="min-w-0 truncate text-[13.5px] leading-[18px] text-ink-muted">
           {props.row.line}
+        </span>
+      </span>
+      <Show when={props.onRemove}>
+        {(remove) => (
+          <TeammateRowMenu name={props.row.agent.name} onRemove={remove()} />
+        )}
+      </Show>
+    </ViewSidebar.Item>
+  );
+}
+
+/** An agent being invited: its face and its name as typed so far. */
+function AgentDraftRow(props: {
+  draft: AgentDraft;
+  active: boolean;
+  onOpen: () => void;
+}) {
+  const name = () => props.draft.name.trim() || t('agentCreator.newAgent');
+  return (
+    <ViewSidebar.Item
+      as="div"
+      active={props.active}
+      class="relative h-[58px] items-center gap-3 py-2 text-ink touch:h-16"
+      data-agent-draft={props.draft.id}
+    >
+      <button
+        type="button"
+        class="absolute inset-0 rounded-lg outline-none focus-visible:outline-2 focus-visible:outline-accent"
+        aria-label={name()}
+        aria-description={t('teamAgents.railDraft')}
+        aria-current={props.active ? 'page' : undefined}
+        {...pressHandlers(() => props.onOpen())}
+      />
+      <span class="pointer-events-none relative block size-[42px] shrink-0">
+        <AgentFaceAvatar
+          face={props.draft.face}
+          initial={agentInitial(name())}
+        />
+      </span>
+      <span class="pointer-events-none relative flex min-w-0 flex-1 flex-col gap-1">
+        <span class="min-w-0 truncate text-[15px] leading-5 font-medium text-ink">
+          {name()}
+        </span>
+        <span class="min-w-0 truncate text-[13.5px] leading-[18px] text-ink-muted">
+          {t('teamAgents.railDraft')}
         </span>
       </span>
     </ViewSidebar.Item>
@@ -159,6 +257,17 @@ export type TeammateAgentsSectionProps = {
 };
 
 /**
+ * Whether the viewer invites agents from the teammates section's +, so a
+ * second create control beside it would compete with it.
+ */
+export function useInvitesTeammates(): () => boolean {
+  const flag = useFeatureFlag(enableAgentTeammates);
+  const isAdmin = useIsTeamAdmin();
+  const canInvite = useCanInviteAgents(() => isAdmin());
+  return () => !flag().loading && flag().enabled && canInvite();
+}
+
+/**
  * The team's agent teammates at the top of the Agents sidebar, as people:
  * face with a status badge, name, and what they are doing or last said. A row
  * opens the teammate's DM; + opens the agent creator.
@@ -167,7 +276,8 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   const flag = useFeatureFlag(enableAgentTeammates);
   const enabled = () => !flag().loading && flag().enabled;
   const team = useCurrentTeamQuery(enabled);
-  const teamId = () => (team.isSuccess ? (team.data?.team.id ?? '') : '');
+  // The last team read, kept through a failed refresh.
+  const teamId = () => team.data?.team.id ?? '';
   const agents = useTeamAgentsQuery(teamId, enabled);
   const directory = useChannelDirectory();
   const viewerId = useUserId();
@@ -175,6 +285,8 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
   const canInvite = useCanInviteAgents(() => isAdmin());
   const [open, setOpen] = createSignal(true);
   const [expanded, setExpanded] = createSignal(false);
+  // The teammate whose removal is being confirmed. Its DM, if open, stays.
+  const [toRemove, setToRemove] = createSignal<TeamAgent>();
 
   const teamAgents = () =>
     enabled() && agents.isSuccess ? agents.data.agents : [];
@@ -221,10 +333,34 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
     )
   );
   const matching = createMemo(() => matchTeammates(rows(), props.search));
+
+  // The agents being invited in this tab, above the teammates. An added one
+  // keeps its row, now opening its DM, until a teammate's row has that DM.
+  const listedDms = () =>
+    new Set(rows().flatMap((row) => (row.dm ? [row.dm.channelId] : [])));
+  createEffect(() => {
+    const listed = listedDms();
+    for (const draft of agentDrafts()) {
+      if (draft.channelId && listed.has(draft.channelId))
+        forgetAgentDraft(draft.id);
+    }
+  });
+  const drafts = createMemo(() => {
+    if (!enabled() || props.search.trim()) return [];
+    const listed = listedDms();
+    return agentDrafts().filter(
+      (draft) => !draft.channelId || !listed.has(draft.channelId)
+    );
+  });
   const folded = () => foldTeammates(matching(), expanded());
 
-  const loading = () => !flag().loading && enabled() && agents.isPending;
-  const failed = () => agents.isError && rows().length === 0;
+  const listState = () =>
+    teammateListState(
+      { status: team.status, hasTeam: teamId() !== '' },
+      agents.status
+    );
+  const loading = () => enabled() && listState() === 'loading';
+  const failed = () => listState() === 'failed' && rows().length === 0;
   const searching = () => props.search.trim().length > 0;
   // Hidden for teams without teammates the viewer can't invite, and for a
   // search no teammate matches.
@@ -232,7 +368,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
     if (!enabled()) return false;
     if (loading() || failed()) return !searching();
     if (searching()) return matching().length > 0;
-    return rows().length > 0 || canInvite();
+    return rows().length > 0 || drafts().length > 0 || canInvite();
   };
 
   const openRow = (row: TeammateRow) => {
@@ -255,7 +391,9 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
             <Show when={!loading() && !failed()}>
               <span class="text-ink-extra-muted tabular-nums">
                 {new Intl.NumberFormat(formatLocale()).format(
-                  matching().length
+                  matching().length +
+                    // An agent not added yet isn't one of the team's.
+                    drafts().filter((draft) => draft.channelId).length
                 )}
               </span>
             </Show>
@@ -278,6 +416,21 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
             aria-label={t('teamAgents.railYourAgents')}
             aria-busy={loading()}
           >
+            <For each={drafts()}>
+              {(draft) => (
+                <AgentDraftRow
+                  draft={draft}
+                  active={
+                    props.activeChannelId === draft.id ||
+                    (!!draft.channelId &&
+                      props.activeChannelId === draft.channelId)
+                  }
+                  onOpen={() =>
+                    props.onOpenChannel(draft.channelId ?? draft.id)
+                  }
+                />
+              )}
+            </For>
             <Switch>
               <Match when={loading()}>
                 <TeammateSkeleton />
@@ -287,7 +440,7 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
                   {t('teamAgents.railLoadFailed')}
                 </p>
               </Match>
-              <Match when={rows().length === 0}>
+              <Match when={rows().length === 0 && drafts().length === 0}>
                 <ViewSidebar.Item
                   class="h-auto gap-3 py-2"
                   onClick={invite}
@@ -311,6 +464,11 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
                         props.activeChannelId === row().dm?.channelId
                       }
                       onOpen={() => openRow(row())}
+                      onRemove={
+                        isAdmin(row().agent.teamId)
+                          ? () => setToRemove(row().agent)
+                          : undefined
+                      }
                     />
                   )}
                 </Key>
@@ -345,6 +503,10 @@ export function TeammateAgentsSection(props: TeammateAgentsSectionProps) {
           </Show>
         </CollapsibleSection.Content>
       </CollapsibleSection.Root>
+      <RemoveTeamAgentDialog
+        agent={toRemove()}
+        onClose={() => setToRemove(undefined)}
+      />
     </Show>
   );
 }

@@ -57,6 +57,10 @@ const policies = {
     'custom: durable reviewed merge, source tombstones and survivor',
   InsertCrmPipelineRows:
     'custom: bounded import with durable client-minted row IDs',
+  RemoveCrmMailboxRecords:
+    'custom: durable reviewed removal with record tombstones',
+  RestoreCrmTrashRecords:
+    'custom: durable restore whose returned records come back',
   UpdateCalendarEvent: 'custom: event and occurrence edits',
   DeleteCalendarEvent: 'custom: event and occurrence removal',
   RespondToCalendarEvent: 'custom: attendee response',

@@ -1,11 +1,18 @@
 import { teamAgentRunState } from '@app/features/settings/core/team-agent-setup';
+import {
+  RemoveTeamAgentDialog,
+  RemoveTeamAgentMenuItem,
+} from '@app/features/settings/views/remove-team-agent';
 import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { isMobile } from '@core/mobile/isMobile';
 import { agentInitial } from '@core/user/agent-initial';
+import { lazyNamed } from '@core/util/lazyNamed';
+import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
+import { useIsTeamAdmin } from '@queries/team/teams';
 import type { TeamAgent } from '@service-auth/team-agents';
-import { Tabs } from '@ui';
-import { Match, Show, Suspense, Switch } from 'solid-js';
+import { Dropdown, Tabs } from '@ui';
+import { createSignal, Match, Show, Suspense, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
   TeammateIdentity,
@@ -18,13 +25,22 @@ import {
 } from '../../context/teammate-sidebar';
 import { TEAMMATE_PANES, type TeammatePane } from '../../core/panes';
 import { createTeammateEdits } from '../../primitives/teammate-edits';
-import { AccessPane } from '../panes/access-pane';
-import { ComputerPane } from '../panes/computer-pane';
-import { CostsPane } from '../panes/costs-pane';
-import { MailPane } from '../panes/mail-pane';
 import { PaneLoading, PaneMessage } from '../panes/pane-states';
-import { TasksPane } from '../panes/tasks-pane';
 import { TeammateFaceDialog } from './teammate-face-dialog';
+
+// The frame and head render with the conversation; each pane's code loads
+// behind its own loading state, so the conversation's bundle stays small.
+const TasksPane = lazyNamed(() => import('../panes/tasks-pane'), 'TasksPane');
+const ComputerPane = lazyNamed(
+  () => import('../panes/computer-pane'),
+  'ComputerPane'
+);
+const MailPane = lazyNamed(() => import('../panes/mail-pane'), 'MailPane');
+const AccessPane = lazyNamed(
+  () => import('../panes/access-pane'),
+  'AccessPane'
+);
+const CostsPane = lazyNamed(() => import('../panes/costs-pane'), 'CostsPane');
 
 function paneLabel(pane: TeammatePane): string {
   return match(pane)
@@ -116,9 +132,32 @@ function DraftTeammateBody(props: { draft: TeammateDraft }) {
   );
 }
 
+/** The teammate's ⋯ in the head, for the team's owners and admins. */
+function TeammateMenu(props: { name: string; onRemove: () => void }) {
+  return (
+    <Dropdown placement="bottom-end">
+      <Dropdown.Trigger
+        variant="ghost"
+        size="icon-sm"
+        aria-label={t('teammateSidebar.actionsFor', { name: props.name })}
+        tooltip={t('teammateSidebar.actionsFor', { name: props.name })}
+      >
+        <DotsThreeIcon class="size-4" />
+      </Dropdown.Trigger>
+      <Dropdown.Content class="min-w-44">
+        <RemoveTeamAgentMenuItem onSelect={props.onRemove} />
+      </Dropdown.Content>
+    </Dropdown>
+  );
+}
+
 function AgentTeammateBody(props: { agent: TeamAgent }) {
   const sidebar = useTeammateSidebarOrThrow();
   const editing = createTeammateEdits(() => props.agent);
+  const isTeamAdmin = useIsTeamAdmin();
+  // Removing it ends the sidebar (the teammate is no longer the team's);
+  // the conversation stays, read only.
+  const [removing, setRemoving] = createSignal(false);
   const status = () => statusOf(props.agent);
   const options = () =>
     TEAMMATE_PANES.map((pane) => ({ value: pane, label: paneLabel(pane) }));
@@ -135,6 +174,14 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
         status={status().text}
         tone={status().tone}
         edits={editing.edits()}
+        menu={
+          isTeamAdmin(props.agent.teamId) ? (
+            <TeammateMenu
+              name={props.agent.name}
+              onRemove={() => setRemoving(true)}
+            />
+          ) : undefined
+        }
         face={
           <UserIcon
             id={props.agent.userId}
@@ -148,13 +195,18 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
       <TeammateFaceDialog
         open={editing.faceOpen()}
         pictureUrl={editing.pictureUrl()}
+        portrait={editing.portrait()}
         initial={agentInitial(props.agent.name)}
         onClose={editing.closeFace}
         onSave={editing.saveFace}
       />
+      <RemoveTeamAgentDialog
+        agent={removing() ? props.agent : undefined}
+        onClose={() => setRemoving(false)}
+      />
       <nav
         aria-label={t('teammateSidebar.panes')}
-        class="flex shrink-0 justify-center border-b border-edge-muted px-3 pb-3"
+        class="flex shrink-0 justify-start border-b border-edge-muted px-3 pb-3"
       >
         <Tabs
           aria-label={t('teammateSidebar.panes')}

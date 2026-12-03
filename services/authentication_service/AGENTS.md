@@ -30,7 +30,7 @@ key issuance, and account merge/link flows.
   `ComputerService` built here), and agent teammates (`crates/team_agents`
   at `/team_agents`, plus its internal enrollment and finish-removal
   routes; computer-facing
-  addresses come from `outbound/agent_addresses.rs`).
+  addresses come from `team_agents::outbound::agent_addresses`).
 - Not here: authorization/permission decisions on other entities →
   `crates/macro_authorization`; metered AI credits → `crates/ai_billing`;
   team lifecycle and seats → `crates/teams`; a person's interface language
@@ -49,6 +49,13 @@ key issuance, and account merge/link flows.
 ## Computer workers
 
 - Set `COMPUTERS_AGENT_EFFECTS=true` wherever the computers rollout is on: it runs the computers agents worker, the only consumer of `UndoAgentInvite`. Absent means off, and those effects wait in the outbox until it is on.
+
+## Agent browser proxy pool
+
+- The pool's routes and round run in agent_harness_service. Operators use
+  `teammates_admin proxies` (see `tooling/teammates_admin/AGENTS.md`). `AGENT_BROWSER_PROXY_KMS_KEY_ID`
+  stays required here, unread, until a later change removes it after the
+  harness has taken over in each environment.
 
 ## Checks
 

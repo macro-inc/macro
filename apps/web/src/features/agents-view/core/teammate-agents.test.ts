@@ -5,6 +5,8 @@ import {
   matchTeammates,
   type TeammateDm,
   type TeammatePresence,
+  teammateFaceDimmed,
+  teammateListState,
   teammateRows,
 } from './teammate-agents';
 
@@ -171,5 +173,50 @@ describe('matchTeammates and foldTeammates', () => {
     ]);
     expect(folded.hidden).toBe(2);
     expect(foldTeammates(rows, true).hidden).toBe(0);
+  });
+});
+
+describe('teammateListState', () => {
+  // Without a team id the agents read is disabled, and a disabled read with
+  // no data reports 'pending' forever.
+  it('settles when the viewer has no team', () => {
+    expect(
+      teammateListState({ status: 'success', hasTeam: false }, 'pending')
+    ).toBe('noTeam');
+  });
+
+  it('fails when the team read fails', () => {
+    expect(
+      teammateListState({ status: 'error', hasTeam: false }, 'pending')
+    ).toBe('failed');
+  });
+
+  it('loads while the team is read', () => {
+    expect(
+      teammateListState({ status: 'pending', hasTeam: false }, 'pending')
+    ).toBe('loading');
+  });
+
+  it('follows the agents read once the team is known', () => {
+    const team = { status: 'success', hasTeam: true } as const;
+    expect(teammateListState(team, 'pending')).toBe('loading');
+    expect(teammateListState(team, 'error')).toBe('failed');
+    expect(teammateListState(team, 'success')).toBe('ready');
+  });
+
+  it('keeps a team read before a failed refresh', () => {
+    expect(
+      teammateListState({ status: 'error', hasTeam: true }, 'success')
+    ).toBe('ready');
+  });
+});
+
+describe('teammateFaceDimmed', () => {
+  it('dims the face only while the teammate is away, not while it sets up', () => {
+    expect(teammateFaceDimmed('settingUp')).toBe(false);
+    expect(teammateFaceDimmed('setupFailed')).toBe(false);
+    expect(teammateFaceDimmed('online')).toBe(false);
+    expect(teammateFaceDimmed('offline')).toBe(true);
+    expect(teammateFaceDimmed('noComputer')).toBe(true);
   });
 });

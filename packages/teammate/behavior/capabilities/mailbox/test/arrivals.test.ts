@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
 import { mailArrived } from '../../../events/handlers/mailbox.ts';
+import type { Receipt } from '../../chat/receipts.ts';
 import { catchUp, mailArrivals, mailLedger } from '../arrivals.ts';
 import type { Arrival, MailArrivals, MailEvents, Recorded } from '../macro.ts';
 
@@ -14,11 +15,26 @@ const arrival: Arrival = {
   traceparent: serverTrace,
 };
 
-/** A mail turn's context over a real ledger on a memory disk; the wake and the trace are recorded. */
-const rig = (disk = memoryDisk()) => {
+const ownerDm = 'dm-owner';
+
+/**
+ * A mail turn's context over a real ledger on a memory disk; the wake and
+ * the trace are recorded. Each wake is `wake-<n>` and files `sent` as its
+ * receipts; the wake ends saying `said`.
+ */
+const rig = (
+  disk = memoryDisk(),
+  {
+    sent = [],
+    said = 'read it',
+  }: { readonly sent?: readonly Receipt[]; readonly said?: string } = {}
+) => {
   const clock = fixedClock('2026-12-01T10:10:05Z');
   const wakes: string[] = [];
   const told: string[] = [];
+  const receipts = new Map<string, readonly Receipt[]>();
+  /** The latest wake: the turn's, as the agent's registry joins a wake to its arrival. */
+  let latest: string | undefined;
   const spans: {
     name: string;
     parent: string | undefined;
@@ -47,13 +63,26 @@ const rig = (disk = memoryDisk()) => {
     },
     wake: async (request: string) => {
       wakes.push(request);
-      return { kind: 'done' as const, reply: 'read it' };
+      const id = `wake-${wakes.length}`;
+      receipts.set(id, sent);
+      latest = id;
+      return { kind: 'done' as const, reply: said };
     },
     tellOwner: async (text: string) => {
       told.push(text);
     },
+    ownerDm: async () => ownerDm,
+    receipts: {
+      of: async (wakeId: string) => receipts.get(wakeId) ?? [],
+      clear: async (wakeId: string) => {
+        receipts.delete(wakeId);
+      },
+    },
+    wakes: {
+      of: () => latest,
+    },
   };
-  return { context, wakes, told, spans, disk };
+  return { context, wakes, told, spans, disk, receipts };
 };
 
 test('mail rated a high injection risk wakes no model and tells the owner what was screened out and why', async () => {
@@ -105,12 +134,72 @@ test("one arrival is one turn, in the server's trace, told the message id and no
         'mailbox.turn.queued_ms': 5_000,
         'mailbox.turn.outcome': 'done',
         'mailbox.turn.result': 'done',
+        'mailbox.turn.told_owner': true,
       },
     },
   ]);
   expect(JSON.parse(disk.files.get(ledgerFile) ?? '{}')).toEqual({
     ids: ['in-new'],
   });
+});
+
+test('a turn that replied by email tells the owner nothing, and forgets its receipts', async () => {
+  const { context, told, spans, receipts } = rig(memoryDisk(), {
+    sent: [
+      {
+        kind: 'email',
+        channelId: 'email',
+        messageId: 'reply-1',
+        at: '2026-12-01T10:10:09Z',
+      },
+    ],
+    said: 'Replied with the word they asked for.',
+  });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([]);
+  expect(spans[0]?.attributes['mailbox.turn.told_owner']).toBe(false);
+  expect([...receipts.keys()]).toEqual([]);
+});
+
+test('a turn that told the owner itself gets no second DM', async () => {
+  const { context, told } = rig(memoryDisk(), {
+    sent: [
+      {
+        kind: 'post',
+        channelId: ownerDm,
+        messageId: 'dm-1',
+        at: '2026-12-01T10:10:09Z',
+      },
+    ],
+  });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([]);
+});
+
+test('a turn that answered nobody tells the owner what it made of the mail, not what the mail says', async () => {
+  const { context, told } = rig(memoryDisk(), {
+    sent: [
+      {
+        kind: 'post',
+        channelId: 'some-other-channel',
+        messageId: 'post-1',
+        at: '2026-12-01T10:10:09Z',
+      },
+    ],
+    said: 'I left it: it asked for nothing you need.',
+  });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([
+    "An email to my mailbox (message `in-new`) came in and I didn't reply.\nI left it: it asked for nothing you need.",
+  ]);
+});
+
+test('a turn that ended with no words still tells the owner', async () => {
+  const { context, told } = rig(memoryDisk(), { said: '  ' });
+  await (await mailArrived(arrival, context))?.turn;
+  expect(told).toEqual([
+    "An email to my mailbox (message `in-new`) came in and I didn't reply.\nI had nothing to add.",
+  ]);
 });
 
 test('the same message arriving again never wakes twice: while its turn runs, after it, or after a restart', async () => {

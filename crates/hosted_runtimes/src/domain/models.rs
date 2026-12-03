@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::ids::ComputerId;
-use crate::domain::lifecycle::{ComputerState, HostId, Phase, Power};
+use crate::domain::lifecycle::{ComputerState, Failure, HostId, Phase, Power};
 use crate::domain::spec::{CatalogEntryId, ComputerResources};
 
 mod host;
@@ -313,6 +313,7 @@ impl Reservation {
                 Some(self.created_at),
             )),
             failure_reason: None,
+            failure: None,
             powered_on: true,
             harness_id: None,
             created_at: self.created_at,
@@ -416,6 +417,9 @@ pub struct RosterStatus {
     /// Its first start waits on the agent reporting online. False for
     /// computers bought before agents reported, which are up once ready.
     pub awaiting_agent: bool,
+    /// Overcommit relief hibernated it: asleep, though its phase still
+    /// reads running.
+    pub hibernated: bool,
 }
 
 /// The coarse status the team sees.
@@ -517,6 +521,9 @@ pub struct ComputerStatus {
     /// Why the computer failed, as a short sentence safe to show; present
     /// when it failed and the cause is known. The full error is only in the logs.
     pub failure_reason: Option<String>,
+    /// What gave up, beside [`Self::failure_reason`]: which setup step a
+    /// failed first start stopped at. Present exactly when it is.
+    pub failure: Option<Failure>,
     /// Whether validated state requests power on; false for quarantined records.
     pub powered_on: bool,
     /// Harness claimed by this guest.
@@ -599,6 +606,10 @@ impl Computer {
             Phase::Destroying => ComputerStatusKind::Released,
             Phase::Provisioning { .. } => ComputerStatusKind::SettingUp,
         };
+        let failure = match self.state.phase {
+            Phase::Crashed { retry: None, .. } => self.state.failure,
+            _ => None,
+        };
         ComputerStatus {
             id: self.id,
             name: self.name.as_str().to_owned(),
@@ -620,13 +631,8 @@ impl Computer {
                     },
                 )
             }),
-            failure_reason: match self.state.phase {
-                Phase::Crashed { retry: None, .. } => self
-                    .state
-                    .failure
-                    .map(|failure| failure.reason().to_owned()),
-                _ => None,
-            },
+            failure_reason: failure.map(|failure| failure.reason().to_owned()),
+            failure,
             powered_on: self.state.power == Power::On,
             harness_id: self.harness_id,
             created_at: self.created_at,
@@ -653,6 +659,7 @@ impl ComputerRecord {
                 catalog_entry: display.catalog_entry.clone(),
                 setup: None,
                 failure_reason: None,
+                failure: None,
                 powered_on: false,
                 harness_id: None,
                 created_at: display.created_at,

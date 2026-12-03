@@ -29,6 +29,7 @@ patterns in older code.
 | `infra/` | Deployment definitions and local infrastructure. |
 | `packages/muppet/`, `packages/teammate/`, `packages/starter-agent/` | The hosted agent teammate runtime, in the root workspace: the muppet library, the teammate package (capabilities, prompts, charter), and the thin template each agent's repository starts from (`docs/design/agent-teammates.md`). |
 | `tooling/` | Development tools, scripts, and imported `just` recipes. |
+| `checks/` | Repository rules as Python scripts in `checks/checks/python/`, with tests, run by `just check` and CI. |
 | `docs/` | Development guides, architecture, designs, runbooks, and the browser agent guide; see [the index](docs/README.md). |
 
 ## Where agent guidance lives
@@ -164,7 +165,7 @@ Put it in exactly one place, the narrowest that fits:
 | How to behave with the user, or a cross-cutting guardrail | This file, **Rules** |
 | A coding rule for every language | `CODING.md` |
 | A convention for certain paths (Rust, web, DB, infra) | `.agents/rules/<area>/`, from the [rule template](.agents/templates/rule.md) |
-| Something checkable by a tool | An ast-grep rule in `rules/ast-grep/` or a lint, instead of prose |
+| Something checkable by a tool | An ast-grep rule in `rules/ast-grep/`, a script in `checks/`, or a lint, instead of prose |
 | Navigation, recipes, or gotchas for one directory | That directory's `AGENTS.md`, from the [template](.agents/templates/AGENTS.md) |
 | A repeatable multi-step task | A skill in `.agents/skills/` |
 | An end-to-end walkthrough of a change | `docs/guides/` |

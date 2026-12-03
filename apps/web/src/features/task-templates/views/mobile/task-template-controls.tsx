@@ -49,7 +49,7 @@ function ScopedMobileTaskTemplateControls(props: {
         aria-label={t('create.taskTemplateSelected', {
           name: controls.selectedLabel(),
         })}
-        disabled={!controls.canUse() || !props.composer.definitionsReady()}
+        disabled={!controls.canUse()}
         onPointerDown={(event) => event.preventDefault()}
         onMouseDown={(event) => event.preventDefault()}
         onClick={openPicker}

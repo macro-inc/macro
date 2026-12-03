@@ -21,7 +21,7 @@ read it before changing behaviour.
 ## Start here
 
 - `src/domain/lifecycle.rs` + `lifecycle/test.rs`: states, events, effects, invariants.
-- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offer_for, list, power, retry, release). A purchase checks `ports::PaidPlan` (a team on a trial or without a subscription is refused), reserves capacity and converts the reservation at once. `offer_for` gives the one computer on sale, its specs and whether it is sold out.
+- `src/domain/service.rs`: the team-facing `ComputerService` (purchase, offer_for, list, power, retry, release). A purchase checks `ports::PaidPlan` (a team on a trial or without a subscription is refused), reserves capacity and converts the reservation at once. `offer_for` gives the one computer on sale, its specs and whether it is sold out. `list` (and usage) leaves out released computers (`Phase::Destroying`, terminal), so a removed teammate's computer is gone for its team; the row stays.
 - `src/domain/enrollment.rs`: the first-boot contract with `macrod enroll`.
 - `src/domain/image.rs`: versioned images and the root/data disk split.
 - `src/domain/spec.rs`: `COMPUTER_SPEC`, the one computer every purchase
@@ -29,7 +29,7 @@ read it before changing behaviour.
   pin them to the fleet's derivations. Rows bought at the former Large and XL
   sizes keep their saved resources.
 - `src/domain/operator.rs`: the control plane (fleet effects, timers, reconcile,
-  macrod presence); wired in `services/agent_harness_service/src/computers.rs`.
+  macrod presence, an operator's `retry`); wired in `services/agent_harness_service/src/computers.rs`.
 - `src/inbound/axum_router.rs`: `/team/computers*`, mounted by
   authentication_service.
 - `src/outbound/pg/agents.rs`: `ComputerAgents`, also alone as
@@ -76,6 +76,16 @@ read it before changing behaviour.
   replica; computers under way are held like a move's. Recorded by the
   `image-upgrade` binary (`src/bin/image_upgrade.rs`, feature
   `image-upgrade-cli`), which the Firecracker image rollout workflow runs.
+- Goldens: staging an upgrade also stages on every admitting Firecracker
+  host (`operator/hosts.rs` `admitting_firecracker_hosts`) and has each
+  build the image's golden for every shape in
+  `image_upgrade::new_computer_shapes` and of its upgraded computers (`HostImages::golden`/`build_golden`;
+  the Docker fleet's are always ready); a host counts staged only once
+  they are ready, and a failed build fails the upgrade.
+  `src/domain/operator/goldens.rs` (`ensure_goldens`, the harness's goldens
+  pass) keeps the goldens of the images `with_golden_images` names ready on
+  those hosts, building any absent one (a failed one is logged, not
+  rebuilt).
 
 - `src/domain/runtime_update.rs` and `src/domain/operator/runtime_update.rs`:
   the dev-only single-teammate runtime update, queued by the
@@ -212,7 +222,7 @@ read it before changing behaviour.
   crate's (`overcommit::ActivityTracker`: under 10 % of a vCPU between passes
   for `minimum_idle_seconds`, and no agent session with a turn running or
   queued); the zram squeeze's idle is the host agent's (guest CPU quiet for
-  30 minutes, `services/firecracker_host`). Neither reads the other's.
+  30 minutes, `services/firecracker_host_service`). Neither reads the other's.
 - Keep `#![deny(missing_docs)]` and document every public item tersely (CS-54).
 
 ## Related

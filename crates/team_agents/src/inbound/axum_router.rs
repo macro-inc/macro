@@ -32,6 +32,7 @@ use model_error_response::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use crate::domain::browser_network::BrowserCountry;
 use crate::domain::models::{
     ComputerId, CreateTeamAgent, TeamAgent, TeamAgentError, TeamAgents, UpdateTeamAgent,
 };
@@ -78,7 +79,9 @@ impl IntoResponse for TeamAgentError {
             | Self::InvalidAvatar
             | Self::InvalidPurchaseKey
             | Self::InvalidAgentId
-            | Self::NothingToChange => StatusCode::BAD_REQUEST,
+            | Self::InvalidCursor
+            | Self::NothingToChange
+            | Self::PortraitWithoutPicture => StatusCode::BAD_REQUEST,
             Self::UnknownVoice | Self::InvalidMonth | Self::InvalidMailPage => {
                 StatusCode::BAD_REQUEST
             }
@@ -142,6 +145,8 @@ pub struct TeamAgentErrorBody {
 /// - `DELETE /{agent_user_id}` — a team admin removes an agent.
 /// - `GET`/`PUT /{agent_user_id}/voice` — a team admin reads or changes the
 ///   agent's call voice.
+/// - `GET`/`PUT /{agent_user_id}/browser_country` — a team admin reads or
+///   changes the country the agent's browser exits in.
 pub fn team_agents_router<S, Eas, Auth, T>(state: TeamAgentsRouterState<S, Eas, Auth>) -> Router<T>
 where
     S: TeamAgentService,
@@ -165,6 +170,11 @@ where
             "/{agent_user_id}/voice",
             get(get_team_agent_voice_handler::<S, Eas, Auth>)
                 .put(set_team_agent_voice_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/{agent_user_id}/browser_country",
+            get(get_team_agent_browser_country_handler::<S, Eas, Auth>)
+                .put(set_team_agent_browser_country_handler::<S, Eas, Auth>),
         )
         .with_state(state)
 }
@@ -450,6 +460,87 @@ where
         state
             .service
             .set_voice(access.entity_access_receipt, &agent, voice)
+            .await?,
+    ))
+}
+
+/// The country the agent's browser exits the residential pool in. Requires
+/// a team admin or owner.
+#[utoipa::path(
+    get,
+    tag = "team-agents",
+    operation_id = "get_team_agent_browser_country",
+    path = "/team_agents/{agent_user_id}/browser_country",
+    params(AgentPath),
+    responses(
+        (status = 200, body = BrowserCountry),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn get_team_agent_browser_country_handler<S, Eas, Auth>(
+    access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+    State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+    Path(path): Path<AgentPath>,
+) -> Result<Json<BrowserCountry>, TeamAgentError>
+where
+    S: TeamAgentService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let agent = MacroUserIdStr::parse_from_str(&path.agent_user_id)
+        .map(MacroUserIdStr::into_owned)
+        .map_err(|_| TeamAgentError::InvalidAgentId)?;
+    Ok(Json(
+        state
+            .service
+            .browser_country(access.entity_access_receipt, &agent)
+            .await?,
+    ))
+}
+
+/// Change the country the agent's browser exits the residential pool in;
+/// its computer reads it again when its agent environment changes, it boots,
+/// or its browser is restarted on purpose. Requires a team admin or owner.
+#[utoipa::path(
+    put,
+    tag = "team-agents",
+    operation_id = "set_team_agent_browser_country",
+    path = "/team_agents/{agent_user_id}/browser_country",
+    params(AgentPath),
+    request_body = BrowserCountry,
+    responses(
+        (status = 200, body = BrowserCountry),
+        (status = 400, body = ErrorResponse),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn set_team_agent_browser_country_handler<S, Eas, Auth>(
+    access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+    State(state): State<TeamAgentsRouterState<S, Eas, Auth>>,
+    Path(path): Path<AgentPath>,
+    Json(country): Json<BrowserCountry>,
+) -> Result<Json<BrowserCountry>, TeamAgentError>
+where
+    S: TeamAgentService,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+{
+    let agent = MacroUserIdStr::parse_from_str(&path.agent_user_id)
+        .map(MacroUserIdStr::into_owned)
+        .map_err(|_| TeamAgentError::InvalidAgentId)?;
+    Ok(Json(
+        state
+            .service
+            .set_browser_country(access.entity_access_receipt, &agent, country)
             .await?,
     ))
 }

@@ -50,6 +50,7 @@ export interface EmailThreadCommands {
   isThreadMarkedRead: Accessor<boolean>;
   markThreadUnread(): boolean;
   markThreadRead(): boolean;
+  markArrivalSeen(): boolean;
   canActOnSender: Accessor<boolean>;
   blockSender(): boolean;
   markSenderSignal(): boolean;

@@ -19,8 +19,10 @@ costs, and hands over to the new agent's DM, where its setup shows
   capabilities.
 - `agent-creator-view.tsx`: the entry; wires the queries and the device
   host. Opened as a channel under a temporary `agent-draft-` id
-  (`agentCreatorContent`, `primitives/agent-drafts.ts`): Chat's detail and
-  the channel block render it as a DM, with the teammate sidebar beside it.
+  (`agentCreatorContent`, `primitives/agent-drafts.ts`), in the Agents view
+  at `/app/agents/dm/agent-draft-…` with the draft's row at the top of its
+  Agents section: the channel block renders it as a DM, with the teammate
+  sidebar beside it. A narrow pane or a phone opens the channel itself.
 
 ## Scope
 
@@ -30,8 +32,17 @@ costs, and hands over to the new agent's DM, where its setup shows
 
 ## Gotchas
 
+- Every step stays mounted, stacked in one grid cell, with the others
+  `invisible` and `inert` (`views/shared/creator-form.tsx`): the card keeps
+  its tallest step's height so the footer never moves. Status that comes and
+  goes reserves its space (Face's failed save) or goes on the footer's action
+  (Saving…, Adding…). Kobalte's `autoResize` measures before a hidden step
+  has its width, so the step textareas keep a fixed `rows`.
+
 - Add never waits for the agent: it hands over to the DM once the server
   answers.
+- On phones the creator is a page of its own: an empty `accessory`
+  `FloatRegion` stands the floating New button down while it shows.
 - Face, role and personality go on the agent (`avatarUrl`,
   `jobDescription`, `personality`). Until Add the draft lives only in this
   tab (`agent-drafts`); a reload loses it. Leaving Face stores the portrait

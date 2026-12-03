@@ -205,16 +205,30 @@ test('desktop: dragging the divider resizes the sidebar and the width stays', as
     .toBe(dragged);
 });
 
-test('desktop: a narrow pane covers the conversation', async ({ page }) => {
+test('desktop: a narrow pane keeps the sidebar hidden until asked, then covers the conversation without a scrim', async ({
+  page,
+}) => {
   test.skip(test.info().project.name === 'phone', 'desktop frame');
-  await open(page, 'pane=tasks&width=600');
-  await expect(page.locator('[data-teammate-sidebar]')).not.toHaveAttribute(
-    'data-docked'
-  );
-  await shot(page, 'narrow');
-  // As over the left sidebar's overlay, a click beside it closes it.
-  await page.mouse.click(40, 300);
+  await page.goto(`${fixture}?pane=tasks&width=600`);
+  await expect(page.getByText('Can you dig into why')).toBeVisible();
   await expect(page.locator('[data-teammate-sidebar]')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Show teammate details' }).click();
+  const sidebar = page.locator('[data-teammate-sidebar]');
+  await expect(
+    sidebar.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toBeVisible();
+  await expect(sidebar).not.toHaveAttribute('data-docked');
+  const beside = page
+    .getByRole('button', { name: 'Hide teammate details' })
+    .and(page.locator('.absolute.inset-0'));
+  expect(
+    await beside.evaluate((button) => getComputedStyle(button).backgroundColor)
+  ).toBe('rgba(0, 0, 0, 0)');
+  await shot(page, 'narrow');
+  // A click beside it closes it.
+  await page.mouse.click(40, 300);
+  await expect(sidebar).toHaveCount(0);
   await expect(page.getByText('Can you dig into why')).toBeVisible();
 });
 
@@ -247,6 +261,8 @@ test('an owner renames the teammate and edits its role in place', async ({
   const name = sidebar.getByRole('textbox', { name: 'Name' });
   await name.fill('Atlas Prime');
   await name.press('Enter');
+  // The DM's title follows at once, without a reload.
+  await expect(page.getByTestId('dm-title')).toHaveText('Atlas Prime');
   await sidebar.getByRole('button', { name: 'Edit role' }).click();
   const role = sidebar.getByRole('textbox', { name: 'Role' });
   await role.fill('Owns the release train');
@@ -274,8 +290,43 @@ test('the face opens the portrait editor', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("an owner removes the teammate from the head's ⋯, and the conversation stays", async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=tasks');
+  await sidebar.getByRole('button', { name: 'Actions for Atlas' }).click();
+  await page.getByRole('menuitem', { name: 'Remove agent' }).click();
+  // The confirmation Members' ⋯ asks with; Cancel keeps the teammate.
+  const confirm = page.getByRole('dialog').filter({ hasText: 'Remove Atlas?' });
+  await expect(confirm).toContainText(
+    "Its computer, mailbox and workspace are deleted, and its connected apps are disconnected. What it shared stays. This can't be undone."
+  );
+  await shot(page, 'remove-confirm');
+  await confirm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(confirm).toBeHidden();
+  expect(
+    await page.evaluate(() => Reflect.get(window, 'teammateRemovals'))
+  ).toEqual([]);
+
+  await sidebar.getByRole('button', { name: 'Actions for Atlas' }).click();
+  await page.getByRole('menuitem', { name: 'Remove agent' }).click();
+  await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => Reflect.get(window, 'teammateRemovals')))
+    .toEqual(['macro|atlas-agent@example.test']);
+  // No longer the team's teammate, so no sidebar; the conversation stays.
+  await expect(
+    page.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toHaveCount(0);
+  await expect(page.getByText('On it. I made a task')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a member sees the head read only', async ({ page }) => {
   const { sidebar } = await open(page, 'pane=tasks&viewer=member');
+  await expect(
+    sidebar.getByRole('button', { name: 'Actions for Atlas' })
+  ).toHaveCount(0);
   await expect(sidebar.getByRole('textbox', { name: 'Name' })).toHaveCount(0);
   await expect(
     sidebar.getByRole('button', { name: 'Change Atlas’s picture' })
@@ -299,4 +350,172 @@ test('a mailbox whose setup failed says why and when it is tried again', async (
   ).toBeVisible();
   await shot(page, 'mail-setup-failed');
   expect(errors).toEqual([]);
+});
+
+test('desktop: the sidebar paints with the conversation, its head included', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name === 'phone', 'desktop frame');
+  // Records, at the first mutation that shows the conversation, whether the
+  // sidebar and its head were already there.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      if (!document.body?.textContent?.includes('Can you dig into why')) return;
+      const sidebar = document.querySelector('[data-teammate-sidebar]');
+      Object.assign(window, {
+        sidebarAtFirstPaint: !!sidebar?.querySelector('h2'),
+      });
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
+  await open(page, 'pane=tasks');
+  expect(
+    await page.evaluate(
+      () => (window as { sidebarAtFirstPaint?: boolean }).sidebarAtFirstPaint
+    )
+  ).toBe(true);
+});
+
+test('desktop: in the draft DM the sidebar runs beside the header to the top', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name === 'phone', 'desktop frame');
+  await page.goto(`${fixture}?draft`);
+  const sidebar = page.locator('[data-teammate-sidebar]');
+  await expect(
+    sidebar.getByRole('heading', { name: 'Atlas', exact: true })
+  ).toBeVisible();
+  await expect(sidebar.getByText('Not added yet')).toBeVisible();
+  const pane = (await page.getByTestId('pane').boundingBox())!;
+  const bounds = (await sidebar.boundingBox())!;
+  const header = (await page
+    .locator('[data-channel-detail-header]')
+    .boundingBox())!;
+  expect(bounds.y - pane.y).toBeLessThanOrEqual(1);
+  expect(header.x + header.width).toBeLessThanOrEqual(bounds.x);
+  await shot(page, 'draft');
+});
+
+for (const width of [300, 520]) {
+  test(`Mail shows the whole address in a ${width}px sidebar`, async ({
+    page,
+  }) => {
+    test.skip(test.info().project.name === 'phone', 'desktop widths');
+    const { sidebar } = await open(page, `pane=mail&sidebar=${width}`);
+    const address = sidebar.locator('[data-teammate-mail-address]');
+    await expect(address).toHaveText(
+      'atlas_62f03b73@agents.deadsimplemail.test'
+    );
+    // Nothing is cut off: the address wraps rather than overflowing.
+    expect(
+      await address.evaluate(
+        (element) => element.scrollWidth <= element.clientWidth
+      )
+    ).toBe(true);
+    await shot(page, `mail-address-${width}`);
+  });
+}
+
+test('Mail with no mail yet does not repeat the address', async ({ page }) => {
+  const { sidebar } = await open(page, 'pane=mail&mail=empty');
+  await expect(sidebar.getByText('No mail yet')).toBeVisible();
+  await expect(
+    sidebar.getByText('Mail sent to this address shows here.')
+  ).toBeVisible();
+  await expect(sidebar.getByText(/deadsimplemail/)).toHaveCount(1);
+  await shot(page, 'mail-empty');
+});
+
+test('an empty pane puts its message near the top, not mid-height', async ({
+  page,
+}) => {
+  const { sidebar } = await open(page, 'pane=tasks&state=empty');
+  const top = async (text: string) => {
+    const pane = (await sidebar.locator('[data-teammate-pane]').boundingBox())!;
+    const title = (await sidebar.getByText(text).boundingBox())!;
+    return title.y - pane.y;
+  };
+  await expect(sidebar.getByText('No tasks yet')).toBeVisible();
+  const tasks = await top('No tasks yet');
+  await shot(page, 'tasks-empty');
+  expect(tasks).toBeLessThan(80);
+  await choose(sidebar, 'costs');
+  await expect(sidebar.getByText('No usage this month')).toBeVisible();
+  await shot(page, 'costs-empty');
+});
+
+test('the portrait editor opens on the look the picture was drawn from', async ({
+  page,
+}) => {
+  // `?picture`: the teammate has a picture, drawn from amber over dunes.
+  const { errors, sidebar } = await open(page, 'pane=tasks&picture');
+  await sidebar.getByRole('button', { name: 'Change Atlas’s picture' }).click();
+  const editor = page.locator('[data-teammate-face-dialog]');
+  await expect(editor.getByRole('button', { name: 'Amber' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  await expect(editor.getByRole('radio', { name: 'Dunes' })).toBeChecked();
+  await shot(page, 'face-editor-current');
+
+  // Saved with nothing picked, the picture is left as it is.
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(editor).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => (window as { teammateEdits?: unknown[] }).teammateEdits ?? []
+    )
+  ).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('phone: the picture sheet keeps every colour tappable', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'phone', 'phone sheet');
+  const { sidebar } = await open(page, 'pane=tasks');
+  await sidebar.getByRole('button', { name: 'Change Atlas’s picture' }).click();
+  const editor = page.locator('[data-teammate-face-dialog]');
+  const pencil = (await editor
+    .getByRole('button', { name: 'Upload a picture' })
+    .boundingBox())!;
+  await shot(page, 'face-editor-sheet');
+  for (const colour of ['Blue', 'Teal']) {
+    const swatch = (await editor
+      .getByRole('button', { name: colour })
+      .boundingBox())!;
+    const overlaps =
+      swatch.x < pencil.x + pencil.width &&
+      pencil.x < swatch.x + swatch.width &&
+      swatch.y < pencil.y + pencil.height &&
+      pencil.y < swatch.y + swatch.height;
+    expect(overlaps, `${colour} under the pencil`).toBe(false);
+  }
+  await editor.getByRole('button', { name: 'Teal' }).click();
+  await expect(editor.getByRole('button', { name: 'Teal' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+});
+
+test('Tasks reads its list again as the teammate works', async ({ page }) => {
+  const { sidebar } = await open(page, 'pane=tasks');
+  await expect(sidebar.locator('[data-teammate-tasks]')).toBeVisible();
+  const before = await page.evaluate(() =>
+    (window as unknown as { taskRefreshes: () => number }).taskRefreshes()
+  );
+  // The teammate starts on something, as its status push says.
+  await page.evaluate(() =>
+    (
+      window as unknown as { setTeammateActivity: (line: string) => void }
+    ).setTeammateActivity('Writing the QA bug list')
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        (window as unknown as { taskRefreshes: () => number }).taskRefreshes()
+      )
+    )
+    .toBeGreaterThan(before);
 });

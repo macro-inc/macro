@@ -7,12 +7,7 @@ import { parse } from 'graphql';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { make, pipe, toPromise } from 'wonka';
-import type {
-  ChannelListItemFieldsFragment,
-  ChannelListNotificationFieldsFragment,
-  GraphqlSoupEntityType,
-  SoupItemFieldsFragment,
-} from './graphql/generated/graphql';
+import type { ChannelListNotificationFieldsFragment } from './graphql/generated/graphql';
 
 const mocks = vi.hoisted(() => {
   let enabled = true;
@@ -386,50 +381,7 @@ vi.mock('@urql/core', async (importOriginal) => ({
   },
 }));
 
-it('maps the unread and mention aliases without pretending either is the full notification edge', async () => {
-  const { mapGraphqlSoupItem } = await import('./graphql-soup');
-  const item = {
-    __typename: 'GraphqlSoupChannel',
-    id: 'channel',
-    entityType: 'CHANNEL',
-    displayName: 'Channel',
-    channelName: 'Channel',
-    channelType: 'private',
-    ownerId: 'owner',
-    organizationId: null,
-    channelTeamId: null,
-    autoJoinTeam: false,
-    createdAt: '2026-01-01',
-    updatedAt: '2026-01-01',
-    viewedAt: null,
-    interactedAt: null,
-    isParticipant: true,
-    participants: [],
-    botParticipants: [],
-    agentDm: null,
-    latestMessage: null,
-    latestNonThreadMessage: null,
-    cacheProjection: null,
-    frecencyScore: null,
-    isFavorited: false,
-    unreadNotifications: [
-      { id: 'one', state: 'UNSEEN', createdAt: '2026-01-01' },
-    ],
-    unreadMentions: [{ id: 'mention', state: 'UNSEEN' }],
-  } satisfies ChannelListItemFieldsFragment;
-  expect(mapGraphqlSoupItem(item)).toMatchObject({
-    tag: 'channel',
-    data: {
-      notifications: undefined,
-      unreadNotifications: [
-        { id: 'one', state: 'unseen', createdAt: '2026-01-01' },
-      ],
-      unreadMentions: [{ id: 'mention', state: 'unseen' }],
-    },
-  });
-});
-
-describe('legacy channel list notifications', () => {
+describe('channel list notifications', () => {
   const notification = (
     metadata: ChannelListNotificationFieldsFragment['metadata']
   ): ChannelListNotificationFieldsFragment => ({
@@ -449,7 +401,9 @@ describe('legacy channel list notifications', () => {
   });
 
   it('maps unread sends without inventing missing presentation content', async () => {
-    const { mapGraphqlNotification } = await import('./graphql-soup');
+    const { mapGraphqlNotification } = await import(
+      '@queries/notification/graphql/map-notification'
+    );
     const mapped = mapGraphqlNotification(
       notification({
         __typename: 'GraphqlChannelMessageSendMetadata',
@@ -496,7 +450,9 @@ describe('legacy channel list notifications', () => {
   });
 
   it('spells a direct message the way notification checks read it', async () => {
-    const { mapGraphqlNotification } = await import('./graphql-soup');
+    const { mapGraphqlNotification } = await import(
+      '@queries/notification/graphql/map-notification'
+    );
     const mapped = mapGraphqlNotification(
       notification({
         __typename: 'GraphqlChannelMessageReactionMetadata',
@@ -516,7 +472,9 @@ describe('legacy channel list notifications', () => {
   });
 
   it('reads a channel kind it does not know as a named channel', async () => {
-    const { mapGraphqlNotification } = await import('./graphql-soup');
+    const { mapGraphqlNotification } = await import(
+      '@queries/notification/graphql/map-notification'
+    );
     const mapped = mapGraphqlNotification(
       notification({
         __typename: 'GraphqlChannelMessageSendMetadata',
@@ -532,7 +490,9 @@ describe('legacy channel list notifications', () => {
   });
 
   it('preserves mention and reply thread membership and message targets', async () => {
-    const { mapGraphqlNotification } = await import('./graphql-soup');
+    const { mapGraphqlNotification } = await import(
+      '@queries/notification/graphql/map-notification'
+    );
     const { scopeChannelNotificationsForEntity } = await import(
       '../../../features/soup/entity-notifications'
     );
@@ -588,86 +548,6 @@ describe('legacy channel list notifications', () => {
       content: { messageId: 'reply', threadId: 'thread' },
     });
   });
-});
-
-describe('GraphQL Soup chat models', () => {
-  it.each(['openai/gpt-5.6', 'anthropic/claude-sonnet-5', null])(
-    'preserves the saved model (%s) in the shared soup shape',
-    async (model) => {
-      const { mapGraphqlSoupItem } = await import('./graphql-soup');
-      const item = {
-        __typename: 'GraphqlSoupChat',
-        id: 'chat-model',
-        chatName: 'Chat',
-        model,
-        ownerId: 'macro|owner@example.com',
-        entityType: 'CHAT' as GraphqlSoupEntityType,
-        displayName: 'Chat',
-        projectId: null,
-        viewedAt: null,
-        deletedAt: null,
-        cacheProjection: null,
-        frecencyScore: null,
-        isPersistent: true,
-        isFavorited: false,
-        createdAt: '2026-09-11T00:00:00Z',
-        updatedAt: '2026-09-11T00:00:00Z',
-        properties: [],
-        notifications: [],
-      } satisfies SoupItemFieldsFragment;
-
-      expect(mapGraphqlSoupItem(item)).toMatchObject({
-        tag: 'chat',
-        data: { id: item.id, model },
-      });
-    }
-  );
-});
-
-describe('GraphQL Soup document sub types', () => {
-  it.each([
-    [
-      { __typename: 'GraphqlTaskSubType', isCompleted: true },
-      { type: 'task', is_completed: true },
-    ],
-    [{ __typename: 'GraphqlSkillSubType' }, { type: 'skill' }],
-    [
-      { __typename: 'GraphqlInitiativeDescriptionSubType' },
-      { type: 'initiative_description' },
-    ],
-  ] as const)(
-    'maps %j to the shared soup sub type %j',
-    async (subType, expected) => {
-      const { mapGraphqlSoupItem } = await import('./graphql-soup');
-      const item = {
-        __typename: 'GraphqlSoupDocument',
-        taskDependencies: null,
-        appearance: null,
-        id: 'doc-sub-type',
-        entityType: 'DOCUMENT' as GraphqlSoupEntityType,
-        displayName: 'Plan',
-        documentName: 'Plan',
-        ownerId: 'macro|owner@example.com',
-        fileType: 'md',
-        projectId: null,
-        viewedAt: null,
-        deletedAt: null,
-        cacheProjection: null,
-        frecencyScore: null,
-        isFavorited: false,
-        createdAt: '2026-09-11T00:00:00Z',
-        updatedAt: '2026-09-11T00:00:00Z',
-        subType,
-        properties: [],
-        notifications: [],
-      } satisfies SoupItemFieldsFragment;
-
-      expect(mapGraphqlSoupItem(item)).toMatchObject({
-        tag: 'document',
-        data: { id: item.id, subType: expected },
-      });
-    }
-  );
 });
 
 describe('GraphQL Soup browser cache session gate', () => {

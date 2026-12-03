@@ -5,7 +5,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::OperatorNamesPgSource;
-use crate::domain::operator_names::{OperatorNameSource, OperatorNamesService, TypedNames};
+use crate::domain::operator_names::{
+    OperatorNameSource, OperatorNamesService, OwnOrganizers, TypedNames,
+};
 
 fn viewer() -> MacroUserId<Lowercase<'static>> {
     MacroUserId::parse_from_str("macro|viewer@example.com")
@@ -28,10 +30,50 @@ impl crate::SearchPeopleNames for NoPeople {
     }
 }
 
+/// The calendar's answer for whose events the viewer made: their inbox and a
+/// group calendar it writes, as `calendar_events` reads them.
+struct ViewerOrganizes;
+
+impl calendar_events::domain::ports::CalendarEventLabelReader for ViewerOrganizes {
+    fn event_labels<'a>(
+        &'a self,
+        _: &'a str,
+        _: &'a [Uuid],
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<
+            std::collections::HashMap<Uuid, calendar_events::domain::labels::EventLabels>,
+            rootcause::Report,
+        >,
+    > {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
+    }
+
+    fn own_organizers<'a>(
+        &'a self,
+        requester_id: &'a str,
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<calendar_events::domain::models::OwnOrganizers, rootcause::Report>,
+    > {
+        Box::pin(async move {
+            Ok(if requester_id == viewer().as_ref() {
+                calendar_events::domain::models::OwnOrganizers {
+                    addresses: vec!["Viewer@Example.com".to_string()],
+                    group_calendars: vec!["team123@group.calendar.example.com".to_string()],
+                }
+            } else {
+                calendar_events::domain::models::OwnOrganizers::default()
+            })
+        })
+    }
+}
+
 fn source(pool: PgPool) -> OperatorNamesPgSource {
     OperatorNamesPgSource {
         db: ReadOnlyPool(pool),
         people: std::sync::Arc::new(NoPeople),
+        calendar: std::sync::Arc::new(ViewerOrganizes),
     }
 }
 
@@ -141,7 +183,7 @@ async fn names_resolve_to_the_viewers_own_tags_and_inboxes(pool: PgPool) {
         ],
         channels: Vec::new(),
         people: Vec::new(),
-        own_addresses: true,
+        own_organizers: true,
     };
 
     let named = service.resolve(&viewer(), &names).await.unwrap();
@@ -160,9 +202,12 @@ async fn names_resolve_to_the_viewers_own_tags_and_inboxes(pool: PgPool) {
         "an inbox the viewer doesn't read"
     );
     assert_eq!(
-        named.own_addresses(),
-        ["viewer@example.com".to_string()],
-        "the viewer's own inbox, by its address in lower case"
+        named.own_organizers(),
+        &OwnOrganizers {
+            addresses: vec!["viewer@example.com".to_string()],
+            group_calendars: vec!["team123@group.calendar.example.com".to_string()],
+        },
+        "the calendar's organizers for the viewer, in lower case"
     );
 }
 

@@ -101,17 +101,8 @@ export function MobileTaskComposer(props: {
                   ? selection.name
                   : '';
               }}
-              teamId={() => {
-                const selection = props.composer.templateSelection();
-                if (selection.kind === 'new') return selection.teamId;
-                if (selection.kind === 'editing')
-                  return selection.template.teamId;
-                return null;
-              }}
-              team={props.composer.team}
               saving={props.composer.isSavingTemplate}
               onNameChange={props.composer.setTemplateName}
-              onTeamIdChange={props.composer.setTemplateTeamId}
             />
           </div>
         </Show>

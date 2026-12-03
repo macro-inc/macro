@@ -1,8 +1,16 @@
 import { canMarkNotDone } from '@app/features/next-soup/actions/can-mark-not-done';
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
 import type { GraphqlSoupItem } from '@service-storage/graphql-soup';
 import fc from 'fast-check';
 import { describe, expect, it, vi } from 'vitest';
-import { graphqlSoupEntity, graphqlSoupRecordListed } from './soup-entity';
+import {
+  graphqlSoupEntity,
+  graphqlSoupRecordListed,
+  graphqlSoupRecordProperties,
+} from './soup-entity';
 import { fragmentRecordArbitraries } from './soup-record-arbitrary';
 
 vi.mock('@core/constant/allBlocks', () => ({
@@ -209,6 +217,7 @@ describe('document soup entities', () => {
       documentName: 'Same title',
       fileType: 'md',
       subType,
+      taskDependencies: null,
       createdAt: TIME,
       updatedAt: TIME,
     });
@@ -239,6 +248,91 @@ describe('document soup entities', () => {
     expect(
       graphqlSoupEntity(description, { includeHidden: true })
     ).toMatchObject({ id: 'description', type: 'document' });
+  });
+
+  it('projects dependency properties, completion, and blocker state from the live record', () => {
+    const baseProperty = {
+      id: 'old-status',
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+      displayName: 'Status',
+      dataType: 'SELECT',
+      isMultiSelect: false,
+      specificEntityType: null,
+      isSystem: true,
+      isMetadata: false,
+      value: {
+        __typename: 'GraphqlSelectOptionPropertyValue',
+        optionIds: ['old-status'],
+      },
+    };
+    const task = document('task-with-dependencies', {
+      __typename: 'GraphqlTaskSubType',
+      isCompleted: false,
+    });
+    const withDependencies = {
+      ...task,
+      properties: [baseProperty],
+      taskDependencies: {
+        __typename: 'GraphqlTaskDependencyState',
+        id: 'task-with-dependencies',
+        isBlocked: true,
+        visibleBlockerIds: ['visible-blocker'],
+        openBlockerIds: ['open-blocker'],
+        properties: [
+          {
+            ...baseProperty,
+            id: 'new-status',
+            value: {
+              ...baseProperty.value,
+              optionIds: [PROPERTY_OPTION_IDS.STATUS.COMPLETED],
+            },
+          },
+        ],
+      },
+    } as GraphqlSoupItem;
+    const mapped = entity(withDependencies);
+    expect(mapped).toMatchObject({
+      type: 'document',
+      subType: { type: 'task', is_completed: true },
+      isBlocked: true,
+      openBlockerIds: ['open-blocker'],
+      properties: [
+        {
+          id: 'new-status',
+          value: {
+            type: 'SelectOption',
+            value: [PROPERTY_OPTION_IDS.STATUS.COMPLETED],
+          },
+        },
+      ],
+    });
+    expect(graphqlSoupRecordProperties(withDependencies)).toMatchObject([
+      { id: 'new-status' },
+    ]);
+    expect(graphqlSoupRecordProperties(withDependencies)).toHaveLength(1);
+  });
+
+  it('treats missing status in authoritative dependency state as incomplete', () => {
+    const task = document('task-without-status', {
+      __typename: 'GraphqlTaskSubType',
+      isCompleted: true,
+    });
+    const mapped = entity({
+      ...task,
+      taskDependencies: {
+        __typename: 'GraphqlTaskDependencyState',
+        id: task.id,
+        isBlocked: false,
+        visibleBlockerIds: [],
+        openBlockerIds: [],
+        properties: [],
+      },
+    } as GraphqlSoupItem);
+    expect(mapped).toMatchObject({
+      subType: { type: 'task', is_completed: false },
+      isBlocked: false,
+      openBlockerIds: [],
+    });
   });
 
   it.each([

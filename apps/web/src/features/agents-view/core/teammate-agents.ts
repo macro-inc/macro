@@ -38,6 +38,15 @@ export type TeammateRow = {
   activityAt: number;
 };
 
+/**
+ * Whether the row's face is dimmed: only while the teammate is away (offline,
+ * or without a computer). Setting up, or a setup that failed, shows its face
+ * as the sidebar does, with the badge and line saying the state.
+ */
+export function teammateFaceDimmed(presence: TeammatePresence): boolean {
+  return presence === 'offline' || presence === 'noComputer';
+}
+
 /** Whether the badge says the teammate cannot answer now. */
 export function teammateUnavailable(presence: TeammatePresence): boolean {
   return (
@@ -173,4 +182,29 @@ export function foldTeammates<Row>(
 ): { shown: Row[]; hidden: number } {
   if (expanded || rows.length <= limit) return { shown: [...rows], hidden: 0 };
   return { shown: rows.slice(0, limit), hidden: rows.length - limit };
+}
+
+/** A query's status, as TanStack Query reports it. */
+export type ReadStatus = 'pending' | 'error' | 'success';
+
+/** Where the teammates list stands. */
+export type TeammateListState = 'loading' | 'failed' | 'noTeam' | 'ready';
+
+/**
+ * Where the teammates list stands, from the viewer's team read and the
+ * team's agents read. Without a team the agents read never runs, and a read
+ * that never runs reports 'pending', so it counts only once there is a team.
+ */
+export function teammateListState(
+  team: { status: ReadStatus; hasTeam: boolean },
+  agents: ReadStatus
+): TeammateListState {
+  if (team.status === 'pending') return 'loading';
+  if (!team.hasTeam) return team.status === 'error' ? 'failed' : 'noTeam';
+  return match(agents)
+    .returnType<TeammateListState>()
+    .with('pending', () => 'loading')
+    .with('error', () => 'failed')
+    .with('success', () => 'ready')
+    .exhaustive();
 }

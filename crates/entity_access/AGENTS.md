@@ -137,6 +137,15 @@ the entity-access domain service.
   · Skill: `cloud-storage-hexagonal-architecture`
 
 - CRM company/contact receipts and audiences require current `team_user.crm_access` or an admin/owner role. Single, list and batched pipeline reads resolve fresh sharing sources so CRM denial removes only team grants; direct and channel grants remain. The email thread requester check is separate from contributor consent.
+- CRM import checks (`generate_import_pipeline_receipt`,
+  `get_import_crm_entity_permission_with_team`; SQL in
+  `queries/import_access.rs`) return the caller's `team_user` membership with
+  the entity's decision from one statement, so CRM can tell a team change or
+  lost CRM access from an entity the caller cannot see. They must decide the
+  entity as `get_pipeline_access` / `get_crm_company_access` /
+  `get_crm_contact_access` do: change them together
+  (`test/import_access.rs` compares them). Only `EntityAccessServiceImpl`
+  answers them; the trait defaults fail loudly.
 - A merged CRM company's old id lives in `crm_company_aliases`, a merged
   contact's in `crm_contact_aliases`. Access checks are for exactly the id they
   are given and never follow it. A boundary that accepts old ids calls

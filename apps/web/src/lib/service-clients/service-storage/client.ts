@@ -114,6 +114,8 @@ import type { GetAttachmentReferencesResponse } from './generated/schemas/getAtt
 import type { GetBatchChannelPreviewRequest } from './generated/schemas/getBatchChannelPreviewRequest';
 import type { GetBatchChannelPreviewResponse } from './generated/schemas/getBatchChannelPreviewResponse';
 import type { GetBatchProjectPreviewResponse } from './generated/schemas/getBatchProjectPreviewResponse';
+import type { GetCompanyByDomainParams } from './generated/schemas/getCompanyByDomainParams';
+import type { GetCompanyByDomainResponse } from './generated/schemas/getCompanyByDomainResponse';
 import type { GetContactByEmailParams } from './generated/schemas/getContactByEmailParams';
 import type { GetContactByEmailResponse } from './generated/schemas/getContactByEmailResponse';
 import type { GetDocumentPermissionsResponseDataV2 } from './generated/schemas/getDocumentPermissionsResponseDataV2';
@@ -2627,9 +2629,13 @@ export const storageServiceClient = {
       ).map((result) => result.data);
     },
   },
-  async getDeletedItems() {
+  async getDeletedItems(params) {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.cursor) query.set('cursor', params.cursor);
+    const suffix = query.size > 0 ? `?${query.toString()}` : '';
     return (
-      await dssFetch<TypedSuccessResponse>('/recents/deleted', {
+      await dssFetch<TypedSuccessResponse>(`/recents/deleted${suffix}`, {
         method: 'GET',
       })
     ).map((result) => result.data);
@@ -2712,6 +2718,13 @@ export const storageServiceClient = {
     const query = includeContacts ? '' : '?includeContacts=false';
     return await dssFetch<CrmCompanyResponse>(
       `/crm/companies/${companyId}${query}`,
+      { method: 'GET' }
+    );
+  },
+  async getCompanyByDomain({ domain }: GetCompanyByDomainParams) {
+    const query = new URLSearchParams({ domain });
+    return await dssFetch<GetCompanyByDomainResponse>(
+      `/crm/companies/by-domain?${query.toString()}`,
       { method: 'GET' }
     );
   },

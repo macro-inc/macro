@@ -292,15 +292,17 @@ the same viewers. Members, and everyone while a flag is off or still loading,
 see only the people invite. **Invite Human** and **Invite your team** open the
 people invite dialog. **Invite Agent** and **Invite agents** open the agent
 creator (`features/agent-creator`) as a DM with the agent being invited, in
-the pane they were pressed in: a channel under a temporary `agent-draft-` id
-kept only in that tab (a reload returns to the Chat list). The DM's header
-shows the agent's face and name as they are typed (**New agent** until
-named), the Chat list shows the same row at the top of **Direct messages**,
-and the teammate sidebar sits beside it from the start with the face, role
+the Agents view in the pane they were pressed in: a channel under a
+temporary `agent-draft-` id kept only in that tab (a reload shows the Agents
+view without it). The DM's header shows the agent's face and name as they
+are typed (**New agent** until named), the Agents sidebar shows the same row
+at the top of its **Agents** section, and the teammate sidebar sits beside it from the start with the face, role
 and "Not added yet". Where the conversation will be, the agent's face and
 name sit over one compact card: a step list (**Name**, **Face**, **Role**,
 **Personality**, **Confirm**), the current step, and "Pay as it works",
-"Step n of 5", **Back**, **Next** / **Add agent**.
+"Step n of 5", **Back**, **Next** / **Add agent**. The card is as tall as
+its tallest step on every step, so the footer stays put; shorter steps sit at
+the top.
 
 **Name** asks only for the name, with the agent's face beside it (its
 generated portrait, or the picture uploaded on **Face**).
@@ -315,12 +317,18 @@ banner and a generated portrait (a two-tone gradient with eyes) in a
 **Color** (six swatches; a random one to start) over a **Background**
 (**Waves**, **Dunes**, **Orbit**), or a picture uploaded with the pencil.
 **Next** on Face draws the portrait to a PNG and stores it as a static file
-("Saving its picture…"); Add sends that address as the agent's `avatarUrl`,
-so mentions and messages show the same face (the server takes only
-`https://` pictures). If storing fails, Face stays with "Couldn't save its
+(**Next** shows **Saving…** meanwhile); Add sends that address as the
+agent's `avatarUrl`, so mentions and messages show the same face (the server
+takes only
+`https://` pictures), with the look it was drawn from as `portrait`
+(colour and background). Editing the face later from the teammate's sidebar
+or DM header reopens on that look; an uploaded picture stores no look and is
+kept until a colour or background is picked. The server refuses a
+`portrait` sent without `avatarUrl` (400). If storing fails, Face stays with "Couldn't save its
 picture.", **Try again** and **Continue without a picture** (the agent then
-shows its initials). Once added, the agent's DM keeps the draft's row in the
-Chat list until the list has the DM itself. **Role** is free text, sent as
+shows its initials). Once added, the agent's DM replaces the creator in the
+same pane and keeps the draft's row in the Agents section until the
+teammate's own row has the DM. **Role** is free text, sent as
 `jobDescription`. **Personality** offers **Concise**, **Friendly** and
 **Thorough**, each filling the field with a start to edit, sent as
 `personality`. All three are stored on the agent; left empty, the agent asks
@@ -347,8 +355,12 @@ in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
 **Says hello**; the header chip reads **Setting up**. When the agent reports
 itself running the panel and chip go and its hello is the DM's first message.
 A failed setup shows "<name> didn't
-start on its computer" with the failed stage, **Retry** (the computer's own
-retry) and **Remove agent**. Actions are for owners and
+start on its computer" with the stage that failed, from the server's failure
+kind (`ComputerStatus.failure`): the computer's own stage when it couldn't be
+created or started, or, when the computer came up and connected but the agent
+never reported online (`agent_not_started`), every computer stage done and
+**Says hello** failed with "Its computer is set up and connected." Then
+**Retry** (the computer's own retry) and **Remove agent**. Actions are for owners and
 admins. Once the DM has messages the banner above the composer says the same.
 
 Wherever an agent teammate's name carries the Agent tag (its Members row,
@@ -404,19 +416,25 @@ offer none, and the harness's Claude routes (`claude-sign-in`, `-complete`,
 `claude-sign-out`, `claude-mode`) refuse its computer with 400.
 
 A DM with an agent teammate that isn't running says so in its header (a
-short chip) and above the composer; messages still send. **Setting up** (also
+short chip) and above the composer; messages still send, except to a removed
+one. **Setting up** (also
 while the agent is **Starting**): "<name>
 is still being set up. It'll answer once it's ready."; a failed setup:
 "<name> isn't running: setup failed." with **Retry** for owners and admins.
 A powered-off computer, or one that is **Not responding**: "<name> isn't
 running: its computer is offline."; a released one: "<name> isn't running
 right now."; a removed one (its account deactivated: the name data's
-`status` is `deactivated`): a **Removed** chip and "This agent was removed
-from the team. It won't answer messages here." The other states come from
+`status` is `deactivated`): a **Removed** chip, and in place of the composer
+"<name> was removed from the team. You can still read this conversation."
+(the DM is read only, in Chat's detail, the channel split and the Agents
+view's DM pane alike). The other states come from
 the team's agents, the same source as the Members row, so every member sees the same banner.
 
-Owners and admins remove an agent with its trash button and a destructive
-confirmation, **Remove <name>?** ("Its computer, mailbox and workspace are
+Owners and admins remove an agent with **Remove agent** in its Members row's
+⋯, the ⋯ at the top of the teammate sidebar's head beside its DM, its row's ⋯
+in the Agents sidebar (shown on hover or focus, always on touch), or a failed
+setup's **Remove agent**, each with the same destructive confirmation
+(`features/settings/views/remove-team-agent.tsx`), **Remove <name>?** ("Its computer, mailbox and workspace are
 deleted, and its connected apps are disconnected. What it shared stays. This
 can't be undone."), with **Cancel** and
 **Remove**; removing releases its computer, revokes its connections, deletes
@@ -429,7 +447,7 @@ Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
 opening a session on it (409). The DM banner still reads it
 from the full `/harnesses` list. On phones the creator is a page under the
-header, the confirmations are sheets and rows stay touch rows. Backend-free
+header (the floating New button stands down while it shows), the confirmations are sheets and rows stay touch rows. Backend-free
 check (the creator, the new agent's DM setup panel, Members row,
 notifications, and the DM banner):
 `bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
@@ -1254,7 +1272,9 @@ to Claude), the current one a spinner and its time. A
 stopped setup replaces the line with one banner at the top of the dialog:
 `failed` says which stage failed and why on one line ("Couldn't create the
 computer: the host ran out of disk", the server's `failureReason` in lower
-case after the colon), with **Retry setup** (`POST .../retry`) and
+case after the colon; the stage comes from its `failure` kind, and an agent
+that didn't start on a connected computer reads "The computer is up, but its
+agent didn't start"), with **Retry setup** (`POST .../retry`) and
 **Details** ("Retry sets it up again. Contact support if it fails again."); `needs_attention` reads "Needs attention — contact
 support" with neither. The agent form below stays usable. Disabled controls
 say why beside them (**Buy**: the computer loading; **Complete sign-in**: paste the

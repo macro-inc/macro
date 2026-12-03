@@ -109,16 +109,13 @@ export function MailPane(props: { agent: TeamAgent }) {
           {(current) => (
             <>
               <PaneHeading title={t('teammateSidebar.mail')} />
-              <div class="flex items-center gap-2 px-4 pb-3 text-sm">
-                <span class="text-ink-muted">
-                  {t('teammateSidebar.mailAddress')}
-                </span>
-                <span
-                  data-teammate-mail-address
-                  class="min-w-0 flex-1 truncate text-ink"
-                >
-                  {current()}
-                </span>
+              <div class="flex items-center gap-2 px-4 pb-3">
+                <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span class="text-xs text-ink-muted">
+                    {t('teammateSidebar.mailAddress')}
+                  </span>
+                  <MailAddress address={current()} />
+                </div>
                 <CopyButton
                   size="icon-sm"
                   variant="ghost"
@@ -136,13 +133,7 @@ export function MailPane(props: { agent: TeamAgent }) {
               {/* The address stays on top while a message is open. */}
               <Show
                 when={openId()}
-                fallback={
-                  <MailList
-                    mail={mail}
-                    address={current()}
-                    onOpen={setOpenId}
-                  />
-                }
+                fallback={<MailList mail={mail} onOpen={setOpenId} />}
               >
                 {(messageId) => (
                   <MailMessage
@@ -160,9 +151,28 @@ export function MailPane(props: { agent: TeamAgent }) {
   );
 }
 
+/**
+ * The whole address, never cut short: a narrow panel breaks it before the
+ * `@` first, and inside a part only when that part alone is too wide.
+ */
+function MailAddress(props: { address: string }) {
+  const at = () => props.address.lastIndexOf('@');
+  return (
+    <span
+      data-teammate-mail-address
+      class="text-sm text-ink [overflow-wrap:anywhere]"
+    >
+      <Show when={at() > 0} fallback={props.address}>
+        {props.address.slice(0, at())}
+        <wbr />
+        {props.address.slice(at())}
+      </Show>
+    </span>
+  );
+}
+
 function MailList(props: {
   mail: ReturnType<typeof useTeamAgentMailQuery>;
-  address: string;
   onOpen: (messageId: string) => void;
 }) {
   const mail = props.mail;
@@ -185,9 +195,7 @@ function MailList(props: {
       <Match when={messages().length === 0}>
         <PaneMessage
           title={t('teammateSidebar.mailEmpty')}
-          description={t('teammateSidebar.mailEmptyDescription', {
-            address: props.address,
-          })}
+          description={t('teammateSidebar.mailEmptyDescription')}
         />
       </Match>
       <Match when={messages().length > 0}>

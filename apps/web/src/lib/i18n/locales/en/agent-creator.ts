@@ -1,8 +1,7 @@
 export default {
   title: 'Invite an agent',
   newAgent: 'New agent',
-  description:
-    'A teammate with its own computer and mailbox. It works on its own in Macro and asks you only when it needs a person.',
+  description: 'A Macro Bot of your own that can navigate your workspace',
   steps: 'Steps',
   stepName: 'Name',
   stepFace: 'Face',
@@ -23,7 +22,6 @@ export default {
   face: 'Face',
   faceHint: 'Pick its colours, or upload a picture.',
   uploadPicture: 'Upload a picture',
-  faceStoring: 'Saving its picture…',
   faceFailed: "Couldn't save its picture.",
   faceSkip: 'Continue without a picture',
   portraitColour: 'Color',
@@ -64,6 +62,7 @@ export default {
     'It works on its own; it asks you only when a person must act (a CAPTCHA, a missing login).',
   back: 'Back',
   next: 'Next',
+  saving: 'Saving…',
   add: 'Add agent',
   adding: 'Adding…',
   tryAgain: 'Try again',

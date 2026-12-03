@@ -138,6 +138,7 @@ fn soup_agent_session(id: Uuid) -> SoupItem<()> {
         extra: (),
         source: models_soup::agent_session::AgentSessionSource::User,
         visibility: models_soup::agent_session::AgentSessionVisibility::Listed,
+        owner_follows: false,
     })
 }
 

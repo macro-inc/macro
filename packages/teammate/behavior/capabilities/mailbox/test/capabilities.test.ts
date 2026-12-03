@@ -30,9 +30,10 @@ const inboundBody: MailWithBody = {
   untrusted: { ...inbound.untrusted, text: 'Free on Friday?' },
 };
 
-/** A fake mailbox that records every send, reply and cancel; `capped` queues them. */
+/** A fake mailbox that records every send, reply, cancel and receipt; `capped` queues them. */
 const rig = ({ capped = false }: { readonly capped?: boolean } = {}) => {
   const sent: unknown[] = [];
+  const filed: unknown[] = [];
   const replied: unknown[] = [];
   const cancelled: string[] = [];
   const mailbox: Mailbox = {
@@ -76,7 +77,12 @@ const rig = ({ capped = false }: { readonly capped?: boolean } = {}) => {
       return 'cancelled';
     },
   };
-  return { context: { mailbox }, sent, replied, cancelled };
+  const receipts = {
+    record: async (receipt: unknown) => {
+      filed.push(receipt);
+    },
+  };
+  return { context: { mailbox, receipts }, sent, replied, cancelled, filed };
 };
 
 test("the mailbox reads only the agent's own mailbox, with what senders claim kept apart", async () => {
@@ -105,8 +111,8 @@ test("the mailbox reads only the agent's own mailbox, with what senders claim ke
   ).toBe('invalid');
 });
 
-test('an email and a reply go out at once, each under its purpose', async () => {
-  const { context, sent, replied } = rig();
+test('an email and a reply go out at once, each under its purpose, each with a receipt for its wake', async () => {
+  const { context, sent, replied, filed } = rig();
   expect(
     await sendMyEmail(context, {
       to: ['person@example.org'],
@@ -137,6 +143,10 @@ test('an email and a reply go out at once, each under its purpose', async () => 
       text: 'Yes, Friday.',
       purpose: 'reply to in-1',
     },
+  ]);
+  expect(filed).toEqual([
+    { kind: 'email', channelId: 'email', messageId: 'sent-1' },
+    { kind: 'email', channelId: 'email', messageId: 'reply-1' },
   ]);
 });
 

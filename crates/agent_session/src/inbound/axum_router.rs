@@ -687,6 +687,13 @@ pub struct AgentSessionResponse {
     /// sandboxed sessions, so existing payloads are byte-identical.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external: Option<ExternalSessionResponse>,
+    /// The agent the session's runtime is running still holds a Macro
+    /// credential the session has since replaced: its Macro calls are
+    /// rejected until the runtime relaunches it, which it does before a
+    /// prompt that finds the agent idle. Omitted while false, so existing
+    /// payloads are unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub runtime_credential_stale: bool,
     /// When the session was created.
     pub created_at: DateTime<Utc>,
     /// When the session was last modified.
@@ -755,6 +762,7 @@ impl AgentSessionResponse {
             external: session.external.map(Into::into),
             status: session.status.into(),
             origin: session.origin,
+            runtime_credential_stale: session.runtime_credential_stale,
             created_at: session.created_at,
             modified_at: session.modified_at,
         }

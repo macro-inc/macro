@@ -3,6 +3,7 @@ import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { TraceContext } from '@macro-inc/observability';
 import { hashKey } from '@tanstack/solid-query';
 import { type Client, createRequest } from '@urql/core';
+import type { SoupLiveRecord } from './create-soup-live-query';
 import { type FEED_SORT_METHODS, soupInputSortsBy } from './input-readers';
 import { forgetSoupNetworkAnswers } from './network-freshness';
 
@@ -37,6 +38,9 @@ export type ActiveGraphqlSoupQuery = {
   cacheMaintained?: () => boolean;
   /** Whether the list shows the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
+  /** The record a Mail list renders for the row with this key; other lists
+   * have none. */
+  shownRecord?: (key: string) => SoupLiveRecord | undefined;
   /** The identity this list takes inserted rows under, while it takes them. */
   insertTarget?: () => string | undefined;
   /** Whether the list could show an inserted row with this key. */
@@ -287,6 +291,18 @@ export async function refreshActiveGraphqlSoupFirstPages(
   const failed = outcomes.filter((outcome) => outcome === 'failed').length;
   const read = outcomes.filter((outcome) => outcome === 'read').length;
   return { read: read + failed, failed };
+}
+
+/** The record a mounted, enabled Mail list renders for the row with `key`. */
+export function shownGraphqlSoupRecord(
+  key: string
+): SoupLiveRecord | undefined {
+  for (const query of activeQueries) {
+    if (!query.isEnabled()) continue;
+    const record = query.shownRecord?.(key);
+    if (record) return record;
+  }
+  return undefined;
 }
 
 /** Registers a mounted GraphQL Soup query for mutation-driven revalidation. */

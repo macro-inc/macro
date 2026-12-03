@@ -145,9 +145,15 @@ A dropped connection while driving says "Connection lost while you were
 driving. Reconnecting…" and wins the same drive back.
 
 On a phone the viewer is full screen: the dock and the New button stand
-down while it shows. A portrait stage is filled (top-left corner in view) and
-a landscape one fitted, again on every resize or rotation, until the person
-zooms, pans or picks **Fit** in the zoom control.
+down while it shows. It opens at fit, the whole picture across the phone's
+width, and stays there through take-overs and resizes until the person
+zooms or pans.
+
+One tab can show a computer twice, in the teammate sidebar's Computer pane
+and in the screen's own split, each on its own connection. A view whose
+other view in the same tab drives says "You're driving" with **Take over
+here**, never "in another tab"; opening the screen from the sidebar while
+driving there moves the drive to the screen.
 
 ## Testing without a computer
 

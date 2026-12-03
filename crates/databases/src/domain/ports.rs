@@ -291,7 +291,8 @@ pub trait CellStore: Send + Sync + 'static {
 
     /// [`Self::apply_writes`] for a synced table, in the same transaction as
     /// its [`SyncWriteFence`]: [`WritesOutcome::SyncLeaseLost`], having
-    /// written nothing, when the sync no longer holds its lease.
+    /// written nothing, when the sync no longer holds its lease or its
+    /// create's claim ended.
     fn apply_fenced_writes(
         &self,
         writes: &Writes,

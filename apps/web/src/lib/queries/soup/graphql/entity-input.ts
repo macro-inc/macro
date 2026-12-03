@@ -338,7 +338,22 @@ export function buildGraphqlEntitySoupInput(
     .with('USER', 'CONTACT', () => undefined)
     .exhaustive(() => undefined);
   if (!targetFilter) return undefined;
+  return exactEntitySoupInput(targetFilter);
+}
 
+/**
+ * An exact one-contact Soup query. CRM contacts join Soup only through their
+ * opt-in filter, so the query selects nothing else.
+ */
+export function buildGraphqlCrmContactSoupInput(contactId: string): SoupInput {
+  return exactEntitySoupInput({
+    crmContactFilter: { literal: { id: contactId } },
+  });
+}
+
+function exactEntitySoupInput(
+  targetFilter: Partial<GraphqlEntityFilterAst>
+): SoupInput {
   const filters: GraphqlEntityFilterAst = {
     ...NO_DEFAULT_KINDS,
     ...targetFilter,

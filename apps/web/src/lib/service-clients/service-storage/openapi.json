@@ -10655,6 +10655,134 @@
         }
       }
     },
+    "/crm/mailbox-removals": {
+      "post": {
+        "tags": ["crm::inbound::mailbox_removal"],
+        "summary": "Remove the companies and people a preview counted. They go to the CRM\nTrash for 30 days. An admin's removal from a mailbox that still shares\nstops it sharing first; its owner must stop sharing themselves. Refused\nwith `removal_preview_stale` when the records changed since the preview.",
+        "operationId": "remove_crm_mailbox_records",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovalCommand"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalOutcome"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/crm/mailbox-removals/preview": {
+      "post": {
+        "tags": ["crm::inbound::mailbox_removal"],
+        "summary": "Count the companies and people only this mailbox added that nobody has\nworked on. Read-only. The mailbox's owner, or an admin or owner for any\nmailbox.",
+        "operationId": "preview_crm_mailbox_removal",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemovalPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalPreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/member-access": {
       "get": {
         "tags": ["crm::inbound::axum_router::member_access"],
@@ -12121,6 +12249,48 @@
         }
       }
     },
+    "/crm/shared-mailboxes": {
+      "get": {
+        "tags": ["crm::inbound::mailbox_removal"],
+        "summary": "The team members' mailboxes that share with the team's CRM now, or added\nrecords to it before. Admins and owners only.",
+        "operationId": "list_crm_shared_mailboxes",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SharedMailbox"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/stages": {
       "put": {
         "tags": ["crm::inbound::axum_router::stages"],
@@ -12230,6 +12400,200 @@
         }
       }
     },
+    "/crm/trash": {
+      "get": {
+        "tags": ["crm::inbound::mailbox_removal"],
+        "summary": "The CRM Trash, newest first: every removal for an admin or owner, a\nmember's own otherwise.",
+        "operationId": "list_crm_trash",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RecordRemoval"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/crm/trash/{removal_id}": {
+      "get": {
+        "tags": ["crm::inbound::mailbox_removal"],
+        "summary": "One removal in the Trash, with its companies and the people outside them.",
+        "operationId": "get_crm_trash_removal",
+        "parameters": [
+          {
+            "name": "removal_id",
+            "in": "path",
+            "description": "The removal",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordRemovalDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/crm/trash/{removal_id}/restore": {
+      "post": {
+        "tags": ["crm::inbound::mailbox_removal"],
+        "summary": "Put records from the Trash back under their own ids: every record of the\nremoval, or the ones named. A company comes back with its people, and a\nperson with their company. A record whose domain or address the CRM holds\nagain is left out and leaves the Trash.",
+        "operationId": "restore_crm_trash_records",
+        "parameters": [
+          {
+            "name": "removal_id",
+            "in": "path",
+            "description": "The removal",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreOutcome"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovalErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/databases": {
       "get": {
         "tags": ["databases"],
@@ -12273,7 +12637,7 @@
       },
       "post": {
         "tags": ["databases"],
-        "summary": "Create a database owned by the caller; its first table, \"Table 1\" unless\n`firstTable` names it, holds a \"Name\" text column.",
+        "summary": "Create a database owned by the caller; its first table, \"Table 1\" unless\n`firstTable` names it, holds a \"Name\" text column. With an `id`, a retry\nby the same owner answers the database the first attempt made.",
         "operationId": "create_database",
         "requestBody": {
           "content": {
@@ -12308,6 +12672,16 @@
           },
           "401": {
             "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The id names a database the caller does not own, or one in the trash",
             "content": {
               "application/json": {
                 "schema": {
@@ -41518,6 +41892,11 @@
             "type": ["string", "null"],
             "description": "The first table's display name; \"Table 1\" when omitted. Name it when\nyou are about to fill a table, and build into it rather than adding a\nsecond table beside an empty \"Table 1\"."
           },
+          "id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "An id the client mints (UUIDv7) so a retry is safe: a create repeated\nwith it by the same owner answers the database the first one made."
+          },
           "name": {
             "type": "string",
             "description": "Display name."
@@ -48456,7 +48835,8 @@
           "withdrawn",
           "mailbox_revoked",
           "live_targets_changed",
-          "records_merged"
+          "records_merged",
+          "stopped_by_admin"
         ]
       },
       "EmailPolicyChange": {
@@ -54842,6 +55222,10 @@
           "owner_id": {
             "type": "string",
             "description": "The user the session belongs to."
+          },
+          "runtime_credential_stale": {
+            "type": "boolean",
+            "description": "The agent the daemon runs for the session still holds a Macro\ncredential the session has since replaced, so its Macro calls fail\nuntil the daemon relaunches it. Absent from older services."
           },
           "session_id": {
             "type": "string",
@@ -63834,6 +64218,92 @@
         },
         "additionalProperties": false
       },
+      "RecordRemoval": {
+        "type": "object",
+        "description": "One removal in the Trash.",
+        "required": [
+          "id",
+          "linkId",
+          "mailbox",
+          "mailboxUserId",
+          "removedBy",
+          "removedAt",
+          "purgeAfter",
+          "companies",
+          "contacts"
+        ],
+        "properties": {
+          "companies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Companies still in the Trash.",
+            "minimum": 0
+          },
+          "contacts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People still in the Trash.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The removal."
+          },
+          "linkId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The mailbox whose records it removed; it may be gone since."
+          },
+          "mailbox": {
+            "type": "string",
+            "description": "That mailbox's address."
+          },
+          "mailboxUserId": {
+            "type": "string",
+            "description": "The member the mailbox belongs to."
+          },
+          "purgeAfter": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the Trash deletes them for good."
+          },
+          "removedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "removedBy": {
+            "type": "string",
+            "description": "Who removed them."
+          }
+        }
+      },
+      "RecordRemovalDetail": {
+        "type": "object",
+        "description": "One removal with the records it holds.",
+        "required": ["removal", "companies", "contacts"],
+        "properties": {
+          "companies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovedCompany"
+            },
+            "description": "Its companies, by name, at most [`TRASH_DETAIL_LIMIT`]."
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemovedContact"
+            },
+            "description": "Its people outside those companies, by name, at most\n[`TRASH_DETAIL_LIMIT`]."
+          },
+          "removal": {
+            "$ref": "#/components/schemas/RecordRemoval",
+            "description": "The removal."
+          }
+        }
+      },
       "RecordingBytes": {
         "type": "string",
         "format": "binary",
@@ -63851,6 +64321,131 @@
             },
             "description": "At most 50 descriptors; no duplicate identities in a call.",
             "maxItems": 50
+          }
+        },
+        "additionalProperties": false
+      },
+      "RemovalCommand": {
+        "type": "object",
+        "description": "A request to remove what one mailbox alone added.",
+        "required": ["linkId", "revision", "requestKey"],
+        "properties": {
+          "linkId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The mailbox."
+          },
+          "requestKey": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A key the caller chooses once per removal: sending the same request\nagain returns the first removal instead of removing twice."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The preview's revision."
+          }
+        }
+      },
+      "RemovalErrorResponse": {
+        "type": "object",
+        "description": "Why a removal, a Trash read or a restore was refused.",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "A stable code: `removal_permission_required`, `mailbox_unavailable`,\n`mailbox_still_sharing`, `removal_preview_stale` (review again),\n`removal_request_reused`, `removal_unavailable`, `invalid_request`,\n`storage_error`."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, for people."
+          }
+        }
+      },
+      "RemovalOutcome": {
+        "type": "object",
+        "description": "What a removal did.",
+        "required": ["companies", "contacts", "stoppedSharing"],
+        "properties": {
+          "companies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Removed companies."
+          },
+          "contacts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Removed people."
+          },
+          "purgeAfter": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the Trash deletes them for good."
+          },
+          "removalId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The removal in the Trash; `None` when the mailbox added nothing that\ncould go."
+          },
+          "stoppedSharing": {
+            "type": "boolean",
+            "description": "Whether this request stopped the mailbox sharing first."
+          }
+        }
+      },
+      "RemovalPreview": {
+        "type": "object",
+        "description": "What removing a mailbox's records would take.",
+        "required": [
+          "mailbox",
+          "companies",
+          "contacts",
+          "archivedCompanies",
+          "revision"
+        ],
+        "properties": {
+          "archivedCompanies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Archived companies among them. Removing one ends its domains' team\nexclusion until it is restored.",
+            "minimum": 0
+          },
+          "companies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Companies that would be removed.",
+            "minimum": 0
+          },
+          "contacts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People that would be removed, those of removed companies included.",
+            "minimum": 0
+          },
+          "mailbox": {
+            "$ref": "#/components/schemas/SharedMailbox",
+            "description": "The mailbox."
+          },
+          "revision": {
+            "type": "string",
+            "description": "Send it back with the removal; a removal whose records changed since\nis refused."
+          }
+        }
+      },
+      "RemovalPreviewRequest": {
+        "type": "object",
+        "description": "The mailbox whose records a removal would take.",
+        "required": ["linkId"],
+        "properties": {
+          "linkId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The mailbox (`email_links.id`)."
           }
         },
         "additionalProperties": false
@@ -63910,6 +64505,102 @@
             "description": "User ids to remove."
           }
         }
+      },
+      "RemovedCompany": {
+        "type": "object",
+        "description": "A removed company, as it was removed.",
+        "required": ["id", "contacts", "hidden"],
+        "properties": {
+          "contacts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its people in the same removal, restored with it.",
+            "minimum": 0
+          },
+          "domain": {
+            "type": ["string", "null"],
+            "description": "Its first domain."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Whether it was archived."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Its id, which a restore gives it back."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Its name, when it had one."
+          }
+        }
+      },
+      "RemovedContact": {
+        "type": "object",
+        "description": "A removed person whose company was not removed with them.",
+        "required": ["id", "hidden"],
+        "properties": {
+          "companyId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The company they were under, which stayed."
+          },
+          "email": {
+            "type": ["string", "null"],
+            "description": "Their primary address."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Whether they were archived."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Their id, which a restore gives them back."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Their name."
+          }
+        }
+      },
+      "RemovedRecord": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A company.",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Its id."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["company"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A person.",
+            "required": ["id", "type"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Their id."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["contact"]
+              }
+            }
+          }
+        ],
+        "description": "A record to restore. A company comes back with its people in the\nremoval, and a person whose company is in the removal with that company."
       },
       "RenameChannelLabelRequest": {
         "type": "object",
@@ -64249,6 +64940,73 @@
             "format": "int64",
             "description": "Responses saved.",
             "minimum": 0
+          }
+        }
+      },
+      "RestoreOutcome": {
+        "type": "object",
+        "description": "What a restore did.",
+        "required": [
+          "restoredCompanies",
+          "restoredContacts",
+          "skippedCompanies",
+          "skippedContacts",
+          "remainingCompanies",
+          "remainingContacts"
+        ],
+        "properties": {
+          "remainingCompanies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Companies still in the Trash.",
+            "minimum": 0
+          },
+          "remainingContacts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People still in the Trash.",
+            "minimum": 0
+          },
+          "restoredCompanies": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Companies back in CRM."
+          },
+          "restoredContacts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "People back in CRM."
+          },
+          "skippedCompanies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Companies left out because a company in CRM has their domain now;\nthey leave the Trash with their people.",
+            "minimum": 0
+          },
+          "skippedContacts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "People left out because someone in CRM has their address now, or\nbecause their company was.",
+            "minimum": 0
+          }
+        }
+      },
+      "RestoreRequest": {
+        "type": "object",
+        "description": "What to restore from one removal.",
+        "properties": {
+          "records": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/RemovedRecord"
+            },
+            "description": "The records to restore; every record of the removal when absent."
           }
         }
       },
@@ -65760,6 +66518,30 @@
           }
         }
       },
+      "SharedMailbox": {
+        "type": "object",
+        "description": "A mailbox that shares, or has shared, a member's email with the team's CRM.",
+        "required": ["linkId", "email", "userId", "sharing"],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Its address."
+          },
+          "linkId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The mailbox (`email_links.id`)."
+          },
+          "sharing": {
+            "type": "boolean",
+            "description": "Whether it shares with the team now."
+          },
+          "userId": {
+            "type": "string",
+            "description": "The member it belongs to."
+          }
+        }
+      },
       "SharedPipeline": {
         "type": "object",
         "description": "A pipeline in which the record that stays will have more than one entry.\nEntries are distinct deals, so they stay separate.",
@@ -66228,6 +67010,7 @@
               "ownerId",
               "botId",
               "harness",
+              "ownerFollows",
               "status",
               "createdAt",
               "updatedAt"
@@ -66271,6 +67054,10 @@
               "name": {
                 "type": "string",
                 "description": "The user-facing name of the session"
+              },
+              "ownerFollows": {
+                "type": "boolean",
+                "description": "Whether the session's owner follows it: they prompted it from the\nsession itself, which lists a hidden session for them."
               },
               "ownerId": {
                 "type": "string",

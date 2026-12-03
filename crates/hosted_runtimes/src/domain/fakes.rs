@@ -125,6 +125,8 @@ pub struct FakeRepo {
     pub agents: Mutex<HashMap<ComputerId, MacroUserIdStr<'static>>>,
     /// Host rows besides the home host [`HOST`].
     pub other_hosts: Mutex<Vec<HostRecord>>,
+    /// Hosts besides [`HOST`] that admit purchases, with nothing on them.
+    pub other_admitting: Mutex<Vec<HostId>>,
     /// Registrations of other hosts, by name.
     pub registered: Mutex<Vec<crate::domain::models::HostName>>,
     /// The home host row's `max_concurrent_starts`; one when unset.
@@ -851,7 +853,7 @@ impl ComputerRepo for FakeRepo {
                     .map(|reservation| reservation.resources),
             )
             .collect();
-        Ok(vec![HostAllocation {
+        let mut allocation = vec![HostAllocation {
             host: Host {
                 id: HOST,
                 name: crate::domain::models::HostName::try_new("fake").unwrap(),
@@ -865,7 +867,26 @@ impl ComputerRepo for FakeRepo {
                 .map(|resources| resources.memory_gib.get())
                 .sum(),
             disk_gib: held.iter().map(|resources| resources.disk_gib.get()).sum(),
-        }])
+        }];
+        allocation.extend(
+            self.other_admitting
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|id| HostAllocation {
+                    host: Host {
+                        id: *id,
+                        name: crate::domain::models::HostName::try_new("other").unwrap(),
+                        awake_capacity_units: 0,
+                        sold_capacity_units: 0,
+                    },
+                    sold_units: 0,
+                    vcpus: 0,
+                    memory_gib: 0,
+                    disk_gib: 0,
+                }),
+        );
+        Ok(allocation)
     }
 }
 

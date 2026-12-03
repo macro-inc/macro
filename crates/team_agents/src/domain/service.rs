@@ -7,7 +7,7 @@ use entity_access::domain::models::{
 };
 use feature_flags::FeatureFlags;
 use hosted_runtimes::domain::{
-    agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey},
+    agent::{AgentEnrollment, AgentEnrollmentError, AgentEnv, AgentEnvKey, AgentSecret},
     enrollment::EnrollmentGeneration,
 };
 use macro_user_id::cowlike::CowLike;
@@ -15,6 +15,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument as _;
 use uuid::Uuid;
 
+use super::browser_network::BrowserCountry;
+use super::browser_network::key::BrowserNetworkKey;
 use super::models::{
     AGENT_EMAIL_DOMAIN, AgentName, AgentReady, ComputerId, ComputerPurchase, ComputerState,
     CreateTeamAgent, CreatedAccount, MAX_PROFILE_CHARS, NewAgentAccount, PersonaSeed, PurchaseKey,
@@ -202,6 +204,7 @@ fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError>
         job_description: profile_text(&request.job_description)?,
         personality: profile_text(&request.personality)?,
         avatar_url: avatar_url(request.avatar_url)?,
+        portrait: request.portrait,
         voice: request.voice,
     })
 }
@@ -349,6 +352,13 @@ where
             let _ = self.api_keys.revoke_all(agent).await.inspect_err(|error| {
                 tracing::error!(error = ?error, "could not revoke a partly invited agent's keys");
             });
+            let _ = self
+                .repository
+                .set_browser_network_key(agent, None)
+                .await
+                .inspect_err(|error| {
+                    tracing::error!(error = ?error, "could not revoke a partly invited agent's browser network key");
+                });
             self.release_mailbox(agent).await;
         }
         if undo.repo {
@@ -409,6 +419,7 @@ where
             job_description: request.job_description.clone(),
             personality: request.personality.clone(),
             voice: request.voice.clone(),
+            portrait: request.portrait,
         };
 
         let created = self
@@ -508,6 +519,7 @@ where
             computer_id: Some(computer_id),
             status: TeamAgentStatus::Provisioning,
             activity: None,
+            portrait: seed.portrait,
             created_at: chrono::Utc::now(),
         }))
     }
@@ -640,6 +652,7 @@ where
             computer_id,
             status,
             activity: record.activity,
+            portrait: record.persona_seed.portrait,
             created_at: record.created_at,
         })
     }
@@ -794,6 +807,49 @@ where
             .set_voice(&record.user_id, record.team_id, &voice.model)
             .await?;
         Ok(voice)
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.browser_country",
+        skip_all,
+        fields(team_id = %receipt.entity().entity_id, agent_user_id = %agent_credentials::telemetry_id(agent.as_ref())),
+        err
+    )]
+    async fn browser_country(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+    ) -> Result<BrowserCountry, TeamAgentError> {
+        self.ensure_enabled(&acting_user(&receipt)?).await?;
+        let record = self.team_record(&receipt, agent).await?;
+        Ok(BrowserCountry {
+            country: record.browser_country,
+        })
+    }
+
+    #[tracing::instrument(
+        name = "team_agents.set_browser_country",
+        skip_all,
+        fields(
+            team_id = %receipt.entity().entity_id,
+            agent_user_id = %agent_credentials::telemetry_id(agent.as_ref()),
+            browser_proxy_country = %country.country,
+        ),
+        err
+    )]
+    async fn set_browser_country(
+        &self,
+        receipt: EntityAccessReceipt<AdminTeamRole>,
+        agent: &MacroUserIdStr<'_>,
+        country: BrowserCountry,
+    ) -> Result<BrowserCountry, TeamAgentError> {
+        self.ensure_enabled(&acting_user(&receipt)?).await?;
+        let record = self.team_record(&receipt, agent).await?;
+        self.repository
+            .set_browser_country(&record.user_id, country.country)
+            .await
+            .map_err(TeamAgentError::internal)?;
+        Ok(country)
     }
 
     #[tracing::instrument(
@@ -952,6 +1008,16 @@ where
             tracing::error!(error = ?error, "could not mint the agent's API key");
             AgentEnrollmentError::IssuanceFailed
         })?;
+        // The computer's own credential for its browser network, which the
+        // agent never sees; it replaces the last guest's.
+        let browser_network_key = BrowserNetworkKey::mint();
+        self.repository
+            .set_browser_network_key(&agent, Some(browser_network_key.hash()))
+            .await
+            .map_err(|error| {
+                tracing::error!(error = ?error, "could not store the computer's browser network key");
+                AgentEnrollmentError::IssuanceFailed
+            })?;
         let repo = self
             .repos
             .create(&agent, record.team_id, &record.persona_seed)
@@ -971,6 +1037,13 @@ where
                 tracing::error!(error = ?error, "could not revoke a released computer's agent key");
                 AgentEnrollmentError::IssuanceFailed
             })?;
+            self.repository
+                .set_browser_network_key(&agent, None)
+                .await
+                .map_err(|error| {
+                    tracing::error!(error = ?error, "could not revoke a released computer's browser network key");
+                    AgentEnrollmentError::IssuanceFailed
+                })?;
             self.repos
                 .create(&agent, record.team_id, &record.persona_seed)
                 .await
@@ -1018,6 +1091,9 @@ where
         Ok(Some(AgentEnrollment {
             agent_user_id: agent,
             env,
+            // Beside the environment, never in it: an older harness forwards
+            // the environment whole, which an older image hands the agent.
+            browser_network_key: Some(AgentSecret::new(browser_network_key.expose().to_owned())),
         }))
     }
 }
