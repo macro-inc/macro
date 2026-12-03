@@ -3,11 +3,13 @@ import editBridgeSource from './artifact-runtime/edit-bridge.js?raw';
 import {
   composeDesignComponentBody,
   DESIGN_COMPONENT_RUNTIME,
+  disarmRefreshes,
   isDesignComponentSource,
   parseDesignComponent,
 } from './design-component';
 import {
   DECK_STYLE,
+  DECK_STYLE_ATTRIBUTE,
   isSlideSource,
   SLIDE_BASE_CSS,
   SLIDE_RUNTIME,
@@ -210,6 +212,13 @@ export function artifactKind(html: string): ArtifactKind {
   return 'page';
 }
 
+/**
+ * A page that uses the canvas's shared components or styles: the elements it
+ * shows are not all in its source, so they cannot be found there by position.
+ */
+export const usesArtifactLibrary = (html: string) =>
+  /<macro-(?:component|style)[\s>]/i.test(html);
+
 const themeRule = (tokens: Record<string, string>) =>
   `:root{${Object.entries(tokens)
     .map(([token, value]) => `${token}:${value}`)
@@ -250,7 +259,15 @@ function composeSlide(
   head: string,
   context: ArtifactDocumentContext
 ) {
-  const deck = entry(library.styles, DECK_STYLE) ?? '';
+  // Reparsed so that markup after the section cannot fall outside the body.
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  disarmRefreshes(template.content);
+  const deckStyle =
+    template.content
+      .querySelector('section')
+      ?.getAttribute(DECK_STYLE_ATTRIBUTE) || DECK_STYLE;
+  const deck = entry(library.styles, deckStyle) ?? '';
   const styles = [
     inline('style', SLIDE_BASE_CSS),
     // Its own element: the deck's font imports must come first in a sheet.
@@ -258,9 +275,6 @@ function composeSlide(
     context.still ? inline('style', SLIDE_STILL_CSS) : '',
   ].join('');
 
-  // Reparsed so that markup after the section cannot fall outside the body.
-  const template = document.createElement('template');
-  template.innerHTML = html;
   const still = context.still ? ' data-still' : '';
 
   return `<!doctype html><html${still}><head>${head}${styles}</head><body>${template.innerHTML}${inline('script', SLIDE_RUNTIME)}</body></html>`;
@@ -325,8 +339,7 @@ function composeByKind(
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   expandLibrary(parsed, library);
 
-  for (const refresh of parsed.querySelectorAll('meta[http-equiv="refresh" i]'))
-    refresh.remove();
+  disarmRefreshes(parsed);
 
   const theme = parsed.createElement('style');
   theme.textContent = themeRule(tokens);

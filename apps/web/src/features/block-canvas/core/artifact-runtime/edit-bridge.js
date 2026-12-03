@@ -6,11 +6,13 @@
  * source, so the host can find it there.
  *
  * Messages to the host carry a token the artifact's own scripts cannot read,
- * so they cannot pose as the person editing.
+ * so they cannot pose as the person editing: the script leaves the page before
+ * they run, and it answers only to what the person and the host do.
  */
 ((host, token, kind) => {
   // biome-ignore lint/suspicious/noRedundantUseStrict: inlined as a classic script, which is not strict by default
   'use strict';
+  document.currentScript?.remove();
 
   const REPORTED_STYLES = [
     'font-family',
@@ -281,7 +283,7 @@
   window.addEventListener(
     'pointermove',
     (event) => {
-      if (editing) return;
+      if (editing || !event.isTrusted) return;
       const element = candidate(event.target);
       const target = element ? locate(element) : null;
       place(
@@ -334,7 +336,8 @@
   document.fonts?.addEventListener('loadingdone', follow);
 
   window.addEventListener('message', (event) => {
-    if (event.source !== host || !event.data) return;
+    // The artifact can dispatch a message event naming the host as its source.
+    if (!event.isTrusted || event.source !== host || !event.data) return;
     const command = event.data.macroEditCommand;
     if (!command || typeof command !== 'object') return;
 

@@ -49,6 +49,15 @@ function previewSize(props: string | null) {
 }
 
 /**
+ * A refresh would take the frame off its own document. The element stays,
+ * inert, so editing still finds its siblings by position.
+ */
+export function disarmRefreshes(root: ParentNode) {
+  for (const refresh of root.querySelectorAll('meta[http-equiv="refresh" i]'))
+    refresh.removeAttribute('http-equiv');
+}
+
+/**
  * Text written straight into an element with a hole in it is produced by the
  * component's logic, so an editor must not offer to retype it in place.
  */
@@ -71,6 +80,7 @@ export function parseDesignComponent(
   if (!template) return undefined;
 
   markBoundText(template);
+  disarmRefreshes(template);
   const script = parsed.querySelector('script[data-dc-script]');
   const imports = Array.from(
     template.querySelectorAll('dc-import[name]'),

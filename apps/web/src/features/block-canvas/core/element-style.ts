@@ -1,3 +1,5 @@
+import { Result } from 'neverthrow';
+
 /**
  * Reading the computed styles an artifact's editing script reports, for the
  * properties panel, and writing them back as CSS.
@@ -64,6 +66,12 @@ const GENERIC_FAMILIES = new Set([
 export const fontFamilyValue = (family: string) =>
   GENERIC_FAMILIES.has(family) ? family : `"${family.replaceAll('"', '')}"`;
 
+const decodeComponent = Result.fromThrowable(decodeURIComponent);
+
+/** A family as a font URL writes it; a malformed escape is kept as written. */
+const decodedFamily = (encoded: string) =>
+  decodeComponent(encoded).unwrapOr(encoded);
+
 /**
  * The font families a deck's stylesheet loads or names: Google Fonts imports
  * and every `font-family` it declares, in the order they appear.
@@ -77,7 +85,7 @@ export function stylesheetFontFamilies(css: string): string[] {
   };
 
   for (const [, list] of css.matchAll(/[?&]family=([^&"')\s]+)/g))
-    add(decodeURIComponent(list!.split(':')[0]!.replaceAll('+', ' ')));
+    add(decodedFamily(list!.split(':')[0]!.replaceAll('+', ' ')));
   for (const [, value] of css.matchAll(/font-family\s*:\s*([^;}]+)/g))
     add(firstFontFamily(value));
 

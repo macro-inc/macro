@@ -3,6 +3,7 @@ import {
   ARTIFACT_CSP,
   composeArtifactDocument,
   isArtifactLoadMarker,
+  usesArtifactLibrary,
 } from './artifact-document';
 
 const NO_LIBRARY = { styles: {}, components: {} };
@@ -38,16 +39,27 @@ describe('composeArtifactDocument', () => {
     expect(parse(composed).head.firstElementChild?.tagName).toBe('META');
   });
 
-  it('removes meta refresh, which would navigate out of the policy', () => {
-    const composed = composeArtifactDocument(
-      '<meta http-equiv="REFRESH" content="0;url=https://example.com"><p>Hi</p>',
-      {},
-      NO_LIBRARY,
-      'token'
-    );
+  it('disarms meta refresh in every kind, which would navigate out of the policy', () => {
+    const refresh =
+      '<meta http-equiv="REFRESH" content="0;url=https://example.com">';
+    for (const source of [
+      `${refresh}<p>Hi</p>`,
+      `<section>${refresh}<h1>Hi</h1></section>`,
+      `<body><x-dc>${refresh}<p>Hi</p></x-dc></body>`,
+    ]) {
+      const composed = composeArtifactDocument(source, {}, NO_LIBRARY, 'token');
 
-    expect(composed).not.toContain('example.com');
-    expect(composed).toContain('<p>Hi</p>');
+      expect(composed).toContain('Hi');
+      expect(composed).not.toMatch(/http-equiv="refresh"/i);
+    }
+  });
+
+  it('tells a page built from shared components from one that is not', () => {
+    expect(
+      usesArtifactLibrary('<macro-component name="card"></macro-component>')
+    ).toBe(true);
+    expect(usesArtifactLibrary('<macro-style name="brand">')).toBe(true);
+    expect(usesArtifactLibrary('<p>macro-component</p>')).toBe(false);
   });
 
   it('exposes theme tokens as CSS variables', () => {

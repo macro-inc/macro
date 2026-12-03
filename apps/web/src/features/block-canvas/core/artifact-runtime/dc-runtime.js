@@ -818,17 +818,12 @@
     runAfterRender();
   }
 
-  // The frame cannot load another artboard itself, so it asks the host to.
+  // Another artboard is not a page the frame can load: a link to one stays put.
   document.addEventListener('click', (event) => {
     const target = event.target;
     const link = target instanceof Element ? target.closest('a[href]') : null;
-    if (!link) return;
-
-    const href = link.getAttribute('href');
-    if (!ARTBOARD_LINK.test(href)) return;
-
-    event.preventDefault();
-    window.parent.postMessage({ macroArtifactNavigate: href }, '*');
+    if (link && ARTBOARD_LINK.test(link.getAttribute('href')))
+      event.preventDefault();
   });
 
   window.__dc = { define, mount, DCLogic };

@@ -42,6 +42,14 @@ describe('element styles', () => {
     ).toEqual(['Roboto Slab', 'Inter', 'Lato']);
   });
 
+  it('keeps a family whose URL escape is malformed, as written', () => {
+    expect(
+      stylesheetFontFamilies(
+        '@import url("https://fonts.googleapis.com/css2?family=Bad%E0%A4%A");'
+      )
+    ).toEqual(['Bad%E0%A4%A']);
+  });
+
   it('collects the colours a source writes', () => {
     expect(sourceColors('a { color: #FFF; b: #123456; c: #fff }')).toEqual([
       '#fff',
