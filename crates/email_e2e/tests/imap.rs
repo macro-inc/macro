@@ -530,3 +530,92 @@ async fn a_pre_rollout_schedule_routes_and_submits_once() -> Result<(), Report> 
     );
     stack.finish().await
 }
+
+/// A deploy stops the engine after the email worker has claimed a due send
+/// and before the engine receives it. The worker keeps the claimed send and
+/// submits it again once the engine is back, so it is delivered exactly once.
+/// Fails when the claimed send is only read back: no engine ever got it, so it
+/// would end unconfirmed with nothing delivered.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_the_engine_never_received_is_submitted_once_it_returns() -> Result<(), Report> {
+    let mut stack = Stack::start_with(StackOptions {
+        imap: true,
+        ..Default::default()
+    })
+    .await?;
+    let user = stack.unique_user("imap-interrupted-send").await?;
+    let link = user.link_imap().await?;
+    let subject = format!("Interrupted send {}", Uuid::now_v7());
+    let draft = user
+        .request(
+            Method::POST,
+            "/email/drafts",
+            Some(link),
+            Some(&json!({ "draft": {
+                "subject": subject,
+                "to": [{ "email": "recipient@example.net" }],
+                "body_text": "Sent once, after the engine comes back."
+            }})),
+        )
+        .await?
+        .ok()?;
+    let id: Uuid = serde_json::from_value(draft["draft"]["db_id"].clone())
+        .context("draft response has no message ID")?;
+    let generation = draft["draft"]["draft_generation"]
+        .as_i64()
+        .ok_or_else(|| report!("draft response has no generation"))?;
+
+    stack.kill_imap_engine().await?;
+    user.request(
+        Method::PUT,
+        &format!("/email/drafts/scheduled/{id}?draft_generation={generation}"),
+        Some(link),
+        Some(&json!({ "send_time": chrono::Utc::now().to_rfc3339() })),
+    )
+    .await?
+    .ok()?;
+    // The worker claims the delivery, finds no engine, and releases it still
+    // Submitting.
+    eventually(
+        "the worker to release the claimed send",
+        DEFAULT_TIMEOUT,
+        || async {
+            let stage: Option<(Option<String>, bool)> = sqlx::query_as(
+                "SELECT checkpoint->>'stage', lease_id IS NULL
+                 FROM email_mailbox_drafts WHERE message_id = $1",
+            )
+            .bind(id)
+            .fetch_optional(stack.db())
+            .await
+            .context("read the draft checkpoint")?;
+            Ok(matches!(stage, Some((Some(stage), true)) if stage == "submitting").then_some(()))
+        },
+    )
+    .await?;
+    let lab = stack.imap_lab()?;
+    let delivered = |captured: &Value| {
+        captured["messages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|message| message["Subject"] == subject)
+            .count()
+    };
+    assert_eq!(delivered(&lab.received().await?), 0);
+
+    stack.restart_imap_engine().await?;
+    preview(&user, link, "sent", &subject).await?;
+    eventually("the one delivery", DEFAULT_TIMEOUT, || async {
+        Ok((delivered(&lab.received().await?) == 1).then_some(()))
+    })
+    .await?;
+    let state: String =
+        sqlx::query_scalar("SELECT state FROM email_mailbox_drafts WHERE message_id = $1")
+            .bind(id)
+            .fetch_one(stack.db())
+            .await
+            .context("read the settled draft")?;
+    assert_eq!(state, "sent");
+    assert_eq!(delivered(&lab.received().await?), 1);
+    stack.finish().await
+}

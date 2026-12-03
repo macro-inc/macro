@@ -1333,14 +1333,36 @@ impl Stack {
             .ok_or_else(|| report!("this scenario needs StackOptions.imap"))
     }
 
+    /// Kills `imap_service` at once, as a crash or a hard stop in a deploy
+    /// does: it drains nothing, and the leases it held stay until they
+    /// expire. [`Stack::restart_imap_engine`] starts it again.
+    pub async fn kill_imap_engine(&mut self) -> Result<(), Report> {
+        self.imap
+            .as_mut()
+            .ok_or_else(|| report!("this scenario needs StackOptions.imap"))?
+            .kill()
+            .await;
+        Ok(())
+    }
+
+    /// Starts `imap_service` again after [`Stack::kill_imap_engine`], with the
+    /// same settings, and waits until it answers.
+    pub async fn restart_imap_engine(&mut self) -> Result<(), Report> {
+        self.imap
+            .as_mut()
+            .ok_or_else(|| report!("this scenario needs StackOptions.imap"))?
+            .restart()
+            .await
+    }
+
     /// Fails when a service is no longer running, with the end of its log.
     pub(crate) fn ensure_running(&mut self) -> Result<(), Report> {
         if let Some(redis) = &self.redis {
             redis.ensure_held()?;
         }
         self.api.ensure_running()?;
-        if let Some(imap) = &mut self.imap {
-            imap.service.ensure_running()?;
+        if let Some(service) = self.imap.as_mut().and_then(|part| part.service.as_mut()) {
+            service.ensure_running()?;
         }
         if let Some(workers) = &mut self.workers {
             workers.ensure_running()?;
@@ -1375,7 +1397,8 @@ impl Stack {
         let imap = self
             .imap
             .as_ref()
-            .map(|part| part.service.log())
+            .and_then(|part| part.service.as_ref())
+            .map(ServiceProcess::log)
             .unwrap_or_default();
         for (name, log) in [
             ("imap_service", imap),
@@ -1434,8 +1457,8 @@ impl Stack {
         if let Some(mut workers) = self.workers.take() {
             workers.stop().await;
         }
-        if let Some(mut imap) = self.imap.take() {
-            imap.service.stop_gracefully().await;
+        if let Some(mut service) = self.imap.take().and_then(|part| part.service) {
+            service.stop_gracefully().await;
         }
         if let Some(mut calendar) = self.calendar.take() {
             calendar.service.stop().await;
@@ -1481,7 +1504,7 @@ impl Stack {
             .chain(&self.document_storage)
             .chain(&self.search_indexer)
             .chain(&self.focus_worker)
-            .chain(self.imap.as_ref().map(|part| &part.service))
+            .chain(self.imap.as_ref().and_then(|part| part.service.as_ref()))
             .chain(self.calendar.as_ref().map(|calendar| &calendar.service));
         for process in std::iter::once(&self.api).chain(others) {
             report.push_str(&format!(

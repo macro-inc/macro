@@ -232,13 +232,44 @@ impl ImapLaunch {
             .build()?;
         crate::stack::wait_for_health(&http, &url, &mut service).await?;
         Ok(ImapPart {
-            service,
+            service: Some(service),
             lab: self.lab,
+            env,
+            url,
+            log_dir: log_dir.to_path_buf(),
         })
     }
 }
 
 pub(crate) struct ImapPart {
-    pub(crate) service: ServiceProcess,
+    /// None while a scenario has the engine stopped.
+    pub(crate) service: Option<ServiceProcess>,
     pub(crate) lab: ImapLab,
+    env: BTreeMap<String, String>,
+    url: String,
+    log_dir: PathBuf,
+}
+
+impl ImapPart {
+    /// Kills the engine at once, as a crash or a hard stop during a deploy
+    /// does: no drain, and its leases stay until they expire.
+    pub(crate) async fn kill(&mut self) {
+        if let Some(mut service) = self.service.take() {
+            service.stop().await;
+        }
+    }
+
+    /// Starts the engine again, on the same port and settings.
+    pub(crate) async fn restart(&mut self) -> Result<(), Report> {
+        if self.service.is_some() {
+            return Ok(());
+        }
+        let mut service = ServiceProcess::spawn("imap_service", &self.env, &self.log_dir)?;
+        let http = reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(10))
+            .build()?;
+        crate::stack::wait_for_health(&http, &self.url, &mut service).await?;
+        self.service = Some(service);
+        Ok(())
+    }
 }
