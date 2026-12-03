@@ -99,10 +99,10 @@ class CrateLayout(unittest.TestCase):
     def test_dashes_in_tracked_cargo_directories_or_direct_children_fail(self) -> None:
         write(self.root, "tooling/extra-tools/scripts/check.py")
         package(self.root, "services/widget_service/load-test/worker", "widget_worker")
-        package(self.root, "crates/clients/cache-wasm", "cache-wasm")
+        package(self.root, "crates/clients/example-cache", "example-cache")
         self.git("add", "tooling", "services", "crates")
         self.assertEqual(crate_layout.dashed_directories(self.root), [
-            "crates/clients/cache-wasm",
+            "crates/clients/example-cache",
             "services/widget_service/load-test",
             "tooling/extra-tools",
         ])
