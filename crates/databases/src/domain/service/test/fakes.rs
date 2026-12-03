@@ -596,14 +596,6 @@ impl CellStore for FakeCells {
             })
             .collect())
     }
-    async fn apply_fenced_writes(
-        &self,
-        writes: &Writes,
-        _fence: &crate::domain::models::SyncWriteFence,
-    ) -> Result<WritesOutcome, FakeError> {
-        self.apply_writes(writes).await
-    }
-
     async fn apply_writes(&self, writes: &Writes) -> Result<WritesOutcome, FakeError> {
         let mut world = self.0.lock().unwrap();
         world.write_batches += 1;

@@ -141,6 +141,18 @@ describe('subscription checkout conflicts', () => {
   });
 });
 
+describe('sign-out', () => {
+  test('goes through the refreshing fetch so an expired access token still signs out', async () => {
+    fetchCheckout.mockResolvedValueOnce(ok({}));
+    const result = await authServiceClient.logout();
+    expect(result.isOk()).toBe(true);
+    expect(fetchCheckout).toHaveBeenCalledWith(
+      expect.stringMatching(/\/logout$/),
+      expect.objectContaining({ method: 'POST' })
+    );
+  });
+});
+
 describe('GitHub reconnect', () => {
   test('starts OAuth without deleting the current link', async () => {
     fetchCheckout.mockResolvedValueOnce(

@@ -56,6 +56,9 @@ on standalone meeting calls, never on channel calls. */
   isActive: boolean;
   /** Macro-account participants (both active and historic). */
   participants: CallRecordParticipant[];
+  /** Whether the call's owner recorded it. When false, no recording,
+transcript or AI summary was made. Imported calls are always true. */
+  recordingEnabled: boolean;
   /** Presigned URL for the call recording preview image, if available. */
   recordingPreviewUrl?: CallRecordRecordingPreviewUrl;
   /** When the egress recording actually began. `None` until the

@@ -29,6 +29,8 @@ const credentials = {
   participantId: 'host',
   started: false,
   shareToken: meeting.shareToken,
+  recordingEnabled: true,
+  consentRequired: false,
 };
 const preferences = { microphoneEnabled: false, cameraEnabled: false };
 const disposers: (() => void)[] = [];

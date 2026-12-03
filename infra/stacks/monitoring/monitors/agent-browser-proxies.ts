@@ -5,15 +5,18 @@
 // written by crates/team_agents in agent-harness-service, so these strings
 // are their contract (see crates/team_agents/AGENTS.md):
 //
-// - `agent browser proxy pool exhausted`, error level, from the pool's round:
-//   after serving the line, teammates whose computers are asking still wait
-//   for a proxy, so their browsers run directly from their computers until
-//   one frees up. A waiter whose computer stopped asking isn't counted.
-//   Fields: `waiting`, `waiting_asking`, `free`, `leased`, `usable`.
-// - `agent browser proxy pool running low`, warn level, from the round: at
-//   least 80% of usable proxies are leased, or none is free while nobody
-//   waits yet. Fields: `waiting`, `waiting_asking`, `free`, `leased`,
-//   `usable`.
+// - `agent browser proxy pool exhausted`, warn level, once per replica when
+//   the pool's round finds it newly so (not every round: an empty pool is
+//   expected, its teammates browse directly): after serving the line,
+//   teammates whose computers are asking still wait for a proxy, so their
+//   browsers run directly from their computers until one frees up. A waiter
+//   whose computer stopped asking isn't counted. Fields: `waiting`,
+//   `waiting_asking`, `free`, `leased`, `usable`. The round span's
+//   `pool_state` and the `agent_browser_proxy.*` gauges carry it every round.
+// - `agent browser proxy pool running low`, warn level, once per change in
+//   the same way: at least 80% of usable proxies are leased, or none is free
+//   while nobody waits yet. Fields: `waiting`, `waiting_asking`, `free`,
+//   `leased`, `usable`.
 // - `agent browser proxy marked bad`, warn level: a proxy failed Macro's
 //   checks and left the pool; its teammate moved to another proxy, or to
 //   direct if none was free. Fields: `proxy_id`.
@@ -31,8 +34,8 @@ for (const environment of ['dev', 'prod'] as const) {
     {
       name: `[${environment.toUpperCase()}] Agent browser proxies: pool exhausted`,
       type: 'log alert',
-      query: `logs("service:agent-harness-service status:error \\"agent browser proxy pool exhausted\\" ${env}").index("*").rollup("count").last("15m") > 0`,
-      message: `The residential proxy pool has no proxy free for teammates whose computers are asking for one. Those teammates' browsers are not down: they run directly from their computers' datacenter addresses (their Activity says 'Browsing directly: no residential IP free') until a proxy frees up or the pool is refilled; then they move to a residential IP at a quiet point.
+      query: `logs("service:agent-harness-service status:warn \\"agent browser proxy pool exhausted\\" ${env}").index("*").rollup("count").last("15m") > 0`,
+      message: `The residential proxy pool has no proxy free for teammates whose computers are asking for one. Those teammates' browsers are not down: they run directly from their computers' datacenter addresses (their teammate panel's Computer pane says Network: Direct, no residential IP free) until a proxy frees up or the pool is refilled; then they move to a residential IP at a quiet point.
 
 The log's waiting_asking, free, leased and usable fields show how short the pool is. ${RUNBOOK}
 

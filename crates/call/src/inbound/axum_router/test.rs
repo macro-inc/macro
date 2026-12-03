@@ -492,6 +492,8 @@ mod authenticated_join_routes {
                         token: "test-token".to_string(),
                         room_name: call_id.to_string(),
                         server_url: "wss://example.com".to_string(),
+                        recording_enabled: true,
+                        consent_required: false,
                     })
                 })
             });
@@ -546,6 +548,8 @@ mod authenticated_join_routes {
                                     token: "test-token".to_string(),
                                     room_name: call_id.to_string(),
                                     server_url: "wss://example.com".to_string(),
+                                    recording_enabled: true,
+                                    consent_required: false,
                                 })
                             })
                         });
@@ -912,6 +916,7 @@ mod call_record_urls {
             status: None,
             user_access_level: None,
             viewer_has_declined: false,
+            recording_enabled: true,
             participants: Vec::new(),
             guests: Vec::new(),
             transcript: Vec::new(),
@@ -1011,5 +1016,93 @@ mod meeting_links {
     #[tokio::test]
     async fn a_person_passes_the_guard() {
         assert_ne!(mint_link("member", false).await, StatusCode::FORBIDDEN);
+    }
+}
+
+mod recording_settings {
+    use super::authenticated_join_routes::router;
+    use crate::domain::models::CallRecordingSettings;
+    use crate::domain::ports::MockCallService;
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    const OFF: CallRecordingSettings = CallRecordingSettings {
+        recording_enabled: false,
+        require_consent: true,
+    };
+
+    fn put(bearer: &str, code_execution: bool) -> Request<Body> {
+        let mut request = Request::put("/settings")
+            .header("authorization", format!("Bearer {bearer}"))
+            .header("content-type", "application/json");
+        if code_execution {
+            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+        }
+        request
+            .body(Body::from(
+                r#"{"recordingEnabled":false,"requireConsent":true}"#,
+            ))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_person_saves_and_reads_their_settings() {
+        let mut service = MockCallService::new();
+        service
+            .expect_set_recording_settings()
+            .times(1)
+            .returning(|actor, settings| {
+                assert_eq!(actor.as_ref(), "macro|member@example.com");
+                assert_eq!(settings, OFF);
+                Box::pin(async move { Ok(settings) })
+            });
+        service
+            .expect_get_recording_settings()
+            .times(1)
+            .returning(|_| Box::pin(async { Ok(OFF) }));
+        let router = router(service);
+
+        let saved = router.clone().oneshot(put("member", false)).await.unwrap();
+        assert_eq!(saved.status(), StatusCode::OK);
+
+        let read = router
+            .oneshot(
+                Request::get("/settings")
+                    .header("authorization", "Bearer member")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(read.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(read.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "recordingEnabled": false, "requireConsent": true })
+        );
+    }
+
+    /// Recording settings decide what is captured of other people, so only
+    /// the person changes them.
+    #[tokio::test]
+    async fn a_program_cannot_change_recording_settings() {
+        for (program, bearer, code_execution) in [
+            ("an agent run", "agent-jwt", false),
+            ("an owner-identity routine run", "routine", false),
+            ("the code-mode runtime", "member", true),
+        ] {
+            let mut service = MockCallService::new();
+            service.expect_set_recording_settings().never();
+            let response = router(service)
+                .oneshot(put(bearer, code_execution))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{program}");
+        }
     }
 }

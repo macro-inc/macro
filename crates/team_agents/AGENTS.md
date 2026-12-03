@@ -177,7 +177,11 @@ started. agent_harness_service runs `round` every minute: lapse, stale leases,
 checks, serving the line and gauges are separate steps, and one that fails
 is logged with its step (`agent browser proxy round step failed`) while the
 rest run. Imports (`teammates_admin proxies import`, see
-`tooling/teammates_admin/AGENTS.md`) lowercase hosts, refuse a list
+`tooling/teammates_admin/AGENTS.md`) go through agent_harness_service's
+internal `POST /internal/browser-proxies/import`
+(`inbound::browser_proxies_router`, with `GET .../status` and
+`POST .../drain`; internal key only, counts-only answers, a refused list
+named by line number), lowercase hosts, refuse a list
 giving one `host:port` two sign-ins, and report `added`, `rotated`,
 `revived` (a bad proxy listed again unchanged is healthy again) and
 `unchanged` from what the store actually wrote.
@@ -202,14 +206,18 @@ Macro's gateway; to an `http://` gateway (local stacks) the proxy's own
 `proxy_status`; otherwise `timeout`, `connect`, `builder` or `request`;
 `verdict` is `passed`, `failed` or `inconclusive`). Gauges
 `agent_browser_proxy.{usable,leased,free,bad,lapsed,waiting,waiting_asking}`
-and the counter `agent_browser_proxy.rounds`; the log lines `agent browser
-proxy pool exhausted` (error: waiters whose computers are asking browse
-directly and none is free), `agent browser proxy pool running low` (warn: `LOW_WATER` of the
-pool leased, or none free with nobody waiting) and `agent browser proxy
-marked bad` (warn) are what
-`infra/stacks/monitoring/monitors/agent-browser-proxies.ts` alerts on; `agent
-browser proxy line not served` (error: asking waiters while proxies are free,
-so serving the line failed) has no monitor yet.
+and the counter `agent_browser_proxy.rounds`; the round span records the
+pool's state (`pool_state`: `healthy`, `running_low`, `exhausted`,
+`line_not_served`, from `PoolState::of`) with `free` and `waiting_asking`.
+An empty or exhausted pool is expected (its agents browse directly), so each
+replica logs the state only when it changes: `agent browser proxy pool
+exhausted` (warn: waiters whose computers are asking browse directly and
+none is free), `agent browser proxy pool running low` (warn: `LOW_WATER` of
+the pool leased, or none free with nobody waiting), `agent browser proxy
+pool has proxies to spare` (info) and `agent browser proxy line not served`
+(error: asking waiters while proxies are free, so serving the line failed;
+no monitor yet). Those and `agent browser proxy marked bad` (warn) are what
+`infra/stacks/monitoring/monitors/agent-browser-proxies.ts` alerts on.
 
 `domain::admission::AgentAdmission::admit(agent, team)` answers whether an
 account is an agent the vault may admit, from current facts each call: its

@@ -6,6 +6,7 @@ import {
 } from '@app/features/soup';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import type { TutorialId } from '@app/features/video-tutorials';
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import {
@@ -13,10 +14,12 @@ import {
   withSplitPanelOwner,
 } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
+import { enableDriveRedesign } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { createOpenTracker } from '@core/internal/open-tracker';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
+  type EntityData,
   type KnownFolder,
   KnownFoldersProvider,
   ListEntityMetadataQueryProvider,
@@ -26,36 +29,49 @@ import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
 import {
+  type Accessor,
   createEffect,
   createMemo,
+  createSignal,
   on,
   onCleanup,
   onMount,
+  Show,
   Suspense,
 } from 'solid-js';
 import { DriveProvider } from './context/drive-context';
+import { DriveRedesignProvider } from './context/drive-redesign-context';
 import { driveLocationLabel } from './core/location-label';
 import {
   DriveDetailNavigationProvider,
   useDriveDetailNavigation,
 } from './drive-detail-navigation';
 import { createDriveHostActions } from './drive-host-actions';
+import { DriveRedesignEntry } from './drive-redesign-entry';
+import { createDriveRedesignHost } from './drive-redesign-host';
+import { createDriveInlineEdit } from './primitives/drive-inline-edit';
+import { createDriveInspector } from './primitives/drive-inspector';
 import {
   createDriveList,
   parseDriveListSnapshot,
 } from './primitives/drive-list';
+import { createOptimisticFoldersController } from './primitives/drive-optimistic-folders';
 import {
   createDriveRouteState,
   createDriveViewState,
   type DriveRouteState,
 } from './primitives/drive-route-state';
 import { createDriveState } from './primitives/drive-state';
+import { createDriveViewPreferences } from './primitives/drive-view-preferences';
+import { useDriveAgents } from './primitives/use-drive-agents';
 import { createDriveDataSource } from './queries/drive-data-source';
+import { createDriveFolderContentsSource } from './queries/drive-folder-contents';
 import {
   createDriveShareProvenanceSource,
   graphqlDriveShareProvenanceRead,
 } from './queries/drive-share-provenance';
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
+import { createDriveTrashSource } from './queries/drive-trash';
 import { documentsTour } from './tour';
 import { DriveLoading, DriveWorkspace } from './views/drive-workspace';
 import { SignedOutDriveWorkspace } from './views/signed-out-drive-workspace';
@@ -76,8 +92,25 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const notificationSource = useGlobalNotificationSource();
   const tagSets = useTagSets();
   const tagSetsReady = useTagSetsReady();
+  const redesignFlag = useFeatureFlag(enableDriveRedesign);
+  const isRedesignEnabled = () =>
+    !redesignFlag().loading && redesignFlag().enabled;
   const view = createDriveViewState(props.route, () => list.reset());
-  const viewState = view.value;
+  const isDedicatedRedesignTab = (
+    location: ReturnType<typeof view.value>['location']
+  ) =>
+    location.kind === 'tab' &&
+    (location.tab === 'starred' || location.tab === 'trash');
+  const viewState = () => {
+    const current = view.value();
+    if (!isRedesignEnabled() && isDedicatedRedesignTab(current.location)) {
+      return {
+        ...current,
+        location: { kind: 'tab' as const, tab: 'owned' as const },
+      };
+    }
+    return current;
+  };
   const selectedTags = createMemo(() => viewState().facets.tags ?? [], [], {
     equals: (previous, next) =>
       previous.length === next.length &&
@@ -90,18 +123,29 @@ function DriveComposition(props: { route: DriveRouteState }) {
     remove: (deleted) =>
       view.update(
         {
-          ...viewState(),
+          ...view.value(),
           facets: {
-            ...viewState().facets,
+            ...view.value().facets,
             tags: selectedTags().filter((id) => !deleted.includes(id)),
           },
         },
         { replace: true }
       ),
   });
-  const searchText = () => view.value().search;
+  const searchText = () => viewState().search;
   const selection = () => ({ ...viewState(), search: searchText() });
-  const sidebar = createDriveSidebarSource();
+  const rawSidebar = createDriveSidebarSource();
+  // Only the redesign creates folders optimistically; legacy Drive lists the
+  // server's folders as before.
+  const optimisticFolders = createOptimisticFoldersController(
+    rawSidebar.folders
+  );
+  const sidebar = {
+    ...rawSidebar,
+    folders: () =>
+      isRedesignEnabled() ? optimisticFolders.folders() : rawSidebar.folders(),
+  };
+  const agents = useDriveAgents(userId, isRedesignEnabled);
   // Rows show their folder's path from the folders the sidebar already holds.
   const knownFolders = createMemo(
     () =>
@@ -117,10 +161,16 @@ function DriveComposition(props: { route: DriveRouteState }) {
         ])
       )
   );
+  // The redesign's view preferences; the list reads its sort direction.
+  const preferences = createDriveViewPreferences();
   const source = withSplitPanelOwner(listOwnedSlotName('data-source'), () =>
     createDriveDataSource({
       selection,
+      redesignEnabled: isRedesignEnabled,
+      sortDirection: preferences.sortDirection,
       userId,
+      myAgentIds: agents.myAgentIds,
+      teamAgentIds: agents.teamAgentIds,
       tagSets,
       tagSetsReady,
       notificationSource,
@@ -234,6 +284,95 @@ function DriveComposition(props: { route: DriveRouteState }) {
   });
   onMount(() => panel.handle.setDisplayName('Drive'));
 
+  // If the redesign flag is explicitly off (e.g. rollback or shared bookmark),
+  // rewrite dedicated /drive/starred or /drive/trash URLs to My Files while
+  // preserving any open file detail, trail state, and search parameters.
+  createEffect(() => {
+    const flag = redesignFlag();
+    if (flag.loading || flag.enabled) return;
+    const current = view.value();
+    if (!isDedicatedRedesignTab(current.location)) return;
+    props.route.replaceLocationPreservingDetail({ kind: 'tab', tab: 'owned' });
+  });
+
+  function DriveRedesignBoundary() {
+    const inlineEdit = createDriveInlineEdit();
+    const inspector = createDriveInspector({
+      open: preferences.inspectorOpen,
+      setOpen: preferences.setInspectorOpen,
+    });
+    const trash = createDriveTrashSource(() => {
+      const loc = selection().location;
+      return loc.kind === 'tab' && loc.tab === 'trash';
+    });
+    const { host, undo } = createDriveRedesignHost({
+      userId,
+      projectId: () => state.projectId(),
+      folders: sidebar.folders,
+      items: source.items,
+      baseActions: actions,
+      optimisticFolders,
+    });
+    const [inspectedEntity, setInspectedEntity] = createSignal<
+      EntityData | undefined
+    >();
+    const [selectedEntities, setSelectedEntities] = createSignal<EntityData[]>(
+      []
+    );
+    let clearSelectionHandler: (() => void) | undefined;
+    let focusSearchHandler: (() => void) | undefined;
+
+    const createFolderContents = (folderId: Accessor<string | null>) =>
+      createDriveFolderContentsSource({
+        folderId,
+        sort: () => selection().sort,
+        sortDirection: preferences.sortDirection,
+        userId,
+        tagSets,
+        tagSetsReady,
+        notificationSource,
+      });
+
+    return (
+      <DriveRedesignProvider
+        value={{
+          preferences,
+          inlineEdit,
+          inspector,
+          undo,
+          trash,
+          host,
+          agents,
+          createFolderContents,
+          inspectedEntity,
+          setInspectedEntity,
+          selectedEntities,
+          setSelectedEntities,
+          clearActiveSelection: () => clearSelectionHandler?.(),
+          registerClearSelection: (handler) => {
+            clearSelectionHandler = handler;
+            return () => {
+              if (clearSelectionHandler === handler) {
+                clearSelectionHandler = undefined;
+              }
+            };
+          },
+          focusSearch: () => focusSearchHandler?.(),
+          registerFocusSearch: (handler) => {
+            focusSearchHandler = handler;
+            return () => {
+              if (focusSearchHandler === handler) {
+                focusSearchHandler = undefined;
+              }
+            };
+          },
+        }}
+      >
+        <DriveRedesignEntry tour={<ViewTour tour={documentsTour} />} />
+      </DriveRedesignProvider>
+    );
+  }
+
   return (
     <DriveProvider
       value={{
@@ -244,10 +383,26 @@ function DriveComposition(props: { route: DriveRouteState }) {
         shareProvenance,
         actions,
         tutorials,
+        redesignEnabled: isRedesignEnabled,
       }}
     >
       <KnownFoldersProvider value={knownFolders}>
-        <DriveWorkspace tour={<ViewTour tour={documentsTour} />} />
+        <Show
+          when={
+            !redesignFlag().loading ||
+            !isDedicatedRedesignTab(view.value().location)
+          }
+          fallback={<DriveLoading />}
+        >
+          <Show
+            when={isRedesignEnabled()}
+            fallback={
+              <DriveWorkspace tour={<ViewTour tour={documentsTour} />} />
+            }
+          >
+            <DriveRedesignBoundary />
+          </Show>
+        </Show>
       </KnownFoldersProvider>
     </DriveProvider>
   );

@@ -3498,7 +3498,7 @@ export const ssoLogin = async (
 };
 
 /**
- * @summary Initiates a passwordless login
+ * @summary Signs this device out and tries to end the user's single sign-on sessions
  */
 export type logoutResponse200 = {
   data: EmptyResponse;
