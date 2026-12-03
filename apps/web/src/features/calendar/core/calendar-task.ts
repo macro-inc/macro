@@ -82,10 +82,25 @@ export function isTaskDayItem<T extends CalendarTask>(
   return 'task' in item;
 }
 
+/** The earliest moment first (whole days at their midnight), then by title. */
+const compareByDue = (left: CalendarTask, right: CalendarTask) =>
+  (left.due?.getTime() ?? 0) - (right.due?.getTime() ?? 0) ||
+  left.title.localeCompare(right.title) ||
+  left.id.localeCompare(right.id);
+
 /**
- * Tasks due on a day in `range`, ordered as one day's flags read: the
- * earliest moment first (whole days at their midnight), then by title.
+ * Where a day's due flags go among its other items, as the grid's all-day
+ * row orders them: after every event, and among themselves by due. Zero for
+ * two events, so the caller's own order decides those.
  */
+export function compareDueFlags(left: object, right: object): number {
+  const leftFlag = isTaskDayItem(left);
+  const rightFlag = isTaskDayItem(right);
+  if (leftFlag && rightFlag) return compareByDue(left.task, right.task);
+  return Number(leftFlag) - Number(rightFlag);
+}
+
+/** Tasks due on a day in `range`, ordered as one day's flags read. */
 export function tasksDueIn<T extends CalendarTask>(
   tasks: readonly T[],
   range: CalendarTaskRange
@@ -95,12 +110,7 @@ export function tasksDueIn<T extends CalendarTask>(
       const day = taskDueDay(task);
       return day !== undefined && day >= range.start && day < range.end;
     })
-    .sort(
-      (left, right) =>
-        (left.due?.getTime() ?? 0) - (right.due?.getTime() ?? 0) ||
-        left.title.localeCompare(right.title) ||
-        left.id.localeCompare(right.id)
-    );
+    .sort(compareByDue);
 }
 
 /** Days in one shared due-date request window. */

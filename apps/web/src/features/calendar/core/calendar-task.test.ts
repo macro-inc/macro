@@ -1,5 +1,7 @@
 import { differenceInCalendarDays } from 'date-fns';
 import { afterEach, describe, expect, it } from 'vitest';
+import { layoutPhoneMonthWeek } from '../../calendar-view/core/phone-month-layout';
+import { agendaEventsByDay } from '../primitives/agenda-window';
 import {
   type CalendarTask,
   isTaskDayItem,
@@ -137,6 +139,49 @@ describe('taskDayItem', () => {
     const item = taskDayItem(task('t', new Date(2026, 11, 4)))!;
     expect(isTaskDayItem(item)).toBe(true);
     expect(isTaskDayItem({ id: 'event', start: '2026-12-04' })).toBe(false);
+  });
+});
+
+describe("due flags among a day's events", () => {
+  const day = new Date(2026, 11, 8);
+  const flag = (id: string, due: Date) =>
+    taskDayItem(task(id, due, { timed: true }))!;
+  const event = (id: string, start: string, end: string, allDay = false) => ({
+    id,
+    start,
+    end,
+    allDay,
+    isCancelled: false,
+  });
+
+  it('lists flags after the all-day events in Agenda, by due time', () => {
+    const [agendaDay] = agendaEventsByDay(
+      [
+        flag('a-evening', new Date(2026, 11, 8, 17)),
+        event('timed', '2026-12-08T08:00:00', '2026-12-08T09:00:00'),
+        flag('z-morning', new Date(2026, 11, 8, 9)),
+        event('z-offsite', '2026-12-08', '2026-12-09', true),
+      ],
+      day,
+      1
+    );
+    expect(agendaDay!.events.map((item) => item.id)).toEqual([
+      'z-offsite',
+      taskDueFlagId('z-morning'),
+      taskDueFlagId('a-evening'),
+      'timed',
+    ]);
+  });
+
+  it('keeps phone Month bars for events when a day overflows', () => {
+    const items = [
+      flag('due', new Date(2026, 11, 8, 9)),
+      event('early', '2026-12-08T08:00:00', '2026-12-08T09:00:00'),
+      event('late', '2026-12-08T10:00:00', '2026-12-08T11:00:00'),
+    ];
+    const layout = layoutPhoneMonthWeek([{ date: day, events: items }], 2);
+    expect(layout.bars.map((bar) => bar.event.id)).toEqual(['early']);
+    expect(layout.hidden).toEqual([2]);
   });
 });
 
