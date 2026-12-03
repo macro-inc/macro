@@ -7,6 +7,7 @@ import {
   validateRecordSelectionKeys,
 } from '@graphql-cache/index';
 import type { MutationSettlement } from '@graphql-cache/protocol';
+import { NOOP_SPAN, type Span } from '@macro-inc/observability';
 import type {
   CalendarEventFieldsFragment,
   CalendarMutationPayloadFieldsFragment,
@@ -51,6 +52,7 @@ interface OptimisticContext {
   optimisticResponse: Record<string, Record<string, unknown>>;
   identityBindings?: unknown[];
   uncertainCalendarEventKeys?: string[];
+  clientMetadata?: Record<string, unknown>;
 }
 
 function fakeHost(
@@ -876,7 +878,7 @@ describe('executeGraphqlDelete', () => {
         recurrenceId: 'r6',
         occurrenceKey: '2026-10-06T09:00:00+00:00',
       },
-      client
+      { client }
     );
 
     expect(response(calls[0]!).occurrences.map((o) => o.id)).toEqual([
@@ -907,7 +909,7 @@ describe('executeGraphqlDelete', () => {
         recurrenceId: 'r600',
         occurrenceKey: '2027-08-23T09:00:00.000Z',
       },
-      client
+      { client }
     );
 
     expect(response(calls[0]!).occurrences).toEqual([
@@ -923,7 +925,7 @@ describe('executeGraphqlDelete', () => {
     const host = fakeHost(graphqlEvent(), [instance(6)]);
     const { calls, client } = fakeClient('committed');
 
-    await executeGraphqlDelete(host, { eventId: 'event-1' }, client);
+    await executeGraphqlDelete(host, { eventId: 'event-1' }, { client });
 
     const optimistic = response(calls[0]!);
     expect(optimistic.occurrences).toEqual([]);
@@ -942,7 +944,7 @@ describe('executeGraphqlDelete', () => {
       deletedEventId: 'event-1',
     });
 
-    await executeGraphqlDelete(host, { eventId: 'event-1' }, client);
+    await executeGraphqlDelete(host, { eventId: 'event-1' }, { client });
 
     expect(
       response(calls[0]!).occurrences.every((o) => o.isCancelled === true)
@@ -974,7 +976,7 @@ describe('executeGraphqlDelete', () => {
       const outcome = await executeGraphqlDelete(
         host,
         { eventId: 'event-1' },
-        client
+        { client }
       );
       if (outcome.kind !== 'queued') throw new Error('delete was not queued');
       return { host, outcome, uuid: calls[0]!.optimistic.uuid };
@@ -1017,6 +1019,34 @@ describe('executeGraphqlDelete', () => {
       await expect(outcome.answer).resolves.toEqual({ kind: 'committed' });
     });
 
+    it('counts a replay that finds the event already deleted as done', async () => {
+      const { host, outcome, uuid } = await queuedDelete();
+
+      host.settle({
+        ...refusal(uuid),
+        error: '[GraphQL] calendar event was not found',
+        errorCode: 'not_found',
+      });
+
+      await expect(outcome.answer).resolves.toEqual({ kind: 'gone' });
+    });
+
+    it('puts a failure of the queue’s own in plain words', async () => {
+      const { host, outcome, uuid } = await queuedDelete();
+
+      host.settle({
+        ...refusal(uuid),
+        error:
+          '[GraphQL] Mutation stopped after 10 server failures: [Network] Internal Server Error',
+        errorCode: 'MUTATION_RETRY_EXHAUSTED',
+      });
+
+      const answer = await outcome.answer;
+      if (answer.kind !== 'refused') throw new Error('delete was not refused');
+      expect(answer.error.code).toBe('MUTATION_RETRY_EXHAUSTED');
+      expect(answer.error.message).not.toMatch(/Mutation stopped|\[/);
+    });
+
     it('claims no answer once the queue may have lost it', async () => {
       const { host, outcome } = await queuedDelete();
 
@@ -1027,19 +1057,38 @@ describe('executeGraphqlDelete', () => {
     });
   });
 
+  it('hands its trace to the queue, so a replay joins it', async () => {
+    const traceparent =
+      '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
+    const trace: Span = Object.assign(Object.create(NOOP_SPAN), {
+      traceparent: () => traceparent,
+    });
+    const { client, calls } = fakeClient('queued');
+
+    await executeGraphqlDelete(
+      fakeHost(graphqlEvent(), [instance(6)]),
+      { eventId: 'event-1' },
+      { client, trace }
+    );
+
+    expect(calls[0]?.optimistic.clientMetadata).toEqual({
+      admissionTraceparent: traceparent,
+    });
+  });
+
   it('stops listening for a later answer once the server answers', async () => {
     const committed = fakeHost(graphqlEvent(), [instance(6)]);
     await executeGraphqlDelete(
       committed,
       { eventId: 'event-1' },
-      fakeClient('committed').client
+      { client: fakeClient('committed').client }
     );
     const refused = fakeHost(graphqlEvent(), [instance(6)]);
     await expect(
       executeGraphqlDelete(
         refused,
         { eventId: 'event-1' },
-        fakeClient('failed').client
+        { client: fakeClient('failed').client }
       )
     ).rejects.toMatchObject({ code: 'read_only' });
 
