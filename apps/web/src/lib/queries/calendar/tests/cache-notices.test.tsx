@@ -2,7 +2,7 @@ import type { CacheHost, CalendarRangeCacheResult } from '@graphql-cache/index';
 import { parseCacheRevision } from '@graphql-cache/protocol';
 import type { CalendarRangeInput } from '@service-storage/graphql/generated/graphql';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { type Accessor, createSignal } from 'solid-js';
+import { type Accessor, createRenderEffect, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useVisibleCalendarsQuery } from '../calendars';
@@ -775,6 +775,82 @@ describe('a cache change notice', () => {
       reads: 2,
       data: updatedData,
     });
+  });
+});
+
+// Each calendar commit reads every shown week again, every few seconds while a
+// fresh cache backfills, and most of those reads find the week as it was.
+describe('a read that finds the week unchanged', () => {
+  it('wakes no reader, and a changed week still reaches them', async () => {
+    let reads = 0;
+    const { host, notify } = weekHost({
+      readWeek: async () => {
+        reads += 1;
+        return week(reads < 3 ? [updatedOccurrence] : []);
+      },
+    });
+    setActiveCalendarSyncController(caughtUpController(host));
+
+    let wakes = 0;
+    const query = renderHook(() => {
+      const shown = useCalendarOccurrencesQuery(() => ({
+        userId: 'user-1',
+        range,
+      }));
+      createRenderEffect(() => {
+        shown.data;
+        wakes += 1;
+      });
+      return shown;
+    });
+    await vi.advanceTimersByTimeAsync(600);
+    const held = query.data;
+    const wakesBefore = wakes;
+
+    notify();
+    await vi.advanceTimersByTimeAsync(600);
+    expect({ reads, same: query.data === held, wakes }).toEqual({
+      reads: 2,
+      same: true,
+      wakes: wakesBefore,
+    });
+
+    notify();
+    await vi.advanceTimersByTimeAsync(600);
+    expect({ reads, items: query.data?.items.length, wakes }).toEqual({
+      reads: 3,
+      items: 0,
+      wakes: wakesBefore + 1,
+    });
+  });
+
+  it('keeps a week the server answers unchanged, and shows its new sync status', async () => {
+    cacheHost = () => undefined;
+    let page = serverPage([updatedOccurrence]);
+    mocks.directPage.mockImplementation(async () => page);
+
+    const query = useWeek();
+    await vi.advanceTimersByTimeAsync(600);
+    const held = query.data;
+
+    const refetched = query.refetch();
+    await vi.advanceTimersByTimeAsync(600);
+    await refetched;
+    expect({
+      reads: mocks.directPage.mock.calls.length,
+      same: query.data === held,
+    }).toEqual({ reads: 2, same: true });
+
+    page = graphqlOccurrencePage([updatedOccurrence], {
+      syncStatus: 'SYNCING',
+    });
+    const refetchedAgain = query.refetch();
+    await vi.advanceTimersByTimeAsync(600);
+    await refetchedAgain;
+    expect({
+      reads: mocks.directPage.mock.calls.length,
+      syncStatus: query.data?.syncStatus,
+    }).toEqual({ reads: 3, syncStatus: 'syncing' });
   });
 });
 
