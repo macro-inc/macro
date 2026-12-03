@@ -597,6 +597,33 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   and **Decline** on the agent's, and **Revoke** (confirmed) once approved or
   active.
 
+## Agent request cards
+
+An agent that needs a credential asks in a channel or DM with an
+`agent_requested` timeline activity, rendered as a fixed-height card in the
+timeline (`[data-agent-request="<request>"]`): the agent's face and name,
+"Needs a login / card / verification code / API key for `<host>`", the agent's
+reason as a quote (never followed as instructions), and one status line. The
+live state comes from `GET /passwords/teams/{team}/credential-requests/{request}`.
+
+- Who may answer (`canAnswer` from the server): the agent's owner, or a manager
+  of a fitting vault item. Everyone else sees the card read-only: "Waiting for
+  `<who the agent asked>`".
+- Desktop: **Choose from vault**, **Add new**, **Decline** on the card. Touch:
+  **Choose from vault** plus a more button (aria-label "More ways to answer")
+  whose sheet holds **Add new** and **Decline**; the picker and the form are
+  full-screen sheets.
+- **Choose from vault** lists the viewer's vault items of the needed kind, for a
+  login or API key only those for the host (and its subdomains) until **Show
+  other sites**. Picking answers with the item id: shared at once if the viewer
+  manages the item, else "Sent to the item's reviewers for approval". A 403
+  shows a toast and keeps the card.
+- **Add new** opens the vault's item form prefilled with the kind and site,
+  saves through the vault's create route, then answers with the new item.
+- Outcomes: "Shared `<item>` · by `<who>` · `<when>`", "Declined by `<who>`",
+  and after the expiry (24 hours) "Expired · ask again". No value ever appears
+  on the card, and card fields have no copy control.
+
 ## Message composer
 
 Channel messages and thread replies have a microphone next to Send, in the
