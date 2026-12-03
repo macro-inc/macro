@@ -12,6 +12,7 @@ vi.mock('@core/block', () => ({
   NonDocumentBlockTypes: ['chat'],
   useBlockId: () => 'private-document',
   useBlockName: () => state.blockName,
+  useBlockAliasedName: () => state.blockName,
 }));
 vi.mock('@core/internal/BlockLoader', () => ({
   blockDataSignal: { get: () => state.data() },

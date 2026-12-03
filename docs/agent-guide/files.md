@@ -447,13 +447,23 @@ the Drive file detail on desktop, and in the document block on touch, where a
 also offers **Download**, which saves the file rebuilt from its stored parts
 (Drive's own DOCX download, so it works in the native apps). While the panel is
 open it keeps checking the location for two minutes and shows the preview once
-it is ready, without a reload.
+it is ready, or the failed panel below once its content fails, without a
+reload.
+
+A file whose content is `failed` (`content.failure` names why:
+`password_protected`, `damaged` or `not_word_document`) shows **Can’t preview
+this file** in the same places, with one line for the reason and, for a Word
+document, **Download** only: no retry would show it, so the location wait stops
+at the first failed answer. A `failed` answer without a `failure` is treated as
+`pending`. On touch both panels sit under the phone header, with the file's
+name and its menu (Share, Rename, Move, Delete).
 
 Verification: dev's conversions finish in seconds, so make a copy look pending
 with a `navigate_page` init script that wraps `fetch` and sets
 `content.state = 'pending'` on `/documents/<id>/location_v3` responses whose
-`metadata.fileType` is `docx`. @macro.com accounts open `.docx` in the Word
-editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
+`metadata.fileType` is `docx`; for the failed panel set `content.state =
+'failed'` and `content.failure` too. @macro.com accounts open `.docx` in the
+Word editor; open the PDF preview directly at `/app/mail/<thread>/~/pdf/<docId>`
 (desktop) or `/app/pdf/<docId>` (390px with touch).
 
 ## Uploading folders
