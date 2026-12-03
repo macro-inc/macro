@@ -292,6 +292,21 @@ listener opens `team_agent_activity.relay` per change under it and hands its
 own context on in `ActivityChange.traceparent`, so a screen's re-send joins
 the report's trace.
 
+The teammate sidebar's Tasks pane is kept live the same way
+(`domain/tasks_changed.rs`): `TasksChangedPushes::changed` takes a
+`TaskChange` (a task id, plus the assignees before and after an Assignees
+change, so an agent taken off a task hears it too), asks `TaskTeammates`
+which agent teammates it concerns, and pushes `team_agent_tasks_changed`
+(`{team_agent_id, channel_id}`, no task content) to the viewers of each
+one's 1:1 DMs through `TasksAudience`. Both audiences share
+`DirectMessageViewers` (DMs and their viewers, the agent left out, eight
+lookups at once). Pushes are coalesced per agent on each replica
+(`PushThrottle`): one at once, then at most one more per `PUSH_INTERVAL`
+(1 s), which every change inside the interval rides on. agent_harness_service
+feeds it from Kafka (`src/teammate_tasks.rs`). Span
+`team_agent.tasks_changed.push`: the agent's telemetry id, team id, counts
+and outcome.
+
 ## Start here
 
 - `src/domain/service.rs`: invite, list and enrollment issuance.

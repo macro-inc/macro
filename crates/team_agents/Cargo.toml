@@ -64,7 +64,7 @@ sqlx = { workspace = true, optional = true }
 strum = { workspace = true }
 teams = { path = "../teams", optional = true, default-features = false, features = ["ports"] }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 tokio-util = { workspace = true, optional = true, features = ["rt"] }
 tracing = { workspace = true }
 url = { workspace = true }
