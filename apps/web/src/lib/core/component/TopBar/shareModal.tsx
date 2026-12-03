@@ -37,17 +37,30 @@ export function openShareModal(props: ShareModalInput): DialogHandle {
   });
 }
 
+type ShareModalOptions = {
+  /**
+   * Runs when the person closes an opened modal, not when a newer one
+   * replaces it or its owner unmounts.
+   */
+  onClose?: () => void;
+  /** Runs as the modal opens. */
+  onOpen?: () => void;
+  /**
+   * Opens the modal with the props it has then, belonging to no component,
+   * for a caller that goes away as the modal opens.
+   */
+  detached?: boolean;
+};
+
 /**
  * Returns an opener for a share modal owned by the calling component. The
  * modal follows `props` while open and closes when the component unmounts.
  * Return `undefined` from `props` until the share data has loaded; opening
  * before then waits for it, so the modal never shows placeholder permissions.
- * `onClose` runs when the person closes an opened modal, not when a newer
- * one replaces it or its owner unmounts.
  */
 export function useShareModal(
   props: Accessor<ShareModalInput | undefined>,
-  options: { onClose?: () => void } = {}
+  options: ShareModalOptions = {}
 ): () => void {
   const owner = getOwner();
   const [pending, setPending] = createSignal(false);
@@ -60,15 +73,14 @@ export function useShareModal(
 
   const openWith = (initial: ShareModalInput) => {
     setPending(false);
-    fireAndForget(
-      notifyClosed(
-        openDialog(SuspendedShareModal, () => props() ?? initial, {
+    const handle = options.detached
+      ? openShareModal(initial)
+      : openDialog(SuspendedShareModal, () => props() ?? initial, {
           owner,
           key: `share:${initial.itemType}:${initial.id}`,
-        })
-      ),
-      'share-modal'
-    );
+        });
+    fireAndForget(notifyClosed(handle), 'share-modal');
+    options.onOpen?.();
   };
 
   createEffect(() => {
@@ -94,9 +106,11 @@ export function useDocumentShareModal(
         documentId: string;
         blockAlias: BlockName | BlockAlias;
         copyLink?: () => void;
+        initialRecipients?: ShareModalInput['initialRecipients'];
       }
     | undefined
-  >
+  >,
+  options: ShareModalOptions = {}
 ): () => void {
   const documentId = () => target()?.documentId ?? '';
   const metadataQuery = useDocumentMetadataQuery(documentId);
@@ -119,6 +133,7 @@ export function useDocumentShareModal(
       owner: metadataQuery.data.owner,
       userPermissions: getPermissions(accessLevelQuery.data),
       copyLink: current.copyLink,
+      initialRecipients: current.initialRecipients,
     };
-  });
+  }, options);
 }

@@ -1,19 +1,15 @@
 /**
  * The fast loop's models, through the platform with the agent's own
- * account: Jev's batched decisions (`macro.ai.decideInBatches`, cognition's
- * `/decisions/batch`, admitted and metered per request of 32) and the text
- * model (`macro.ai.structuredCompletion`). No key here.
+ * account: Jev's batched decisions through the platform and the quick
+ * role's field text through the teammate's model gateway.
  */
 import type { Macro } from '@macro-inc/sdk';
+import type { Side } from '../../../context/side.ts';
 import type { DecisionInput } from './decision.ts';
 import type { Answers } from './loop.ts';
-import { type TextContext, textInstructions, textSchema } from './text.ts';
+import { type TextContext, textInstructions } from './text.ts';
 
-/**
- * The text model: the plan-free model, thinking low, which every agent's
- * owner can run. TYPE_TEXT only copies a value out of the goal.
- */
-export const textModel = 'google/gemini-4-hydrogen';
+const fieldTimeoutMs = 10_000;
 
 /** Asks every question of a cycle in one batched decision (`macro.ai.decideInBatches`), which carries the active span's trace. */
 export const decideThroughMacro =
@@ -30,19 +26,15 @@ export const decideThroughMacro =
   };
 
 /** The text model's structured answer for one field. */
-export const writeThroughMacro =
-  (macro: () => Promise<Macro>) =>
+export const writeField =
+  (side: Side) =>
   async (context: TextContext): Promise<unknown> => {
-    const client = await macro();
-    const { outcome } = await client.ai.structuredCompletion({
+    const answer = await side({
       prompt: JSON.stringify(context),
-      additional_instructions: textInstructions,
-      model: textModel,
-      output_schema: { name: 'field_text', schema: textSchema },
-      toolset: { type: 'none' },
-      thinking: 'low',
+      system: textInstructions,
+      role: 'quick',
+      timeoutMs: fieldTimeoutMs,
+      purpose: 'browser.fast.field_text',
     });
-    if (outcome.status !== 'completed')
-      throw new Error('the text model stopped before answering');
-    return outcome.result;
+    return JSON.parse(answer);
   };

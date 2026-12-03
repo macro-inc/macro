@@ -54,6 +54,7 @@ import { createAssertedContextProvider } from '@core/context/createContext';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { listTagOptions } from '@property/tags/list-tag-options';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import { useEmailInboxLabels } from '@queries/email/label-names';
@@ -230,6 +231,10 @@ export type EmailViewContext = {
       >
     ) => void
   ) => void;
+  /** The mounted list gives this the way to take the keyboard. */
+  registerListFocus: (focus: () => void) => void;
+  /** Gives the mounted list the keyboard; nothing while no list is mounted. */
+  focusList: () => void;
   selectedThread: Accessor<EmailThreadTarget | undefined>;
   /** A new email is open in the view (desktop). */
   composing: Accessor<boolean>;
@@ -639,6 +644,13 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
       if (listActivationHandler === handler) listActivationHandler = undefined;
     });
   };
+  let listFocus: (() => void) | undefined;
+  const registerListFocus = (focus: () => void) => {
+    listFocus = focus;
+    onCleanup(() => {
+      if (listFocus === focus) listFocus = undefined;
+    });
+  };
 
   const selectedThread = createMemo<EmailThreadTarget | undefined>(() => {
     const threadId = routeParams.threadId;
@@ -966,6 +978,23 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     closeThread();
     setState('facets', reconcile(normalizeFacetSelection(facets)));
   };
+  // Written in place, without closing the open thread: nothing the person did.
+  useDropDeletedTags({
+    selected: () => state.facets.tags ?? [],
+    remove: (deleted) =>
+      setState(
+        'facets',
+        reconcile(
+          normalizeFacetSelection({
+            ...state.facets,
+            tags: (state.facets.tags ?? []).filter(
+              (id) => !deleted.includes(id)
+            ),
+          })
+        )
+      ),
+    enabled: () => !savedViewActive(),
+  });
   const setFilters = (filters: Partial<EmailListFilters>) => {
     closeThread();
     batch(() => {
@@ -1110,6 +1139,8 @@ export const [EmailViewProvider, useEmailView] = createAssertedContextProvider<
     parsedSearch,
     list,
     registerListActivationHandler,
+    registerListFocus,
+    focusList: () => listFocus?.(),
     selectedThread,
     composing,
     openThread,

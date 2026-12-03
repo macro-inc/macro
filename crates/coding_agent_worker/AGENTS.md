@@ -60,6 +60,21 @@ the local ACP process (Claude Code, Codex, ...), and drives native
   (`src/harness.rs`) prefixes to each new session's first prompt — macrod
   version, workspace, forwarded MCP servers, permission bypass, listing only
   what the session has. General Macro guidance stays in the `SelfKnowledge` tool.
+- `src/codex_policy.rs`: the bridge rewrites Codex's refusal of a sandbox
+  mode its host policy forbids (JSON-RPC -32603 whose `data.details` is
+  Codex's ``invalid value for `sandbox_mode` `` constraint error) into a
+  `sandbox_mode_not_allowed` `FailureNotice` before it leaves the machine,
+  so the raw details and the policy file's path never reach the service.
+  It applies to any agent response with that shape, not only prompts. A
+  sandbox error with an unknown mode name passes through unchanged, as
+  does every other message. The notice asks for a refused confined mode
+  (read-only, workspace-write) to be allowed, but never for an unconfined
+  one (full access, external sandbox). Codex's file-read denial check
+  prints a fixed `[read-only, workspace-write]` that is not the policy's
+  allowed set; it is its own `PolicyRestriction` and never listed as
+  allowed. codex-acp advertises modes its policy
+  forbids, so there is nothing to choose from before a prompt; never pick a
+  mode for the session, least of all Full access.
 - `src/enroll.rs`: `macrod enroll --from mmds|file:<path> --config <path>`,
   run as root by the box image's `macrod-enroll.service` on a Macro computer.
   Reads the `hosted_runtimes` `Enrollment` (Firecracker MMDS v2: a session
@@ -207,7 +222,8 @@ external chat replies depend on it. Direct session controls still mint IDs.
 
 ## Checks
 
-- `cargo test -p coding_agent_worker` (`SQLX_OFFLINE` unset).
+- `timeout 30m cargo nextest run -p coding_agent_worker` (`SQLX_OFFLINE` unset).
+  Not plain `cargo test`: a run of this crate can hang for hours.
 - `just run` (from this directory) to run the daemon with
   `--config <repo root>/macrod.toml`, keeping dev off `~/.macrod/macrod.toml`.
 - Self-update end to end (Linux/macOS): `e2e/build_releases.sh /tmp/rel
@@ -272,7 +288,10 @@ external chat replies depend on it. Direct session controls still mint IDs.
 - `README.md` in this directory is the native herdr behavior contract —
   update it alongside `src/herdr/` changes.
 - MCP server selection is supplied by `agent_harness` when the session binds;
-  native launch forwards that list, with credentials refreshed on launch/resume.
+  native launch forwards that list. A running agent keeps its launch credential
+  across a re-bind (`_session/credential`, `src/herdr/acp_agent/credential.rs`);
+  a replaced one is reported stale and refreshed by relaunching before the next
+  prompt (README.md, "Native controls and MCP").
 
 Macro computers replace the managed `/workspace` placeholder with their configured
 workspace on session start. The enrollment deployment's egress URL is

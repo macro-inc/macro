@@ -111,10 +111,11 @@ export function Replies(props: RepliesProps) {
                         !meta()?.isGroupedWithPrevious &&
                           'pt-(--regular-message-padding-t)',
                         // A grouped row has no header: keep its text clear of
-                        // the pinned actions.
+                        // the pinned actions, and keep it as tall as them so
+                        // the actions of two short rows never overlap.
                         meta()?.isGroupedWithPrevious &&
                           props.onOpenMessage &&
-                          'pr-28'
+                          'pr-28 min-h-10'
                       )}
                     >
                       <Message.Slot placement="icon">

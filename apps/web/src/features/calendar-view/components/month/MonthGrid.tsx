@@ -1,3 +1,4 @@
+import { calendarEventColorStyle } from '@app/features/calendar/core/calendar-color';
 import type { CalendarEvent } from '@app/features/calendar/types';
 import { isSameLocalDate } from '@app/features/calendar/utils/calendar-date';
 import { formatLocale, t } from '@app/lib/i18n';
@@ -159,7 +160,7 @@ export function MonthGrid(props: {
                       style={{
                         'grid-column': `${bar.startColumn + 1} / ${bar.endColumn + 1}`,
                         top: `${PHONE_MONTH_DATE_HEIGHT + bar.lane * PHONE_MONTH_ROW_PITCH}px`,
-                        '--event-calendar-color': bar.event.calendar.color,
+                        ...calendarEventColorStyle(bar.event.calendar),
                       }}
                     >
                       <Show

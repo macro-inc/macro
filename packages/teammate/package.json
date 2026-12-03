@@ -7,14 +7,15 @@
   "scripts": {
     "typecheck": "bun ../../node_modules/typescript/bin/tsc --noEmit -p .",
     "test": "bun test --timeout 30000",
-    "check": "bun run typecheck && bun run test"
+    "check": "bun run typecheck && bun run test",
+    "scenarios": "bun test --timeout 60000 scenarios"
   },
   "dependencies": {
-    "@anthropic-ai/claude-agent-sdk": "0.3.322",
     "@livekit/agents": "1.9.5",
     "@livekit/rtc-node": "1.2.2",
     "@modelcontextprotocol/sdk": "1.32.2",
     "@img/sharp-wasm32": "0.35.5",
+    "sharp": "0.35.5",
     "typescript": "5.9.3",
     "zod": "4.4.3",
     "playwright-core": "1.65.0",

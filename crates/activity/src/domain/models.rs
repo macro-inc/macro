@@ -230,7 +230,9 @@ pub struct RecordMerge {
 pub struct MergedRecordName {
     /// The merged record's id, which now opens the entity.
     pub id: String,
-    /// Its display name.
+    /// Its display name. When the entity or another record merged in has the
+    /// same name, it is followed by what tells it apart, in parentheses: a
+    /// person's primary address or company, a company's primary domain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }
@@ -606,6 +608,20 @@ pub enum Ingest {
     /// actor (unattributable activities are dropped until a system principal
     /// exists).
     Ignore,
+}
+
+/// Who may still show the rows a purge removed, read in the same statement
+/// that removes them: the entity's grants are already gone by then, so the
+/// rows are the only record of who held them.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PurgedActivity {
+    /// Each removed row's subject, with the entities whose rows named them.
+    /// Their own feed and overview showed those rows.
+    pub subjects:
+        std::collections::HashMap<String, std::collections::HashSet<(EntityType, String)>>,
+    /// Everyone who shares a team with a subject. Their team feed may show
+    /// the rows, but they may never have seen the entities themselves.
+    pub teammates: std::collections::HashSet<String>,
 }
 
 /// One activity: a principal did something to an entity at a time.

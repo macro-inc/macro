@@ -282,6 +282,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/agents/<uuid>` | Chat agent session with the Agents sidebar |
 | `/app/screen/<harnessId>` | An agent teammate's computer screen: watch, and take over as an owner or admin ([agent-screen.md](agent-screen.md)) |
 | `/app/coders/<uuid>` | Code session with the Agents sidebar |
+| `/app/agents/dm/<channel uuid>` | An agent teammate's DM beside the Agents sidebar (desktop); in a narrow pane redirects to the channel |
 | `/app/agents/chat/<uuid>` | Legacy AI chat opened in the Agents workspace (`/app/agent-chats/<uuid>` remains a compatibility alias) |
 | `/app/calls` | Calls list |
 | `/app/companies` | Customers (CRM; needs a team). The selected list is `sN.crm.tab` |
@@ -705,9 +706,17 @@ The rail highlights the workspace shown by the **active split**, not every app
 named in the multi-split URL. Nested details keep their owning workspace selected
 (for example, a thread under Email or a document under Home). Selection changes
 when navigation commits; a pending preload or a refused leave guard does not
-select a destination that is not shown. Pressing the current workspace preserves
-its filters and nested detail; during a pending navigation, the same press
-cancels that navigation without adding a duplicate history step.
+select a destination that is not shown. Pressing the current workspace while
+an open item hides its list (a thread in Email, a conversation in a narrow
+Chat split, a preview in a narrow Notifications split, a task, project, file,
+record, review, call or password item that replaced its list) returns to that
+list, as the item's Back does, keeping the list's tab and filters. Customers
+closes Settings and any record at once. Where the list stays on
+screen beside the item (wide Chat, Notifications and Email with the reading
+pane, Home, Agents, External), or at the list, the press preserves the
+workspace as it is; during a pending navigation, the same press cancels that
+navigation without adding a duplicate history step. Pressing another
+workspace still resumes its last item.
 A later ordinary rail press also cancels a new split still preloading from the
 active split's earlier Shift-press. Already-open splits and pending work from
 other splits remain intact.
@@ -927,7 +936,7 @@ show the other participant's avatar instead of a glyph.
 
 ### Universal Input in Command K and mobile Search
 
-Home keeps its usual agent or classic chat composer and suggestions.
+Home keeps its usual agent or classic chat composer.
 PostHog **enable-universal-input** is the only control for Universal Input in
 Command K and mobile Search. When enabled, the composer is available immediately;
 there is no Settings page, account-domain restriction, or saved opt-out.
@@ -985,8 +994,15 @@ Search mode embeds Global Search's editor and result rows with highlighted
 message snippets; there is no filter row. **Search for** holds the whole search,
 as the Search view's field does: the extracted filters are written into it as
 operators before the keywords, and it reads, draws and suggests operators the
-same way. Extraction first selects the search type, then uses its schema:
-Channels has In/From; Tasks has status, priority, assignees and creators; Calls
+same way. Extraction first selects the search type, the kind of item the draft
+asks for whoever wrote it and whatever it is about (“find documents written by
+Teo” is a document search), or every kind when it names none. A request for what
+someone wrote, made, shared or sent that names no kind is a document search, with
+them as its author (“the contract sam sent me”), unless they emailed it (email) or
+messaged, posted or said it (messages); other wording (“what sam forwarded me”)
+still searches every kind. It then uses its schema:
+Channels has In/From, whoever posted, said or messaged being the sender (“what
+sam posted about the release” is `type:channel from:sam@… release`); Tasks has status, priority, assignees and creators; Calls
 has In/From/attendance; Email has importance (written as `in:signal` or
 `in:noise`) and connected inboxes; Documents have authors, who wrote, own or
 shared them, written as `author:` beside `type:doc`. Other types extract
@@ -994,7 +1010,7 @@ keywords. Task assignees and creators are distinct, a person named "me" (assigne
 to me) is the viewer, written `assignee:me`, and unsupported filter wording
 (including tags) remains in the keyword query, except that a document search
 drops when the documents were written or shared, which it cannot filter (“the
-frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`). Results wait for extraction; no local language
+frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`), and both models are prompted to leave the request itself out of the keywords (“find all the budget docs teo wrote last week” is `type:doc author:teo@… budget`). One that names only its author (“documents from teo”, “find docs by teo”) keeps no keywords, whichever model answered, while any other word the models leave keeps them all. Whoever shared or sent the documents is their author (“files sam shared with me about pricing” is `type:doc author:sam@… pricing`). With no sharer named, the fallback model keeps “shared with me” beside the topic, while Clairic answers the topic alone (“the onboarding docs shared with me” is `type:doc onboarding`). Results wait for extraction; no local language
 parser strips commands or filter clauses. For example, “search messages from
 Julia in #sales about budget” fills **Search for** with `type:channel in:#sales
 from:julia@… budget`, resolving Julia through the people directory, with the
@@ -1198,8 +1214,11 @@ the default; the preference persists across opens. Search filters both Recents
 and categories; a recent choice appears only under Recents, not again in its
 category. Up/Down moves through the displayed order and scrolls the selected row into view; Left/Right
 edits the search input. Enter creates the selected item, Shift+Enter opens it in a
-new split where supported, and Escape closes the launcher. Typing in search mode
-never runs an entity shortcut. Switching modes preserves selection and dimensions.
+new split where supported, and Escape closes the launcher. The first key after
+the **C** shortcut runs its entity shortcut in either mode, so **C then E**
+creates an email even with search on; after that key, and whenever the launcher
+was opened another way, typing in search mode only searches. Switching modes
+preserves selection and dimensions.
 
 The detailed layout replaces the old desktop launcher, including the onboarding
 Create lesson. The PostHog flag `enable-carousel-create-menu` opts into the
@@ -1220,7 +1239,9 @@ entity category pills (see [Search](search.md)). Once every view fits, the
 navigation island stops growing.
 
 The current view's button is full ink while the rest of the island dims; views
-with a filled glyph also swap to it. More carries that selected state while the
+with a filled glyph also swap to it. Tapping it again while an open item hides
+the view's list (a stacked thread, task or file on a phone) returns to the list,
+as the item's Back does; at the list it changes nothing. More carries that selected state while the
 open view is one of the destinations it hides, so the island always shows where
 you are. Search, on its own island, stays an action at full ink.
 
@@ -1664,7 +1685,8 @@ taps; a tap on the bar's empty space reaches the page under it.
 Overview is the routine as a page:
 its icon (the same one the top bar shows: the icon chosen for it in its colour,
 else the icon of its first trigger, such as a clock for a schedule or an
-envelope for email), an editable title, an editable description (**Add a description…**;
+envelope for email) on the tile its list card shows (`RoutineTile`: tinted by
+its colour or its trigger's area, grey while off), an editable title, an editable description (**Add a description…**;
 saves on blur or Enter, Escape discards, up to 1000 characters; a drafted
 routine starts with the sentence it was drafted from, a template's with the
 template's description), then a line with the **Enabled** switch (disabled
@@ -1847,7 +1869,9 @@ footer have transparent backgrounds.
 With PostHog **enable-universal-input** enabled, typing at least **34 characters**
 (word count does not matter; search operators such as `type:task` or
 `assignee:me` don't count, as in phone Search, so an operator search stays a
-search) turns the menu into the shared Universal Input composer. The current
+search, including operators the rest of the search reads as words, such as
+`from:` beside `type:doc`; a name the search doesn't know, such as `form:`,
+counts) turns the menu into the shared Universal Input composer. The current
 text and insertion point transfer to its rich input in the same header row, with
 the same type size and padding. There is no additional title. The Macro logo hides
 when the rich input wraps or contains multiple lines, then returns on one line;
@@ -2210,8 +2234,7 @@ toast and leaves its own split active,
 so the view keeps its keys: the arrows and `j`/`k` in the Notifications, Home,
 Chat and Mail lists (Mail with its reading pane), stepping to the next or
 previous thread from a Mail thread or task from the Tasks view (`j`/`k` or the
-header's arrows), and moving on from a done
-(`createPreviewSelectionGuard.focus.test.tsx`). From an open thread or task,
+header's arrows), and moving on from a done. From an open thread or task,
 the next step the same way moves past that item, as the lists' cursors do
 (`use-list-detail-navigation.test.ts`). Back and Forward skip such entries, as
 above.

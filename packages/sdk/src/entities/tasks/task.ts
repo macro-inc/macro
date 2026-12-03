@@ -2,7 +2,7 @@ import type { PropertyInput } from '../../../generated/storage/types.gen';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
-import { Document } from '../documents/document';
+import { Document, searchHitDetail } from '../documents/document';
 import type { Initiative } from '../initiatives/initiative';
 import type { Project } from '../projects/project';
 import { PropertyDefinition } from '../properties/property-definition';
@@ -28,6 +28,7 @@ import { User } from '../users/user';
  */
 const ASSIGNEES_PROPERTY_ID = '00000001-0000-0000-0000-000000000001';
 const STATUS_PROPERTY_ID = '00000001-0000-0000-0000-000000000002';
+const PRIORITY_PROPERTY_ID = '00000001-0000-0000-0000-000000000003';
 const DUE_DATE_PROPERTY_ID = '00000001-0000-0000-0000-000000000004';
 const PROJECT_PROPERTY_ID = '00000001-0000-0000-0000-000000000014';
 const START_DATE_PROPERTY_ID = '00000001-0000-0000-0000-000000000015';
@@ -40,6 +41,17 @@ const STATUS_OPTION_IDS = {
   completed: COMPLETED_STATUS_OPTION_ID,
   canceled: '00000001-0000-0000-0002-000000000005',
 } as const;
+
+const TASK_PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const;
+const PRIORITY_OPTION_IDS: Readonly<Record<TaskPriority, string>> = {
+  low: '00000001-0000-0000-0003-000000000001',
+  medium: '00000001-0000-0000-0003-000000000002',
+  high: '00000001-0000-0000-0003-000000000003',
+  urgent: '00000001-0000-0000-0003-000000000004',
+};
+
+/** A task's Priority, as `Task.setPriority` takes it and `Task.priority` gives it. */
+export type TaskPriority = (typeof TASK_PRIORITIES)[number];
 
 /** A task's Status, as `Task.setStatus` takes it. */
 export type TaskStatus = keyof typeof STATUS_OPTION_IDS;
@@ -276,6 +288,37 @@ export class Task extends Document {
   }
 
   /**
+   * The task's Priority: `low`, `medium`, `high` or `urgent`; `undefined`
+   * when it has none, or the document is not a task.
+   *
+   * @readonly
+   */
+  async priority(): Promise<TaskPriority | undefined> {
+    const { subType } = await this.detail.get();
+    if (subType !== 'task') return undefined;
+    const value = (await this.properties()).find(
+      (p) => p.definition.id === PRIORITY_PROPERTY_ID,
+    )?.value;
+    if (value?.type !== 'SelectOption') return undefined;
+    return TASK_PRIORITIES.find((priority) =>
+      value.value.includes(PRIORITY_OPTION_IDS[priority]),
+    );
+  }
+
+  /**
+   * Sets the task's Priority: `low`, `medium`, `high` or `urgent`.
+   *
+   * @write
+   * @idempotent
+   */
+  async setPriority(priority: TaskPriority): Promise<void> {
+    await this.setProperty(
+      PropertyDefinition.byId(this.client, PRIORITY_PROPERTY_ID),
+      { type: 'select_option', option_id: PRIORITY_OPTION_IDS[priority] },
+    );
+  }
+
+  /**
    * The task's team slug, such as `DB-245`, the short name to put in git
    * branch names. It is the slug of the team the task is numbered in, then
    * the task's number in that team; `documents.byTeamSlug` resolves a slug of
@@ -357,7 +400,8 @@ export class Task extends Document {
   static search = entitySearch({
     filters: { document_filters: { sub_types: ['task'], task_filters: {} } },
     type: 'document',
-    make: (client, hit) => new Task(client, hit.document_id),
+    make: (client, hit) =>
+      new Task(client, hit.document_id).withListed(searchHitDetail(hit)),
   });
 }
 

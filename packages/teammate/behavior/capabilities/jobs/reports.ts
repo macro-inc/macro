@@ -36,7 +36,7 @@ export const shouldPost = (
 /** What the agent's process says when a run ended without its final word. */
 export const fallbackText = (
   label: string,
-  ending: Exclude<RunOutcome, 'blocked'>
+  ending: Exclude<RunOutcome, 'blocked' | 'paused'>
 ): string => {
   const why = {
     done: 'I stopped before finishing',

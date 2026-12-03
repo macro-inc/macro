@@ -10,19 +10,14 @@ import {
   startup,
 } from '../startup.ts';
 
-const reserved = ['agent'];
-
 describe('startup', () => {
   test('a hosted agent reads its credentials from the file it is given', () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/home/macro/agent/workspace',
-          MUPPET_CREDENTIALS_FILE:
-            '/run/credentials/macro-agent.service/agent.env',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/home/macro/agent/workspace',
+        MUPPET_CREDENTIALS_FILE:
+          '/run/credentials/macro-agent.service/agent.env',
+      })
     ).toEqual({
       kind: 'configured',
       value: {
@@ -40,36 +35,53 @@ describe('startup', () => {
 
   test("drives the browser the image names, or the computer's default", () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/c',
-          MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9333',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_CDP_URL: 'http://127.0.0.1:9333',
+      })
     ).toMatchObject({
       kind: 'configured',
       value: { browserEndpoint: 'http://127.0.0.1:9333' },
     });
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/c',
-          MUPPET_BROWSER_CDP_URL: '9333',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_CDP_URL: '9333',
+      })
     ).toEqual({
       kind: 'invalid',
       message: 'MUPPET_BROWSER_CDP_URL is not an http(s) URL',
     });
   });
 
+  test('marks the browser busy where the image watches, and nowhere when it names no place', () => {
+    expect(
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_BUSY_DIRECTORY: '/run/macro-agent/browser-busy',
+      })
+    ).toMatchObject({
+      kind: 'configured',
+      value: { browserBusy: '/run/macro-agent/browser-busy' },
+    });
+    expect(
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/c',
+        MUPPET_BROWSER_BUSY_DIRECTORY: 'browser-busy',
+      })
+    ).toEqual({
+      kind: 'invalid',
+      message: 'MUPPET_BROWSER_BUSY_DIRECTORY is not an absolute path',
+    });
+  });
+
   test("the enrollment's credentials file is the only source: asking for SOPS still needs it", () => {
     expect(
-      startup({ AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS: 'sops' }, reserved)
+      startup({ AGENT_WORKSPACE: '/w', MUPPET_CREDENTIALS: 'sops' })
     ).toEqual({
       kind: 'invalid',
       message: 'MUPPET_CREDENTIALS_FILE is not set',
@@ -78,15 +90,12 @@ describe('startup', () => {
 
   test("a script's process reaches Macro through the agent's relay, with names and no values", () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_RELAY_URL: 'http://127.0.0.1:4000',
-          MUPPET_RELAY_TOKEN: 'capability',
-          MUPPET_CREDENTIAL_NAMES: 'MACRO_API_KEY,OTHER',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_RELAY_URL: 'http://127.0.0.1:4000',
+        MUPPET_RELAY_TOKEN: 'capability',
+        MUPPET_CREDENTIAL_NAMES: 'MACRO_API_KEY,OTHER',
+      })
     ).toMatchObject({
       kind: 'configured',
       value: {
@@ -102,15 +111,12 @@ describe('startup', () => {
 
   test("a script's process gets the web app its parent was enrolled with", () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_RELAY_URL: 'http://127.0.0.1:4000',
-          MUPPET_RELAY_TOKEN: 'capability',
-          MUPPET_WEB_APP_URL: 'http://localhost:3005',
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_RELAY_URL: 'http://127.0.0.1:4000',
+        MUPPET_RELAY_TOKEN: 'capability',
+        MUPPET_WEB_APP_URL: 'http://localhost:3005',
+      })
     ).toMatchObject({
       kind: 'configured',
       value: {
@@ -120,39 +126,33 @@ describe('startup', () => {
   });
 
   test('names the variable that is missing', () => {
-    expect(startup({ MUPPET_CREDENTIALS_FILE: '/f' }, reserved)).toEqual({
+    expect(startup({ MUPPET_CREDENTIALS_FILE: '/f' })).toEqual({
       kind: 'invalid',
       message: 'AGENT_WORKSPACE is not set',
     });
-    expect(startup({ AGENT_WORKSPACE: '/w' }, reserved)).toEqual({
+    expect(startup({ AGENT_WORKSPACE: '/w' })).toEqual({
       kind: 'invalid',
       message: 'MUPPET_CREDENTIALS_FILE is not set',
     });
     expect(
-      startup(
-        { AGENT_WORKSPACE: '/w', MUPPET_RELAY_URL: 'http://127.0.0.1:1' },
-        reserved
-      )
+      startup({ AGENT_WORKSPACE: '/w', MUPPET_RELAY_URL: 'http://127.0.0.1:1' })
     ).toEqual({ kind: 'invalid', message: 'MUPPET_RELAY_TOKEN is not set' });
   });
 
   test('adds the stdio MCP servers it is given', () => {
     expect(
-      startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/f',
-          MUPPET_MCP_SERVERS_JSON: JSON.stringify({
-            computer: {
-              command: '/bin/computer-use-linux',
-              args: ['--display', ':1'],
-              env: { DISPLAY: ':1' },
-            },
-            bare: { command: 'bare-mcp' },
-          }),
-        },
-        reserved
-      )
+      startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/f',
+        MUPPET_MCP_SERVERS_JSON: JSON.stringify({
+          computer: {
+            command: '/bin/computer-use-linux',
+            args: ['--display', ':1'],
+            env: { DISPLAY: ':1' },
+          },
+          bare: { command: 'bare-mcp' },
+        }),
+      })
     ).toMatchObject({
       kind: 'configured',
       value: {
@@ -169,20 +169,13 @@ describe('startup', () => {
     });
   });
 
-  test('refuses MCP servers that are not JSON, the wrong shape, or shadow its own', () => {
-    for (const json of [
-      '{not json',
-      JSON.stringify({ x: { args: [] } }),
-      JSON.stringify({ agent: { command: 'impostor' } }),
-    ]) {
-      const configured = startup(
-        {
-          AGENT_WORKSPACE: '/w',
-          MUPPET_CREDENTIALS_FILE: '/f',
-          MUPPET_MCP_SERVERS_JSON: json,
-        },
-        reserved
-      );
+  test('refuses MCP servers that are not JSON or the wrong shape', () => {
+    for (const json of ['{not json', JSON.stringify({ x: { args: [] } })]) {
+      const configured = startup({
+        AGENT_WORKSPACE: '/w',
+        MUPPET_CREDENTIALS_FILE: '/f',
+        MUPPET_MCP_SERVERS_JSON: json,
+      });
       expect(configured).toMatchObject({
         kind: 'invalid',
         message: expect.stringContaining('MUPPET_MCP_SERVERS_JSON'),
@@ -198,11 +191,8 @@ describe('sandbox', () => {
     CREDENTIALS_DIRECTORY: '/run/credentials/macro-agent.service',
   };
 
-  test("under systemd credentials, children run in bubblewrap with the credentials hidden and harnessd's state read-only", () => {
-    const started = startup(
-      { ...hosted, HARNESSD_STATE_DIRECTORY: '/home/.system/harnessd/claude' },
-      reserved
-    );
+  test('under systemd credentials, children run in bubblewrap with the credentials hidden', () => {
+    const started = startup(hosted);
     expect(started.kind === 'configured' && started.value.sandbox).toEqual([
       'bwrap',
       '--dev-bind',
@@ -210,18 +200,8 @@ describe('sandbox', () => {
       '/',
       '--tmpfs',
       '/run/credentials/macro-agent.service',
-      '--ro-bind',
-      '/home/.system/harnessd/claude',
-      '/home/.system/harnessd/claude',
       '--',
     ]);
-  });
-
-  test("on a computer, harnessd's state directory must be named, or the agent doesn't start", () => {
-    expect(startup(hosted, reserved)).toEqual({
-      kind: 'invalid',
-      message: 'HARNESSD_STATE_DIRECTORY is not set',
-    });
   });
 });
 

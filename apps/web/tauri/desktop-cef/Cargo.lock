@@ -315,6 +315,7 @@ dependencies = [
  "tauri-plugin-android-auth",
  "tauri-plugin-android-mobile",
  "tauri-plugin-android-push",
+ "tauri-plugin-app-review",
  "tauri-plugin-auth",
  "tauri-plugin-call-kit",
  "tauri-plugin-deep-link",
@@ -8554,6 +8555,14 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tauri",
+ "tauri-plugin",
+]
+
+[[package]]
+name = "tauri-plugin-app-review"
+version = "0.1.0"
+dependencies = [
  "tauri",
  "tauri-plugin",
 ]

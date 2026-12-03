@@ -4,7 +4,7 @@
 //! (author identity, org membership, signature store): bots pass, macro-inc
 //! org members pass (their CIIA assigns IP to CoParse Inc., superseding the
 //! CLA), everyone else needs a signature on file with the signing worker
-//! (`services/cla-worker`). No labels, no stored state; re-runs are
+//! (`services/cla_service`). No labels, no stored state; re-runs are
 //! idempotent. If the worker is unreachable the check fails *closed* with an
 //! infrastructure-error description.
 //!
@@ -28,7 +28,7 @@ use gh_workflow::{
 use crate::workflows::actions::ActionsGithubScript;
 use crate::workflows::{runners, vars};
 
-/// Base URL of the signing worker (`services/cla-worker`). On workers.dev
+/// Base URL of the signing worker (`services/cla_service`). On workers.dev
 /// like the account's other workers; if it ever moves to a vanity host,
 /// update this constant, the OAuth app callback URL, CONTRIBUTING.md, and
 /// the worker README together.

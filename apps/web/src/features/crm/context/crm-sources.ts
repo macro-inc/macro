@@ -2,6 +2,16 @@ import type { Property } from '@property/types';
 import type { Accessor } from 'solid-js';
 import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
+import type {
+  RemovalDone,
+  RemovalPreview,
+  RemovalResult,
+  RestoreDone,
+  SharedMailbox,
+  TrashRecord,
+  TrashRemoval,
+  TrashRemovalDetail,
+} from '../core/mailbox-removal';
 import type { CrmListConfig } from '../core/navigation';
 import type { CrmViewConfig } from '../core/saved-view';
 import type {
@@ -93,6 +103,31 @@ export type BlockedDomainsSource = {
   isPending: Accessor<boolean>;
   isError: Accessor<boolean>;
   setBlocked: CrmMutation<{ domain: string; blocked: boolean }>;
+};
+/**
+ * Removing what only one mailbox added, and the Trash it goes to. Each
+ * `create*` read runs only while its `enabled` is true.
+ */
+export type MailboxRemovalSource = {
+  /** Every mailbox that shares or has shared with the team; admins only. */
+  createSharedMailboxes(enabled: Accessor<boolean>): CrmQuery<SharedMailbox[]>;
+  /** Every removal for an admin, the caller's own for a member. */
+  createTrash(enabled: Accessor<boolean>): CrmQuery<TrashRemoval[]>;
+  /** `null` once the removal is gone: restored, deleted, or not the caller's. */
+  createTrashRemoval(
+    removalId: Accessor<string | undefined>
+  ): CrmQuery<TrashRemovalDetail | null>;
+  preview(linkId: string): Promise<RemovalResult<RemovalPreview>>;
+  /** Removes what `preview` counted; `requestKey` stays the same for retries. */
+  remove(input: {
+    preview: RemovalPreview;
+    requestKey: string;
+  }): Promise<RemovalResult<RemovalDone>>;
+  /** Restores the records named, or every record of the removal. */
+  restore(input: {
+    removalId: string;
+    records?: TrashRecord[];
+  }): Promise<RemovalResult<RestoreDone>>;
 };
 export type CrmCapabilities = {
   role: Accessor<CrmTeamRole | undefined>;

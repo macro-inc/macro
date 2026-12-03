@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::domain::contact_listing::{CrmContactListQuery, CrmContactListScope};
+use crate::domain::email_policy_api::EmailPolicyActor;
 use crate::domain::email_privacy::{
     EmailBlockScope, EmailContributionMailbox, EmailPrivacyChange, EmailPrivacyRepository,
     EmailPrivacyService, EmailPrivacySettings,
@@ -88,6 +89,7 @@ impl EmailPrivacyRepository for StubRepo {
         &self,
         team: uuid::Uuid,
         user: &str,
+        _: &crate::domain::email_policy_api::EmailPolicyActor,
         change: EmailPrivacyChange,
     ) -> Result<(), CrmError> {
         self.privacy_changes
@@ -203,6 +205,7 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
+        _import: Option<crate::domain::import_requests::ImportMark>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
@@ -216,12 +219,46 @@ impl CompaniesRepository for StubRepo {
         _now: DateTime<Utc>,
         _include_hidden: bool,
         _id: Option<uuid::Uuid>,
+        _import: Option<crate::domain::import_requests::ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         self.created_contact_emails
             .lock()
             .unwrap()
             .push(format!("{email:?}"));
         Err(CrmError::CompanyNotFoundForTeam)
+    }
+
+    async fn reserve_import_request(
+        &self,
+        _request: &crate::domain::import_requests::ImportRequest,
+        _kind: crate::domain::import_requests::ImportRecordKind,
+    ) -> Result<crate::domain::import_requests::ImportReceipt, CrmError> {
+        unimplemented!()
+    }
+
+    async fn read_import_request(
+        &self,
+        _request: &crate::domain::import_requests::ImportRequest,
+        _kind: crate::domain::import_requests::ImportRecordKind,
+    ) -> Result<Option<crate::domain::import_requests::ImportReceipt>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn complete_import_request(
+        &self,
+        _request: &crate::domain::import_requests::ImportRequest,
+        _member: Option<&str>,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn import_record_now(
+        &self,
+        _team_id: &uuid::Uuid,
+        _kind: crate::domain::import_requests::ImportRecordKind,
+        _record_id: &uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, CrmError> {
+        unimplemented!()
     }
 
     async fn populate_unfiled_contact(
@@ -245,6 +282,7 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
+        _import: Option<crate::domain::import_requests::ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -256,6 +294,7 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
+        _import: Option<crate::domain::import_requests::ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -550,6 +589,7 @@ async fn members_can_add_team_blocks_but_only_admins_can_remove_them() {
     let settings = svc
         .change_email_privacy(
             &member,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::AddDomain {
                 scope: EmailBlockScope::Team,
                 domain: " Acme.example.com ".into(),
@@ -580,7 +620,8 @@ async fn members_can_add_team_blocks_but_only_admins_can_remove_them() {
         domain: "acme.example.com".into(),
     };
     assert!(matches!(
-        svc.change_email_privacy(&member, remove.clone()).await,
+        svc.change_email_privacy(&member, &EmailPolicyActor::member(), remove.clone())
+            .await,
         Err(CrmError::SettingsAdminRequired)
     ));
     assert_eq!(
@@ -593,10 +634,14 @@ async fn members_can_add_team_blocks_but_only_admins_can_remove_them() {
     );
     for role in [TeamRole::Admin, TeamRole::Owner] {
         assert!(
-            svc.change_email_privacy(&receipt_with_role(role), remove.clone())
-                .await
-                .unwrap()
-                .can_remove_team_domains
+            svc.change_email_privacy(
+                &receipt_with_role(role),
+                &EmailPolicyActor::member(),
+                remove.clone()
+            )
+            .await
+            .unwrap()
+            .can_remove_team_domains
         );
     }
 }
@@ -636,7 +681,9 @@ async fn personal_consent_and_exclusions_are_bound_to_the_authenticated_caller()
             domain: "acme.example.com".into(),
         },
     ] {
-        svc.change_email_privacy(&member, change).await.unwrap();
+        svc.change_email_privacy(&member, &EmailPolicyActor::member(), change)
+            .await
+            .unwrap();
     }
     let calls = svc.companies_repository.privacy_changes.lock().unwrap();
     assert_eq!(calls.len(), 3);
@@ -662,6 +709,7 @@ async fn invalid_blocklist_domains_are_rejected_before_persistence() {
         assert!(
             svc.change_email_privacy(
                 &member,
+                &EmailPolicyActor::member(),
                 EmailPrivacyChange::AddDomain {
                     scope: EmailBlockScope::Personal,
                     domain: domain.into()
@@ -1338,6 +1386,7 @@ async fn thread_exclusion_writes_are_disabled_without_an_injected_rollout_gate()
             service
                 .change_email_privacy(
                     &receipt,
+                    &EmailPolicyActor::member(),
                     EmailPrivacyChange::SetThreadExclusion {
                         thread_id: uuid::Uuid::now_v7(),
                         excluded,

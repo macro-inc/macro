@@ -548,6 +548,8 @@ function LoadedReplyInputView(
     </Show>
   );
 
+  const discardLabel = () => (savedDraftId() ? 'Delete draft' : 'Discard');
+
   const AttachButton = () => (
     <Button
       variant="ghost"
@@ -559,6 +561,7 @@ function LoadedReplyInputView(
         }))
       }
       size="icon-md"
+      aria-label="Attach"
       tooltip="Attach"
       disabled={editingDisabled()}
     >
@@ -871,7 +874,8 @@ function LoadedReplyInputView(
                 <Button
                   variant="ghost"
                   onClick={deleteDraftAndReset}
-                  tooltip={savedDraftId() ? 'Delete draft' : 'Discard'}
+                  aria-label={discardLabel()}
+                  tooltip={discardLabel()}
                   size="icon-md"
                   disabled={editingDisabled()}
                 >

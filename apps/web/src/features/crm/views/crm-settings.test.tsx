@@ -31,6 +31,15 @@ const state = vi.hoisted(() => ({
   blocked: [] as string[],
 }));
 
+const emptyQuery = () => ({
+  data: [],
+  isPending: false,
+  isSuccess: true,
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+});
+
 vi.mock('./email-privacy', () => ({
   CrmEmailPrivacySettings: (props: {
     renderOverview: (content: JSX.Element) => JSX.Element;
@@ -49,6 +58,16 @@ vi.mock('../context/crm-context', () => ({
     retryAccess: state.retryAccess,
     feedback: { success: vi.fn() },
     MemberAccess: () => <p>Who can use CRM</p>,
+    isTeamAdmin: () => () => state.role !== 'member',
+    userId: () => 'me',
+    createMailboxRemoval: () => ({
+      createSharedMailboxes: () => emptyQuery(),
+      createTrash: () => emptyQuery(),
+      createTrashRemoval: () => emptyQuery(),
+      preview: vi.fn(),
+      remove: vi.fn(),
+      restore: vi.fn(),
+    }),
   }),
 }));
 vi.mock('./use-crm', () => {

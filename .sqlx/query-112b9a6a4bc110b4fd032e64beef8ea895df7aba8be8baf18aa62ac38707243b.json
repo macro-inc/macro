@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT disk_gib AS \"disk_gib!\" FROM hosted_runtime\n            WHERE (state->'phase'->>'phase') <> 'destroying'\n            UNION\n            SELECT disk_gib FROM computer_reservation\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "disk_gib!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "112b9a6a4bc110b4fd032e64beef8ea895df7aba8be8baf18aa62ac38707243b"
+}

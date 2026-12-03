@@ -7,13 +7,17 @@
  * agent's `browser.step` span joins the script's trace.
  */
 import { z } from 'zod';
+import type { SecretTarget, StoredSecret } from '../../contracts.ts';
+import { CredentialUse, ItemKind, SecretFieldSchema } from '../secrets/wire.ts';
 import type { AriaRole, Step, Stepped } from './browse.ts';
+import type { Saved, SaveToVault } from './context.ts';
 import { executed, targeted } from './fast/candidates.ts';
 import type { Observed } from './fast/observe.ts';
 
 /** The name the agent's process serves its browser under (`/local/browser`). */
 export const routeName = 'browser';
 const stepPath = 'step';
+const savePath = 'save';
 export const traceparentHeader = 'traceparent';
 
 const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
@@ -161,6 +165,45 @@ const AnswerSchema = z.union([
   z.object({ ok: z.literal(false), error: z.string() }),
 ]);
 
+const SecretTargetSchema: z.ZodType<SecretTarget> = z.union([
+  z.object({
+    teamId: z.string(),
+    itemId: z.string(),
+    name: z.string(),
+    kind: ItemKind,
+    version: z.number().int().optional(),
+  }),
+  z.object({
+    name: z.string(),
+    kind: z.enum(['login', 'api']),
+    url: z.string().optional(),
+    use: CredentialUse.optional(),
+  }),
+]);
+
+export const SaveSchema: z.ZodType<SaveToVault> = z.object({
+  ref: z.string(),
+  item: SecretTargetSchema,
+  field: SecretFieldSchema,
+});
+
+const StoredSchema: z.ZodType<StoredSecret> = z.object({
+  teamId: z.string(),
+  itemId: z.string(),
+  name: z.string(),
+  kind: ItemKind,
+  version: z.number().int(),
+  credentialUse: CredentialUse.nullable(),
+});
+
+const SavedAnswerSchema = z.union([
+  z.object({
+    ok: z.literal(true),
+    saved: z.object({ item: StoredSchema, version: z.number().int() }),
+  }),
+  z.object({ ok: z.literal(false), error: z.string() }),
+]);
+
 const json = (status: number, body: unknown): Response =>
   Response.json(body, { status });
 
@@ -170,9 +213,14 @@ const json = (status: number, body: unknown): Response =>
  * with goes back as the script's error.
  */
 export const bridgeHandler =
-  (run: (action: Step, parent?: string) => Promise<Stepped>) =>
+  (
+    run: (action: Step, parent?: string) => Promise<Stepped>,
+    save?: (input: SaveToVault, parent?: string) => Promise<Saved>
+  ) =>
   async (request: Request): Promise<Response> => {
     const path = new URL(request.url).pathname.split('/').slice(3).join('/');
+    if (path === savePath && save !== undefined)
+      return saveRoute(request, save);
     if (path !== stepPath)
       return json(404, { ok: false, error: 'no such browser route' });
     if (request.method !== 'POST')
@@ -193,6 +241,72 @@ export const bridgeHandler =
         error: error instanceof Error ? error.message : String(error),
       });
     }
+  };
+
+/**
+ * `/local/browser/save`: reads a field in the agent's process and stores it
+ * in the vault. The answer is the stored item; the value never comes back.
+ */
+const saveRoute = async (
+  request: Request,
+  save: (input: SaveToVault, parent?: string) => Promise<Saved>
+): Promise<Response> => {
+  if (request.method !== 'POST')
+    return json(405, { ok: false, error: 'saving takes POST' });
+  const body: unknown = await request.json().catch(() => undefined);
+  const parsed = SaveSchema.safeParse(body);
+  if (!parsed.success)
+    return json(400, {
+      ok: false,
+      error: `not something to save: ${parsed.error.message}`,
+    });
+  const parent = request.headers.get(traceparentHeader) ?? undefined;
+  try {
+    return json(200, { ok: true, saved: await save(parsed.data, parent) });
+  } catch (error) {
+    return json(200, {
+      ok: false,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
+/** The script's side of saving: asks the agent's process to store a field it reads itself. */
+export const saveClient =
+  ({
+    relay,
+    keyHeader,
+    send,
+  }: {
+    readonly relay: () => Promise<{
+      readonly url: string;
+      readonly token: string;
+    }>;
+    readonly keyHeader: string;
+    readonly send: (request: Request) => Promise<Response>;
+  }) =>
+  async (input: SaveToVault, parent?: string): Promise<Saved> => {
+    const { url, token } = await relay();
+    const response = await send(
+      new Request(`${url}/local/${routeName}/${savePath}`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          [keyHeader]: token,
+          ...(parent === undefined ? {} : { [traceparentHeader]: parent }),
+        },
+        body: JSON.stringify(input),
+      })
+    );
+    const answer = SavedAnswerSchema.safeParse(
+      await response.json().catch(() => undefined)
+    );
+    if (!answer.success)
+      throw new Error(
+        `your browser's session didn't answer (HTTP ${response.status})`
+      );
+    if (!answer.data.ok) throw new Error(answer.data.error);
+    return answer.data.saved;
   };
 
 /** The script's side: sends a step to the agent's session over the relay. */

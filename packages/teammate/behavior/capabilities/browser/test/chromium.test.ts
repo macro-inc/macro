@@ -39,6 +39,7 @@ const pages: Readonly<Record<string, string>> = {
   '/danger': `<button onclick="if (confirm('Delete it?')) { const n = prompt('Type its name'); fetch('/delete', { method: 'POST', body: n }).then(() => document.body.append('Deleted')) }">Delete</button>
       <a href="/receipt" target="_blank">Receipt</a>`,
   '/receipt': `<a href="/receipt.txt" download>Download receipt</a>`,
+  '/token': `<label>Bot token <input readonly id="token" value="${'xoxb-'}1234567890-abcdefghijklmnopqrstuvwx"></label>`,
   '/upload': `<input type="file" id="f" style="display:none" onchange="out.textContent = this.files[0].name"><button onclick="f.click()">Choose file</button><p id="out"></p>`,
 };
 
@@ -265,6 +266,7 @@ test.skipIf(!available)(
       )
     );
     const relay = startRelay({
+      gate: async () => undefined,
       targets: {},
       speech: 'http://127.0.0.1:1',
       apiKey: 'not-used',
@@ -500,5 +502,17 @@ test.skipIf(!available)(
     await session.close();
     const again = await run({ kind: 'snapshot' });
     expect(again.snapshot).toContain('textbox "User"');
+  }
+);
+
+test.skipIf(!available)(
+  "a token's field is masked in the snapshot, and its ref still reads the real value in the agent's process",
+  async () => {
+    const opened = await run({ kind: 'open', url: at('/token') });
+    expect(opened.snapshot).not.toContain('abcdefghijklmnop');
+    const value = await session?.read({
+      ref: ref(opened, /textbox "Bot token"/),
+    });
+    expect(value).toBe(`${'xoxb-'}1234567890-abcdefghijklmnopqrstuvwx`);
   }
 );

@@ -2,7 +2,7 @@
 //! commit in one transaction; values never cross this adapter.
 use super::*;
 use crate::domain::agent::{
-    AgentAccessRow, AgentAction, StoredRequest, StoredRequestStatus,
+    AgentAccessRow, AgentAction, Attribution, StoredRequest, StoredRequestStatus,
     ports::{
         AccessEvent, AccessTransition, AgentAudit, AgentRepository, CredentialEvent,
         EnrollmentState, Expected, FetchAdmission, FetchLimits, IntentAgent, NewRequest,
@@ -108,7 +108,10 @@ async fn insert_audit(connection: &mut PgConnection, entries: &[AgentAudit]) -> 
         .collect();
     let wakes: Vec<Option<Uuid>> = entries
         .iter()
-        .map(|entry| entry.wake.map(|wake| wake.0))
+        .map(|entry| match entry.attribution {
+            Some(Attribution::Wake(wake)) => Some(wake.0),
+            Some(Attribution::Run(_)) | None => None,
+        })
         .collect();
     let revisions: Vec<Option<i64>> = entries
         .iter()
@@ -116,7 +119,10 @@ async fn insert_audit(connection: &mut PgConnection, entries: &[AgentAudit]) -> 
         .collect();
     let runs: Vec<Option<Uuid>> = entries
         .iter()
-        .map(|entry| entry.run.map(|run| run.0))
+        .map(|entry| match entry.attribution {
+            Some(Attribution::Run(run)) => Some(run.0),
+            Some(Attribution::Wake(_)) | None => None,
+        })
         .collect();
     let versions: Vec<Option<i32>> = entries.iter().map(|entry| entry.item_version).collect();
     let actions = entries
@@ -364,7 +370,7 @@ impl AgentRepository for PgRepository {
         .fetch_one(&mut *transaction)
         .await
         .map_err(database_error)?;
-        if recent.count >= limits.max_fetches {
+        if recent.count >= i64::from(limits.max_fetches) {
             tracing::Span::current().record("outcome", "rate_limited");
             let oldest = recent.oldest.ok_or(Error::Unavailable)?;
             return Ok(FetchAdmission::RetryAt(oldest + limits.window));
@@ -495,8 +501,7 @@ impl AgentRepository for PgRepository {
                 item: request.item,
                 actor: request.agent.clone(),
                 agent: request.agent.clone(),
-                wake: Some(request.wake),
-                run: None,
+                attribution: Some(Attribution::Wake(request.wake)),
                 action: AgentAction::AgentAccessRequest,
                 permission_revision: Some(created.permission_revision),
                 item_version: None,
@@ -621,8 +626,7 @@ impl AgentRepository for PgRepository {
                 item,
                 actor: transition.reviewer.clone(),
                 agent: transition.agent.clone(),
-                wake: None,
-                run: None,
+                attribution: None,
                 action: transition.action,
                 permission_revision: Some(updated.permission_revision),
                 item_version: None,
@@ -870,6 +874,83 @@ impl AgentRepository for PgRepository {
                         stored.request_updated_at,
                     )?,
                 ))
+            })
+            .collect()
+    }
+
+    async fn agent_access(
+        &self,
+        team: TeamId,
+        agent: &MacroUserIdStr<'_>,
+        creator: Option<&MacroUserIdStr<'_>>,
+        after: Option<ItemId>,
+        limit: u8,
+    ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error> {
+        let agent_grant = serde_json::json!([{"kind":"agent","id":agent.as_ref()}]);
+        let mut transaction = self.bounded_transaction().await?;
+        // Two bounded sources, each over one agent: items holding its grant
+        // (the grants GIN index) and its pending requests (the team's pending
+        // queue index). Each keeps its first page; the union keeps the page.
+        let rows = sqlx::query!(
+            r#"WITH matched AS (
+                (SELECT item.id FROM password_item_entities item
+                WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting AND item.grants @> $2
+                    AND ($4::text IS NULL OR item.user_id=$4) AND ($5::uuid IS NULL OR item.id>$5)
+                ORDER BY item.id LIMIT $6)
+                UNION
+                (SELECT item.id FROM password_agent_access access
+                JOIN password_item_entities item ON item.team_id=access.team_id AND item.id=access.item_id
+                WHERE access.team_id=$1 AND access.request_status='pending' AND access.agent_user_id=$3
+                    AND item.deleted_at IS NULL AND NOT item.deleting
+                    AND ($4::text IS NULL OR item.user_id=$4) AND ($5::uuid IS NULL OR item.id>$5)
+                ORDER BY item.id LIMIT $6)
+            )
+            SELECT item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use,
+                access.agent_user_id IS NOT NULL AS "has_access!",COALESCE(access.approved_by IS NOT NULL,FALSE) AS "approved!",
+                COALESCE(access.permission_revision,0) AS "permission_revision!",access.request_id AS "request_id?",
+                access.request_permission AS "request_permission?",access.request_status AS "request_status?",
+                COALESCE(access.request_revision,0) AS "request_revision!",access.request_updated_at AS "request_updated_at?"
+            FROM matched
+            JOIN password_item_entities item ON item.team_id=$1 AND item.id=matched.id
+            LEFT JOIN password_agent_access access ON access.team_id=$1 AND access.item_id=matched.id AND access.agent_user_id=$3
+            ORDER BY matched.id LIMIT $6"#,
+            team.0,
+            agent_grant,
+            agent.as_ref(),
+            creator.map(|creator| creator.as_ref()),
+            after.map(|item| item.0),
+            i64::from(limit)
+        )
+        .fetch_all(&mut *transaction)
+        .await
+        .map_err(database_error)?;
+        transaction.commit().await.map_err(database_error)?;
+        rows.into_iter()
+            .map(|stored| {
+                let record = decode(
+                    stored.metadata,
+                    stored.user_id,
+                    stored.grants,
+                    stored.deleting,
+                    stored.revision,
+                    stored.totp_key_id,
+                    stored.credential_use,
+                )?;
+                let access = stored
+                    .has_access
+                    .then(|| {
+                        row(
+                            stored.approved,
+                            stored.permission_revision,
+                            stored.request_id,
+                            stored.request_permission,
+                            stored.request_status,
+                            stored.request_revision,
+                            stored.request_updated_at,
+                        )
+                    })
+                    .transpose()?;
+                Ok((record, access))
             })
             .collect()
     }

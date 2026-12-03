@@ -9,6 +9,7 @@ import {
   actionOf,
   ensureSchedules,
   reflection,
+  revertsSchedule,
   standing,
   tick,
   watched,
@@ -24,7 +25,7 @@ const schedules = () =>
 test('the standing schedules are added when missing, and the tick is every half hour with catch-up', async () => {
   const clock = schedules();
   await ensureSchedules(clock);
-  const [status] = await clock.list();
+  const status = (await clock.list()).find(({ name }) => name === tick);
   expect(status?.name).toBe(tick);
   expect(status?.when).toBe('every hour at minute 1 and 31');
   expect(status?.next).toBe('2026-11-09T15:01:00Z');
@@ -34,9 +35,12 @@ test('the standing schedules are added when missing, and the tick is every half 
   expect(weekly?.schedule.data).toEqual({
     wake: expect.stringContaining("runSkill(context, { name: 'reflect-week'"),
   });
+  expect(
+    (await clock.list()).find(({ name }) => name === revertsSchedule)?.when
+  ).toBe('every 10m');
 });
 
-test('a schedule the agent changed, or paused, is left exactly as it is', async () => {
+test('a schedule the agent changed, or paused, keeps its timing and pause, only marked internal', async () => {
   const clock = schedules();
   await clock.set(tick, {
     every: '2h',
@@ -48,8 +52,19 @@ test('a schedule the agent changed, or paused, is left exactly as it is', async 
   expect(status?.schedule).toEqual({
     every: '2h',
     why: 'the agent slowed its own heartbeat',
+    internal: true,
   });
   expect(status?.paused).toBe(true);
+});
+
+test('every standing schedule is marked internal, so the status line never offers it', async () => {
+  const clock = schedules();
+  await ensureSchedules(clock);
+  const listed = await clock.list();
+  expect(listed.map(({ name }) => name).sort()).toEqual(
+    Object.keys(standing).sort()
+  );
+  for (const status of listed) expect(status.schedule.internal).toBe(true);
 });
 
 const fired = (data: Readonly<Record<string, string>>): Fired => ({

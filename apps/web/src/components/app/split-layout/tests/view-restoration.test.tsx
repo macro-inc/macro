@@ -40,6 +40,7 @@ import {
   SplitEvent,
   type SplitManager,
 } from '../layoutManager';
+import { useSplitPanelOrThrow } from '../layoutUtils';
 import { createAppPanePolicy } from '../split-router/app-pane-policy';
 import {
   resolveContentLocation,
@@ -54,6 +55,7 @@ const mocks = vi.hoisted(() => ({
   selection: (): string[] => [],
   setSelection: undefined as Setter<string[]> | undefined,
   retaining: (): boolean => true,
+  mountCauses: [] as string[],
 }));
 
 vi.mock('../layoutUtils', async () => {
@@ -90,6 +92,8 @@ vi.mock('@service-connection/websocket', () => ({
 }));
 
 function EntrySelection() {
+  const { handle } = useSplitPanelOrThrow();
+  mocks.mountCauses.push(handle.lastNavigationCause());
   const [selection, setSelection] = useEntryState<string[]>('view.selection', {
     default: [],
   });
@@ -224,6 +228,21 @@ afterEach(() => {
   cleanup();
   mocks.manager = undefined;
   mocks.setSelection = undefined;
+  mocks.mountCauses = [];
+});
+
+describe('navigation cause', () => {
+  it('is already the history step when a view mounts on Back and Forward', async () => {
+    const { router } = setup();
+    const pane = router.panes()[0]!;
+    await router.navigatePane(pane, '/search');
+    mocks.mountCauses = [];
+
+    await router.navigatePane(pane, -1);
+    await router.navigatePane(pane, 1);
+
+    expect(mocks.mountCauses).toEqual(['history-back', 'history-forward']);
+  });
 });
 
 describe('opt-in view restoration', () => {
