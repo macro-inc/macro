@@ -73,8 +73,8 @@ pub enum ImportError {
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
-    /// The user's team is no longer the one captured when this CRM write
-    /// started (the request's team).
+    /// The user's team is no longer the one the reviewed plan was staged for
+    /// (the team every request, lookup and resolve of the write names).
     #[error("your team changed since this import was planned; plan it again")]
     CrmTeamChanged,
     /// The CRM record an earlier write of this object made was deleted in
@@ -1903,6 +1903,13 @@ pub enum CrmCreated {
     /// membership changed since. Nothing was written.
     TeamChanged,
 }
+
+/// CRM held a record the import needed past its lock timeout, or lost a
+/// deadlock: retry later. The CRM writer returns it in place of CRM's own
+/// error so the import can tell contention from other CRM failures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("crm records are busy; retry later")]
+pub struct CrmContended;
 
 /// A team's CRM as a CRM import writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]

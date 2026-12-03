@@ -24,10 +24,10 @@ use crate::domain::models::{
     NotionPlanItem, ScanCounts, TeamClaim, WrittenKind, WrittenObject,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmRecordKind,
-    CrmRequested, CrmResolved, CrmTarget, DealOutcome, EntityCreator, HeldClaim, HeldWrite,
-    ImportError, ImportRepo, NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo, Result,
-    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, CrmContended, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch,
+    CrmRecordKind, CrmRequested, CrmResolved, CrmTarget, DealOutcome, EntityCreator, HeldClaim,
+    HeldWrite, ImportError, ImportRepo, NewCrmContact, NewDealEntry, NotionPlanRepo, NotionRunRepo,
+    Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 pub(in crate::domain::service) mod plan;
@@ -1199,6 +1199,7 @@ fn crm_error_kind(error: &ImportError) -> &'static str {
         ImportError::CrmRecordUnavailable => "unavailable",
         ImportError::CrmAccessRequired => "crm_access",
         ImportError::NotReady(_) => "not_ready",
+        ImportError::Other(error) if error.downcast_ref::<CrmContended>().is_some() => "contended",
         ImportError::Metadata(_) => "metadata",
         ImportError::Db(_) => "ledger",
         ImportError::Other(_) => "crm",

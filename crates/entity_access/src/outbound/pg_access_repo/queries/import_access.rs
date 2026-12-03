@@ -57,8 +57,11 @@ pub async fn import_pipeline_access(
     sqlx::query!("SET LOCAL statement_timeout = '15s'")
         .execute(&mut *tx)
         .await?;
-    // The pipeline's few grants are fenced and probed one by one; a channel
-    // grant is matched by the participant key, never by the caller's channels.
+    // The pipeline's few grants are read through their entity key behind a
+    // fence. A channel grant is matched against the caller's channel
+    // participations: the generic plan hashes all of the caller's active
+    // participations (about 4.5k for the heaviest measured caller) rather
+    // than probing once per grant, which stays bounded by that one user.
     let row = sqlx::query!(
         r#"
         SELECT

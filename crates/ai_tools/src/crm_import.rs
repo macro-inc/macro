@@ -6,14 +6,17 @@ use std::sync::Arc;
 use bot_id::BotId;
 use crm::domain::crm_transfer::TransferError;
 use crm::domain::import_requests::{ImportRecordKind, ImportRequest};
+use crm::domain::model::CrmError;
+use crm::domain::pipeline_workflows::WorkflowError;
+use crm::domain::pipelines::PipelineError;
 use crm::domain::record_import::{
     CrmRecordImports, ImportTarget, Imported, ImportedDeal, ImportedOutcome, Requested, Resolved,
 };
 use databases::domain::models::Viewer;
 use import::domain::ports::{
-    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember, CrmRecordKind,
-    CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
-    WorkspaceWriter,
+    CrmContended, CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember,
+    CrmRecordKind, CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact,
+    NewDealEntry, WorkspaceWriter,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -103,7 +106,7 @@ impl CrmImportWriter for CrmRecordWriter {
                 Ok(Some(id)) => CrmMatch::Existing(id),
                 Ok(None) => CrmMatch::Missing,
                 Err(error) if error.team_changed() => CrmMatch::TeamChanged,
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(crm_error(error)),
             },
         )
     }
@@ -137,7 +140,7 @@ impl CrmImportWriter for CrmRecordWriter {
                 Ok(Some(id)) => CrmMatch::Existing(id),
                 Ok(None) => CrmMatch::Missing,
                 Err(error) if error.team_changed() => CrmMatch::TeamChanged,
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(crm_error(error)),
             },
         )
     }
@@ -243,7 +246,7 @@ impl CrmImportWriter for CrmRecordWriter {
                 Ok(Requested::Made(id)) => CrmRequested::Made(id),
                 Ok(Requested::Unavailable) => CrmRequested::Unavailable,
                 Err(error) if error.team_changed() => CrmRequested::TeamChanged,
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(crm_error(error)),
             },
         )
     }
@@ -268,7 +271,7 @@ impl CrmImportWriter for CrmRecordWriter {
                 Ok(Resolved::Live(id)) => CrmResolved::Live(id),
                 Ok(Resolved::Unavailable) => CrmResolved::Unavailable,
                 Err(error) if error.team_changed() => CrmResolved::TeamChanged,
-                Err(error) => return Err(error.into()),
+                Err(error) => return Err(crm_error(error)),
             },
         )
     }
@@ -291,6 +294,24 @@ fn created(imported: Result<Imported, TransferError>) -> anyhow::Result<CrmCreat
         Ok(Imported::Matched(id)) => CrmCreated::Matched(id),
         Ok(Imported::Unavailable) => CrmCreated::Unavailable,
         Err(error) if error.team_changed() => CrmCreated::TeamChanged,
-        Err(error) => return Err(error.into()),
+        Err(error) => return Err(crm_error(error)),
     })
+}
+
+/// CRM's error as the import reads it: contention becomes the port's typed
+/// [`CrmContended`], so the import can tell it from other CRM failures.
+fn crm_error(error: TransferError) -> anyhow::Error {
+    let contended = matches!(
+        &error,
+        TransferError::Crm(CrmError::Contended)
+            | TransferError::Workflow(WorkflowError::Crm(CrmError::Contended))
+            | TransferError::Workflow(WorkflowError::Pipeline(PipelineError::Crm(
+                CrmError::Contended
+            )))
+    );
+    if contended {
+        CrmContended.into()
+    } else {
+        error.into()
+    }
 }
