@@ -71,7 +71,8 @@ read it before changing behaviour.
 - `src/domain/image_upgrade.rs` + `src/domain/operator/image_upgrade.rs`: an
   operator's image upgrade of named computers (stage on their hosts, then a
   fresh system disk per idle computer, a batch at a time; rollback and pause
-  when macrod does not come back), advanced by the upgrade pass (dev only,
+  when macrod does not come back; with no computers named, only the
+  staging), advanced by the upgrade pass (every environment,
   `agent_harness_service`). One unfinished upgrade at a time, leased by one
   replica; computers under way are held like a move's. Recorded by the
   `image-upgrade` binary (`src/bin/image_upgrade.rs`, feature

@@ -388,9 +388,9 @@ fn computer_reachable(url: macro_service_urls::Url) -> Option<macro_service_urls
     (!loopback).then_some(url)
 }
 
-/// Whether image upgrades run in `environment`: development only, until a
-/// production rollout is approved.
-fn image_upgrades_allowed(environment: macro_env::Environment) -> bool {
+/// Whether single-teammate runtime updates run in `environment`:
+/// development only.
+fn runtime_updates_allowed(environment: macro_env::Environment) -> bool {
     matches!(environment, macro_env::Environment::Develop)
 }
 
@@ -457,12 +457,12 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
         Pass::Reconcile,
         Pass::Overcommit,
         Pass::Moves,
+        Pass::ImageUpgrade,
         Pass::Goldens,
         Pass::ClaudeSignIns,
         Pass::ClaudeStatus,
     ];
-    if image_upgrades_allowed(environment) {
-        passes.push(Pass::ImageUpgrade);
+    if runtime_updates_allowed(environment) {
         passes.push(Pass::RuntimeUpdate);
     }
     for pass in passes {

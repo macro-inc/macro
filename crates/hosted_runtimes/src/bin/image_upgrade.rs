@@ -1,7 +1,9 @@
 //! Start an image upgrade and wait for it, straight against MacroDB: the
 //! `firecracker-image-rollout` workflow runs it on the in-VPC runner with the
 //! environment's database URL. The control plane's upgrade pass does the
-//! rest (`hosted_runtimes::domain::image_upgrade`).
+//! rest (`hosted_runtimes::domain::image_upgrade`). Without `--computers`
+//! the upgrade only stages the image and builds its goldens on every
+//! admitting host.
 //!
 //! ```sh
 //! image-upgrade start --environment dev --database-url-file db.url \
@@ -29,11 +31,13 @@ use hosted_runtimes::outbound::pg::PgComputerRepo;
 use rootcause::Report;
 use serde::Deserialize;
 
-/// Where to roll out. Production is not a choice: its rollouts need their
-/// own approval.
-#[derive(Debug, Clone, Copy, ValueEnum)]
+/// Where the database URL points, named in the output so the log shows
+/// which environment a rollout changed.
+#[derive(Debug, Clone, Copy, ValueEnum, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 enum Environment {
     Dev,
+    Prod,
 }
 
 #[derive(Parser)]
@@ -52,8 +56,9 @@ enum Command {
         /// "bytes"}, "url"}]}`, the build job's manifest.
         #[arg(long)]
         manifest: PathBuf,
-        /// Computer ids, comma-separated, in the order they move.
-        #[arg(long, value_delimiter = ',', required = true)]
+        /// Computer ids, comma-separated, in the order they move; none
+        /// only stages the image and its goldens.
+        #[arg(long, value_delimiter = ',')]
         computers: Vec<ComputerId>,
         #[arg(long, default_value_t = 1)]
         batch_size: u8,
@@ -122,8 +127,9 @@ async fn main() -> Result<(), Report> {
             let upgrade = start_image_upgrade(&repo, &request, chrono::Utc::now())
                 .await?
                 .map_err(|refused| rootcause::report!("the upgrade cannot start: {refused}"))?;
+            let environment: &'static str = target.environment.into();
             eprintln!(
-                "started image upgrade {} of {} on {} computers",
+                "started image upgrade {} of {} in {environment} on {} computers",
                 upgrade.id,
                 upgrade.image,
                 request.computers.len()
@@ -166,7 +172,6 @@ async fn main() -> Result<(), Report> {
 }
 
 async fn repo(target: &Target) -> Result<PgComputerRepo, Report> {
-    let Environment::Dev = target.environment;
     let url = std::fs::read_to_string(&target.database_url_file)?;
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(2)

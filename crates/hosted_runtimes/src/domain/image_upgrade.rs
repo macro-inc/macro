@@ -552,8 +552,8 @@ pub enum StartUpgradeError {
     /// The files are not the three, once each.
     #[error(transparent)]
     Files(#[from] InvalidImageFiles),
-    /// No computers, too many, or one named twice.
-    #[error("an upgrade names 1 to {MAX_COMPUTERS} distinct computers")]
+    /// Too many computers, or one named twice.
+    #[error("an upgrade names at most {MAX_COMPUTERS} distinct computers")]
     Computers,
     /// Batch size outside 1..=[`MAX_BATCH_SIZE`].
     #[error("the batch size is 1 to {MAX_BATCH_SIZE}")]
@@ -584,10 +584,7 @@ impl NewImageUpgrade {
         let mut computers = self.computers.clone();
         computers.sort_unstable_by_key(|id| id.as_uuid());
         computers.dedup();
-        if computers.is_empty()
-            || computers.len() > MAX_COMPUTERS
-            || computers.len() != self.computers.len()
-        {
+        if computers.len() > MAX_COMPUTERS || computers.len() != self.computers.len() {
             return Err(StartUpgradeError::Computers);
         }
         if !(1..=MAX_BATCH_SIZE).contains(&self.batch_size) {
