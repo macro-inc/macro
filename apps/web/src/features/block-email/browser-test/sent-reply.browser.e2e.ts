@@ -13,6 +13,17 @@ const replyBox = (page: Page) =>
   page.getByRole('textbox', { name: /^Reply( all)? — / });
 // Marked once opened, so a box that remounts shows as a new element.
 const boxInUse = (page: Page) => page.locator('[data-in-use]');
+/** The message whose card has the keyboard, and the newest message shown. */
+const cards = (page: Page) =>
+  page.evaluate(() => ({
+    focused:
+      document.activeElement?.closest<HTMLElement>('[data-message-body-id]')
+        ?.dataset.messageBodyId ?? null,
+    newest:
+      [...document.querySelectorAll<HTMLElement>('[data-message-body-id]')]
+        .filter((card) => !card.closest('[aria-hidden="true"]'))
+        .at(-1)?.dataset.messageBodyId ?? null,
+  }));
 
 /** Replies to the newest message and sends it before any draft save. */
 async function sendFirstReply(page: Page) {
@@ -37,6 +48,13 @@ test("a reply on a sent reply stays open when the server's copy replaces it", as
   page,
 }) => {
   await sendFirstReply(page);
+  // Nothing else is being typed, so the sent reply takes the keyboard.
+  await expect
+    .poll(async () => {
+      const { focused, newest } = await cards(page);
+      return focused !== null && focused === newest;
+    })
+    .toBe(true);
   await replyToSentReply(page, 'Second');
 
   await page.evaluate(() => window.deliverSend('server-copy'));

@@ -646,6 +646,7 @@ describe('a reply opened at the bottom of the thread', () => {
     setSent([['local']]);
     open.setSnapshot(thread([...read, message('local')]));
     open.state.messages.setBottomReplyOpen(true);
+    open.state.messages.setFocused('local');
     const card = open.state.messages.cardKey(message('local'));
 
     // The reply's draft can answer the server's id before its copy shows.
@@ -662,6 +663,7 @@ describe('a reply opened at the bottom of the thread', () => {
     open.setSnapshot(thread([...read, message('server'), draft]));
     expect(open.state.messages.cardKey(message('server'))).toBe(card);
     expect(open.state.messages.bottomReplyOpen()).toBe(true);
+    expect(open.state.messages.focusedId()).toBe('server');
     // The phone's full-screen reply finds its message the same way.
     expect(open.state.messages.sameMessage('local', 'server')).toBe(true);
     expect(open.state.drafts.getDraftForMessage('server')?.db_id).toBe(
@@ -670,6 +672,48 @@ describe('a reply opened at the bottom of the thread', () => {
 
     open.state.drafts.deleteDraftForMessage('local');
     expect(open.state.drafts.getDraftForMessage('server')).toBeUndefined();
+  });
+
+  it('gives each copy of one send a card while both show, and the copy shown first keeps its own', () => {
+    const [sent, setSent] = createSignal<readonly (readonly string[])[]>([]);
+    const read = [message('a'), message('b')];
+    const open = openThread(thread(read), sent);
+    setSent([['z-local']]);
+    open.setSnapshot(thread([...read, message('z-local')]));
+    const card = open.state.messages.cardKey(message('z-local'));
+
+    // Sent in the same second, the server's copy sorts first by id.
+    setSent([['z-local', 'a-server']]);
+    open.setSnapshot(
+      thread([...read, message('z-local'), message('a-server')])
+    );
+    const keys = open.state.messages
+      .list()
+      .map((shown) => open.state.messages.cardKey(shown));
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(open.state.messages.cardKey(message('z-local'))).toBe(card);
+
+    open.setSnapshot(thread([...read, message('a-server')]));
+    expect(open.state.messages.cardKey(message('a-server'))).toBe(card);
+  });
+
+  it('keeps one card for a reply undone and sent again', () => {
+    const [sent, setSent] = createSignal<readonly (readonly string[])[]>([]);
+    const read = [message('a'), message('b')];
+    const open = openThread(thread(read), sent);
+    setSent([['local', 'resolved']]);
+    open.setSnapshot(thread([...read, message('local')]));
+    open.state.messages.setBottomReplyOpen(true);
+    const card = open.state.messages.cardKey(message('local'));
+
+    setSent([
+      ['local', 'resolved'],
+      ['resolved', 'server'],
+    ]);
+    open.setSnapshot(thread([...read, message('server')]));
+    expect(open.state.messages.cardKey(message('server'))).toBe(card);
+    expect(open.state.messages.sameMessage('local', 'server')).toBe(true);
+    expect(open.state.messages.bottomReplyOpen()).toBe(true);
   });
 
   it('forgets its replies when closed while another thread loads, so the thread reopens without them', () => {

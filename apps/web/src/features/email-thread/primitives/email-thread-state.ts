@@ -263,8 +263,21 @@ export function createEmailThreadState(
     ids: readonly string[] | undefined,
     message: OpenTargetMessage
   ) => !!message.db_id && !!ids?.includes(message.db_id);
+  // Every id one message has had across this device's sends: a send undone
+  // and sent again shares an id with the first.
+  const sendGroups = createMemo(() => {
+    const groups = new Map<string, readonly string[]>();
+    for (const send of threadContext.source.sends?.() ?? []) {
+      const ids = new Set(send);
+      for (const id of send)
+        for (const other of groups.get(id) ?? []) ids.add(other);
+      const group = [...ids];
+      for (const id of group) groups.set(id, group);
+    }
+    return groups;
+  });
   const sendIds = (id: string): readonly string[] =>
-    threadContext.source.sends?.().find((send) => send.includes(id)) ?? [id];
+    sendGroups().get(id) ?? [id];
   const sendKey = (id: string) => {
     const ids = sendIds(id);
     if (ids.length === 1) return id;
@@ -275,14 +288,19 @@ export function createEmailThreadState(
   };
   const cardKeys = createMemo(() => {
     const keys = new Map<string, string>();
-    const taken = new Set<string>();
-    for (const message of selected()?.filtered ?? []) {
-      if (!message.db_id) continue;
-      const key = sendKey(message.db_id);
-      // Should both copies of one send show, each keeps a card of its own.
-      const kept = taken.has(key) ? message.db_id : key;
+    const ids = (selected()?.filtered ?? []).flatMap((message) =>
+      message.db_id ? [message.db_id] : []
+    );
+    // Should both copies of one send show, the copy under the shared key
+    // keeps it and the other keeps a card of its own.
+    for (const id of ids) if (sendKey(id) === id) keys.set(id, id);
+    const taken = new Set(keys.values());
+    for (const id of ids) {
+      if (keys.has(id)) continue;
+      const key = sendKey(id);
+      const kept = taken.has(key) ? `${key}:${id}` : key;
       taken.add(kept);
-      keys.set(message.db_id, kept);
+      keys.set(id, kept);
     }
     return keys;
   });
@@ -292,6 +310,13 @@ export function createEmailThreadState(
   ) => !!a && !!b && (a === b || sendKey(a) === sendKey(b));
   const [isScrollingToMessage, setIsScrollingToMessage] = createSignal(false);
   const [focusedMessageId, setFocusedMessageId] = createSignal<string>();
+  // A focused sent reply stays focused when the server's copy takes its place.
+  const focusedId = createMemo(() => {
+    const id = focusedMessageId();
+    const shown = selected()?.filtered ?? [];
+    if (!id || shown.some((message) => message.db_id === id)) return id;
+    return shown.find((message) => sameMessage(message.db_id, id))?.db_id ?? id;
+  });
   const [hiddenChipFocused, setHiddenChipFocused] = createSignal(false);
   const [hoveredStop, setHoveredStop] = createSignal<HoveredThreadStop>();
   const [replyingToMessageId, setReplyingToMessageId] = createSignal<string>();
@@ -487,7 +512,7 @@ export function createEmailThreadState(
     },
     drafts,
     messages: {
-      focusedId: focusedMessageId,
+      focusedId,
       setFocused,
       hiddenChipFocused,
       setHiddenChipFocused,
