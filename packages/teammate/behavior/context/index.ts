@@ -40,11 +40,26 @@ import {
   owner as mcpOwner,
   routes as mcpRoutes,
   outsideWake,
+  ownConfigDirectory,
+  ownConfigFile,
+  ownLocalRoute,
 } from '../capabilities/mcp/config.ts';
 import { gate } from '../capabilities/mcp/gate.ts';
 import type { ServerKind } from '../capabilities/mcp/guarded.ts';
 import { Apps, answer, harness } from '../capabilities/mcp/harness.ts';
+import { type ServerHost, serverHost } from '../capabilities/mcp/host.ts';
 import { heldCallLedger } from '../capabilities/mcp/ledger.ts';
+import {
+  authValue,
+  type OwnServer,
+  parseOwnServers,
+} from '../capabilities/mcp/own.ts';
+import { agentVault } from '../capabilities/secrets/context.ts';
+import {
+  headerPurpose,
+  ItemKind,
+  selectorFor,
+} from '../capabilities/secrets/wire.ts';
 import {
   type Addresses,
   addresses as addressesFrom,
@@ -69,6 +84,7 @@ import {
 import { agentEnvironment } from './identity.ts';
 import { failuresLog, type Log, log as makeLog } from './log.ts';
 import { startRelay } from './relay.ts';
+import { startRemote } from './remote.ts';
 import { parseSettings } from './settings.ts';
 import type { Shell } from './shell.ts';
 import { timedOut } from './shell.ts';
@@ -78,6 +94,9 @@ import { trace, type WatchedRing, watchedRing } from './telemetry.ts';
 
 /** The credential holding the key of the agent's own Macro account. */
 export const macroKey = 'MACRO_API_KEY';
+
+/** The most items one vault search lists (`SEARCH_MAX_LIMIT` in crates/passwords). */
+const vaultSearchMax = 100;
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -451,6 +470,81 @@ export const base = (
   const served = new Map<string, (request: Request) => Promise<Response>>([
     [effectsRoute, ledger.serve],
   ]);
+  let ownHosted: ServerHost | undefined;
+  /**
+   * Hosts the agent's own remote MCP servers (`config/mcp.json`, read on
+   * every request) at the relay's /local/mcp-own/<name>/<rest>. A key one
+   * needs is disclosed from the vault into its header here, in the agent's
+   * process, when it connects.
+   */
+  const hostOwnServers = () => {
+    const ownPath = join(config.root, ownConfigDirectory, ownConfigFile);
+    const host = serverHost<OwnServer>({
+      kind: 'own',
+      catalog: async () =>
+        parseOwnServers(await disk.read(ownPath), ownPath).servers,
+      // The description is the agent's note: editing it keeps the session.
+      identity: ({ url, auth }) => ({ url, auth }),
+      start: startRemote((auth, serverUrl, wake) => {
+        // The disclosure is the wake's, so the vault's audit names it.
+        const vaulted = agentVault({ macro: macroClient, clock }, () => wake);
+        return authValue(
+          {
+            team: vaulted.team,
+            find: async (teamId, name) => {
+              const answer = await vaulted.search(teamId, {
+                query: name,
+                limit: vaultSearchMax,
+              });
+              if (answer.kind === 'refused')
+                throw new Error(`the vault refused: ${answer.code}`);
+              // An exact name beyond the first page would be missed: say so, never guess.
+              if (
+                answer.value.nextCursor !== null &&
+                !answer.value.items.some((hit) => hit.name === name)
+              )
+                throw new Error(
+                  `more than ${vaultSearchMax} vault items match "${name}": give the item a more distinct name`
+                );
+              return answer.value.items.map((hit) => ({
+                id: hit.id,
+                name: hit.name,
+                kind: hit.kind,
+                url: hit.url,
+                usable: hit.access.status === 'usable',
+              }));
+            },
+            disclose: async (teamId, itemId, kind, field) => {
+              const parsed = ItemKind.safeParse(kind);
+              const selector = parsed.success
+                ? selectorFor(parsed.data, field)
+                : undefined;
+              if (selector === undefined)
+                throw new Error(`a ${kind} item has no ${field}`);
+              const answer = await vaulted.disclose(teamId, itemId, {
+                selector,
+                why: headerPurpose,
+              });
+              if (answer.kind === 'refused')
+                throw new Error(`the vault refused: ${answer.code}`);
+              return answer.value.value;
+            },
+          },
+          auth,
+          serverUrl
+        );
+      }),
+      trace,
+    });
+    for (const wake of live) host.startWake(wake);
+    ownHosted = host;
+    served.set(ownLocalRoute, (request) => {
+      const [, , name = '', ...rest] = new URL(request.url).pathname
+        .split('/')
+        .filter((segment) => segment !== '');
+      return host.handle(request, name, rest.join('/'));
+    });
+  };
   // The wakes running now: only their ids count as a wake's for the caps.
   const live = new Set<string>();
   // The connected server's name, as the harness lists it, for the guards:
@@ -494,8 +588,9 @@ export const base = (
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
-        held(credentials, anthropicKeys).then((keys) =>
-          startRelay({
+        held(credentials, anthropicKeys).then((keys) => {
+          hostOwnServers();
+          return startRelay({
             targets: hosts,
             speech,
             brain,
@@ -519,8 +614,8 @@ export const base = (
               serverName: serverName(hosts['agent-harness'], apiKey),
               trace,
             }),
-          })
-        )
+          });
+        })
     );
     return relay;
   };
@@ -634,9 +729,12 @@ export const base = (
       relayed,
       wakeStarted: (wakeId) => {
         live.add(wakeId);
+        ownHosted?.startWake(wakeId);
       },
       wakeEnded: (wakeId) => {
         live.delete(wakeId);
+        // Closing the wake's sessions never throws (endWake catches each close).
+        void ownHosted?.endWake(wakeId);
       },
       effects: ledger,
     },

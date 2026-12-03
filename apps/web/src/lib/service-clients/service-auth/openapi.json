@@ -11208,17 +11208,87 @@
       },
       "TeamAgentMailbox": {
         "type": "object",
-        "description": "The agent's mailbox, if it has made one.",
+        "description": "The agent's mailbox, made when the agent is.",
+        "required": ["setup"],
         "properties": {
           "address": {
             "type": ["string", "null"],
-            "description": "Its email address; `null` until the agent first uses email."
+            "description": "Its email address; `null` while it is being made."
           },
           "notice": {
             "type": ["string", "null"],
             "description": "Set when a fake provider serves this deployment: no real mail moves."
+          },
+          "setup": {
+            "$ref": "#/components/schemas/TeamAgentMailboxSetup",
+            "description": "Where making it stands."
           }
         }
+      },
+      "TeamAgentMailboxFailure": {
+        "type": "string",
+        "description": "Why making an agent's mailbox failed.",
+        "enum": [
+          "mailbox_limit",
+          "provider_unavailable",
+          "rejected",
+          "key_refused",
+          "teammates_off",
+          "internal"
+        ]
+      },
+      "TeamAgentMailboxSetup": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The mailbox exists.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["ready"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It is being made; no attempt has failed yet.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["pending"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The last attempt failed; it is tried again at `retry_at`.",
+            "required": ["reason", "attempts", "retry_at", "state"],
+            "properties": {
+              "attempts": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Attempts so far.",
+                "minimum": 0
+              },
+              "reason": {
+                "$ref": "#/components/schemas/TeamAgentMailboxFailure",
+                "description": "Why."
+              },
+              "retry_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it is tried again."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["failed"]
+              }
+            }
+          }
+        ],
+        "description": "Where making the agent's mailbox stands."
       },
       "TeamAgentStatus": {
         "type": "string",

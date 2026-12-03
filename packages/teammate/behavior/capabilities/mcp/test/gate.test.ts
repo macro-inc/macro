@@ -321,3 +321,22 @@ test("a call the ledger couldn't record gives its place back", async () => {
   expect(await send()).toBeUndefined();
   expect((await send())?.status).toBe(403);
 });
+
+test("a call to one of the agent's own servers is gated as kind own, by its name", async () => {
+  const { check, disk } = rig();
+  const request = callRequest(
+    'local/mcp-own/docs/calls',
+    { tool: 'search', arguments: {} },
+    'wake-1'
+  );
+  expect(await check(request, segments(request))).toBeUndefined();
+  expect(await disk.read(ledgerFile)).toContain('wake-1');
+  const wrong = callRequest(
+    'local/mcp-own/docs/other',
+    { tool: 'search' },
+    'wake-1'
+  );
+  expect((await check(wrong, segments(wrong)))?.status).toBe(404);
+  const listing = new Request('http://127.0.0.1:4000/local/mcp-own/docs/tools');
+  expect(await check(listing, segments(listing))).toBeUndefined();
+});

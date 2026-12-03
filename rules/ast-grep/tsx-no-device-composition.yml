@@ -23,6 +23,9 @@ ignores:
   # A mobile view may branch on isMobile() / mobile: for phone versus tablet.
   - apps/web/src/**/views/mobile/**
   # Entries: the one device switch of each split view.
+  - apps/web/src/features/templates/template-selector.tsx
+  - apps/web/src/features/templates/template-date-editor.tsx
+  - apps/web/src/features/templates/template-delete-action.tsx
   - apps/web/src/features/agent-creator/agent-creator-view.tsx
   - apps/web/src/features/agent-screen/route-views.tsx
   - apps/web/src/features/teammate-sidebar/teammate-sidebar-panel.tsx

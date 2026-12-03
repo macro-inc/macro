@@ -11,6 +11,7 @@ import type { Clock } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import type { Trace } from '../../agent/trace.ts';
 import { relayRefusalHeader } from '../../context/relay.ts';
+import { ownLocalRoute } from './config.ts';
 import {
   admit,
   badKey,
@@ -65,6 +66,7 @@ const under = (path: readonly string[], prefix: readonly string[]): boolean =>
   prefix.every((segment, index) => path[index]?.toLowerCase() === segment);
 
 const appsPrefix = ['agent-harness', 'teammates', 'me', 'connected-apps'];
+const ownPrefix = ['local', ownLocalRoute];
 
 /** An error's kind, for a span: never its message, which may quote the far side. */
 const errorKind = (error: unknown): string =>
@@ -105,10 +107,14 @@ export const gateCall = async (
       }
       span.set('mcp.tool.name', body.data.tool);
       // The guards need the name (a mail server added by URL has only an id
-      // for a key), so a call whose server can't be named doesn't go.
+      // for a key), so a call whose server can't be named doesn't go. An own
+      // server's name is its key in the agent's config/mcp.json.
       let found: string | undefined;
       try {
-        found = await ports.serverName(server.kind, server.key);
+        found =
+          server.kind === 'own'
+            ? server.key
+            : await ports.serverName(server.kind, server.key);
       } catch (error) {
         span.set('mcp.outcome', 'upstream_failed');
         span.set('mcp.server_name.error', errorKind(error));
@@ -142,7 +148,7 @@ export const gateCall = async (
     request.headers.get('traceparent') ?? undefined
   );
 
-/** The relay's gate: connected-app calls checked, other writes under `connected-apps` refused. */
+/** The relay's gate: connected-app and own-server calls checked, other writes under `connected-apps` refused. */
 export const gate =
   (ports: GatePorts) =>
   async (
@@ -151,6 +157,17 @@ export const gate =
   ): Promise<Response | undefined> => {
     // Compared decoded, so an escaped segment is the segment it spells.
     const path = raw.map(decoded);
+    // The agent's own servers, hosted by its process: calls are checked like any.
+    if (path[0] === ownPrefix[0] && path[1] === ownPrefix[1]) {
+      const [, , name, last, ...more] = path;
+      if (request.method !== 'POST') return undefined;
+      if (name === undefined || last !== 'calls' || more.length > 0)
+        return refused(
+          404,
+          'an own server takes calls at local/mcp-own/<name>/calls'
+        );
+      return gateCall(ports, request, { kind: 'own', key: name });
+    }
     if (
       !path.some((segment) => segment?.toLowerCase().includes('connected-apps'))
     )

@@ -46,9 +46,10 @@ the gateway `/email` prefix.
   `DEADSIMPLE_API_KEY` and `DEADSIMPLE_WEBHOOK_SECRET` are required; local
   stacks get the fake vendor's key, secret and URL. Startup in dev and prod
   fails unless the provider's webhook to this email_service exists
-  (`ensure_webhook`), and turns it back on if the provider turned it off. A
-  mailbox follows its agent creator's `enable-agent-teammates`
-  (`agent_credentials`), so
+  (`ensure_webhook`), and turns it back on if the provider turned it off. The
+  reconciler (`spawn_reconciler`) makes every seated agent's mailbox and
+  releases unseated agents' ones. A mailbox follows its agent creator's
+  `enable-agent-teammates` (`agent_credentials`), so
   without `POSTHOG_API_KEY` every agent mailbox call answers `not_an_agent`.
 
 - `src/pubsub/`: SQS pubsub workers, one module per concern — `inbox_sync`,

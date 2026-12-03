@@ -305,6 +305,7 @@ fn soup_interface_exposes_the_complete_shared_entity_contract() {
         "frecencyScore",
         "cacheProjection",
         "activity",
+        "shareProvenance",
     ] {
         assert!(
             entity.fields.contains_key(shared_field),
@@ -344,6 +345,7 @@ fn soup_interface_exposes_the_complete_shared_entity_contract() {
         "notifications",
         "cacheProjection",
         "activity",
+        "shareProvenance",
     ] {
         assert!(
             document.fields.contains_key(shared_field),

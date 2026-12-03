@@ -100,6 +100,10 @@ impl IntoResponse for AgentMailboxHttpError {
                 tracing::error!(error = ?report, "agent mailbox request failed");
                 "internal error".to_owned()
             }
+            AgentMailboxError::KeyRefused => {
+                tracing::error!("the mail provider refused Macro's key");
+                "internal error".to_owned()
+            }
             other => other.to_string(),
         };
         answer(status, code, message)
@@ -179,6 +183,8 @@ where
 /// The internal routes, keyed by the agent's user id. The parameter is named
 /// `user_id` so request spans redact it: it carries an email.
 ///
+/// - `PUT /user/{user_id}` — make the agent's mailbox now (its invite); a
+///   failure is recorded and retried in the background.
 /// - `DELETE /user/{user_id}` — delete the agent's mailbox and its mail. Safe
 ///   to repeat.
 /// - `GET /user/{user_id}`, `GET /user/{user_id}/messages`,
@@ -196,7 +202,9 @@ where
     Router::new()
         .route(
             "/user/{user_id}",
-            delete(release::<Service, Auth>).get(get_existing_mailbox::<Service, Auth>),
+            delete(release::<Service, Auth>)
+                .put(provision::<Service, Auth>)
+                .get(get_existing_mailbox::<Service, Auth>),
         )
         .route(
             "/user/{user_id}/messages",
@@ -473,6 +481,30 @@ pub async fn release<Service: AgentMailboxUseCases, Auth: MacroAuthorizationServ
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Make the agent's mailbox now. A failure is recorded and retried in the
+/// background; the caller only logs it.
+#[utoipa::path(
+    put,
+    tag = "Agent mailbox (internal)",
+    path = "/internal/agent-mailboxes/user/{user_id}",
+    operation_id = "provision_agent_mailbox",
+    params(("user_id" = String, Path)),
+    responses(
+        (status = 204),
+        (status = 503, body = AgentMailboxErrorBody, description = "Not made yet; retried in the background")
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn provision<Service: AgentMailboxUseCases, Auth: MacroAuthorizationService>(
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    State(state): State<AgentMailboxRouterState<Service, Auth>>,
+    Path(user_id): Path<String>,
+) -> Result<StatusCode, AgentMailboxHttpError> {
+    let agent = agent_path(&user_id)?;
+    state.service.provision(&agent).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 /// The agent's mailbox as it stands, without making one: 404 until the agent
 /// first uses it. For team_agents only.
 #[utoipa::path(
@@ -496,7 +528,8 @@ pub async fn get_existing_mailbox<
 ) -> Result<Json<ExistingAgentMailboxResponse>, AgentMailboxHttpError> {
     let agent = agent_path(&user_id)?;
     let address = state.service.existing_address(&agent).await?;
-    Ok(Json(address.into()))
+    let setup = state.service.setup(&agent).await?;
+    Ok(Json(ExistingAgentMailboxResponse::new(address, setup)))
 }
 
 /// A page of the agent's messages, newest first; empty while it has no

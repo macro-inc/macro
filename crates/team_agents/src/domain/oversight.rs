@@ -23,15 +23,60 @@ mod test;
 /// Longest message preview, in characters.
 pub const PREVIEW_CHARS: usize = 160;
 
-/// The agent's mailbox, if it has made one.
+/// The agent's mailbox, made when the agent is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
 pub struct TeamAgentMailbox {
-    /// Its email address; `null` until the agent first uses email.
+    /// Its email address; `null` while it is being made.
     pub address: Option<String>,
     /// Set when a fake provider serves this deployment: no real mail moves.
     pub notice: Option<String>,
+    /// Where making it stands.
+    pub setup: TeamAgentMailboxSetup,
+}
+
+/// Where making the agent's mailbox stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(
+    tag = "state",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum TeamAgentMailboxSetup {
+    /// The mailbox exists.
+    Ready,
+    /// It is being made; no attempt has failed yet.
+    Pending,
+    /// The last attempt failed; it is tried again at `retry_at`.
+    Failed {
+        /// Why.
+        reason: TeamAgentMailboxFailure,
+        /// Attempts so far.
+        attempts: u32,
+        /// When it is tried again.
+        retry_at: DateTime<Utc>,
+    },
+}
+
+/// Why making an agent's mailbox failed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum TeamAgentMailboxFailure {
+    /// The mail provider account has no mailbox left.
+    MailboxLimit,
+    /// The mail provider could not be reached or failed.
+    ProviderUnavailable,
+    /// The mail provider refused the request.
+    Rejected,
+    /// The mail provider refused Macro's key.
+    KeyRefused,
+    /// Agent teammates are off for the agent's creator.
+    TeammatesOff,
+    /// Macro failed.
+    Internal,
 }
 
 /// Whether a message came in or went out.
