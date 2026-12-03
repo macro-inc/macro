@@ -43,6 +43,9 @@ export function createPrStackNavigation(options: {
       setOpening(item.id);
       try {
         id = ref ? await options.resolve(ref) : undefined;
+      } catch {
+        if (current()) options.unavailable();
+        return;
       } finally {
         if (active && generation === request) setOpening(undefined);
       }

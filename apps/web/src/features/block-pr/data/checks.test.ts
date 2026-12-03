@@ -299,6 +299,51 @@ describe('stack navigation', () => {
     }
   });
 
+  it.each(['active', 'account change', 'unmount'] as const)(
+    'handles a failed provider lookup while %s',
+    async (lifetime) => {
+      let failures = 0;
+      const rejectors: ((error: Error) => void)[] = [];
+      const [account, setAccount] = createSignal('first-account');
+      const { navigation, dispose } = createRoot((dispose) => ({
+        dispose,
+        navigation: createPrStackNavigation({
+          page: () => ({
+            id: 'current-pr',
+            prRef: { owner: 'example', repo: 'repo', number: 1 },
+          }),
+          account,
+          resolve: () => new Promise((_, reject) => rejectors.push(reject)),
+          open: () => {
+            throw new Error('Failed lookups cannot navigate');
+          },
+          unavailable: () => {
+            failures += 1;
+          },
+        }),
+      }));
+      try {
+        const pending = navigation.open({
+          id: 'provider:2',
+          title: 'Provider',
+          status: 'open',
+          number: 2,
+        });
+        if (lifetime === 'account change') setAccount('next-account');
+        if (lifetime === 'unmount') dispose();
+        const reject = rejectors[0];
+        if (!reject) throw new Error('Expected an outstanding lookup');
+        reject(new Error('Lookup failed'));
+        await expect(pending).resolves.toBeUndefined();
+        expect(failures).toBe(lifetime === 'active' ? 1 : 0);
+        if (lifetime !== 'unmount')
+          expect(navigation.opening()).toBeUndefined();
+      } finally {
+        dispose();
+      }
+    }
+  );
+
   it.each(['newer selection', 'account change', 'unmount'] as const)(
     'does not open a late provider result after %s',
     async (change) => {
