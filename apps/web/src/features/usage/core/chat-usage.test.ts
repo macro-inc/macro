@@ -1,4 +1,7 @@
-import type { AiUsageSnapshot } from '@service-auth/ai-billing-types';
+import type {
+  AiAutoReloadSnapshot,
+  AiUsageSnapshot,
+} from '@service-auth/ai-billing-types';
 import { describe, expect, it } from 'vitest';
 import { chatUsage } from './chat-usage';
 
@@ -21,6 +24,22 @@ const snapshot: AiUsageSnapshot = {
   uncovered_cents: 0,
   remaining_cents: 600,
 };
+
+const RELOAD: AiAutoReloadSnapshot = {
+  minimum_balance_cents: 500,
+  target_balance_cents: 2_500,
+  monthly_spend_limit_cents: 10_000,
+  monthly_budget: {
+    committed_cents: 2_000,
+    resets_at: '2027-01-01T00:00:00Z',
+    limit_reached: false,
+  },
+  suspended: false,
+  active: true,
+};
+
+// The allowance is spent and a small balance is left.
+const SPENT = { ...snapshot, used_cents: 1_000, remaining_cents: 100 };
 
 describe('chatUsage', () => {
   it('shows the monthly limit Settings shows, and nothing when unmetered', () => {
@@ -51,6 +70,51 @@ describe('chatUsage', () => {
         remaining_cents: 2_000,
       })
     ).toMatchObject({ percent: 100, level: 'ok' });
+  });
+
+  it('trusts automatic reload to keep a small balance going, until its monthly limit', () => {
+    expect(chatUsage(SPENT)?.level).toBe('low');
+    expect(chatUsage({ ...SPENT, auto_reload: RELOAD })?.level).toBe('ok');
+    expect(
+      chatUsage({
+        ...SPENT,
+        auto_reload: {
+          ...RELOAD,
+          monthly_budget: {
+            committed_cents: 10_000,
+            resets_at: '2027-01-01T00:00:00Z',
+            limit_reached: true,
+          },
+        },
+      })?.level
+    ).toBe('low');
+    expect(
+      chatUsage({
+        ...SPENT,
+        remaining_cents: 0,
+        auto_reload: { ...RELOAD, active: false, suspended: true },
+        blocked_reason: 'overage_payment_failed',
+      })
+    ).toMatchObject({ level: 'out', outReason: 'payment-failed' });
+  });
+
+  it('says what gets a paid user going again, and a free user waits for the reset', () => {
+    expect(
+      chatUsage({
+        ...SPENT,
+        remaining_cents: 0,
+        blocked_reason: 'allowance_exhausted',
+      })?.outReason
+    ).toBe('add-credits');
+    expect(
+      chatUsage({
+        ...SPENT,
+        tier: 'free',
+        remaining_cents: 0,
+        blocked_reason: 'free_allowance_exhausted',
+      })?.outReason
+    ).toBe('resets');
+    expect(chatUsage(snapshot)?.outReason).toBeUndefined();
   });
 
   it('is out when the gate blocks or nothing is left', () => {

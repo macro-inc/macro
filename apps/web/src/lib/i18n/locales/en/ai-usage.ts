@@ -4,6 +4,10 @@ export default {
   meterResets: 'Resets {{date}}',
   meterOut: "You're out of AI usage",
   low: 'AI usage is running low · Resets {{date}}',
-  out: 'Out of AI usage until {{date}}',
+  lowUndated: 'AI usage is running low',
+  outResets: 'Out of AI usage until {{date}}',
+  outUndated: 'Out of AI usage',
+  outAddCredits: 'Out of AI usage · Add credits to keep going',
+  outPaymentFailed: 'AI usage paused · A payment failed',
   viewUsage: 'View usage',
 };

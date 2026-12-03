@@ -1,17 +1,7 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { Button, cn } from '@ui';
 import { match } from 'ts-pattern';
-import type { ChatUsage } from '../core/chat-usage';
-
-/** The allowance's reset day, `Jan 1`, in the interface language. */
-export function formatUsageReset(periodEnd: string): string | undefined {
-  const date = new Date(periodEnd);
-  if (Number.isNaN(date.getTime())) return;
-  return new Intl.DateTimeFormat(formatLocale(), {
-    month: 'short',
-    day: 'numeric',
-  }).format(date);
-}
+import { type ChatUsage, formatUsageReset } from '../core/chat-usage';
 
 /**
  * A small ring in a composer's controls that fills as the month's AI is used,
@@ -28,7 +18,7 @@ export function ChatUsageMeter(props: {
       ? t('aiUsage.meterOut')
       : t('aiUsage.meterLabel', { percent: percent() });
   const tooltip = () => {
-    const reset = formatUsageReset(props.usage.periodEnd);
+    const reset = formatUsageReset(props.usage.periodEnd, formatLocale());
     return reset
       ? `${label()} · ${t('aiUsage.meterResets', { date: reset })}`
       : label();

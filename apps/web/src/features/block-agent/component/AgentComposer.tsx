@@ -204,7 +204,6 @@ export function AgentComposer(props: {
       resuming()
     );
   };
-  const usage = createChatUsage({ busy });
   // The runtime is gone and the user has asked it for something anyway, so
   // the service is bringing its sandbox back before it can deliver. There is
   // no signal for this on the wire; it is the one honest inference from a
@@ -215,6 +214,8 @@ export function AgentComposer(props: {
     turn() === 'disconnected' &&
     messages().some((message) => message.pending) &&
     !hasPendingStop(messages());
+  // Usage is read again when each reply ends.
+  const usage = createChatUsage({ busy });
 
   const pendingPermissions = () =>
     interactions.pending().filter((request) => request.kind === 'permission');
@@ -415,7 +416,7 @@ export function AgentComposer(props: {
         }}
         registerQuoteInsert={registerQuoteInsert}
         modelControl={
-          <div class="flex min-w-0 items-center gap-[3.75px]">
+          <div class="flex min-w-0 items-center gap-1">
             {usage.meter()}
             <div class="min-w-0">
               <UnifiedModelSelector

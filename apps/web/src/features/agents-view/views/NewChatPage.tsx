@@ -849,7 +849,15 @@ export function NewChatPage(props: {
   );
 
   return (
-    <Show when={!props.compact} fallback={composer()}>
+    <Show
+      when={!props.compact}
+      fallback={
+        <>
+          {usage.notice(true)}
+          {composer()}
+        </>
+      }
+    >
       <section class="page newchat" data-active aria-label="New conversation">
         <div ref={tourTarget(AGENTS_TOUR.composer)} class="col">
           <div class="greeting">

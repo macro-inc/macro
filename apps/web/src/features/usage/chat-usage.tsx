@@ -44,9 +44,12 @@ export function createChatUsage(options?: { busy?: () => boolean }) {
         {(value) => <ChatUsageMeter usage={value()} onOpen={open} />}
       </Show>
     ),
-    notice: () => (
+    /** `floating` for a composer that floats over content (the phone pill). */
+    notice: (floating?: boolean) => (
       <Show when={usage()}>
-        {(value) => <ChatUsageNotice usage={value()} onOpen={open} />}
+        {(value) => (
+          <ChatUsageNotice usage={value()} onOpen={open} floating={floating} />
+        )}
       </Show>
     ),
   };

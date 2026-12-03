@@ -26,6 +26,7 @@ import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import { buildAgentRoster } from '../core/roster';
 import { NewChatPage, type StartConversation } from '../views/NewChatPage';
+import { seedAiUsage } from './usage-fixture';
 import '../agents-view.css';
 
 const PEOPLE: UserItem[] = [
@@ -83,6 +84,8 @@ const ROSTER = buildAgentRoster({
 // `?compact` mounts the phone's floating accessory composer, as the Agents
 // view does on touch; otherwise the full new-conversation page.
 const COMPACT = new URLSearchParams(location.search).has('compact');
+// `?usage=low` or `?usage=out` shows AI usage running low or out.
+const USAGE = new URLSearchParams(location.search).get('usage');
 
 /** The Agents page's new-conversation composer, with a log of what it starts. */
 function Fixture() {
@@ -128,6 +131,7 @@ if (!root) throw new Error('Fixture root missing');
 // there for the mention chips to read; the outer provider shares it.
 client.setDefaultOptions({ queries: { retry: false } });
 // Model catalogs load only for a signed-in viewer; the tests answer them.
+if (USAGE) seedAiUsage(client, USAGE);
 client.setQueryData(authKeys.userInfo.queryKey, {
   id: 'macro|viewer@example.com',
   email: 'viewer@example.com',

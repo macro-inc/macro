@@ -133,3 +133,27 @@ for (const composer of COMPOSERS.slice(0, 2)) {
     }
   });
 }
+
+// The new-conversation composer (Home and the Agents page; the phone's
+// floating accessory composer on touch) warns the same way.
+test('the new-conversation composer shows AI usage running low', async ({
+  page,
+}, info) => {
+  test.setTimeout(90_000);
+  await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) =>
+    route.fulfill({ status: 404, json: {} })
+  );
+  const touch = info.project.name !== 'desktop';
+  await page.goto(touch ? '/?compact&usage=low' : '/?usage=low');
+  const notice = page.getByTestId('chat-usage-notice');
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('AI usage is running low');
+  // Touch shows the composer's controls once the editor has had focus.
+  await page.getByRole('textbox').first().click();
+  await expect(
+    page.getByRole('button', { name: /^AI usage: 85% of this month used/ })
+  ).toBeVisible();
+  await page.screenshot({
+    path: info.outputPath(`usage-low-new-chat-${info.project.name}.png`),
+  });
+});
