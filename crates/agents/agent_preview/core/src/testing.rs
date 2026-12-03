@@ -93,7 +93,7 @@ pub fn fixture_with(
             .success()
     );
     let key =
-        russh::keys::PrivateKey::from_openssh(&std::fs::read_to_string(path).unwrap()).unwrap();
+        russh::keys::PrivateKey::from_openssh(std::fs::read_to_string(path).unwrap()).unwrap();
     let store = Arc::new(repository::MemoryRepository::default());
     let authority = Arc::new(TestAuthority(AtomicBool::new(true), store.clone()));
     let mut settings = Settings {

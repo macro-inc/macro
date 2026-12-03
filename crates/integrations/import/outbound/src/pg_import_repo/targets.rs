@@ -328,7 +328,7 @@ async fn reservation(
     tx: &mut Transaction<'_, Postgres>,
     key: &ImportTargetKey,
 ) -> Result<Option<ReservationRow>> {
-    Ok(sqlx::query_as!(
+    sqlx::query_as!(
         ReservationRow,
         r#"
         SELECT candidate_channel_id, state FROM import_target_reservation
@@ -340,7 +340,7 @@ async fn reservation(
     )
     .fetch_optional(&mut **tx)
     .await
-    .map_err(map_sqlx_error)?)
+    .map_err(map_sqlx_error)
 }
 
 async fn validate_channel(

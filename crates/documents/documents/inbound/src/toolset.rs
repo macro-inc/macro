@@ -209,6 +209,7 @@ impl<
 > DocumentToolContext<DSvc, ESvc, EDSvc, Adapters>
 {
     /// Create a new document tool context
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         service: DSvc,
         entity_access_service: ESvc,

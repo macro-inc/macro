@@ -104,8 +104,7 @@ impl PreviewRepository for MemoryRepository {
             .get(&hash)
             .cloned()
             .ok_or(PreviewError::Denied)?;
-        if k != "ssh" || c.expires <= now() || !d.replicas.get(&r).is_some_and(|(_, e)| *e > now())
-        {
+        if k != "ssh" || c.expires <= now() || d.replicas.get(&r).is_none_or(|(_, e)| *e <= now()) {
             return Err(PreviewError::Denied);
         }
         d.credentials.remove(&hash);

@@ -18,5 +18,5 @@ pub use external_chat_inbound as inbound;
 pub use external_chat_outbound as outbound;
 
 /// `NOTIFY` channels and payloads DSS listens on.
-#[cfg(any(feature = "outbound"))]
+#[cfg(feature = "outbound")]
 pub use external_chat_outbound::signals;
