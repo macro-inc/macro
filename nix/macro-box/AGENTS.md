@@ -186,7 +186,12 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   (`setpriv`; a symlink macro plants can't make root read or write through
   it), refuses one over 64 KiB whole (macrod refuses to stage one), installs
   it as `/var/lib/macrod/agent.env` (0600, macro) and removes what it
-  claimed; one staged meanwhile keeps the inbox's name and is installed
+  claimed. The computer's browser network key (`MACRO_BROWSER_NETWORK_KEY`)
+  never goes into agent.env: with `OVERRIDE_AGENT_HARNESS_SERVICE_URL` and
+  `MACRO_GATEWAY` it goes first to `/var/lib/macrod/browser-network.env`
+  (root's, 0600), which only `macro-agent-browser-net` loads; an
+  environment without one removes that file. The agent's sandbox masks the
+  inbox, where the staged environment holds the key until it is installed; one staged meanwhile keeps the inbox's name and is installed
   next (the path unit watches `PathChanged` and `PathExists`, so one staged
   after the last claim still starts it; the unit times out after 30 s, so a
   FIFO can't hold it). The agent's own path unit then starts it.
@@ -285,8 +290,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
   at a quiet point. Four parts:
   - `macro-agent-browser-net` (`files/agent-browser-net`, long-running,
     `Type=notify`) runs as the system user `macro-browser-net`, not the
-    agent's and not in its group, with `agent.env` as a credential (the
-    agent's key, `x-macro-user-api-key` from a header file), so the
+    agent's and not in its group, with `/var/lib/macrod/browser-network.env`
+    as its only credential (the computer's browser network key, sent as
+    `x-macro-browser-network-key` from a header file; the routes refuse the
+    agent's own Macro key, and the unit doesn't start without one), so the
     proxy's credentials stay out of the agent's reach: the leased setting,
     gost's config and socket and unsent failure reports are in
     `/run/macro-browser-net` (0700, that user's), and gost (`pkgs.gost`,
@@ -336,7 +343,8 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
       only after the fallback is published and gost stopped, so a report
       never delays it; each is kept as
       `/run/macro-browser-net/failed-<proxyId>-<generation>.json` and sent
-      every round until Macro answers 202, or dropped after an hour.
+      every round until Macro answers 202, or dropped after an hour, from
+      a process of its own, so a slow Macro never holds the loop.
     It falls back to direct, keeping the lease and stopping gost at once,
     on: a failed probe at the start or in a residential round
     (`probeFailed`); gost exiting outside its own stop, whatever its
@@ -345,7 +353,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
     the request was sent, checked every `POLL_SECONDS` whatever the
     network does) or no valid renewal past `LEASE_EXPIRY_SECONDS` (600;
     Macro releases after 15 min) on a residential IP (both `unreachable`,
-    `failure: expired`). Times are `/proc/uptime` (boot time: counts a
+    `failure: expired`); both hold whatever the loop is waiting on (a
+    renewal or a probe can take 30 s): a watchdog process stops gost the
+    moment the nearer one passes, and a candidate whose validity ran out
+    while it was probed is never published. Times are `/proc/uptime` (boot time: counts a
     suspend, never steps back with the wall clock). Each fallback journals
     one line, `browser network: direct fallback reason=<reason>
     failure=<category> id=<id>`; a first fetch that fails is an
@@ -392,9 +403,10 @@ image with systemd as PID 1 (for the dev-only DockerFleet).
     unreachable) and, when they differ, writes
     `/run/macro-agent/browser-network-switch`, journaling `browser
     network: switching to residential` / `to direct (no residential IP)` /
-    `to direct (<reason>)`. From residential to direct (gost is gone) it
-    asks at once; every other switch, so every one onto a residential IP,
-    waits for a quiet point: no file in `/run/macro-agent/browser-busy`
+    `to direct (<reason>)`. From residential it asks at once: to direct
+    (gost is gone) and to another country (gost already exits there, so
+    the time zone and locale must follow now). Every other switch, so
+    every one onto a residential IP from direct, waits for a quiet point: no file in `/run/macro-agent/browser-busy`
     (the teammate's busy marker, `MUPPET_BROWSER_BUSY_DIRECTORY`,
     `packages/teammate`'s `browser/busy.ts`) fresher than
     `BUSY_STALE_SECONDS` (120), looking every `BUSY_POLL_SECONDS` (10;

@@ -18,6 +18,11 @@ let
   user = config.users.users.macro;
   uid = toString user.uid;
   agentEnvironment = "/var/lib/macrod/agent.env";
+  # The browser network's own credential: the computer's browser network
+  # key and the two addresses it needs, split out of the agent's
+  # environment by macro-agent-apply (`_agent-inbox.nix`), root's and 0600,
+  # loaded only by macro-agent-browser-net.
+  browserNetworkCredential = "/var/lib/macrod/browser-network.env";
   # HOME for the agent: its git config is its own.
   home = "${user.home}/agent";
   workspace = "${home}/workspace";
@@ -334,6 +339,9 @@ let
     # No "-": the agent doesn't start rather than start without the mask.
     InaccessiblePaths = [
       screenState
+      # macrod's staging of the agent's environment, which holds the
+      # computer's browser network key until macro-agent-apply takes it out.
+      "-/run/macro-agent-inbox"
       # With no data disk, harnessd's state is outside the masked /home.
       "-${config.macro.box.harnessd.stateDirectory}"
     ];
@@ -877,7 +885,10 @@ in
         POLL_SECONDS = "5";
       };
       unitConfig = {
-        ConditionPathExists = agentEnvironment;
+        ConditionPathExists = [
+          agentEnvironment
+          browserNetworkCredential
+        ];
         StartLimitIntervalSec = 0;
       };
       serviceConfig = {
@@ -888,10 +899,10 @@ in
         User = browserNetUser;
         Group = browserNetUser;
         UMask = "0077";
-        LoadCredential = "agent.env:${agentEnvironment}";
+        LoadCredential = "browser-network.env:${browserNetworkCredential}";
         ExecStart = lib.concatStringsSep " " [
           (lib.getExe browserNet)
-          "%d/agent.env"
+          "%d/browser-network.env"
           browserNetPrivate
           browserNetworkPublished
           browserNetworkApplied
@@ -1024,7 +1035,10 @@ in
       description = "Watch the agent environment for the browser network";
       wantedBy = [ "multi-user.target" ];
       pathConfig = {
-        PathChanged = agentEnvironment;
+        PathChanged = [
+          agentEnvironment
+          browserNetworkCredential
+        ];
         Unit = "macro-agent-browser-network-restart.service";
       };
     };

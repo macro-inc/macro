@@ -1,7 +1,9 @@
 # Stand-ins for the VM test's browser network, one role per process:
 #
 # - `macro <port>`: Macro's agent harness service and any site. With the
-#   agent's key, against the setting in /run/test-browser-network.json
+#   computer's browser network key (any other credential, the agent's own
+#   Macro key among them, is a 403, logged as `refused key`), against the
+#   setting in /run/test-browser-network.json
 #   (direct, no residential IP, when absent):
 #   - GET /team_agents/me/browser_network answers the setting. A
 #     `validUntilEpoch` in it (the stand-in's own field) becomes
@@ -87,9 +89,10 @@ class Macro(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def authorized(self):
-        if self.headers.get("x-macro-user-api-key") == "mak_test":
+        if self.headers.get("x-macro-browser-network-key") == "mbn_test":
             return True
-        self.answer(401)
+        print("refused key", flush=True)
+        self.answer(403)
         return False
 
     def harness(self):

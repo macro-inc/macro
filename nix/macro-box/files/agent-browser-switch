@@ -7,9 +7,11 @@
 # It asks by writing <request>, which root's
 # `macro-agent-browser-switch.path` (`PathChanged`) answers by restarting
 # the browser; root reads nothing from it and never writes, renames or
-# removes it, so the agent can only restart its own browser. From
-# residential to direct (its forwarder is gone) it asks at once; any other
-# switch, and so every one onto a residential IP, waits until no use of
+# removes it, so the agent can only restart its own browser. From a
+# residential IP it asks at once: to direct (its forwarder is gone), and
+# to another country, whose exit already changed, so the browser's time
+# zone and locale must follow now. Any other switch, so every one onto a
+# residential IP from direct, waits until no use of
 # the browser holds a file in <busy> fresher than $BUSY_STALE_SECONDS (the
 # agent's browser capability marks them), looking every
 # $BUSY_POLL_SECONDS, and asks anyway after $BUSY_LIMIT_SECONDS (on
@@ -64,7 +66,7 @@ while true; do
     announced=
   elif [[ $want == "$requested" ]] && (($(date +%s) - requested_at < SWITCH_WAIT_SECONDS)); then
     : # Asked; root is restarting the browser.
-  elif [[ $(jq -r '.mode' <<<"$want") == residential || $(jq -r '.mode' <<<"$have") != residential ]] &&
+  elif [[ $(jq -r '.mode' <<<"$have") != residential ]] &&
     browser_busy && ((waited < BUSY_LIMIT_SECONDS)); then
     if [[ -z $announced ]]; then
       echo "browser network: $(describe "$want") when the browser is quiet"
