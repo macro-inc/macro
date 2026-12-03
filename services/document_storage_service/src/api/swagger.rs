@@ -465,6 +465,8 @@ use email_policy::EmailPolicySchemas;
         // bots
         bots::inbound::axum_router::create_agent_handler,
         bots::inbound::axum_router::list_agents_handler,
+        bots::inbound::axum_router::get_macro_agent_handler,
+        bots::inbound::axum_router::update_macro_agent_handler,
         bots::inbound::axum_router::update_agent_handler,
         bots::inbound::axum_router::patch_agent_handler,
         bots::inbound::axum_router::list_bots_handler,
@@ -1256,6 +1258,8 @@ use email_policy::EmailPolicySchemas;
             bots::domain::models::CreateAgentRequest,
             bots::domain::models::UpdateAgentRequest,
             bots::domain::models::PatchAgentRequest,
+            bots::domain::models::MacroAgentSettings,
+            bots::domain::models::UpdateMacroAgentRequest,
             bots::domain::models::AgentHarnessSelection,
             bots::domain::models::AgentChannelSelection,
             bots::domain::models::Bot,

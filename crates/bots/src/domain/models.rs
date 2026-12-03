@@ -456,6 +456,52 @@ pub struct UpdateAgentRequest {
     pub is_coding: bool,
 }
 
+/// The longest default instructions a team may give the Macro agent, in
+/// characters. Every turn of every Macro session on the team carries them.
+pub const MAX_MACRO_AGENT_INSTRUCTIONS_CHARS: usize = 20_000;
+
+/// The built-in Macro agent as the caller's team configured it. Macro is the
+/// registry's system bot, not a persisted agent: only its default
+/// instructions are the team's to set.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+pub struct MacroAgentSettings {
+    /// The caller's team, or `None` when they are on no team.
+    pub team_id: Option<Uuid>,
+    /// The team's default instructions for Macro, or `None` when it set none.
+    pub instructions: Option<String>,
+    /// Whether the caller may change them: any member of a team may.
+    pub editable: bool,
+    /// When the instructions were last saved.
+    pub updated_at: Option<DateTime<Utc>>,
+}
+
+/// A team's stored default instructions for the Macro agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamMacroAgentInstructions {
+    /// The instructions.
+    pub instructions: String,
+    /// When they were last saved.
+    pub updated_at: DateTime<Utc>,
+}
+
+/// A user's team and what it set for the Macro agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamMacroAgent {
+    /// The user's team.
+    pub team_id: Uuid,
+    /// The team's instructions, or `None` when it set none.
+    pub instructions: Option<TeamMacroAgentInstructions>,
+}
+
+/// Request to replace the team's default instructions for the Macro agent.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+pub struct UpdateMacroAgentRequest {
+    /// The new instructions. Empty (or only whitespace) clears them.
+    pub instructions: String,
+}
+
 #[cfg(test)]
 mod test;
 

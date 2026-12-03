@@ -2,6 +2,7 @@
 
 mod agent_dm;
 mod harness_agents;
+mod macro_agent;
 
 use super::{
     events::{BotCreatedMetadata, BotDeletedMetadata, BotMacroEvent, BotUpdatedMetadata},
@@ -10,8 +11,8 @@ use super::{
         BotChannel, BotChannelListCaller, BotId, BotKind, BotOwner, BotOwnerProfile, BotToken,
         BotTokenCandidate, CreateAgentRequest, CreateBotRequest, CreateBotTokenRequest,
         CreateChannelScopedBotRequest, CreateChannelScopedBotResponse, HarnessFacts, HarnessId,
-        MAX_BOT_OWNER_PROFILE_IDS, PatchAgentRequest, PatchBotRequest, ReplacedAgent,
-        UpdateAgentRequest,
+        MAX_BOT_OWNER_PROFILE_IDS, MacroAgentSettings, PatchAgentRequest, PatchBotRequest,
+        ReplacedAgent, UpdateAgentRequest, UpdateMacroAgentRequest,
     },
     ports::{BotError, BotRepo, BotService, HarnessRemoved, McpAppCatalog},
     tokens,
@@ -680,6 +681,21 @@ where
         validate_update_agent_request(&update)?;
         reject_unknown_mcp_apps(&self.mcp_apps, &update.mcp, agent.mcp.servers()).await?;
         self.replace_agent(caller, &current, update).await
+    }
+
+    async fn macro_agent(
+        &self,
+        caller: MacroUserIdStr<'static>,
+    ) -> Result<MacroAgentSettings, BotError> {
+        self.read_macro_agent(caller).await
+    }
+
+    async fn update_macro_agent(
+        &self,
+        caller: MacroUserIdStr<'static>,
+        req: UpdateMacroAgentRequest,
+    ) -> Result<MacroAgentSettings, BotError> {
+        self.write_macro_agent(caller, req).await
     }
 
     async fn list_agents(&self, caller: MacroUserIdStr<'static>) -> Result<Vec<Agent>, BotError> {
