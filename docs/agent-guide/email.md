@@ -860,7 +860,9 @@ Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
 afterward. If the retry misses too, the cache revalidates mounted queries. Each
-offline replayed trash write settles independently by thread.
+offline replayed trash write settles independently by thread. A selection of
+more than 32 threads goes as one mutation per 32, all queued at once: Trash 70
+threads, close the tab right away and reopen, and every one must end in Trash.
 A rejected thread keeps its state and other acknowledged threads stay in Trash.
 Returned and recovered rows update Inbox and other locally maintained Mail lists.
 Spam and Trash still get membership and their list-specific preview from the
