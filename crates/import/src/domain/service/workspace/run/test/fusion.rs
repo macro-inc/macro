@@ -327,8 +327,21 @@ async fn imports_the_tree_as_folders_and_files_and_a_rerun_adds_nothing(pool: Pg
     assert_eq!(drawing.status, ImportStatus::Discarded);
 
     // Again: what was imported stays imported, and nothing is downloaded or
-    // made twice.
-    import(&pool, writer.clone(), account.clone(), &owner, None).await;
+    // made twice. The new plan holds only the drawing it leaves out again,
+    // and never counts the earlier import's rows as its own.
+    let (replanned, _) = import(&pool, writer.clone(), account.clone(), &owner, None).await;
+    assert_eq!(
+        (
+            replanned.projects,
+            replanned.pages,
+            replanned.documents,
+            replanned.skip,
+            replanned.imported,
+            replanned.review_id,
+        ),
+        (0, 1, 0, 1, 0, None),
+        "{replanned:?}"
+    );
     assert_eq!(writer.files.lock().unwrap().len(), 2);
     assert_eq!(writer.folder_records.lock().unwrap().len(), 4);
     assert_eq!(account.downloads.lock().unwrap().len(), 2);
