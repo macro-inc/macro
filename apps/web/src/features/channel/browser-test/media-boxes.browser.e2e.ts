@@ -45,19 +45,22 @@ async function height(page: Page, section: string): Promise<number> {
   return box.height;
 }
 
-/** The section's height and the width its boxes span. */
+/**
+ * The section's height and the size of each media box in it: an image tile,
+ * a video (which fills its box) and a mentioned image's preview frame.
+ */
 const size = (page: Page, section: string) =>
-  page.locator(`[data-section="${section}"]`).evaluate((root) => {
-    const rects = [...root.querySelectorAll('*')].map((each) =>
-      each.getBoundingClientRect()
-    );
-    return {
-      width:
-        Math.max(...rects.map((rect) => rect.right)) -
-        Math.min(...rects.map((rect) => rect.left)),
-      height: root.getBoundingClientRect().height,
-    };
-  });
+  page.locator(`[data-section="${section}"]`).evaluate((root) => ({
+    height: root.getBoundingClientRect().height,
+    boxes: [
+      ...root.querySelectorAll(
+        'button[aria-label="Open image viewer"], video, [data-image-document-preview]'
+      ),
+    ].map((box) => {
+      const { width, height } = box.getBoundingClientRect();
+      return { width, height };
+    }),
+  }));
 
 /** How far the section's widest box reaches past its right edge, in px. */
 const overflow = (page: Page, section: string) =>
@@ -92,7 +95,7 @@ async function open(page: Page, query = ''): Promise<void> {
   await page.goto(`/media-boxes.html${query}`, {
     waitUntil: 'domcontentloaded',
   });
-  await expect(page.locator('[data-section]')).toHaveCount(5);
+  await expect(page.locator('[data-section]')).toHaveCount(6);
 }
 
 for (const width of [1300, 390]) {
@@ -131,13 +134,14 @@ for (const width of [1300, 390]) {
     }) => {
       const files = await holdFiles(page);
       await open(page);
-      for (const section of ['unsized-video', 'sized-video']) {
+      for (const section of ['unsized-video', 'sized-video', 'thin-video']) {
         await expect(
           page.locator(`[data-section="${section}"] video`)
         ).toBeAttached();
       }
       const unsized = await size(page, 'unsized-video');
       const sized = await size(page, 'sized-video');
+      const thin = await size(page, 'thin-video');
 
       await files.release('clip-640x360.webm');
       await files.release('clip-480x360.webm');
@@ -145,9 +149,11 @@ for (const width of [1300, 390]) {
         .poll(() => videosWithMetadata(page, 'unsized-video'))
         .toBe(1);
       await expect.poll(() => videosWithMetadata(page, 'sized-video')).toBe(1);
+      await expect.poll(() => videosWithMetadata(page, 'thin-video')).toBe(1);
 
       expect(await size(page, 'unsized-video')).toEqual(unsized);
       expect(await size(page, 'sized-video')).toEqual(sized);
+      expect(await size(page, 'thin-video')).toEqual(thin);
       expect(await overflow(page, 'unsized-video')).toBe(0);
       expect(await overflow(page, 'sized-video')).toBe(0);
       // A video stored with its size takes that shape (4:3), one without
@@ -160,6 +166,8 @@ for (const width of [1300, 390]) {
       };
       expect(await aspect('sized-video')).toBe(1.33);
       expect(await aspect('unsized-video')).toBe(1.78);
+      // A 12:1 shape still leaves its controls an 80px box.
+      expect(thin.boxes[0].height).toBe(80);
 
       // Playing inline swaps the preview for a player in the same box.
       await page
@@ -170,8 +178,12 @@ for (const width of [1300, 390]) {
         page.locator('[data-section="unsized-video"] video[controls]')
       ).toBeAttached();
       await expect
-        .poll(() => videosWithMetadata(page, 'unsized-video'))
-        .toBe(1);
+        .poll(() =>
+          page
+            .locator('[data-section="unsized-video"] video[controls]')
+            .evaluate((video) => (video as HTMLVideoElement).played.length)
+        )
+        .toBeGreaterThan(0);
       expect(await size(page, 'unsized-video')).toEqual(unsized);
     });
 

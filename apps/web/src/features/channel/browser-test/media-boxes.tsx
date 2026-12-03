@@ -1,6 +1,7 @@
 // The channel's media surfaces that load after their message is measured,
 // each in its own section: images and videos stored without a size, a video
-// with one, and an image document mentioned in a message's text. Files come
+// with one, a video too thin for its controls, and an image document
+// mentioned in a message's text. Files come
 // from `/held/<name>`, which the test holds back and releases; the mentioned
 // image's preview and signed URL are the stand-ins in `document-images/`.
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
@@ -83,6 +84,15 @@ function Fixture() {
             variant="message"
             items={[
               item('video', 'clip-480x360.webm', { width: 480, height: 360 }),
+            ]}
+            onOpen={() => {}}
+          />
+        </Section>
+        <Section name="thin-video">
+          <MediaGrid
+            variant="message"
+            items={[
+              item('video', 'clip-640x360.webm', { width: 1920, height: 160 }),
             ]}
             onOpen={() => {}}
           />
