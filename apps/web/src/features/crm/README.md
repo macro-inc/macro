@@ -37,7 +37,7 @@ privacy source rereads settings and policy when the app's primary email link
 changes, so a mailbox linked in place (native OAuth) shows without a reload.
 Keep owner-scoped email privacy controls, excluded-thread lists, and email mentions
 available after CRM viewing access is revoked. The context always supplies the plain
-email mention; privacy settings and the thread header never require CRM record data.
+email mention; privacy settings and the thread menu never require CRM record data.
 Run the root CRM browser config for its immediate fixtures; the archive and privacy
 suites have separate configs and fixture servers in their own directories.
 
@@ -404,8 +404,10 @@ routes from workspace activity and record sections. Tasks, Emails and Calls
 record sections append only `<item-id>` because their section determines
 the renderer; Tasks also omit the redundant `md/task` suffix. These sections reject
 redundant typed item URLs rather than retaining fallback routes. Workspace activity
-retains `<item-type>/<item-id>` and document metadata; record Files and overview
-notes use document-metadata routes restricted to those sections. The route stores
+retains `<item-type>/<item-id>` and document metadata; record Files and Overview
+items (notes, and threads opened from Recent emails or References) keep
+`<item-type>/<item-id>`, with document metadata for documents, on routes
+restricted to those sections. The route stores
 the item name and record trail in entry state. Route params retain the record and
 section; pane search retains the workspace tab. `route-adapter.ts` owns item
 navigation and close/history restoration. Keep workspace/pipeline item variants

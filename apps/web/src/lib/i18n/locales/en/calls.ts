@@ -179,6 +179,7 @@ export default {
     'Recording stopped at {{time}}. The rest of the call wasn’t recorded or transcribed.',
   detailRecordingPaused: 'Recording paused {{from}}–{{to}}',
   detailRecordingPart: 'Part {{number}}',
+  downloadRecordingPart: 'Download part {{number}}',
   detailRecordingPartTime: '{{from}}–{{to}}',
   detailRecordingParts: 'Recording parts',
   detailChat: 'Chat',
@@ -279,4 +280,9 @@ export default {
   recordingResumeAction: 'Recording stopped, resume recording',
   resumeRecording: 'Resume recording',
   resumeRecordingFailed: 'The recording couldn’t be resumed. Try again.',
+  resumeRecordingTitle: 'Resume recording?',
+  resumeRecordingBody:
+    'Everyone’s audio and video will be recorded and transcribed again from now on.',
+  resumeRecordingConfirm: 'Resume',
+  recordingResumed: 'Recording resumed',
 };

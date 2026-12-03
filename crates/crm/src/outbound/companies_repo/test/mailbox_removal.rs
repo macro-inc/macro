@@ -1236,3 +1236,127 @@ async fn mailbox_teardown_deletes_what_a_members_removal_takes_and_keeps_the_res
         serde_json::json!(["blocked.example"])
     );
 }
+
+async fn found_addresses(pool: &PgPool, ids: &[Uuid]) -> Vec<(String, String)> {
+    sqlx::query!(
+        r#"SELECT lower(c.email) AS "email!", split_part(lower(c.email), '@', 2) AS "domain!"
+           FROM crm_contact_sources s JOIN crm_contacts c ON c.id = s.contact_id
+           WHERE s.link_id = $1 AND c.team_id = $2
+             AND (cardinality($3::uuid[]) = 0 OR c.id = ANY($3))
+           ORDER BY c.id"#,
+        SAM_MAILBOX,
+        TEAM,
+        ids,
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.domain, row.email))
+    .collect()
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn tearing_down_each_correspondent_leaves_what_mailbox_teardown_leaves(pool: PgPool) {
+    use crate::domain::companies_repo::CompaniesRepository as _;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let team_records = || {
+        sqlx::query_scalar!(
+            r#"SELECT id AS "id!" FROM crm_companies WHERE team_id = $1
+               UNION ALL SELECT id FROM crm_contacts WHERE team_id = $1"#,
+            TEAM,
+        )
+        .fetch_all(&pool)
+    };
+    let before = team_records().await.unwrap();
+    let mut gone = members_removable_people();
+    gone.push(company(2));
+
+    for (domain, email) in found_addresses(&pool, &[]).await {
+        repo.depopulate_contact(&TEAM, &SAM_MAILBOX, &domain, &email)
+            .await
+            .unwrap();
+    }
+
+    let after = team_records().await.unwrap();
+    assert_eq!(existing(&pool, &gone).await, 0);
+    assert_eq!(
+        sorted(after),
+        sorted(before.into_iter().filter(|id| !gone.contains(id)).collect()),
+        "everything someone worked on stays, with the archived company's people"
+    );
+    let sources = sqlx::query!(
+        r#"SELECT s.contact_id, s.link_id FROM crm_contact_sources s
+           JOIN crm_contacts c ON c.id = s.contact_id WHERE c.team_id = $1"#,
+        TEAM,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        sources
+            .iter()
+            .map(|s| (s.contact_id, s.link_id))
+            .collect::<Vec<_>>(),
+        [(person(4, 2), KIM_MAILBOX)],
+        "what stays loses the mailbox's source"
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_correspondent_renamed_while_their_teardown_waits_stays(pool: PgPool) {
+    use crate::domain::companies_repo::CompaniesRepository as _;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    // Leave the person their company's last, so a teardown that qualified
+    // them before the rename would delete the company and them with it.
+    for (domain, email) in found_addresses(&pool, &[person(2, 2)]).await {
+        repo.depopulate_contact(&TEAM, &SAM_MAILBOX, &domain, &email)
+            .await
+            .unwrap();
+    }
+    assert_eq!(existing(&pool, &[person(2, 2)]).await, 0);
+    let [(domain, email)] = <[_; 1]>::try_from(found_addresses(&pool, &[person(2, 1)]).await)
+        .expect("Sam's mailbox found the person");
+    let mut rename = pool.begin().await.unwrap();
+    sqlx::query!(
+        "UPDATE crm_contacts SET name = 'Renamed', manually_created = TRUE WHERE id = $1",
+        person(2, 1),
+    )
+    .execute(&mut *rename)
+    .await
+    .unwrap();
+    let teardown = tokio::spawn(async move {
+        repo.depopulate_contact(&TEAM, &SAM_MAILBOX, &domain, &email)
+            .await
+    });
+    tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        while !sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+                              WHERE datname = current_database() AND wait_event_type = 'Lock')
+               AS "waiting!""#
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+        {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the teardown waits for the rename");
+    rename.commit().await.unwrap();
+
+    let outcome = teardown.await.unwrap().unwrap();
+    assert!(outcome.source_deleted && !outcome.contact_deleted && !outcome.company_deleted);
+    assert_eq!(
+        existing(&pool, &[person(2, 1), company(2)]).await,
+        2,
+        "the renamed person stays, and their company with them"
+    );
+}

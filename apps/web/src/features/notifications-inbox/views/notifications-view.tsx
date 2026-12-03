@@ -779,7 +779,8 @@ export function NotificationsView(props: NotificationsViewProps) {
   useListInteractions({
     controller: list,
     scopeId: panel.splitHotkeyScope,
-    enabled: panel.isPanelActive,
+    // Let the open filter menu own arrows, Home/End, and selection keys.
+    enabled: () => panel.isPanelActive() && !filterOpen(),
     scrollHandle: virtualizer,
     navigation: {
       onNavigate: (event) => {
@@ -1163,7 +1164,17 @@ export function NotificationsView(props: NotificationsViewProps) {
   };
 
   const filterControls = {
+    get open() {
+      return filterOpen();
+    },
+    onOpenChange: setFilterOpen,
     isSelected: filters.isSelected,
+    isOnly: filters.isOnly,
+    onOnly: filters.toggleOnly,
+    onNone: filters.selectNone,
+    get hasTypeFilter() {
+      return filters.hasTypeFilter();
+    },
     get activeCount() {
       return filters.activeCount();
     },
@@ -1175,15 +1186,14 @@ export function NotificationsView(props: NotificationsViewProps) {
   const listActions = () => (
     <>
       <div class="relative">
-        <InboxFilterMenu
-          open={filterOpen()}
-          onOpenChange={setFilterOpen}
-          {...filterControls}
-        />
+        <InboxFilterMenu {...filterControls} />
       </div>
       <InboxClearMenu
         unreadOnly={filters.filters().status === 'unread'}
-        filteredKinds={filters.filters().selectedCategories}
+        filteredKinds={
+          filters.hasTypeFilter() ? filters.selectedCategories() : []
+        }
+        disabled={filters.rowTypes().length === 0}
         onClear={clear}
       />
     </>
@@ -1209,7 +1219,12 @@ export function NotificationsView(props: NotificationsViewProps) {
                   <InboxFilterDrawer {...filterControls} />
                   <InboxClearDrawer
                     unreadOnly={filters.filters().status === 'unread'}
-                    filteredKinds={filters.filters().selectedCategories}
+                    filteredKinds={
+                      filters.hasTypeFilter()
+                        ? filters.selectedCategories()
+                        : []
+                    }
+                    disabled={filters.rowTypes().length === 0}
                     onClear={clear}
                   />
                 </>

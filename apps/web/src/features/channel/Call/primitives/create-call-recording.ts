@@ -117,15 +117,6 @@ export function createCallRecording(options: {
 }) {
   const [joined, setJoined] = createSignal<JoinedRecording | null>(null);
 
-  const connectWithToken: ConnectWithToken = async (token, metadata) => {
-    await options.connect(token, metadata);
-    setJoined({
-      callId: token.callId,
-      status: joinedStatus(token),
-      owner: token.canStopRecording || token.canResumeRecording,
-    });
-  };
-
   const markStopped = (callId: string) => {
     const current = joined();
     if (!current || current.callId !== callId) return;
@@ -142,21 +133,39 @@ export function createCallRecording(options: {
     options.onResumed?.(callId, consentRequired && !current.owner);
   };
 
+  /** Follow what the active room's metadata says about the recording. */
+  const readRoom = () => {
+    const room = options.room();
+    const callId = options.activeCallId();
+    if (!room || !callId) return;
+    const said = roomRecording(room.metadata);
+    if (said?.kind === 'stopped') markStopped(callId);
+    if (said?.kind === 'resumed') markResumed(callId, said.consentRequired);
+  };
+
   createEffect(
     on(options.room, (active) => {
       if (!active) return;
       const read = () => {
-        const callId = options.activeCallId();
-        if (!callId || options.room() !== active) return;
-        const said = roomRecording(active.metadata);
-        if (said?.kind === 'stopped') markStopped(callId);
-        if (said?.kind === 'resumed') markResumed(callId, said.consentRequired);
+        if (options.room() === active) readRoom();
       };
       read();
       active.on(LK_ROOM_EVENT.RoomMetadataChanged, read);
       onCleanup(() => active.off(LK_ROOM_EVENT.RoomMetadataChanged, read));
     })
   );
+
+  const connectWithToken: ConnectWithToken = async (token, metadata) => {
+    await options.connect(token, metadata);
+    setJoined({
+      callId: token.callId,
+      status: joinedStatus(token),
+      owner: token.canStopRecording || token.canResumeRecording,
+    });
+    // A stop or resume between the token and the connect changed the
+    // room's metadata before anything here listened for the call.
+    readRoom();
+  };
 
   const current = () => {
     const value = joined();
@@ -188,7 +197,10 @@ export function createCallRecording(options: {
 
   /**
    * Resume the active call's stopped recording; only its owner may. Answers
-   * whether it records now, also when it already did.
+   * whether it records now, also when it already did. A resume that fails
+   * changes nothing here: the server announced it before starting the
+   * recorder and announces the stop that undoes it, so the room's metadata
+   * and the participant events decide what the pill says.
    */
   const resume = async () => {
     const value = current();
@@ -222,45 +234,26 @@ export function createCallRecording(options: {
 }
 
 /**
- * The owner's resume, from the pill or the More menu: one at a time, and a
- * resume that failed is reported.
+ * The owner's confirm before stopping or resuming the recording, from the
+ * pill or the More menu: opens only while they may make the change, stays
+ * open while it runs, and reports a change that failed.
  */
-export function createResumeRecording(options: {
-  canResume: Accessor<boolean>;
-  resume: () => Promise<boolean>;
-  onFailed: () => void;
-}) {
-  const [pending, setPending] = createSignal(false);
-  const request = async () => {
-    if (pending() || !options.canResume()) return;
-    setPending(true);
-    const resumed = await options.resume();
-    setPending(false);
-    if (!resumed) options.onFailed();
-  };
-  return { pending, request };
-}
-
-/**
- * The owner's confirm before stopping: opens only while they may stop, stays
- * open while the stop runs, and reports a stop that failed.
- */
-export function createStopRecordingConfirm(options: {
-  canStop: Accessor<boolean>;
-  stop: () => Promise<boolean>;
+export function createRecordingChangeConfirm(options: {
+  allowed: Accessor<boolean>;
+  change: () => Promise<boolean>;
   onFailed: () => void;
 }) {
   const [state, setState] = createStore({ open: false, pending: false });
   const setOpen = (open: boolean) => {
     if (state.pending) return;
-    setState('open', open && options.canStop());
+    setState('open', open && options.allowed());
   };
   const confirm = async () => {
     if (state.pending) return;
     setState('pending', true);
-    const stopped = await options.stop();
+    const changed = await options.change();
     setState({ pending: false, open: false });
-    if (!stopped) options.onFailed();
+    if (!changed) options.onFailed();
   };
   return {
     open: () => state.open,

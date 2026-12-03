@@ -1,10 +1,11 @@
 use super::*;
 use crate::domain::models::{
-    CallRecordingPart, RecordingPartFile, RecordingPartStarted, RecordingPeriod,
-    ResumedCallRecording, StoppedCallRecording,
+    CallRecordingPart, CallRecordingResumed, RecordingPartFile, RecordingPartStarted,
+    RecordingPeriod, ResumedCallRecording, StoppedCallRecording,
 };
 use crate::domain::ports::{RecordingDownload, RecordingStorage};
 use futures::StreamExt;
+use std::sync::atomic::AtomicBool;
 
 struct FakeRecordingStorage {
     chunks: Option<Vec<Vec<u8>>>,
@@ -152,6 +153,15 @@ async fn a_recorded_call_starts_its_recorder_and_transcription() {
     repo.expect_get_call_recording()
         .times(1)
         .returning(|_| Box::pin(async { Ok(Some(CallRecordingSettings::default().into())) }));
+    repo.expect_claim_recording_change()
+        .times(1)
+        .returning(|_| Box::pin(async { Ok(Some(change_until())) }));
+    repo.expect_release_recording_change()
+        .times(1)
+        .returning(|_, until| {
+            assert_eq!(until, change_until());
+            Box::pin(async { Ok(()) })
+        });
     let mut rtc = MockCallRtcClient::new();
     rtc.expect_dispatch_transcription_agent()
         .times(1)
@@ -525,34 +535,47 @@ async fn a_recorder_that_would_not_stop_is_not_reported_as_stopped() {
     assert!(connection.messages().is_empty());
 }
 
-#[tokio::test]
-async fn an_agent_dispatched_while_the_owner_stopped_is_taken_out_again() {
+/// Start a recorded call's media while its recording is as `state` says,
+/// or held by a stop or resume when `None`. Answers how many agents were
+/// dispatched and stopped.
+async fn first_agent_with(state: Option<CallRecordingState>) -> (usize, usize) {
     let call = started_event_call(STARTED_EVENT_CREATOR);
     let mut repo = MockCallRepository::new();
-    repo.expect_get_call_recording()
-        .returning(|_| Box::pin(async { Ok(Some(stopped(CallRecordingSettings::default()))) }));
-    // The recorder started too, but stopping refuses to attach it.
+    let held = state.is_none();
+    repo.expect_claim_recording_change()
+        .times(1)
+        .returning(move |_| {
+            let claimed = (!held).then(change_until);
+            Box::pin(async move { Ok(claimed) })
+        });
+    repo.expect_release_recording_change()
+        .times(usize::from(!held))
+        .returning(|_, _| Box::pin(async { Ok(()) }));
+    repo.expect_get_call_recording().returning(move |_| {
+        let state = state.clone();
+        Box::pin(async move { Ok(state) })
+    });
+    // The recorder of part 0 starts too, but a stop refuses to attach it.
     repo.expect_attach_meeting_recording()
-        .times(1)
         .returning(|_, _| Box::pin(async { Ok(false) }));
+    let dispatched = Arc::new(AtomicUsize::new(0));
+    let stopped = Arc::new(AtomicUsize::new(0));
     let mut rtc = MockCallRtcClient::new();
+    let dispatches = dispatched.clone();
     rtc.expect_dispatch_transcription_agent()
-        .times(1)
-        .returning(|_| Box::pin(async { Ok(()) }));
-    let room = call.room_name.clone();
-    rtc.expect_stop_transcription()
-        .times(1)
-        .returning(move |room_name| {
-            assert_eq!(room_name, room);
+        .returning(move |_| {
+            dispatches.fetch_add(1, Ordering::SeqCst);
             Box::pin(async { Ok(()) })
         });
-    rtc.expect_start_room_composite_egress()
-        .times(1)
-        .returning(|_, _| Box::pin(async { Ok("late-egress".to_string()) }));
-    rtc.expect_stop_egress().times(1).returning(|egress_id| {
-        assert_eq!(egress_id, "late-egress");
+    let stops = stopped.clone();
+    rtc.expect_stop_transcription().returning(move |_| {
+        stops.fetch_add(1, Ordering::SeqCst);
         Box::pin(async { Ok(()) })
     });
+    rtc.expect_start_room_composite_egress()
+        .returning(|_, _| Box::pin(async { Ok("late-egress".to_string()) }));
+    rtc.expect_stop_egress()
+        .returning(|_| Box::pin(async { Ok(()) }));
 
     super::super::recording::start_recording_and_transcription(
         &repo,
@@ -562,6 +585,33 @@ async fn an_agent_dispatched_while_the_owner_stopped_is_taken_out_again() {
         CallRecordingSettings::default(),
     )
     .await;
+    (
+        dispatched.load(Ordering::SeqCst),
+        stopped.load(Ordering::SeqCst),
+    )
+}
+
+#[tokio::test]
+async fn a_call_whose_owner_stopped_it_before_its_first_agent_gets_none() {
+    assert_eq!(
+        first_agent_with(Some(stopped(CallRecordingSettings::default()))).await,
+        (0, 0)
+    );
+}
+
+#[tokio::test]
+async fn a_call_stopped_and_resumed_before_its_first_agent_keeps_only_the_resumes_agent() {
+    // The resume dispatched its own agent; a second would transcribe
+    // everything twice.
+    assert_eq!(
+        first_agent_with(Some(resumed(CallRecordingSettings::default()))).await,
+        (0, 0)
+    );
+}
+
+#[tokio::test]
+async fn a_stop_or_resume_under_way_decides_the_first_agent() {
+    assert_eq!(first_agent_with(None).await, (0, 0));
 }
 
 #[tokio::test]
@@ -807,11 +857,14 @@ fn expect_resumed(repo: &mut MockCallRepository, answer: ResumedCallRecording) {
 
 /// An RTC client that logs, in order, what the resume did to the started
 /// call's room: `announce:<consent>`, `egress`, `agent`, `stop-egress`,
-/// `stop-agent`.
-fn resuming_rtc(log: Arc<Mutex<Vec<String>>>) -> MockCallRtcClient {
+/// `stop-agent`, `announce-stopped`. The step `failing` names (`announce`,
+/// `egress` or `agent`) fails the first time it runs.
+fn resuming_rtc(log: Arc<Mutex<Vec<String>>>, failing: Option<&'static str>) -> MockCallRtcClient {
     let room = STARTED_EVENT_CHANNEL_ID.to_string();
+    let failed = Arc::new(AtomicBool::new(false));
+    let fails = move |step: &str| failing == Some(step) && !failed.swap(true, Ordering::SeqCst);
     let mut rtc = MockCallRtcClient::new();
-    let (announce_log, announce_room) = (log.clone(), room.clone());
+    let (announce_log, announce_room, announce_fails) = (log.clone(), room.clone(), fails.clone());
     rtc.expect_announce_recording_resumed()
         .returning(move |room_name, consent_required| {
             assert_eq!(room_name, announce_room);
@@ -819,20 +872,38 @@ fn resuming_rtc(log: Arc<Mutex<Vec<String>>>) -> MockCallRtcClient {
                 .lock()
                 .unwrap()
                 .push(format!("announce:{consent_required}"));
-            Box::pin(async { Ok(()) })
+            let fail = announce_fails("announce");
+            Box::pin(async move {
+                if fail {
+                    return Err(anyhow::anyhow!("room unavailable"));
+                }
+                Ok(())
+            })
         });
-    let egress_log = log.clone();
+    let (egress_log, egress_fails) = (log.clone(), fails.clone());
     rtc.expect_start_room_composite_egress()
         .returning(move |_, _| {
             egress_log.lock().unwrap().push("egress".to_string());
-            Box::pin(async { Ok(RESUME_EGRESS.to_string()) })
+            let fail = egress_fails("egress");
+            Box::pin(async move {
+                if fail {
+                    return Err(anyhow::anyhow!("egress unavailable"));
+                }
+                Ok(RESUME_EGRESS.to_string())
+            })
         });
-    let agent_log = log.clone();
+    let (agent_log, agent_room) = (log.clone(), room.clone());
     rtc.expect_dispatch_transcription_agent()
         .returning(move |room_name| {
-            assert_eq!(room_name, room);
+            assert_eq!(room_name, agent_room);
             agent_log.lock().unwrap().push("agent".to_string());
-            Box::pin(async { Ok(()) })
+            let fail = fails("agent");
+            Box::pin(async move {
+                if fail {
+                    return Err(anyhow::anyhow!("agent dispatch unavailable"));
+                }
+                Ok(())
+            })
         });
     let stop_log = log.clone();
     rtc.expect_stop_egress().returning(move |egress_id| {
@@ -842,10 +913,20 @@ fn resuming_rtc(log: Arc<Mutex<Vec<String>>>) -> MockCallRtcClient {
             .push(format!("stop-egress:{egress_id}"));
         Box::pin(async { Ok(()) })
     });
+    let agent_stop_log = log.clone();
     rtc.expect_stop_transcription().returning(move |_| {
-        log.lock().unwrap().push("stop-agent".to_string());
+        agent_stop_log
+            .lock()
+            .unwrap()
+            .push("stop-agent".to_string());
         Box::pin(async { Ok(()) })
     });
+    rtc.expect_announce_recording_stopped()
+        .returning(move |room_name| {
+            assert_eq!(room_name, room);
+            log.lock().unwrap().push("announce-stopped".to_string());
+            Box::pin(async { Ok(()) })
+        });
     rtc
 }
 
@@ -881,7 +962,7 @@ async fn the_owner_resumes_and_everyone_is_told_before_the_recorder_and_agent_st
         });
     let log = Arc::new(Mutex::new(Vec::new()));
     let connection = RecordingConnectionService::default();
-    let service = resume_service(repo, resuming_rtc(log.clone()), connection.clone());
+    let service = resume_service(repo, resuming_rtc(log.clone(), None), connection.clone());
 
     let resumed = service
         .resume_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
@@ -925,7 +1006,7 @@ async fn a_call_that_does_not_ask_consent_resumes_without_asking() {
     let log = Arc::new(Mutex::new(Vec::new()));
     let service = resume_service(
         repo,
-        resuming_rtc(log.clone()),
+        resuming_rtc(log.clone(), None),
         RecordingConnectionService::default(),
     );
 
@@ -948,7 +1029,7 @@ async fn resuming_again_answers_with_the_same_resume_and_starts_nothing_new() {
     let log = Arc::new(Mutex::new(Vec::new()));
     let service = resume_service(
         repo,
-        resuming_rtc(log.clone()),
+        resuming_rtc(log.clone(), None),
         RecordingConnectionService::default(),
     );
 
@@ -975,7 +1056,7 @@ async fn a_retry_after_a_resume_that_started_no_recorder_starts_it_and_one_agent
     let log = Arc::new(Mutex::new(Vec::new()));
     let service = resume_service(
         repo,
-        resuming_rtc(log.clone()),
+        resuming_rtc(log.clone(), None),
         RecordingConnectionService::default(),
     );
 
@@ -1008,7 +1089,7 @@ async fn a_recorder_for_a_part_that_stopped_first_is_stopped_not_attached() {
     let log = Arc::new(Mutex::new(Vec::new()));
     let service = resume_service(
         repo,
-        resuming_rtc(log.clone()),
+        resuming_rtc(log.clone(), None),
         RecordingConnectionService::default(),
     );
 
@@ -1024,24 +1105,158 @@ async fn a_recorder_for_a_part_that_stopped_first_is_stopped_not_attached() {
     );
 }
 
-#[tokio::test]
-async fn a_resume_the_room_never_heard_of_starts_nothing() {
-    let mut repo = stop_repo(stopped_once(RECORDING_ASKING_CONSENT));
-    expect_resumed(&mut repo, ResumedCallRecording::Resumed(part_one(None)));
-    repo.expect_attach_recording_part().never();
-    let mut rtc = MockCallRtcClient::new();
-    rtc.expect_announce_recording_resumed()
-        .times(1)
-        .returning(|_, _| Box::pin(async { Err(anyhow::anyhow!("room unavailable")) }));
-    rtc.expect_start_room_composite_egress().never();
-    rtc.expect_dispatch_transcription_agent().never();
-    let service = resume_service(repo, rtc, RecordingConnectionService::default());
+/// When a resume fails: what the room saw, what the participants were told,
+/// and what a second resume answered.
+struct FailedResume {
+    first: Result<CallRecordingResumed, CallError>,
+    second: Result<CallRecordingResumed, CallError>,
+    log: Vec<String>,
+    events: Vec<String>,
+}
 
-    let result = service
+/// Resume a stopped call whose `failing` step fails the first time, then
+/// resume it again. The stop that puts the call back finds the recorder
+/// `egress_at_stop` attached to the part the failed resume opened.
+async fn resume_failing_once(
+    failing: &'static str,
+    egress_at_stop: Option<&'static str>,
+) -> FailedResume {
+    let mut repo = stop_repo(stopped_once(CallRecordingSettings::default()));
+    let resumes = AtomicUsize::new(0);
+    repo.expect_resume_recording()
+        .times(2)
+        .returning(move |call_id| {
+            assert_eq!(*call_id, STARTED_EVENT_CALL_ID);
+            let part = match resumes.fetch_add(1, Ordering::SeqCst) {
+                0 => part_one(None),
+                _ => RecordingPartStarted {
+                    part_index: 2,
+                    started_at: resumed_at() + chrono::Duration::minutes(1),
+                    egress_id: None,
+                },
+            };
+            Box::pin(async move { Ok(Some(ResumedCallRecording::Resumed(part))) })
+        });
+    repo.expect_mark_recording_stopped()
+        .times(1)
+        .returning(move |call_id| {
+            assert_eq!(*call_id, STARTED_EVENT_CALL_ID);
+            Box::pin(async move {
+                Ok(Some(StoppedCallRecording {
+                    stopped_at: resumed_at(),
+                    egress_id: egress_at_stop.map(str::to_string),
+                }))
+            })
+        });
+    let attached = Arc::new(Mutex::new(Vec::new()));
+    let attached_parts = attached.clone();
+    repo.expect_attach_recording_part()
+        .returning(move |_, part_index, _| {
+            attached_parts.lock().unwrap().push(part_index);
+            Box::pin(async { Ok(true) })
+        });
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let connection = RecordingConnectionService::default();
+    let service = resume_service(
+        repo,
+        resuming_rtc(log.clone(), Some(failing)),
+        connection.clone(),
+    );
+
+    let first = service
+        .resume_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
+        .await;
+    let second = service
         .resume_call_recording(user("creator@example.com"), STARTED_EVENT_CALL_ID)
         .await;
 
-    assert!(matches!(result, Err(CallError::Internal(_))));
+    assert!(
+        attached.lock().unwrap().ends_with(&[2]),
+        "the second resume attaches its recorder to its own part"
+    );
+    let log = log.lock().unwrap().clone();
+    let events = connection
+        .messages()
+        .into_iter()
+        .map(|message| message.message_type)
+        .collect();
+    FailedResume {
+        first,
+        second,
+        log,
+        events,
+    }
+}
+
+#[tokio::test]
+async fn a_resume_whose_recorder_fails_puts_the_call_back_to_stopped() {
+    let resume = resume_failing_once("egress", None).await;
+
+    assert!(matches!(resume.first, Err(CallError::Internal(_))));
+    assert_eq!(
+        resume.log[..5],
+        [
+            "announce:false",
+            "egress",
+            "agent",
+            "stop-agent",
+            "announce-stopped"
+        ],
+        "the agent that started is taken out and the room hears of the stop: {:?}",
+        resume.log
+    );
+    assert_eq!(
+        resume.events[..2],
+        ["call_recording_resumed", "call_recording_stopped"]
+    );
+    assert!(resume.second.is_ok(), "the owner resumes again");
+    assert_eq!(
+        resume.log[5..],
+        ["announce:false", "egress", "agent"],
+        "the second resume starts its recorder and one agent"
+    );
+    assert_eq!(resume.events[2..], ["call_recording_resumed"]);
+}
+
+#[tokio::test]
+async fn a_resume_whose_agent_fails_stops_its_recorder_and_puts_the_call_back_to_stopped() {
+    let resume = resume_failing_once("agent", Some(RESUME_EGRESS)).await;
+
+    assert!(matches!(resume.first, Err(CallError::Internal(_))));
+    let first: Vec<_> = resume.log[..6].to_vec();
+    assert!(
+        first.contains(&format!("stop-egress:{RESUME_EGRESS}")),
+        "the part's recorder is stopped: {first:?}"
+    );
+    assert!(first.contains(&"stop-agent".to_string()), "{first:?}");
+    assert_eq!(first[5], "announce-stopped", "{first:?}");
+    assert_eq!(
+        resume.events[..2],
+        ["call_recording_resumed", "call_recording_stopped"]
+    );
+    assert!(resume.second.is_ok(), "the owner resumes again");
+    assert_eq!(resume.log[6..], ["announce:false", "egress", "agent"]);
+}
+
+#[tokio::test]
+async fn a_resume_the_room_never_heard_of_starts_nothing_and_puts_the_call_back_to_stopped() {
+    let resume = resume_failing_once("announce", None).await;
+
+    assert!(matches!(resume.first, Err(CallError::Internal(_))));
+    assert_eq!(
+        resume.log[..3],
+        ["announce:false", "stop-agent", "announce-stopped"],
+        "nothing starts, and the room hears of the stop: {:?}",
+        resume.log
+    );
+    assert_eq!(
+        resume.events[..1],
+        ["call_recording_stopped"],
+        "participants never hear of a resume the room didn't"
+    );
+    assert!(resume.second.is_ok(), "the owner resumes again");
+    assert_eq!(resume.log[3..], ["announce:false", "egress", "agent"]);
+    assert_eq!(resume.events[1..], ["call_recording_resumed"]);
 }
 
 #[tokio::test]
