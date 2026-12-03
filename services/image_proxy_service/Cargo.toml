@@ -47,7 +47,7 @@ tower-http = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono", "uuid"] }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 agent_correlation_inbound = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}

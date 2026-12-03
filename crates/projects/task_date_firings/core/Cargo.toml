@@ -8,7 +8,7 @@ publish = false
 test-utils = []
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 macro_user_id = { workspace = true }

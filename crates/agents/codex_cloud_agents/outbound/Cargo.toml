@@ -8,7 +8,7 @@ publish = false
 postgres = ["dep:agent_session_id", "dep:sqlx"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_session_id = { workspace = true, optional = true }
 base64 = { workspace = true }
 codex_cloud_agents_core = { workspace = true, default-features = false }

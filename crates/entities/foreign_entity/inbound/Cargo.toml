@@ -16,7 +16,7 @@ outbound = ["foreign_entity_core/ports", "foreign_entity_core/outbound"]
 service = ["foreign_entity_core/ports", "foreign_entity_core/service"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
 foreign_entity_core = { workspace = true, default-features = false, features = ["inbound", "ports", "service"] }
 model_error_response = { workspace = true }

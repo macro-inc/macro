@@ -9,7 +9,7 @@ inbound = []
 postgres = []
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 chrono = { workspace = true, features = ["serde"] }
 databases_core = { workspace = true, default-features = false, features = ["ports"] }
 databases_types = { workspace = true }

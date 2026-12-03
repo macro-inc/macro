@@ -41,7 +41,7 @@
   # Workspace-root files the members read at build time (.sqlx, assets).
   rootDepsSrc,
   outputHashes,
-  hakariDir ? "crates/workspace-hack",
+  hakariDir ? "crates/workspace_hack",
 }:
 let
   inherit (pkgs) lib;

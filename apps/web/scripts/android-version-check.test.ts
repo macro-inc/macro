@@ -252,16 +252,16 @@ describe('PR Android version enforcement', () => {
 
   it('requires a bump when the client cache wasm version moves', () => {
     write(
-      'crates/clients/cache-wasm/Cargo.toml',
+      'crates/clients/cache_wasm/Cargo.toml',
       '[package]\nname = "cache-wasm"\nversion = "0.6.1"\n'
     );
     commit();
     const base = git('rev-parse', 'HEAD');
     write(
-      'crates/clients/cache-wasm/Cargo.toml',
+      'crates/clients/cache_wasm/Cargo.toml',
       '[package]\nname = "cache-wasm"\nversion = "0.6.2"\n'
     );
-    write('crates/clients/cache-core/src/lib.rs', '// cache change');
+    write('crates/clients/cache_core/src/lib.rs', '// cache change');
     commit();
     expect(() => checkAndroidVersion({ cwd, base })).toThrow(
       /cache wasm version moved \(0\.6\.1 → 0\.6\.2\).*just android-bump/
@@ -273,13 +273,13 @@ describe('PR Android version enforcement', () => {
 
   it('does not require a bump for client cache edits without a version bump', () => {
     write(
-      'crates/clients/cache-wasm/Cargo.toml',
+      'crates/clients/cache_wasm/Cargo.toml',
       '[package]\nname = "cache-wasm"\nversion = "0.6.1"\n'
     );
     commit();
     const base = git('rev-parse', 'HEAD');
-    write('crates/clients/cache-core/src/lib.rs', '// cache change');
-    write('crates/clients/cache-wasm/Cargo.toml', '[package]\nname = "cache-wasm"\nversion = "0.6.1"\n[dependencies]\nx = "1"\n');
+    write('crates/clients/cache_core/src/lib.rs', '// cache change');
+    write('crates/clients/cache_wasm/Cargo.toml', '[package]\nname = "cache-wasm"\nversion = "0.6.1"\n[dependencies]\nx = "1"\n');
     commit();
     expect(checkAndroidVersion({ cwd, base })).toContain(
       'No Android native changes'

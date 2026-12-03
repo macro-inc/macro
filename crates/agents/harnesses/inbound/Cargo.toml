@@ -9,7 +9,7 @@ default = ["inbound", "harnesses_core/default"]
 inbound = ["harnesses_core/schema", "harnesses_core/inbound"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
 harness_id = { workspace = true, features = ["schema", "sqlx"] }
 harnesses_core = { workspace = true, default-features = false, features = ["inbound", "schema"] }

@@ -8,7 +8,7 @@ publish = false
 axum = ["dep:axum", "dep:axum-extra", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:rate_limit_core", "dep:rate_limit_inbound", "dep:rootcause"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_toolset = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true, optional = true }

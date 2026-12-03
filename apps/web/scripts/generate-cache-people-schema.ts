@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
-const SOURCE = resolve(ROOT, 'crates/clients/cache-core/src/people/schema.json');
+const SOURCE = resolve(ROOT, 'crates/clients/cache_core/src/people/schema.json');
 const OUTPUT = resolve(import.meta.dirname, '../src/lib/graphql-cache/people/generated.ts');
 const DOCUMENT = z.object({
   policyVersion: z.number().int().positive(),

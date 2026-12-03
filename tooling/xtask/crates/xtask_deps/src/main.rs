@@ -3,7 +3,7 @@
 //!
 //! - root `[workspace.dependencies]` entries for every workspace crate, with
 //!   members depending on each other through them (see `workspace_deps`).
-//! - `workspace-hack/Cargo.toml` (via the hakari engine): pins every
+//! - `workspace_hack/Cargo.toml` (via the hakari engine): pins every
 //!   third-party dep to its union feature set so a solo `cargo build -p X`
 //!   resolves the same features as the union-built crane dep layers, keeping
 //!   the warm dependency caches exact fingerprint matches.

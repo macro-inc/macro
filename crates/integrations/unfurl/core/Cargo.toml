@@ -17,7 +17,7 @@ outbound = ["dep:tokio", "ports"]
 ports = []
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }

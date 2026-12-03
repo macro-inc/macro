@@ -8,7 +8,7 @@ version = "0.1.0"
 toolset = ["time_tracking_core/inbound", "time_tracking_core/toolset"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 async-trait = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 connection_gateway_client = { workspace = true }

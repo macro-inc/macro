@@ -10,7 +10,7 @@ wire = ["dep:serde", "uuid/serde"]
 outbound = ["dep:serde"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_mail_events = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 email_validator = { workspace = true }

@@ -52,7 +52,7 @@ if [ -z "$hash_a" ] || [ "$hash_a" != "$hash_b" ]; then
   exit 1
 fi
 cp "$repo/static_assets/schema.graphql" "$out/schema.graphql"
-cp -r "$repo/crates/clients/cache-diff-fuzz/assets" "$out/assets"
+cp -r "$repo/crates/clients/cache_diff_fuzz/assets" "$out/assets"
 
 # shellcheck disable=SC2086
 "$out/bin/a" --seed "$seed" --schema "$out/schema.graphql" --assets "$out/assets" ${FUZZ_ARGS:-} \

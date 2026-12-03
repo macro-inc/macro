@@ -55,7 +55,12 @@ fn main() {
     // `cfg(attachment_batches)`, so the fuzzer can write them as the host's
     // idle task does.
     println!("cargo::rustc-check-cfg=cfg(attachment_batches)");
-    if read(&manifest.join("../cache-turso/src/storage.rs"))
+    let cache_turso = if manifest.ends_with("cache-diff-fuzz") {
+        "cache-turso"
+    } else {
+        "cache_turso"
+    };
+    if read(&manifest.join(format!("../{cache_turso}/src/storage.rs")))
         .contains("pub fn write_attachment_facts(")
     {
         println!("cargo::rustc-cfg=attachment_batches");

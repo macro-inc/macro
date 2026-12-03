@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_loop = { workspace = true }
 agent_wake = { workspace = true }
 ai_usage_core = { workspace = true }

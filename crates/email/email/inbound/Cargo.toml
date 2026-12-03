@@ -44,7 +44,7 @@ ports = ["frecency_core/ports", "email_core/ports"]
 s3 = ["ports", "email_core/s3"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_toolset = { workspace = true, optional = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true, optional = true }

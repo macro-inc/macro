@@ -102,7 +102,7 @@ bundle.
 ## Storage upgrades
 
 A native database written at an older `STORAGE_SCHEMA_VERSION` is upgraded in
-place when `cache-turso/src/storage/migration.rs` registers a chain of steps
+place when `cache_turso/src/storage/migration.rs` registers a chain of steps
 from its version to the current one. Each step is frozen SQL that runs in one
 write transaction, which also advances `meta.storage_schema_version`, so a
 stopped upgrade resumes from the last committed step. The last step's
@@ -145,7 +145,7 @@ type:
   member, or lost a field a projection reads; a type holding a changed type's
   values inline changes with it. Their records go, with their index documents,
   facts, Quick Access rows and derived stores (`DERIVED_STORES` in
-  `cache-turso/src/storage/schema_store.rs`), and every other type stays warm.
+  `cache_turso/src/storage/schema_store.rs`), and every other type stays warm.
   When documents keyed by other records read a changed type, every document is
   marked incomplete.
 - **Reset**: an operation root was renamed, the stored schema cannot be read
@@ -182,7 +182,7 @@ by a queued write or not, as the engine's own snapshot retirement does. The stor
 is the incoming one plus the definitions it removed that kept records may still
 hold, so a later build that adds a field back with another shape drops the old
 values instead of reading them as the new type. A cache stored before schema 13
-is read as written under `cache-core/src/schema_change/unrecorded.schema`, the
+is read as written under `cache_core/src/schema_change/unrecorded.schema`, the
 schema the last builds without a stored copy shipped. It does not change once
 it ships, and an epoch bump retires it. An older native build's `schema.json`
 names what wrote its cache instead, and one that cannot be read resets it. An
@@ -199,7 +199,7 @@ server change without a schema change would.
 Both hosts pass `soup_filter_cache_adapter::projection_inputs()`, the record
 fields their index projections read, and storage adds the fields its own
 derived rows read (`ProjectionInputs`' derived list in
-`cache-core/src/schema_change/inputs.rs`). Removing a field no projection reads
+`cache_core/src/schema_change/inputs.rs`). Removing a field no projection reads
 is free; removing one a projection reads changes its type. Adoption sees only
 what the incoming build's projections read, so a change that also stops a
 projection reading a field leaves the facts the previous build derived from it
@@ -520,7 +520,7 @@ preserves normalized data, mutations, and storage generation.
 
 Hydration omits contact page and exact-lookup wrappers from the viewer while
 retaining normalized contacts. Foreground contact variants share Soup's bounded
-64-page / 2 MiB snapshot budget shared with Soup and database view pages. `cache-turso/tests/contacts.rs` and the OPFS
+64-page / 2 MiB snapshot budget shared with Soup and database view pages. `cache_turso/tests/contacts.rs` and the OPFS
 suite hydrate the real client operation, reopen, search, materialize bounded
 fragments with target `userId` intact, and reset account identity. The background
 runner now shares Soup's leadership and commits pages through `HydrationScope`:
@@ -701,8 +701,8 @@ Run from the repository root:
 ```sh
 cargo test -p cache-core -p cache-turso -p turso-opfs
 cargo check --target wasm32-unknown-unknown -p cache-turso -p turso-opfs -p cache-wasm --all-targets
-wasm-pack test --headless --chrome crates/clients/cache-turso
-wasm-pack test --headless --chrome crates/clients/turso-opfs
+wasm-pack test --headless --chrome crates/clients/cache_turso
+wasm-pack test --headless --chrome crates/clients/turso_opfs
 ```
 
 NixOS note: wasm-pack downloads a dynamically-linked chromedriver that won't
@@ -768,11 +768,11 @@ Search Datadog logs for `service:web-app "graphql_cache.slow_query"`:
   of each fingerprint per engine thread (a sent set of 512, cleared whole when
   full). A template over 8 KiB of UTF-8 is sent as its first and last halves
   around a ` /* <length> bytes */ ` marker, within the 8 KiB. Templates are built from
-  `&'static str` parts (`cache-turso/src/sql.rs`), so no bound value or other
+  `&'static str` parts (`cache_turso/src/sql.rs`), so no bound value or other
   run-time text can be in one; a statement that must embed outside text runs as
   `UnreportedSql` and reports its fingerprint only. The page drops a template
   whose own FNV-1a hash is not the fingerprint beside it, unless it has the
-  engine's excerpt shape (`crates/clients/cache-turso/src/query_telemetry/excerpt.json`
+  engine's excerpt shape (`crates/clients/cache_turso/src/query_telemetry/excerpt.json`
   holds one both sides test). The check catches a sender bug, not a hostile
   script: any same-origin script can already send the page's telemetry itself.
 - `cache.outcome`: `success` or `error`; slow failures are reported too.

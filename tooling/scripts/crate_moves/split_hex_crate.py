@@ -79,7 +79,7 @@ ROLE = {
     "inbound": "the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core",
     "outbound": "the outbound adapters behind the core's ports: storage, queues and external clients",
 }
-GENERATED = ("Cargo.lock", "Cargo.toml", "crates/workspace-hack/", ".github/workspace-dep-closures.json")
+GENERATED = ("Cargo.lock", "Cargo.toml", "crates/workspace_hack/", ".github/workspace-dep-closures.json")
 
 report = []
 

@@ -9,7 +9,7 @@ default = ["outbound", "roles_and_permissions_core/ports", "roles_and_permission
 outbound = ["roles_and_permissions_core/ports", "roles_and_permissions_core/outbound"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 macro_user_id = { workspace = true }
 roles_and_permissions_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
 sqlx = { workspace = true }

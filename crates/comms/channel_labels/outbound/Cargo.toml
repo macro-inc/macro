@@ -9,7 +9,7 @@ notification_sections = ["dep:notification_core", "dep:rootcause", "postgres"]
 postgres = ["dep:sqlx"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 channel_labels_core = { workspace = true, default-features = false }
 chrono = { workspace = true, features = ["serde"] }
 cowlike = { workspace = true }

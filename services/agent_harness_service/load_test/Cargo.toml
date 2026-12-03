@@ -16,7 +16,7 @@ tokio = { workspace = true }
 tokio-tungstenite = { workspace = true, default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 tracing = { workspace = true }
 tungstenite = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../crates/workspace_hack" }
 
 [package.metadata.cargo-shear]
 # `macro_env_var` macros expand to `#[tracing::instrument]`.

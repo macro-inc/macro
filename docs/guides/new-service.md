@@ -29,9 +29,9 @@ cautionary example.
   enforces the suffix) and add it to `members` in the root
   `Cargo.toml`. Workspace crates and third-party dependencies both use
   `{ workspace = true }`; add
-  `workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }`.
+  `workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }`.
 - Run `just hakari` (`cargo x deps`) and commit what it regenerates: manifests,
-  `crates/workspace-hack` and
+  `crates/workspace_hack` and
   `.github/workspace-dep-closures.json`. CI and nix both fail without it.
 - The binary is a composition root. Domain logic goes in `crates/<domain>` with
   `inbound/`, `domain/`, and `outbound/` (see the

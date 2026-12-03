@@ -22,7 +22,7 @@ inbound = ["unfurl_core/ports", "unfurl_core/inbound"]
 outbound = ["unfurl_core/ports", "unfurl_core/outbound"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true, optional = true }
 serde = { workspace = true }
 tracing = { workspace = true }

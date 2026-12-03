@@ -171,4 +171,4 @@ strict check.
 
 The model and injected-mismatch regressions run with the existing command:
 
-    python3 -m unittest discover tooling/computer-bench
+    python3 -m unittest discover tooling/computer_bench

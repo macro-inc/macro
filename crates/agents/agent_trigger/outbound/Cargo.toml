@@ -8,7 +8,7 @@ version = "0.1.0"
 outbound = ["agent_trigger_core/admission", "channels_core/ports", "agent_trigger_core/outbound"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_loop = { workspace = true }
 agent_trigger_core = { workspace = true, default-features = false, features = ["admission", "outbound"] }
 anyhow = { workspace = true }

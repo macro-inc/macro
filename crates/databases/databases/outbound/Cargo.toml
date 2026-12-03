@@ -25,7 +25,7 @@ view_rows = ["databases_core/ports", "databases_core/view_rows"]
 postgres = ["activity_core/outbound", "activity_outbound/outbound", "dep:anyhow", "dep:entity_access_db_utils", "dep:pg_conflict_retry", "dep:properties_core", "dep:properties_outbound", "dep:share_permission_db_utils", "dep:sqlx", "outbound", "databases_core/postgres"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 connection_gateway_client = { workspace = true, optional = true }

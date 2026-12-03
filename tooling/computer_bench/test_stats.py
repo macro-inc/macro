@@ -1,4 +1,4 @@
-"""Tests for the bench statistics: python3 -m unittest discover tooling/computer-bench"""
+"""Tests for the bench statistics: python3 -m unittest discover tooling/computer_bench"""
 
 import unittest
 

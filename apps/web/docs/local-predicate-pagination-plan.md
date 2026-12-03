@@ -271,13 +271,13 @@ In `cache-turso` and `cache-core`:
 
 Files:
 
-- `crates/clients/cache-core/src/predicate.rs`;
-- `crates/clients/cache-core/src/engine.rs`;
-- `crates/clients/cache-core/tests/predicate.rs`;
-- `crates/clients/cache-core/tests/optimistic.rs` where queue transitions affect cursor validity;
-- `crates/clients/cache-turso/src/storage.rs`;
-- `crates/clients/cache-turso/src/storage/test.rs`;
-- `crates/clients/cache-turso/tests/predicate.rs`.
+- `crates/clients/cache_core/src/predicate.rs`;
+- `crates/clients/cache_core/src/engine.rs`;
+- `crates/clients/cache_core/tests/predicate.rs`;
+- `crates/clients/cache_core/tests/optimistic.rs` where queue transitions affect cursor validity;
+- `crates/clients/cache_turso/src/storage.rs`;
+- `crates/clients/cache_turso/src/storage/test.rs`;
+- `crates/clients/cache_turso/tests/predicate.rs`.
 
 ### Phase 3: Compile and transport local cursors
 
@@ -295,7 +295,7 @@ Likely files:
 
 - `crates/search/item_filter_index/src/lib.rs` and tests;
 - `crates/search/soup_filter_cache_adapter/src/lib.rs` and tests;
-- `crates/clients/cache-wasm/src/shell.rs` and tests;
+- `crates/clients/cache_wasm/src/shell.rs` and tests;
 - `apps/web/src/lib/graphql-cache/protocol.ts` and tests;
 - `apps/web/src/lib/graphql-cache/worker/wasm-module.ts`;
 - worker/coordinator protocol and core tests as required;

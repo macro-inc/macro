@@ -53,7 +53,7 @@ url = { workspace = true }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 zip = { workspace = true, features = ["bzip2"] }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 macro_authorization_outbound = {workspace = true, features = ["axum", "outbound", "postgres"], default-features = true}

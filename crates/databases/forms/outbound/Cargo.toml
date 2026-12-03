@@ -26,7 +26,7 @@ static_files = [
 postgres = ["activity_core/outbound", "activity_outbound/outbound", "dep:entity_access_db_utils", "dep:sqlx", "outbound", "forms_core/postgres"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true, optional = true }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }

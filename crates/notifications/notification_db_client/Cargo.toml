@@ -14,7 +14,7 @@ serde = { workspace = true }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

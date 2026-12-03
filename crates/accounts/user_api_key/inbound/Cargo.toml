@@ -10,7 +10,7 @@ outbound = ["user_api_key_core/ports", "user_api_key_core/outbound"]
 postgres = ["outbound", "user_api_key_core/postgres"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }

@@ -9,7 +9,7 @@ outbound = ["dep:channels_core", "dep:entity_access_core", "dep:app_service_url"
 postgres = ["dep:sqlx"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 account_manager_core = { workspace = true, default-features = false }
 app_service_url = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }

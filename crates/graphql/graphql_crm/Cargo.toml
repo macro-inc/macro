@@ -13,7 +13,7 @@ properties_types = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 chrono = { workspace = true }
 graphql_entity_mutation = { workspace = true }
 graphql_soup = { workspace = true }

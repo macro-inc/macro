@@ -11,7 +11,7 @@
 //!    name, the desktop updater manifest, editor config, Markdown) — the same
 //!    exclusions as the native tree hash in `scripts/ios_native_tree.sh` —
 //!    or a bump of the client cache wasm package version
-//!    (`crates/clients/cache-wasm/Cargo.toml`): the app compiles the cache
+//!    (`crates/clients/cache_wasm/Cargo.toml`): the app compiles the cache
 //!    crates natively, and that version is the team's "this cache change
 //!    must ship" signal, so the bump counts as native while other edits
 //!    to the cache crates don't. The filter needs dorny's `every`
@@ -181,7 +181,7 @@ fn cache_wasm_version_bump() -> Step<Run> {
     Step::new("Detect a client cache wasm version bump")
         .run(indoc::indoc! {r#"
             set -euo pipefail
-            manifest=crates/clients/cache-wasm/Cargo.toml
+            manifest=crates/clients/cache_wasm/Cargo.toml
             version() { git show "$1:$manifest" 2>/dev/null | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none; }
             # The merge commit's first parent is the main this merge result was
             # built on; a fresh fetch of main could be newer and misattribute

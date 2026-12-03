@@ -15,7 +15,7 @@ inbound = ["referral_core/ports", "referral_core/inbound"]
 outbound = ["referral_core/ports", "referral_core/outbound"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 referral_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }

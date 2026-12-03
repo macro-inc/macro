@@ -42,7 +42,7 @@ tracing = { workspace = true }
 url = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 notification_service_url = { workspace = true }
 macro_authorization_core = {workspace = true, default-features = false, optional = true}
 macro_authorization_inbound = {workspace = true, default-features = false, optional = true}

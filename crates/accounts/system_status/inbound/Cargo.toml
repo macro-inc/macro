@@ -11,7 +11,7 @@ postgres = ["outbound", "system_status_core/postgres"]
 connection_gateway = ["outbound", "system_status_core/connection_gateway"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }

@@ -431,7 +431,7 @@ cycles-ci:
 # cache-wasm version (schema or engine changes alter the wasm without a bump).
 # cached-wasm-build.sh reuses an earlier build only when its inputs match.
 build-cache-wasm:
-    scripts/cached-wasm-build.sh cache-wasm {{justfile_directory()}}/src/lib/graphql-cache/wasm -- env CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/clients/cache-wasm --target web --release --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
+    scripts/cached-wasm-build.sh cache-wasm {{justfile_directory()}}/src/lib/graphql-cache/wasm -- env CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/clients/cache_wasm --target web --release --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
 
 # Build the production browser harness served by Vite preview.
 build-cache-wasm-browser-production: build-cache-wasm build-cache-wasm-browser-test-hooks
@@ -442,7 +442,7 @@ build-cache-wasm-browser-production: build-cache-wasm build-cache-wasm-browser-t
 # Its distinct name keeps it outside the one-production-cache-WASM deploy gate.
 [private]
 build-cache-wasm-browser-test-hooks:
-    CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/clients/cache-wasm \
+    CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/clients/cache_wasm \
       --target web --release \
       --out-name cache_wasm_browser_test_hooks \
       --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm-browser-test \
@@ -460,7 +460,7 @@ test-cache-wasm-browser:
 # This overwrites the gitignored release wasm package and is intentionally not
 # used by application or CI builds.
 build-cache-wasm-profile:
-    CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/clients/cache-wasm --target web --profile cache-wasm-profiling --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
+    CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/clients/cache_wasm --target web --profile cache-wasm-profiling --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
 
 # Build the agent-fold wasm module into src/lib/core/agent-fold/wasm
 # (gitignored). `--no-default-features` drops the crate's `cli` feature, whose
@@ -669,7 +669,7 @@ gen-database-sql-types:
     bunx biome format --write {{justfile_directory()}}/src/lib/core/database-sql/generated/types.ts
 
 # Dev fast path: build the wasm pkg only when missing, when its version drifts
-# from client/cache-wasm/Cargo.toml (bump that version to push a rebuild to
+# from crates/clients/cache_wasm/Cargo.toml (bump that version to push a rebuild to
 # dev machines), or when the GraphQL schema is newer than it: the engine embeds
 # the schema's tables when it is built, so a schema edit needs a new engine.
 # CI app builds run `build-cache-wasm`, whose cache keys on the sources, so
@@ -678,7 +678,7 @@ gen-database-sql-types:
 ensure-cache-wasm:
     #!/usr/bin/env bash
     set -euo pipefail
-    CRATE="{{justfile_directory()}}/../../crates/clients/cache-wasm/Cargo.toml"
+    CRATE="{{justfile_directory()}}/../../crates/clients/cache_wasm/Cargo.toml"
     PKG="{{justfile_directory()}}/src/lib/graphql-cache/wasm/package.json"
     WASM="{{justfile_directory()}}/src/lib/graphql-cache/wasm/cache_wasm_bg.wasm"
     SDL="{{justfile_directory()}}/../../static_assets/schema.graphql"

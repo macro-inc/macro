@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
-const SOURCE = resolve(ROOT, 'crates/clients/cache-core/src/engine/authority/schema.json');
+const SOURCE = resolve(ROOT, 'crates/clients/cache_core/src/engine/authority/schema.json');
 const OUTPUT = resolve(import.meta.dirname, '../src/lib/graphql-cache/authority.generated.ts');
 const DOCUMENT = z.object({
   schemas: z.record(z.string(), z.record(z.string(), z.unknown())),

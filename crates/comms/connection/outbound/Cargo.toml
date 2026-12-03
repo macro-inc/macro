@@ -9,7 +9,7 @@ default = ["outbound", "connection_core/ports", "connection_core/default"]
 outbound = ["connection_core/ports", "connection_core/outbound"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 connection_core = { workspace = true, default-features = false, features = ["outbound", "ports"] }
 connection_gateway_client = { workspace = true }

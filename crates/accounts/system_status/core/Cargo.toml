@@ -13,7 +13,7 @@ test-utils = ["ports"]
 connection_gateway = ["outbound"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 chrono = { workspace = true, features = ["serde"] }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }

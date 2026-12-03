@@ -30,4 +30,4 @@ tokio-stream = { workspace = true }
 async-openai = { workspace = true, optional = true}
 chrono.workspace = true
 lazy_static = {workspace = true}
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }

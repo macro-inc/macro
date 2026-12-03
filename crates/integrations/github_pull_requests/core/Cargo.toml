@@ -13,7 +13,7 @@ service = ["ports"]
 [dependencies]
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false, optional = true }

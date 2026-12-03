@@ -11,7 +11,7 @@ lanes change with a server deploy, without an app release.
 - Server: `crates/graphql/soup_sync_stream` (lane catalog, planning, lane loop,
   frames) mounted by
   `services/document_storage_service/src/api/graphql_soup/stream.rs`.
-- Cache: `crates/clients/cache-core/src/sync.rs` and the hosts that drive it.
+- Cache: `crates/clients/cache_core/src/sync.rs` and the hosts that drive it.
 - App: the passes, retries and pacing in
   `apps/web/src/lib/queries/soup/sync/` (`stream.ts` runs them), started from
   `apps/web/src/lib/queries/soup/backfill.ts`.

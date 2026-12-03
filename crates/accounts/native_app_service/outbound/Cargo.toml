@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 futures = { workspace = true }
 macro_env_var = { workspace = true }
 native_app_service_core = { workspace = true, default-features = false }

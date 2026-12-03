@@ -9,7 +9,7 @@ inbound = ["entity_access_core/inbound", "entity_access_core/ports"]
 test-utils = []
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 async-stream = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }

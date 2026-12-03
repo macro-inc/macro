@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // Written by the engine's excerpt; `query_telemetry/test.rs` checks it.
-import engineExcerpt from '../../../../../crates/clients/cache-turso/src/query_telemetry/excerpt.json';
+import engineExcerpt from '../../../../../crates/clients/cache_turso/src/query_telemetry/excerpt.json';
 import {
   browserCacheTelemetryContext,
   type CacheTelemetryEnvelope,

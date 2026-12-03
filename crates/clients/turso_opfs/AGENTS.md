@@ -26,7 +26,7 @@ contract and the multi-target verification commands.
 
 - Owns: the exclusive Web Lock + main/WAL file pair for one canonical database
   identity, and the typed open/connect/close/reset state machine around it.
-- Not here: the Turso storage adapter that uses this → `crates/clients/cache-turso`;
+- Not here: the Turso storage adapter that uses this → `crates/clients/cache_turso`;
   cross-worker termination/restart orchestration (a coordinator responsibility,
   not tested here — see README "Repeatable verification").
 

@@ -161,7 +161,7 @@ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid = { workspace = true }
 zeroize = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 contacts_service_url = { workspace = true }
 document_cognition_service_url = { workspace = true }
 notification_service_url = { workspace = true }

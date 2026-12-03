@@ -15,7 +15,7 @@ tower-http = { workspace = true, features = ["fs"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
 url = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 zip = { workspace = true }
 native_app_service_core = {workspace = true, default-features = false}
 native_app_service_inbound = {workspace = true, default-features = false}

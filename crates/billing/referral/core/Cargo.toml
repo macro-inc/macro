@@ -11,7 +11,7 @@ outbound = ["ports"]
 ports = []
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 entity_kind = { workspace = true }
 invite_email = { workspace = true }

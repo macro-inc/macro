@@ -20,7 +20,7 @@ predicate-index = { workspace = true }
 serde = { workspace = true }
 thiserror = { workspace = true }
 uuid = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack", optional = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack", optional = true }
 soup_core = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]

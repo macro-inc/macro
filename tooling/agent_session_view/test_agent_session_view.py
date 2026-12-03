@@ -1,4 +1,4 @@
-"""Tests for the viewer's exporters: python3 -m unittest discover tooling/agent-session-view"""
+"""Tests for the viewer's exporters: python3 -m unittest discover tooling/agent_session_view"""
 import http.server
 import importlib.machinery
 import importlib.util

@@ -18,7 +18,7 @@ outbound = ["reminders_core/ports", "reminders_core/outbound"]
 postgres = ["dep:tokio", "outbound", "reminders_core/postgres"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true, optional = true }
 axum-extra = { workspace = true, optional = true, features = ["query"] }
 model_error_response = { workspace = true, optional = true }

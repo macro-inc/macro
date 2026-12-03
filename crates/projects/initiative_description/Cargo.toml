@@ -8,7 +8,7 @@ publish = false
 entity_kind = { workspace = true }
 rootcause = { workspace = true }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 collab_surface_core = {workspace = true, features = ["ports"], default-features = false}
 project_core = {workspace = true, features = ["ports"], default-features = false}
 

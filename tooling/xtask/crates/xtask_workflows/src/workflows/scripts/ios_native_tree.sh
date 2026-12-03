@@ -14,7 +14,7 @@
 # updater manifest, editor config and Markdown docs. `apple`/`ios` paths
 # stay included: gen/apple is the Xcode project. Plus one thing outside that tree: the
 # version of the client cache wasm package
-# (crates/clients/cache-wasm/Cargo.toml). The app compiles the cache crates
+# (crates/clients/cache_wasm/Cargo.toml). The app compiles the cache crates
 # natively, and the team bumps that version when a cache change must ship, so
 # the bump — not every edit under crates/clients/cache-* — is the native signal. The
 # release stamps uploaded builds with the hash, the merge gate compares the
@@ -23,7 +23,7 @@
 # apps/web/scripts/ios-app-store.mjs and the iOS Native Check's change
 # detection (web_app_check_main/ios_native_check.rs).
 NATIVE_TREE_PATH=apps/web/tauri
-CACHE_WASM_MANIFEST=crates/clients/cache-wasm/Cargo.toml
+CACHE_WASM_MANIFEST=crates/clients/cache_wasm/Cargo.toml
 export NATIVE_TREE_EXCLUDE='(^|/)(android|macos|linux|windows)([_./-]|$)|(^|/)desktop([./-]|$)|\.(android|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix/'
 
 # native_tree_listing <commit>: what the hash covers — the filtered ls-tree

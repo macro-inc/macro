@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 account_manager_core = { workspace = true, default-features = false, features = ["inbound"] }
 axum = { workspace = true }
 macro_user_id = { workspace = true }

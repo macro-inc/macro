@@ -29,7 +29,7 @@ sync_service_client = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tracing = { workspace = true }
 urlencoding = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 lexical_service_url = { workspace = true }
 sync_service_url = { workspace = true }
 bots_outbound = {workspace = true, features = ["outbound"], default-features = false}

@@ -13,7 +13,7 @@ inbound = ["schema"]
 schema = ["dep:utoipa"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 email_validator = { workspace = true }

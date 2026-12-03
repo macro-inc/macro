@@ -11,7 +11,7 @@ inbound = ["external_chat_core/inbound", "ports", "schema"]
 schema = ["dep:utoipa", "external_chat_core/schema"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 async-trait = { workspace = true, optional = true }
 chrono = { workspace = true }
 external_chat_core = { workspace = true }

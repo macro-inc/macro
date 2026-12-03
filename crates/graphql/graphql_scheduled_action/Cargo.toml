@@ -12,7 +12,7 @@ rootcause = { workspace = true }
 routine_program = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 scheduled_action_core = {workspace = true, default-features = false}
 
 [dev-dependencies]

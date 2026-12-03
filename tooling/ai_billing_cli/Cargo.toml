@@ -17,7 +17,7 @@ rootcause = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 ai_billing_core = {workspace = true, features = ["pg-admission"], default-features = false}
 ai_billing_outbound = {workspace = true, features = ["pg-admission"], default-features = false}
 teams_outbound = {workspace = true, features = ["ai_billing", "outbound"], default-features = false}

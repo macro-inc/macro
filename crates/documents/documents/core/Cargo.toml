@@ -56,7 +56,7 @@ service = [
 ]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 agent_attribution = { workspace = true }
 ai_billing_core = { workspace = true, default-features = false, optional = true }

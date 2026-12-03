@@ -35,7 +35,7 @@ calls, gaps and failures, for finding out why a session was slow or wrong.
 
 ## Recipes
 
-- Prod session: `tooling/agent-session-view/agent-session-view <session-id>`;
+- Prod session: `tooling/agent_session_view/agent-session-view <session-id>`;
   dev: add `--env dev`. Output lands in `~/.cache/agent-session-view/<id>.html`.
 - Re-render without a database: `--save-json` once, then `--from-json`.
 - Open it from another machine: `--serve PORT` serves that one page on
@@ -60,7 +60,7 @@ calls, gaps and failures, for finding out why a session was slow or wrong.
 
 ## Checks
 
-- `python3 -m unittest discover tooling/agent-session-view` (stdlib only).
+- `python3 -m unittest discover tooling/agent_session_view` (stdlib only).
 - After changing `asv_reconstruct.rs`, run `--reconstruct` on a recent prod
   session and see every rebuilt part "verified".
 - Render one export with `--from-json --out <scratch>.html` and open it, and

@@ -68,8 +68,8 @@ cargo clippy --target wasm32-unknown-unknown -p turso-opfs --all-targets -- -D w
 
 # Each command compiles and runs the same #[wasm_bindgen_test] in a real
 # DedicatedWorker with that browser's OPFS and Web Locks implementations.
-wasm-pack test --headless --chrome crates/clients/turso-opfs
-wasm-pack test --headless --firefox crates/clients/turso-opfs
+wasm-pack test --headless --chrome crates/clients/turso_opfs
+wasm-pack test --headless --firefox crates/clients/turso_opfs
 ```
 
 On NixOS, `wasm-pack`'s downloaded WebDrivers may not have a runnable ELF

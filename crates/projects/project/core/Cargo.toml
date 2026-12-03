@@ -11,7 +11,7 @@ schema = ["dep:utoipa", "macro_user_id/schema"]
 toolset = ["dep:schemars"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 chrono = { workspace = true, features = ["serde"] }
 entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }

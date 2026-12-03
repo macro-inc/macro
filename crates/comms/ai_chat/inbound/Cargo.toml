@@ -16,7 +16,7 @@ attachment = ["dep:futures", "inbound", "ai_chat_core/attachment"]
 inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "entity_registry_core/axum", "entity_registry_inbound/axum", "ai_chat_core/inbound"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_chat_core = { workspace = true, default-features = false, features = ["inbound"] }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }

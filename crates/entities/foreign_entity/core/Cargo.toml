@@ -16,7 +16,7 @@ ports = ["dep:entity_access_core", "dep:item_filters", "dep:pagination_types"]
 service = ["ports"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 chrono = { workspace = true }
 entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }

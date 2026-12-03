@@ -29,7 +29,7 @@ Return to the [repository guide](../../AGENTS.md) for other task guides.
   write a relative path; the command turns it into a root entry. Moving a crate
   needs only its `members` line changed; the same command updates the root
   entry. CI fails when the manifests drift from that.
-- hakari owns the `workspace-hack = { version = "0.1", path = "../workspace-hack" }`
+- hakari owns the `workspace-hack = { version = "0.1", path = "../workspace_hack" }`
   lines; leave them as it writes them.
 - A root entry with `default-features = false` turns defaults off for every
   dependent; dependents that need them say `default-features = true`.
@@ -152,7 +152,7 @@ facades (`rate_limit`, `stream`, `macro_authorization`, `macro_event_broker`)
 and the user-profile event-model crate `user_events` have explicit domain
 roles. Other platform crates keep their existing restricted dependencies.
 The pure `sync_service_bebop_schema` wire-model library is explicitly `types`
-at its existing `services/sync_service/bebop-schema` path; that role overrides
+at its existing `services/sync_service/bebop_schema` path; that role overrides
 `services` only for this leaf. Other services keep their existing restrictions. `cargo x deps` (and CI's
 `cargo x deps --check`) prints the report after regenerating the dependency
 artifacts, and fails on anything it lists below; allowed (baselined) edges

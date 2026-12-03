@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 service_url = { workspace = true }
 app_service_url = { workspace = true }
 auth_service_url = { workspace = true }

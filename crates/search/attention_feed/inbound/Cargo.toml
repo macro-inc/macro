@@ -8,7 +8,7 @@ version = "0.1.0"
 inbound = ["entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "attention_feed_core/inbound"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 attention_feed_core = { workspace = true, default-features = false, features = ["inbound"] }
 futures = { workspace = true }
 macro_user_id = { workspace = true }

@@ -89,7 +89,7 @@ copy `channel_labels`:
   `dss_router`.
 - If the service now depends on a crate it didn't before, add it to the service's
   `Cargo.toml` and run `cargo x deps` (`just hakari`); commit
-  `crates/workspace-hack` and `.github/workspace-dep-closures.json`.
+  `crates/workspace_hack` and `.github/workspace-dep-closures.json`.
 
 ## 4. OpenAPI registration (required)
 

@@ -19,7 +19,7 @@ properties_types = { workspace = true }
 notification_outbound = { workspace = true, default-features = true }
 serde_json = { workspace = true }
 utoipa = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 properties_inbound = { workspace = true, default-features = true }
 entity_access_core = {workspace = true, features = ["inbound", "ports"], default-features = true}
 macro_authorization_core = {workspace = true, default-features = false}

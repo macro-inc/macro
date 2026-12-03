@@ -1,5 +1,5 @@
 /**
- * The cache benchmark (`crates/clients/cache-bench`) replays the Mail tabs'
+ * The cache benchmark (`crates/clients/cache_bench`) replays the Mail tabs'
  * list reads from a fixture so its Rust and browser halves send the same
  * inputs. This keeps that fixture equal to what the app sends:
  * `buildEmailSoupInput`. Regenerate it with

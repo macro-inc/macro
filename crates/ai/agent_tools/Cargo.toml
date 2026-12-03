@@ -73,7 +73,7 @@ uuid.workspace = true
 macro_env = { workspace = true }
 secretsmanager_client = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 agent_harness_service_url = { workspace = true }
 ai_editing_worker_url = { workspace = true }

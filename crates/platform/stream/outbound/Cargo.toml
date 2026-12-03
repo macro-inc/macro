@@ -8,7 +8,7 @@ publish = false
 redis-test = []
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 async-stream = { workspace = true }
 async-trait = { workspace = true }
 dashmap = { workspace = true }

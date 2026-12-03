@@ -202,8 +202,8 @@ third-party = [
 # tooling/xtask/crates/xtask_deps expands it into traversal excludes).
 # Entries are workspace-relative member-path prefixes ending in `*`.
 [xtask]
-# crates/clients/cache-* and turso-opfs: browser/Tauri cache crates (cache-core
+# crates/clients/cache_* and crates/clients/turso_opfs: browser/Tauri cache crates (cache-core
 # compiles to wasm32 via cache-wasm; cache-sqlite ships in the Tauri app, not
 # services). They must stay wasm-safe and out of the deploy dependency layers —
 # the glob keeps future cache crates from silently gaining the workspace-hack dep.
-traversal-exclude-globs = ["crates/clients/cache-*", "crates/clients/turso-opfs*", "crates/search/soup_filter_cache_adapter*"]
+traversal-exclude-globs = ["crates/clients/cache_*", "crates/clients/turso_opfs*", "crates/search/soup_filter_cache_adapter*"]

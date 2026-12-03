@@ -29,7 +29,7 @@ schema = [
 test-utils = ["dep:mockall", "ports"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 async-trait = { workspace = true, optional = true }
 bot_id = { workspace = true }

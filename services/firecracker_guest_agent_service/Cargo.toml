@@ -15,7 +15,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 tokio-vsock = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["fmt"] }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util", "macros", "process", "rt", "sync"] }

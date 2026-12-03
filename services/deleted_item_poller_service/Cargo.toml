@@ -26,7 +26,7 @@ sqs_client = { workspace = true, features = [
 ] }
 tokio = { workspace = true }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 ai_chat_core = {workspace = true, default-features = false}
 crm_outbound = {workspace = true, features = ["trash_purge"], default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}

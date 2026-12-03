@@ -7,4 +7,4 @@ version = "0.1.0"
 [dependencies]
 anyhow = { workspace = true }
 redis = { workspace = true, features = ["tokio-rustls-comp"] }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }

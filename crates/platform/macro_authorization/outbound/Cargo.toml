@@ -11,7 +11,7 @@ outbound = ["dep:macro_auth"]
 postgres = ["dep:sqlx", "dep:sha2"]
 
 [dependencies]
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 bearer_token = { workspace = true }
 bot_id = { workspace = true }
 harness_id = { workspace = true }

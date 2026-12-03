@@ -14,7 +14,7 @@ Two sources, used together:
 
 - **The session log** (`agent_session_log`): every ACP frame, so every prompt,
   thought, tool call, result and answer. Read it with
-  `tooling/agent-session-view` (see its `AGENTS.md`). Times are when each
+  `tooling/agent_session_view` (see its `AGENTS.md`). Times are when each
   frame was appended, read from its UUIDv7 id.
 - **Traces** (Datadog us5, `service:agent-harness-service`, a session's
   `execute_tool` and `invoke_agent` spans by `@gen_ai.conversation.id:<id>`):
@@ -31,10 +31,10 @@ Two sources, used together:
 ## One session
 
 ```sh
-tooling/agent-session-view/agent-session-view <session-id>             # HTML timeline (prod replica)
-tooling/agent-session-view/agent-session-view <session-id> --markdown  # <id>.md + <id>.full.md
-tooling/agent-session-view/agent-session-view <session-id> --datadog   # + span timings, model-call lane
-tooling/agent-session-view/agent-session-view <session-id> --serve 8000 # serve it on 127.0.0.1:8000
+tooling/agent_session_view/agent-session-view <session-id>             # HTML timeline (prod replica)
+tooling/agent_session_view/agent-session-view <session-id> --markdown  # <id>.md + <id>.full.md
+tooling/agent_session_view/agent-session-view <session-id> --datadog   # + span timings, model-call lane
+tooling/agent_session_view/agent-session-view <session-id> --serve 8000 # serve it on 127.0.0.1:8000
 ```
 
 `--serve` is unauthenticated, binds to loopback and answers only that one
@@ -78,7 +78,7 @@ has the texts. The first run at a commit builds Rust, so expect a wait.
 ## Many sessions
 
 ```sh
-tooling/agent-session-view/agent-session-view --query --since 2026-10-19 \
+tooling/agent_session_view/agent-session-view --query --since 2026-10-19 \
   --model gemini --min-tools 15 --limit 40 --out ~/.cache/agent-session-view/batch-gemini
 ```
 

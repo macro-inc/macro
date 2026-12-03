@@ -65,8 +65,8 @@ GraphQL response shape for callers. A concrete `Storage` impl (e.g.
 
 - Owns: normalization, denormalization, optimistic mutation resolution, watched
   queries, and the storage-agnostic predicate/projection IR.
-- Not here: a concrete storage backend → `crates/clients/cache-turso`; the wasm
-  host shell → `crates/clients/cache-wasm`; Soup-specific projection policy →
+- Not here: a concrete storage backend → `crates/clients/cache_turso`; the wasm
+  host shell → `crates/clients/cache_wasm`; Soup-specific projection policy →
   `soup_filter_cache_adapter`, `soup_filter_projection`.
 
 ## Boundaries

@@ -23,7 +23,7 @@ sync = ["dep:reqwest", "github_core/ports", "github_core/sync"]
 
 [dependencies]
 upstream_error = { workspace = true, default-features = false, features = ["axum"] }
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 app_service_url = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }

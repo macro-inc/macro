@@ -27,7 +27,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 whatsmeow = { workspace = true, features = ["testing"] }
 whatsmeow_signal = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

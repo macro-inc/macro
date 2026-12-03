@@ -24,7 +24,7 @@ pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("Cargo.lock"),
     xtask_paths::repo_glob!(".config/hakari.toml"),
     xtask_paths::repo_glob!(".config/layers.toml"),
-    xtask_paths::repo_glob!("crates/workspace-hack/**"),
+    xtask_paths::repo_glob!("crates/workspace_hack/**"),
     // Source of `cargo x deps` only — not every xtask crate. A nextest-filter
     // or workflow-generator edit cannot drift the hack crate or closure map.
     xtask_paths::repo_glob!("tooling/xtask/src/**"),
@@ -96,7 +96,7 @@ fn run_checker() -> Step<Run> {
         # with explicit versions by design — that is how it pins union
         # features. Drop it from the member list so this check only polices
         # human-written crates for duplicate dependencies.
-        sed -i '/^  "crates\/workspace-hack",$/d' Cargo.toml
+        sed -i '/^  "crates\/workspace_hack",$/d' Cargo.toml
         cargo-workspace-dependency-checker
     "#})
 }
