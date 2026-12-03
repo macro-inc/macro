@@ -20,7 +20,10 @@ between the sandbox and the rest of the product.
 - `outbound/src/containers.rs` / `managed_containers.rs`: container
   provisioning.
 - `outbound/src/cursor/manager.rs`: compose Cursor sessions, including public
-  prompt-image fetching through the `cursor_cloud_agents` image-fetcher port.
+  prompt-image fetching through the Cursor cloud image-fetcher port.
+- `outbound/src/codex.rs` and `outbound/src/cursor/manager.rs`: create the
+  client ends of the cloud ACP pipes. The service composition root supplies the
+  provider ACP servers through their core ports.
 - `core/src/trigger_router.rs`: routes an incoming trigger to a session.
 - `core/src/runtime_closed.rs`: the turn observer that hands a runtime's
   `_session/closed` (a deliberate close, never a disconnect) to auto-archive.

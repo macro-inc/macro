@@ -50,13 +50,15 @@ use cursor_cloud_agents_core::model_options::{
     MODEL_CONFIG_ID, REASONING_EFFORT_CONFIG_ID, cursor_session_config_options,
 };
 use cursor_cloud_agents_core::ports::{
-    ArtifactStore, CursorAgents, CursorArtifacts, RepositoryChooser, RunStream, SessionNotifier,
-    WorkingBranchReporter,
+    AcpServer, ArtifactStore, CursorAgents, CursorArtifacts, RepositoryChooser, RunStream,
+    SessionNotifier, WorkingBranchReporter,
 };
 use cursor_cloud_agents_core::service::CursorSessionService;
 use cursor_cloud_agents_core::slash_commands::cursor_slash_commands;
 use std::sync::{Arc, OnceLock};
 use tokio_util::compat::{TokioAsyncReadCompatExt as _, TokioAsyncWriteCompatExt as _};
+
+pub use cursor_cloud_agents_core::ports::PullRequestReporter;
 
 /// Delivers session updates as `session/update` notifications on the ACP
 /// connection.
@@ -82,13 +84,44 @@ pub struct AcpNotifier {
     reload: Option<tokio::sync::mpsc::UnboundedSender<SessionId>>,
 }
 
-/// Host operation receiving PRs independently of ACP presentation.
-pub trait PullRequestReporter: Send + Sync {
-    /// Persist a PR reported by this provider.
-    fn set_pull_request<'a>(
-        &'a self,
-        url: &'a str,
-    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>>;
+/// Serves the ACP agent over an in-process host pipe.
+#[derive(Clone, Copy)]
+pub struct PipeAcpServer;
+
+impl AcpServer<tokio::io::DuplexStream> for PipeAcpServer {
+    type Notifier = AcpNotifier;
+    type Error = AcpError;
+
+    fn notifier(
+        &self,
+        reload: tokio::sync::mpsc::UnboundedSender<SessionId>,
+        pull_requests: Option<Arc<dyn PullRequestReporter>>,
+        working_branches: Option<Arc<dyn WorkingBranchReporter>>,
+    ) -> AcpNotifier {
+        let mut notifier = AcpNotifier::new().with_reload(reload);
+        if let Some(reporter) = pull_requests {
+            notifier = notifier.with_pull_requests(reporter);
+        }
+        if let Some(reporter) = working_branches {
+            notifier = notifier.with_working_branches(reporter);
+        }
+        notifier
+    }
+
+    async fn serve<Cursor, Chooser, Store>(
+        &self,
+        service: Arc<CursorSessionService<Cursor, AcpNotifier, Chooser, Store>>,
+        notifier: AcpNotifier,
+        pipe: tokio::io::DuplexStream,
+    ) -> Result<(), Self::Error>
+    where
+        Cursor: CursorAgents + CursorArtifacts + RunStream + Send + Sync + 'static,
+        Chooser: RepositoryChooser + 'static,
+        Store: ArtifactStore + 'static,
+    {
+        let (reader, writer) = tokio::io::split(pipe);
+        serve(service, notifier, reader, writer).await
+    }
 }
 
 impl AcpNotifier {

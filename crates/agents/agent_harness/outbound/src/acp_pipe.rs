@@ -1,7 +1,7 @@
 //! The envelope adapter over an in-process ACP byte pipe.
 //!
 //! The counterpart of [`crate::sidecar`], for an agent served in
-//! this process instead of behind a websocket: `cursor_cloud_agents::serve`
+//! this process instead of behind a websocket. The injected cloud ACP server
 //! reads and writes newline-delimited ACP JSON-RPC on the other end of a
 //! `tokio::io::duplex`, and this type wraps our end in the
 //! [`ToRuntimeMessage`]/[`ToServerMessage`] envelopes the session domain

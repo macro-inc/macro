@@ -1,7 +1,7 @@
 //! Hands out Cursor cloud agents as session "containers".
 //!
 //! "Container" is the port's word, not reality's: there is no sandbox here.
-//! Spawning wires an in-process ACP agent (`cursor_cloud_agents::serve`) to a
+//! Spawning wires an in-process ACP agent to a
 //! [`PipeTransport`] over a `tokio::io::duplex`, and the actual work happens
 //! on a Cursor cloud agent in Cursor's VMs. That is why the lifecycle is so
 //! much smaller than Daytona's — no image, no readiness recipe, no idle
@@ -28,9 +28,11 @@ use {cursor_cloud_agents_outbound::api::ApiKey, cursor_cloud_agents_outbound::ap
 use {cursor_cloud_agents_core::artifact::ArtifactListing, cursor_cloud_agents_core::artifact::FetchedArtifact};
 use cursor_cloud_agents_core::model::RepoUrl as CursorRepoUrl;
 use {cursor_cloud_agents_core::model::CursorAgentId, cursor_cloud_agents_core::model::CursorModel, cursor_cloud_agents_core::model::CursorRunId, cursor_cloud_agents_core::model::McpServer, cursor_cloud_agents_core::model::ModelChoice};
-use {cursor_cloud_agents_core::ports::ArtifactStore, cursor_cloud_agents_core::ports::CursorAgents, cursor_cloud_agents_core::ports::CursorArtifacts, cursor_cloud_agents_core::ports::NoArtifactStore, cursor_cloud_agents_core::ports::RunStream};
+use cursor_cloud_agents_core::ports::{
+    AcpServer, ArtifactStore, CursorAgents, CursorArtifacts, NoArtifactStore, PullRequestReporter,
+    RunStream, WorkingBranchReporter,
+};
 use cursor_cloud_agents_core::service::CursorSessionService;
-use {cursor_cloud_agents_inbound::acp::AcpNotifier, cursor_cloud_agents_inbound::acp::serve};
 use futures::Stream;
 use tracing::Instrument as _;
 
@@ -148,7 +150,8 @@ fn interval_from_now(every: std::time::Duration) -> tokio::time::Interval {
 /// [`HaikuRepositoryChooser`] built in [`Self::serve_session`] answers. The
 /// manager holds only what building one takes.
 #[derive(Clone)]
-pub struct CursorContainerManager<Sessions, Keys, Repositories, Store> {
+pub struct CursorContainerManager<Sessions, Keys, Repositories, Store, Acp> {
+    acp: Acp,
     keys: Keys,
     /// Where a session's walkthrough artifacts are re-hosted, handed to every
     /// session this manager serves.
@@ -166,6 +169,14 @@ pub struct CursorContainerManager<Sessions, Keys, Repositories, Store> {
     /// with `AgentHarnessService` so the idle reaper below never closes a
     /// pipe a command is already on its way to.
     pending: PendingCommands,
+}
+
+/// Storage used to record the remote agent and recover its session journal.
+pub struct CursorSessionStorage<Sessions> {
+    /// Session and external-agent records.
+    pub sessions: Sessions,
+    /// Durable conversation journal and its ownership fence.
+    pub journal: PostgresJournal,
 }
 
 /// Where a hosted session's journal lives: the pool it is written to and the
@@ -212,8 +223,8 @@ struct SessionDefaults {
     effort: Option<String>,
 }
 
-impl<Sessions, Keys, Repositories>
-    CursorContainerManager<Sessions, Keys, Repositories, NoArtifactStore>
+impl<Sessions, Keys, Repositories, Acp>
+    CursorContainerManager<Sessions, Keys, Repositories, NoArtifactStore, Acp>
 where
     Sessions: AgentSessionRepo + ExternalSessionRepo + Clone,
     Keys: CursorApiKeys,
@@ -224,27 +235,28 @@ where
     /// Sessions it serves re-host no artifacts until one is given to
     /// [`Self::with_artifact_store`].
     pub fn new(
+        acp: Acp,
         keys: Keys,
         base_url: String,
-        sessions: Sessions,
+        storage: CursorSessionStorage<Sessions>,
         repositories: Arc<Repositories>,
         usage: Arc<dyn ai_usage_core::UsageRecorder>,
-        journal: PostgresJournal,
         pending: PendingCommands,
     ) -> Self {
         Self {
+            acp,
             keys,
             artifacts: NoArtifactStore,
             base_url,
-            sessions,
+            sessions: storage.sessions,
             repositories,
             usage,
             admission: Arc::new(ai_billing_core::DisabledAiAdmissionService),
             pull_requests: None,
             working_branches: None,
             journal_storage: JournalStorage::Postgres {
-                pool: journal.pool,
-                replica: journal.replica,
+                pool: storage.journal.pool,
+                replica: storage.journal.replica,
             },
             pending,
         }
@@ -259,8 +271,9 @@ where
     pub fn with_artifact_store<Store>(
         self,
         artifacts: Store,
-    ) -> CursorContainerManager<Sessions, Keys, Repositories, Store> {
+    ) -> CursorContainerManager<Sessions, Keys, Repositories, Store, Acp> {
         CursorContainerManager {
+            acp: self.acp,
             keys: self.keys,
             artifacts,
             base_url: self.base_url,
@@ -276,16 +289,18 @@ where
     }
 }
 
-impl<Sessions, Keys, Repositories, Store>
-    CursorContainerManager<Sessions, Keys, Repositories, Store>
+impl<Sessions, Keys, Repositories, Store, Acp>
+    CursorContainerManager<Sessions, Keys, Repositories, Store, Acp>
 where
     Sessions: AgentSessionRepo + ExternalSessionRepo + Clone,
     Keys: CursorApiKeys,
     Repositories: ReachableRepositories,
     Store: ArtifactStore + Clone + 'static,
+    Acp: AcpServer<tokio::io::DuplexStream> + Clone,
 {
     #[cfg(test)]
     fn with_memory_journal(
+        acp: Acp,
         keys: Keys,
         base_url: String,
         sessions: Sessions,
@@ -293,6 +308,7 @@ where
         artifacts: Store,
     ) -> Self {
         Self {
+            acp,
             keys,
             artifacts,
             base_url,
@@ -436,33 +452,36 @@ where
                 })
             });
         let (ours, theirs) = tokio::io::duplex(PIPE_CAPACITY);
-        let (agent_reader, agent_writer) = tokio::io::split(theirs);
         let cursor = RecordingCursor {
             client,
             session_id,
             sessions: self.sessions.clone(),
         };
         let (reload_tx, reload_rx) = tokio::sync::mpsc::unbounded_channel();
-        let mut notifier = AcpNotifier::new().with_reload(reload_tx);
-        if let Some(service) = &self.pull_requests {
-            notifier = notifier.with_pull_requests(Arc::new(
-                super::pull_request::CursorPullRequestReporter {
-                    service: service.clone(),
-                    session: session_id,
-                    owner: owner.clone(),
-                },
-            ));
-        }
-        if let Some(service) = &self.working_branches {
-            notifier = notifier.with_working_branches(Arc::new(
-                super::working_branch::CursorWorkingBranchReporter {
-                    service: service.clone(),
-                    session: session_id,
-                    owner: owner.clone(),
-                    claim,
-                },
-            ));
-        }
+        let pull_requests =
+            self.pull_requests
+                .as_ref()
+                .map(|service| -> Arc<dyn PullRequestReporter> {
+                    Arc::new(super::pull_request::CursorPullRequestReporter {
+                        service: service.clone(),
+                        session: session_id,
+                        owner: owner.clone(),
+                    })
+                });
+        let working_branches =
+            self.working_branches
+                .as_ref()
+                .map(|service| -> Arc<dyn WorkingBranchReporter> {
+                    Arc::new(super::working_branch::CursorWorkingBranchReporter {
+                        service: service.clone(),
+                        session: session_id,
+                        owner: owner.clone(),
+                        claim,
+                    })
+                });
+        let notifier = self
+            .acp
+            .notifier(reload_tx, pull_requests, working_branches);
         let chooser = agent_harness_core::repository_choice::RepositoryChoiceService::new(
             Arc::clone(&self.repositories),
             self.sessions.clone(),
@@ -512,8 +531,9 @@ where
         let shutdown = tokio_util::sync::CancellationToken::new();
         let sync_service = Arc::clone(&service);
         let on_pipe_close = pipe_closed.clone();
+        let acp = self.acp.clone();
         tokio::spawn(async move {
-            if let Err(error) = serve(service, notifier, agent_reader, agent_writer).await {
+            if let Err(error) = acp.serve(service, notifier, theirs).await {
                 tracing::warn!(%session_id, error = %error, "cursor acp connection ended with an error");
             }
             on_pipe_close.cancel();
@@ -639,13 +659,14 @@ where
     }
 }
 
-impl<Sessions, Keys, Repositories, Store> ContainerManager
-    for CursorContainerManager<Sessions, Keys, Repositories, Store>
+impl<Sessions, Keys, Repositories, Store, Acp> ContainerManager
+    for CursorContainerManager<Sessions, Keys, Repositories, Store, Acp>
 where
     Sessions: AgentSessionRepo + ExternalSessionRepo + Clone,
     Keys: CursorApiKeys,
     Repositories: ReachableRepositories,
     Store: ArtifactStore + Clone + 'static,
+    Acp: AcpServer<tokio::io::DuplexStream> + Clone,
 {
     type Transport = PipeTransport;
 

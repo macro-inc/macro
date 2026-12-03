@@ -94,7 +94,9 @@ use agent_harness_outbound::calendar_time_zones::CalendarTimeZones;
 use agent_harness_outbound::channel_announcer::MessageAnnouncer;
 use agent_harness_outbound::channel_prompt_context::MessagePromptContextAdapter;
 use agent_harness_outbound::containers::HarnessContainers;
-use {agent_harness_outbound::cursor::CursorContainerManager, agent_harness_outbound::cursor::PgCursorApiKeys, agent_harness_outbound::cursor::PostgresJournal};
+use agent_harness_outbound::cursor::{
+    CursorContainerManager, CursorSessionStorage, PgCursorApiKeys, PostgresJournal,
+};
 use {agent_harness_outbound::daytona::AnthropicApiKey as AnthropicApiKeySecret, agent_harness_outbound::daytona::DaytonaApiKey as DaytonaApiKeySecret, agent_harness_outbound::daytona::DaytonaContainerManager, agent_harness_outbound::daytona::DaytonaSettings, agent_harness_outbound::daytona::Snapshot};
 use agent_harness_outbound::egress::EgressProvisioner;
 use agent_harness_outbound::forward::RedisCommandForwarder;
@@ -1212,15 +1214,18 @@ pub async fn run() -> anyhow::Result<()> {
         ),
     );
     let cursor_manager = CursorContainerManager::new(
+        cursor_cloud_agents_inbound::acp::PipeAcpServer,
         cursor_keys.clone(),
         cursor_api_base_url(),
-        session_repo.clone(),
+        CursorSessionStorage {
+            sessions: session_repo.clone(),
+            journal: PostgresJournal {
+                pool: pool.clone(),
+                replica,
+            },
+        },
         Arc::clone(&reachable_repositories),
         recorder.clone(),
-        PostgresJournal {
-            pool: pool.clone(),
-            replica,
-        },
         pending_commands.clone(),
     )
     // Cursor's own artifact links expire in fifteen minutes, so a
@@ -1262,6 +1267,7 @@ pub async fn run() -> anyhow::Result<()> {
         .map_err(|error| anyhow::anyhow!(error.to_string()))?;
     let codex_journal_pool = pool.clone();
     let codex_manager = agent_harness_outbound::codex::CodexContainerManager::new(
+        codex_cloud_agents_inbound::acp::PipeAcpServer,
         Arc::new(codex_provider),
         codex_connections.clone(),
         session_repo.clone(),

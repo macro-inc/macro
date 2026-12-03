@@ -8,6 +8,6 @@ pub mod repository_chooser;
 mod working_branch;
 
 pub use keys::{CursorApiKeys, PgCursorApiKeys};
-pub use manager::{CURSOR_PROVIDER, CursorContainerManager, PostgresJournal};
+pub use manager::{CURSOR_PROVIDER, CursorContainerManager, CursorSessionStorage, PostgresJournal};
 pub use pipe::PipeTransport;
 pub use repository_chooser::HaikuRepositoryChooser;

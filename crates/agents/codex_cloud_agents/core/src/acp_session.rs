@@ -3,6 +3,7 @@ use super::cloud::{CloudEvent, CloudId, Launch, NativeRecord, TurnId};
 use super::journal::{JournalEntry, JournalInput, ReplayMachine};
 use super::runtime::{CloudRuntime, CloudTarget};
 mod metadata;
+use agent_client_protocol::schema::v1::SessionId;
 use futures::StreamExt as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -12,6 +13,21 @@ use std::sync::{
 };
 use std::time::Duration;
 use tokio::sync::Mutex;
+use tokio::sync::mpsc::UnboundedSender;
+
+/// Serves a hosted Codex conversation over a connection supplied by its host.
+pub trait AcpServer<Pipe>: Send + Sync + 'static {
+    /// The transport failure surfaced to the host when serving ends.
+    type Error: std::fmt::Display + Send;
+
+    /// Serve the conversation until the connection closes.
+    fn serve<R: CloudRuntime + 'static, J: SessionStore + 'static>(
+        &self,
+        service: Arc<SessionService<R, J>>,
+        pipe: Pipe,
+        reload: UnboundedSender<SessionId>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+}
 
 /// Durable conversation state. Pending writes are never retried automatically.
 #[derive(Clone, Default, Serialize, Deserialize)]
