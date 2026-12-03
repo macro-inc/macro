@@ -65,14 +65,12 @@ macro_authorization_inbound = {workspace = true, default-features = false}
 messages_core = {workspace = true, features = ["schema"], default-features = false, optional = true}
 messages_inbound = {workspace = true, default-features = false, optional = true, features = ["schema"]}
 task_dedup_core = {workspace = true, default-features = false}
-task_dedup_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 documents_outbound = { workspace = true, default-features = false, features = ["ai_tools", "schema"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 channel_sender = { workspace = true }
 chrono = { workspace = true }
-embedding = { workspace = true }
 http-body-util = { workspace = true }
 macro_sync_service_jwt = { workspace = true }
 model_user = { workspace = true }

@@ -98,7 +98,13 @@ use std::{sync::Arc, time::Duration};
 use sync_service_client::SyncServiceClient;
 use sync_service_url::SyncServiceUrl;
 use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
-use {task_dedup_core::service::TaskDedupService, task_dedup_outbound::cohere::CohereReranker, task_dedup_outbound::connection_gateway::ConnectionGatewayTaskDedupNotifier, task_dedup_outbound::judge::AgentDuplicateJudge, task_dedup_outbound::postgres::PgTaskMatchRepo, task_dedup_outbound::postgres::PgTaskVectorDb};
+use task_dedup_core::service::{TaskDedupService, TaskDuplicateDetection};
+use task_dedup_outbound::{
+    cohere::CohereReranker,
+    connection_gateway::ConnectionGatewayTaskDedupNotifier,
+    judge::AgentDuplicateJudge,
+    postgres::{PgTaskMatchRepo, PgTaskVectorDb},
+};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use {user_api_key_core::service::UserApiKeyServiceImpl, user_api_key_inbound::axum_router::UserApiKeyRouterState, user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo};
 
@@ -1520,7 +1526,7 @@ async fn run_server() -> anyhow::Result<()> {
         },
         authorization_state.clone(),
     );
-    let task_dedup_service = Arc::new(TaskDedupService::new(
+    let task_dedup_service: Arc<dyn TaskDuplicateDetection> = Arc::new(TaskDedupService::new(
         TextEmbedding3Small::new(openai_api_key),
         PgTaskVectorDb::new(db.clone()),
         CohereReranker::new(cohere_api_key),

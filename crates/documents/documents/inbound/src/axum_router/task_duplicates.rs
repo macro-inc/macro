@@ -11,13 +11,16 @@ use axum::{
 use entity_access_core::models::MemberTeamRole;
 use entity_access_core::ports::EntityAccessService;
 use {entity_access_inbound::axum_extractors::DocumentAccessExtractor, entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2};
-use lexical_client::LexicalClient;
+use lexical_client::{LexicalClient, parse_markdown::EmbeddingMarkdown};
 use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::{OwnerAccessLevel, ViewAccessLevel};
 use serde::{Deserialize, Serialize};
 use shared_types::document::DocumentBasic;
 use shared_types::response::GenericSuccessResponse;
-use {lexical_client::parse_markdown::EmbeddingMarkdown, task_dedup_core::models::NewTask, task_dedup_outbound::PgTaskDedupService, task_dedup_core::models::TaskDedupError, task_dedup_core::models::TaskDuplicate, task_dedup_core::models::TaskSimilarityResult};
+use task_dedup_core::{
+    models::{NewTask, TaskDedupError, TaskDuplicate, TaskSimilarityResult},
+    service::TaskDuplicateDetection,
+};
 use uuid::Uuid;
 
 use super::{DocumentRouterState, Params};
@@ -221,7 +224,7 @@ pub async fn delete_this_duplicate_task_handler<
 /// ([`EmbeddingMarkdown::empty`]); when the fetch fails we keep that and embed
 /// the title alone rather than embed wrong-format text.
 pub fn spawn_task_duplicate_detection(
-    task_dedup_service: Arc<PgTaskDedupService>,
+    task_dedup_service: Arc<dyn TaskDuplicateDetection>,
     lexical_client: Arc<LexicalClient>,
     mut task: NewTask,
 ) {
