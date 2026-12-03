@@ -339,6 +339,7 @@ dependencies = [
 name = "agent_code_mode"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "agent_runtime_protocol",
  "agent_session",
  "ai_toolset",
@@ -360,6 +361,7 @@ dependencies = [
  "import",
  "jev",
  "lazy-regex",
+ "macro_auth",
  "macro_authorization",
  "macro_db_migrator",
  "macro_user_id",
@@ -381,6 +383,7 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
+ "tower 0.5.3",
  "tracing",
  "urlencoding",
  "utoipa",
