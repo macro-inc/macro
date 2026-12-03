@@ -682,7 +682,6 @@ dependencies = [
  "analytics_client",
  "anyhow",
  "async-stream",
- "async-stripe",
  "async-trait",
  "attachment",
  "authentication_service_client",

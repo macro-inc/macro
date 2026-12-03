@@ -73,8 +73,6 @@ ai_usage = { path = "../../crates/ai_usage" }
 analytics_client = { path = "../../crates/analytics_client" }
 anyhow = { workspace = true }
 async-stream = { workspace = true }
-# `stripe::PriceId` in the pool's billing port impl (`src/browser_proxies.rs`).
-async-stripe = { workspace = true, default-features = false }
 async-trait = { workspace = true }
 attachment = { path = "../../crates/attachment", features = ["provider"] }
 authentication_service_client = { path = "../../crates/authentication_service_client" }
