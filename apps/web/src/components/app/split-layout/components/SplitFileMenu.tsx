@@ -67,7 +67,7 @@ import { useChannelNotificationSettings } from '@notifications/primitives/create
 
 import type { ItemType } from '@service-storage/itemType';
 import { Key } from '@solid-primitives/keyed';
-import { CopyButton, cn, Dropdown, Hotkey } from '@ui';
+import { cn, copyFromMenu, Dropdown, Hotkey } from '@ui';
 import {
   type Component,
   createEffect,
@@ -364,14 +364,23 @@ function MobileRender(
 
     if (action().copy)
       return (
-        <CopyButton
-          as={MobileDrawer.Item}
+        <MobileDrawer.Item
+          type="button"
           class={cn(nested ? 'pl-9 pr-4' : 'px-4')}
-          onClick={() => action().action?.()}
-          icon={<Dynamic component={action().icon ?? Copy} class="size-4" />}
+          onClick={(e) => {
+            fireAndForget(
+              copyFromMenu(() => action().action?.(e)),
+              'split-file-menu'
+            );
+            props.onOpenChange(false);
+          }}
         >
-          <SplitMenuItemContent label={action().label} showHotkey={false} />
-        </CopyButton>
+          <SplitMenuItemContent
+            label={action().label}
+            icon={action().icon ?? Copy}
+            showHotkey={false}
+          />
+        </MobileDrawer.Item>
       );
 
     return (

@@ -16,6 +16,7 @@ const record = (recordingUrl?: string): CallRecord => ({
   participants: [],
   shareWithTeam: false,
   recordingEnabled: true,
+  recordingParts: [],
   startedAt: '2026-10-27T10:00:00Z',
   transcript: [],
   recordingUrl,

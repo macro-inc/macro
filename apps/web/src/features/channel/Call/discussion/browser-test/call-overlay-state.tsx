@@ -213,16 +213,28 @@ async function captureMedia(
 // does.
 const recordingConsent = createRecordingConsent();
 const recorded = params.get('recording') !== 'off';
+const joinsStopped = params.get('stopped') === 'true';
 recordingConsent.connecting({
   callId,
-  recordingEnabled: recorded,
-  consentRequired: recorded && params.get('consent') === 'ask',
+  recordingEnabled: recorded && !joinsStopped,
+  consentRequired: recorded && !joinsStopped && params.get('consent') === 'ask',
 });
 if (!recordingConsent.hasConsent(callId))
   recordingConsent.joined(callId, { microphone: true, camera: false });
 // `recording=owner` joins as the call's owner, who may stop the recording;
 // `recordingStop=fail` refuses the stop, and the `fixture-recording-stopped`
-// event is the owner stopping it from elsewhere.
+// event is the owner stopping it from elsewhere. `stopped=true` joins after
+// the owner stopped it; `recordingResume=fail` refuses a resume, and the
+// `fixture-recording-resumed` event (its detail: whether the owner asks
+// consent) is the owner resuming it from elsewhere. As CallContext does, a
+// resume takes down what someone who never agreed publishes and asks again.
+function askConsentAgainOnResume(id: string, consentRequired: boolean) {
+  const media = { microphone: !audioMuted(), camera: !videoMuted() };
+  if (!recordingConsent.resumed(id, consentRequired, media)) return;
+  fireAndForget(toggleAudio(false), 'call-fixture-consent-again');
+  fireAndForget(toggleVideo(false), 'call-fixture-consent-again');
+  setScreenSharing(false);
+}
 const recording = createRoot(() =>
   createCallRecording({
     connect: async () => {},
@@ -234,10 +246,18 @@ const recording = createRoot(() =>
         ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'stop failed' }])
         : ok({ callId: id, stoppedAt: new Date().toISOString() });
     },
+    resumeCallRecording: async (id) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return params.get('recordingResume') === 'fail'
+        ? err([{ code: 'INTERNAL_SERVER_ERROR', message: 'resume failed' }])
+        : ok({ callId: id, resumedAt: new Date().toISOString() });
+    },
     onStopped: recordingConsent.stopped,
+    onResumed: askConsentAgainOnResume,
   })
 );
-// `recording=stopped` joins a call whose owner already stopped its recording.
+// `recording=stopped` joins a call whose owner already stopped its recording,
+// having heard the stop.
 async function joinFixtureCall() {
   await recording.connectWithToken({
     started: false,
@@ -248,15 +268,26 @@ async function joinFixtureCall() {
     token: 'fixture-token',
     roomName: callId,
     serverUrl: 'wss://fixture.invalid',
-    recordingEnabled: recorded,
-    consentRequired: recorded && params.get('consent') === 'ask',
-    canStopRecording: recorded && params.get('recording') === 'owner',
+    recordingEnabled: recorded && !joinsStopped,
+    consentRequired:
+      recorded && !joinsStopped && params.get('consent') === 'ask',
+    canStopRecording:
+      recorded && !joinsStopped && params.get('recording') === 'owner',
+    recordingStopped: recorded && joinsStopped,
+    canResumeRecording:
+      recorded && joinsStopped && params.get('recording') === 'owner',
   });
   if (params.get('recording') === 'stopped') recording.markStopped(callId);
 }
 fireAndForget(joinFixtureCall(), 'call-fixture-recording');
 window.addEventListener('fixture-recording-stopped', () =>
   recording.markStopped(callId)
+);
+window.addEventListener('fixture-recording-resumed', (event) =>
+  recording.markResumed(
+    callId,
+    (event as CustomEvent<boolean>).detail !== false
+  )
 );
 function blockedByRecordingConsent(device?: 'microphone' | 'camera') {
   if (recordingConsent.hasConsent(callId)) return false;
@@ -265,11 +296,14 @@ function blockedByRecordingConsent(device?: 'microphone' | 'camera') {
 }
 async function toggleAudio(enabled?: boolean) {
   const on = enabled ?? audioMuted();
+  // As CallContext does: a mute ends any pending permission recovery.
+  if (!on) permissions?.cancelRecovery('microphone');
   if (on && blockedByRecordingConsent('microphone')) return;
   await captureMedia('microphone', on);
 }
 async function toggleVideo(enabled?: boolean) {
   const on = enabled ?? videoMuted();
+  if (!on) permissions?.cancelRecovery('camera');
   if (on && blockedByRecordingConsent('camera')) return;
   await captureMedia('camera', on);
 }
@@ -359,6 +393,9 @@ const call = {
     canStop: recording.canStop,
     stop: recording.stop,
     markStopped: recording.markStopped,
+    canResume: recording.canResume,
+    resume: recording.resume,
+    markResumed: recording.markResumed,
   },
 };
 export const CallProvider = (props: ParentProps) => props.children;

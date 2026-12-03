@@ -324,3 +324,15 @@ fn transcription_agents_come_from_their_jobs_and_the_room() {
         BTreeSet::from(["agent-job-1".to_string(), "agent-job-2".to_string()])
     );
 }
+
+#[test]
+fn a_resumed_room_says_it_records_again_and_whether_to_ask_consent() {
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&recording_resumed_room_metadata(true)).unwrap(),
+        serde_json::json!({ "recordingStopped": false, "consentRequired": true })
+    );
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&recording_resumed_room_metadata(false)).unwrap(),
+        serde_json::json!({ "recordingStopped": false, "consentRequired": false })
+    );
+}

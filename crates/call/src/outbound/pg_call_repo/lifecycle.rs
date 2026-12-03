@@ -105,6 +105,20 @@ impl PgCallRepo {
         .execute(tx.as_mut())
         .await?;
 
+        // A part a resume started records until the call ends. The part keeps
+        // the call's id, so it needs no copy to stay with the record.
+        sqlx::query!(
+            r#"
+            UPDATE call_recording_parts
+               SET stopped_at = GREATEST(started_at, $2)
+             WHERE call_id = $1 AND stopped_at IS NULL
+            "#,
+            call_id,
+            ended_at,
+        )
+        .execute(tx.as_mut())
+        .await?;
+
         // Translate the live intent into canonical team sharing: View for the
         // creator's current team when the toggle was on, nothing otherwise.
         team_share::translate_live_share_with_team(&mut tx, call_id, share_with_team).await?;
