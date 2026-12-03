@@ -22,6 +22,7 @@ const context: CrmContext = {
   EmailThreadMention: unused,
   createEmailPrivacy: unused,
   createEmailPolicy: unused,
+  createMailboxRemoval: unused,
   connectMailbox: unused,
   createPipelines: unused,
   createLastPipeline: unused,

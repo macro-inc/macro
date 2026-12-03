@@ -32,6 +32,7 @@ pub mod inbound;
     feature = "search",
     feature = "lookup",
     feature = "email_discovery",
-    feature = "call_link"
+    feature = "call_link",
+    feature = "trash_purge"
 ))]
 pub mod outbound;

@@ -42,6 +42,7 @@ import {
 } from '@service-storage/crm-access-authority';
 import { crmEmailPolicyClient } from '@service-storage/crm-email-policy';
 import { crmEmailPrivacyClient } from '@service-storage/crm-email-privacy';
+import { crmMailboxRemovalClient } from '@service-storage/crm-mailbox-removal';
 import {
   getGraphqlSoupClient,
   hasGraphqlCacheHost,
@@ -101,6 +102,7 @@ import { createEmailPolicySource } from './queries/email-policy';
 import { createEmailPrivacySource } from './queries/email-privacy';
 import { fetchCrmExportCompanies } from './queries/export';
 import { useCrmLists } from './queries/lists';
+import { createMailboxRemovalSource } from './queries/mailbox-removal';
 import { createMergeCommands } from './queries/merges';
 import { createPipelineEntriesQuery } from './queries/pipeline-entries';
 import { createPipelineTransfer } from './queries/pipeline-transfer';
@@ -255,6 +257,14 @@ export function createAppCrmContext(): CrmContext {
       const team = useCurrentTeamQuery();
       return createEmailPolicySource(
         { ...deps, policy: crmEmailPolicyClient },
+        () => (team.isSuccess ? team.data?.team.id : undefined),
+        userId
+      );
+    },
+    createMailboxRemoval: () => {
+      const team = useCurrentTeamQuery();
+      return createMailboxRemovalSource(
+        { ...deps, removals: crmMailboxRemovalClient },
         () => (team.isSuccess ? team.data?.team.id : undefined),
         userId
       );

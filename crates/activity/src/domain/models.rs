@@ -230,7 +230,9 @@ pub struct RecordMerge {
 pub struct MergedRecordName {
     /// The merged record's id, which now opens the entity.
     pub id: String,
-    /// Its display name.
+    /// Its display name. When the entity or another record merged in has the
+    /// same name, it is followed by what tells it apart, in parentheses: a
+    /// person's primary address or company, a company's primary domain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
 }

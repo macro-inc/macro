@@ -226,7 +226,10 @@ opened from. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
-one "merged … into this" entry with the team-visible values it dropped.
+one "merged … into this" entry with the team-visible values it dropped. A
+merged record whose name the record kept or another merged record shares is
+named with the first detail none of them shares (a company's primary domain; a
+person's primary address, then company), written into the entry at merge time.
 Notifications about a merged company, such as a mention in its Discussion,
 stay in Notifications as notifications about the company that stays and open
 it at their message. The same
@@ -248,7 +251,8 @@ people were merged. Someone under another company with a work address,
 or no address, blocks it; the block lists each of them with their company.
 After the merge a toast offers Open, and the merged people's old links open the
 person who stays, as do their notifications, listed in Notifications under the
-person who stays. The routes take `recordType: "contact"`, and the SDK has
+person who stays. The person kept shows the merge in their Activity section, as
+a company does. The routes take `recordType: "contact"`, and the SDK has
 `crm.merges.previewContacts` and `mergeContacts`. Verify with two throwaway
 contacts on desktop and at phone width: the person who stays has every
 address, pipeline entry, task reference and discussion message.
@@ -582,8 +586,8 @@ Files also includes attachments of emails with its address. Contacts without an
 email still list their associated non-task files; they send no email-attachment
 participant filter. Verify both an empty list and linked files on desktop and phone.
 Tasks and projects created from
-a contact also reference its company. The side panel contains References, with no
-empty Sharing section.
+a contact also reference its company. The side panel contains Activity and
+References, with no empty Sharing section.
 
 In workspace activity and a company or contact's embedded sections, clicking a
 Task, Email, Note, Call, or file opens its authorized detail inside Customers.
@@ -940,8 +944,9 @@ only that member's mailbox. Domains include subdomains;
 a blocked participant in To/Cc/Bcc or the sender excludes the whole thread.
 Blocking hides previously shared matching threads on subsequent CRM reads.
 Another teammate's permitted copy may still appear when only a personal block
-applies. **Stop sharing my emails** withdraws that mailbox's contributions.
-Company/contact records, references, pipelines and archive state remain intact.
+applies. **Stop sharing my emails** withdraws that mailbox's contributions and
+then offers to remove what only it added (below); with **Keep**, company/contact
+records, references, pipelines and archive state remain intact.
 Both **Team** and **Me** email tabs honor consent and exclusions; normal inbox
 access remains available.
 
@@ -998,6 +1003,50 @@ sections and reopen a record: each restarts the `crm.company` / `crm.contact`
 flow, and disabled sources must not leave it waiting once metadata is ready.
 Traces hold opaque record ids and section categories, never names or addresses.
 Metadata errors may cancel the detail flow when the outer error panel replaces it.
+
+### Remove what a mailbox added
+
+After **Stop sharing my emails** succeeds, the member is asked **Also remove the
+N companies and M people only your mailbox added?** with **Remove** and
+**Keep**; nothing is asked when the counts are zero. A person qualifies when
+every source of theirs is that mailbox, a company when all of its people
+qualify; a record anyone edited, commented on, put in a pipeline or created by
+hand stays, as does a company someone turned **Email sync** off for, and a kept
+company keeps its people. Only an admin or owner can lift an archived company's
+exclusion, so archived companies qualify only for their removals; archived
+people without a company qualify for anyone.
+**Remove** sends the preview's revision; if the records changed since, the
+dialog shows the new counts with **What this mailbox added changed since you
+were asked.** and removes nothing until confirmed again. A removal whose answer
+was lost retries with the same request key, so it never removes twice, even
+once the removal left the mailbox unlisted. A member
+denied CRM access is not asked.
+
+Owners and admins get **Shared mailboxes** in **Settings > CRM**: every mailbox
+that shares or once shared, each with **Shares with CRM** or **Stopped
+sharing**, and a ⋯ (a sheet on phones) holding **Remove what this mailbox
+added…**. Its confirm names the mailbox, has no **Keep**, and adds **This also
+stops sharing from this mailbox.** only while it still shares; removing then
+stops it and sends its owner a notification that opens **Settings > CRM**. When
+the removal takes archived companies, either confirm adds **This includes N
+archived companies. Mail from their domains can add them again.**; a restore
+brings them back archived, with **Email sync** off.
+
+Removed records sit in **Trash** in **Settings > CRM** for 30 days (members see
+their own removals, admins every one), then `deleted_item_poller` deletes them.
+**View** lists a removal's companies (with their people counted on them) and
+people without a company, archived ones only to admins, and says how many
+records it doesn't list; **Restore** brings one back, **Restore all** the rest,
+listed or not.
+Anything CRM has again by domain or address is not restored: it leaves the
+Trash with the rest, and the toast counts it. Sharing again leaves the Trash alone. Removal never
+changes the blacklists. The SDK has the same through `crm.sharedMailboxes`
+and `crm.trash`.
+
+Verify with `bunx playwright test --config src/features/crm/browser-test/privacy/playwright.config.ts removal.browser.e2e.ts`
+from `apps/web` (desktop and phone, in-memory removals; CI doesn't run it). On a
+local stack, seed sources for a mailbox, stop sharing, remove, and restore one
+company and then all; use made-up `example.*` domains and never a real mailbox.
 
 ### Exclude one thread from CRM
 
