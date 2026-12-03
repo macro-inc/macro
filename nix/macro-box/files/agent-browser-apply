@@ -1,51 +1,32 @@
-# `agent-browser-apply <agent.env> <switch> <network.json> <failed> <fallback>`: run as
-# root when agent.env changes or the lease asks for a switch (<switch>):
-# reads the browser network again and restarts the browser with it (the
-# pending mark, the read, the browser and the lease). Without an agent the
-# setting, a recorded failure, the fallback marker and the forwarder's
-# config go first, so the browser runs as plain Chromium. With one, a
-# fallback marker stays: the lease removes it when it tries residential
-# again.
+# `agent-browser-apply <agent.env> <private dir> <published>`: run as root
+# when agent.env is written, rewritten or removed.
 #
-# The lease's request is claimed before the restart and removed only once
-# the restart succeeded; a restart that fails puts it back after
-# $SWITCH_RETRY_SECONDS, so the path unit tries again at that pace. A
-# request written meanwhile replaces the one claimed. Every path here is in
-# a directory the agent writes: mv and rm replace or remove a link it left,
-# never what the link points to.
+# - With an agent: restarts the browser network and the switcher on it.
+#   The browser isn't restarted here: the switcher restarts it once what
+#   it runs on differs from what the browser network publishes (at once
+#   off a residential IP, and the published file goes while the browser
+#   network is down), so an apply that fails and is retried never restarts
+#   Chromium again and again.
+# - Without one: stops both, removes the browser network's files (the
+#   published browser part, the private setting, forwarder config and
+#   socket and failure reports, all in directories only the browser network's user
+#   writes, never the agent's), and restarts the browser as plain Chromium.
+#
+# A restart that fails is retried by systemd (`Restart=on-failure`).
 credentials=$1
-switch=$2
-network=$3
-failed=$4
-fallback=$5
-runtime=$(dirname "$network")
+private=$2
+published=$3
 
-: "${SWITCH_RETRY_SECONDS:?}"
-
-claimed=$switch.applying
-applying=
-if [[ -e $switch || -L $switch ]]; then
-  mv -fT "$switch" "$claimed"
-  applying=1
+if [[ -e $credentials ]]; then
+  units=(macro-agent-browser-net.service macro-agent-browser-switch.service)
+else
+  systemctl stop macro-agent-browser-net.service macro-agent-browser-switch.service
+  rm -f "$published" "$private/setting.json" "$private/candidate.json" \
+    "$private/forwarder.json" "$private/forwarder.sock" "$private"/failed-*.json
+  units=(macro-agent-browser.service)
 fi
 
-if [[ ! -e $credentials ]]; then
-  rm -f "$network" "$failed" "$fallback" "$runtime/browser-forwarder.json" "$runtime/browser-forwarder-ready"
+if ! systemctl restart "${units[@]}"; then
+  echo "couldn't apply the browser network; trying again" >&2
+  exit 1
 fi
-
-if systemctl restart macro-agent-browser-pending.service macro-agent-browser-network.service \
-  macro-agent-browser.service macro-agent-browser-lease.service; then
-  rm -f "$claimed"
-  exit 0
-fi
-
-if [[ -n $applying ]]; then
-  echo "couldn't apply the browser network; trying again in ${SWITCH_RETRY_SECONDS}s" >&2
-  sleep "$SWITCH_RETRY_SECONDS"
-  if [[ -e $switch || -L $switch ]]; then
-    rm -f "$claimed"
-  else
-    mv -fT "$claimed" "$switch"
-  fi
-fi
-exit 1

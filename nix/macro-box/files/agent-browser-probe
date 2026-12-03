@@ -1,5 +1,4 @@
-# Shared by `agent-browser` and `agent-browser-lease`, after
-# files/agent-browser-curl.
+# For `agent-browser-net`, after files/agent-browser-common.
 
 # `probe <forwarder port> <url> <seconds> [<curl option>...]`: whether <url>
 # answers through the forwarder on 127.0.0.1:<port>, tunneled as an https

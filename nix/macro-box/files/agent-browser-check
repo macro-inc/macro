@@ -1,38 +1,33 @@
-# `agent-browser-check <agent.env> <network.json> <verdict>`: run as root,
-# outside the sandbox, before the agent's browser starts
-# (`ExecStartPre=+`). Without an agent (<agent.env> absent) there is
-# nothing to apply: `none`. With one, `agent` only for a setting
-# `agent-browser-network` wrote: <network.json> a regular file, not a link,
-# owned by macro, `residential` or `direct`; anything else (missing,
-# linked, someone else's, pending, invalid) is `unreachable`, which the
-# launcher browses directly on without reading the file. It never refuses:
-# the browser always starts. The answer goes to <verdict> (root's, where
-# the sandbox can't write) for `agent-browser`, which never decides on its
-# own that there is no agent.
+# `agent-browser-check <agent.env> <published> <owner> <applied>`: run as
+# root, outside the sandbox, before the agent's browser starts
+# (`ExecStartPre=+`); it never refuses. It snapshots what the browser
+# starts with into <applied> (root's, 0644, in /run, where neither the
+# sandbox nor <owner> writes), which `agent-browser` follows and
+# `agent-browser-net` and `agent-browser-switch` read back: `{"agent":
+# false}` without an agent (<agent.env> absent), else the browser part
+# (`browser_part`, files/agent-browser-common) of <published>, which only
+# <owner> (`agent-browser-net`'s user) writes, with `"agent": true`. A
+# published file that is missing, a link, not <owner>'s or invalid gives
+# direct, Macro unreachable (`failure: setting`). Root reads it once, with
+# a bound, never through a link, and never prints it.
 credentials=$1
-network=$2
-verdict=$3
+published=$2
+owner=$3
+applied=$4
 
-rm -f "$verdict"
-
-decision=none
-if [[ -e $credentials ]]; then
-  decision=unreachable
-  if [[ -f $network && ! -L $network && $(stat -c %U "$network") == macro ]]; then
-    # Read once, with a bound and never through a link (dd's nofollow):
-    # whatever the agent swapped in meanwhile, root only learns its mode,
-    # and never prints it.
-    mode=$(timeout 5 dd if="$network" iflag=nofollow bs=65536 count=1 status=none 2>/dev/null |
-      timeout 5 jq -r '.mode' 2>/dev/null) || mode=
-    case $mode in
-      residential | direct) decision=agent ;;
-    esac
+if [[ ! -e $credentials ]]; then
+  part='{"agent":false}'
+else
+  part=
+  if [[ -f $published && ! -L $published && $(stat -c %U "$published") == "$owner" ]]; then
+    part=$(timeout 5 dd if="$published" iflag=nofollow bs=65536 count=1 status=none 2>/dev/null |
+      timeout 5 jq -c "$browser_jq"' select(browser_valid) | browser_part' 2>/dev/null) || part=
   fi
-  if [[ $decision == unreachable ]]; then
-    echo "the agent's browser network setting is missing, pending or invalid; it browses directly" >&2
+  if [[ -z $part ]]; then
+    echo "the agent's browser network isn't published or is invalid; it browses directly" >&2
+    part='{"mode":"direct","reason":"unreachable","failure":"setting"}'
   fi
+  part=$(jq -c '. + {agent: true}' <<<"$part")
 fi
 
-# Readable by the launcher (macro): the unit's UMask (0077) applies here too.
-(umask 022 && printf '%s\n' "$decision" >"$verdict.partial")
-mv -f "$verdict.partial" "$verdict"
+write_json "$applied" "$part" 022

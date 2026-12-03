@@ -108,32 +108,34 @@ let
       + builtins.readFile ./files/agent-env-setting
       + builtins.readFile ./files/start-agent;
   };
-  # How the agent's browser reaches the web (files/agent-browser-network):
-  # read from Macro into browserNetwork before the browser starts, and again
-  # whenever agent.env changes or the lease asks for a switch.
-  browserNetwork = "${desktopRuntime}/browser-network.json";
-  # A residential probe that failed, for the lease to report (files/agent-browser).
-  browserNetworkFailed = "${desktopRuntime}/browser-network-failed";
-  # The lease the browser runs direct on for a local reason, until the lease
-  # tries residential again (files/agent-browser-fallback).
-  browserNetworkFallback = "${desktopRuntime}/browser-network-fallback";
+  # The agent's browser network (files/agent-browser-net) runs as its own
+  # system user, neither the agent's nor in its group, so the proxy's
+  # credentials (its private directory and gost) are out of the agent's
+  # reach.
+  browserNetUser = "macro-browser-net";
+  # Its private directory (0700): the leased setting, gost's config, the
+  # failure report not yet taken.
+  browserNetPrivate = "/run/macro-browser-net";
+  # What the browser should run on, without credentials (0644, in a
+  # directory only browserNetUser writes).
+  browserNetPublic = "/run/macro-browser-net-public";
+  browserNetworkPublished = "${browserNetPublic}/browser.json";
+  # Root's snapshot of it as the browser starts (files/agent-browser-check),
+  # in /run, which neither the sandbox nor browserNetUser writes.
+  browserNetworkApplied = "/run/macro-agent-browser-applied.json";
   # Where the agent's browser capability marks the browser busy
-  # (packages/teammate, browser/busy.ts): the lease switches it from direct
+  # (packages/teammate, browser/busy.ts): the switcher moves it from direct
   # to residential only when quiet.
   browserBusy = "${desktopRuntime}/browser-busy";
-  # The lease's request to read the network again and restart the browser
-  # (macro-agent-browser-switch.path).
+  # The switcher's request to restart the browser: only a signal, which
+  # root never reads, renames or removes.
   browserNetworkSwitch = "${desktopRuntime}/browser-network-switch";
-  # The residential forwarder's loopback port (files/agent-browser).
+  # Where Chromium reaches the forwarder: systemd holds this loopback port
+  # from boot (macro-agent-browser-forwarder.socket), so nothing else can
+  # ever listen on it, and relays it as browserNetUser to gost's unix
+  # socket in the private directory, which only that user can reach.
   browserForwarderPort = 18118;
-  # The forwarder's config, with the proxy's credentials (files/agent-browser).
-  browserForwarderConfig = "${desktopRuntime}/browser-forwarder.json";
-  # Present while the forwarder has passed its probe (files/agent-browser).
-  browserForwarderReady = "${desktopRuntime}/browser-forwarder-ready";
-  # Root's check of the setting before the browser starts: `agent`,
-  # `unreachable` or `none` (files/agent-browser-check), in /run, which the
-  # sandbox can't write.
-  browserNetworkVerdict = "/run/macro-agent-browser-verdict";
+  browserForwarderSocket = "${browserNetPrivate}/forwarder.sock";
   # The first tab of a direct browser, on the agent's screen, one per
   # reason (files/agent-browser).
   browsingDirectlyPages = pkgs.linkFarm "browsing-directly" (
@@ -174,16 +176,14 @@ let
         };
       }
   );
-  browserCurl = builtins.readFile ./files/agent-browser-curl;
-  browserProbe = browserCurl + builtins.readFile ./files/agent-browser-probe;
-  browserFallback = builtins.readFile ./files/agent-browser-fallback;
+  browserCommon = builtins.readFile ./files/agent-browser-common;
   checkBrowserNetwork = pkgs.writeShellApplication {
     name = "agent-browser-check";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.jq
     ];
-    text = builtins.readFile ./files/agent-browser-check;
+    text = browserCommon + builtins.readFile ./files/agent-browser-check;
   };
   applyBrowserNetwork = pkgs.writeShellApplication {
     name = "agent-browser-apply";
@@ -193,44 +193,39 @@ let
     ];
     text = builtins.readFile ./files/agent-browser-apply;
   };
-  readBrowserNetwork = pkgs.writeShellApplication {
-    name = "agent-browser-network";
+  browserNet = pkgs.writeShellApplication {
+    name = "agent-browser-net";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.curl
+      pkgs.diffutils
       pkgs.gnused
+      pkgs.gost
       pkgs.jq
+      config.systemd.package
     ];
     text =
       builtins.readFile ./files/agent-env-setting
-      + browserCurl
-      + browserFallback
-      + builtins.readFile ./files/agent-browser-network;
+      + browserCommon
+      + builtins.readFile ./files/agent-browser-probe
+      + builtins.readFile ./files/agent-browser-net;
+  };
+  switchBrowser = pkgs.writeShellApplication {
+    name = "agent-browser-switch";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.findutils
+      pkgs.jq
+    ];
+    text = browserCommon + builtins.readFile ./files/agent-browser-switch;
   };
   startBrowser = pkgs.writeShellApplication {
     name = "agent-browser";
     runtimeInputs = [
       pkgs.coreutils
-      pkgs.curl
-      pkgs.gost
       pkgs.jq
     ];
-    text = browserProbe + browserFallback + builtins.readFile ./files/agent-browser;
-  };
-  keepBrowserLease = pkgs.writeShellApplication {
-    name = "agent-browser-lease";
-    runtimeInputs = [
-      pkgs.coreutils
-      pkgs.curl
-      pkgs.findutils
-      pkgs.gnused
-      pkgs.jq
-    ];
-    text =
-      builtins.readFile ./files/agent-env-setting
-      + browserProbe
-      + browserFallback
-      + builtins.readFile ./files/agent-browser-lease;
+    text = builtins.readFile ./files/agent-browser;
   };
   agentStopped = pkgs.writeShellApplication {
     name = "agent-stopped";
@@ -629,6 +624,16 @@ in
         group = agentGroup;
         mode = "0700";
       };
+      ${browserNetPrivate}.d = {
+        user = browserNetUser;
+        group = browserNetUser;
+        mode = "0700";
+      };
+      ${browserNetPublic}.d = {
+        user = browserNetUser;
+        group = browserNetUser;
+        mode = "0755";
+      };
       ${browserProfile}.d = {
         user = "macro";
         group = "macro";
@@ -757,22 +762,20 @@ in
           };
         };
     # The agent's browser, on its desktop (so a screen share shows it), with
-    # DevTools on loopback only and AT-SPI on for computer use.
+    # DevTools on loopback only and AT-SPI on for computer use. It always
+    # starts: on what the browser network published, or directly.
     systemd.services.macro-agent-browser =
       desktopService "Agent teammate's Chromium on ${display}, DevTools on ${browserCdpUrl}"
         {
           ExecStartPre = [
             waitForDisplay
-            # As root, outside the sandbox: with an agent, only a setting
-            # the read wrote is used; anything else browses directly.
-            "+${lib.getExe checkBrowserNetwork} ${agentEnvironment} ${browserNetwork} ${browserNetworkVerdict}"
+            # As root, outside the sandbox: a snapshot of what the browser
+            # network published, which the launcher follows.
+            "+${lib.getExe checkBrowserNetwork} ${agentEnvironment} ${browserNetworkPublished} ${browserNetUser} ${browserNetworkApplied}"
           ];
           ExecStart = lib.concatStringsSep " " [
             (lib.getExe startBrowser)
-            browserNetworkVerdict
-            browserNetwork
-            browserNetworkFailed
-            browserNetworkFallback
+            browserNetworkApplied
             (toString browserForwarderPort)
             browsingDirectlyPages
             (lib.getExe pkgs.chromium)
@@ -786,100 +789,41 @@ in
             "--password-store=basic"
             "--start-maximized"
           ];
-          # The proxy's credentials go with the forwarder, however it stops.
-          ExecStopPost = "+${lib.getExe' pkgs.coreutils "rm"} -f ${browserForwarderConfig} ${browserForwarderReady}";
         }
         {
           bindsTo = [ "macro-agent-display.service" ];
-          # Wanted, not required: the browser always starts, directly when
-          # the setting isn't usable.
           after = [
             "macro-agent-display.service"
             "macro-agent-openbox.service"
             "macro-agent-bus.service"
             "macro-agent-sound.service"
-            "macro-agent-browser-pending.service"
-            "macro-agent-browser-network.service"
+            # Ready once its first read is acted on.
+            "macro-agent-browser-net.service"
           ];
           wants = [
             "macro-agent-bus.service"
             "macro-agent-sound.service"
-            "macro-agent-browser-pending.service"
-            "macro-agent-browser-network.service"
-            "macro-agent-browser-lease.service"
+            "macro-agent-browser-net.service"
+            "macro-agent-browser-switch.service"
           ];
         };
-    # The browser network, read with the agent's key before the browser
-    # starts. Without agent.env there is no agent, so nothing to read (the
-    # condition skips it and the browser runs plain). A failed read writes
-    # `direct` (Macro unreachable) and succeeds: the browser starts
-    # directly, and the lease reads again once Macro answers.
-    # Before any read, without the agent's credential (so it can't fail on
-    # it), as the agent's user in its sandbox (so nothing it plants in
-    # /run/macro-agent can redirect the write; a link where it stages the
-    # file is removed first): with an agent the setting is `pending` until a
-    # read replaces it, so a read that can't even start (its credential
-    # fails) leaves no earlier setting behind, and the browser browses
-    # directly (files/agent-browser-check).
-    systemd.services.macro-agent-browser-pending = {
-      description = "Mark the agent teammate's browser network unknown until read";
-      wantedBy = [ "multi-user.target" ];
-      before = [
-        "macro-agent-browser-network.service"
-        "macro-agent-browser.service"
-      ];
-      after = [ "systemd-tmpfiles-setup.service" ];
-      partOf = [ "macro-agent-browser.service" ];
-      unitConfig.ConditionPathExists = agentEnvironment;
-      serviceConfig = sandbox // {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        Restart = "no";
-        ExecStart = pkgs.writeShellScript "macro-agent-browser-pending" ''
-          set -eu
-          ${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetwork}.partial
-          printf '{"mode":"pending"}\n' > ${browserNetwork}.partial
-          exec ${lib.getExe' pkgs.coreutils "mv"} -f ${browserNetwork}.partial ${browserNetwork}
-        '';
-      };
+    users.users.${browserNetUser} = {
+      isSystemUser = true;
+      group = browserNetUser;
     };
-    systemd.services.macro-agent-browser-network = {
-      description = "Read how the agent teammate's browser reaches the web";
+    users.groups.${browserNetUser} = { };
+    # The browser network: the agent's residential lease, its proxy's
+    # credentials and gost, as browserNetUser (files/agent-browser-net),
+    # with the agent's key from agent.env. It publishes only what the
+    # browser starts with; the published file goes when it stops, so a
+    # browser started meanwhile browses directly.
+    systemd.services.macro-agent-browser-net = {
+      description = "Agent teammate's browser network: its residential lease and forwarder";
       wantedBy = [ "multi-user.target" ];
-      # Read again whenever the browser is stopped or restarted on purpose.
-      partOf = [ "macro-agent-browser.service" ];
       after = [
         "network-online.target"
         "macrod-enroll.service"
-      ];
-      wants = [ "network-online.target" ];
-      unitConfig = {
-        ConditionPathExists = agentEnvironment;
-        StartLimitIntervalSec = 0;
-      };
-      serviceConfig = sandbox // {
-        Type = "oneshot";
-        RemainAfterExit = true;
-        LoadCredential = "agent.env:${agentEnvironment}";
-        ExecStart = "${lib.getExe readBrowserNetwork} %d/agent.env ${browserNetwork}";
-        # Not retried here: the lease reads again once Macro answers.
-        Restart = "no";
-      };
-    };
-    # The lease on the agent's residential proxy, renewed with its key while
-    # there is an agent (files/agent-browser-lease). A switch it decides on
-    # (another proxy, none, or one at last while direct) is a request file
-    # root acts on (macro-agent-browser-switch.path): the sandbox gets no
-    # way to restart units, only to ask for its own browser's restart.
-    systemd.services.macro-agent-browser-lease = {
-      description = "Keep the agent teammate's browser on its leased residential proxy";
-      wantedBy = [ "multi-user.target" ];
-      # Restarted with the browser, after the network is read again.
-      partOf = [ "macro-agent-browser.service" ];
-      after = [
-        "network-online.target"
-        "macrod-enroll.service"
-        "macro-agent-browser-network.service"
+        "systemd-tmpfiles-setup.service"
       ];
       wants = [ "network-online.target" ];
       # Production rhythm; the VM test shortens it.
@@ -888,46 +832,155 @@ in
         DIRECT_SECONDS = "60";
         # Macro releases an unrenewed lease after 15 minutes.
         LEASE_EXPIRY_SECONDS = "600";
-        # How long the browser stays direct after its proxy failed before
-        # it tries residential again, at a quiet point.
+        # How long a proxy that failed stays unused before it is tried again.
         RESIDENTIAL_RETRY_SECONDS = "600";
+        FETCH_BACKOFF_SECONDS = "600";
+        POLL_SECONDS = "5";
+      };
+      unitConfig = {
+        ConditionPathExists = agentEnvironment;
+        StartLimitIntervalSec = 0;
+      };
+      serviceConfig = {
+        Type = "notify";
+        NotifyAccess = "all";
+        # Its first read and probe; past this the browser starts directly.
+        TimeoutStartSec = 150;
+        User = browserNetUser;
+        Group = browserNetUser;
+        UMask = "0077";
+        LoadCredential = "agent.env:${agentEnvironment}";
+        ExecStart = lib.concatStringsSep " " [
+          (lib.getExe browserNet)
+          "%d/agent.env"
+          browserNetPrivate
+          browserNetworkPublished
+          browserNetworkApplied
+          browserForwarderSocket
+          (toString browserForwarderPort)
+        ];
+        ExecStopPost = "${lib.getExe' pkgs.coreutils "rm"} -f ${browserNetworkPublished}";
+        Restart = "always";
+        RestartSec = 5;
+        # 78: agent.env lacks what it needs; only a new one helps.
+        RestartPreventExitStatus = 78;
+        NoNewPrivileges = true;
+        CapabilityBoundingSet = "";
+        AmbientCapabilities = "";
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        ReadWritePaths = [
+          browserNetPrivate
+          browserNetPublic
+        ];
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectKernelLogs = true;
+        ProtectControlGroups = true;
+        ProtectClock = true;
+        ProtectHostname = true;
+        ProtectProc = "invisible";
+        RestrictSUIDSGID = true;
+        RestrictRealtime = true;
+        RestrictNamespaces = true;
+        LockPersonality = true;
+        MemoryDenyWriteExecute = true;
+        SystemCallArchitectures = "native";
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_INET"
+          "AF_INET6"
+        ];
+      };
+    };
+    # Chromium's way to gost: 127.0.0.1:18118, bound by systemd from boot
+    # until shutdown whether or not gost runs, relayed to gost's unix socket
+    # by systemd-socket-proxyd as browserNetUser, with no network of its own.
+    # While gost is down a connection fails; the agent can't listen there
+    # in its place, nor reach gost's socket.
+    systemd.sockets.macro-agent-browser-forwarder = {
+      description = "The agent teammate's browser forwarder on 127.0.0.1:${toString browserForwarderPort}";
+      wantedBy = [ "sockets.target" ];
+      listenStreams = [ "127.0.0.1:${toString browserForwarderPort}" ];
+    };
+    systemd.services.macro-agent-browser-forwarder = {
+      description = "Relay the agent teammate's browser to its forwarder";
+      requires = [ "macro-agent-browser-forwarder.socket" ];
+      after = [ "macro-agent-browser-forwarder.socket" ];
+      serviceConfig = {
+        ExecStart = "${config.systemd.package}/lib/systemd/systemd-socket-proxyd ${browserForwarderSocket}";
+        User = browserNetUser;
+        Group = browserNetUser;
+        PrivateNetwork = true;
+        NoNewPrivileges = true;
+        CapabilityBoundingSet = "";
+        ProtectSystem = "strict";
+        ProtectHome = true;
+        PrivateTmp = true;
+        PrivateDevices = true;
+        ProtectProc = "invisible";
+        ProtectKernelTunables = true;
+        ProtectKernelModules = true;
+        ProtectControlGroups = true;
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_INET"
+        ];
+      };
+    };
+    # The switcher (files/agent-browser-switch), in the agent's sandbox:
+    # restarts the browser, through root, when what it runs on differs from
+    # what the browser network published.
+    systemd.services.macro-agent-browser-switch = {
+      description = "Restart the agent teammate's browser on its browser network";
+      wantedBy = [ "multi-user.target" ];
+      after = [ "systemd-tmpfiles-setup.service" ];
+      environment = {
         BUSY_POLL_SECONDS = "10";
         BUSY_STALE_SECONDS = "120";
         BUSY_LIMIT_SECONDS = "1800";
+        SWITCH_WAIT_SECONDS = "120";
       };
       unitConfig = {
         ConditionPathExists = agentEnvironment;
         StartLimitIntervalSec = 0;
       };
       serviceConfig = sandbox // {
-        LoadCredential = "agent.env:${agentEnvironment}";
         ExecStart = lib.concatStringsSep " " [
-          (lib.getExe keepBrowserLease)
-          "%d/agent.env"
-          browserNetwork
-          browserNetworkFailed
-          browserNetworkFallback
+          (lib.getExe switchBrowser)
+          browserNetworkPublished
+          browserNetworkApplied
           browserBusy
           browserNetworkSwitch
-          (toString browserForwarderPort)
         ];
-        # 78: agent.env lacks what the lease needs; only a new one helps.
-        RestartPreventExitStatus = 78;
         RestartSec = 5;
       };
     };
-    # The lease's switch: read the network again and restart the browser.
+    # The switcher's request restarts the browser. PathChanged, so root
+    # never has to remove what the agent wrote, and reads nothing from it.
     systemd.paths.macro-agent-browser-switch = {
-      description = "Watch for the agent teammate's browser lease asking for a switch";
+      description = "Watch for the agent teammate's browser switcher asking for a restart";
       wantedBy = [ "multi-user.target" ];
       pathConfig = {
-        PathExists = browserNetworkSwitch;
-        Unit = "macro-agent-browser-network-restart.service";
+        PathChanged = browserNetworkSwitch;
+        Unit = "macro-agent-browser-restart.service";
       };
     };
-    # A new, rewritten or removed agent environment reads the setting again
-    # and restarts the browser with it; without an agent the setting goes,
-    # so the browser runs plain.
+    systemd.services.macro-agent-browser-restart = {
+      description = "Restart the agent teammate's browser on its browser network";
+      unitConfig.StartLimitIntervalSec = 0;
+      serviceConfig = {
+        Type = "oneshot";
+        ExecStart = "${config.systemd.package}/bin/systemctl restart macro-agent-browser.service";
+        Restart = "on-failure";
+        RestartSec = 60;
+      };
+    };
+    # A new, rewritten or removed agent environment restarts the browser
+    # network, the switcher and the browser on it; without an agent the
+    # browser network's files go, so the browser runs plain.
     systemd.paths.macro-agent-browser-network = {
       description = "Watch the agent environment for the browser network";
       wantedBy = [ "multi-user.target" ];
@@ -938,19 +991,19 @@ in
     };
     systemd.services.macro-agent-browser-network-restart = {
       description = "Apply the agent teammate's browser network";
-      # How long a failed apply waits before the lease's request is retried;
-      # the VM test shortens it.
-      environment.SWITCH_RETRY_SECONDS = "60";
+      unitConfig.StartLimitIntervalSec = 0;
       serviceConfig = {
         Type = "oneshot";
         ExecStart = lib.concatStringsSep " " [
           (lib.getExe applyBrowserNetwork)
           agentEnvironment
-          browserNetworkSwitch
-          browserNetwork
-          browserNetworkFailed
-          browserNetworkFallback
+          browserNetPrivate
+          browserNetworkPublished
         ];
+        # A restart that fails (its credential, say) is tried again; the VM
+        # test shortens the pace.
+        Restart = "on-failure";
+        RestartSec = 60;
       };
     };
   };

@@ -1,19 +1,28 @@
 # Stand-ins for the VM test's browser network, one role per process:
 #
 # - `macro <port>`: Macro's agent harness service and any site. With the
-#   agent's key: GET /team_agents/me/browser_network answers
-#   /run/test-browser-network.json (direct, no residential IP, when
-#   absent); POST .../renew (`{proxyId, generation, fallback}`) answers the
-#   lease in /run/test-browser-network-renew (`kept` when absent; `changed`
-#   is answered once, then the file goes), logged as `renew <proxy>
-#   <generation> fallback=<fallback>: <lease>`; POST .../failed
-#   (`{proxyId, generation, reason}`) answers 202, logged as `failed
-#   <proxy> <generation> <reason>`. A body without a proxy and integer
-#   generation (or null and null for a renewal), or with an unknown
-#   fallback or reason, is a 400. While /run/test-browser-network-down
-#   exists, all three answer 503. Other paths on harness.test are 404s
-#   (the agent's own harness calls); anywhere else, a page that prints the
-#   browser's time zone and language.
+#   agent's key, against the setting in /run/test-browser-network.json
+#   (direct, no residential IP, when absent):
+#   - GET /team_agents/me/browser_network answers the setting. A
+#     `validUntilEpoch` in it (the stand-in's own field) becomes
+#     `validForSeconds`, what is left of it.
+#   - POST .../renew (`{proxyId, generation, fallback}`, `fallback` null or
+#     `{reason, id, proxyId, generation}`) answers from the lease it names:
+#     `kept` for the setting's proxy and generation (with
+#     `validForSeconds` as above), `changed` for any other while the
+#     setting is residential, `none` for a lease while it is direct, and
+#     `kept` for no lease while direct. Logged as `renew <proxy>
+#     <generation> fallback=None: <lease>` or `renew <proxy> <generation>
+#     fallback=<reason> id=<id> from=<proxy> <generation>: <lease>`.
+#   - POST .../failed (`{proxyId, generation, reason, fallbackId}`) answers
+#     202, logged as `failed <proxy> <generation> <reason> fallback=<id>`.
+#   A body that doesn't have those shapes is a 400. While
+#   /run/test-browser-network-down exists, all three answer 503; while
+#   /run/test-browser-network-get-down exists, only the GET does, and while
+#   /run/test-browser-network-failed-down exists, only .../failed (logged
+#   as `failed down`). Other paths on harness.test are 404s (the agent's
+#   own harness calls); anywhere else, a page that prints the browser's
+#   time zone and language.
 # - `pool <port>`: a residential proxy. HTTP CONNECT with Basic auth
 #   pool-user:pool-pass; it logs each tunnel's target and each refusal,
 #   with its own port.
@@ -23,15 +32,47 @@ import os
 import select
 import socket
 import sys
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SETTING = "/run/test-browser-network.json"
-RENEW = "/run/test-browser-network-renew"
 # While it exists, the browser network's endpoints answer 503.
 DOWN = "/run/test-browser-network-down"
+GET_DOWN = "/run/test-browser-network-get-down"
+FAILED_DOWN = "/run/test-browser-network-failed-down"
 BASE = "/team_agents/me/browser_network"
-FALLBACKS = {None, "unreachable", "probeFailed", "forwarderExited"}
+FALLBACKS = {"unreachable", "probeFailed", "forwarderExited"}
 REASONS = {"probeFailed", "forwarderExited"}
+
+
+def setting():
+    if os.path.exists(SETTING):
+        return json.load(open(SETTING))
+    return {"mode": "direct", "reason": "noResidentialIp"}
+
+
+def with_validity(answer, current):
+    if "validUntilEpoch" in current:
+        answer["validForSeconds"] = max(0, int(current["validUntilEpoch"] - time.time()))
+    return answer
+
+
+def lease_shape(body):
+    proxy, generation = body.get("proxyId"), body.get("generation")
+    if isinstance(proxy, str) and type(generation) is int:
+        return True
+    return proxy is None and generation is None and "proxyId" in body and "generation" in body
+
+
+def fallback_shape(fallback):
+    return fallback is None or (
+        isinstance(fallback, dict)
+        and fallback.get("reason") in FALLBACKS
+        and isinstance(fallback.get("id"), str)
+        and lease_shape(fallback)
+    )
+
+
 PAGE = b"""<!doctype html><title>where</title><body><script>
 document.body.innerText = 'where: ' + Intl.DateTimeFormat().resolvedOptions().timeZone + ' ' + navigator.language;
 </script></body>"""
@@ -64,16 +105,14 @@ class Macro(BaseHTTPRequestHandler):
             return
         if not self.authorized():
             return
-        if os.path.exists(DOWN):
+        if os.path.exists(DOWN) or os.path.exists(GET_DOWN):
             print("browser network down", flush=True)
             self.answer(503)
             return
-        if os.path.exists(SETTING):
-            body = open(SETTING, "rb").read()
-        else:
-            body = b'{"mode":"direct","reason":"noResidentialIp"}'
+        current = setting()
+        answer = {k: v for k, v in current.items() if k != "validUntilEpoch"}
         print("browser network read", flush=True)
-        self.answer(200, body)
+        self.answer(200, json.dumps(with_validity(answer, current)).encode())
 
     def do_POST(self):
         if not self.path.startswith(BASE):
@@ -88,25 +127,45 @@ class Macro(BaseHTTPRequestHandler):
         length = int(self.headers.get("content-length", "0"))
         body = json.loads(self.rfile.read(length))
         proxy, generation = body.get("proxyId"), body.get("generation")
-        leased = isinstance(proxy, str) and type(generation) is int
-        direct = proxy is None and generation is None and "generation" in body
-        renewal = self.path == f"{BASE}/renew"
-        if renewal:
-            valid = (leased or direct) and "fallback" in body and body["fallback"] in FALLBACKS
-        else:
-            valid = leased and body.get("reason") in REASONS
-        if not valid:
-            print(f"rejected {self.path} {body}", flush=True)
-            self.answer(400)
-            return
         if self.path == f"{BASE}/renew":
-            lease = open(RENEW).read().strip() if os.path.exists(RENEW) else "kept"
-            if lease == "changed":
-                os.remove(RENEW)
-            print(f"renew {proxy} {generation} fallback={body['fallback']}: {lease}", flush=True)
-            self.answer(200, json.dumps({"lease": lease}).encode())
+            fallback = body.get("fallback", "missing")
+            if not (lease_shape(body) and fallback_shape(fallback)):
+                print(f"rejected {self.path} {body}", flush=True)
+                self.answer(400)
+                return
+            current = setting()
+            if current.get("mode") == "residential":
+                ours = proxy == current["proxyId"] and generation == current["generation"]
+                lease = "kept" if ours else "changed"
+            else:
+                lease = "none" if proxy is not None else "kept"
+            if fallback is None:
+                told = "fallback=None"
+            else:
+                told = (
+                    f"fallback={fallback['reason']} id={fallback['id']}"
+                    f" from={fallback['proxyId']} {fallback['generation']}"
+                )
+            print(f"renew {proxy} {generation} {told}: {lease}", flush=True)
+            answer = {"lease": lease}
+            if lease == "kept" and proxy is not None:
+                answer = with_validity(answer, current)
+            self.answer(200, json.dumps(answer).encode())
         elif self.path == f"{BASE}/failed":
-            print(f"failed {proxy} {generation} {body['reason']}", flush=True)
+            if not (
+                isinstance(proxy, str)
+                and type(generation) is int
+                and body.get("reason") in REASONS
+                and isinstance(body.get("fallbackId"), str)
+            ):
+                print(f"rejected {self.path} {body}", flush=True)
+                self.answer(400)
+                return
+            if os.path.exists(FAILED_DOWN):
+                print("failed down", flush=True)
+                self.answer(503)
+                return
+            print(f"failed {proxy} {generation} {body['reason']} fallback={body['fallbackId']}", flush=True)
             self.answer(202)
         else:
             self.answer(404)
