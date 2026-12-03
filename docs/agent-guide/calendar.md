@@ -961,9 +961,10 @@ requested calendar's account is gone) open it only to connect a new account,
 and go straight to the consent of the viewer's own inbox without working
 calendar access (`useConnectCalendar`). A draft's `Reconnect calendar` (shown
 when its requested calendar's inbox lost access) goes straight to that inbox's
-consent. A draft whose viewer has no calendar to write to reads `Connect a
-calendar to create this event.` beside `Connect calendar` rather than asking
-them to wait for a sync. Every other
+consent. A draft whose viewer has no calendar to write to, no inbox holding
+the requested calendar and no inbox still discovering its first calendars
+reads `Connect a calendar to create this event.` beside `Connect calendar`
+rather than asking them to wait for a sync. Every other
 entry point, the universal composer's Connect Google included, titles it
 `Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar

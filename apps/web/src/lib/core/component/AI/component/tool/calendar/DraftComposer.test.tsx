@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   links: [] as Link[],
   calendarError: false,
   linksError: false,
+  firstSync: false,
   refetchCalendars: vi.fn(),
   refetchLinks: vi.fn(),
   startAddInbox: vi.fn(),
@@ -61,7 +62,7 @@ vi.mock('@queries/calendar/calendars', () => ({
   }),
 }));
 vi.mock('@queries/calendar/first-sync', () => ({
-  useCalendarFirstSync: () => () => false,
+  useCalendarFirstSync: () => () => mocks.firstSync,
 }));
 vi.mock('@queries/email/link', () => ({
   useEmailLinksQuery: () => ({
@@ -227,6 +228,7 @@ beforeEach(() => {
   mocks.touch = false;
   mocks.calendarError = false;
   mocks.linksError = false;
+  mocks.firstSync = false;
   mocks.links = [link('personal'), link('work')];
   mocks.calendars = [calendar('personal'), calendar('work')];
 });
@@ -480,6 +482,32 @@ describe('AI calendar draft account selection', () => {
       ).not.toBeNull();
     }
   );
+
+  it('asks to wait while a connected inbox discovers its first calendars', () => {
+    mocks.links = [link('work')];
+    mocks.calendars = [];
+    mocks.firstSync = true;
+    showDraft('work-calendar');
+    expect(screen.getByText(/Wait for it to sync/)).not.toBeNull();
+    expect(
+      screen.queryByText('Connect a calendar to create this event.')
+    ).toBeNull();
+  });
+
+  it('asks to reconnect the requested inbox even with no calendar to write to', () => {
+    mocks.links = [link('work', { needs_calendar_permission: true })];
+    mocks.calendars = [];
+    showDraft();
+    expect(
+      screen.getByText(/Reconnect it or choose another calendar/)
+    ).not.toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Reconnect calendar' })
+    ).not.toBeNull();
+    expect(
+      screen.queryByText('Connect a calendar to create this event.')
+    ).toBeNull();
+  });
 
   // Connect calendar asks as Booking links does: an own inbox without
   // working calendar access first, another account only without one.

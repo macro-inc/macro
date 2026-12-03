@@ -167,9 +167,12 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
     })
   );
   // Nothing will sync and nothing can be chosen: no inbox of theirs holds the
-  // requested calendar and none has a calendar they can write to.
+  // requested calendar, none has a calendar they can write to, and none is
+  // still discovering its first calendars.
   const noCalendarToChoose = () =>
-    !requestedInbox() && writableCalendars().length === 0;
+    !requestedInbox() &&
+    writableCalendars().length === 0 &&
+    !agent.model.calendarFirstSync();
   const calendarsSpanInboxes = () => spansMultipleInboxes(writableCalendars());
   const calendarOptions = createMemo(() =>
     writableCalendars().map((calendar) => ({
