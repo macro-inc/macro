@@ -1,32 +1,28 @@
-import { type Accessor, createSignal, untrack } from 'solid-js';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { createSolidMachine } from '@macro-inc/machine/solid';
+import { type Accessor, onCleanup, untrack } from 'solid-js';
+import { match } from 'ts-pattern';
+import {
+  INLINE_EDIT_IDLE,
+  type InlineEditCommand,
+  type InlineEditEvent,
+  type InlineEditState,
+  type InlineFolderCreateTarget,
+  type InlineRenameTarget,
+  inlineEditDef,
+  openInlineField,
+} from '../core/drive-inline-edit';
 
-export type InlineRenameTarget = {
-  id: string;
-  name: string;
-  isFolder: boolean;
-  /** Which surface initiated the rename so only that instance mounts an input. */
-  surface: 'sidebar' | 'list' | 'grid' | 'columns';
+export type {
+  InlineFolderCreateTarget,
+  InlineRenameTarget,
+} from '../core/drive-inline-edit';
+
+type CommitRequest = {
+  operation: () => Promise<boolean>;
+  resolve: (saved: boolean) => void;
+  reject: (error: unknown) => void;
 };
-
-export type InlineFolderCreateTarget = {
-  parentId: string | null;
-  surface: 'sidebar' | 'list' | 'grid' | 'columns';
-};
-
-/**
- * The one inline field open across Drive, if any. `committing` is true while
- * its name is being written; the field stays open until the write succeeds.
- */
-type InlineEdit =
-  | { kind: 'idle' }
-  | { kind: 'renaming'; target: InlineRenameTarget; committing: boolean }
-  | {
-      kind: 'creatingFolder';
-      target: InlineFolderCreateTarget;
-      committing: boolean;
-    };
-
-const IDLE: InlineEdit = { kind: 'idle' };
 
 export type DriveInlineEditState = {
   renaming: Accessor<InlineRenameTarget | undefined>;
@@ -50,8 +46,9 @@ export type DriveInlineEditState = {
 };
 
 /**
- * Coordinates inline rename and inline folder creation across Drive surfaces
- * so at most one inline text field is active at a time.
+ * Runner for the inline edit machine (`core/drive-inline-edit.ts`), so at
+ * most one inline text field is active across Drive's surfaces. It owns the
+ * write and the visit it started on; every decision is the machine's.
  */
 export function createDriveInlineEdit(options: {
   /**
@@ -60,61 +57,87 @@ export function createDriveInlineEdit(options: {
    */
   visit: Accessor<unknown>;
 }): DriveInlineEditState {
-  const [edit, setEdit] = createSignal<InlineEdit>(IDLE);
+  // Each runCommit waits here until the machine takes or ignores its commit,
+  // which can come later than the call while another event is being handled.
+  const requests = new Map<number, CommitRequest>();
+  let nextRequestId = 0;
+  // A disposed machine takes no events, so nothing would answer a request.
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    for (const request of requests.values()) request.resolve(false);
+    requests.clear();
+  });
 
-  const isPending = () => {
-    const current = edit();
-    return current.kind !== 'idle' && current.committing;
+  const write = async (request: CommitRequest) => {
+    const visit = untrack(options.visit);
+    let saved = false;
+    try {
+      saved = await request.operation();
+      request.resolve(saved);
+    } catch (error) {
+      request.reject(error);
+    } finally {
+      machine.dispatch({
+        t: 'commit-settled',
+        saved,
+        movedAway: untrack(options.visit) !== visit,
+      });
+    }
   };
 
-  // Every change but a write's own goes through here: none while one is in
-  // flight.
-  const change = (next: (current: InlineEdit) => InlineEdit) => {
-    if (isPending()) return;
-    setEdit(next);
-  };
-
-  const setCommitting = (committing: boolean) =>
-    setEdit((current) =>
-      current.kind === 'idle' ? current : { ...current, committing }
-    );
+  const machine = createSolidMachine<
+    InlineEditState,
+    InlineEditEvent,
+    InlineEditCommand
+  >({
+    initial: INLINE_EDIT_IDLE,
+    def: inlineEditDef,
+    inspect: (_state, event, result) => {
+      if (event.t !== 'commit' || result !== 'ignored') return;
+      requests.get(event.id)?.resolve(false);
+      requests.delete(event.id);
+    },
+    execute: (command) => {
+      match(command)
+        .with({ t: 'write' }, ({ id }) => {
+          const request = requests.get(id);
+          requests.delete(id);
+          if (request) fireAndForget(write(request), 'drive-inline-edit');
+        })
+        .exhaustive();
+    },
+  });
+  const field = () => openInlineField(machine.state());
 
   return {
     renaming: () => {
-      const current = edit();
-      return current.kind === 'renaming' ? current.target : undefined;
+      const current = field();
+      return current?.t === 'renaming' ? current.target : undefined;
     },
     creatingFolder: () => {
-      const current = edit();
-      return current.kind === 'creatingFolder' ? current.target : undefined;
+      const current = field();
+      return current?.t === 'creatingFolder' ? current.target : undefined;
     },
-    isEditing: () => edit().kind !== 'idle',
-    isPending,
+    isEditing: () => machine.state().t !== 'idle',
+    isPending: () => machine.state().t === 'committing',
 
-    startRename: (target) =>
-      change(() => ({ kind: 'renaming', target, committing: false })),
-    cancelRename: () =>
-      change((current) => (current.kind === 'renaming' ? IDLE : current)),
+    startRename: (target) => machine.dispatch({ t: 'start-rename', target }),
+    cancelRename: () => machine.dispatch({ t: 'cancel-rename' }),
     startCreateFolder: (target) =>
-      change(() => ({ kind: 'creatingFolder', target, committing: false })),
-    cancelCreateFolder: () =>
-      change((current) => (current.kind === 'creatingFolder' ? IDLE : current)),
-    cancelAll: () => change(() => IDLE),
+      machine.dispatch({ t: 'start-create-folder', target }),
+    cancelCreateFolder: () => machine.dispatch({ t: 'cancel-create-folder' }),
+    cancelAll: () => machine.dispatch({ t: 'cancel-all' }),
 
-    runCommit: async (operation) => {
-      if (edit().kind === 'idle' || isPending()) return false;
-      const visit = untrack(options.visit);
-      setCommitting(true);
-      let saved = false;
-      try {
-        saved = await operation();
-        return saved;
-      } finally {
-        // A field left behind by a move elsewhere has nothing to retry: it
-        // would write into the folder it was started in.
-        if (saved || untrack(options.visit) !== visit) setEdit(IDLE);
-        else setCommitting(false);
-      }
-    },
+    runCommit: (operation) =>
+      new Promise<boolean>((resolve, reject) => {
+        if (disposed) {
+          resolve(false);
+          return;
+        }
+        const id = nextRequestId++;
+        requests.set(id, { operation, resolve, reject });
+        machine.dispatch({ t: 'commit', id });
+      }),
   };
 }

@@ -22,7 +22,7 @@ legacy workspace intact when the flag is off.
   optimistic folder state (`drive-optimistic-folders.ts`), and Shared with me
   provenance partitioning (`drive-share-provenance.ts`).
 - `primitives/`: reactive view preferences, inline edit coordination
-  (`drive-inline-edit.ts`, one idle / renaming / creating-folder union), undo
+  (`drive-inline-edit.ts`, running the machine in `core/drive-inline-edit.ts`), undo
   manager, optimistic folder controller (`drive-optimistic-folders.ts`), Ask AI
   pending state (`drive-ask-ai.ts`), the sidebar folder filter
   (`drive-folder-search.ts`), list and grid focus, selection and expansion
@@ -68,9 +68,13 @@ legacy workspace intact when the flag is off.
 
 ## Gotchas
 
-- Model a redesign view's modes as one union in one signal (see
-  `drive-inline-edit.ts`, the touch item sheet, `drive-folder-search.ts`), not
-  booleans and nullables that an effect keeps consistent. The selection lives
+- Model a redesign view's modes as one union, not booleans and nullables that
+  an effect keeps consistent. A mode with a lifecycle (a write in flight,
+  timers, late answers to drop) is a `@macro-inc/machine` definition in
+  `core/` with `step`/`simulate` tests, run by `createSolidMachine` (the inline
+  edit, `InlineNameInput`'s field and the touch item sheet); a plain filter
+  stays one signal (`drive-folder-search.ts`). Keep text typed into a field out
+  of machine states: a state's scope remounts on every accepted transition. The selection lives
   in the view that shows it; the context reads it through `registerSelection`
   and never holds a copy.
 - `SoupEntityContextMenu` sets `h-full` on its trigger by default; pass

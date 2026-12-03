@@ -1,7 +1,16 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createSolidMachine } from '@macro-inc/machine/solid';
 import { cn } from '@ui';
 import { createSignal, onCleanup, onMount } from 'solid-js';
+import { match, P } from 'ts-pattern';
 import { renameSelectionRange } from '../../core/drive-items';
+import {
+  INLINE_NAME_FIELD_INITIAL,
+  type InlineNameFieldCommand,
+  type InlineNameFieldEvent,
+  type InlineNameFieldState,
+  inlineNameFieldDef,
+} from '../../core/inline-name-field';
 
 export type InlineNameInputProps = {
   initialValue: string;
@@ -15,29 +24,20 @@ export type InlineNameInputProps = {
 };
 
 /**
- * Where the field stands. While `settling`, just after it mounts, a menu that
- * closed to open it can still take focus back, so a blur refocuses it instead
- * of committing. A field `committing` or `closed` ignores Enter, Escape and
- * blur; a commit that settles without closing it hands it back to `editing`.
- * A field is also `closed` once it unmounts.
- */
-type InlineNamePhase = 'settling' | 'editing' | 'committing' | 'closed';
-
-/**
  * Finder-style inline name field. Auto-focuses on mount, selects only the
  * filename stem before the extension for files (and the whole name for
- * folders), commits on Enter or blur, and cancels on Escape.
+ * folders), commits on Enter or blur, and cancels on Escape. Its states live
+ * in `core/inline-name-field.ts`; this component runs the settling window,
+ * focus and the write.
  */
 export function InlineNameInput(props: InlineNameInputProps) {
   const [value, setValue] = createSignal(props.initialValue);
   let inputRef: HTMLInputElement | undefined;
-  let phase: InlineNamePhase = 'settling';
-  let mountRaf: number | undefined;
-  let settleTimer: ReturnType<typeof setTimeout> | undefined;
+  let mounted = true;
 
   const focusAndSelect = () => {
     const el = inputRef;
-    if (!el || phase === 'committing' || phase === 'closed') return;
+    if (!el) return;
     el.focus();
     const { start, end } = renameSelectionRange(
       props.initialValue,
@@ -46,75 +46,78 @@ export function InlineNameInput(props: InlineNameInputProps) {
     el.setSelectionRange(start, end);
   };
 
-  onMount(() => {
-    focusAndSelect();
-    // Guard against Kobalte Dropdown/ContextMenu focus-restoration firing right
-    // after onSelect closes the menu and stealing focus back to the trigger.
-    mountRaf = requestAnimationFrame(() => {
-      if (
-        document.activeElement !== inputRef &&
-        value() === props.initialValue
-      ) {
-        focusAndSelect();
-      }
-      settleTimer = setTimeout(() => {
-        if (
-          document.activeElement !== inputRef &&
-          value() === props.initialValue
-        ) {
-          focusAndSelect();
-        }
-        if (phase === 'settling') phase = 'editing';
-      }, 60);
-    });
-  });
+  // Kobalte's Dropdown/ContextMenu focus restoration can fire right after
+  // onSelect closes the menu and steal focus back to the trigger.
+  const takeFocusBack = () => {
+    if (document.activeElement !== inputRef && value() === props.initialValue)
+      focusAndSelect();
+  };
 
-  onCleanup(() => {
-    phase = 'closed';
-    if (mountRaf !== undefined) cancelAnimationFrame(mountRaf);
-    if (settleTimer !== undefined) clearTimeout(settleTimer);
-  });
-
-  // A commit that settles without unmounting the field (it failed, or the
-  // owner kept the field open) hands the field back, so Enter retries, Escape
-  // cancels and blur commits again. A field that went away while its write
-  // ran (Drive moved on) has nothing to retry, so its edit closes instead,
-  // rather than lingering off screen. The owner still sees the rejection.
-  const awaitCommit = async (pending: Promise<unknown>) => {
+  // A field that went away while its write ran (Drive moved on) has nothing
+  // to retry, so its edit closes instead of lingering off screen. The owner
+  // still sees the rejection.
+  const awaitWrite = async (pending: Promise<unknown>) => {
     try {
       await pending;
     } finally {
-      if (phase === 'closed') {
-        props.onCancel();
-      } else {
-        phase = 'editing';
-        if (inputRef?.isConnected) inputRef.focus();
-      }
+      if (mounted) machine.dispatch({ t: 'write-settled' });
+      else props.onCancel();
     }
   };
 
-  const isOpen = () => phase === 'settling' || phase === 'editing';
+  const machine = createSolidMachine<
+    InlineNameFieldState,
+    InlineNameFieldEvent,
+    InlineNameFieldCommand
+  >({
+    initial: INLINE_NAME_FIELD_INITIAL,
+    def: inlineNameFieldDef,
+    scopes: {
+      // Taking focus back can blur the field at once, which starts a fresh
+      // window and ends this one: check it is still live after each refocus.
+      settling: (_state, dispatch) => {
+        let live = true;
+        let settleTimer: ReturnType<typeof setTimeout> | undefined;
+        const frame = requestAnimationFrame(() => {
+          takeFocusBack();
+          if (!live) return;
+          settleTimer = setTimeout(() => {
+            takeFocusBack();
+            if (live) dispatch({ t: 'settled' });
+          }, 60);
+        });
+        return () => {
+          live = false;
+          cancelAnimationFrame(frame);
+          if (settleTimer !== undefined) clearTimeout(settleTimer);
+        };
+      },
+    },
+    execute: (command) => {
+      match(command)
+        .with({ t: 'select-name' }, focusAndSelect)
+        .with({ t: 'focus' }, () => {
+          if (inputRef?.isConnected) inputRef.focus();
+        })
+        .with({ t: 'write', name: P.select() }, (name) => {
+          const result = props.onCommit(name);
+          if (result instanceof Promise)
+            fireAndForget(awaitWrite(result), 'drive-inline-name');
+        })
+        .with({ t: 'cancel' }, () => props.onCancel())
+        .exhaustive();
+    },
+  });
 
-  const commit = () => {
-    if (!isOpen() || props.disabled) return;
-    const trimmed = value().trim();
-    if (!trimmed) {
-      phase = 'closed';
-      props.onCancel();
-      return;
-    }
-    phase = 'committing';
-    const result = props.onCommit(trimmed);
-    if (result instanceof Promise) {
-      fireAndForget(awaitCommit(result), 'drive-inline-name');
-    }
-  };
+  onMount(focusAndSelect);
+  onCleanup(() => {
+    mounted = false;
+  });
 
-  const cancel = () => {
-    if (!isOpen()) return;
-    phase = 'closed';
-    props.onCancel();
-  };
+  const submission = () => ({
+    name: value().trim(),
+    disabled: Boolean(props.disabled),
+  });
 
   return (
     <input
@@ -137,19 +140,13 @@ export function InlineNameInput(props: InlineNameInputProps) {
         event.stopPropagation();
         if (event.key === 'Enter') {
           event.preventDefault();
-          commit();
+          machine.dispatch({ t: 'enter', ...submission() });
         } else if (event.key === 'Escape') {
           event.preventDefault();
-          cancel();
+          machine.dispatch({ t: 'escape' });
         }
       }}
-      onBlur={() => {
-        if (phase === 'settling') {
-          focusAndSelect();
-          return;
-        }
-        commit();
-      }}
+      onBlur={() => machine.dispatch({ t: 'blur', ...submission() })}
     />
   );
 }

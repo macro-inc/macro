@@ -1,5 +1,5 @@
 import type { EntityData } from '@entity';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createDriveActiveSelection,
@@ -108,6 +108,49 @@ describe('drive-inline-edit, when a write fails', () => {
       expect(write).not.toHaveBeenCalled();
       dispose();
     });
+  });
+});
+
+describe('drive-inline-edit, commits started while another change lands', () => {
+  it('runs a commit asked for while a field opens, and answers it', async () => {
+    await createRoot(async (dispose) => {
+      const edit = createDriveInlineEdit({ visit: () => undefined });
+      const write = vi.fn(async () => true);
+      let commit: Promise<boolean> | undefined;
+      // An observer that commits as soon as the field opens: its commit
+      // reaches the machine only after the opening is handled.
+      createComputed(() => {
+        if (edit.renaming() && !commit) commit = edit.runCommit(write);
+      });
+      edit.startRename({
+        id: 'd1',
+        name: 'Doc.md',
+        isFolder: false,
+        surface: 'list',
+      });
+      expect(write).toHaveBeenCalledOnce();
+      expect(await commit).toBe(true);
+      expect(edit.isPending()).toBe(false);
+      expect(edit.isEditing()).toBe(false);
+      dispose();
+    });
+  });
+
+  it('answers a commit made after its owner went away without writing', async () => {
+    const edit = createRoot((dispose) => {
+      const created = createDriveInlineEdit({ visit: () => undefined });
+      created.startRename({
+        id: 'd1',
+        name: 'Doc.md',
+        isFolder: false,
+        surface: 'list',
+      });
+      dispose();
+      return created;
+    });
+    const write = vi.fn(async () => true);
+    expect(await edit.runCommit(write)).toBe(false);
+    expect(write).not.toHaveBeenCalled();
   });
 });
 

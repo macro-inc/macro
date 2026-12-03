@@ -447,6 +447,45 @@ test.describe('mobile phone width (390x844 touch)', () => {
     ).toBeVisible();
   });
 
+  test('a rename saved from an earlier opening of the item sheet leaves a later one alone', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FIXTURE_URL}?mobile=1`);
+    await page.evaluate(() => {
+      window.holdDriveRenames = true;
+    });
+    const sheet = page.getByRole('dialog', { name: 'Q3 Operating Plan.md' });
+    const input = sheet.getByLabel('Rename Q3 Operating Plan.md');
+    const saveAs = async (name: string) => {
+      await page
+        .getByRole('button', { name: 'More actions for Q3 Operating Plan.md' })
+        .click();
+      await sheet.getByRole('button', { name: 'Rename' }).click();
+      await input.fill(name);
+      await sheet.getByRole('button', { name: 'Save' }).click();
+      await expect(input).toBeDisabled();
+    };
+
+    // The first save is still running when the sheet is dismissed.
+    await saveAs('Q3 First.md');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+
+    // A new opening of the sheet starts its own save.
+    await saveAs('Q3 Second.md');
+
+    // The first save ends: the second opening keeps its form, still saving.
+    await page.evaluate(() => window.driveRenameReleases?.[0]?.());
+    await expect(sheet).toBeVisible();
+    await expect(input).toBeDisabled();
+
+    // Its own save ends it.
+    await page.evaluate(() => window.driveRenameReleases?.[1]?.());
+    await expect(sheet).toBeHidden();
+    await expect(page.getByText('Q3 Second.md')).toBeVisible();
+  });
+
   test('Shared with me touch switcher filters Direct vs Team & Channels without overflow', async ({
     page,
   }) => {
