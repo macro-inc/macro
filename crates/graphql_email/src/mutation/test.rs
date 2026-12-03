@@ -118,23 +118,18 @@ impl EmailMutationService for CapturingEmailMutationService {
         thread_id: Uuid,
         action: email::domain::models::mailbox_action::MailboxAction,
     ) -> Result<(), EmailErr> {
-        if let Some(gate) = &self.write_gate {
-            let finished = gate.hold().await;
-            self.calls.lock().unwrap().push(CapturedMutation::State {
-                user_id: user_id.to_string(),
-                thread_id,
-                action,
-            });
-            if let Some(finished) = finished {
-                let _ = finished.send(());
-            }
-            return Ok(());
-        }
+        let finished = match &self.write_gate {
+            Some(gate) => gate.hold().await,
+            None => None,
+        };
         self.calls.lock().unwrap().push(CapturedMutation::State {
             user_id: user_id.to_string(),
             thread_id,
             action,
         });
+        if let Some(finished) = finished {
+            let _ = finished.send(());
+        }
         if self.reject_folder_thread == Some(thread_id) {
             return Err(EmailErr::Unauthorized);
         }
@@ -532,7 +527,7 @@ async fn folder_write_finishes_after_its_request_is_dropped() {
 /// commit instead of being cancelled, which would leave the draft in place.
 #[tokio::test]
 async fn draft_delete_finishes_after_its_request_is_dropped() {
-    let draft_id = Uuid::new_v4();
+    let draft_id = Uuid::now_v7();
     let service = drop_request_mid_write(format!(
         r#"mutation {{ deleteEmailDraft(input: {{ draftId: "{draft_id}" }}) {{ draftId deleted }} }}"#
     ))

@@ -638,16 +638,17 @@ pub fn draft_mutation_error(error: &EmailErr) -> async_graphql::Error {
 async fn run_on_own_task<T: Send + 'static>(
     work: impl Future<Output = T> + Send + 'static,
 ) -> async_graphql::Result<T> {
-    tokio::spawn(agent_correlation::context::capture(work.in_current_span()))
-        .await
-        .map_err(|error| {
-            // A panic's payload can carry user data; record only that it happened.
-            tracing::error!(
-                panicked = error.is_panic(),
-                "email write task did not finish"
-            );
-            internal_email_error(async_graphql::Error::new("email thread mutation failed"))
-        })
+    match tokio::spawn(agent_correlation::context::capture(work.in_current_span())).await {
+        Ok(output) => Ok(output),
+        // A panic unwinds the request as it would have inline, never recovered (CS-57).
+        Err(error) if error.is_panic() => std::panic::resume_unwind(error.into_panic()),
+        Err(_) => {
+            tracing::error!("email write task was cancelled before it finished");
+            Err(internal_email_error(async_graphql::Error::new(
+                "email write did not finish",
+            )))
+        }
+    }
 }
 
 /// A failed response may follow a committed write. Preserve its error code so
