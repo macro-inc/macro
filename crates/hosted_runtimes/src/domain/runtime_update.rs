@@ -147,6 +147,10 @@ pub struct RuntimeUpdate {
     pub attempted: bool,
     /// The release rollout that started it, if one did.
     pub rollout: Option<RolloutBatch>,
+    /// A rollout's update whose channel has since paused or moved to
+    /// another release: it starts nothing, and is deferred (not a try of
+    /// the computer) until the channel rolls its release again.
+    pub halted: bool,
 }
 
 /// Runtime update request storage.

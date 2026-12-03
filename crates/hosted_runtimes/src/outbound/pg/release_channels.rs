@@ -359,10 +359,58 @@ impl ReleaseChannels for PgReleaseChannels {
         ReleaseChannel::try_from(row)
     }
 
-    #[tracing::instrument(name = "release_channel.promote_candidate", skip_all, fields(channel = %name, version = %candidate), err)]
+    #[tracing::instrument(name = "release_channel.follow_newest", skip_all, fields(channel = %read.name, version = %version, followed = tracing::field::Empty), err)]
+    async fn follow_newest(
+        &self,
+        read: &ReleaseChannel,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> PgResult<Option<ReleaseChannel>> {
+        check_release_version(version)?;
+        // A channel's major never changes, so the read's is current.
+        if !read.major.includes(version) {
+            return Err(ReleaseChannelError::WrongMajor {
+                channel: read.name.clone(),
+                major: read.major,
+                version: version.clone(),
+            });
+        }
+        let row = sqlx::query_as!(
+            ChannelRow,
+            r#"
+            UPDATE release_channel
+            SET candidate_runtime_version = $2, updated_at = $3
+            WHERE channel = $1 AND follow_newest AND paused_at IS NULL AND updated_at = $4
+              AND runtime_version IS NOT DISTINCT FROM $5
+              AND candidate_runtime_version IS NOT DISTINCT FROM $6
+            RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
+                      batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
+                      paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
+            "#,
+            read.name.as_str(),
+            version.to_string(),
+            now,
+            read.updated_at,
+            read.target.as_ref().map(ToString::to_string),
+            read.candidate.as_ref().map(ToString::to_string),
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(storage)?;
+        tracing::Span::current().record("followed", row.is_some());
+        match row {
+            Some(row) => ReleaseChannel::try_from(row).map(Some),
+            None => {
+                self.require(&read.name).await?;
+                Ok(None)
+            }
+        }
+    }
+
+    #[tracing::instrument(name = "release_channel.promote_candidate", skip_all, fields(channel = %read.name, version = %candidate), err)]
     async fn promote_candidate(
         &self,
-        name: &ChannelName,
+        read: &ReleaseChannel,
         candidate: &Version,
         now: DateTime<Utc>,
     ) -> PgResult<bool> {
@@ -375,19 +423,55 @@ impl ReleaseChannels for PgReleaseChannels {
                 set_at = $3,
                 updated_at = $3
             WHERE channel = $1 AND candidate_runtime_version = $2
+              AND paused_at IS NULL AND updated_at = $4
+              AND runtime_version IS NOT DISTINCT FROM $5
             "#,
-            name.as_str(),
+            read.name.as_str(),
             candidate.to_string(),
             now,
+            read.updated_at,
+            read.target.as_ref().map(ToString::to_string),
         )
         .execute(&self.pool)
         .await
         .map_err(storage)?
         .rows_affected();
         if promoted == 0 {
-            self.require(name).await?;
+            self.require(&read.name).await?;
         }
         Ok(promoted > 0)
+    }
+
+    #[tracing::instrument(name = "release_channel.halt", skip_all, fields(channel = %read.name), err)]
+    async fn halt(
+        &self,
+        read: &ReleaseChannel,
+        reason: &PauseReason,
+        now: DateTime<Utc>,
+    ) -> PgResult<bool> {
+        let halted = sqlx::query!(
+            r#"
+            UPDATE release_channel
+            SET paused_at = $3, pause_reason = $2, paused_notified_at = NULL, updated_at = $3
+            WHERE channel = $1 AND paused_at IS NULL AND updated_at = $4
+              AND runtime_version IS NOT DISTINCT FROM $5
+              AND candidate_runtime_version IS NOT DISTINCT FROM $6
+            "#,
+            read.name.as_str(),
+            reason.as_str(),
+            now,
+            read.updated_at,
+            read.target.as_ref().map(ToString::to_string),
+            read.candidate.as_ref().map(ToString::to_string),
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(storage)?
+        .rows_affected();
+        if halted == 0 {
+            self.require(&read.name).await?;
+        }
+        Ok(halted > 0)
     }
 
     #[tracing::instrument(name = "release_channel.pause", skip_all, fields(channel = %name), err)]

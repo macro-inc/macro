@@ -67,15 +67,41 @@ pub trait ReleaseChannels: Send + Sync {
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<ReleaseChannel, Self::Err>> + Send;
 
-    /// Make `name`'s candidate its target and clear the candidate, only while
-    /// the candidate is still `candidate`: false when it changed or was
-    /// already promoted. The only way a target is set. As for
-    /// [`Self::set_candidate`], callers check that the release still exists
-    /// in the catalog first.
+    /// A rollout pass's move to the newest release: make `version` the
+    /// candidate of the channel `read` names, only while the channel is
+    /// still as `read` (unpaused, following its newest, same target,
+    /// candidate and last change), so a pass that read it before an
+    /// operator paused it, set a candidate or changed its settings never
+    /// undoes that. `None` when it changed; the same refusals as
+    /// [`Self::set_candidate`] otherwise.
+    fn follow_newest(
+        &self,
+        read: &ReleaseChannel,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = ChannelResult<Option<ReleaseChannel>, Self::Err>> + Send;
+
+    /// Make the candidate `candidate` of the channel `read` names its
+    /// target and clear the candidate, only while the channel is still as
+    /// `read` (unpaused, same target and candidate, same last change): false
+    /// when it changed or was already promoted. The only way a target is
+    /// set. As for [`Self::set_candidate`], callers check that the release
+    /// still exists in the catalog first.
     fn promote_candidate(
         &self,
-        name: &ChannelName,
+        read: &ReleaseChannel,
         candidate: &Version,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
+
+    /// A rollout pass's pause of the channel `read` names for `reason`, only
+    /// while the channel is still as `read` (unpaused, same last change):
+    /// a pass that judged a release the operator has since replaced or
+    /// paused for never pauses for it. True when this paused it.
+    fn halt(
+        &self,
+        read: &ReleaseChannel,
+        reason: &PauseReason,
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 

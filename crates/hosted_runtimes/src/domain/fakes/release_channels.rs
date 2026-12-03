@@ -66,6 +66,15 @@ impl FakeReleaseChannels {
     }
 }
 
+/// Whether `channel` is unpaused and still as a pass `read` it: storage's
+/// fence on a rollout pass's writes.
+fn unchanged(channel: &ReleaseChannel, read: &ReleaseChannel) -> bool {
+    channel.pause.is_none()
+        && channel.updated_at == read.updated_at
+        && channel.target == read.target
+        && channel.candidate == read.candidate
+}
+
 impl ReleaseChannels for FakeReleaseChannels {
     type Err = FakeError;
 
@@ -159,19 +168,65 @@ impl ReleaseChannels for FakeReleaseChannels {
         Ok(channel.clone())
     }
 
+    async fn follow_newest(
+        &self,
+        read: &ReleaseChannel,
+        version: &Version,
+        now: DateTime<Utc>,
+    ) -> FakeResult<Option<ReleaseChannel>> {
+        check_release_version(version)?;
+        let mut channels = self.channels.lock().unwrap();
+        let channel = channels
+            .get_mut(&read.name)
+            .ok_or_else(|| ReleaseChannelError::NotFound(read.name.clone()))?;
+        if !channel.major.includes(version) {
+            return Err(ReleaseChannelError::WrongMajor {
+                channel: channel.name.clone(),
+                major: channel.major,
+                version: version.clone(),
+            });
+        }
+        if !unchanged(channel, read) || !channel.settings.follow_newest {
+            return Ok(None);
+        }
+        channel.candidate = Some(version.clone());
+        channel.updated_at = now;
+        Ok(Some(channel.clone()))
+    }
+
     async fn promote_candidate(
         &self,
-        name: &ChannelName,
+        read: &ReleaseChannel,
         candidate: &Version,
         now: DateTime<Utc>,
     ) -> FakeResult<bool> {
         check_release_version(candidate)?;
-        self.change(name, |channel| {
-            if channel.candidate.as_ref() != Some(candidate) {
+        self.change(&read.name, |channel| {
+            if !unchanged(channel, read) || channel.candidate.as_ref() != Some(candidate) {
                 return false;
             }
             channel.target = channel.candidate.take();
             channel.set_at = now;
+            channel.updated_at = now;
+            true
+        })
+    }
+
+    async fn halt(
+        &self,
+        read: &ReleaseChannel,
+        reason: &PauseReason,
+        now: DateTime<Utc>,
+    ) -> FakeResult<bool> {
+        self.change(&read.name, |channel| {
+            if !unchanged(channel, read) {
+                return false;
+            }
+            channel.pause = Some(ChannelPause {
+                at: now,
+                reason: reason.clone(),
+                notified_at: None,
+            });
             channel.updated_at = now;
             true
         })

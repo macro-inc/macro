@@ -54,19 +54,19 @@ async fn fake_release_channels_keep_the_first_pause_and_promote_only_the_named_c
             .await,
         Err(ReleaseChannelError::WrongMajor { .. })
     ));
-    channels
+    let read = channels
         .set_candidate(&stable, &Version::parse("1.2.0").unwrap(), now())
         .await
         .unwrap();
     assert!(
         !channels
-            .promote_candidate(&stable, &Version::parse("1.1.0").unwrap(), now())
+            .promote_candidate(&read, &Version::parse("1.1.0").unwrap(), now())
             .await
             .unwrap()
     );
     assert!(
         channels
-            .promote_candidate(&stable, &Version::parse("1.2.0").unwrap(), now())
+            .promote_candidate(&read, &Version::parse("1.2.0").unwrap(), now())
             .await
             .unwrap()
     );

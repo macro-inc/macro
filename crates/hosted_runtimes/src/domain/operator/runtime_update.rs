@@ -58,7 +58,10 @@ where
             matches!(computer.state.phase, Phase::Running) && computer.hibernated_at.is_none()
         });
         let asleep = running.is_none();
-        let eligible = remaining >= ATTEMPT
+        // A rollout's update whose channel paused or moved on starts
+        // nothing; it is deferred below like one whose computer slept.
+        let eligible = !request.halted
+            && remaining >= ATTEMPT
             && request.bundle.valid()
             && self
                 .repo
@@ -140,9 +143,10 @@ where
             } else {
                 RuntimeUpdateOutcome::Refused
             };
-            // Refused only because the computer was not running: no try of
-            // the guest, which a release rollout defers rather than counts.
-            let deferred = outcome == RuntimeUpdateOutcome::Refused && asleep;
+            // Refused only because the computer was not running, or because
+            // its channel paused or moved on: no try of the guest, which a
+            // release rollout defers rather than counts.
+            let deferred = outcome == RuntimeUpdateOutcome::Refused && (asleep || request.halted);
             (outcome, None, deferred)
         };
 

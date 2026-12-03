@@ -169,7 +169,7 @@ where
         if plan.promote {
             let promoted = self
                 .channels
-                .promote_candidate(&channel.name, &version, self.clock.now())
+                .promote_candidate(&channel, &version, self.clock.now())
                 .await
                 .map_err(internal)?;
             span.record("promoted", promoted);
@@ -265,23 +265,34 @@ where
                 return Ok(Some(channel));
             }
         }
-        let updated = self
+        // Only while the channel is as this pass read it: the catalog and
+        // plan reads above take time, and an operator may have paused it or
+        // set a candidate meanwhile. A changed channel waits for the next
+        // pass, which reads it again.
+        let Some(updated) = self
             .channels
-            .set_candidate(&channel.name, newest, self.clock.now())
+            .follow_newest(&channel, newest, self.clock.now())
             .await
-            .map_err(internal)?;
+            .map_err(internal)?
+        else {
+            tracing::info!(channel = %channel.name, candidate = %newest, "release channel changed while this pass read it: not following its newest release");
+            return Ok(None);
+        };
         tracing::info!(channel = %channel.name, candidate = %newest, "release channel follows its newest release");
         Ok(Some(updated))
     }
 
-    /// Pause `channel` for `reason`, then page once about the pause.
+    /// Pause `channel` for `reason`, only while it is still as this pass
+    /// read it (a channel the operator changed meanwhile is judged again
+    /// next pass), then page once about the pause.
     async fn halt(&self, channel: &ReleaseChannel, reason: String) -> Result<(), ComputerError> {
-        tracing::Span::current().record("halted", true);
         let reason = PauseReason::try_new(reason).map_err(internal)?;
-        self.channels
-            .pause(&channel.name, &reason, self.clock.now())
+        let halted = self
+            .channels
+            .halt(channel, &reason, self.clock.now())
             .await
             .map_err(internal)?;
+        tracing::Span::current().record("halted", halted);
         // Page about the pause as stored: the first pause's reason and time
         // when another replica or an operator paused it first.
         let Some(paused) = self.channels.get(&channel.name).await.map_err(internal)? else {

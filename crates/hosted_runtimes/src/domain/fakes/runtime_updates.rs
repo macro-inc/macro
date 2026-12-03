@@ -44,6 +44,9 @@ pub struct StoredRuntimeUpdate {
     pub deferred: bool,
     /// A `needs_operator` hold an image upgrade cleared.
     pub cleared: bool,
+    /// Its rollout's channel paused or moved on since it was queued, as
+    /// storage reports it at the claim.
+    pub halted: bool,
 }
 
 impl StoredRuntimeUpdate {
@@ -64,6 +67,7 @@ impl StoredRuntimeUpdate {
             finished_at: None,
             deferred: false,
             cleared: false,
+            halted: false,
         }
     }
 }
@@ -250,6 +254,7 @@ impl RuntimeUpdates for FakeRepo {
             deadline: update.deadline,
             attempted: false,
             rollout: update.rollout.clone(),
+            halted: update.halted,
         }))
     }
 

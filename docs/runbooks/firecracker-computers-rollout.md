@@ -337,7 +337,12 @@ unpaused channel:
 8. When every running computer runs the candidate or is excluded, the
    candidate becomes the target. There is no soak window.
 
-A pause stops new updates on the channel; updates already started finish.
+A pause stops new updates on the channel: queued updates that have not
+reached their guest are deferred at their claim, not tried, and start again
+only once the channel rolls their release; updates already started finish.
+A pass that read the channel before a pause, a new candidate or a settings
+change writes nothing from that read (no newest followed, no promotion, no
+pause): the next pass reads it again.
 The pass logs once per pause, at error level with `rollout.halted = true`,
 `channel`, `reason`, `version` and `paused_at`: `release channel rollout
 halted` when it paused the channel, `release channel paused` for a pause it
@@ -435,9 +440,11 @@ telemetry settings take effect on the next agent service restart.
 
 The workflow reports `applied`, `refused`, `rolled_back`,
 `rollback_failed`, `expired`, `needs_operator`, `busy`
-(guest result 5: the agent did not drain in time, or a pause, restart,
-land or commit was in progress, or it was frozen) or `incompatible`
-(guest result 6: the head failed the bundle's checks). Use `journalctl -u macro-agent.service -u
+(guest result 5: the agent did not drain in time, or a restart, land or
+commit was in progress) or `incompatible` (guest result 6: the head failed
+the bundle's checks). An `agent_runtime_update` binary built before `busy`
+and `incompatible` existed fails on them with "invalid runtime update
+outcome"; run one built from the deployed commit. Use `journalctl -u macro-agent.service -u
 macro-agent-runtime-update.service -u macro-agent-runtime-recover.service`
 on the guest for invocation and rollback details. For emergency recovery on
 an approved dev guest, the root command

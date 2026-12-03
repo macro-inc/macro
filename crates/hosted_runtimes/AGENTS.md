@@ -124,7 +124,11 @@ read it before changing behaviour.
   `runtime_version` (NULL: the image's runtime). A channel's major is
   fixed; its candidate becomes its target only through `promote_candidate`;
   storage never checks a version against the release catalog, so callers
-  of `set_candidate` and `promote_candidate` do;
+  of `set_candidate` and `promote_candidate` do; a rollout pass's writes
+  (`follow_newest`, `promote_candidate`, `halt`) go through only while the
+  channel is unpaused and as the pass read it (same target, candidate and
+  `updated_at`), so a pass that read it before an operator paused it or
+  set a rollback candidate never undoes that;
   `mark_pause_notified` names the pause it paged about (`paused_at`);
   `BatchPlan::batch_sizes` splits computers by cumulative percent. Written
   by the `release-channel` binary (`src/bin/release_channel.rs`, feature
@@ -147,7 +151,9 @@ read it before changing behaviour.
   on the channel start or fill a batch, `MAX_IN_FLIGHT` unsettled per
   channel) or promote. Sleeping computers are deferred (block nothing); the
   update pass marks its own "not running at the claim" refusals
-  (`defer_runtime_update`, `deferred_at`), and every other refusal is a
+  (`defer_runtime_update`, `deferred_at`) and the queued updates of a
+  channel that paused or rolls another release since (`RuntimeUpdate::halted`
+  at the claim: deferred without starting), and every other refusal is a
   try. Three refusals in a row skip a computer
   (`exclusion`, logged once by the update pass). A newly held computer
   pauses the channel; one held since before the last unpause is skipped.

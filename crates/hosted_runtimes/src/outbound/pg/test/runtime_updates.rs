@@ -885,3 +885,56 @@ async fn a_hold_on_a_computer_outside_the_rollout_is_no_work(pool: PgPool) {
             .unwrap()
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_queued_rollout_update_is_claimed_halted_once_its_channel_pauses_or_moves_on(
+    pool: PgPool,
+) {
+    use crate::domain::ports::ReleaseChannels;
+    use crate::domain::release_channel::{ChannelName, PauseReason};
+
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let channels = channels_rolling(&pool).await;
+    let stable = ChannelName::try_new("stable").unwrap();
+    let hosts = [microvm];
+    let claim = |holder| repo.claim_runtime_update(holder, Duration::minutes(15), &hosts);
+
+    // While its channel rolls its release, a queued update is not halted.
+    repo.request_rollout_updates(&scope("stable"), 1, 4, &[start(computer, 1)])
+        .await
+        .unwrap();
+    let rolling = claim(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(!rolling.halted);
+
+    // Paused, the same update (claimed again once its lease lapses) is.
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET lease_until = now() WHERE id = $1",
+        rolling.id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    channels
+        .pause(&stable, &PauseReason::try_new("halted").unwrap(), now())
+        .await
+        .unwrap();
+    let paused = claim(Uuid::now_v7()).await.unwrap().unwrap();
+    assert_eq!(paused.id, rolling.id);
+    assert!(paused.halted);
+
+    // Unpaused but rolling another release, it still is.
+    sqlx::query!(
+        "UPDATE agent_runtime_update SET lease_until = now() WHERE id = $1",
+        rolling.id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    channels.unpause(&stable, now()).await.unwrap();
+    channels
+        .set_candidate(&stable, &semver::Version::parse("1.0.0").unwrap(), now())
+        .await
+        .unwrap();
+    assert!(claim(Uuid::now_v7()).await.unwrap().unwrap().halted);
+}

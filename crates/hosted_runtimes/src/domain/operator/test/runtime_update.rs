@@ -218,3 +218,20 @@ async fn an_update_of_a_computer_asleep_at_its_claim_is_refused_as_deferred() {
     assert!(stored.deferred);
     assert!(operator.fleet.calls.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_queued_update_whose_channel_paused_is_deferred_without_starting() {
+    let operator = operator(FakeFleet::default()).await;
+    computer_with_a_pending_update(&operator).await;
+    operator.repo.runtime_updates.lock().unwrap()[0].halted = true;
+
+    operator.advance_runtime_update().await.unwrap();
+
+    let stored = operator.repo.runtime_updates.lock().unwrap()[0].clone();
+    assert_eq!(stored.outcome, Some(RuntimeUpdateOutcome::Refused));
+    assert!(
+        stored.deferred,
+        "a halted rollout is not a try of its computer"
+    );
+    assert!(operator.fleet.calls.lock().unwrap().is_empty());
+}

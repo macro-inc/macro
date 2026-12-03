@@ -15,7 +15,8 @@ use crate::domain::fakes::{
 };
 use crate::domain::ids::ComputerId;
 use crate::domain::release_channel::{
-    BatchPlan, ChannelName, ChannelSettings, MaxUnavailableMs, NewReleaseChannel, RuntimeMajor,
+    BatchPlan, ChannelName, ChannelSettings, MaxUnavailableMs, NewReleaseChannel, PauseReason,
+    RuntimeMajor,
 };
 use crate::domain::release_rollout::RolloutBatch;
 use crate::domain::runtime_release::{RuntimeCatalogError, release_key};
@@ -289,6 +290,81 @@ async fn following_the_newest_release_makes_it_the_candidate() {
     rollout.pass().await.unwrap();
     assert_eq!(channel(&rollout).target, Some(version("1.2.0-rc.1")));
     assert_eq!(channel(&rollout).candidate, None);
+}
+
+#[tokio::test]
+async fn a_pass_that_read_the_channel_before_an_operator_rollback_never_undoes_it() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            follow_newest: true,
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    // A pass reads the channel, then waits on the catalog and its plan.
+    let read = channel(&rollout);
+
+    // Meanwhile the operator pauses it, stops it following its newest
+    // release and makes an older one its candidate, to roll back.
+    let reason = PauseReason::try_new("rolling back").unwrap();
+    assert!(
+        rollout
+            .channels
+            .pause(&stable(), &reason, now())
+            .await
+            .unwrap()
+    );
+    rollout
+        .channels
+        .update_settings(
+            &stable(),
+            &ChannelSettings {
+                follow_newest: false,
+                ..read.settings.clone()
+            },
+            now(),
+        )
+        .await
+        .unwrap();
+    promote(&rollout, "1.0.0").await;
+    let rolled_back = channel(&rollout);
+
+    // The pass's writes, from its read, change nothing: no newest release
+    // replaces the rollback, nothing is promoted and no pause is replaced.
+    assert_eq!(rollout.follow_newest(read.clone()).await.unwrap(), None);
+    assert!(
+        !rollout
+            .channels
+            .promote_candidate(&read, &version("1.1.0"), now())
+            .await
+            .unwrap()
+    );
+    rollout
+        .halt(&read, "a stale judgement".to_owned())
+        .await
+        .unwrap();
+    let after = channel(&rollout);
+    assert_eq!(after.candidate, rolled_back.candidate);
+    assert_eq!(after.target, rolled_back.target);
+    assert_eq!(after.updated_at, rolled_back.updated_at);
+    assert_eq!(
+        after.pause.map(|pause| pause.reason),
+        Some(reason),
+        "the operator's pause and reason stand (paged, as a found pause is)"
+    );
+
+    // Unpaused, the next pass reads the channel again and rolls the
+    // rollback before it follows anything newer.
+    assert!(rollout.channels.unpause(&stable(), now()).await.unwrap());
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).candidate, Some(version("1.0.0")));
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_eq!(
+        updates(&rollout)[0].bundle.version,
+        OLD_SHA,
+        "the rollback (1.0.0) is what rolls out"
+    );
 }
 
 #[tokio::test]

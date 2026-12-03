@@ -352,7 +352,16 @@ impl RuntimeUpdates for PgComputerRepo {
         let row = sqlx::query!(
             r#"
             WITH candidate AS (
-                SELECT request.id, request.lease_holder IS NOT NULL AS attempted
+                SELECT request.id, request.lease_holder IS NOT NULL AS attempted,
+                       -- A rollout's update whose channel paused or rolls
+                       -- another release since it was queued.
+                       (request.channel IS NOT NULL AND NOT EXISTS (
+                           SELECT 1 FROM release_channel channel
+                           WHERE channel.channel = request.channel
+                             AND channel.paused_at IS NULL
+                             AND COALESCE(channel.candidate_runtime_version,
+                                          channel.runtime_version) = request.release_version
+                       )) AS halted
                 FROM agent_runtime_update request
                 JOIN hosted_runtime computer ON computer.id = request.computer_id
                 WHERE request.outcome IS NULL AND request.lease_until <= now()
@@ -366,7 +375,7 @@ impl RuntimeUpdates for PgComputerRepo {
             RETURNING item.id, item.computer_id, item.version, item.digest,
                       item.source_url AS "source_url!", item.deadline_at,
                       item.channel, item.release_version, item.batch,
-                      candidate.attempted AS "attempted!"
+                      candidate.attempted AS "attempted!", candidate.halted AS "halted!"
             "#,
             holder,
             lease.num_seconds(),
@@ -386,6 +395,7 @@ impl RuntimeUpdates for PgComputerRepo {
                 deadline: row.deadline_at,
                 attempted: row.attempted,
                 rollout: rollout_batch(row.channel, row.release_version, row.batch)?,
+                halted: row.halted,
             })
         })
         .transpose()
