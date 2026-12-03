@@ -22,6 +22,7 @@ import { starterPrinciples } from '../../capabilities/identity/principles.ts';
 import {
   introduce,
   known,
+  packagedHello,
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
@@ -104,8 +105,10 @@ test('identity sections', () => {
   expect(known('# Ada\n\nI keep the launch on track.')).toMatchSnapshot(
     'known'
   );
-  expect(introduce(false)).toMatchSnapshot('introduce');
-  expect(introduce(true)).toMatchSnapshot('introduce, described');
+  expect(introduce(false, packagedHello)).toMatchSnapshot('introduce');
+  expect(introduce(true, packagedHello)).toMatchSnapshot(
+    'introduce, described'
+  );
 });
 
 test('wake requests', () => {

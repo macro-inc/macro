@@ -61,7 +61,8 @@ image's stdio MCP servers (`computer-use-linux`,
 `nix/macro-box/_agent.nix:154`, as `mcp__computer-use-linux__*` with its own
 tool docs).
 Per-function docs reach the model only on demand, through
-`DescribeCapabilities` (doc comments + signatures).
+`DescribeCapabilities` (doc comments + signatures); the first wake is
+handed its one script instead (below).
 
 ### The request, per wake type
 
@@ -73,7 +74,7 @@ Per-function docs reach the model only on demand, through
 | Heartbeat stuck check | `stuckChecks` (a tick whose only change is stale work growing; at most 1 an hour, 6 a day, none past 80% of the day's cap; $0.50, 8 turns, 10 min) | `stuckRequest` (notes path, unstick each line or say why it's fine, remind at most daily) + the "Is anything stuck?" section | `capabilities/heartbeat/prompt.ts`, `heartbeat/stuck.ts`, `heartbeat/tick.ts` | 200 + section |
 | Handed-over task (`doLater`, call `hand_off`) | the job runner (`digests`, `started`, `messages`) | "You handed yourself this task earlier…" + task + where to report; on a later run, what was reported and the answer (`jobs/reports.ts` `runRequest`) | `capabilities/later/index.ts:76` | 60 + task |
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
-| First wake (every new agent's first start; marker `state/memory/identity/introduced` written once the owner has the hello) | `schedules` (`introduce`, `owesOwnerDm`: up to 3 tries, then the fixed `introduce-fallback*.md` hello with no model) | `introduce.md` (nothing described: say you're new and don't know yet what you're for) or `introduce-known.md` (described at invite: say hello by that description); both ask what to take on first | `identity/prompt.ts`, scheduled by `events/handlers/identity.ts`, settled by `events/handlers/heartbeat.ts` (`postedToOwner`, `armTry`) | 70 |
+| First wake (every new agent's first start; marker `state/memory/identity/introduced` written once the owner has the hello) | `schedules` (`introduce`, `owesOwnerDm`: up to 3 tries, then the fixed `introduce-fallback*.md` hello with no model) | `introduce.md` (nothing described: say you're new and don't know yet what you're for) or `introduce-known.md` (described at invite: say hello by that description); both ask what to take on first, then `introduce-send.md`: the ready `dmOwner` script (`helloScript` over `packagedHello`: package import paths, since the request is stored in the schedule; type-checked against the real `dmOwner` in `identity.test.ts`) to run once with `HELLO` replaced by its words, with nothing looked up first; left unreplaced it fails type-checking, so it never posts | `identity/prompt.ts`, scheduled by `events/handlers/identity.ts`, settled by `events/handlers/heartbeat.ts` (`postedToOwner`, `armTry`) | 180 |
 | Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
 | Computer handed back after a take-over refused its steps | `computer` (`controlReturned`) | `returnedWake` (`screen/returned-wake.md`) | `capabilities/screen/wake.ts`, `events/handlers/screen.ts` | small |
 | Brain migrations available | `migrationsAvailable` (raised at boot and by the daily `migrations-check` schedule, only when one is due) | `availablePrompt` (`available.md`, one `item.md` per pending migration marked `ask-now.md`, `asked.md` or `decide-yourself.md`): ask the owner with its owner message (once a week at most), don't re-ask, or decide yourself; stage and adapt `main.ts`, apply or decline, never edit the manifest | `capabilities/migrations/prompt.ts`, `capabilities/migrations/pending.ts`, `events/handlers/migrations.ts` | 300 + 80 per migration |
