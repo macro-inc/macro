@@ -1,6 +1,7 @@
 import { deviceLooksOffline } from '@core/util/connectivity';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { cancelServerEmailSend } from '@queries/email/cancel-server-send';
+import { departedSendHeld } from '@queries/email/departed-sends';
 import { useQueuedEmailSends } from '@queries/email/queued-sends';
 import { emailSendStorageWarning } from '@queries/email/send-intent';
 import {
@@ -13,23 +14,14 @@ import {
 } from '@queries/email/send-queue';
 import {
   hasMoreServerEmailSends,
-  latestServerEmailSendRead,
   loadMoreServerEmailSends,
   refreshServerEmailSends,
   type ServerEmailSend,
   serverEmailSends,
   serverEmailSendsError,
-  serverEmailSendsRead,
 } from '@queries/email/server-sends';
 import { Button } from '@ui';
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  on,
-  Show,
-} from 'solid-js';
+import { createEffect, createSignal, For, on, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 
 /**
@@ -90,17 +82,6 @@ function sendFailure(message: FailedSendMessage) {
   return `Send failed before delivery. ${reason}`;
 }
 
-/**
- * A send that left this device's queue, sent or cancelled. A server list read
- * before it left can still show it waiting (an immediate send is accepted with
- * its undo deadline as its send time), so its row is held back until a list
- * from a read numbered above `lastReadBefore` replaces that list.
- */
-type DepartedSend = {
-  attemptId: string;
-  lastReadBefore: number;
-};
-
 /** App-facing persistent send status, shared by Drafts and conversation hosts. */
 export function QueuedSendStatus(props: {
   threadId?: string;
@@ -121,23 +102,6 @@ export function QueuedSendStatus(props: {
           props.inboxIds.includes(String(input.attempt.linkId)))
       );
     });
-  const departed = createMemo(
-    (previous: { ids: string[]; held: DepartedSend[] }) => {
-      const ids = sends.intents().map((intent) => intent.uuid);
-      const listRead = serverEmailSendsRead();
-      const lastReadBefore = latestServerEmailSendRead();
-      return {
-        ids,
-        held: [
-          ...previous.held.filter((send) => listRead <= send.lastReadBefore),
-          ...previous.ids
-            .filter((id) => !ids.includes(id))
-            .map((attemptId) => ({ attemptId, lastReadBefore })),
-        ],
-      };
-    },
-    { ids: [], held: [] }
-  );
   const visibleServer = () =>
     serverEmailSends().filter(
       (row) =>
@@ -148,9 +112,7 @@ export function QueuedSendStatus(props: {
               local.uuid === row.attempt.attemptId &&
               local.metadata.payload.input.attempt.linkId === row.linkId
           ) &&
-        !departed().held.some(
-          (send) => send.attemptId === row.attempt.attemptId
-        ) &&
+        !departedSendHeld(row.attempt.attemptId) &&
         (row.attempt.status === 'FAILED' ||
           row.attempt.status === 'DELIVERY_UNCONFIRMED' ||
           (row.attempt.status === 'ACCEPTED' && !!row.attempt.sendTime)) &&
