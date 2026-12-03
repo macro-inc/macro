@@ -14,7 +14,10 @@ import { SearchProvider } from '@app/features/soup/search/context';
 import { usePosthog } from '@app/lib/analytics/posthog';
 import { useInterfaceLanguageSync } from '@app/lib/i18n/use-interface-language-sync';
 import { useCalendarCache } from '@app/lib/queries/calendar/graphql/use-calendar-cache';
-import { useInvalidateQueriesOnReconnect } from '@app/lib/queries/invalidate-on-reconnect';
+import {
+  useInvalidateQueriesOnReconnect,
+  useRefreshActiveCallsOnReconnect,
+} from '@app/lib/queries/invalidate-on-reconnect';
 import { useSoupBackfills } from '@app/lib/queries/soup/backfill';
 import { MacOSNotificationUpdateRequiredError } from '@app/lib/tauri/notification';
 import { globalSplitManager } from '@app/signal/splitLayout';
@@ -57,6 +60,8 @@ function ConfiguredGlobalAppStateProvider(props: ParentProps) {
 
   if (isNativeMobilePlatform()) {
     useInvalidateQueriesOnReconnect();
+  } else {
+    useRefreshActiveCallsOnReconnect();
   }
 
   const userId = useUserId();

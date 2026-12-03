@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import type { Span } from '@macro-inc/observability';
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 import type { CreateRecorder, RecorderHandle } from '../core/recording';
@@ -72,6 +73,8 @@ export function createVoiceMemo(options: {
   let stopWaiters: (() => void)[] = [];
 
   const active = () => ACTIVE_PHASES.includes(phase());
+  // A reload would drop the recording.
+  createAutomaticReloadHold(active);
 
   const settleStop = () => {
     const waiters = stopWaiters;

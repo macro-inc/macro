@@ -5,14 +5,43 @@ use std::time::Duration;
 
 use super::ports::CallerRefusal;
 
+/// The stable code of a refusal a runtime acts on: the refusal message's
+/// leading token (`out_of_ai_credits: ...`, [`RefusalCode::message`]), the
+/// [`REFUSAL_HEADER`]'s value, and an OpenAI error's `code`. A runtime
+/// matches it, never the message's words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum RefusalCode {
+    /// The agent's payer is out of AI credits.
+    OutOfAiCredits,
+}
+
+impl RefusalCode {
+    /// The code as it is sent.
+    pub fn as_str(self) -> &'static str {
+        self.into()
+    }
+
+    /// A refusal's message, led by the code.
+    pub fn message(self, words: &str) -> String {
+        format!("{}: {words}", self.as_str())
+    }
+}
+
+/// The response header naming a refusal's [`RefusalCode`].
+pub const REFUSAL_HEADER: &str = "x-macro-refusal";
+
 /// The kind of refusal, which fixes its status and span outcome.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 pub enum RejectionKind {
     /// No key, or not a live agent's: 401.
     Unauthenticated,
-    /// Agent teammates are off for the agent, or admission refused: 403.
+    /// Agent teammates are off for the agent: 403.
     Forbidden,
+    /// The agent's payer is out of AI credits: 403, coded
+    /// [`RefusalCode::OutOfAiCredits`].
+    OutOfAiCredits,
     /// The request breaks the gateway's policy: 400.
     InvalidRequest,
     /// The model is not on Macro credits here: 400.
@@ -36,7 +65,7 @@ impl RejectionKind {
     pub fn status(self) -> u16 {
         match self {
             Self::Unauthenticated => 401,
-            Self::Forbidden => 403,
+            Self::Forbidden | Self::OutOfAiCredits => 403,
             Self::InvalidRequest | Self::ModelNotAllowed => 400,
             Self::UnsupportedEndpoint => 404,
             Self::AgentHeld | Self::Unavailable | Self::UpstreamUnreachable => 503,
@@ -47,6 +76,15 @@ impl RejectionKind {
     /// The low-cardinality span outcome.
     pub fn outcome(self) -> &'static str {
         self.into()
+    }
+
+    /// The stable code sent as [`REFUSAL_HEADER`], for the refusals a
+    /// runtime acts on.
+    pub fn refusal_code(self) -> Option<RefusalCode> {
+        match self {
+            Self::OutOfAiCredits => Some(RefusalCode::OutOfAiCredits),
+            _ => None,
+        }
     }
 }
 
@@ -116,6 +154,11 @@ impl From<CallerRefusal> for Rejection {
                 RejectionKind::Forbidden,
                 "this agent may not spend Macro credits on its brain",
             ),
+            CallerRefusal::OutOfAiCredits { message } => Self {
+                kind: RejectionKind::OutOfAiCredits,
+                message: RefusalCode::OutOfAiCredits.message(message).into(),
+                retry_after: None,
+            },
             CallerRefusal::Unavailable => Self::new(
                 RejectionKind::Unavailable,
                 "the agent could not be checked; try again",

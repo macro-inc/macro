@@ -7,6 +7,9 @@
  * step is checked against who drives the screen and is a `browser.step`
  * span, in the agent's process.
  */
+
+import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import { type Tab, withTab } from '@macro-inc/muppet/utilities/browser';
 import { type Page, chromium as playwright } from 'playwright-core';
@@ -28,6 +31,7 @@ import {
   saveClient,
 } from './bridge.ts';
 import { type Step, type Stepped, step } from './browse.ts';
+import { type Busy, busyMarker, unmarked } from './busy.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
 import { writeField } from './fast/platform.ts';
@@ -67,6 +71,8 @@ export type BrowserPorts = {
   ) => Promise<Value>;
   /** Who drives the screen, and the CAPTCHA solver's lease on it. */
   readonly driving: DriverPorts;
+  /** Marks the browser busy while a use runs, so the image doesn't restart it under the agent. */
+  readonly busy: Busy;
   /** Stores a field's value in the vault, read in the agent's process: the value never comes back. */
   readonly save: (input: SaveToVault) => Promise<Saved>;
 };
@@ -124,8 +130,41 @@ export const connectTo = async ({
   throw new Error('the tab closed before the script reached it');
 };
 
+/** The busy marker's real files and timers, in the image's directory. */
+const busyOf = (base: Base, directory: string | undefined): Busy =>
+  directory === undefined
+    ? unmarked
+    : busyMarker({
+        directory,
+        join: base.join,
+        files: {
+          mark: async (path) => {
+            await mkdir(dirname(path), { recursive: true });
+            await writeFile(path, '');
+          },
+          clear: (path) => rm(path, { force: true }),
+        },
+        timers: {
+          every: (milliseconds, run) => {
+            const timer = setInterval(run, milliseconds);
+            return () => clearInterval(timer);
+          },
+          after: (milliseconds, run) => {
+            // A linger never keeps the process alive.
+            setTimeout(run, milliseconds).unref();
+          },
+        },
+        name: () => crypto.randomUUID(),
+        failed: (error) =>
+          base.log.event('browser', {
+            busyMarker: 'failed',
+            error: error instanceof Error ? error.message : String(error),
+          }),
+      });
+
 const makePorts = (base: Base): BrowserPorts => {
   const config = browserConfig(base);
+  const busy = busyOf(base, config.busy);
   const read = driverPorts({
     advisory: config.screenDriver,
     lease: config.solverLease,
@@ -144,7 +183,6 @@ const makePorts = (base: Base): BrowserPorts => {
       return current;
     },
   };
-  const serve = base.serve;
   // The image may still be starting the browser (see desktop-ready.ts).
   const ready = () => waitForBrowser(config.endpoint);
   // Checked here too, so attaching is refused however a script reaches it.
@@ -162,8 +200,9 @@ const makePorts = (base: Base): BrowserPorts => {
       return withTab(config.endpoint, use);
     },
     driving,
+    busy,
   };
-  if (serve === undefined) {
+  if (base.side.kind === 'script') {
     // A script's (or a call's) process: the session is the agent's.
     const send = bridgeClient({
       relay: base.relay,
@@ -202,18 +241,20 @@ const makePorts = (base: Base): BrowserPorts => {
     places,
   });
   const guarded = (action: Step, parent?: string) =>
-    step(
-      {
-        driver: driving.driver,
-        session: async (...request: Parameters<typeof session.step>) => {
-          await ready();
-          return session.step(...request);
+    busy.hold(() =>
+      step(
+        {
+          driver: driving.driver,
+          session: async (...request: Parameters<typeof session.step>) => {
+            await ready();
+            return session.step(...request);
+          },
+          trace: base.trace,
+          places,
         },
-        trace: base.trace,
-        places,
-      },
-      action,
-      parent
+        action,
+        parent
+      )
     );
   // Read here and stored from here: the value never leaves this process. Its
   // span has the field and the item's id, never the value.
@@ -241,7 +282,7 @@ const makePorts = (base: Base): BrowserPorts => {
       },
       parent
     );
-  serve(routeName, bridgeHandler(guarded, save));
+  base.side.serve(routeName, bridgeHandler(guarded, save));
   return { ...shared, step: (action) => guarded(action), save };
 };
 

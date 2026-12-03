@@ -41,7 +41,7 @@ const RESTORED_ROW_WAIT_MS = 5_000;
 function reportTrashedEmails(
   handle: ReturnType<typeof trashEmails>,
   count: number,
-  onUndo?: () => void
+  onUndo?: (undone: Promise<void>) => void
 ) {
   const toastId = toast.success(
     count > 1
@@ -56,16 +56,14 @@ function reportTrashedEmails(
           icon: ArrowCounterClockwise,
           onClick: () => {
             if (toastId != null) toast.dismiss(toastId);
-            onUndo?.();
-            fireAndForget(
-              undoTrashWithNotice(handle, {
-                restored: () =>
-                  toast.success(t('entityActions.toastRestoredFromTrash')),
-                failed: () =>
-                  toast.failure(t('entityActions.toastRestoreFromTrashFailed')),
-              }),
-              'email.trash.undo'
-            );
+            const undone = undoTrashWithNotice(handle, {
+              restored: () =>
+                toast.success(t('entityActions.toastRestoredFromTrash')),
+              failed: () =>
+                toast.failure(t('entityActions.toastRestoreFromTrashFailed')),
+            });
+            onUndo?.(undone);
+            fireAndForget(undone, 'email.trash.undo');
           },
           keepFocus: true,
         },
@@ -129,6 +127,8 @@ type MakeDeleteOptions = {
   /** True when the viewer administers a team that `memberUserId` belongs to. */
   isAdminOfTeammate?: (memberUserId: string) => boolean;
   onDeleted?: (entities: EntityData[]) => void;
+  /** The Undo of emails `execute` moved to Trash, before they are restored. */
+  onTrashUndone?: (emails: EmailEntity[], undone: Promise<void>) => void;
 };
 
 /** Cleanup follows confirmed outcomes, not whether the dialog eventually closes. */
@@ -198,7 +198,12 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     const rest = entities.filter((e) => e.type !== 'email');
 
     if (emails.length > 0) {
-      reportTrashedEmails(trashEmailThreads(emails), emails.length);
+      const onUndo = options.onTrashUndone;
+      reportTrashedEmails(
+        trashEmailThreads(emails),
+        emails.length,
+        onUndo && ((undone) => onUndo(emails, undone))
+      );
       options.onDeleted?.(emails);
     }
 
@@ -264,7 +269,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     let remainingEntities: EntityData[] = nonEmailEntities;
     let hadPartialDeletion = false;
     const nextSurvivingRow = (alsoRemoved: string[] = []) => {
-      if (!hadPartialDeletion) return nextRow;
+      // A Trash names every row it takes out, and the row after the cursor
+      // can be one of them when the cursor is not on the selection's last row.
+      if (!hadPartialDeletion && alsoRemoved.length === 0) return nextRow;
       const removed = new Set([...cleanup.deletedIds, ...alsoRemoved]);
       const survives = (row: SoupRow | undefined): row is SoupRow =>
         isFocusableRow(row) && !removed.has(row.original.id);

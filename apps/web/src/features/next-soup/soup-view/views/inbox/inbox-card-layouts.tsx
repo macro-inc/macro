@@ -67,7 +67,7 @@ import {
 import type { PropertyApiValues, Property as PropertyT } from '@property/types';
 import { senderFromStorageId } from '@queries/messages/message-sender';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
-import { EntityType } from '@service-storage/generated/schemas';
+import { EntityType } from '@service-storage/generated/schemas/entityType';
 import { Key } from '@solid-primitives/keyed';
 import { Avatar, cn, Tooltip } from '@ui';
 import { parseISO } from 'date-fns';

@@ -23,19 +23,19 @@ export function useCalendarSources() {
       // shows until its upload is confirmed (`useUploadBrowserCalendarColors`).
       const ownColor =
         calendar.customColor ?? preferences.sourceColors[calendar.id];
+      const pickedColor =
+        ownColor ??
+        preferences.accountColors[
+          calendar.emailLinkId ?? calendar.emailAddress ?? calendar.id
+        ];
       return {
         id: calendar.id,
         provider: calendar.provider,
         capabilities: calendar.capabilities,
         name: calendar.name,
-        color:
-          ownColor ??
-          preferences.accountColors[
-            calendar.emailLinkId ?? calendar.emailAddress ?? calendar.id
-          ] ??
-          calendar.color ??
-          DEFAULT_CALENDAR_SOURCE.color,
+        color: pickedColor ?? calendar.color ?? DEFAULT_CALENDAR_SOURCE.color,
         hasCustomColor: ownColor !== undefined && ownColor !== null,
+        hasPickedColor: pickedColor !== undefined && pickedColor !== null,
         emailAddress: calendar.emailAddress,
         emailLinkId: calendar.emailLinkId,
         isPrimary: calendar.isPrimary,

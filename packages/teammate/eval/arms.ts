@@ -88,6 +88,12 @@ const pi =
     return {
       agent: agentPi({
         roles: on,
+        // The eval has no status line to keep.
+        status: {
+          started: () => undefined,
+          tool: () => undefined,
+          ended: () => undefined,
+        },
         openSession: piSessions({
           runtime: inputs.models,
           agentDirectory: join(inputs.runDirectory, 'pi', 'agent'),
@@ -108,6 +114,8 @@ const pi =
           return () => clearTimeout(timer);
         },
         clock: { now: () => Temporal.Now.instant() },
+        // The eval has no harness, so nothing is told when a wake ends.
+        billing: { finish: async () => undefined },
         guards: inputs.guards,
         record: inputs.record,
         wakeId: inputs.wakeId,
@@ -116,6 +124,9 @@ const pi =
         screenDriver: async () => 'agent',
         // As the live agent: a reply's request lists its conversation's messages already.
         shownInRequest: [conversationsSource],
+        // Nobody writes in an eval case's thread while it runs: nothing to steer.
+        notes: async () => undefined,
+        running: { started: async () => {}, ended: async () => {} },
       }),
     };
   };

@@ -261,6 +261,22 @@ export const heartbeatHandlers = (
           return;
         }
         const owed = action.owesOwnerDm;
+        const delivered = async (dm: OwedDm): Promise<void> => {
+          if (dm.deliveredFile !== undefined)
+            await disk.write(
+              dm.deliveredFile,
+              `${context.clock.now().toString()}\n`
+            );
+        };
+        // The owner already has it (a stop between writing that and removing
+        // the schedule): never a second one.
+        if (
+          owed?.deliveredFile !== undefined &&
+          (await disk.exists(owed.deliveredFile))
+        ) {
+          await finish();
+          return;
+        }
         if (owed !== undefined && owed.attempt > owed.tries) {
           // Every try's wake ended without the DM: the fallback, with no
           // model. One that can't be sent fires again in a minute.
@@ -273,6 +289,7 @@ export const heartbeatHandlers = (
               await armTry(context, fired, owed, owed.attempt, retryAfter);
               throw error;
             }
+            await delivered(owed);
             await finish();
           });
           return;
@@ -314,6 +331,7 @@ export const heartbeatHandlers = (
                 }
                 span.set('agent.schedule.owner_dm', posted ? 'posted' : 'none');
                 if (posted) {
+                  await delivered(owed);
                   await finish();
                   return;
                 }

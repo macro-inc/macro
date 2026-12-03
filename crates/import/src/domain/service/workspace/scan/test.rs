@@ -142,6 +142,18 @@ impl NotionPlanRepo for Recorder {
         unreachable!("recording a scan never claims rows")
     }
 
+    async fn claim_reviewed(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ImportSource,
+        _: Uuid,
+        _: &[Uuid],
+        _: &[Uuid],
+        _: Option<Uuid>,
+    ) -> Result<Option<Vec<ImportEntity>>> {
+        unreachable!("recording a scan never claims rows")
+    }
+
     async fn claim_team_object(
         &self,
         _: &MacroUserIdStr<'static>,
@@ -150,6 +162,36 @@ impl NotionPlanRepo for Recorder {
         _: bool,
     ) -> Result<crate::domain::models::TeamClaim> {
         unreachable!("recording a scan never claims objects")
+    }
+
+    async fn record_held_written(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &crate::domain::models::WrittenObject,
+        _: crate::domain::ports::HeldClaim,
+    ) -> Result<crate::domain::ports::HeldWrite<()>> {
+        unreachable!("recording a scan never writes objects")
+    }
+
+    async fn mark_held_imported(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: &str,
+        _: &str,
+        _: crate::domain::ports::HeldClaim,
+    ) -> Result<crate::domain::ports::HeldWrite<crate::domain::ports::HeldFinish>> {
+        unreachable!("recording a scan never writes objects")
+    }
+
+    async fn fail_held(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: &str,
+        _: crate::domain::ports::RunLease,
+    ) -> Result<crate::domain::ports::HeldWrite<()>> {
+        unreachable!("recording a scan never writes objects")
     }
 
     async fn wait_on(&self, _: &MacroUserIdStr<'static>, _: Uuid, _: Uuid) -> Result<bool> {

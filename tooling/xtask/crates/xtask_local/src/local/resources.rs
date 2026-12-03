@@ -48,6 +48,10 @@ pub const CODEX_OAUTH_KMS_ALIAS: &str = "alias/macro-local-codex-oauth";
 /// Key the public MCP OAuth broker encrypts its authorization codes' tokens with.
 pub const MCP_OAUTH_KMS_ALIAS: &str = "alias/macro-local-mcp-oauth";
 
+/// Key the agent harness encrypts agent browser residential proxy
+/// credentials with, directly rather than through a data key.
+pub const AGENT_BROWSER_PROXY_KMS_ALIAS: &str = "alias/macro-local-agent-browser-proxy";
+
 /// Key the authentication service encrypts Microsoft refresh tokens' data
 /// keys with.
 pub const MICROSOFT_TOKEN_KMS_ALIAS: &str = "alias/macro-local-microsoft-token";

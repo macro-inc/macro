@@ -1,5 +1,8 @@
 import { LIST_VIEW_ID, type ListView } from '@app/constants/list-views';
-import { parseAgentsRoute } from '@app/features/agents-view/core/route';
+import {
+  parseAgentDmRoute,
+  parseAgentsRoute,
+} from '@app/features/agents-view/core/route';
 import type {
   Entry,
   NavigationResult,
@@ -206,7 +209,6 @@ export type SplitState = {
   referredFrom: ReferredFrom;
   /** Source of this arrival, cleared when the next navigation omits one. */
   lastNavigationSource: ReferredFrom;
-  lastNavigationCause: NavigationCause;
 };
 
 export type CreateNewSplitOptions = {
@@ -625,6 +627,10 @@ function createPinnedMount(
 }
 
 function contentIdentity(content: SplitContent) {
+  const dm =
+    content.type === 'component' ? parseAgentDmRoute(content.id) : undefined;
+  if (dm) return { type: 'channel' as const, id: dm.channelId };
+
   const route =
     content.type === 'component' ? parseAgentsRoute(content.id) : undefined;
   return route
@@ -913,7 +919,6 @@ export function createSplitLayout(
       mount: createPinnedMount(orchestrator, content),
       referredFrom: referredFrom ?? null,
       lastNavigationSource: referredFrom ?? null,
-      lastNavigationCause: 'fresh',
     };
   }
 
@@ -963,14 +968,12 @@ export function createSplitLayout(
           content: content,
           referredFrom,
           lastNavigationSource: referredFrom,
-          lastNavigationCause: cause,
         }));
       }
       return updateSplit(split.id, (current) => ({
         ...current,
         content: content,
         lastNavigationSource: null,
-        lastNavigationCause: cause,
       }));
     }
 
@@ -981,7 +984,6 @@ export function createSplitLayout(
       content,
       mount: newMount,
       lastNavigationSource: referredFrom ?? null,
-      lastNavigationCause: cause,
       ...(referredFrom !== undefined && { referredFrom }),
     }));
   }
@@ -1134,7 +1136,6 @@ export function createSplitLayout(
           previous.mount.kind === 'block'
             ? { ...previous.mount, id: next.id }
             : previous.mount,
-        lastNavigationCause: 'replace',
       }));
       if (current.type !== 'component') {
         orchestrator.rekeyBlockInstance(
@@ -1434,7 +1435,11 @@ export function createSplitLayout(
       },
       referredFrom: () => s()?.referredFrom ?? null,
       lastNavigationSource: () => s()?.lastNavigationSource ?? null,
-      lastNavigationCause: () => s()?.lastNavigationCause ?? 'fresh',
+      // Read from the router, not mirrored onto the split: a pane's new view
+      // mounts before `applyEntry` mirrors the entry, and must already see
+      // how it was reached (Back restores where the reader left).
+      lastNavigationCause: () =>
+        causeOf(router.arrival(paneOf(currentSplit.id))),
       registerEntryStateCaptor: (key: string, getter: () => unknown) => {
         let perSplit = entryStateCaptors.get(currentSplit.id);
         if (!perSplit) {

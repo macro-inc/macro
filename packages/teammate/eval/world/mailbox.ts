@@ -6,10 +6,13 @@
 import { module } from '@macro-inc/muppet/core/capability';
 import type * as real from '../../behavior/capabilities/mailbox/index.ts';
 import type {
+  CancelReport,
+  SendReport,
+} from '../../behavior/capabilities/mailbox/index.ts';
+import type {
   MailboxInfo,
   MailPage,
   MailWithBody,
-  Sent,
 } from '../../behavior/capabilities/mailbox/macro.ts';
 import { mirror } from './mirror.ts';
 import { record, type WorldContext } from './state.ts';
@@ -46,10 +49,10 @@ export const sendMyEmail = async (
     readonly text: string;
     readonly purpose: string;
   }
-): Promise<Sent> => {
+): Promise<SendReport> => {
   if (to.length === 0) throw new Error('to: no recipients');
   record(world, { kind: 'mailed', to, subject, text });
-  return { id: world.id() };
+  return { status: 'sent', id: world.id() };
 };
 
 export const replyToMyEmail = async (
@@ -61,8 +64,15 @@ export const replyToMyEmail = async (
     readonly text: string;
     readonly purpose: string;
   }
-): Promise<Sent> => {
+): Promise<SendReport> => {
   throw new Error(`no message ${messageId}`);
+};
+
+export const cancelQueuedEmail = async (
+  _context: WorldContext,
+  { queuedId }: { readonly queuedId: string }
+): Promise<CancelReport> => {
+  throw new Error(`no queued email ${queuedId}`);
 };
 
 export const mailboxModule = module({
@@ -75,5 +85,6 @@ export const mailboxModule = module({
     readMyEmail,
     sendMyEmail,
     replyToMyEmail,
+    cancelQueuedEmail,
   }),
 });

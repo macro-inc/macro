@@ -18,7 +18,12 @@ export const SelfChange = z.object({
   why: z.string(),
   /** The run that led to it: `wake <id>` or `reflection <id>`. */
   cause: z.string(),
-  outcome: z.enum(['applied', 'refused', 'reverted']),
+  outcome: z.enum(['applied', 'refused', 'reverted', 'revert_pending']),
+  /** The change this line is part of: one id for every file of a change, which its Activity row and a revert request name. */
+  change: z.string().optional(),
+  /** The file's git blob before and after the change; null when it didn't exist. */
+  before: z.string().nullable().optional(),
+  after: z.string().nullable().optional(),
   /** Why it was refused. */
   reason: z.string().optional(),
   /** The commit it landed as. */
