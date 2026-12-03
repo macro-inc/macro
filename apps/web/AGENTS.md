@@ -1666,6 +1666,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   `complete`, so the timeout cannot land between them. A socket authenticated as
   another account has its notifications dropped and is terminated to
   reconnect, at most three times in a row until the account changes. A check
+  that fails (an error or no viewer) while a login hides the account asks the
+  socket again once the account is known. Otherwise a check
   that fails or takes five seconds releases them, so a server hiccup never
   silences notifications, unless a socket was already found to be another
   account's for this account and none verified since (a login that hides the
