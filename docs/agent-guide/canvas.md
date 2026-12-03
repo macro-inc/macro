@@ -110,6 +110,12 @@ before and after clicking inside the frame. For an agent, `ReadCanvas` returns
 `artifactGuide` when the flag is on for the user, and artifact SDK operations in
 `ApplyCanvasEdits` fail without changing anything when it is off.
 
+**New deck** (Command K, the create menu, Drive's New, the list New buttons and a
+project's menu) creates a canvas opened as a deck: on desktop it opens on Slides
+with a 16:9 title slide, and **Add slide**'s menu adds a slide in one of seven
+layouts in the deck's style. A viewer sees the slides read-only, with a switch
+to the board. On touch a deck opens as its canvas.
+
 On desktop the editor's top bar has **Canvas** and **Slides** tabs (radios); a
 canvas that holds slides opens on Slides. **Import** in either takes a Claude
 project folder or zip: a deck (`deck.json`) adds slides and opens Slides, a design

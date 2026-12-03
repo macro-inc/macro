@@ -133,7 +133,11 @@ left out and named in an alert. `core/artifact-import.ts` is pure and unit-teste
 
 **Slides** (`views/slides-view.tsx`, desktop only; touch keeps the canvas) is a
 second view of the same canvas, chosen by the Canvas/Slides tabs: a canvas that
-holds slides opens on it. It shows the slide artifacts in `presentOrder` with a
+holds slides opens on it. The `slides` block alias (`definition.ts`, **New deck**
+in the create menus) is a canvas opened as a deck (`deck` on the editor): it
+opens on Slides, an empty deck gets a 16:9 title slide, Add slide offers the
+layouts in `core/slide-layouts.ts`, and a desktop viewer gets
+`views/read-only-deck-view.tsx`. It shows the slide artifacts in `presentOrder` with a
 filmstrip, a stage (`views/artifact-stage.tsx`), speaker notes, transitions, and
 add, duplicate, delete and present; every change is a canvas edit, so undo and
 collaboration are the canvas's own. The stage is not keyed by item: an edit
