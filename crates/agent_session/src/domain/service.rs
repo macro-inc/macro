@@ -202,6 +202,21 @@ pub trait AgentSessionService: Send + Sync + 'static {
         hash: &str,
     ) -> impl Future<Output = Result<()>> + Send;
 
+    /// SHA-256 hex of the session's current egress token, for checking a
+    /// token a runtime presents; `None` when the session has none.
+    fn egress_token_hash(
+        &self,
+        id: AgentSessionId,
+    ) -> impl Future<Output = Result<Option<String>>> + Send;
+
+    /// Record whether the agent the session's runtime runs holds a replaced
+    /// credential, telling the session's viewers when that changes.
+    fn set_runtime_credential_stale(
+        &self,
+        id: AgentSessionId,
+        stale: bool,
+    ) -> impl Future<Output = Result<()>> + Send;
+
     /// Get a persisted agent session by id.
     fn get_session(&self, id: AgentSessionId) -> impl Future<Output = Result<AgentSession>> + Send;
 
@@ -990,6 +1005,23 @@ where
         self.repo.set_egress_token_hash(id, hash).await
     }
 
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        self.repo.egress_token_hash(id).await
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<()> {
+        if self.repo.set_runtime_credential_stale(id, stale).await? {
+            self.realtime
+                .publish_updated(id)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(error = ?error, %id, "failed to publish agent session credential update");
+                })
+                .ok();
+        }
+        Ok(())
+    }
+
     async fn get_session(&self, id: AgentSessionId) -> Result<AgentSession> {
         self.repo.get(id).await
     }
@@ -1684,6 +1716,10 @@ where
     fn runtime_closed(&self, id: AgentSessionId) {
         self.observer.runtime_closed(id);
     }
+
+    fn runtime_credential(&self, id: AgentSessionId, stale: bool) {
+        self.observer.runtime_credential(id, stale);
+    }
 }
 
 fn spawn_agent_session_retitle<R, Folds, Rt, Namer>(
@@ -2297,6 +2333,14 @@ where
 
     async fn set_egress_token_hash(&self, id: AgentSessionId, hash: &str) -> Result<()> {
         self.repo.set_egress_token_hash(id, hash).await
+    }
+
+    async fn egress_token_hash(&self, id: AgentSessionId) -> Result<Option<String>> {
+        self.repo.egress_token_hash(id).await
+    }
+
+    async fn set_runtime_credential_stale(&self, id: AgentSessionId, stale: bool) -> Result<bool> {
+        self.repo.set_runtime_credential_stale(id, stale).await
     }
 
     async fn set_turn_prompter(&self, id: AgentSessionId, prompter: &TurnPrompter) -> Result<()> {

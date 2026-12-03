@@ -38,11 +38,15 @@ use agent_client_protocol::schema::v1::{
     ListSessionsRequest, ListSessionsResponse, SessionId, SessionInfo,
 };
 use agent_fold::domain::transcript::{Fold, LogEvent};
+use agent_runtime_protocol::domain::credential::{
+    SESSION_CREDENTIAL_CAPABILITY, SESSION_CREDENTIAL_METHOD,
+};
 use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
 use claude_fold::ClaudeLog;
 use codex_fold::CodexLog;
 
 mod commands;
+mod credential;
 mod effort;
 mod models;
 mod permission;
@@ -338,6 +342,9 @@ struct Session {
     effort: Mutex<Option<String>>,
     native_id: Mutex<Option<String>>,
     prompt_pending: AtomicBool,
+    /// The running native agent holds a Macro credential the session has
+    /// replaced since it launched; the next Macro prompt relaunches it.
+    credential_stale: AtomicBool,
     live: tokio::sync::Mutex<Option<Live>>,
     cancel: Mutex<Option<CancellationToken>>,
     /// Tools a user in Macro chose to always allow for this session, where
@@ -483,6 +490,7 @@ impl Adapter {
                 "agentCapabilities": {
                     "loadSession": true,
                     "sessionCapabilities": {"list": {}},
+                    "_meta": {(SESSION_CREDENTIAL_CAPABILITY): true},
                     "promptCapabilities": {"image": false, "audio": false, "embeddedContext": false},
                 },
                 "authMethods": [],
@@ -495,6 +503,7 @@ impl Adapter {
                     .map_err(|error| RpcError::internal(error.to_string()))
             }
             "session/new" => self.new_session(&params),
+            SESSION_CREDENTIAL_METHOD => self.session_credential(&params).await,
             "session/load" => self.load_session(&params).await,
             "session/set_config_option" => {
                 let session = self.session(&params)?;
@@ -595,6 +604,7 @@ impl Adapter {
             native_id: Mutex::new(None),
             effort: Mutex::new(None),
             prompt_pending: AtomicBool::new(false),
+            credential_stale: AtomicBool::new(false),
             live: tokio::sync::Mutex::new(None),
             cancel: Mutex::new(None),
             always_allowed: Mutex::new(std::collections::HashSet::new()),
@@ -680,6 +690,7 @@ impl Adapter {
             effort: Mutex::new(None),
             native_id: Mutex::new(record.native_id),
             prompt_pending: AtomicBool::new(false),
+            credential_stale: AtomicBool::new(false),
             live: tokio::sync::Mutex::new(None),
             cancel: Mutex::new(None),
             always_allowed: Mutex::new(std::collections::HashSet::new()),
@@ -693,6 +704,7 @@ impl Adapter {
             }
         }
         self.sync_model(&session, &live).await;
+        self.check_credential(&session).await;
         *session.live.lock().await = Some(live);
         lock(&self.sessions).insert(id.to_owned(), session.clone());
         self.observe(&session);
@@ -915,6 +927,8 @@ impl Adapter {
                 Err(error) => return Err(error.into()),
             }
         }
+        self.refresh_stale_credential(herdr, session, &mut guard, text)
+            .await?;
         if guard.is_none() {
             *guard = Some(self.launch(herdr, session, text).await?);
             self.save(session, guard.as_ref())?;
@@ -1055,6 +1069,7 @@ impl Adapter {
             environment = Some(prepared.environment);
         }
         args.extend(self.options.agent_args.iter().cloned());
+        self.record_launch(session)?;
         let name = agent_name(&session.id);
         let started = std::time::SystemTime::now();
         let window = herdr

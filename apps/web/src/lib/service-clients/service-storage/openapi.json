@@ -55223,6 +55223,10 @@
             "type": "string",
             "description": "The user the session belongs to."
           },
+          "runtime_credential_stale": {
+            "type": "boolean",
+            "description": "The agent the daemon runs for the session still holds a Macro\ncredential the session has since replaced, so its Macro calls fail\nuntil the daemon relaunches it. Absent from older services."
+          },
           "session_id": {
             "type": "string",
             "format": "uuid",
