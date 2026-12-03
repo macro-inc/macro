@@ -12,11 +12,11 @@ for their fixed property catalogs.
 
 - `src/domain/service.rs`: `SystemPropertiesServiceImpl`, the entry point for
   setting/reading system property values.
-- `src/domain/port.rs`: the repository port.
+- `src/domain/port.rs`: repository and task-status rollout ports.
 - `src/domain/model/constants/options/status.rs`: public `StatusOption` enum
   backed by the six builtin IDs and categories in
   `models_properties::shared::task_status`.
-- `src/outbound/pgpool.rs`: the Postgres adapter.
+- `src/outbound/pgpool.rs`: the Postgres adapter; `src/outbound/rollout.rs`: shared Backlog rollout evaluation.
 
 ## Scope
 
@@ -27,7 +27,7 @@ for their fixed property catalogs.
 
 ## Boundaries
 
-- Depends on: `macro_user_id`, `macro_uuid`, `models_properties`, `sqlx`.
+- Depends on: `feature_flags`, `macro_env`, `macro_user_id`, `macro_uuid`, `models_properties`, `sqlx`.
 - Used by: `crates/crm`, `crates/initiative`, `crates/projects`,
   `crates/messages`, `crates/soup`, `crates/soup_realtime`, `crates/ai_tools`,
   `crates/agent_trigger`, `crates/item_filter_index`, `crates/task_dedup`,
@@ -44,6 +44,8 @@ for their fixed property catalogs.
 - Regenerate web builtin IDs and categories with `cargo run -q -p system_properties --example task_status_typescript > apps/web/src/features/property/task-statuses.generated.ts`, then format the generated file with the web formatter.
 
 ## Gotchas
+
+- Existing constructors deny new Backlog writes; supply `with_task_status_rollout` at composition roots. The shared `task-statuses` service context gates direct updates and exact copy snapshots, never decoding or existing assignments.
 
 - Time logged (`0x16`) is derived: the sum of a task's `time_entry` rows,
   written only by `crates/time_tracking` through `time_logged::write_task_time_logged`

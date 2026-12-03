@@ -144,6 +144,7 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         &self,
         from_task_id: &str,
         to_task_id: &str,
+        permit: crate::TaskStatusWritePermit,
     ) -> Result<(), SystemPropertyError> {
         let system_task_property_ids: Vec<Uuid> = vec![
             SystemPropertyKey::Assignees.uuid(),
@@ -175,6 +176,12 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         )
         .fetch_all(&self.pool)
         .await?;
+
+        for property in &source_properties {
+            if let Some(value) = &property.values {
+                permit.validate_copy_value(property.property_definition_id, value)?;
+            }
+        }
 
         // Step 2: Copy all properties to destination task (with v7 UUIDs)
         if !source_properties.is_empty() {
