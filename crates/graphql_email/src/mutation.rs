@@ -863,9 +863,14 @@ where
         })
         .await?
         .map_err(|error| {
-                tracing::error!(error = ?error, %user_id, %thread_id, "failed to set email thread archive state");
-                mutation_error(&error)
-            })?;
+            tracing::error!(
+                error = ?error,
+                %user_id,
+                %thread_id,
+                "failed to set email thread archive state"
+            );
+            mutation_error(&error)
+        })?;
         reload_thread::<O>(ctx, user_id, thread_id).await
     }
 

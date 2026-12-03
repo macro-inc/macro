@@ -496,9 +496,12 @@ async fn drop_request_mid_write(query: String) -> Arc<CapturingEmailMutationServ
     });
     let schema = schema(service.clone());
     let sent = query.clone();
-    let request = tokio::spawn(async move { schema.execute(sent).await });
+    let mut request = tokio::spawn(async move { schema.execute(sent).await });
 
-    started_rx.await.expect("the write should start");
+    tokio::select! {
+        started = started_rx => started.expect("the write should start"),
+        response = &mut request => panic!("{query} returned before its write started: {response:?}"),
+    }
     request.abort();
     assert!(
         request
@@ -562,7 +565,6 @@ async fn draft_delete_finishes_after_its_request_is_dropped() {
 #[tokio::test]
 async fn thread_writes_finish_after_their_request_is_dropped() {
     use email::domain::models::mailbox_action::MailboxAction;
-    let user_id = || "macro|viewer@example.com".to_string();
     let thread_id = TEST_THREAD_ID;
     let label_id = Uuid::now_v7();
     let cases = [
@@ -571,7 +573,7 @@ async fn thread_writes_finish_after_their_request_is_dropped() {
                 r#"setEmailThreadArchived(input: {{ threadId: "{thread_id}", archived: true }}) {{ id }}"#
             ),
             CapturedMutation::Archive {
-                user_id: user_id(),
+                user_id: "macro|viewer@example.com".to_string(),
                 thread_id,
                 archived: true,
             },
@@ -581,7 +583,7 @@ async fn thread_writes_finish_after_their_request_is_dropped() {
                 r#"setEmailThreadsArchived(input: {{ threadIds: ["{thread_id}"], archived: true }}) {{ failedThreadIds }}"#
             ),
             CapturedMutation::ArchiveMany {
-                user_id: user_id(),
+                user_id: "macro|viewer@example.com".to_string(),
                 thread_ids: vec![thread_id],
                 archived: true,
             },
@@ -589,14 +591,14 @@ async fn thread_writes_finish_after_their_request_is_dropped() {
         (
             format!(r#"markEmailThreadSeen(input: {{ threadId: "{thread_id}" }}) {{ id }}"#),
             CapturedMutation::Seen {
-                user_id: user_id(),
+                user_id: "macro|viewer@example.com".to_string(),
                 thread_id,
             },
         ),
         (
             format!(r#"markEmailThreadUnread(input: {{ threadId: "{thread_id}" }}) {{ id }}"#),
             CapturedMutation::Unread {
-                user_id: user_id(),
+                user_id: "macro|viewer@example.com".to_string(),
                 thread_id,
             },
         ),
@@ -605,7 +607,7 @@ async fn thread_writes_finish_after_their_request_is_dropped() {
                 r#"setEmailThreadState(input: {{ threadId: "{thread_id}", field: READ, value: true }}) {{ id }}"#
             ),
             CapturedMutation::State {
-                user_id: user_id(),
+                user_id: "macro|viewer@example.com".to_string(),
                 thread_id,
                 action: MailboxAction::Read(true),
             },
@@ -615,7 +617,7 @@ async fn thread_writes_finish_after_their_request_is_dropped() {
                 r#"setEmailThreadState(input: {{ threadId: "{thread_id}", field: STARRED, value: true }}) {{ id }}"#
             ),
             CapturedMutation::State {
-                user_id: user_id(),
+                user_id: "macro|viewer@example.com".to_string(),
                 thread_id,
                 action: MailboxAction::Flagged(true),
             },
@@ -625,7 +627,7 @@ async fn thread_writes_finish_after_their_request_is_dropped() {
                 r#"setEmailThreadState(input: {{ threadId: "{thread_id}", field: TRASHED, value: true }}) {{ id }}"#
             ),
             CapturedMutation::State {
-                user_id: user_id(),
+                user_id: "macro|viewer@example.com".to_string(),
                 thread_id,
                 action: MailboxAction::Trashed(true),
             },
@@ -635,7 +637,7 @@ async fn thread_writes_finish_after_their_request_is_dropped() {
                 r#"updateEmailThreadLabel(input: {{ threadId: "{thread_id}", labelId: "{label_id}", value: true }}) {{ id }}"#
             ),
             CapturedMutation::Label {
-                user_id: user_id(),
+                user_id: "macro|viewer@example.com".to_string(),
                 thread_id,
                 label_id,
                 value: true,
