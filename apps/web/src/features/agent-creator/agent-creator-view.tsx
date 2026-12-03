@@ -12,7 +12,6 @@ import { Button } from '@ui';
 import { createEffect, type JSX, Match, onCleanup, Switch } from 'solid-js';
 import { useInviteAgentsAccess } from '../settings/primitives/can-invite-agents';
 import {
-  TeammateSidebarFrame,
   TeammateSidebarProvider,
   TeammateSidebarToggle,
 } from '../teammate-sidebar/views/teammate-sidebar';
@@ -28,7 +27,11 @@ import { storeFace } from './queries/store-face';
 import { AgentCreatorConversation } from './views/agent-creator-conversation';
 import type { AgentCreatorModel } from './views/shared/creator-form';
 
-/** Where the creator's conversation is shown: its header parts and body. */
+/**
+ * Where the creator's conversation is shown: its header parts and body. The
+ * host puts `TeammateSidebarFrame` around its header and body, as a DM does,
+ * so the sidebar runs the full height beside a header the host draws.
+ */
 export type AgentCreatorHost = (parts: {
   /** The agent's face and name, as a DM's header shows the other person. */
   title: JSX.Element;
@@ -213,13 +216,7 @@ function ProductionAgentCreator(props: {
         ),
         actions: <TeammateSidebarToggle />,
         body: (
-          <TeammateSidebarFrame>
-            <AgentCreatorConversation
-              model={model}
-              name={name()}
-              face={face()}
-            />
-          </TeammateSidebarFrame>
+          <AgentCreatorConversation model={model} name={name()} face={face()} />
         ),
       })}
     </TeammateSidebarProvider>
