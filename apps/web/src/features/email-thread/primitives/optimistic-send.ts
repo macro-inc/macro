@@ -9,8 +9,37 @@ import type { EmailThreadSource } from '../context/email-thread-context';
 import type { EmailThread } from '../core/email-thread';
 import { messageTime } from '../core/thread-messages';
 
-type PendingSend = { send: OutgoingEmail; shownAt: string };
+type PendingSend = {
+  send: OutgoingEmail;
+  shownAt: string;
+  /** The messages the thread read held when the send was first shown. */
+  before: readonly string[];
+};
 type SentMessage = { sendAttemptId: string; messageIds: readonly string[] };
+
+/** The server accepted it and holds it until its undo window ends. */
+const heldForDelivery = (message: EmailMessage) =>
+  !message.is_draft &&
+  !message.internal_date_ts &&
+  (message.scheduled_send_time != null ||
+    message.scheduled_send_status != null);
+
+const deliveredCopy = (message: EmailMessage) =>
+  !message.is_draft && !heldForDelivery(message);
+
+/**
+ * The server's copy of a send the outbox has no answer for yet, which it
+ * names only once that answer arrives: new since Send, held, from the
+ * send's inbox and replying to the same message.
+ */
+const unansweredCopy = (entry: PendingSend, message: EmailMessage) =>
+  entry.send.sendTime === undefined &&
+  !entry.send.delivered &&
+  heldForDelivery(message) &&
+  !entry.before.includes(message.db_id) &&
+  message.link_id === entry.send.inboxId &&
+  (message.replying_to_id ?? null) ===
+    (entry.send.message.replying_to_id ?? null);
 
 /** Show approved sends as sent in this surface until the thread read catches up. */
 export function createOptimisticThreadSend(
@@ -36,22 +65,24 @@ export function createOptimisticThreadSend(
           ),
       ]) {
         if (confirmed.has(send.sendAttemptId)) continue;
+        // Until delivery the server's copy has no date: this one stands in.
         if (
           messages.some(
             (message) =>
-              !message.is_draft && send.messageIds.includes(message.db_id)
+              deliveredCopy(message) && send.messageIds.includes(message.db_id)
           )
         ) {
           // Once the read shows it, a later deletion must not resurrect it.
           confirmed.add(send.sendAttemptId);
           continue;
         }
+        const shown = previous.pending.find(
+          (entry) => entry.send.sendAttemptId === send.sendAttemptId
+        );
         pending.push({
           send,
-          shownAt:
-            previous.pending.find(
-              (entry) => entry.send.sendAttemptId === send.sendAttemptId
-            )?.shownAt ?? new Date().toISOString(),
+          shownAt: shown?.shownAt ?? new Date().toISOString(),
+          before: shown?.before ?? messages.map((message) => message.db_id),
         });
       }
       return { pending, confirmed };
@@ -137,6 +168,23 @@ export function createOptimisticThreadSend(
     );
     if (!sends.length) return current;
     const ids = new Set(sends.flatMap(({ send }) => send.messageIds));
+    const known = new Set(sent().flatMap((entry) => entry.messageIds));
+    for (const entry of sends) {
+      if (
+        current.messages.some(
+          (message) =>
+            !message.is_draft && entry.send.messageIds.includes(message.db_id)
+        )
+      )
+        continue;
+      const copy = current.messages.find(
+        (message) =>
+          !ids.has(message.db_id) &&
+          !known.has(message.db_id) &&
+          unansweredCopy(entry, message)
+      );
+      if (copy) ids.add(copy.db_id);
+    }
     const shown = current.messages.filter((message) => !ids.has(message.db_id));
     // A send sorts at the time it goes out. Until the server accepts it and
     // says when, it goes out after everything the thread shows and every
@@ -149,7 +197,7 @@ export function createOptimisticThreadSend(
         ...sends.map(({ send }) => Date.parse(send.sendTime ?? '')),
       ].filter((time) => Number.isFinite(time))
     );
-    const sent = sends.map((entry) => {
+    const projected = sends.map((entry) => {
       const goesOut =
         entry.send.sendTime ??
         new Date(Math.max(Date.parse(entry.shownAt), latest + 1)).toISOString();
@@ -157,7 +205,7 @@ export function createOptimisticThreadSend(
       if (Number.isFinite(at)) latest = Math.max(latest, at);
       return sentMessage(current, entry, goesOut);
     });
-    return { ...current, messages: [...shown, ...sent] };
+    return { ...current, messages: [...shown, ...projected] };
   };
 
   // A delivered send leaves the outbox, but its message is still the reader's.

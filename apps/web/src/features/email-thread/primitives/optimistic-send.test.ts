@@ -369,3 +369,82 @@ it('sorts a new send after an earlier one that was delivered before the read sho
     state.dispose();
   }
 });
+
+it("keeps one card for a reply when a read shows the server's copy before the outbox names it", () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  try {
+    const received = message('received');
+    const reply = {
+      ...outgoing,
+      message: { ...outgoing.message, replying_to_id: 'received' },
+    };
+    const held = (id: string, overrides: Partial<EmailMessage> = {}) => ({
+      ...inUndoWindow(id, 0.3, 10.3),
+      replying_to_id: 'received',
+      ...overrides,
+    });
+
+    vi.setSystemTime(SEND);
+    state.setSends([reply]);
+    vi.setSystemTime(SEND + 300);
+    state.setSnapshot(thread([received, held('server')]));
+    expect(order(state)).toEqual(['received', 'draft']);
+
+    // Another inbox's copy, or one answering another message, is not this send.
+    state.setSnapshot(
+      thread([
+        received,
+        held('server'),
+        held('other-inbox', { link_id: 'other' }),
+        held('other-reply', { replying_to_id: 'other' }),
+      ])
+    );
+    expect(order(state)).toEqual([
+      'received',
+      'other-inbox',
+      'other-reply',
+      'draft',
+    ]);
+
+    state.setSends([
+      { ...reply, messageIds: ['draft', 'server'], sendTime: at(10.3) },
+    ]);
+    state.setSnapshot(thread([received, held('server')]));
+    expect(order(state)).toEqual(['received', 'server']);
+  } finally {
+    state.dispose();
+  }
+});
+
+it('keeps the time a reply was sent until the read shows it delivered', () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  try {
+    const received = message('received');
+    const accepted = {
+      ...outgoing,
+      messageIds: ['draft', 'reply'],
+      sendTime: at(10.3),
+    };
+    const sentReply = () =>
+      state.source.thread()?.messages.find(({ db_id }) => db_id === 'reply');
+
+    vi.setSystemTime(SEND);
+    state.setSends([outgoing]);
+    state.setSends([accepted]);
+    state.setSnapshot(thread([received, inUndoWindow('reply', 0.3, 10.3)]));
+    expect(sentReply()).toMatchObject({ internal_date_ts: at(0) });
+
+    // Delivered and gone from the outbox, while a read still shows it held.
+    state.setSends([{ ...accepted, delivered: true }]);
+    state.setSends([]);
+    expect(sentReply()).toMatchObject({ internal_date_ts: at(0) });
+
+    state.setSnapshot(thread([received, delivered('reply', 11)]));
+    expect(state.source.thread()).toBe(state.snapshot());
+    expect(sentReply()).toMatchObject({ internal_date_ts: at(11) });
+  } finally {
+    state.dispose();
+  }
+});
