@@ -1344,7 +1344,8 @@ stays cut off.
   it is answered: the Trash's is read before the restore is sent and leaves
   the threads out (`leaveEmailTrashRereadsToRestore` in
   `service-storage/email-restore-deletions.ts`, through the cache exchange's
-  `delegateRevalidation`, which names the write that committed). A replayed
+  `delegateRevalidation`, which names the write that committed); a restore
+  the cache never queues reads them itself if a Trash left them to it. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
   exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
