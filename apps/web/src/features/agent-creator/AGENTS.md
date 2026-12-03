@@ -30,6 +30,13 @@ costs, and hands over to the new agent's DM, where its setup shows
 
 ## Gotchas
 
+- Every step stays mounted, stacked in one grid cell, with the others
+  `invisible` and `inert` (`views/shared/creator-form.tsx`): the card keeps
+  its tallest step's height so the footer never moves. Status that comes and
+  goes reserves its space (Face's failed save) or goes on the footer's action
+  (Saving…, Adding…). Kobalte's `autoResize` measures before a hidden step
+  has its width, so the step textareas keep a fixed `rows`.
+
 - Add never waits for the agent: it hands over to the DM once the server
   answers.
 - Face, role and personality go on the agent (`avatarUrl`,
