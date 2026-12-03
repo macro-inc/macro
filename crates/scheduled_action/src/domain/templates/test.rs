@@ -23,21 +23,35 @@ impl RoutineTemplateRepo for FakeTemplates {
         let now = Utc::now();
         let mut templates = self.templates.lock().unwrap();
         let prior = templates.get(&snapshot.action_id).cloned();
-        let version = match &prior {
-            Some(prior)
-                if (&prior.name, &prior.description, &prior.trigger, &prior.task)
-                    != (
-                        &snapshot.name,
-                        &snapshot.description,
-                        &snapshot.trigger,
-                        &snapshot.task,
-                    ) =>
-            {
-                prior.version + 1
-            }
-            Some(prior) => prior.version,
+        // Unsharing keeps the history, so sharing again continues it.
+        let kept = self
+            .history
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|kept| kept.id == snapshot.action_id)
+            .max_by_key(|kept| kept.version)
+            .cloned();
+        let same = |stored: &RoutineTemplate| {
+            (
+                &stored.name,
+                &stored.description,
+                &stored.trigger,
+                &stored.task,
+            ) == (
+                &snapshot.name,
+                &snapshot.description,
+                &snapshot.trigger,
+                &snapshot.task,
+            )
+        };
+        let previous = prior.as_ref().or(kept.as_ref());
+        let version = match previous {
+            Some(stored) if same(stored) => stored.version,
+            Some(stored) => stored.version + 1,
             None => 1,
         };
+        let version_changed = previous.is_some_and(|stored| version > stored.version);
         let template = RoutineTemplate {
             id: snapshot.action_id,
             author: Owner::User(user()),
@@ -59,17 +73,13 @@ impl RoutineTemplateRepo for FakeTemplates {
             .entry((template.id, version))
             .or_insert_with(|| template.clone());
         Ok(PublishedTemplate {
-            version_changed: prior.is_some_and(|prior| version > prior.version),
+            version_changed,
             template,
         })
     }
 
     async fn delete_template(&self, id: &Uuid) -> Result<()> {
         self.templates.lock().unwrap().remove(id);
-        self.history
-            .lock()
-            .unwrap()
-            .retain(|(template, _), _| template != id);
         Ok(())
     }
 
@@ -1225,4 +1235,75 @@ async fn template_updates_need_the_flag_and_the_routines_owner() {
             ignored: None,
         }
     );
+}
+
+#[tokio::test]
+async fn sharing_again_continues_the_versions_a_derived_routine_took() {
+    let actions = service(false);
+    let (templates, updates) = templates_with_updates(&actions);
+    let id = create_routine(&actions).await;
+    templates
+        .share_template(owner_receipt(user(), id), described("First"))
+        .await
+        .unwrap();
+    let copy = activate(&templates, other_user(), id).await;
+    for description in ["Second", "Third"] {
+        templates
+            .share_template(owner_receipt(user(), id), described(description))
+            .await
+            .unwrap();
+    }
+    templates
+        .accept_template_update(
+            owner_receipt(other_user(), copy),
+            AcceptTemplateUpdate {
+                version: 3,
+                routine: renamed("Mine"),
+            },
+            Requester::Person,
+        )
+        .await
+        .unwrap();
+    updates.take();
+
+    templates
+        .unshare_template(owner_receipt(user(), id))
+        .await
+        .unwrap();
+    let unchanged = templates
+        .share_template(owner_receipt(user(), id), described("Third"))
+        .await
+        .unwrap();
+    assert_eq!(unchanged.version, 3, "the same snapshot keeps its version");
+    assert!(updates.take().is_empty());
+    assert!(
+        templates
+            .template_update(owner_receipt(other_user(), copy))
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    templates
+        .unshare_template(owner_receipt(user(), id))
+        .await
+        .unwrap();
+    let changed = templates
+        .share_template(owner_receipt(user(), id), described("Fourth"))
+        .await
+        .unwrap();
+    assert_eq!(changed.version, 4);
+    let told = updates.take();
+    assert_eq!(told.len(), 1);
+    assert_eq!(told[0].version, 4);
+    assert_eq!(told[0].routines.len(), 1);
+    assert_eq!(told[0].routines[0].id, copy);
+    let update = templates
+        .template_update(owner_receipt(other_user(), copy))
+        .await
+        .unwrap()
+        .expect("the version after the one it took");
+    assert_eq!(update.template.version, 4);
+    assert_eq!(update.accepted_version, Some(3));
+    assert_eq!(update.previous.unwrap().description, "Third");
 }

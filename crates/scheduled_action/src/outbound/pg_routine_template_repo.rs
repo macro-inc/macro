@@ -15,7 +15,7 @@ use crate::domain::templates::{
 mod test;
 
 /// PostgreSQL store for templates shared from routines. A template is deleted
-/// with its source routine.
+/// with its source routine; its kept versions outlive unsharing.
 pub struct PgRoutineTemplateRepo {
     pool: PgPool,
 }
@@ -74,6 +74,17 @@ impl RoutineTemplateRepo for PgRoutineTemplateRepo {
         )
         .fetch_optional(&mut *tx)
         .await?;
+        // Unsharing keeps the kept versions, so sharing again continues
+        // from the latest one instead of starting over at 1.
+        let kept = match prior {
+            Some(_) => None,
+            None => sqlx::query_scalar!(
+                "SELECT max(version) FROM scheduled_action_template_version WHERE action_id = $1",
+                snapshot.action_id,
+            )
+            .fetch_one(&mut *tx)
+            .await?,
+        };
         if prior.is_some() {
             // Keeps the stored version's snapshot before it is replaced, for
             // templates shared before snapshots were kept. A version's
@@ -95,8 +106,20 @@ impl RoutineTemplateRepo for PgRoutineTemplateRepo {
         let version = sqlx::query_scalar!(
             r#"
             INSERT INTO scheduled_action_template
-                (action_id, name, description, trigger_config, task, variables, appearance)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+                (action_id, name, description, trigger_config, task, variables, appearance,
+                 version)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(
+                -- A template shared again: the latest kept version when its
+                -- snapshot is unchanged, else the one after it.
+                (SELECT h.version + CASE
+                            WHEN (h.name, h.description, h.trigger_config, h.task)
+                                 IS DISTINCT FROM ($2, $3, $4, $5)
+                            THEN 1 ELSE 0 END
+                 FROM scheduled_action_template_version h
+                 WHERE h.action_id = $1
+                 ORDER BY h.version DESC
+                 LIMIT 1),
+                1))
             ON CONFLICT (action_id) DO UPDATE
             SET name = EXCLUDED.name,
                 description = EXCLUDED.description,
@@ -123,7 +146,8 @@ impl RoutineTemplateRepo for PgRoutineTemplateRepo {
         )
         .fetch_one(&mut *tx)
         .await?;
-        if prior != Some(version) {
+        let previous = prior.or(kept);
+        if previous != Some(version) {
             // A new template or a new version: keep its snapshot.
             sqlx::query!(
                 r#"
@@ -149,7 +173,7 @@ impl RoutineTemplateRepo for PgRoutineTemplateRepo {
             .ok_or_else(|| anyhow::anyhow!("template disappeared after it was shared"))?;
         Ok(PublishedTemplate {
             template,
-            version_changed: prior.is_some_and(|prior| version > prior),
+            version_changed: previous.is_some_and(|previous| version > previous),
         })
     }
 

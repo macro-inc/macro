@@ -330,3 +330,62 @@ async fn accepted_and_ignored_versions_only_move_forward(pool: PgPool) {
     let reread = actions.get_action(&id).await.unwrap().unwrap();
     assert_eq!(reread.updated_at, routine.updated_at, "not an edit");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn sharing_again_continues_from_the_latest_kept_version(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let actions = test_repo(pool.clone());
+    let templates = PgRoutineTemplateRepo::new(pool.clone());
+    let source = actions
+        .create_action(sample_action(user_owner(USER_A), "digest"), None)
+        .await
+        .unwrap();
+    let id = source.id.unwrap();
+    for description in ["first", "second", "third"] {
+        templates
+            .upsert_template(snapshot(&source, description))
+            .await
+            .unwrap();
+    }
+
+    templates.delete_template(&id).await.unwrap();
+    let same = templates
+        .upsert_template(snapshot(&source, "third"))
+        .await
+        .unwrap();
+    assert_eq!(
+        same.template.version, 3,
+        "the same snapshot keeps its version"
+    );
+    assert!(!same.version_changed);
+
+    templates.delete_template(&id).await.unwrap();
+    let changed = templates
+        .upsert_template(snapshot(&source, "fourth"))
+        .await
+        .unwrap();
+    assert_eq!(changed.template.version, 4);
+    assert!(changed.version_changed);
+    let v1 = templates
+        .get_template_version(&id, 1)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(v1.description, "first");
+    let v4 = templates
+        .get_template_version(&id, 4)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(v4.description, "fourth");
+
+    actions.delete_action(&id).await.unwrap();
+    let kept = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM scheduled_action_template_version WHERE action_id = $1"#,
+        id,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(kept, 0, "removed with the source routine");
+}

@@ -17,10 +17,13 @@ ALTER TABLE scheduled_action
 -- routine's owner can compare an update with the version they last took.
 -- A template shared before this table gets its current version kept on its
 -- next republish.
--- Removed with its template.
+-- Kept when the template is unshared, so sharing it again continues its
+-- versions instead of starting over; removed with the source routine. The
+-- foreign key's brief lock on scheduled_action finds an empty new table, so
+-- there is nothing to validate.
 CREATE TABLE IF NOT EXISTS scheduled_action_template_version (
     action_id UUID NOT NULL
-        REFERENCES scheduled_action_template (action_id) ON DELETE CASCADE,
+        REFERENCES scheduled_action (id) ON DELETE CASCADE,
     version BIGINT NOT NULL,
     name TEXT NOT NULL,
     description TEXT NOT NULL,
