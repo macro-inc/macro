@@ -1,9 +1,11 @@
 //! Agent teammates' brains call the gateway with the agent's own Macro API
-//! key under `/brain/anthropic/*`; usage counts against the agent account.
+//! key under `/brain/anthropic/*`; usage is billed to the agent's creator,
+//! kept per agent.
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
 use agent_credentials::AgentCreators;
+use agent_credentials::rollout::PgAgentCreators;
 use ai_billing::{AiAdmissionError, AiAdmissionService};
 use ai_usage::AiFeature;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header::RETRY_AFTER};
@@ -25,6 +27,10 @@ pub(crate) struct BrainCaller {
     pub(crate) user_id: MacroUserIdStr<'static>,
     /// The agent's team.
     pub(crate) team_id: Uuid,
+    /// Who its model calls are billed to, as their own AI usage: its creator,
+    /// or its team's owner when the creator's account is gone (as the
+    /// rollout follows, `agent_credentials::rollout`).
+    pub(crate) payer: MacroUserIdStr<'static>,
 }
 
 /// Why a brain could not be let through.
@@ -61,9 +67,11 @@ pub(crate) const HOLD_BOUND: std::time::Duration = std::time::Duration::from_sec
 /// What a held brain is told to wait before retrying.
 pub(crate) const HELD_RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(10);
 
-/// Holds every `/brain/*` request of an agent whose computer a person
-/// drives: wraps the one authenticator all brain routes share, so a new
-/// route built on it is held too. Keyed by the agent's user id.
+/// Holds the `/brain/*` requests that drive an agent's computer (CAPTCHA
+/// solving and its model) while a person drives it: wraps the authenticator
+/// those routes use. Replies, calls and the rest of the agent keep running;
+/// its runtime refuses computer use meanwhile (`guest_files.rs`). Keyed by
+/// the agent's user id.
 /// A shutdown answers held requests at once, with the same `Retry-After`:
 /// a deploy stops sooner than the hold's bound.
 pub(crate) struct HeldBrains {
@@ -202,8 +210,8 @@ impl BrainRefusal {
 }
 
 impl BrainAccess {
-    /// The agent behind the bearer key. The authenticator is the shared one
-    /// (wrapped by [`HeldBrains`]), so a take-over holds these routes too.
+    /// The agent behind the bearer key. These routes drive the computer: the
+    /// authenticator is wrapped by [`HeldBrains`], so a take-over holds them.
     pub(crate) async fn authorize(&self, headers: &HeaderMap) -> Result<BrainCaller, BrainRefusal> {
         let bearer = headers
             .typed_get::<Authorization<Bearer>>()
@@ -231,7 +239,7 @@ impl BrainAccess {
         }
 
         self.admission
-            .admit(&brain.user_id, AiFeature::AgentSession)
+            .admit(&brain.payer, AiFeature::AgentSession)
             .await
             .map_err(|error| match error {
                 AiAdmissionError::Denied(_) => BrainRefusal::Forbidden,
@@ -241,17 +249,18 @@ impl BrainAccess {
     }
 }
 
-/// Keys from `user_api_key`, agents from `team_agents`.
+/// Keys from `user_api_key`; each agent's team and payer from
+/// [`PgAgentCreators::seat_of`], the creator rule rollout answers to too.
 pub(crate) struct PgBrainAuthenticator {
-    pool: PgPool,
     keys: PgUserApiKeysRepo,
+    seats: PgAgentCreators,
 }
 
 impl PgBrainAuthenticator {
     pub(crate) fn new(pool: PgPool) -> Self {
         Self {
             keys: PgUserApiKeysRepo::new(pool.clone()),
-            pool,
+            seats: PgAgentCreators::new(pool),
         }
     }
 }
@@ -267,14 +276,14 @@ impl BrainAuthenticator for PgBrainAuthenticator {
             else {
                 return Ok(None);
             };
-            let team_id = sqlx::query_scalar!(
-                "SELECT team_id FROM team_agents WHERE user_id = $1",
-                user_id.as_ref(),
-            )
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
-            Ok(team_id.map(|team_id| BrainCaller { user_id, team_id }))
+            let Some(seat) = self.seats.seat_of(&user_id).await? else {
+                return Ok(None);
+            };
+            Ok(Some(BrainCaller {
+                user_id,
+                team_id: seat.team_id,
+                payer: seat.creator,
+            }))
         })
     }
 }

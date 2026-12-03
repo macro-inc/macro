@@ -313,7 +313,8 @@ The banner stays visible as partial results arrive and disappears when sync fini
 A routine sync of an already imported account never shows it.
 With the GraphQL calendar cache, months already in the cache fetch nothing, so
 the client reads the status itself: when the cache starts, whenever it catches
-up with the server (reconnect, coming online, becoming visible, a cache reset),
+up with the server (a Soup or gateway reconnect, coming online, becoming
+visible after five minutes hidden, a cache reset),
 and every minute while the server says syncing. Verify a reload during an
 import: load the calendar while the server reports syncing, let the background
 backfill settle, reload the same tab, and confirm the banner is back.
@@ -573,7 +574,10 @@ default for its calendars; a child color overrides it. Click a color dot to open
 the theme-matched picker: drag the color field and hue slider, choose a named
 swatch, or enter a three- or six-digit hex value. Arrow keys adjust the focused
 color field (Shift makes larger steps). A drag or key press saves once, on
-release. **Reset to default** clears the override. A calendar's own color is
+release. **Reset to default** clears the override. Events fill with a color
+the person picked (the calendar's own or the account default) exactly, with
+white text where it contrasts more than dark; a provider's color is evened out to a bounded
+lightness and stronger chroma under dark text. A calendar's own color is
 saved for the person's account (`calendar_color_preferences`, `PUT
 /calendar/calendars/{id}/color`, GraphQL `setCalendarColor`), so it follows them
 to every device, and each viewer of a delegated inbox picks their own; the calendar
@@ -895,12 +899,15 @@ stays local until `Start call` creates the Quick Call, connects the creator, and
 rings selected teammates. Microphone and camera are not shared before starting.
 If invitations fail after connecting, `Retry invites` sends them again without
 creating another call. Shared-link join screens do not show the teammate picker.
-Incoming invitations appear in a bottom-left notification with the call name,
-caller initials/name, and `Decline` and `Join` buttons. This stays visible across
-app pages, including call setup, hidden sidebars, narrow splits, and mobile (above
-the bottom dock). The card uses the app's menu surface, with semantic success
-color for `Join` and danger color for `Decline`. A top bar and seconds counter
-show the time remaining before the 30-second dismissal deadline.
+On desktop, incoming invitations appear in the incoming call stack at the top of
+the window (the same stack as ringing channel calls; see
+[Calls](calls.md#incoming-call-banners)) with the caller's profile picture and
+name, `Calling you`, and `Decline` and `Join` buttons, and a bar along the
+card's top edge showing the time remaining before the 30-second dismissal
+deadline. On touch devices they appear in a card at the bottom left with the
+meeting name, the caller, a seconds counter and the same buttons. Both stay
+visible across app pages, including call setup, hidden sidebars and narrow
+splits.
 `Join` opens call setup; `Decline` stops ringing across the
 recipient's tabs. Unanswered invitations disappear and stop ringing after 30 seconds.
 Declining or timing out does not remove an invited live call from Channels `Live`.

@@ -217,28 +217,6 @@ impl<B: BotFacts + Clone + 'static> WorkRegistrationRepo for PgAgentSessionRepo<
             .collect()
     }
 
-    async fn has_current_registrations(
-        &self,
-        session: AgentSessionId,
-        ended_after: DateTime<Utc>,
-    ) -> Result<bool> {
-        let current = sqlx::query_scalar!(
-            r#"
-            SELECT EXISTS (
-                SELECT 1
-                FROM work_registration
-                WHERE agent_session_id = $1 AND (ended_at IS NULL OR ended_at > $2)
-            ) AS "current!"
-            "#,
-            session.as_uuid(),
-            ended_after,
-        )
-        .fetch_one(&self.pool)
-        .await
-        .context("check current work registrations")?;
-        Ok(current)
-    }
-
     async fn end_for_finished_pull_requests(
         &self,
         github_key: &str,

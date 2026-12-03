@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { message, thread } from '../tests/fixtures';
+import { draftPreviewText } from './draft-preview';
 import {
   selectEmlMessage,
   selectThreadMessages,
@@ -196,4 +197,31 @@ describe('thread message selection', () => {
       expect(selectEmlMessage(thread(order))?.db_id).toBe('sent');
     }
   });
+});
+
+const html = (value: string) => ({
+  body_html_sanitized: btoa(value),
+  body_text: null,
+  snippet: null,
+});
+
+it('previews what the reply says, not the thread it quotes', () => {
+  expect(
+    draftPreviewText(
+      html(
+        '<div><span>Sounds good,</span></div><div><span>see you then</span></div>' +
+          '<div class="macro_quote gmail_quote">On Oct 11, Jonas wrote: the old message</div>'
+      )
+    )
+  ).toBe('Sounds good, see you then');
+});
+
+it('falls back to plain text for drafts saved without HTML', () => {
+  expect(
+    draftPreviewText({
+      body_html_sanitized: null,
+      body_text: 'Offline\n  reply',
+      snippet: null,
+    })
+  ).toBe('Offline reply');
 });

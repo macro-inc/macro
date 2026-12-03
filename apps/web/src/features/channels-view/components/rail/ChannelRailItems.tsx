@@ -1,6 +1,9 @@
+import { AgentFaceAvatar } from '@app/features/agent-creator/components/agent-face-avatar';
+import { agentDraftOfRow } from '@app/features/agent-creator/primitives/agent-drafts';
 import { dismissIncomingCallEverywhere } from '@app/features/block-call/sidebar/incoming-calls';
 import { toEntityActionListState } from '@app/features/next-soup/actions';
 import { SoupEntityContextMenu } from '@app/features/soup/SoupEntityContextMenu';
+import { t } from '@app/lib/i18n';
 import { useCallContextOptional } from '@channel/Call/CallContext';
 import { joinChannelCall } from '@channel/Call/join-channel-call';
 import { CHANNEL_ACTION_VIEW_CONTEXT } from '@channel/Channel/channel-actions';
@@ -11,6 +14,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { agentInitial } from '@core/user/agent-initial';
 import type { MacroId } from '@core/user/macroId';
 import { type ChannelEntity, Entity } from '@entity';
 import PhoneIncomingIcon from '@icon/system/fill/phone-incoming-fill.svg';
@@ -211,6 +215,18 @@ export function ChannelAvatar(props: {
 
   return (
     <Switch>
+      <Match when={agentDraftOfRow(props.channel.id)}>
+        {(draft) => (
+          <span class={cn('flex shrink-0', sizeClass())}>
+            <AgentFaceAvatar
+              face={draft().face}
+              initial={agentInitial(
+                draft().name.trim() || t('agentCreator.newAgent')
+              )}
+            />
+          </span>
+        )}
+      </Match>
       <Match when={joined()}>
         <span
           class={cn(

@@ -195,6 +195,13 @@ realtime appearance events do not re-ingest history.
   the drain's `FOR UPDATE`, so a document the drain trashed after a reuse
   lookup is never linked. The orphan scan (`released_attachments/orphans.rs`)
   previews the drain through the same `classify` query; keep it shared.
+- A sharing change or a move to another folder reads the document's audience
+  uncached (`DocumentAudience`, set with `DocumentServiceImpl::with_audience`)
+  before and after the write and
+  names the users it left out on `document.updated` (`lost_access`), so Soup
+  realtime removes the document from their lists. Wire it wherever sharing can
+  change (DSS, the AI tool context, the agent harness); a failed read never
+  fails the write.
 - `edit_document.rs` refuses a share permission change from a scoped agent
   session (`agent_correlation::context::refuse_sharing`, 403); a new sharing
   field that isn't a grant joins that check. Grants are checked where they are

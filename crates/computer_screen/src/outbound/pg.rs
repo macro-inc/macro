@@ -10,8 +10,8 @@ use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AgentNotice, DriveEnd, DriveId, Driver, EndReason, Lease, NoticeClaim, NoticeName, OwedThaw,
-    PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver, ThawSettled,
+    AgentNotice, DriveEnd, DriveId, Driver, EndReason, Lease, NoticeClaim, NoticeName,
+    PendingNotice, RedeemedTicket, Release, ScreenGrant, SessionId, TakeOver,
 };
 use crate::domain::ports::{ScreenRepo, TicketHash};
 
@@ -583,21 +583,6 @@ impl ScreenRepo for PgScreenRepo {
                 .await?;
                 (row, None)
             }
-            Release::Unpaused { started_at } => {
-                let row = sqlx::query_as!(
-                    LeaseRow,
-                    r#"
-                    DELETE FROM computer_screen_driver_leases
-                    WHERE computer_id = $1 AND started_at = $2
-                    RETURNING computer_id, session_id, user_id, driver_name, agent_user_id, started_at, expires_at
-                    "#,
-                    computer.as_uuid(),
-                    started_at,
-                )
-                .fetch_optional(&mut *tx)
-                .await?;
-                (row, None)
-            }
             Release::Refused { session_id } => {
                 let row = sqlx::query_as!(
                     LeaseRow,
@@ -629,7 +614,7 @@ impl ScreenRepo for PgScreenRepo {
         .execute(&mut *tx)
         .await?;
         if end == DriveEnd::Refused {
-            // The agent never paused: it hears of neither end.
+            // The agent was never told: it hears of neither end.
             sqlx::query!(
                 r#"
                 DELETE FROM computer_screen_agent_notices
@@ -754,93 +739,6 @@ impl ScreenRepo for PgScreenRepo {
             .into_iter()
             .map(ComputerId::new_from_uuid)
             .collect())
-    }
-
-    #[tracing::instrument(skip_all, err)]
-    async fn owed_thaws(&self) -> Result<Vec<OwedThaw>, PgScreenError> {
-        let rows = sqlx::query!(
-            r#"
-            SELECT id, computer_id, started_at, ended_at AS "ended_at!", thaw_failures, thaw_first_failed_at
-            FROM computer_screen_drives
-            WHERE ended_at IS NOT NULL AND thaw_settled_at IS NULL
-            ORDER BY thaw_tried_at NULLS FIRST, ended_at
-            LIMIT 500
-            "#
-        )
-        .fetch_all(&self.pool)
-        .await?;
-        Ok(rows
-            .into_iter()
-            .map(|row| {
-                let computer_id = ComputerId::new_from_uuid(row.computer_id);
-                OwedThaw {
-                    row: row.id,
-                    computer_id,
-                    drive: DriveId::of(computer_id, row.started_at),
-                    ended_at: row.ended_at,
-                    failures: u32::try_from(row.thaw_failures).unwrap_or(0),
-                    first_failed_at: row.thaw_first_failed_at,
-                }
-            })
-            .collect())
-    }
-
-    #[tracing::instrument(skip_all, err)]
-    async fn settle_thaw(&self, row: Uuid, settled: ThawSettled) -> Result<(), PgScreenError> {
-        sqlx::query!(
-            r#"
-            UPDATE computer_screen_drives
-            SET thaw_settled_at = now(), thaw_settled = $2, thaw_tried_at = now()
-            WHERE id = $1 AND thaw_settled_at IS NULL
-            "#,
-            row,
-            settled.as_ref(),
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    #[tracing::instrument(skip_all, err)]
-    async fn thaw_tried(&self, row: Uuid, failed: bool) -> Result<(), PgScreenError> {
-        sqlx::query!(
-            r#"
-            UPDATE computer_screen_drives
-            SET thaw_tried_at = now(),
-                thaw_failures = CASE WHEN $2 THEN thaw_failures + 1 ELSE 0 END,
-                thaw_first_failed_at = CASE WHEN $2 THEN coalesce(thaw_first_failed_at, now())
-                                            ELSE NULL END
-            WHERE id = $1
-            "#,
-            row,
-            failed,
-        )
-        .execute(&self.pool)
-        .await?;
-        Ok(())
-    }
-
-    #[tracing::instrument(skip_all, fields(computer.id = %computer), err)]
-    async fn drive_end(
-        &self,
-        computer: ComputerId,
-        started_at: DateTime<Utc>,
-    ) -> Result<Option<DriveEnd>, PgScreenError> {
-        let reason = sqlx::query_scalar!(
-            "SELECT end_reason FROM computer_screen_drives WHERE computer_id = $1 AND started_at = $2",
-            computer.as_uuid(),
-            started_at,
-        )
-        .fetch_optional(&self.pool)
-        .await?
-        .flatten();
-        reason
-            .map(|reason| {
-                reason
-                    .parse()
-                    .map_err(|_| PgScreenError::Corrupt("drive end reason"))
-            })
-            .transpose()
     }
 
     #[tracing::instrument(skip_all, fields(notices = claims.len()), err)]
