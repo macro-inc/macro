@@ -13,6 +13,9 @@ import type { CallTokenResponseShareToken } from './callTokenResponseShareToken'
 export interface CallTokenResponse {
   /** The call identifier. */
   callId: string;
+  /** Whether this participant may stop the recording: the call's owner,
+while the call is recorded. */
+  canStopRecording: boolean;
   /** The channel this call is associated with. */
   channelId?: CallTokenResponseChannelId;
   /** Whether this participant must agree to be recorded before their

@@ -1171,6 +1171,14 @@ impl CallRtcClient for NoOpCallRtcClient {
     async fn dispatch_transcription_agent(&self, _room_name: &str) -> anyhow::Result<()> {
         Ok(())
     }
+
+    async fn stop_transcription(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn announce_recording_stopped(&self, _room_name: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 /// No-op notification ingress used by the call tool context — reads never

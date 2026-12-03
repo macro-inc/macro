@@ -868,6 +868,38 @@ unaffected. Check that nothing is published before consent with
 `chrome://webrtc-internals` or the participant list's microphone state on a
 second client.
 
+### Stopping a call's recording
+
+While a recorded call runs, its owner can stop the recording for the rest of
+the call: click or tap the **Recording** pill in the call stage (for the owner
+it is a button, "Recording, stop recording"; desktop shows a Stop recording
+tooltip), or **Stop recording** in the desktop call **More** menu (phones have
+no More menu, so the pill is their way), then confirm. Nobody else gets the
+action, and their pill stays a plain status (join responses carry
+`canStopRecording`, true only for the owner while the call is recorded).
+`POST /call/record/{call_id}/recording/stop` (owner only; programs get 403; 404 once
+the call ended; 409 for an unrecorded call; repeating it answers with the first
+stop) stores `calls.recording_stopped_at`, stops the egress, cancels the
+transcription agent's LiveKit dispatch and disconnects the agent, and refuses
+anything after: a recorder attached later is stopped, and transcript segments
+that end after the stop are dropped. What was recorded is kept: the egress file
+lands on the live call and moves to its record at archive (`call.recording_ready`
+is published then), the earlier transcript stays, and the summary is written
+from it when the call ends. Everyone in the call learns it live: the room's
+metadata becomes `{"recordingStopped":true}` (guests and later joiners too)
+and Macro participants get the `call_recording_stopped` socket event; the pill
+reads **Recording stopped** briefly and goes away. A stop also lifts the
+consent gate: an open consent notice closes, nothing is published for the
+participant, and they turn on what they want without being asked. Later
+joiners get `recordingEnabled: false` and `consentRequired: false`, so they see
+no pill and no notice. The record keeps `recordingStoppedAt`.
+
+The backend-free regression is the full call host:
+`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts`
+(`?recording=owner` for the owner, otherwise a participant; `recordingStop=fail`;
+`STOP_RECORDING_SCREENSHOT_DIR` saves screenshots). A real stop needs a local
+stack with Doppler (real LiveKit) and a recording bucket.
+
 ### Programs in calls
 
 An agent account joins with its own API key through the SDK. Starting a channel

@@ -37,6 +37,8 @@ type TranscriptRootProps = {
   follow?: TranscriptFollow;
   /** Says why there is nothing to show, when the timeline is empty. */
   emptyText?: string;
+  /** Says where the recording ended, after the timeline. */
+  endText?: string;
   children: JSX.Element;
 };
 type TranscriptContextValue = {
@@ -232,6 +234,16 @@ function TranscriptContent() {
             );
           }}
         </For>
+        <Show when={props.endText}>
+          {(text) => (
+            <p
+              data-call-recording-stopped
+              class="px-3 py-3 text-sm text-ink-muted"
+            >
+              {text()}
+            </p>
+          )}
+        </Show>
       </div>
     </StaticMarkdownContext>
   );
