@@ -66,6 +66,7 @@ import type {
   DriveFolderMetadata,
   DriveListItem,
   DriveListSource,
+  DriveSharedSection,
   DriveSidebarSource,
 } from '../context/drive-source';
 import {
@@ -75,8 +76,10 @@ import {
   resolveCreatorOptionIds,
 } from '../core/drive-filters';
 import {
+  DRIVE_SHARE_SOURCE_FACET_ID,
   type DriveShareProvenance,
   driveShareProvenanceKey,
+  driveShareScopeFromFacet,
 } from '../core/drive-share-provenance';
 import type { DriveTrashItem } from '../core/drive-trash';
 import { driveLocationKey } from '../core/location-label';
@@ -538,20 +541,73 @@ function DriveRedesignFixture() {
       .map((entity) => ({ kind: 'entity' as const, id: entity.id, entity }));
   };
 
-  const mainItems = createMemo(() =>
-    buildItemsFor(
+  // Shared with me (All) reads one paged query per section, as the data
+  // source does: Shared directly lists one row a page, Team & Channels the
+  // rest at once. `?sharedFail` fails Shared directly's first read until its
+  // Try again.
+  const readsSharedSections = () => {
+    const current = rawState();
+    return (
+      current.location.kind === 'tab' &&
+      current.location.tab === 'shared' &&
+      driveShareScopeFromFacet(current.facets[DRIVE_SHARE_SOURCE_FACET_ID]) ===
+        'all' &&
+      !current.search.trim()
+    );
+  };
+  const DIRECT_SECTION_IDS = ['doc-shared-direct', 'doc-shared-dm'];
+  const [directPages, setDirectPages] = createSignal(1);
+  const directListed = () => DIRECT_SECTION_IDS.slice(0, directPages());
+  const [directFailed, setDirectFailed] = createSignal(
+    params.has('sharedFail')
+  );
+  const sharedSections: readonly DriveSharedSection[] = [
+    {
+      scope: 'direct',
+      has: (id) => !directFailed() && directListed().includes(id),
+      hasMore: () =>
+        !directFailed() && directPages() < DIRECT_SECTION_IDS.length,
+      isLoading: () => false,
+      isLoadingMore: () => false,
+      failed: directFailed,
+      loadMore: async () => {
+        if (directFailed()) setDirectFailed(false);
+        else setDirectPages((pages) => pages + 1);
+      },
+    },
+    {
+      scope: 'team_or_channel',
+      has: (id) => !DIRECT_SECTION_IDS.includes(id),
+      hasMore: () => false,
+      isLoading: () => false,
+      isLoadingMore: () => false,
+      failed: () => false,
+      loadMore: async () => {},
+    },
+  ];
+
+  const mainItems = createMemo(() => {
+    const items = buildItemsFor(
       rawState().location,
       rawState().search,
       rawState().facets,
       rawState().scope
-    )
-  );
+    );
+    if (!readsSharedSections()) return items;
+    return items.filter(
+      (item) =>
+        !DIRECT_SECTION_IDS.includes(item.id) ||
+        (!directFailed() && directListed().includes(item.id))
+    );
+  });
 
   const source: DriveListSource = {
     items: mainItems,
     isLoading: () => false,
     isFetching: () => false,
     isLoadingMore: () => false,
+    sharedSections: () => (readsSharedSections() ? sharedSections : undefined),
+    // Sections page on their own, as in the data source.
     hasMore: () => false,
     hasData: () => true,
     error: () => undefined,

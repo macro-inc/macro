@@ -493,7 +493,8 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
     .getByRole('button', { name: 'Shared with me' })
     .click();
 
-  // Default "All" scope partitions into Shared directly and Team & Channels sections with badges.
+  // Default "All" scope lists Shared directly and Team & Channels sections,
+  // each from its own paged query, with badges.
   const directSection = page.locator('[data-drive-shared-section="direct"]');
   const teamSection = page.locator(
     '[data-drive-shared-section="team_or_channel"]'
@@ -501,7 +502,25 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(directSection).toBeVisible();
   await expect(teamSection).toBeVisible();
   await expect(directSection.getByText('Board Review Memo.md')).toBeVisible();
+  await expect(directSection.getByText('1:1 Feedback Notes.md')).toHaveCount(0);
+
+  // Each section pages on its own: only Shared directly has more, and its
+  // Load more adds the next page to that section without moving the other.
+  await expect(
+    teamSection.getByRole('button', { name: /Load more/ })
+  ).toHaveCount(0);
+  const teamRowsBefore = await teamSection.getByRole('row').count();
+  await directSection
+    .getByRole('button', { name: 'Load more in Shared directly' })
+    .click();
   await expect(directSection.getByText('1:1 Feedback Notes.md')).toBeVisible();
+  await expect(
+    directSection.getByRole('button', { name: /Load more/ })
+  ).toHaveCount(0);
+  await expect(teamSection.getByRole('row')).toHaveCount(teamRowsBefore);
+  await expect(
+    page.getByRole('button', { name: 'Load more', exact: true })
+  ).toHaveCount(0);
   await expect(
     directSection.locator('[data-share-provenance="direct"]')
   ).toBeVisible();
@@ -546,6 +565,34 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(
     page.getByRole('row', { name: /Board Review Memo\.md/ })
   ).toHaveCount(0);
+});
+
+test('desktop Shared with me keeps a section whose read failed, with its own Try again', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?sharedFail`);
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'Shared with me' })
+    .click();
+
+  const directSection = page.locator('[data-drive-shared-section="direct"]');
+  const teamSection = page.locator(
+    '[data-drive-shared-section="team_or_channel"]'
+  );
+  // The failed section has no rows, yet stays with its error and Try again.
+  await expect(teamSection.getByText('API Migration Plan.md')).toBeVisible();
+  await expect(directSection.getByRole('alert')).toContainText(
+    'This section couldn’t be loaded.'
+  );
+  await expect(directSection.getByText('Board Review Memo.md')).toHaveCount(0);
+
+  await directSection
+    .getByRole('button', { name: 'Try again loading Shared directly' })
+    .click();
+  await expect(directSection.getByText('Board Review Memo.md')).toBeVisible();
+  await expect(directSection.getByRole('alert')).toHaveCount(0);
 });
 
 test.describe('mobile phone width (390x844 touch)', () => {
@@ -660,6 +707,21 @@ test.describe('mobile phone width (390x844 touch)', () => {
       page.locator('[data-drive-mobile-shared-section="team_or_channel"]')
     ).toBeVisible();
 
+    // Shared directly pages on its own, from a Load more inside its section.
+    const mobileDirect = page.locator(
+      '[data-drive-mobile-shared-section="direct"]'
+    );
+    await expect(mobileDirect.getByText('1:1 Feedback Notes.md')).toHaveCount(
+      0
+    );
+    await mobileDirect
+      .getByRole('button', { name: 'Load more in Shared directly' })
+      .click();
+    await expect(mobileDirect.getByText('1:1 Feedback Notes.md')).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Load more', exact: true })
+    ).toHaveCount(0);
+
     const overflows = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1
     );
@@ -675,5 +737,35 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await mobileScopeTabs.getByText('Team & Channels', { exact: true }).click();
     await expect(page.getByText('API Migration Plan.md')).toBeVisible();
     await expect(page.getByText('Board Review Memo.md')).toHaveCount(0);
+  });
+
+  test('Shared with me touch Grid pages each section from its own Load more', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${FIXTURE_URL}?mobile=1`);
+    await page.getByRole('button', { name: 'Show sidebar' }).click();
+    await page.getByRole('button', { name: 'Shared with me' }).click();
+    await page.getByRole('button', { name: 'Grid' }).click();
+
+    await expect(
+      page.locator('[data-drive-mobile-card="doc-shared-direct"]')
+    ).toBeVisible();
+    await expect(
+      page.locator('[data-drive-mobile-card="doc-shared-dm"]')
+    ).toHaveCount(0);
+    // No Load more for the whole list: it would page both sections at once.
+    await expect(
+      page.getByRole('button', { name: 'Load more', exact: true })
+    ).toHaveCount(0);
+    await page
+      .getByRole('button', { name: 'Load more in Shared directly' })
+      .click();
+    await expect(
+      page.locator('[data-drive-mobile-card="doc-shared-dm"]')
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Load more in Shared directly' })
+    ).toHaveCount(0);
   });
 });

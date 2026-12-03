@@ -543,9 +543,11 @@ existing workspace intact when the flag is off.
   whose × removes it. On **Shared with me** it adds an **All** /
   **Shared directly** / **Team & Channels** switcher. Soup filters the listed
   documents, databases and forms on the server; folders and text-search
-  results are sorted into a source once their provenance arrives. The list
-  groups rows under **Shared directly** and **Team & Channels** with a badge
-  naming how each item reached the viewer.
+  results are sorted into a source once their provenance arrives. **All**
+  lists **Shared directly** and **Team & Channels** as two sections, each
+  read from its own server-filtered page with its own **Load more** (desktop
+  List and Grid, and touch); a search in **All** lists one feed sorted into
+  the same sections. Each row has a badge naming how it reached the viewer.
 - **Inline editing, Trash, & Undo**: There is no Quick Look or inspector
   pane; open an item to preview it. `Cmd/Ctrl+Shift+N` creates folders
   inline, `F2` renames inline (selecting only the filename stem before the
