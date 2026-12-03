@@ -28,7 +28,7 @@ import {
   onMount,
   Show,
 } from 'solid-js';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { mergeCommandPeople } from '../contact-items';
 import { MobileSearchInput } from './MobileSearchInput';
 import { MobileSearchResults, nameSearch } from './MobileSearchResults';
@@ -1673,6 +1673,65 @@ it("keeps the name results' query readable in the update that ends them", () => 
   expect(mocks.fullText).toHaveBeenCalled();
   expect(read).toBe('teo');
 });
+
+it.each([
+  {
+    action: 'the full-text row is tapped',
+    run: () =>
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Search full text for “teo”' })
+      ),
+  },
+  {
+    action: 'the keyboard’s Search key is pressed',
+    run: (input: HTMLElement) =>
+      fireEvent(
+        input,
+        new InputEvent('beforeinput', {
+          inputType: 'insertLineBreak',
+          bubbles: true,
+          cancelable: true,
+        })
+      ),
+  },
+])(
+  'shows full-text results when $action while the name results read their query',
+  ({ run }) => {
+    mocks.entitySearchQuery = undefined;
+    render(() => (
+      <>
+        <MobileSearchInput />
+        <MobileSearchResults />
+      </>
+    ));
+    const input = screen.getByPlaceholderText('Search…');
+    input.focus();
+    fireEvent.input(input, { target: { value: 'teo' } });
+    const query = mocks.entitySearchQuery;
+    const errors: unknown[] = [];
+    const onError = (event: ErrorEvent) => {
+      errors.push(event.error);
+      event.preventDefault();
+    };
+    window.addEventListener('error', onError);
+    onTestFinished(() => window.removeEventListener('error', onError));
+    // Full text ends the name results; their paging reads the query in that
+    // update.
+    let read: unknown;
+    const stop = createRoot((dispose) => {
+      createComputed(() => {
+        if (SearchState.mode() === 'full-text') read = query?.();
+      });
+      return dispose;
+    });
+    onTestFinished(stop);
+    run(input);
+    expect(errors.map(String)).toEqual([]);
+    expect(read).toBe('teo');
+    expect(mocks.fullText).toHaveBeenCalledOnce();
+    expect(screen.getByRole('region', { name: 'Search results' })).toBeTruthy();
+  }
+);
 
 it('says Search doesn\u2019t reach a Mail folder and opens it there, as the Search view does', () => {
   mocks.hasMore = false;
