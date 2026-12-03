@@ -46,6 +46,15 @@ runs it in an opaque-origin sandboxed iframe, without a separate domain. See the
 [Canvas Next README](../../apps/web/src/features/block-canvas/README.md#artifacts)
 for the security model and its limits.
 
+The host composes three kinds of artifact source: slides (a `<section>` on the
+deck's page, under the canvas's shared `deck` style), design components (`.dc.html`
+boards whose logic fills their holes and which import other boards by name), and
+plain pages. A slide deck is not a separate document type: the Slides view is a
+second, desktop-only view of the same canvas, over its slide artifacts in
+`presentOrder`, so every slide edit is a canvas edit with the canvas's undo and
+collaboration. Claude slide decks and design canvases import into a canvas as
+these artifacts. PowerPoint files keep their own block and are unaffected.
+
 AI edits artifacts through the same CanvasEditor SDK, QuickJS validation and guarded
 commit as other items: `createArtifact`, `artifactSource`, `artifactEdit`,
 `defineStyle`, `defineComponent` and `presentOrder`. Macro's backend always sets the

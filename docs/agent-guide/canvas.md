@@ -110,6 +110,18 @@ before and after clicking inside the frame. For an agent, `ReadCanvas` returns
 `artifactGuide` when the flag is on for the user, and artifact SDK operations in
 `ApplyCanvasEdits` fail without changing anything when it is off.
 
+On desktop the editor's top bar has **Canvas** and **Slides** tabs (radios); a
+canvas that holds slides opens on Slides. **Import** in either takes a Claude
+project folder or zip: a deck (`deck.json`) adds slides and opens Slides, a design
+canvas (`canvas.json`) adds artboards to the canvas. In Slides, the filmstrip, the
+pager (`slides-pager`), arrow keys, **Add slide**, **Duplicate slide**,
+**Delete slide**, **Speaker notes** and **Present** act on the current slide;
+clicking an element on the stage picks it, and the right panel's Text, Size,
+Layout and Appearance fields change it (each change is one undo step). On the
+canvas, **Edit** on a hovered artboard opens it in a dialog with the same panel.
+Zoomed far out, artboards draw as tiles and run no script; zoom in, or select one
+and fit it, before checking what an artboard renders.
+
 ## Multiplayer canvas
 
 Open the same canvas as two editors and a viewer. Create/move a shape in one

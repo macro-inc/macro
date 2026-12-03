@@ -87,3 +87,13 @@ The live local-stack acceptance run used two named concurrent model writers, the
 checked a native cropped image and actual DOM bounds after fitting at 24px.
 
 ![Live measured rectangle and ellipse labels at readable font sizes](text-fitting.png)
+
+`slides.html` mounts the editable canvas with the Slides view, a hotkey root and
+an in-memory image store. `slides.browser.e2e.ts` (desktop only) imports a
+generated Claude deck and design canvas from `claude-projects.ts`, which can make
+any number of slides or artboards, and checks the deck's shared style, navigation
+by key, pager and filmstrip, restyling a picked heading and undoing it, speaker
+notes, adding, copying and removing slides, presenting with fragments, and
+artboards that run their component logic and imports. `artifact-sandbox` and
+`text-layout` run under `render.playwright.config.ts`, which serves
+`canvas-render.html`; this config's server does not.
