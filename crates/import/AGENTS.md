@@ -666,8 +666,11 @@ import treats an HTTPS record page (`/contacts/{portal}/record/{type}/{id}`,
 default port, no query) on any HubSpot app host (`app.hubspot.com`,
 `app-<region>.hubspot.com`) as the same deal by its path, since that host
 follows the portal's region (`CrmKinds::deal_link`). Stage labels are shortened to fit a select option, suffix included,
-and told apart without case. A company or pipeline a teammate links during
-the write is read again before its contacts and deals are refused. A shutdown leaves the
+and told apart without case. A company or pipeline this write parked on a
+teammate's write is not supplied by that write: the teammate's held finish
+sends it back to staged with `TEAMMATE_IMPORTED` and nudges its owner, so
+its contacts and deals fail as not yet imported and retry, with it, on a
+fresh plan. A shutdown leaves the
 object it cut short importing for the adopting process, and only a row the
 write marked imported becomes a link target.
 A contact or deal whose company is not imported yet fails and retries;
@@ -731,7 +734,9 @@ the failures. Planned again, the row links the teammate's copy through its
 own write, which resolves it as its own user for the team its plan was
 staged for. A
 recorded deal whose pipeline this import could not take is resolved in the
-team's copy of that pipeline, so a trashed pipeline reports its entry
-unavailable rather than not yet imported.
+team's copy of that pipeline, only a copy in the team its plan was staged
+for, so a trashed pipeline reports its entry unavailable rather than not
+yet imported. Finding no copy there while the user is no longer in that
+team is `CrmTeamChanged`, not a missing pipeline.
 `ImportedTarget` stays without CRM kinds, so `claim_team_object` never
 renews a teammate's CRM copy.

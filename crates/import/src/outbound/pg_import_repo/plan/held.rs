@@ -166,7 +166,10 @@ impl PgImportRepo {
     }
 
     /// Move one `importing` row to `imported` with the entity it became,
-    /// recording `team_id` when given, then link the rows waiting on it.
+    /// recording `team_id` when given. Without `held` (a Notion or tracker
+    /// write) the rows waiting on it are linked to it; with `held` (a CRM
+    /// write) they go back to staged with `TEAMMATE_IMPORTED`, to be planned
+    /// again, and their users are returned.
     /// With `held`, the row moves only while it still holds that team claim
     /// and the writer's run is `importing` under its live lease (same owner,
     /// same adoption count), and the claim is kept as it is.
