@@ -103,7 +103,10 @@ import {
   createEmailMailboxEffectsExchange,
   emailMailboxEffectsExchange,
 } from './email-mailbox-effects-exchange';
-import { createEmailRestoreDeletionExchange } from './email-restore-deletions';
+import {
+  createEmailRestoreDeletionExchange,
+  emailTrashRereadLeftToRestore,
+} from './email-restore-deletions';
 import type {
   ChannelListItemFieldsFragment,
   GroupSoupQuery,
@@ -1024,7 +1027,9 @@ export function getGraphqlSoupClient(): Client {
             mutationQueueTelemetry,
             // Undefined where the browser has no Web Locks.
             mutationQueueLocks: navigator.locks,
-            delegateRevalidation: delegateChannelNotificationRefresh,
+            delegateRevalidation: (client, query, trace, mutation) =>
+              emailTrashRereadLeftToRestore(mutation) ||
+              delegateChannelNotificationRefresh(client, query, trace),
             externalWriteTypes: resolveCrmExternalWriteTypes,
             isUncachedSubscription: isActivityUpdatesSubscription,
             onUpdatesMissed: (refetch) => {
@@ -1034,7 +1039,7 @@ export function getGraphqlSoupClient(): Client {
               };
             },
           }),
-          createEmailRestoreDeletionExchange(host),
+          createEmailRestoreDeletionExchange(),
           ...(native ? [] : [channelListWitnessExchange]),
           notificationReceiptExchange(publishNotificationPatch),
           channelMembershipReceiptExchange(),

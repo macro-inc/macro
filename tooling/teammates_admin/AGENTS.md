@@ -13,7 +13,8 @@ and removal operations under `agents`.
   nested subcommand enum.
 - `src/<area>.rs`: one module per area. It declares the config it
   needs (`macro_env_var::env_vars!`), composes its domain's services from that
-  domain's own outbound adapters, and prints.
+  domain's own outbound adapters (or, where the owning service holds the
+  grant, calls its internal routes, as `proxies` does), and prints.
 - `src/environment.rs`: the environment a command acts on (`ENVIRONMENT`).
 - `src/confirm.rs`: `confirm::typed`, the typed-id confirmation every
   destructive command asks for.
@@ -64,18 +65,23 @@ and removal operations under `agents`.
   as removing the agent; it refuses a seated agent, whose mailbox the
   reconciler would make again.
 
-- `proxies` reads `ENVIRONMENT`, `DATABASE_URL`, and
-  `AGENT_BROWSER_PROXY_KMS_KEY_ID` from the environment's
-  `agent-harness-service` Doppler config. Use AWS credentials authorized
-  for the pool's key when importing.
+- `proxies` calls agent_harness_service's internal
+  `/internal/browser-proxies/{import,status,drain}` routes at
+  `AgentHarnessServiceUrl` with `INTERNAL_API_KEY` from the environment's
+  `agent-harness-service` Doppler config. The service encrypts sign-ins
+  with its own KMS grant, so the operator needs no AWS credentials or
+  database access (the pool's KMS key policy admits only the service
+  roles). That Doppler config has no `ENVIRONMENT`, so set it on the
+  command:
 
   ```bash
   doppler run --project agent-harness-service --config dev -- \
-    cargo run -p teammates_admin -- proxies import ./proxies.txt --country US
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- \
+    proxies import ./proxies.txt --country US
   doppler run --project agent-harness-service --config dev -- \
-    cargo run -p teammates_admin -- proxies status
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- proxies status
   doppler run --project agent-harness-service --config dev -- \
-    cargo run -p teammates_admin -- proxies drain
+    env ENVIRONMENT=dev cargo run -p teammates_admin -- proxies drain
   ```
 
   Import accepts one `host:port:username:password` per line and skips

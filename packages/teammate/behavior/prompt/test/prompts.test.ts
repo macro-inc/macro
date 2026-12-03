@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { aboutSection } from '../../capabilities/about/prompt.ts';
 import { textInstructions } from '../../capabilities/browser/fast/text.ts';
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
@@ -22,6 +23,7 @@ import { starterPrinciples } from '../../capabilities/identity/principles.ts';
 import {
   introduce,
   known,
+  packagedHello,
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
@@ -104,8 +106,31 @@ test('identity sections', () => {
   expect(known('# Ada\n\nI keep the launch on track.')).toMatchSnapshot(
     'known'
   );
-  expect(introduce(false)).toMatchSnapshot('introduce');
-  expect(introduce(true)).toMatchSnapshot('introduce, described');
+  expect(introduce(false, packagedHello)).toMatchSnapshot('introduce');
+  expect(introduce(true, packagedHello)).toMatchSnapshot(
+    'introduce, described'
+  );
+});
+
+test('what you are', () => {
+  expect(
+    aboutSection({
+      name: 'Ada',
+      owner: 'Olive',
+      team: 'Launch',
+      computer: true,
+      email: 'ada@example.net',
+    })
+  ).toMatchSnapshot('everything known');
+  expect(
+    aboutSection({
+      name: '',
+      owner: undefined,
+      team: undefined,
+      computer: false,
+      email: undefined,
+    })
+  ).toMatchSnapshot('nothing known');
 });
 
 test('wake requests', () => {

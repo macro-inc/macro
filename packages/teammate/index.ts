@@ -189,14 +189,14 @@ export const sandboxProgram = (): string | undefined => {
 
 // One type checker per process, made when first needed. In the agent's
 // process it is on a thread of its own (`checkScriptsOnThread`), built and
-// warmed after the start, and kept for the process's life: a check never
-// holds up chat or the heartbeat. A CLI command (`exec`, `describe`, a
-// function) checks on its main thread instead: it has nothing else to do,
-// and must end when its work does, which a Bun worker thread prevents. The
-// build reads TypeScript and the agent's code; a start needs neither. A
-// failure to make it (a broken tsconfig), or its thread ending or being
-// stopped, fails that call, and the next makes another, so fixing the
-// config needs no restart.
+// warmed once the agent has reported online, and kept for the process's
+// life: a check never holds up chat or the heartbeat. A CLI command
+// (`exec`, `describe`, a function) checks on its main thread instead: it
+// has nothing else to do, and must end when its work does, which a Bun
+// worker thread prevents. The build reads TypeScript and the agent's code;
+// a start needs neither. A failure to make it (a broken tsconfig), or its
+// thread ending or being stopped, fails that call, and the next makes
+// another, so fixing the config needs no restart.
 let onThread = false;
 
 /** Makes this process's script checks on a thread of their own: for the agent's process, which lives long. */
@@ -304,15 +304,20 @@ const checkScript = (source: string, building: Building = check()) =>
     id: () => crypto.randomUUID(),
   })(source);
 
+let warming: Promise<void> | undefined;
+
 /**
  * Builds this process's checker and reads the agent's code into it, by
  * checking a script that does nothing: so the agent's first script is
- * checked warm. Never fails; the first real check would say what is wrong.
+ * checked warm. Once per process: a second call is the first's. Never
+ * fails; the first real check would say what is wrong.
  */
-export const warmScripts = (): Promise<void> =>
-  trace('agent.script_checker.warm', async () => {
+export const warmScripts = (): Promise<void> => {
+  warming ??= trace('agent.script_checker.warm', async () => {
     await checkScript('export const main = () => undefined;');
   }).catch(() => undefined);
+  return warming;
+};
 
 /**
  * The longest the agent's process gives a script's check, out of the

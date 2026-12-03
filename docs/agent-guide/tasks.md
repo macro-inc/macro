@@ -1844,14 +1844,23 @@ matches as well. Team-member limits on the list never hide agents. The rule live
 in `@core/user/people-before-agents`. Rows stay in place while selecting or deselecting.
 Initially selected outsiders remain visible and removable, including references
 absent from contacts. They stay searchable for re-adding while the record stays
-mounted, even after the picker closes. Unrelated non-team contacts stay excluded.
+mounted, even after the picker closes. Unrelated non-team contacts stay excluded
+from names and partial addresses.
 
 The same roster scope applies to task/project creation and editing, bulk Set assignee,
-and desktop/mobile Assignee filters. Existing **Me** and **Unassigned** choices
+and desktop/mobile Assignee filters. In every Assignees picker (not the filters)
+a whole address is an identity: it lists that exact person alone, a teammate or,
+once `/user/get_names` finds their Macro account, anyone else, who is then
+assigned like a teammate. An address with no account is never assigned: on an
+existing task the picker offers `Invite <address>`, which opens the task's Share
+with the address filled in once the picker has closed (Share sends the
+invitation); in the composer, on a project and in the command menu it says the
+person isn't on Macro yet. Existing **Me** and **Unassigned** choices
 keep their semantics; Created by and custom people fields keep their contact lists.
 Check that a teammate absent from contacts appears and can be selected, that
-searching by email cannot select an unassigned outsider, and that an existing
-outsider can be removed. Repeat with keyboard navigation and a touch picker
+a name or part of an address cannot select an unassigned outsider while their
+whole address can, that an address without an account offers Invite on an
+existing task and opens its Share, and that an existing outsider can be removed. Repeat with keyboard navigation and a touch picker
 sheet; Cancel still discards drafts and Done still applies them.
 
 The Assignees picker offers people and available agents together. Agent rows show

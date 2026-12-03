@@ -41,6 +41,15 @@ export function useHoldParentHoverCardOpen(active: Accessor<boolean>) {
   });
 }
 
+/**
+ * Returns a closer for the nearest parent hover card, for content that hands
+ * off to a surface drawn below the card, such as a dialog; a no-op outside one.
+ */
+export function useCloseParentHoverCard(): () => void {
+  const parentContext = useContext(HoverCardPortalNestedPreviewOpenContext);
+  return () => parentContext?.entry.close();
+}
+
 /** Returns whether the calling component is rendered inside a hover card. */
 export function useIsInsideHoverCard() {
   return useContext(HoverCardPortalNestedPreviewOpenContext) !== undefined;

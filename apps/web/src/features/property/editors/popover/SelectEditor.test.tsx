@@ -164,6 +164,7 @@ function setup(value = property, taskId?: string, ownerId?: string) {
     editorOpen,
     openEditor: () => setEditorOpen(true),
     closeEditor: () => setEditorOpen(false),
+    restoreFocus: () => {},
     onSave,
   };
   render(() => (

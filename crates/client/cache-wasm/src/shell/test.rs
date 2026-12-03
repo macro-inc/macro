@@ -9,6 +9,7 @@ use wasm_bindgen_test::*;
 
 wasm_bindgen_test_configure!(run_in_dedicated_worker);
 
+mod agent_sessions;
 mod hydration_scope;
 mod mail_projection;
 mod people;
