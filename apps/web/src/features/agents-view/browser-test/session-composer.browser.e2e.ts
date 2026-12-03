@@ -90,45 +90,96 @@ for (const composer of COMPOSERS) {
 }
 
 // AI usage beside the model control, and the notice above the composer once
-// it runs low or out (the fixture's `?usage`).
+// it runs low or out (the fixtures' `?usage`; `&light` for the light theme).
 const USAGE_LEVELS = [
   { level: 'ok', query: '', meter: /^AI usage: 40% of this month used/ },
   {
     level: 'low',
     query: 'usage=low',
     meter: /^AI usage: 85% of this month used/,
+    full: "You've used 85% of your monthly limit",
+    short: 'Low usage',
   },
-  { level: 'out', query: 'usage=out', meter: /^You're out of AI usage/ },
+  {
+    level: 'out',
+    query: 'usage=out',
+    meter: /^Out of AI credits/,
+    full: 'Out of AI credits',
+    short: 'Out of usage',
+  },
 ] as const;
+const THEMES = ['dark', 'light'] as const;
+const WARNINGS = [USAGE_LEVELS[1], USAGE_LEVELS[2]] as const;
+
+/**
+ * The notice is one plain line: its text is the sentence or its short form,
+ * shown whole, never wrapped and never cut, with View usage while it fits.
+ */
+async function expectOneLineNotice(
+  page: Page,
+  usage: { full: string; short: string }
+) {
+  const notice = page.getByTestId('chat-usage-notice');
+  await expect(notice).toBeVisible();
+  await expect(async () => {
+    const shown = await notice.evaluate((element) => {
+      const text = element.querySelector<HTMLElement>('span.truncate');
+      if (!text) throw new Error('No notice text');
+      const style = getComputedStyle(element);
+      return {
+        fit: element.dataset.fit,
+        text: text.textContent,
+        cut: text.scrollWidth > text.clientWidth,
+        lines:
+          text.getBoundingClientRect().height /
+          parseFloat(getComputedStyle(text).lineHeight),
+        // No bubble: nothing painted behind or around the line.
+        background: style.backgroundColor,
+        border: style.borderTopWidth,
+      };
+    });
+    expect(shown.text).toBe(shown.fit === 'full' ? usage.full : usage.short);
+    expect(shown.cut).toBe(false);
+    expect(shown.lines).toBeLessThan(1.5);
+    expect(shown.background).toBe('rgba(0, 0, 0, 0)');
+    expect(shown.border).toBe('0px');
+    const link = notice.getByRole('button', { name: 'View usage' });
+    expect(await link.count()).toBe(shown.fit === 'short-alone' ? 0 : 1);
+  }).toPass({ timeout: 5_000 });
+}
 
 for (const composer of COMPOSERS.slice(0, 2)) {
   test(`the ${composer.name} composer shows AI usage and warns as it runs out`, async ({
     page,
   }, info) => {
-    // Three fixture loads, one per level.
-    test.setTimeout(90_000);
+    test.setTimeout(150_000);
     for (const usage of USAGE_LEVELS) {
-      await open(page, `${composer.query}&${usage.query}`);
-      for (const width of widths(info.project.name)) {
-        await page.setViewportSize({ width, height: 800 });
-        const meter = page.getByRole('button', { name: usage.meter });
-        await expect(meter).toBeVisible();
-        await expect(meter).toHaveAttribute('data-usage-level', usage.level);
-        const notice = page.getByTestId('chat-usage-notice');
-        if (usage.level === 'ok') await expect(notice).toHaveCount(0);
-        else {
-          await expect(notice).toBeVisible();
-          await expect(
-            notice.getByRole('button', { name: 'View usage' })
-          ).toBeVisible();
+      for (const theme of usage.level === 'ok' ? ['dark'] : THEMES) {
+        await open(
+          page,
+          `${composer.query}&${usage.query}${theme === 'light' ? '&light' : ''}`
+        );
+        for (const width of widths(info.project.name)) {
+          await page.setViewportSize({ width, height: 800 });
+          const meter = page.getByRole('button', { name: usage.meter });
+          await expect(meter).toBeVisible();
+          await expect(meter).toHaveAttribute('data-usage-level', usage.level);
+          const notice = page.getByTestId('chat-usage-notice');
+          if (usage.level === 'ok') await expect(notice).toHaveCount(0);
+          else {
+            await expectOneLineNotice(page, usage);
+            // A desktop composer has room for the whole sentence.
+            if (info.project.name === 'desktop')
+              await expect(notice).toHaveAttribute('data-fit', 'full');
+          }
+          // The meter never pushes Send out of the composer.
+          await expectInside(page, 'Send');
+          await page.screenshot({
+            path: info.outputPath(
+              `usage-${usage.level}-${theme}-${composer.query || 'chat'}-${width}.png`
+            ),
+          });
         }
-        // The meter never pushes Send out of the composer.
-        await expectInside(page, 'Send');
-        await page.screenshot({
-          path: info.outputPath(
-            `usage-${usage.level}-${composer.query || 'chat'}-${width}.png`
-          ),
-        });
       }
     }
   });
@@ -136,24 +187,46 @@ for (const composer of COMPOSERS.slice(0, 2)) {
 
 // The new-conversation composer (Home and the Agents page; the phone's
 // floating accessory composer on touch) warns the same way.
-test('the new-conversation composer shows AI usage running low', async ({
+test('the new-conversation composer shows AI usage running low or out', async ({
   page,
 }, info) => {
-  test.setTimeout(90_000);
+  test.setTimeout(150_000);
   await page.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) =>
     route.fulfill({ status: 404, json: {} })
   );
   const touch = info.project.name !== 'desktop';
-  await page.goto(touch ? '/?compact&usage=low' : '/?usage=low');
-  const notice = page.getByTestId('chat-usage-notice');
-  await expect(notice).toBeVisible();
-  await expect(notice).toContainText('AI usage is running low');
-  // Touch shows the composer's controls once the editor has had focus.
-  await page.getByRole('textbox').first().click();
-  await expect(
-    page.getByRole('button', { name: /^AI usage: 85% of this month used/ })
-  ).toBeVisible();
-  await page.screenshot({
-    path: info.outputPath(`usage-low-new-chat-${info.project.name}.png`),
-  });
+  for (const usage of WARNINGS) {
+    for (const theme of THEMES) {
+      await page.goto(
+        `/?${touch ? 'compact&' : ''}${usage.query}${theme === 'light' ? '&light' : ''}`
+      );
+      await expectOneLineNotice(page, usage);
+      // Touch shows the composer's controls once the editor has had focus.
+      await page.getByRole('textbox').first().click();
+      await expect(
+        page.getByRole('button', { name: usage.meter })
+      ).toBeVisible();
+      await page.screenshot({
+        path: info.outputPath(
+          `usage-${usage.level}-${theme}-new-chat-${info.project.name}.png`
+        ),
+      });
+    }
+  }
+});
+
+// Narrower than any phone: the line still never wraps, giving up the
+// sentence and then View usage rather than a second line.
+test('the usage notice shortens instead of wrapping in a narrow composer', async ({
+  page,
+}) => {
+  await open(page, 'block&usage=low');
+  for (const width of [240, 200, 160]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expectOneLineNotice(page, WARNINGS[0]);
+  }
+  await expect(page.getByTestId('chat-usage-notice')).toHaveAttribute(
+    'data-fit',
+    /short/
+  );
 });

@@ -1,57 +1,111 @@
-import { formatLocale, t } from '@app/lib/i18n';
+import { t } from '@app/lib/i18n';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Button } from '@ui';
-import { Show } from 'solid-js';
-import { match } from 'ts-pattern';
-import { type ChatUsage, formatUsageReset } from '../core/chat-usage';
+import { createSignal, type JSX, Show } from 'solid-js';
+import type { ChatUsage } from '../core/chat-usage';
 
-function noticeText(usage: ChatUsage): string {
-  const date = formatUsageReset(usage.periodEnd, formatLocale());
-  if (usage.level === 'low')
-    return date ? t('aiUsage.low', { date }) : t('aiUsage.lowUndated');
-  return match(usage.outReason ?? 'resets')
-    .with('add-credits', () => t('aiUsage.outAddCredits'))
-    .with('payment-failed', () => t('aiUsage.outPaymentFailed'))
-    .with('resets', () =>
-      date ? t('aiUsage.outResets', { date }) : t('aiUsage.outUndated')
-    )
-    .exhaustive();
-}
+/** What the line shows: the sentence, its short form, then no link. */
+type NoticeFit = 'full' | 'short' | 'short-alone';
 
 /**
- * A line above an AI composer once AI usage runs low or out, so the user
- * hears before a reply stops midway, with a way to Settings › Usage to add
- * credits or change plan. Nothing while there is plenty left. `floating` sets
- * it on the chrome island, for a composer that floats over content.
+ * A plain line above an AI composer once AI usage runs low or out, so the
+ * user hears before a reply stops midway, with a way to Settings › Usage.
+ * Nothing while there is plenty left. It never wraps: where the sentence and
+ * View usage don't fit on one line it says `Low usage` / `Out of usage`, and
+ * where even that doesn't fit beside View usage it drops the link (Settings ›
+ * Usage stays one press away on the ring). It measures copies of both forms,
+ * so the choice follows the width it has and the language it is in.
  */
 export function ChatUsageNotice(props: {
   usage: ChatUsage;
   onOpen: () => void;
-  floating?: boolean;
 }) {
-  const line = () => (
-    <div
-      role="status"
-      data-testid="chat-usage-notice"
-      class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs"
-      classList={{
-        'px-1 pb-2': !props.floating,
-        'text-warning-ink': props.usage.level === 'low',
-        'text-failure-ink': props.usage.level === 'out',
-      }}
+  const [root, setRoot] = createSignal<HTMLDivElement>();
+  const [fullProbe, setFullProbe] = createSignal<HTMLDivElement>();
+  const [shortProbe, setShortProbe] = createSignal<HTMLDivElement>();
+  const [width, setWidth] = createSignal(0);
+  const [fullWidth, setFullWidth] = createSignal(0);
+  const [shortWidth, setShortWidth] = createSignal(0);
+  createResizeObserver(root, ({ width }) => setWidth(width));
+  createResizeObserver(fullProbe, ({ width }) => setFullWidth(width));
+  createResizeObserver(shortProbe, ({ width }) => setShortWidth(width));
+
+  const text = () =>
+    props.usage.level === 'out'
+      ? t('aiUsage.out')
+      : t('aiUsage.low', { percent: Math.round(props.usage.percent) });
+  const shortText = () =>
+    props.usage.level === 'out' ? t('aiUsage.outShort') : t('aiUsage.lowShort');
+  const fit = (): NoticeFit => {
+    // Before the first measurement, show the sentence rather than flicker.
+    if (width() === 0 || fullWidth() <= width()) return 'full';
+    if (shortWidth() <= width()) return 'short';
+    return 'short-alone';
+  };
+  const link = (probe?: boolean) => (
+    <Button
+      variant="link"
+      size="xs"
+      class="shrink-0"
+      tabIndex={probe ? -1 : undefined}
+      onClick={() => props.onOpen()}
     >
-      <span class="min-w-0">{noticeText(props.usage)}</span>
-      <Button variant="link" size="xs" onClick={() => props.onOpen()}>
-        {t('aiUsage.viewUsage')}
-      </Button>
+      {t('aiUsage.viewUsage')}
+    </Button>
+  );
+  const row = (
+    content: JSX.Element,
+    ref?: (element: HTMLDivElement) => void
+  ) => (
+    <div
+      ref={ref}
+      class="flex w-max flex-nowrap items-center gap-2 whitespace-nowrap"
+    >
+      {content}
     </div>
   );
+
   return (
     <Show when={props.usage.level !== 'ok'}>
-      <Show when={props.floating} fallback={line()}>
-        <div class="island mb-2 flex w-fit max-w-full items-center rounded-full py-1 pr-1 pl-3">
-          {line()}
+      <div
+        ref={setRoot}
+        role="status"
+        data-testid="chat-usage-notice"
+        data-fit={fit()}
+        class="relative flex min-w-0 items-center overflow-hidden whitespace-nowrap px-1 pb-2 text-xs"
+        classList={{
+          'text-warning-ink': props.usage.level === 'low',
+          'text-failure-ink': props.usage.level === 'out',
+        }}
+      >
+        <span class="min-w-0 truncate">
+          {fit() === 'full' ? text() : shortText()}
+        </span>
+        <Show when={fit() !== 'short-alone'}>
+          <span class="ml-2 flex shrink-0">{link()}</span>
+        </Show>
+        {/* Copies of both forms, measured to pick the one that fits. */}
+        <div
+          aria-hidden="true"
+          inert
+          class="pointer-events-none invisible absolute top-0 left-0 flex flex-col"
+        >
+          {row(
+            <>
+              <span>{text()}</span>
+              {link(true)}
+            </>,
+            setFullProbe
+          )}
+          {row(
+            <>
+              <span>{shortText()}</span>
+              {link(true)}
+            </>,
+            setShortProbe
+          )}
         </div>
-      </Show>
+      </div>
     </Show>
   );
 }

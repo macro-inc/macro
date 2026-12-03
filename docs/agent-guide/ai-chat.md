@@ -651,10 +651,11 @@ the shimmer.
   automatic reload on, below its monthly limit, usage never reads low) and
   failure-colored when usage is out. Its tooltip gives the percentage and the
   reset date; pressing it opens Settings → Usage. While usage is low or out,
-  a line above the composer says so with **View usage** (on the phone's
-  floating Agents composer, on a chrome island above it): out reads "until
-  <reset date>" on the free plan, "Add credits to keep going" on a paid plan,
-  and "A payment failed" when automatic reload's charge failed. Unlimited
+  a plain line above the composer (no pill or background, on the phone's
+  floating Agents composer too) says "You've used 85% of your monthly limit"
+  or "Out of AI credits", with **View usage**. It never wraps: where that
+  doesn't fit on one line it says **Low usage** or **Out of usage**, and drops
+  **View usage** only when even that doesn't fit beside it. Unlimited
   plans show neither. A session reads usage again when each reply ends.
 - The agent composer's **+ (Add)** menu offers **Add photos**, **Add files**,
   **Add from library** (`@` references), and **Use a skill** (`/`; sessions show

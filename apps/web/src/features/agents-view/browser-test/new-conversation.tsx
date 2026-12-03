@@ -1,5 +1,6 @@
 import '@app/index.css';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { CURSOR_BOT_PRINCIPAL_ID } from '@core/constant/cursorAgent';
@@ -125,6 +126,9 @@ function Fixture() {
 }
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
+// `?light` shows the light theme; otherwise the default dark one.
+if (new URLSearchParams(location.search).has('light'))
+  applyTheme('Macro Light');
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
 // EntityProvider installs the app's own client, so the profiles are seeded

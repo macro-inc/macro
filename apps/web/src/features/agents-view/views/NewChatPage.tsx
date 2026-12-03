@@ -853,7 +853,7 @@ export function NewChatPage(props: {
       when={!props.compact}
       fallback={
         <>
-          {usage.notice(true)}
+          {usage.notice()}
           {composer()}
         </>
       }

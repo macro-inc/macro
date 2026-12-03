@@ -95,26 +95,7 @@ describe('chatUsage', () => {
         auto_reload: { ...RELOAD, active: false, suspended: true },
         blocked_reason: 'overage_payment_failed',
       })
-    ).toMatchObject({ level: 'out', outReason: 'payment-failed' });
-  });
-
-  it('says what gets a paid user going again, and a free user waits for the reset', () => {
-    expect(
-      chatUsage({
-        ...SPENT,
-        remaining_cents: 0,
-        blocked_reason: 'allowance_exhausted',
-      })?.outReason
-    ).toBe('add-credits');
-    expect(
-      chatUsage({
-        ...SPENT,
-        tier: 'free',
-        remaining_cents: 0,
-        blocked_reason: 'free_allowance_exhausted',
-      })?.outReason
-    ).toBe('resets');
-    expect(chatUsage(snapshot)?.outReason).toBeUndefined();
+    ).toMatchObject({ level: 'out' });
   });
 
   it('is out when the gate blocks or nothing is left', () => {

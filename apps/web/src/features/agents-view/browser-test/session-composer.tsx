@@ -1,6 +1,7 @@
 import '@app/index.css';
 import { AgentInput } from '@app/features/block-agent/ui/AgentInput';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { ChannelDirectoryProvider } from '@core/context/channels';
@@ -126,6 +127,9 @@ function Fixture() {
 }
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
+// `?light` shows the light theme; otherwise the default dark one.
+if (new URLSearchParams(location.search).has('light'))
+  applyTheme('Macro Light');
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
 client.setDefaultOptions({ queries: { retry: false } });
