@@ -9,12 +9,17 @@
  */
 import { errorMessage } from '@macro-inc/muppet/core/error';
 import { z } from 'zod';
+import type { Trace } from '../../agent/trace.ts';
 import type { Ran } from '../../context/shell.ts';
 import type { Git } from './repository.ts';
 
 /** The name the agent's process serves its remote's git under (`/local/git`). */
 export const routeName = 'git';
 const runPath = 'run';
+/** The script's call (`scriptGit`) and the agent's run of it (`remoteHandler`): one trace, by traceparent. */
+const relaySpan = 'agent.git.relay';
+const traceparentHeader = 'traceparent';
+const runSpan = 'agent.git.remote';
 
 /** The git commands that reach the remote, and the options each may take. */
 const allowed: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -93,10 +98,12 @@ export const remoteHandler =
     git,
     remote,
     main,
+    trace,
   }: {
     readonly git: Git;
     readonly remote: string;
     readonly main: string;
+    readonly trace: Trace;
   }) =>
   async (request: Request): Promise<Response> => {
     const path = new URL(request.url).pathname.split('/').slice(3).join('/');
@@ -112,10 +119,23 @@ export const remoteHandler =
         ok: false,
         error: `not a git command: ${parsed.error.message}`,
       });
-    const refused = refusal(parsed.data.args, { remote, main });
-    if (refused !== undefined) return json(400, { ok: false, error: refused });
-    const ran = await git(parsed.data.args);
-    return json(200, { ok: true, ...ran });
+    const { args } = parsed.data;
+    return trace(
+      runSpan,
+      async (span) => {
+        span.set('agent.git.command', args[0] ?? '');
+        const refused = refusal(args, { remote, main });
+        if (refused !== undefined) {
+          span.fail?.('refused');
+          return json(400, { ok: false, error: refused });
+        }
+        const ran = await git(args);
+        span.set('agent.git.exit_code', ran.code);
+        if (ran.code !== 0) span.fail?.('git-failed');
+        return json(200, { ok: true, ...ran });
+      },
+      request.headers.get(traceparentHeader) ?? undefined
+    );
   };
 
 /**
@@ -129,6 +149,7 @@ export const scriptGit = ({
   relay,
   keyHeader,
   send,
+  trace,
 }: {
   /** Git in this process: everything that stays in the checkout. */
   readonly local: Git;
@@ -139,6 +160,7 @@ export const scriptGit = ({
   /** The header the relay's capability travels in. */
   readonly keyHeader: string;
   readonly send: (request: Request) => Promise<Response>;
+  readonly trace: Trace;
 }): Git => {
   // Failed as git fails, so the callers' own handling of a failed fetch or
   // push (retry on the next commit, refuse a landing) applies.
@@ -147,18 +169,36 @@ export const scriptGit = ({
     stdout: '',
     stderr: `fatal: ${why}\n`,
   });
-  const ask = async (args: readonly string[]): Promise<Response> => {
+  const ask = async (
+    args: readonly string[],
+    parent: string | undefined
+  ): Promise<Response> => {
     const { url, token } = await relay();
     return send(
       new Request(`${url}/local/${routeName}/${runPath}`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', [keyHeader]: token },
+        headers: {
+          'content-type': 'application/json',
+          [keyHeader]: token,
+          ...(parent === undefined ? {} : { [traceparentHeader]: parent }),
+        },
         body: JSON.stringify({ args }),
       })
     );
   };
-  const forward = async (args: readonly string[]): Promise<Ran> => {
-    const response = await ask(args).catch((error: unknown) => error);
+  const forward = (args: readonly string[]): Promise<Ran> =>
+    trace(relaySpan, async (span) => {
+      span.set('agent.git.command', args[0] ?? '');
+      const ran = await answered(args, span.traceparent());
+      span.set('agent.git.exit_code', ran.code);
+      if (ran.code !== 0) span.fail?.('git-failed');
+      return ran;
+    });
+  const answered = async (
+    args: readonly string[],
+    parent: string | undefined
+  ): Promise<Ran> => {
+    const response = await ask(args, parent).catch((error: unknown) => error);
     if (!(response instanceof Response))
       return failed(
         `can't reach your agent's process for git ${args[0]}: ${errorMessage(response)}`

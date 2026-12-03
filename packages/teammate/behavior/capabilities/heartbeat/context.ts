@@ -130,10 +130,16 @@ export const gitOf = (base: Base): Git => {
       relay: base.relay,
       keyHeader,
       send: (request) => fetch(request),
+      trace: base.trace,
     });
   side.serve(
     routeName,
-    remoteHandler({ git: local, remote: settings.remote, main: settings.main })
+    remoteHandler({
+      git: local,
+      remote: settings.remote,
+      main: settings.main,
+      trace: base.trace,
+    })
   );
   return local;
 };

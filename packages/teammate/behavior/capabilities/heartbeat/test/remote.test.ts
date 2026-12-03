@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
+import { passthrough } from '../../../agent/trace.ts';
 import { push } from '../../git/git.ts';
 import { reachesRemote, refusal, remoteHandler, scriptGit } from '../remote.ts';
 import type { Git } from '../repository.ts';
@@ -34,12 +35,13 @@ const sandboxed =
 
 /** A script's git wired straight to the agent's handler, as the relay would. */
 const wired = (local: Git, agent: Git) => {
-  const handler = remoteHandler({ git: agent, ...places });
+  const handler = remoteHandler({ git: agent, ...places, trace: passthrough });
   const seen: { readonly url: string; readonly key: string | null }[] = [];
   const git = scriptGit({
     local,
     relay: async () => ({ url: 'http://relay', token: 'secret' }),
     keyHeader,
+    trace: passthrough,
     send: async (request) => {
       seen.push({ url: request.url, key: request.headers.get(keyHeader) });
       return handler(request);
@@ -125,6 +127,7 @@ test("what the agent's process won't run, or a relay that doesn't answer, fails 
     local: sandboxed(box),
     relay: async () => ({ url: 'http://relay', token: 'secret' }),
     keyHeader,
+    trace: passthrough,
     send: async () => {
       throw new Error('connection refused');
     },
@@ -200,6 +203,7 @@ test('the handler runs only what it would, by POST, at its one route', async () 
       return { code: 0, stdout: '', stderr: '' };
     },
     ...places,
+    trace: passthrough,
   });
   const post = async (path: string, body: unknown) => {
     const response = await handler(
