@@ -41,8 +41,8 @@ fn stored(instant: DateTime<Utc>) -> DateTime<Utc> {
     instant.trunc_subsecs(STORED_PRECISION)
 }
 
-/// How far ahead of today an entry may be dated.
-const LATEST_ENTRY_MONTHS_AHEAD: Months = Months::new(12);
+/// How far ahead of today an entry may be dated, and a session may start.
+pub(crate) const LATEST_ENTRY_MONTHS_AHEAD: Months = Months::new(12);
 
 /// The earliest day an entry may be dated.
 pub fn earliest_entry_date() -> NaiveDate {
@@ -563,6 +563,9 @@ pub enum TimeTrackingError {
     /// The caller can see the entry but did not log it.
     #[error("only the person who logged this time can change or delete it")]
     NotAuthor,
+    /// The caller can see the task but this needs more access to it.
+    #[error("you do not have the access this needs on the task")]
+    Forbidden,
     /// The request breaks an entry or timer rule.
     #[error("{0}")]
     InvalidInput(String),
