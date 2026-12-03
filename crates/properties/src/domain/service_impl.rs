@@ -1033,6 +1033,7 @@ where
                 ))
             })?;
 
+        reject_company_deal_field(&property_definition)?;
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1154,6 +1155,7 @@ where
                     ))
                 })?;
 
+            reject_company_deal_field(&property_definition)?;
             if !property_definition.is_multi_select {
                 return Err(PropertiesErr::Validation(
                     "Option add/remove is only supported for multi-select properties".to_string(),
@@ -1221,6 +1223,7 @@ where
                 ))
             })?;
 
+        reject_company_deal_field(&property_definition)?;
         if !property_definition.is_multi_select {
             return Err(PropertiesErr::Validation(
                 "Option add/remove is only supported for multi-select properties".to_string(),

@@ -127,6 +127,46 @@ async fn remove_entity_property_option_refuses_a_companys_team_stage() {
 }
 
 #[tokio::test]
+async fn option_writes_refuse_a_companys_team_stage() {
+    let receipt = edit_receipt(COMPANY, EntityType::Company);
+    let service =
+        service_with_event_broker(repo_reading(team_stage()), RecordingEventBroker::default());
+    let error = service
+        .add_entity_property_option(&receipt, team_stage().id, Uuid::from_u128(0x52))
+        .await
+        .unwrap_err();
+    assert!(refused(error));
+
+    let service =
+        service_with_event_broker(repo_reading(team_stage()), RecordingEventBroker::default());
+    let error = service
+        .bulk_update_entity_property_options(
+            &receipt,
+            vec![crate::domain::model::EntityPropertyOptionUpdate {
+                property_definition_id: team_stage().id,
+                add_option_ids: vec![Uuid::from_u128(0x52)],
+                remove_option_ids: vec![],
+            }],
+        )
+        .await
+        .unwrap_err();
+    assert!(refused(error));
+
+    let service =
+        service_with_event_broker(repo_reading(team_stage()), RecordingEventBroker::default());
+    let error = service
+        .bulk_update_entities_property_options(
+            std::slice::from_ref(&receipt),
+            team_stage().id,
+            vec![Uuid::from_u128(0x52)],
+            vec![],
+        )
+        .await
+        .unwrap_err();
+    assert!(refused(error));
+}
+
+#[tokio::test]
 async fn removing_an_option_elsewhere_reads_no_definition() {
     let mut repo = MockPropertiesRepo::new();
     repo.expect_get_property_definition().times(0);
