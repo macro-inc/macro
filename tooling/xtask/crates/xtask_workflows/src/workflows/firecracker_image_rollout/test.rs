@@ -367,6 +367,14 @@ fn rejects_invalid_file_metadata_in_a_published_manifest() {
 }
 
 fn run_migrator(root: &Path, digest: Option<&str>) -> std::process::Output {
+    run_migrator_in(root, digest, &[])
+}
+
+fn run_migrator_in(
+    root: &Path,
+    digest: Option<&str>,
+    extra: &[(&str, &str)],
+) -> std::process::Output {
     let mut command = std::process::Command::new("bash");
     command
         .args([
@@ -399,6 +407,9 @@ fn run_migrator(root: &Path, digest: Option<&str>) -> std::process::Output {
     if let Some(digest) = digest {
         command.env("CLI_SHA256", digest);
     }
+    for (name, value) in extra {
+        command.env(name, value);
+    }
     command.output().expect("run the migrator script")
 }
 
@@ -428,8 +439,10 @@ fn the_migrator_rejects_a_missing_malformed_or_mismatched_digest() {
     }
 }
 
-#[test]
-fn the_migrator_runs_the_verified_cli_without_bucket_credentials() {
+/// A migrator fixture: `aws` answers the secret it was asked for and logs
+/// it, `image-upgrade` logs its arguments, and the build's manifest and the
+/// CLI's digest are in place.
+fn migrator_fixture() -> (tempfile::TempDir, String) {
     let temp = tempfile::tempdir().expect("fixture directory");
     stub(
         temp.path(),
@@ -439,6 +452,7 @@ case "$1" in
   s3) [[ "$2" == presign && -v AWS_ACCESS_KEY_ID && -v AWS_SECRET_ACCESS_KEY ]];
       echo 'https://example.invalid/image.zst' ;;
   secretsmanager) [[ ! -v AWS_ACCESS_KEY_ID && ! -v AWS_SECRET_ACCESS_KEY ]];
+                  printf '%s\n' "$*" >> "$STUB_BIN/aws.log"
                   echo 'postgres://example.invalid/test' ;;
   *) exit 1 ;;
 esac"#,
@@ -448,6 +462,7 @@ esac"#,
         "image-upgrade",
         r#"
 [[ ! -v AWS_ACCESS_KEY_ID && ! -v AWS_SECRET_ACCESS_KEY ]]
+printf '%s\n' "$*" >> "$STUB_BIN/cli.log"
 case "$1" in
   start) echo 'upgrade-id' ;;
   wait) echo 'rollout completed' ;;
@@ -465,7 +480,12 @@ esac"#,
     let digest = sha256_hex(&std::fs::read(&binary).expect("read binary fixture"));
     std::fs::set_permissions(binary, std::fs::Permissions::from_mode(0o644))
         .expect("strip the executable bit as artifact download does");
+    (temp, digest)
+}
 
+#[test]
+fn the_migrator_runs_the_verified_cli_without_bucket_credentials() {
+    let (temp, digest) = migrator_fixture();
     let output = run_migrator(temp.path(), Some(&digest));
     assert!(output.status.success(), "{output:?}");
     let stdout = String::from_utf8_lossy(&output.stdout);
@@ -524,4 +544,144 @@ fn the_image_is_built_only_after_the_teammate_checks_pass_at_its_commit() {
         })
         .expect("runs the teammate check");
     assert!(image_checkout < check);
+}
+
+#[test]
+fn the_migrator_rolls_out_to_the_environment_it_is_given() {
+    for environment in ["dev", "prod"] {
+        let (temp, digest) = migrator_fixture();
+        let output = run_migrator_in(temp.path(), Some(&digest), &[("ENVIRONMENT", environment)]);
+        assert!(output.status.success(), "{environment}: {output:?}");
+        let aws = std::fs::read_to_string(temp.path().join("aws.log")).expect("aws log");
+        assert!(
+            aws.contains(&format!("--secret-id macro-db-{environment} ")),
+            "{environment}: {aws}"
+        );
+        let cli = std::fs::read_to_string(temp.path().join("cli.log")).expect("cli log");
+        let calls: Vec<&str> = cli.lines().collect();
+        assert_eq!(calls.len(), 2, "{cli}");
+        assert!(calls[0].starts_with(&format!("start --environment {environment} ")));
+        assert!(calls[1].starts_with(&format!("wait --environment {environment} ")));
+        assert!(
+            calls[0].contains("--computers 00000000-0000-0000-0000-000000000001 "),
+            "{cli}"
+        );
+    }
+}
+
+#[test]
+fn with_no_computers_the_migrator_records_an_upgrade_that_only_stages() {
+    let (temp, digest) = migrator_fixture();
+    let output = run_migrator_in(
+        temp.path(),
+        Some(&digest),
+        &[("ENVIRONMENT", "prod"), ("COMPUTERS", "")],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let cli = std::fs::read_to_string(temp.path().join("cli.log")).expect("cli log");
+    assert!(cli.starts_with("start --environment prod "), "{cli}");
+    assert!(!cli.contains("--computers"), "{cli}");
+    // Idle wait plus staging, and no computer's reconnect window.
+    assert!(cli.contains("--timeout-minutes 90"), "{cli}");
+}
+
+/// The validate script against a stand-in `git` that finds every commit on
+/// `main`.
+fn run_validate(extra: &[(&str, &str)]) -> std::process::Output {
+    let temp = tempfile::tempdir().expect("fixture directory");
+    stub(
+        temp.path(),
+        "git",
+        r#"[ "$1 $2" != "rev-parse --is-shallow-repository" ] || echo false"#,
+    );
+    let mut command = std::process::Command::new("bash");
+    command
+        .args([
+            "-c",
+            "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
+        ])
+        .env_remove("BASH_ENV")
+        .env("STUB_BIN", temp.path())
+        .env(
+            "STUB_SCRIPT",
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("src/workflows/scripts/firecracker_image_rollout_validate.sh"),
+        )
+        .env("ENVIRONMENT", "dev")
+        .env("IMAGE_VERSION", VERSION)
+        .env("SOURCE_SHA", SOURCE_SHA)
+        .env("COMPUTERS", "00000000-0000-0000-0000-000000000001")
+        .env("BATCH_SIZE", "1")
+        .env("IDLE_WAIT_MINUTES", "30")
+        .env("RECONNECT_TIMEOUT_MINUTES", "10");
+    for (name, value) in extra {
+        command.env(name, value);
+    }
+    command.output().expect("run the validate script")
+}
+
+#[test]
+fn validate_takes_dev_and_prod_alike_and_no_computers() {
+    for environment in ["dev", "prod"] {
+        for computers in ["00000000-0000-0000-0000-000000000001", ""] {
+            let output = run_validate(&[("ENVIRONMENT", environment), ("COMPUTERS", computers)]);
+            assert!(
+                output.status.success(),
+                "{environment} {computers:?}: {output:?}"
+            );
+        }
+    }
+    let output = run_validate(&[("ENVIRONMENT", "staging")]);
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stdout).contains("environment must be dev or prod"),
+        "{output:?}"
+    );
+    let output = run_validate(&[("COMPUTERS", "not-a-computer")]);
+    assert!(!output.status.success(), "{output:?}");
+}
+
+#[test]
+fn every_environment_runs_the_same_jobs_and_the_roll_out_binds_its_github_environment() {
+    let yaml = super::firecracker_image_rollout()
+        .to_string()
+        .expect("render rollout workflow");
+    let workflow: serde_yaml::Value = serde_yaml::from_str(&yaml).expect("parse rollout workflow");
+    let input = &workflow["on"]["workflow_dispatch"]["inputs"]["environment"];
+    let options: Vec<&str> = input["options"]
+        .as_sequence()
+        .expect("environment options")
+        .iter()
+        .map(|option| option.as_str().expect("option"))
+        .collect();
+    assert_eq!(options, ["dev", "prod"]);
+    assert_eq!(
+        workflow["on"]["workflow_dispatch"]["inputs"]["computers"]["required"].as_bool(),
+        Some(false)
+    );
+
+    let jobs = workflow["jobs"].as_mapping().expect("jobs");
+    for (name, job) in jobs {
+        // No job is skipped or chosen by environment.
+        assert!(job.get("if").is_none(), "{name:?} has a condition");
+        let bound = job["environment"]["name"].as_str();
+        if name.as_str() == Some("roll-out") {
+            assert_eq!(bound, Some("${{ inputs.environment }}"));
+        } else {
+            assert_eq!(bound, None, "{name:?} binds an environment");
+        }
+    }
+    // The teammate checks gate the build whatever the environment.
+    let needs: Vec<&str> = workflow["jobs"]["build"]["needs"]
+        .as_sequence()
+        .expect("build needs")
+        .iter()
+        .map(|job| job.as_str().expect("job name"))
+        .collect();
+    assert_eq!(needs, ["validate", "check-teammate"]);
+    assert!(!yaml.contains("macro-db-dev"), "a hard-coded dev database");
+    assert!(
+        !yaml.contains("--environment dev"),
+        "a hard-coded dev CLI flag"
+    );
 }

@@ -8,7 +8,7 @@ fail() {
   exit 1
 }
 
-[ "$ENVIRONMENT" = "dev" ] || fail "environment must be dev"
+[[ "$ENVIRONMENT" =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod"
 bin="$CLI_DIR/image-upgrade"
 [[ ${CLI_SHA256:-} =~ ^[0-9a-f]{64}$ ]] || fail "the rollout CLI checksum is missing or invalid"
 printf '%s  %s\n' "$CLI_SHA256" "$bin" | sha256sum --check --strict - \
@@ -53,26 +53,32 @@ jq -n --arg image "$IMAGE_VERSION" --argjson sources "$sources" \
 # The migrator's own credentials read the database URL; the image bucket's
 # keys are not needed for it.
 database_url=$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
-  aws secretsmanager get-secret-value --secret-id macro-db-dev --query SecretString --output text)
+  aws secretsmanager get-secret-value --secret-id "macro-db-$ENVIRONMENT" --query SecretString --output text)
 if [[ "$database_url" != *"sslmode="* ]]; then
   if [[ "$database_url" == *"?"* ]]; then database_url="$database_url&sslmode=require"; else database_url="$database_url?sslmode=require"; fi
 fi
 echo "::add-mask::$database_url"
 printf '%s' "$database_url" >"$secrets/database.url"
 
+# No computers: the upgrade only stages the image and its goldens.
+computers=()
+count=0
+if [ -n "$COMPUTERS" ]; then
+  computers=(--computers "$COMPUTERS")
+  count=$(tr ',' '\n' <<<"$COMPUTERS" | wc -l)
+fi
 upgrade_id=$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
-  "$bin" start --environment dev --database-url-file "$secrets/database.url" \
-  --manifest "$secrets/manifest.json" --computers "$COMPUTERS" --batch-size "$BATCH_SIZE" \
+  "$bin" start --environment "$ENVIRONMENT" --database-url-file "$secrets/database.url" \
+  --manifest "$secrets/manifest.json" "${computers[@]}" --batch-size "$BATCH_SIZE" \
   --idle-wait-minutes "$IDLE_WAIT_MINUTES" --reconnect-timeout-minutes "$RECONNECT_TIMEOUT_MINUTES" \
   --created-by "$RUN_URL")
 echo "upgrade $upgrade_id recorded"
 
 # Idle wait, plus per computer a replacement and a reconnect window, plus
 # staging; the control plane carries on if this job stops waiting.
-count=$(tr ',' '\n' <<<"$COMPUTERS" | wc -l)
 timeout=$((IDLE_WAIT_MINUTES + 60 + count * (RECONNECT_TIMEOUT_MINUTES + 5)))
 # Under the job's 360 minutes, so the cleanup above runs.
 if [ "$timeout" -gt 300 ]; then timeout=300; fi
 env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
-  "$bin" wait --environment dev --database-url-file "$secrets/database.url" \
+  "$bin" wait --environment "$ENVIRONMENT" --database-url-file "$secrets/database.url" \
   --upgrade-id "$upgrade_id" --timeout-minutes "$timeout" | tee -a "$GITHUB_STEP_SUMMARY"

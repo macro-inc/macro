@@ -29,6 +29,14 @@ to YAML, plus the files derived from them (`checks.lock`,
   commit and publishes an immutable bundle from the selected `main` commit on
   Namespace. The in-VPC migrator verifies the CLI's SHA-256 and submits one dev
   computer request using the image rollout's bucket and database credentials.
+- `firecracker_image_rollout.rs` rolls an agent image out to `dev` or `prod`
+  through the same jobs: the environment is data (the `macro-db-<env>`
+  secret and the GitHub environment the roll-out job binds, whose required
+  reviewers gate prod), and the image bucket is shared, so a version built
+  for dev is reused for prod. Before the first prod run the `prod` GitHub
+  environment needs a required reviewer, and prod needs a harness with the
+  upgrade pass and an admitting host
+  (`docs/runbooks/firecracker-computers-rollout.md`).
 - `main_tests.rs` runs the test suites after pushes to `main`: it calls
   `web_app_tests.rs` and `cloud_storage_tests.rs`, which reuse the jobs of the
   PR checks `web_app_check_main.rs` and `code_check_cloud_storage.rs`, over

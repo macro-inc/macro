@@ -1,7 +1,11 @@
 //! `Firecracker image rollout` — rolls a new guest image onto chosen running
 //! Firecracker computers (`hosted_runtimes::domain::image_upgrade`), by hand
-//! (`workflow_dispatch`). Development only: `environment` accepts only `dev`,
-//! checked before anything else runs.
+//! (`workflow_dispatch`). Dev and prod run the same jobs and scripts; the
+//! environment is data: the database secret `macro-db-<environment>` the
+//! migrator reads, and the GitHub environment `roll out` binds, whose
+//! protection rules (required reviewers) gate a rollout before it touches
+//! that environment. The image files live in one bucket for every
+//! environment, so a version tested on dev rolls out to prod unchanged.
 //!
 //! 1. `validate`: the inputs. The image version is immutable
 //!    (`<name>/<YYYY-MM-DD><letter>`, never a branch or `latest`), built from a
@@ -15,17 +19,19 @@
 //!    and record its checksum. Build `.#macro-box-firecracker` at the image
 //!    commit and publish the compressed files and digests to the cache bucket.
 //!    Reuse the manifest for an already published version from that commit.
+//!    Neither this nor the checks depend on the environment.
 //! 4. `roll out`: on the in-VPC migrator runner, with the environment's
 //!    database URL, verify the binary, presign the files, record the upgrade
 //!    through `hosted_runtimes`' `image-upgrade`, then wait for it. The control
 //!    plane's upgrade pass stages the image on the hosts, moves idle computers
 //!    `batch_size` at a time, and rolls a computer back (pausing the upgrade)
-//!    when macrod does not come back.
+//!    when macrod does not come back. With no computers named, it only stages
+//!    the image and builds its goldens on every admitting host.
 
 use gh_workflow::expr::typed::{JobHandle, JobOutput, StepHandle, StepOutput, Str, github, input};
 use gh_workflow::{
-    Concurrency, Env, Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowDispatch,
-    WorkflowInput,
+    Concurrency, Env, Environment, Event, Job, Level, Permissions, Run, Step, Workflow,
+    WorkflowDispatch, WorkflowInput,
 };
 
 use crate::workflows::actions::{ActionsCheckout, ActionsDownloadArtifact};
@@ -76,8 +82,8 @@ pub fn firecracker_image_rollout() -> Workflow {
             WorkflowDispatch::default()
                 .add_input(
                     "environment",
-                    WorkflowInput::choice(["dev"])
-                        .description("Where to roll out; dev only")
+                    WorkflowInput::choice(["dev", "prod"])
+                        .description("Where to roll out")
                         .required(true),
                 )
                 .add_input(
@@ -95,8 +101,12 @@ pub fn firecracker_image_rollout() -> Workflow {
                 .add_input(
                     "computers",
                     WorkflowInput::string()
-                        .description("Computer ids, comma-separated, in the order they move")
-                        .required(true),
+                        .description(
+                            "Computer ids, comma-separated, in the order they move; \
+                             empty stages the image and its goldens only",
+                        )
+                        .required(false)
+                        .default(""),
                 )
                 .add_input(
                     "batch_size",
@@ -270,6 +280,11 @@ fn roll_out() -> Job {
     Job::default()
         .name(format!("Roll out ({})", input::<Str>("environment")))
         .needs(vec![BUILD.to_string()])
+        // The environment's protection rules hold the rollout until they pass.
+        .environment(Environment {
+            name: input::<Str>("environment").to_string(),
+            url: None,
+        })
         .runs_on(runners::DB_MIGRATOR)
         .timeout_minutes(360u32)
         .add_env(("FILES_DIR", FILES_PATH.as_str()))

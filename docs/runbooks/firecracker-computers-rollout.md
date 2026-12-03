@@ -145,9 +145,10 @@ not shared across `zfs send`.
   there. Placement does not look at goldens.
 - **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
-  moves it: the **Firecracker image rollout** workflow (dev only for now;
-  inputs: the immutable version, the `main` commit it is built from, the
-  computer ids, batch size, idle wait and reconnect timeout). It refuses a
+  moves it: the **Firecracker image rollout** workflow (inputs: `dev` or
+  `prod`, the immutable version, the `main` commit it is built from, the
+  computer ids, batch size, idle wait and reconnect timeout; see
+  **Rolling out to an environment** below). It refuses a
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
@@ -174,6 +175,30 @@ not shared across `zfs send`.
   forced. Hibernated computers are skipped. Two hours after the idle
   deadline whatever is unfinished stops: waiting computers are skipped, and
   one still mid-upgrade is logged for an operator.
+- **Rolling out to an environment**: dev and prod run the same jobs and
+  scripts; the environment only picks the database secret
+  (`macro-db-<environment>` in Secrets Manager, read by the migrator's own
+  role) and the GitHub environment the roll-out job binds. Every
+  environment shares the one image bucket (`NIX_CACHE_URL`), so roll a
+  version out to dev first and then dispatch the same version and source
+  commit for prod: the build job reuses the published manifest, and prod
+  gets exactly the files dev ran. Leave `computers` empty to only stage
+  the image and build its goldens on every admitting host (a first rollout
+  before any computer exists); the run then succeeds once every admitting
+  host is ready. Before the first prod run:
+  - the GitHub environment `prod` requires a reviewer (repository settings;
+    the roll-out job waits for that approval before it touches prod). A
+    job creates an environment it names that does not exist yet, with no
+    protection, so set this up before dispatching;
+  - the `db-migrator` runner reads `macro-db-prod` with its own role (it
+    already runs prod releases' migrations); the bucket's presigned URLs
+    come from the same repository `AWS_ACCESS_KEY` / `AWS_SECRET_ACCESS_KEY`
+    as dev's;
+  - prod runs a harness that has the image upgrade pass (it runs in every
+    environment), and at least one registered, admitting production
+    Firecracker host can fetch the bucket's presigned URLs. With no
+    admitting host and no computers, a run stages nothing and still
+    succeeds.
 - **The image supplies the baseline runtime**: an agent teammate starts
   with the image's `macro-agent-runtime`. An eligible dev teammate can
   select a service-only bundle as described below. A harness deploy updates
