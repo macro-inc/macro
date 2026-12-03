@@ -20,7 +20,7 @@ async fn running_agent_computer(pool: &PgPool, repo: &PgComputerRepo) -> (Comput
     purchase.agent = Some(agent);
     let reservation = reserve(repo, purchase).await;
     let computer = repo
-        .convert_reservation(reservation.id, active(1), now())
+        .convert_reservation(reservation.id, now())
         .await
         .unwrap()
         .unwrap();
@@ -41,7 +41,7 @@ fn bundle(version: &str) -> RuntimeBundle {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let to = "c".repeat(40);
     let from = "a".repeat(40);
@@ -133,7 +133,7 @@ async fn progress_stamps_under_the_lease_pair_with_the_next_online_report(pool: 
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let older = repo
         .request_runtime_update(computer, &bundle(&"c".repeat(40)))
@@ -175,7 +175,7 @@ async fn a_newer_update_that_has_not_restarted_keeps_an_older_one_from_pairing(p
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_online_report_long_after_a_restart_is_not_its_return(pool: PgPool) {
-    let repo = PgComputerRepo::new(pool.clone(), policy());
+    let repo = PgComputerRepo::new(pool.clone());
     let (computer, microvm) = running_agent_computer(&pool, &repo).await;
     let update = repo
         .request_runtime_update(computer, &bundle(&"e".repeat(40)))

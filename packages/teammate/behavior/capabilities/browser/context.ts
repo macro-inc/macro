@@ -144,7 +144,6 @@ const makePorts = (base: Base): BrowserPorts => {
       return current;
     },
   };
-  const serve = base.serve;
   // The image may still be starting the browser (see desktop-ready.ts).
   const ready = () => waitForBrowser(config.endpoint);
   // Checked here too, so attaching is refused however a script reaches it.
@@ -163,7 +162,7 @@ const makePorts = (base: Base): BrowserPorts => {
     },
     driving,
   };
-  if (serve === undefined) {
+  if (base.side.kind === 'script') {
     // A script's (or a call's) process: the session is the agent's.
     const send = bridgeClient({
       relay: base.relay,
@@ -241,7 +240,7 @@ const makePorts = (base: Base): BrowserPorts => {
       },
       parent
     );
-  serve(routeName, bridgeHandler(guarded, save));
+  base.side.serve(routeName, bridgeHandler(guarded, save));
   return { ...shared, step: (action) => guarded(action), save };
 };
 

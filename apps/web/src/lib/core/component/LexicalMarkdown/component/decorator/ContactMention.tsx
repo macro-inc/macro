@@ -1,13 +1,22 @@
+import { crmMentionRecord } from '@app/features/crm/mention-record';
+import { findContactMentionRecord } from '@app/features/crm/record-adapter';
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { toast } from '@core/component/Toast/Toast';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { useNativeSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import BuildingIcon from '@icon/system/regular/buildings.svg';
 import UserIcon from '@icon/system/regular/user.svg';
-import type { ContactMentionDecoratorProps } from '@macro-inc/lexical-core';
+import {
+  type ContactMentionDecoratorProps,
+  contactMentionDisplayName,
+} from '@macro-inc/lexical-core';
 import { cn } from '@ui';
 import { COMMAND_PRIORITY_NORMAL, KEY_ENTER_COMMAND } from 'lexical';
 import { createSignal, Show, useContext } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { match } from 'ts-pattern';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { floatWithElement } from '../../directive/floatWithElement';
 import { autoRegister } from '../../plugins';
@@ -32,55 +41,46 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
   };
 
   const openContact = (e: MouseEvent | KeyboardEvent | null) => {
-    // The contactId is the email or @domain
-    const contactId = encodeURIComponent(props.emailOrDomain);
-    const inNewSplit = openInNewSplitForMention(e?.shiftKey, e != null);
-    openWithSplit(
-      { type: 'contact', id: contactId },
-      { preferNewSplit: inNewSplit }
-    );
+    const preferNewSplit = openInNewSplitForMention(e?.shiftKey, e != null);
+    const record = crmMentionRecord(props);
+    if (record) {
+      openWithSplit(record, { preferNewSplit });
+      return;
+    }
+    fireAndForget(openByAddress(preferNewSplit), 'contact-mention');
   };
 
-  const displayName = () => {
-    // For companies, show @domain
-    if (props.isCompany) {
-      return props.emailOrDomain;
+  const openByAddress = async (preferNewSplit: boolean) => {
+    const found = await findContactMentionRecord(props);
+    if (found.isErr()) {
+      toast.failure(
+        match(found.error)
+          .with({ kind: 'crm-access-denied' }, () => t('crm.accessDenied'))
+          .with({ kind: 'lookup-failed' }, () =>
+            t(
+              props.isCompany
+                ? 'crm.mentionCompanyLookupFailed'
+                : 'crm.mentionContactLookupFailed'
+            )
+          )
+          .exhaustive()
+      );
+      return;
     }
-
-    // For persons, format the name properly
-    let name = props.name.trim();
-
-    // Check if name is in "LastName, FirstName [MiddleInitial]" format
-    if (name.includes(',')) {
-      const parts = name.split(',').map((p) => p.trim());
-      if (parts.length === 2) {
-        const lastName = parts[0];
-        const firstAndMiddle = parts[1];
-
-        // Parse first name and middle initial
-        const nameParts = firstAndMiddle.split(/\s+/);
-        const firstName = nameParts[0];
-
-        // Handle middle initials (with or without periods)
-        const middleInitials = nameParts
-          .slice(1)
-          .filter((p) => p.length <= 2 || (p.length === 3 && p.endsWith('.')))
-          .map((p) => p.replace('.', ''))
-          .join(' ');
-
-        // Format as "FirstName [MiddleInitial] LastName"
-        name = middleInitials
-          ? `${firstName} ${middleInitials} ${lastName}`
-          : `${firstName} ${lastName}`;
-      }
+    if (!found.value) {
+      toast.failure(
+        t(
+          props.isCompany
+            ? 'crm.mentionCompanyNotFound'
+            : 'crm.mentionContactNotFound'
+        )
+      );
+      return;
     }
-
-    // Capitalize each word properly
-    return name
-      .split(/\s+/)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-      .join(' ');
+    openWithSplit(found.value, { preferNewSplit });
   };
+
+  const displayName = () => contactMentionDisplayName(props);
 
   if (editor) {
     autoRegister(
@@ -149,9 +149,11 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
               </Show>
               <div class="min-w-0 flex-1">
                 <div class="font-semibold wrap-anywhere">{props.name}</div>
-                <div class="text-sm text-ink-muted wrap-anywhere">
-                  {props.emailOrDomain}
-                </div>
+                <Show when={props.emailOrDomain}>
+                  <div class="text-sm text-ink-muted wrap-anywhere">
+                    {props.emailOrDomain}
+                  </div>
+                </Show>
               </div>
             </div>
             <div class="mt-2 text-xs text-ink-muted">

@@ -498,6 +498,19 @@ remain usable. Wait for named conversation buttons before selecting a session;
 the placeholders are decorative and cannot be focused. Reduced motion disables
 the shimmer.
 
+- On desktop the Agents sidebar lists the team's agent teammates in an
+  **Agents** section above the conversation lists (behind
+  `enable-agent-teammates`): each row shows the teammate's face with a status
+  badge (working, waiting on you, online, setting up, setup failed, offline,
+  no computer), its name, and its live status line while working or else the
+  newest DM line. The most recently active teammates lead; five show before
+  **N more**, and the sidebar search filters them by name. A row opens the
+  teammate's DM in the Agents main pane at `/app/agents/dm/<channelId>`, with
+  the teammate's right sidebar; in a narrow pane that link opens the channel
+  itself. **Invite agent** (`+`, for admins and owners) opens the agent
+  creator there. Backend-free regression:
+  `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
+
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
   Macro that covers that repository; connecting only Cursor does not grant Macro
@@ -1955,11 +1968,17 @@ When a Cursor run subscribes to something outside the conversation (a CI run,
 a pull request, a Slack thread, a Linear issue, a timer), Cursor feeds the
 event back as a prompt wrapped in `<system_notification …>`. The transcript
 renders that as a full-width event card, not a prompt bubble: a source header
-(e.g. **GitHub · CI checks**), a pass/fail pill when the event carries a
-`conclusion`, the summary line, and chips for the repository, branch, short
-commit and check count (repository and commit chips open GitHub). Attributes
-the card has no face for appear as `name: value` chips; the subscription id
-is hidden. The same tag renders as the same card anywhere internal markdown
+(e.g. **GitHub · CI checks**, or **GitHub · Pull request comment ·
+coderabbitai** naming the sender), a pass/fail pill when the event carries a
+`conclusion` (or a pull request `action` other than created), the body, and
+chips for the repository, branch, short commit, pull request (`#N`) and check
+count, plus **Open** for the event's or comment's link (repository, commit
+and pull request chips open GitHub). Cursor's escaped XML body is decoded; a
+GitHub body (a whole PR comment) renders as markdown, cleaned as the PR block
+cleans comments, and other sources' bodies stay plain text. A body more than
+60px past 240px starts collapsed to 240px behind **Show more**; opening a
+`<details>` inside it opens the card. Attributes the card has no face for appear as `name: value`
+chips; the subscription id is hidden. The same tag renders as the same card anywhere internal markdown
 is shown; a tag inside a code fence stays code. Text between notification
 blocks keeps the message in its author's prompt bubble. Card links accept
 only HTTP or HTTPS URLs; invalid repository links stay as plain chips and

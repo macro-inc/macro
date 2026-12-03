@@ -13,10 +13,10 @@ import {
 import { EmailThreadTitle } from '../components/email-thread-title';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
+import { isUnreadMessage } from '../core/thread-window';
 import {
   fetchOlderMessages,
   isTruncatedMiddleMessage,
-  isUnreadMessage,
   listNeedsOlderPage,
   threadMessageIsExpanded,
   truncatedMiddleCount,
@@ -51,7 +51,7 @@ export function MessageList(props: MessageListProps) {
     (a, b) => !!a && !!b && a === b
   );
   const hiddenCount = createMemo(() =>
-    truncatedMiddleCount(context.messages.list().length)
+    truncatedMiddleCount(context.messages.openedLength())
   );
   createEffect(() => {
     const list = context.messagesListRef();
@@ -174,7 +174,7 @@ export function MessageList(props: MessageListProps) {
                   !props.showMiddleMessages &&
                   isTruncatedMiddleMessage(
                     chronologicalIndex(),
-                    context.messages.list().length
+                    context.messages.openedLength()
                   )
                 );
               });
@@ -192,8 +192,7 @@ export function MessageList(props: MessageListProps) {
                 const messageId = message().db_id;
                 if (!messageId) return false;
                 return threadMessageIsExpanded({
-                  chronologicalIndex: chronologicalIndex(),
-                  listLength: context.messages.list().length,
+                  shownExpanded: context.messages.shownExpanded(message()),
                   expansionOverride:
                     context.messages.expandedBodyIds[messageId],
                   isUnread: isUnreadMessage(message()),

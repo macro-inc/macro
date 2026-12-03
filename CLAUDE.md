@@ -59,6 +59,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 | SQLx queries, migrations, DB tests, or cache errors | [Database development](docs/development/database.md) |
 | Reviewing a diff before a push: query cost, migration locks | `review` skill |
 | Web frontend | [Web agent guide](apps/web/AGENTS.md) |
+| Writing TypeScript unit tests (`.test.ts` / `.test.tsx`) | `writing-typescript-unit-tests` skill, [web testing rule](.agents/rules/web/testing.md) |
 | iOS App Store releases, breaking Tauri changes, native build floors | [iOS releases](apps/web/docs/ios-releases.md) |
 | Android Play releases from pull requests | [Android development](docs/development/android.md) |
 | Running CI on a pull request | [CI on pull requests](docs/development/ci.md), `run-ci` skill |
@@ -111,6 +112,7 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
 - Never `git stash`; it's shared across sessions.
 - Memory is context, not authority; verify against code.
 - Treat hosted dev data as real. `.cursor/*.sh` is Cursor Cloud only.
+- Use the repository's normal Cargo target and shared kache/sccache caches; never create private Cargo targets or large caches under `~/.cache`, and remove large temporary artifacts you create.
 - Use `\cd` instead of `cd`.
 
 ## Before handing off
@@ -136,7 +138,9 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
   and never instead of local checks. A PR is done only when `CI gate` passes on
   its latest commit.
 - Test the affected packages/services individually before committing. Use the
-  relevant guide for setup; there is no root `just test` recipe.
+  relevant guide for setup; there is no root `just test` recipe. PR CI runs
+  none of the web app, workspace Rust, functional or browser suites; they run
+  on `main` after the merge ([Main tests](docs/development/ci.md#main-tests)).
 - For code changes, run `just check` (format/lint/code rules scoped to changes).
   `just check full` adds TypeScript checking and Rust clippy; `just rust-check` is
   the workspace Rust type check. These checks do not replace tests.

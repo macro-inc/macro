@@ -32,6 +32,7 @@ impl BrainAuthenticator for OneAgent {
             Ok((key == AGENT_KEY).then(|| BrainCaller {
                 user_id: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
                 team_id: TEAM,
+                payer: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
             }))
         })
     }

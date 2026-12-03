@@ -1,0 +1,58 @@
+id: ts-test-no-internal-ui-mock
+snapshots:
+  ? |
+    vi.doMock('../views/AgentsView', () => ({ AgentsView: () => null }));
+  : labels:
+    - source: 'vi.doMock(''../views/AgentsView'', () => ({ AgentsView: () => null }))'
+      style: primary
+      start: 0
+      end: 68
+  ? |
+    vi.mock('../context/AgentSessionContext', () => ({ useAgentSession: vi.fn() }));
+  : labels:
+    - source: 'vi.mock(''../context/AgentSessionContext'', () => ({ useAgentSession: vi.fn() }))'
+      style: primary
+      start: 0
+      end: 79
+  ? |
+    vi.mock('../primitives/create-agent-route-target', () => ({ createAgentRouteTarget: vi.fn() }));
+  : labels:
+    - source: 'vi.mock(''../primitives/create-agent-route-target'', () => ({ createAgentRouteTarget: vi.fn() }))'
+      style: primary
+      start: 0
+      end: 95
+  ? |
+    vi.mock('@app/signal/splitLayout', () => ({ globalSplitManager: vi.fn() }));
+  : labels:
+    - source: 'vi.mock(''@app/signal/splitLayout'', () => ({ globalSplitManager: vi.fn() }))'
+      style: primary
+      start: 0
+      end: 75
+  ? |
+    vi.mock('@components/app/app-sidebar/sidebar', () => ({ navigateToSidebarView: vi.fn() }));
+  : labels:
+    - source: 'vi.mock(''@components/app/app-sidebar/sidebar'', () => ({ navigateToSidebarView: vi.fn() }))'
+      style: primary
+      start: 0
+      end: 90
+  ? |
+    vi.mock('@solidjs/router', () => ({ useSearchParams: () => [{}] }));
+  : labels:
+    - source: 'vi.mock(''@solidjs/router'', () => ({ useSearchParams: () => [{}] }))'
+      style: primary
+      start: 0
+      end: 67
+  ? |
+    vi.mock('@ui/components/Hotkey');
+  : labels:
+    - source: vi.mock('@ui/components/Hotkey')
+      style: primary
+      start: 0
+      end: 32
+  ? |
+    vi.mock('@ui/components/Hotkey', () => ({ Hotkey: () => null }));
+  : labels:
+    - source: 'vi.mock(''@ui/components/Hotkey'', () => ({ Hotkey: () => null }))'
+      style: primary
+      start: 0
+      end: 64

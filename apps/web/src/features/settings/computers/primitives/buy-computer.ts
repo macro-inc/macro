@@ -17,16 +17,13 @@ import { waitForProgress } from './wait-for-progress';
 
 /**
  * Where the Buy step is. A refusal keeps the dialog open with the name:
- * - `declined`: the card was refused; nothing was bought. Try again buys
- *   with a new purchase key.
  * - `no_room`: no host had room for the computer at `at`; nothing was
- *   charged. The offer is read again, and a newer one ends it.
+ *   set up. The offer is read again, and a newer one ends it.
  * - `failed`: any other failure, in the computer flow's words.
  */
 export type BuyComputerState =
   | { kind: 'choosing' }
   | { kind: 'buying' }
-  | { kind: 'declined' }
   | { kind: 'no_room'; at: number }
   | { kind: 'failed'; error: unknown };
 
@@ -45,8 +42,8 @@ async function readProgress(
 
 /**
  * Buy a computer and wait in the dialog, up to `PURCHASE_WAIT_MS`, until it
- * is up. One purchase key per dialog, replaced only after a declined card, so
- * a retry never pays twice.
+ * is up. One purchase key per dialog, so a retry never gets a second
+ * computer.
  */
 export function useBuyComputer(options: {
   onBought: (bought: BoughtComputer) => void;
@@ -77,11 +74,9 @@ export function useBuyComputer(options: {
         const refused = purchaseRefusalOf(error);
         span.setAttr('buy.outcome', refused ?? 'failed');
         if (disposed) return;
-        if (refused === 'PAYMENT_DECLINED') setPurchaseKey(crypto.randomUUID());
         setState(
           match(refused)
             .returnType<BuyComputerState>()
-            .with('PAYMENT_DECLINED', () => ({ kind: 'declined' }))
             .with('NO_ROOM', () => ({ kind: 'no_room', at: Date.now() }))
             .otherwise(() => ({ kind: 'failed', error }))
         );

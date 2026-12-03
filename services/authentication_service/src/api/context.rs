@@ -111,7 +111,6 @@ pub(crate) type AiBillingServiceType = ai_billing::domain::BillingServiceImpl<
 pub(crate) type StripePlanGatewayType = crate::outbound::subscription_plan::StripePlanGateway<
     teams::outbound::customer_repo::CustomerRepositoryImpl,
     teams::outbound::team_repo::TeamRepositoryImpl,
-    hosted_runtimes::outbound::pg::PgComputerRepo,
 >;
 
 pub(crate) type SubscriptionStatusServiceType =
@@ -190,10 +189,10 @@ pub(crate) type GithubLinkServiceType = GithubLinkServiceImpl<
 
 pub(crate) type EntityAccessServiceType = EntityAccessServiceImpl<PgAccessRepository>;
 
-/// Buys and manages Macro computers on team subscriptions.
+/// Gives paying teams Macro computers and manages them.
 pub(crate) type ComputerServiceType = hosted_runtimes::domain::service::ComputerService<
     hosted_runtimes::outbound::pg::PgComputerRepo,
-    crate::outbound::computer_billing::TeamComputerBilling<TeamsServiceType>,
+    crate::outbound::paid_plan::TeamPaidPlan<TeamsServiceType>,
     hosted_runtimes::domain::service::SystemClock,
     hosted_runtimes::outbound::pg::PgComputerRepo,
 >;
@@ -227,10 +226,9 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
     team_agents::outbound::agent_git_repos::AgentGitRepos,
     team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers<
         hosted_runtimes::outbound::pg::PgComputerRepo,
-        crate::outbound::computer_billing::TeamComputerBilling<TeamsServiceType>,
+        crate::outbound::paid_plan::TeamPaidPlan<TeamsServiceType>,
         hosted_runtimes::domain::service::SystemClock,
         hosted_runtimes::outbound::pg::PgComputerRepo,
-        hosted_runtimes::domain::ports::NoComps,
         hosted_runtimes::outbound::pg::PgComputerRepo,
     >,
     agent_credentials::rollout::PgAgentCreators,
@@ -241,6 +239,14 @@ pub(crate) type TeamAgentsServiceType = team_agents::domain::service::TeamAgentS
     >,
     crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
     crate::outbound::agent_connections::CognitionAgentConnections,
+>;
+
+/// What team admins see of an agent teammate: its mail and costs.
+pub(crate) type TeamAgentOversightType = team_agents::domain::oversight::AgentOversight<
+    team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    feature_flags::outbound::posthog::PostHogFeatureFlags,
+    crate::outbound::agent_mailboxes::EmailServiceAgentMailboxes,
+    crate::outbound::agent_model_costs::BillingAgentModelCosts<ai_billing::outbound::PgUsageReader>,
 >;
 
 pub(crate) type FavoritesServiceType = favorites::domain::service::FavoritesServiceImpl<
@@ -337,14 +343,14 @@ pub(crate) struct ApiContext {
     pub event_broker: AuthenticationEventBroker,
     /// The stripe price ids for each paid plan's seat
     pub stripe_prices: crate::api::user::stripe::StripePrices,
-    /// The Stripe prices Macro computers bill at.
-    pub computer_prices: crate::domain::computer_billing::ComputerPrices,
-    /// Buys and manages Macro computers; also runs their billing effects.
+    /// Gives paying teams Macro computers and manages them.
     pub computer_service: Arc<ComputerServiceType>,
     /// Stores verified Stripe events for the inbox's consumers to apply.
     pub stripe_inbox: Arc<StripeInboxType>,
     /// Invites and removes agent teammates, and issues their enrollments.
     pub team_agents_service: Arc<TeamAgentsServiceType>,
+    /// Team admins' read-only view of an agent teammate's mail and costs.
+    pub team_agent_oversight: Arc<TeamAgentOversightType>,
     /// AI allowances, credits, and overage
     pub ai_billing_service: Arc<AiBillingServiceType>,
     pub ai_payment_gateway: Arc<ai_billing::outbound::StripePaymentGateway>,

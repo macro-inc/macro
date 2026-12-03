@@ -92,10 +92,10 @@ before the next real prompt attempts to attach quiet events.
 Discovery uses bounded cursor pages so callers can
 advance past unavailable sessions. Quiet batches bind to the actual prompt action ID;
 notification-only turns record `PrompterKind::System` and no human authority,
-except a batch of only `app.connected` events after the owner's turn that
-offered those apps' connect buttons, which the harness records as `Program`
-for the owner (see
-`agent_harness`'s `continues_for_owner`).
+except a batch of only `app.connected` events whose connect buttons the
+owner's turns offered, with no one else's turn and no system turn since,
+which the harness records as `Program` for the owner (see `agent_harness`'s
+`continues_for_owner`).
 A prompt from a program (`ControlPrincipal::Program`, including a session
 created with a first prompt) or a routine's agent step, and a queued prompt a
 program rewrote, record `PrompterKind::Program`: the user's access, never the
@@ -203,6 +203,19 @@ skips the turn before any model call; unset or unreadable, summaries run.
 
 ## Gotchas
 
+- MCP credentials never enter the log. `Message`'s serialization applies
+  `agent_fold::domain::log::redact_stored_frame`, which storage and every reader
+  go through, and `LiveSessionLogWriter` also redacts the frame it holds. Older
+  rows are not rewritten; readers that serialize `Message` redact them. The
+  session's live server list (`attached_mcp_servers`) and the frame sent to the
+  runtime keep them. A new
+  server-to-runtime method is stored without params until it is added to
+  `STORED_WHOLE_METHODS` in that module; only add methods whose params hold no
+  credential.
+- The session actor scrubs current MCP HTTP/SSE header values from inbound log
+  frames before telemetry, handshake retention, and storage. Keep the machine's
+  server list current when replacing MCP servers; outbound frames still need
+  their configured headers.
 - Persist `AcpReady` through the fenced session log before opening or restoring
   a session on an already-initialized shared runtime; MCP and model-gateway
   credentials remain revoked while the durable status is disconnected.
@@ -228,6 +241,19 @@ skips the turn before any model call; unset or unreadable, summaries run.
   sets them.
   Whoever can view a session reads its origin: `AgentSessionResponse`, the SDK's
   `AgentSession.origin()`, and `ReadAgentSession`.
+  The row's `depth` counts the agent sessions between the session and the
+  first non-agent cause of its work: 0 when a person or a routine opened it,
+  the acting session's depth plus one when an agent did from a recorded
+  session, and 1 for an agent whose session was not recorded or a dispatch.
+  An agent teammate's account counts as an agent: a session it causes, or one
+  opened for it, is one deeper. The insert reads it from the acting session's
+  own row, so it cannot disagree with the chain. Only `agent_trigger`'s
+  teammate depth limit acts on it.
+  `SessionLineageRepo` (`domain/lineage.rs`) reads the other way:
+  `acting_session` gives a session's depth and its chain's root (from its own
+  origin, `TriggerOrigin::chain_root`, else its owner), so `agent_trigger` can
+  name it in `Lineage::Session`; `is_teammate` says whether an account is an
+  agent teammate's.
 - Where a session is shown is `agent_session.visibility` (`listed`,
   `unlisted`, `hidden`), set at creation and changed later only by warm
   claims and the DM-context backfill (`list_visibility.rs`).

@@ -141,7 +141,7 @@ export function createThreadReadAdapter(
     toggleUnread(false);
     setThreadMarkedRead(true);
     markSeenMutation.mutate(
-      { threadId: readThreadId },
+      { threadId: readThreadId, unread: true },
       {
         onSuccess: () => {
           toast.success('Marked as read', {

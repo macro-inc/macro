@@ -114,3 +114,71 @@ fn test_no_terms_errors() {
     let builder = CalendarEventQueryBuilder::new(vec![]).user_id("user123");
     assert!(builder.build_bool_query().is_err(), "terms are required");
 }
+
+#[test]
+fn organizers_alone_list_their_events_without_a_title_match() -> anyhow::Result<()> {
+    let builder = CalendarEventQueryBuilder::new(vec![])
+        .user_id("user123")
+        .organizer_emails(vec!["ana@example.com".to_string()])
+        .lists_organizers_alone();
+
+    let json = builder.build_bool_query()?.build().to_json();
+
+    assert!(
+        json["bool"]["must"].is_null(),
+        "no title clause without words: {json}"
+    );
+    let filter = json["bool"]["filter"].as_array().expect("filter array");
+    assert!(
+        filter.contains(&serde_json::json!({"terms": {"organizer_email": ["ana@example.com"]}})),
+        "the organizer still narrows: {filter:?}"
+    );
+    assert!(
+        filter.contains(&serde_json::json!({
+            "bool": {"minimum_should_match": 1, "should": [{"term": {"owner_id": "user123"}}]}
+        })),
+        "only events the caller can see: {filter:?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn listing_organizers_alone_still_needs_an_organizer_or_a_word() -> anyhow::Result<()> {
+    let without_organizer = CalendarEventQueryBuilder::new(vec![])
+        .user_id("user123")
+        .lists_organizers_alone();
+    assert!(
+        without_organizer.build_bool_query().is_err(),
+        "no word and no organizer lists nothing"
+    );
+
+    let with_word = CalendarEventQueryBuilder::new(vec!["standup".to_string()])
+        .user_id("user123")
+        .organizer_emails(vec!["ana@example.com".to_string()])
+        .lists_organizers_alone()
+        .build_bool_query()?
+        .build()
+        .to_json();
+    assert_eq!(
+        with_word["bool"]["must"].as_array().map(Vec::len),
+        Some(1),
+        "a word still matches the title: {with_word}"
+    );
+    Ok(())
+}
+
+#[test]
+fn organizers_are_matched_lowercased_as_they_are_indexed() -> anyhow::Result<()> {
+    let builder = CalendarEventQueryBuilder::new(vec!["standup".to_string()])
+        .user_id("user123")
+        .organizer_emails(vec!["Ana@Example.com".to_string()]);
+
+    let json = builder.build_bool_query()?.build().to_json();
+
+    let filter = json["bool"]["filter"].as_array().expect("filter array");
+    assert!(
+        filter.contains(&serde_json::json!({"terms": {"organizer_email": ["ana@example.com"]}})),
+        "{filter:?}"
+    );
+    Ok(())
+}

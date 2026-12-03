@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import CheckIcon from '@icon/system/regular/check.svg';
 import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
+import PlugsIcon from '@icon/system/regular/plugs.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import WaveformIcon from '@icon/system/regular/waveform.svg';
 import { Dropdown } from '@ui';
@@ -29,10 +30,6 @@ function MenuTrigger(props: { name: string }) {
       <DotsThreeIcon class="size-4" />
     </Dropdown.Trigger>
   );
-}
-
-function Divider() {
-  return <Dropdown.Separator class="my-1 border-t border-edge-divider" />;
 }
 
 /**
@@ -75,7 +72,11 @@ function Choice(props: {
   );
 }
 
-/** A person's seat plan, role, CRM access and Remove, behind their ⋯. */
+/**
+ * A person's seat plan, role, CRM access and Remove, behind their ⋯. Each
+ * section is a `Dropdown.Group`: the menu draws one divider between groups,
+ * so a section needs no separator of its own.
+ */
 export function TeamMemberMenu(props: TeamMemberMenuProps) {
   const choosePlan = (value: string) => {
     const option = seatPlanOptions(props.annual).find(
@@ -94,36 +95,31 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
       <Dropdown.Content class="min-w-60 max-w-80">
         <Show when={props.plan}>
           {(plan) => (
-            <>
-              <Dropdown.Group>
-                <Dropdown.GroupLabel>
-                  {t('teamMembers.plan')}
-                </Dropdown.GroupLabel>
-                <Dropdown.RadioGroup value={plan()} onChange={choosePlan}>
-                  <For each={seatPlanOptions(props.annual)}>
-                    {(option) => (
-                      <Choice
-                        value={option.value}
-                        label={option.label}
-                        description={option.description}
-                        disabled={props.planPending}
-                      />
-                    )}
-                  </For>
-                </Dropdown.RadioGroup>
-                <Show when={props.pendingDowngrade}>
-                  <Dropdown.Item
-                    disabled={props.planPending}
-                    onSelect={() => props.onPlanChange(plan())}
-                  >
-                    {t('teamMembers.keepPlan', {
-                      plan: seatPlanName(plan()),
-                    })}
-                  </Dropdown.Item>
-                </Show>
-              </Dropdown.Group>
-              <Divider />
-            </>
+            <Dropdown.Group>
+              <Dropdown.GroupLabel>{t('teamMembers.plan')}</Dropdown.GroupLabel>
+              <Dropdown.RadioGroup value={plan()} onChange={choosePlan}>
+                <For each={seatPlanOptions(props.annual)}>
+                  {(option) => (
+                    <Choice
+                      value={option.value}
+                      label={option.label}
+                      description={option.description}
+                      disabled={props.planPending}
+                    />
+                  )}
+                </For>
+              </Dropdown.RadioGroup>
+              <Show when={props.pendingDowngrade}>
+                <Dropdown.Item
+                  disabled={props.planPending}
+                  onSelect={() => props.onPlanChange(plan())}
+                >
+                  {t('teamMembers.keepPlan', {
+                    plan: seatPlanName(plan()),
+                  })}
+                </Dropdown.Item>
+              </Show>
+            </Dropdown.Group>
           )}
         </Show>
         <Dropdown.Group>
@@ -148,7 +144,6 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
           </Show>
         </Dropdown.Group>
         <Show when={props.manageCrm}>
-          <Divider />
           <Dropdown.Group>
             <Dropdown.CheckboxItem
               checked={props.crmAccess}
@@ -172,7 +167,6 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
             </Dropdown.CheckboxItem>
           </Dropdown.Group>
         </Show>
-        <Divider />
         <Dropdown.Group>
           <Dropdown.Item
             class="text-failure data-highlighted:bg-failure-bg"
@@ -191,20 +185,39 @@ export function TeamMemberMenu(props: TeamMemberMenuProps) {
   );
 }
 
-/** An agent teammate's Change voice, Clone brain and Remove, behind its ⋯. */
+/** An agent teammate's Change voice, Connections, Clone brain and Remove, behind its ⋯. */
 export function TeamAgentMenu(props: TeamAgentMenuProps): JSX.Element {
   return (
-    <Show when={props.onChangeVoice || props.cloneBrain || props.onRemove}>
+    <Show
+      when={
+        props.onChangeVoice ||
+        props.onConnections ||
+        props.cloneBrain ||
+        props.onRemove
+      }
+    >
       <Dropdown placement="bottom-end">
         <MenuTrigger name={props.name} />
         <Dropdown.Content class="min-w-48 max-w-80">
-          <Show when={props.onChangeVoice || props.cloneBrain}>
+          <Show
+            when={
+              props.onChangeVoice || props.onConnections || props.cloneBrain
+            }
+          >
             <Dropdown.Group>
               <Show when={props.onChangeVoice}>
                 {(changeVoice) => (
                   <Dropdown.Item onSelect={() => changeVoice()()}>
                     <WaveformIcon class="size-4" />
                     {t('teamAgents.changeVoice')}
+                  </Dropdown.Item>
+                )}
+              </Show>
+              <Show when={props.onConnections}>
+                {(connections) => (
+                  <Dropdown.Item onSelect={() => connections()()}>
+                    <PlugsIcon class="size-4" />
+                    {t('teamAgents.connections')}
                   </Dropdown.Item>
                 )}
               </Show>
@@ -215,20 +228,15 @@ export function TeamAgentMenu(props: TeamAgentMenuProps): JSX.Element {
           </Show>
           <Show when={props.onRemove}>
             {(remove) => (
-              <>
-                <Show when={props.onChangeVoice || props.cloneBrain}>
-                  <Divider />
-                </Show>
-                <Dropdown.Group>
-                  <Dropdown.Item
-                    class="text-failure data-highlighted:bg-failure-bg"
-                    onSelect={() => remove()()}
-                  >
-                    <TrashIcon class="size-4" />
-                    {t('teamAgents.remove')}
-                  </Dropdown.Item>
-                </Dropdown.Group>
-              </>
+              <Dropdown.Group>
+                <Dropdown.Item
+                  class="text-failure data-highlighted:bg-failure-bg"
+                  onSelect={() => remove()()}
+                >
+                  <TrashIcon class="size-4" />
+                  {t('teamAgents.remove')}
+                </Dropdown.Item>
+              </Dropdown.Group>
             )}
           </Show>
         </Dropdown.Content>

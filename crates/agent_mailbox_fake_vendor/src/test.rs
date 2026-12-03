@@ -5,7 +5,7 @@ use agent_mailbox::domain::models::{
     CreateMailbox, LocalPart, MessageDirection, MessagePage, OutgoingMessage, ReplyMessage,
 };
 use agent_mailbox::domain::ports::{MailProvider, ProviderError};
-use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple};
+use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
 
 const ADMIN_KEY: &str = "dse_fake_not_live";
 
@@ -15,7 +15,12 @@ async fn adapter_against(vendor: FakeVendor) -> (DeadSimple, String) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(axum::serve(listener, vendor.router()).into_future());
-    let adapter = DeadSimple::new(&base_url, ApiKey::new(ADMIN_KEY.to_owned())).unwrap();
+    let adapter = DeadSimple::new(
+        &base_url,
+        ApiKey::new(ADMIN_KEY.to_owned()),
+        MailboxOwner::of(macro_service_urls::macro_env::Environment::Local),
+    )
+    .unwrap();
     (adapter, base_url)
 }
 

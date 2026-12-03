@@ -208,6 +208,9 @@ use runtime_commands::consume_runtime_commands;
 struct AgentHarnessConsumerGroup;
 
 const RUNTIME_COMMAND_CONSUMER_ATTEMPTS: usize = 5;
+
+/// How often sessions waiting for a fan-out slot are woken.
+const FANOUT_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 /// Routine code programs the harness runs at once. Steps beyond it wait for a
 /// slot before their credential is minted, so they never queue in the executor.
 const ROUTINE_CODE_SLOTS: usize = 4;
@@ -929,6 +932,17 @@ pub async fn run() -> anyhow::Result<()> {
             sessions: session_repo.clone(),
             gate: owner_tool_gate.clone(),
             connector_tools: tool_context.connector_tool_context.clone(),
+        }),
+    );
+    // An agent teammate's scripts reach the apps its owner connected for it,
+    // through the same egress credential resolution and call budgets.
+    let teammate_apps = agent_code_mode::domain::teammate_apps::TeammateAppService::new(
+        Arc::new(code_mode::teammate_apps::TeamAgentTeammates(
+            team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(pool.clone()),
+        )),
+        Arc::new(code_mode::teammate_apps::AccountConnectedApps {
+            egress: Arc::clone(&egress),
+            connections: Arc::clone(&connectors_service),
         }),
     );
     // A running program's `macro.ui.open`: the prompting person's own tab,
@@ -1890,6 +1904,12 @@ pub async fn run() -> anyhow::Result<()> {
         // Kill switch for retrying idle releases that kept their session.
         .with_idle_release_flags(feature_flags.clone())
         .with_session_funding(session_funding)
+        .with_fanout(Arc::new(
+            agent_harness::outbound::fanout_slots::PgFanoutSlots::new(
+                pool.clone(),
+                agent_harness::domain::fanout::MAX_LIVE_FANOUT,
+            ),
+        ))
         .with_repositories(open_repositories)
         .with_warm_sessions(Arc::new(session_repo.clone()), tool_catalog),
     );
@@ -2374,6 +2394,12 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
+    let teammates = agent_code_mode::inbound::teammate_router::teammate_apps_router(
+        agent_code_mode::inbound::teammate_router::TeammateAppsRouterState::new(
+            teammate_apps,
+            MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        ),
+    );
     let sharing = agent_session::inbound::axum_router::sharing::agent_session_sharing_router(
         AgentSessionRouterState::new(
             agent_session::domain::sharing::SessionSharingService::new(session_repo.clone()),
@@ -2539,6 +2565,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_tool_approvals(tool_approval_answers)
             .with_app_connections(app_connections)
             .with_code_executions(code_executions)
+            .with_teammates(teammates)
             .with_notifications(notification_ingress)
             .with_operational_telemetry(operational_telemetry)
             .with_cognition(cognition_router)
@@ -2657,6 +2684,32 @@ pub async fn run() -> anyhow::Result<()> {
             inmem_live_agents: inmem_manager.live_agents(),
         },
     );
+
+    // Sessions in a teammate's chain that wait for a fan-out slot start as
+    // that teammate's running ones end their turns.
+    let fanout_cancel = tokio_util::sync::CancellationToken::new();
+    let fanout_tasks = tokio_util::task::TaskTracker::new();
+    let fanout_harness = harness.clone();
+    let fanout_stop = fanout_cancel.clone();
+    fanout_tasks.spawn(async move {
+        let mut ticker = tokio::time::interval(FANOUT_SWEEP_INTERVAL);
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            tokio::select! {
+                () = fanout_stop.cancelled() => break,
+                _ = ticker.tick() => {
+                    tokio::select! {
+                        () = fanout_stop.cancelled() => break,
+                        result = fanout_harness.wake_waiting_sessions() => {
+                            if let Err(error) = result {
+                                tracing::warn!(?error, "failed to wake sessions waiting for a fan-out slot");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
 
     let recovery_harness = harness.clone();
     let dm_recovery = tokio::spawn(async move {
@@ -2947,7 +3000,8 @@ pub async fn run() -> anyhow::Result<()> {
                                 | HarnessCommand::PresentTool { .. }
                                 | HarnessCommand::SessionStopped { .. }
                                 | HarnessCommand::Reattach
-                                | HarnessCommand::DrainNotifications => "agent_trigger.unexpected",
+                                | HarnessCommand::DrainNotifications
+                                | HarnessCommand::DispatchWaiting => "agent_trigger.unexpected",
                             };
                             tracing::Span::current().record("macro.event.type", event_type);
                             let execution_span = tracing::info_span!(
@@ -3045,6 +3099,9 @@ pub async fn run() -> anyhow::Result<()> {
     notification_cancel.cancel();
     notification_tasks.close();
     notification_tasks.wait().await;
+    fanout_cancel.cancel();
+    fanout_tasks.close();
+    fanout_tasks.wait().await;
     runtime_gauge_cancel.cancel();
     runtime_gauge_tasks.close();
     runtime_gauge_tasks.wait().await;

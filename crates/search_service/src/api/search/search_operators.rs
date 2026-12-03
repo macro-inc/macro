@@ -1,8 +1,9 @@
 //! Operators typed into any search that choose the kinds of item it reaches
 //! and narrow them: `type:task`, `status:in_progress`, `priority:high`,
 //! `assignee:me`, `author:ana@example.com`, `tag:finance`,
-//! `inbox:ana@example.com`, `in:#launch`, and in a search that reaches
-//! channels or calls, `from:me` and `in:launch`.
+//! `inbox:ana@example.com`, `in:#launch`, in a search that reaches channels,
+//! calls or calendar events, `from:me`, and in one that reaches channels or
+//! calls, `in:launch`.
 //!
 //! They are read before the email operators ([`super::email_operators`]),
 //! from the same terms, so the same typed text searches the same way from
@@ -17,7 +18,10 @@
 //! `type:` names the kinds outright; every other operator narrows the search
 //! to the kinds it applies to. `assignee:`, `author:` and `from:` take `me`,
 //! an address, or a person's name, which names the people it names in the
-//! caller's directory once the search has its turn.
+//! caller's directory once the search has its turn. On a calendar event,
+//! `from:` and `author:` name its organizer, by address: an address as
+//! typed, a person by their Macro address, and `me` by the address of each
+//! of the caller's own inboxes, as Mail's `from:me` reads it.
 
 use item_filters::ast::document::resolve_file_types;
 use item_filters::{CallFilters, CallStatus};
@@ -70,6 +74,11 @@ impl Kinds {
     const CALENDAR: Self = Self(1 << 7);
     const ALL: Self = Self(u8::MAX);
     const NONE: Self = Self(0);
+    /// The kinds that say who sent or organized them: `from:` reads only
+    /// where the search reaches one.
+    const WITH_SENDERS: Self = Self::CHANNELS.or(Self::CALLS).or(Self::CALENDAR);
+    /// The kinds `in:` names the channel of.
+    const IN_CHANNELS: Self = Self::CHANNELS.or(Self::CALLS);
     /// The kinds tags are indexed on: every kind but channels.
     const TAGGED: Self = Self(!Self::CHANNELS.0);
 
@@ -83,6 +92,28 @@ impl Kinds {
 
     const fn has(self, kinds: Self) -> bool {
         self.0 & kinds.0 != 0
+    }
+
+    /// The kinds `filters` search.
+    fn searched(filters: &SearchEntityFilters) -> Self {
+        [
+            (
+                filters.should_include_documents,
+                Self::DOCUMENTS.or(Self::TASKS),
+            ),
+            (filters.should_include_emails, Self::EMAIL),
+            (filters.should_include_channels, Self::CHANNELS),
+            (filters.should_include_call_records, Self::CALLS),
+            (filters.should_include_projects, Self::FOLDERS),
+            (
+                filters.should_include_chats || filters.should_include_agent_sessions,
+                Self::AGENTS,
+            ),
+            (filters.should_include_calendar_events, Self::CALENDAR),
+        ]
+        .into_iter()
+        .filter(|(searched, _)| *searched)
+        .fold(Self::NONE, |kinds, (_, kind)| kinds.or(kind))
     }
 
     /// The kind a lowercased `name` names: its name, its plural, the Search
@@ -227,11 +258,12 @@ impl Group {
                 (_, Value::Kind(kinds)) => *kinds,
                 (_, Value::FileKind(_)) => Kinds::DOCUMENTS,
                 (_, Value::CallStatus(_)) => Kinds::CALLS,
-                (Name::Author, _) => Kinds::DOCUMENTS.or(Kinds::TASKS),
+                (Name::Author, _) => Kinds::DOCUMENTS.or(Kinds::TASKS).or(Kinds::CALENDAR),
                 (Name::Status | Name::Priority | Name::Assignee, _) => Kinds::TASKS,
                 (Name::Tag, _) => Kinds::TAGGED,
                 (Name::Inbox, _) => Kinds::EMAIL,
-                (Name::Channel | Name::From, _) => Kinds::CHANNELS.or(Kinds::CALLS),
+                (Name::Channel, _) => Kinds::IN_CHANNELS,
+                (Name::From, _) => Kinds::WITH_SENDERS,
                 (Name::Type, _) => Kinds::NONE,
             })
         });
@@ -319,6 +351,36 @@ impl Group {
         ids
     }
 
+    /// Whether this operator names an event's organizer: `from:` and
+    /// `author:`, wherever the search reaches calendar events.
+    fn names_organizer(&self) -> bool {
+        matches!(self.name, Name::From | Name::Author)
+    }
+
+    fn names_me(&self) -> bool {
+        self.values.contains(&Value::Person(Person::Me))
+    }
+
+    /// The addresses this operator gives, lowercased.
+    fn addresses(&self) -> Vec<String> {
+        let mut addresses: Vec<String> = Vec::new();
+        for value in &self.values {
+            if let Value::Person(Person::User(user_id)) = value {
+                let address = user_address(user_id).to_string();
+                if !addresses.contains(&address) {
+                    addresses.push(address);
+                }
+            }
+        }
+        addresses
+    }
+
+    /// Whether the organizers this operator names are known only once the
+    /// caller's own addresses (`me`) or a person's name resolve.
+    fn organizers_resolve(&self) -> bool {
+        self.names_me() || self.names_people()
+    }
+
     /// The names of people this operator gives, lowercased.
     fn person_names(&self) -> impl Iterator<Item = &str> {
         self.values.iter().filter_map(|value| match value {
@@ -354,6 +416,11 @@ fn address(value: &str) -> Option<&str> {
     ))
     .parse(value);
     parsed.ok().map(|_| value)
+}
+
+/// The address of the person `user_id` names.
+fn user_address(user_id: &str) -> &str {
+    user_id.strip_prefix("macro|").unwrap_or(user_id)
 }
 
 /// The person a lowercased `value` names: `me`, an address, or a name
@@ -579,13 +646,14 @@ pub(in crate::api::search) struct SearchOperators {
     types: Option<Kinds>,
 }
 
-/// Reads the operators out of `terms`. `reaches_channels` says whether the
-/// request can reach channels or calls. `from:` and `in:` name senders and
-/// channels only while the other operators leave channels or calls to search
-/// too; otherwise they are Mail's, which the email operators read.
+/// Reads the operators out of `terms`. `reachable` is the kinds the request
+/// can reach. `from:` names senders and organizers only while the other
+/// operators leave channels, calls or calendar events to search too, and
+/// `in:` names channels only while they leave channels or calls; otherwise
+/// they are Mail's, which the email operators read.
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
-    reaches_channels: bool,
+    reachable: Kinds,
 ) -> SearchOperators {
     let entries = entries(terms);
     let types = entries
@@ -600,14 +668,14 @@ pub(in crate::api::search) fn read_search_operators(
         .filter_map(|entry| match entry {
             Entry::Operator(group)
                 if !matches!(group.name, Name::Type | Name::Channel | Name::From)
-                    && readable(group, false) =>
+                    && readable(group, Kinds::NONE) =>
             {
                 Some(narrowed_by(group, types))
             }
             _ => None,
         })
         .fold(types.unwrap_or(Kinds::ALL), Kinds::and);
-    let reads_channels = reaches_channels && narrowed.has(Kinds::CHANNELS.or(Kinds::CALLS));
+    let reached = narrowed.and(reachable);
 
     let mut read = SearchOperators {
         types,
@@ -617,7 +685,7 @@ pub(in crate::api::search) fn read_search_operators(
         match entry {
             Entry::Word(word) => read.terms.push(word),
             Entry::Folded(_) => {}
-            Entry::Operator(group) if readable(&group, reads_channels) => {
+            Entry::Operator(group) if readable(&group, reached) => {
                 read.operators += group.typed;
                 read.groups.push(group);
             }
@@ -636,11 +704,13 @@ fn narrowed_by(group: &Group, types: Option<Kinds>) -> Kinds {
     }
 }
 
-/// Whether `group` can apply. A call has one status, so two different call
-/// statuses joined by `OR` name no filter and stay words.
-fn readable(group: &Group, reads_channels: bool) -> bool {
+/// Whether `group` can apply where the search reaches the kinds `reached`.
+/// A call has one status, so two different call statuses joined by `OR`
+/// name no filter and stay words.
+fn readable(group: &Group, reached: Kinds) -> bool {
     match group.name {
-        Name::From | Name::Channel => reads_channels,
+        Name::From => reached.has(Kinds::WITH_SENDERS),
+        Name::Channel => reached.has(Kinds::IN_CHANNELS),
         Name::Status => group.call_statuses().len() <= 1,
         _ => true,
     }
@@ -684,6 +754,12 @@ impl SearchOperators {
         self.groups.iter().any(|group| group.name == Name::From)
     }
 
+    /// Whether a `from:` or an `author:` names an event's organizer, which
+    /// can list the events they organized with no word.
+    pub(in crate::api::search) fn names_organizer(&self) -> bool {
+        self.groups.iter().any(Group::names_organizer)
+    }
+
     /// Whether a `from:` or an `in:` without a `#` reaches email, which its
     /// conditions alone can search.
     pub(in crate::api::search) fn reaches_mail_alone(&self) -> bool {
@@ -700,19 +776,26 @@ impl SearchOperators {
         filters: &SearchEntityFilters,
     ) -> TypedNames {
         let mut names = self.names();
+        let events = filters.should_include_calendar_events;
         names.people = self
             .groups
             .iter()
             .filter(|group| match group.name {
                 Name::From => {
-                    filters.should_include_channels || filters.should_include_call_records
+                    filters.should_include_channels || filters.should_include_call_records || events
                 }
-                Name::Assignee | Name::Author => filters.should_include_documents,
+                Name::Author => filters.should_include_documents || events,
+                Name::Assignee => filters.should_include_documents,
                 _ => false,
             })
             .flat_map(Group::person_names)
             .map(str::to_string)
             .collect();
+        names.own_addresses = events
+            && self
+                .groups
+                .iter()
+                .any(|group| group.names_organizer() && group.names_me());
         names
     }
 
@@ -735,6 +818,7 @@ impl SearchOperators {
             inboxes: collect(Name::Inbox),
             channels: collect(Name::Channel),
             people,
+            own_addresses: false,
         }
     }
 }
@@ -816,9 +900,10 @@ fn property_filter(definition: Uuid, values: Vec<String>) -> PropertyFilterArg {
 
 /// Reads the operators out of a search's `terms` when its match type reads
 /// plain words, and applies those that need no lookup to `filters`: the
-/// kinds, task status, priority and assignees, authors, call status, and
-/// channel senders and call speakers. `user_id` is who `me` is. Returns the
-/// operators read, with the terms left, and the conditions they add.
+/// kinds, task status, priority and assignees, authors, call status,
+/// channel senders and call speakers, and event organizers named by address.
+/// `user_id` is who `me` is. Returns the operators read, with the terms
+/// left, and the conditions they add.
 pub(in crate::api::search) fn apply_search_operators(
     filters: &mut SearchEntityFilters,
     terms: Vec<String>,
@@ -833,8 +918,7 @@ pub(in crate::api::search) fn apply_search_operators(
         };
         return Ok((read, conditions));
     }
-    let reaches_channels = filters.should_include_channels || filters.should_include_call_records;
-    let read = read_search_operators(terms, reaches_channels);
+    let read = read_search_operators(terms, Kinds::searched(filters));
     if read.operators == 0 {
         return Ok((read, conditions));
     }
@@ -913,6 +997,14 @@ pub(in crate::api::search) fn apply_search_operators(
             Name::Type => apply_file_kinds(group, filters, &mut conditions)?,
             Name::Tag | Name::Inbox => {}
         }
+    }
+    // `me` and names narrow organizers once they resolve, in `apply_names`.
+    for group in read
+        .groups
+        .iter()
+        .filter(|group| group.names_organizer() && !group.organizers_resolve())
+    {
+        narrow_organizers(filters, &group.addresses());
     }
     Ok((read, conditions))
 }
@@ -1009,6 +1101,17 @@ fn narrow_senders(filters: &mut SearchEntityFilters, people: &[String]) {
     }
 }
 
+/// The calendar events organized from one of `addresses`, as `from:` and
+/// `author:` name them. An event has one organizer, so two such operators
+/// keep only the addresses both name.
+fn narrow_organizers(filters: &mut SearchEntityFilters, addresses: &[String]) {
+    if filters.should_include_calendar_events
+        && !narrow_ids(&mut filters.calendar_event_filters.organizers, addresses)
+    {
+        filters.should_include_calendar_events = false;
+    }
+}
+
 /// The mail a `from:` of one person reaches: from that address, or a sender
 /// that name names, as Mail's `from:` reads them (so a name finds external
 /// senders too), or for `me` from one of the caller's own inboxes.
@@ -1022,10 +1125,7 @@ fn apply_mail_sender(
             conditions.from_me = Some(true);
             return;
         }
-        [Value::Person(Person::User(user_id))] => user_id
-            .strip_prefix("macro|")
-            .unwrap_or(user_id)
-            .to_string(),
+        [Value::Person(Person::User(user_id))] => user_address(user_id).to_string(),
         [Value::Person(Person::Named(name))] => name.clone(),
         _ => return,
     };
@@ -1073,9 +1173,11 @@ impl TagFilter {
 /// people it names, beside any `me` (`user_id`) or address the same
 /// operator gives: assignees come back as a property filter, authors narrow
 /// the documents' owners, and senders the channel messages and call
-/// segments. A name that reaches nothing leaves out the kinds its operator
-/// narrows, as a `label:` naming nothing does, so no kind the operators kept
-/// can match; mail keeps Mail's own match of a sender's name.
+/// segments. A `from:` or `author:` with `me` or a name narrows calendar
+/// events to those organized from the caller's own inbox addresses or the
+/// people's addresses. A name that reaches nothing leaves out the kinds its
+/// operator narrows, as a `label:` naming nothing does, so no kind the
+/// operators kept can match; mail keeps Mail's own match of a sender's name.
 pub(in crate::api::search) fn apply_names(
     read: &SearchOperators,
     named: &NamedIds,
@@ -1104,6 +1206,29 @@ pub(in crate::api::search) fn apply_names(
             Name::From => narrow_senders(filters, &people),
             _ => {}
         }
+    }
+
+    for group in read
+        .groups
+        .iter()
+        .filter(|group| group.names_organizer() && group.organizers_resolve())
+    {
+        let mut organizers = group.addresses();
+        let own = if group.names_me() {
+            named.own_addresses()
+        } else {
+            &[]
+        };
+        let people = group
+            .person_names()
+            .flat_map(|name| named.people(name))
+            .map(|id| user_address(id));
+        for address in own.iter().map(String::as_str).chain(people) {
+            if !organizers.iter().any(|known| known == address) {
+                organizers.push(address.to_string());
+            }
+        }
+        narrow_organizers(filters, &organizers);
     }
 
     for group in read.groups_named(Name::Tag) {
@@ -1154,13 +1279,15 @@ pub(in crate::api::search) fn apply_names(
 }
 
 /// Whether `filters` still reach a kind whose search needs a word to
-/// match: every kind but email, which its operators can search alone, and
+/// match: every kind but email, which its operators can search alone,
 /// channels and calls when `lists_senders`, since a sender lists what they
-/// sent or said there.
+/// sent or said there, and calendar events when `lists_organizers`, since an
+/// organizer lists the events they organized.
 pub(in crate::api::search) fn reaches_beyond_email(
     filters: &SearchEntityFilters,
     include_crm: bool,
     lists_senders: bool,
+    lists_organizers: bool,
 ) -> bool {
     include_crm
         || filters.should_include_agent_sessions
@@ -1169,5 +1296,5 @@ pub(in crate::api::search) fn reaches_beyond_email(
         || (filters.should_include_channels && !lists_senders)
         || filters.should_include_projects
         || (filters.should_include_call_records && !lists_senders)
-        || filters.should_include_calendar_events
+        || (filters.should_include_calendar_events && !lists_organizers)
 }

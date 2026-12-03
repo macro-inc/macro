@@ -13,14 +13,14 @@ memory).
 
 | Piece | Where | What it does |
 | --- | --- | --- |
-| Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. |
+| Account, seat, invite | `crates/team_agents`, auth service `/team_agents` | The agent's Macro user, its team seat (included, not billed), its API key, and the invite UI under Settings → Team. Its computer is free too (teams on a paid plan only); its AI usage is billed as before. |
 | Email mailbox | `crates/agent_mailbox` in email_service | Its own address, made the first time the agent uses it; new mail wakes the agent (`mail.received`, waking a hibernated computer); deleted with its mail when the agent is removed. See `agent-mailboxes.md`. |
 | Connected apps | `crates/connectors` in document cognition | Held under the agent's own account; each is removed when the agent is removed, before it leaves the team: Pipedream and Connect grants are revoked (a refusal fails the removal for a retry), a GitHub link is unlinked, a native server's stored tokens are deleted. |
 | Computer | `crates/hosted_runtimes` (#10186) | Buys and runs the computer. A computer linked to an agent (`agent_user_id`) is created from the agent image (`macro-box-agent`, `macro.box.agentMode`). |
 | Enrollment | `crates/hosted_runtimes` + `crates/team_agents` | On every enrollment generation, the computer of an agent gets `agent.env`: its Macro key, gateway and service addresses, its repo URL and token, and its Anthropic gateway access. The key and repo token rotate with each generation. |
 | Repository | `crates/agent_git` | One bare repo per agent, over smart HTTP, seeded from `packages/starter-agent` with `agent.json` (owner = the inviting admin, the agent itself) and, when the invite described it, `config/persona.json` (job and personality, as data). Deleted when the agent is removed; the account stays deactivated. |
 | Runtime | `packages/muppet` | Behaviors, event sources, typed capability modules, the code mode. Pure: IO comes from an injected context. |
-| The agent's code | `packages/teammate`, in the agent's `node_modules` | The brain (Pi sessions in the agent's process, on model roles), chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, vaultCredentials (vault items as API tokens), mailbox (its own email), telemetry (its own recent spans). |
+| The agent's code | `packages/teammate`, in the agent's `node_modules` | The brain (Pi sessions in the agent's process, on model roles), chat, schedules, people, identity, heartbeat (commit, land), tools, browser, captcha ([CAPTCHAs](agent-teammates-captcha.md)), calls, secrets, vaultCredentials (vault items as API tokens), mailbox (its own email), telemetry (its own recent spans), mcp (the apps and MCP servers its owner connected for it, through the harness, and remote MCP servers it added itself in `config/mcp.json`, hosted by its process). |
 | Image | `nix/macro-box` | The agent service (a hardened system unit), its launcher, Chromium, Xvnc, ffmpeg, PulseAudio, bubblewrap, xclip, computer-use-linux, OpenCode (the CAPTCHA solver). |
 
 ## The repo
@@ -70,9 +70,10 @@ Team admins and owners can read the repo with their Macro credential.
    through the gateway `agent.env` names, OpenAI and Google through the
    harness's brain routes.
 6. **The agent boots**: it reads its credentials, shows online, starts its
-   event sources and records the healthy HEAD. With no saved identity, its
-   first wake uses the configured name if present and DMs its owner to ask
-   what to take on. That wake is done only once its own receipts show the
+   event sources and records the healthy HEAD. On its first start its
+   first wake DMs its owner hello and asks what to take on: by the invite's
+   description when there is one, and otherwise saying it doesn't know yet
+   what it is for. That wake is done only once its own receipts show the
    DM: one that ends without it wakes again a minute later (three tries),
    and after the last the owner gets a fixed hello with no model. The next
    try is set before each wake runs, so a restart mid-wake still leaves one.
@@ -100,6 +101,20 @@ The agent's process is the only one that holds its credentials.
 - **The model's tools and scripts** run under bubblewrap with the credentials
   directory hidden, so a script that guesses the path finds nothing.
 - **Stdio MCP servers** (computer-use-linux) come from `MUPPET_MCP_SERVERS_JSON`.
+- **Connected apps** are reached through the `mcp` capability: one function
+  set over the harness's `/teammates/me/connected-apps` routes, never a tool
+  per app. The relay's gate in the agent process holds the guards
+  (`mcp:<kind>/<key>/<tool>`) and the call caps (`mcpCallsPerWake`,
+  `mcpCallsPerDay`, 200 and 2000) on every call, so a script can't reach
+  around them (`packages/teammate/behavior/capabilities/mcp/DESIGN.md`).
+- **Its own MCP servers**: the agent may add remote MCP servers (streamable
+  HTTP, https) with `addServer`, listed in its repo's `config/mcp.json` and
+  reached through the same `mcp` functions as kind `own`. Its process hosts
+  them behind the relay's `/local/mcp-own/`, under the same gate and caps. A
+  key one needs is a vault item the file names, whose host is the server's
+  host or a parent of it; only in a running wake, the agent's process
+  discloses it into the connection's header (vault
+  purpose `request_header`), so no script, file, log or span sees it.
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;
   the first refusal of a day DMs the owner.
@@ -119,6 +134,19 @@ The agent changes its code in a worktree under `.worktrees/` and lands it:
    the image's path unit restarts the service.
 4. A healthy boot records the HEAD as last good. The launcher rolls the
    workspace back to it after three failed boots.
+
+## Connected apps
+
+A teammate's owner connects apps (the connector catalog: Pipedream or
+Macro Connect) and remote MCP servers for it in Macro, through
+`/teammates/{account}/connectors` (the `/connectors` routes, for an account
+its inviter manages while they are on its team; never a program, and never
+the teammate itself, which `/connectors` refuses). The connections are stored under the teammate's own
+account, whichever vendor account the owner signs in to, and removing one
+revokes it. The harness serves them to the teammate at
+`/teammates/me/connected-apps…`, with the teammate's own key: the same egress
+credential resolution as a session, over everything it connected, and no
+approval step. The teammate runtime's `mcp` capability (#12663) calls them.
 
 ## Secrets
 
@@ -277,7 +305,7 @@ still runs, and the prune then fails, which the tick logs.
   mailbox, the agent vault, and on the web the Members rows and invite, the
   DM status, the DM and member-card Screen action, setup toasts and their
   inbox rows, and Passwords' agent access requests. Removal stays open with
-  it off, so billing can always stop. General agents (chat agents, coding
+  it off, so a team can always take an agent and its computer back. General agents (chat agents, coding
   agents, persona DMs, the generic Macro computer and its screen) are not
   behind it. People's
   requests check the acting person. What the agent itself calls (enrollment,
