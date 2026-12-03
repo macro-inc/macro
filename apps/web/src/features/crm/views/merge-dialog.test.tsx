@@ -663,6 +663,42 @@ it('merges the people the companies share an address with, keeping the one under
   );
 });
 
+it('tells companies with one name apart where it lists the people they share', async () => {
+  fixture.commands = {
+    review: vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        ...sharedPeopleReview('pat-kept'),
+        survivor: {
+          id: 'kept',
+          name: 'Kept Co',
+          label: 'Kept Co (kept.example.com)',
+        },
+        sources: [
+          { id: 'old', name: 'Old Co', label: 'Old Co (old.example.com)' },
+        ],
+      },
+    })),
+    commit: vi.fn(),
+  };
+  open();
+  await reviewKeeping('Kept Co');
+
+  const keep = screen.getByRole('radiogroup', {
+    name: 'Person to keep for pat@shared.example.com',
+  });
+  expect(
+    within(keep).getByRole('radio', {
+      name: /Pat Kept in Kept Co \(kept\.example\.com\)/,
+    })
+  ).toBeTruthy();
+  expect(
+    within(keep).getByRole('radio', {
+      name: /Pat Old in Old Co \(old\.example\.com\)/,
+    })
+  ).toBeTruthy();
+});
+
 it('reviews again in place when someone else is kept, and merges that review', async () => {
   let answer: (value: MergeAnswer<MergeReview>) => void = () => {};
   const reviewMerge = vi

@@ -2269,6 +2269,32 @@ async fn a_contact_that_stays_without_an_address_takes_the_oldest_it_gains(pool:
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn companies_named_alike_are_named_with_their_domain_in_the_review(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world.company("Harbor", true, &["harbor.example.com"]).await;
+    let namesake = world
+        .company("Harbor", true, &["harbor-old.example.com"])
+        .await;
+    let preview = world
+        .merges
+        .preview(&world.scope(), &targets(stays, &[namesake]), &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.survivor.label.as_deref(),
+        Some("Harbor (harbor.example.com)")
+    );
+    assert_eq!(
+        preview
+            .sources
+            .iter()
+            .map(|source| (source.id, source.label.as_deref()))
+            .collect::<Vec<_>>(),
+        vec![(namesake, Some("Harbor (harbor-old.example.com)"))]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn people_named_alike_are_named_with_their_address_in_the_review_and_activity(pool: PgPool) {
     let world = World::new(pool.clone()).await;
     let stays = world

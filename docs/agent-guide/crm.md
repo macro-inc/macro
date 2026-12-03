@@ -231,10 +231,11 @@ one "merged … into this" entry with the team-visible values it dropped. A
 merged record whose name the record kept or another merged record shares is
 named with the first detail none of them shares (a company's primary domain; a
 person's primary address, then company), written into the entry at merge time.
-The entry wraps in the side panel instead of cutting that detail off. The
-review names each record the same way, the one kept included (the preview's
-`survivor` and `sources` carry it as `label` only when a namesake needs one),
-in its summary ("… goes away. Links to them open …"), its sections and the toast.
+The entry and its dropped values wrap in the side panel instead of cutting
+that detail off. The review names each record the same way, the one kept
+included (the preview's `survivor` and `sources` carry it as `label` only when
+a namesake needs one), in its summary ("… goes away. Links to them open …"),
+its sections, the people a company merge lists and the toast.
 Notifications about a merged company, such as a mention in its Discussion,
 stay in Notifications as notifications about the company that stays and open
 it at their message. The same

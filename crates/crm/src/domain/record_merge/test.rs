@@ -591,6 +591,26 @@ fn the_kept_record_is_told_apart_from_namesakes_merged_into_it() {
 }
 
 #[test]
+fn a_record_needing_no_label_is_sent_without_one() {
+    let record = |label: Option<&str>| {
+        serde_json::to_value(MergedRecord {
+            id: id(1),
+            name: "Robin Okafor".to_string(),
+            label: label.map(str::to_string),
+        })
+        .unwrap()
+    };
+    assert!(
+        record(None).get("label").is_none(),
+        "the preview, and its revision, stay as before for records without namesakes"
+    );
+    assert_eq!(
+        record(Some("Robin Okafor (robin@a.example.com)"))["label"],
+        "Robin Okafor (robin@a.example.com)"
+    );
+}
+
+#[test]
 fn a_commit_must_name_each_group_once() {
     let groups = same_address_groups(&[
         filed(10, 1, &["pat@a.example.com"]),

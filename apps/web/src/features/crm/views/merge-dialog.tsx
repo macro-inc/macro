@@ -496,7 +496,11 @@ export function MergeDialog(props: MergeDialogProps) {
         });
       else
         props.onClosedMergeFailed(
-          closedRefusalText(answer.refusal, copy, current.survivor.name)
+          closedRefusalText(
+            answer.refusal,
+            copy,
+            mergeName(current.review.survivor)
+          )
         );
       return;
     }
@@ -562,8 +566,18 @@ export function MergeDialog(props: MergeDialogProps) {
       ? current.review
       : undefined;
   };
-  const companyName = (id: string) =>
-    picked().find((record) => record.id === id)?.name ?? '';
+  const companyName = (id: string) => {
+    const current = review();
+    const company =
+      current.t === 'ready'
+        ? [current.review.survivor, ...current.review.sources].find(
+            (record) => record.id === id
+          )
+        : undefined;
+    return company
+      ? mergeName(company)
+      : (picked().find((record) => record.id === id)?.name ?? '');
+  };
 
   return (
     <Dialog
