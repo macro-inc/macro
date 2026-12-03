@@ -81,8 +81,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the `macro_internal` MCP server in `session/new`/`load`/`resume`:
   `ANTHROPIC_BASE_URL` is its URL with `/mcp/internal` replaced by
   `/anthropic`, and `ANTHROPIC_AUTH_TOKEN` is the session egress token from
-  its `Authorization: Bearer` header (re-minted on every attach, so restart
-  the runtime with the latest one). Only sessions whose bot runs on a live Macro
+  its `Authorization: Bearer` header (re-minted on every attach unless the
+  runtime presents the token its running agent holds, as native Herdr
+  sessions do; otherwise restart the runtime with the latest one). Only sessions whose bot runs on a live Macro
   computer harness (`harnesses.computer_id`) are served; anything else, a
   failed lookup included, is a 403 with nothing forwarded. The
   `enable-macro-computers` rollout is not checked: it limits selling
@@ -358,8 +359,13 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the pool; each step runs even when an earlier one failed (logged with its
   step), and the pool's lock keeps replicas' changes one at a time.
   Operators import proxies, read pool counts, and serve the waiting line
-  with `teammates_admin proxies`, using this service's Doppler config. See
-  `tooling/teammates_admin/AGENTS.md` for the commands.
+  with `teammates_admin proxies`, which calls this service's internal
+  routes (`POST /internal/browser-proxies/import`, `GET .../status`,
+  `POST .../drain`, internal key only,
+  `team_agents::inbound::browser_proxies_router`), so sign-ins are
+  encrypted with this service's KMS grant; answers are counts only and the
+  list is never logged. See `tooling/teammates_admin/AGENTS.md` for the
+  commands.
 - The operator's goldens pass (every 60 s, every environment,
   `computer.goldens.ensure`) builds, on every admitting Firecracker host, the
   goldens of `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` it lacks

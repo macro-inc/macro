@@ -63,7 +63,7 @@ export function TopBar(props: DatabaseHeaderProps) {
                 entityActions={entityActions(detail())}
                 onRename={() => editTitle?.()}
                 onDelete={props.onDelete}
-                onTableAdded={props.onSelectTable}
+                onImported={props.onSelectTable}
               />
               <div class="ml-2 min-w-0 max-w-xl shrink">
                 <TableTabs

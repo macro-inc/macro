@@ -56,7 +56,7 @@ export default {
     "Usually about 2 minutes. You can leave; it says hello here when it's ready.",
   dmFailedTitle: "{{name}} didn't start on its computer",
   dmFailedBody: 'Retry starts it again on the same computer.',
-  setupSaysHello: 'Says hello',
+  setupLoadBrain: 'Load agent brain',
   remove: 'Remove agent',
   removeTitle: 'Remove {{name}}?',
   removeBody:

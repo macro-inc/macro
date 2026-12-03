@@ -373,6 +373,7 @@ fn calls_show_who_joined_and_what_they_said() {
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
         participants: vec![CallRecordParticipant {
             user_id: "macro|owner@example.com".into(),
             joined_at: at,

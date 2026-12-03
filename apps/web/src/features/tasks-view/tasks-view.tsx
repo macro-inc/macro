@@ -61,14 +61,26 @@ export type TasksViewProps = {
   initialState?: TasksViewStateOptions;
 };
 
+/** Back to the list the open task or project came from: the week or the tab. */
+function useReturnToTaskList() {
+  const { closeTask } = useTasksView();
+  const navigate = useNavigate();
+  const timeView = useTasksTimeView();
+  return () => {
+    const view = timeView();
+    if (view) returnToTime(navigate, view);
+    else closeTask();
+  };
+}
+
 function TasksViewBreadcrumbs(props: ParentProps) {
-  const { closeTask, selectedTask } = useTasksView();
+  const { selectedTask } = useTasksView();
   const params = useParams<{
     projectId?: string;
     section?: ProjectSection;
   }>();
   const navigate = useNavigate();
-  const timeView = useTasksTimeView();
+  const returnToList = useReturnToTaskList();
   const value = () => {
     const task = selectedTask();
     return task
@@ -83,9 +95,7 @@ function TasksViewBreadcrumbs(props: ParentProps) {
       value={value()}
       onChange={(next) => {
         if (next === 'tasks-view') {
-          const view = timeView();
-          if (view) returnToTime(navigate, view);
-          else closeTask();
+          returnToList();
         } else if (
           params.projectId &&
           next === `initiative:${params.projectId}`
@@ -173,6 +183,7 @@ function TasksViewRoot() {
   const navigate = useNavigate();
   const layout = useSplitLayout();
   const [listElement, setListElement] = createSignal<HTMLDivElement>();
+  const returnToList = useReturnToTaskList();
   const savedViewReady = () => {
     const kind = savedViews?.view().kind;
     return kind !== 'loading' && kind !== 'unavailable';
@@ -248,6 +259,7 @@ function TasksViewRoot() {
           </ViewShell.Aside>
           <CollectionPanes
             hasDetail={!!selectedTask() || !!params.projectId}
+            returnToList={returnToList}
             list={
               <Show
                 when={timeView()}

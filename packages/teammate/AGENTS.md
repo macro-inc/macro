@@ -101,8 +101,10 @@ in `packages/sdk`:
   ledger (`budget.ts`) stays a safety cap on model spend.
 - Out of AI credits: the brain gateway refuses a model call with a 403 whose
   message starts with the code `out_of_ai_credits:`. `budget.ts`
-  `budgeted` matches the code in the wake's error (`billing.ts`
-  `outOfCredits`), never the prose, and ends the wake with its own prefix
+  `budgeted` reads the code from the wake's error (`refusal.ts`
+  `refusalOf`, a typed `RefusalCode` from the provider body or the
+  message's leading code, checked against
+  `crates/brain_gateway/contract/refusals.json`), never the prose, and ends the wake with its own prefix
   (`creditsRefused`, outcome category `credits`), keeping the provider's
   error for logs and spans. The owner hears "I'm out of AI credits …" in
   their DM once a day (`state/run/budget/told-credits`, the instant they

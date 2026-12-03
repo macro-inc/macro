@@ -552,6 +552,14 @@ Initialize browser fixtures with the app's `data-touch-device` root attribute an
 `applyTheme`; setting `data-theme-light` alone does not apply the theme tokens.
 On a machine with many network interfaces, run it under `bwrap --dev-bind / / --unshare-net`:
 Chromium otherwise aborts module requests with `ERR_NETWORK_CHANGED`.
+Settings › Calls (recording on/off and asking for consent, the consent switch
+disabled while recording is off) and a participant joining over the real
+consent primitive, notice and Recording pill (Agree publishes, Stay muted asks
+again on unmute, no notice when the owner did not ask, no pill when the call
+isn't recorded) have a backend-free desktop/phone regression over a scripted
+call service, light and dark:
+`bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`.
+
 A call's own chat on a meeting page has backend-free desktop and phone
 regressions for both `CallDiscussionContent` and `CallChat` under only the
 providers `Root` gives every page. The first sent message appears in the panel,
@@ -757,8 +765,12 @@ creates an event, and the phone hour gutter (`axis.html`, the real
 `MobileCalendarGridAxis` beside a Day, 3-day or Week grid at a fixed clock)
 hiding an hour label the current time would overlap:
 `just test-calendar-details-browser`. CI runs
-it when calendar details or `src/lib/queries/calendar` change. Its fixture
-aliases those query modules to `preview-adapters.tsx`, so a module export or
+it when calendar details or `src/lib/queries/calendar` change. The same command
+runs the desktop header's case (`calendar-view/browser-test/header`, its own Vite
+server): the whole month and year on one row in 1100–1920px windows, a header
+that never moves while paging months, and a loading skeleton that collapses and wraps
+where the header does in every view. The details fixture
+aliases the `src/lib/queries/calendar` modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.
 Keep the popover's `flip` limited to `left-start`: an end fallback re-places it
 above the event whenever a late section changes its height. Keep the guest
@@ -1127,6 +1139,13 @@ Its `stacks.browser.e2e.ts` runs the same view with a pointer: an open stack's
 row keeps its toggle in place as Hide (beside the Hide under its last
 notification), hovering a row swaps its time for Mark done without moving
 anything, and an open stack leaves the other rows undimmed, on phones too.
+
+Its `narrow-split.browser.e2e.ts` previews a row (a stand-in block) at 600px:
+the list fills the split, the preview replaces it with Back, and Back or the
+rail's second press (`window.__pressRail`) returns to the list; at 1100px the
+preview stays beside the list, the press keeps it, and hiding the list leaves
+Show navigation in the preview's bar. `NARROW_SPLIT_SCREENSHOT_DIR` saves its
+screenshots.
 
 Its `reaction-avatar.browser.e2e.ts` (the view's `?reaction` page) adds a
 reaction from someone new to a row already on screen, on desktop and phone:
@@ -1806,6 +1825,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   channel and Calendar. Leaving from a channel's Call tab stays in the channel. Preserve the session ID and send the server leave before media
   teardown; once the last participant drops, the server ends the call first.
 - Bind channel Join, recovery, and retry to one call ID; only explicit Start or Call again may use get-or-create. Preserve that intent and ID through channel navigation.
+- In a call whose join response has `consentRequired` (the owner's **Ask people to agree before they’re recorded**), publish no call media (microphone, camera, screen) before this participant's consent: every publish path in `CallContext` checks `blockedByRecordingConsent` (state in `Call/primitives/create-recording-consent.ts`), which shows the notice instead; other calls publish as before. Show the Recording pill from `isRecorded` (the join response's `recordingEnabled`), whatever the consent setting. A new path that enables media goes through the gate; `Call/tests/create-recording-consent.test.ts` covers the gate's decisions, and the full call host fixture's `?consent=ask` (`recording-consent.browser.e2e.ts`; `?recording=off` for an unrecorded call) covers the notice, Stay muted, hold-to-talk, the notice's focus and the pill in a real browser. See [recording consent](../../docs/agent-guide/calls.md#recording-consent).
 - Keep active phone calls viewport-filling with visible header islands and idle
   controls below the video; Back dismisses without leaving, while setup and
   tablet/desktop chrome stay unchanged.

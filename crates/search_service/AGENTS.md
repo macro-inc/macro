@@ -261,7 +261,7 @@ per-entity-type search plus a unified search across them — mounted into
   address alone. Each kind keeps its own filter;
   mail meets one sender or one label, so a group of two joined by `OR`
   leaves email out (`Group::reaches_email`). Elsewhere (Mail's own field,
-  `type:email`, `-from:`, `-in:`) both stay Mail's, which
+  `type:email`, `-in:`) both stay Mail's, which
   the email operators read. A sender makes channel and call names stop
   matching (a name says nothing of who posted or spoke). Alone, with no
   word, an `in:` name searches the mail it reaches and channels and calls
@@ -317,6 +317,27 @@ per-entity-type search plus a unified search across them — mounted into
   quotes left out (`domain/operator_names.rs` `as_typed`, and
   `outbound/operator_names.rs` for channels), since a typed term drops them. `search_operators/typed_operators.json` lists typed queries
   and how many operators each holds; change it with the parser.
+- A minus before `from:`, `author:` or `assignee:` (`-from:me`, `Group::exclude`)
+  reads where the operator without it reads, narrows the kinds as it does,
+  and leaves out what it names on each kind (`LeftOut`, carried beside the
+  soup-shaped filters, which have no exclusions): channel senders and call
+  speakers (`excluded_sender_ids`, `excluded_speaker_ids`, a segment by
+  them never matching, so a call still matches by what others said),
+  document and task owners (`excluded_owner_ids`), task assignees
+  (`excluded_property_filters`), event organizers by address, and for `me`
+  every own inbox address plus what the caller made on their group
+  calendars (`excluded_organizer_emails` and `excluded_organizer_calendars`,
+  `leave_out_names`), and mail as Mail's `-from:` does (`from_me` false, or
+  an excluded `EmailTextPart::From`). Each operator's people add to one
+  list, so `-from:a -from:b` and `-from:a OR -from:b` both leave out a and
+  b; `OR` joins only operators with the same minus. Beside the operator
+  without it both hold (`from:me -from:me` finds nothing, and searches no
+  mail), and only included `from:` count toward `SpeakersDontCombine`.
+  Alone it lists everyone else's as a sender alone lists theirs; a name
+  naming nobody leaves out nothing, and with no word the kinds it alone
+  let the search list drop out (`LeftOut::leave_out_unlisted`), as `from:`
+  of that name does. A minus before any other operator stays a word a
+  minus leaves out.
 - A minus before a word or quoted phrase (`-draft`, `-"team lunch"`) leaves
   out what holds it in every kind the unified search reaches, for every
   caller (`terms::left_out` is the one rule; Mail's reader uses it too).

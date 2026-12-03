@@ -6,6 +6,7 @@ import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { entityPropertyFromApi } from '@property/api/converters';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
+import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { useUserTeamsQuery } from '@queries/team/teams';
 import type { ProjectTemplate } from '@service-storage/generated/schemas/projectTemplate';
@@ -270,7 +271,9 @@ export function useProjectTemplates(): ProjectTemplates {
       );
       return {
         templates: () =>
-          query.data?.pages.flatMap((page) => page.items).map(saved) ?? [],
+          queryReadyGate(query)
+            ? query.data.pages.flatMap((page) => page.items).map(saved)
+            : [],
         loading: () => query.isPending || definitions.isPending,
         error: () =>
           query.isError || definitions.isError || query.isFetchNextPageError,

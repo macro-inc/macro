@@ -9,7 +9,7 @@ use tracing::{
 
 const PATCH_SELECTION: &str = r#"
     __typename
-    ... on SoupUpdated { item { __typename id displayName cacheProjection ... on GraphqlSoupChat { model } ... on GraphqlSoupForeignEntity { sourceMetadata } ... on GraphqlSoupAgentSession { pullRequestState pullRequestId } } }
+    ... on SoupUpdated { item { __typename id displayName cacheProjection ... on GraphqlSoupChat { model } ... on GraphqlSoupForeignEntity { sourceMetadata } ... on GraphqlSoupAgentSession { pullRequestState pullRequestId ownerFollows } } }
     ... on GraphqlCacheDeletion { graphqlTypeName entityId }
 "#;
 
@@ -632,6 +632,7 @@ async fn pr_and_linked_session_updates_serialize_current_metadata() {
             extra: (),
             source: models_soup::agent_session::AgentSessionSource::User,
             visibility: models_soup::agent_session::AgentSessionVisibility::Listed,
+            owner_follows: true,
         }),
     ]);
     let calls = soup.raw_calls.clone();
@@ -660,5 +661,9 @@ async fn pr_and_linked_session_updates_serialize_current_metadata() {
         .unwrap();
     assert_eq!(session["item"]["pullRequestState"], "MERGED");
     assert_eq!(session["item"]["pullRequestId"], pr_id.to_string());
+    assert_eq!(
+        session["item"]["ownerFollows"], true,
+        "a patch carries whether the owner follows the session"
+    );
     assert_eq!(calls.load(Ordering::SeqCst), 1);
 }

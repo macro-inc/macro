@@ -392,7 +392,8 @@ it('restores the template baseline independently of edited draft values', () => 
 function createTemplateSession(
   initialEditor?: TaskTemplateEditorDraft,
   initialEnabled = true,
-  dateDefaults?: ReturnType<typeof createTemplateDateDefaults>
+  dateDefaults?: ReturnType<typeof createTemplateDateDefaults>,
+  teamId?: string
 ) {
   return createRoot((dispose) => {
     const [selection, setSelection] = createSignal<TaskTemplateSelection>({
@@ -448,7 +449,7 @@ function createTemplateSession(
       draftOwner: 'viewer',
       canChange: () => !workflow.pending(),
       sessionActive: active,
-      teamId: () => undefined,
+      teamId: () => teamId,
       definitions: () => [
         {
           id: 'priority',
@@ -726,6 +727,37 @@ it('ignores a save that completes after the workflow is disabled', async () => {
     '0195dbd0-7b5d-7000-8000-000000000002'
   );
   session.dispose();
+});
+
+it('saves newly selected task template ownership without changing task sharing defaults', async () => {
+  const session = createTemplateSession(undefined, true, undefined, 'team');
+  try {
+    session.workflow.open(
+      {
+        kind: 'new',
+        name: 'Reusable',
+        teamId: null,
+        creationId: '0195dbd0-7b5d-7000-8000-000000000005',
+      },
+      { ...session.contents(), shareWithTeam: false }
+    );
+    const selection = session.selection();
+    if (selection.kind !== 'new') throw new Error('Expected new template');
+    session.setSelection({ ...selection, teamId: 'team' });
+    expect(session.workflow.snapshot().templateEditor?.selection).toMatchObject(
+      {
+        teamId: 'team',
+      }
+    );
+    await session.workflow.saveTemplate();
+    expect(session.selection()).toMatchObject({
+      kind: 'saved',
+      template: { teamId: 'team', contents: { shareWithTeam: false } },
+    });
+    expect(session.workflow.snapshot().shareWithTeam).toBe(true);
+  } finally {
+    session.dispose();
+  }
 });
 
 it('saves only the template and restores the task before applying the saved selection', async () => {

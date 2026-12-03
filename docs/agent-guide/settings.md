@@ -206,6 +206,22 @@ Design references: [Slack notification pause/resume](https://slack.com/help/arti
 and [Superhuman's keyboard-driven Remind Me picker](https://new.superhuman.com/remind-me-29124).
 Macro applies the temporary pause per entity and keeps the entity visible.
 
+### Calls
+
+`/app/settings/calls`, in the Blocks group after Calendar. **Record calls** (on by
+default) and **Ask people to agree before they’re recorded** (off by default)
+apply to calls the person owns: channel calls they start and meetings they
+organize. The consent switch is disabled, and reads off, while recording is
+off; its own choice is kept for when recording comes back on. A failed save
+puts the switch back and shows a toast. See
+[call recording settings](calls.md#call-recording-settings) and
+[recording consent](calls.md#recording-consent) for what each choice does to
+a call. The backend-free desktop/phone regression, light and dark, also covers
+a participant joining (the consent notice, Stay muted, the Recording pill, and
+no notice or pill when the call doesn't ask or isn't recorded):
+`bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
+(`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
+
 ### Team membership
 
 Team membership has no size cap, including free teams. Invitations and domain
@@ -320,7 +336,11 @@ banner and a generated portrait (a two-tone gradient with eyes) in a
 (**Next** shows **Saving…** meanwhile); Add sends that address as the
 agent's `avatarUrl`, so mentions and messages show the same face (the server
 takes only
-`https://` pictures). If storing fails, Face stays with "Couldn't save its
+`https://` pictures), with the look it was drawn from as `portrait`
+(colour and background). Editing the face later from the teammate's sidebar
+or DM header reopens on that look; an uploaded picture stores no look and is
+kept until a colour or background is picked. The server refuses a
+`portrait` sent without `avatarUrl` (400). If storing fails, Face stays with "Couldn't save its
 picture.", **Try again** and **Continue without a picture** (the agent then
 shows its initials). Once added, the agent's DM replaces the creator in the
 same pane and keeps the draft's row in the Agents section until the
@@ -348,14 +368,14 @@ team." with **Try again**.
 An empty DM with an agent teammate that is not running yet shows its setup
 in the middle (`TeamAgentDmSetup`) instead of the banner above the composer:
 **Setting up <name>** with the computer's stages (**Creating the computer**, **Starting up**, **Connecting to Macro**) and
-**Says hello**; the header chip reads **Setting up**. When the agent reports
+**Load agent brain**; the header chip reads **Setting up**. When the agent reports
 itself running the panel and chip go and its hello is the DM's first message.
 A failed setup shows "<name> didn't
 start on its computer" with the stage that failed, from the server's failure
 kind (`ComputerStatus.failure`): the computer's own stage when it couldn't be
 created or started, or, when the computer came up and connected but the agent
 never reported online (`agent_not_started`), every computer stage done and
-**Says hello** failed with "Its computer is set up and connected." Then
+**Load agent brain** failed with "Its computer is set up and connected." Then
 **Retry** (the computer's own retry) and **Remove agent**. Actions are for owners and
 admins. Once the DM has messages the banner above the composer says the same.
 

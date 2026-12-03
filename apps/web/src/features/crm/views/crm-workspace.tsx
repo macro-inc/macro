@@ -579,6 +579,12 @@ export function CrmWorkspaceView(props: {
       </ViewShell.Aside>
       <CollectionPanes
         hasDetail={settings.isOpen() || recordOpen() || itemOpen()}
+        // Settings, a record, and an item opened from one all close, so the
+        // press lands on the tab's list even from Settings over a record.
+        returnToList={() => {
+          settings.close();
+          view.host.record.close();
+        }}
         list={
           <>
             <Show when={canAccess()}>
