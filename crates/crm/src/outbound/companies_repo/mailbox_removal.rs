@@ -45,12 +45,26 @@ fn count(n: i64) -> u32 {
 }
 
 impl CompaniesRepositoryImpl {
-    async fn qualify_in(
+    /// What only `link_id` added to the team and nobody worked on: the set a
+    /// removal moves to the Trash and mailbox teardown deletes.
+    #[tracing::instrument(
+        name = "crm.mailbox_records.qualify",
+        skip_all,
+        fields(
+            team_id = %team_id,
+            link_id = %link_id,
+            archived_companies,
+            companies = tracing::field::Empty,
+            contacts = tracing::field::Empty,
+        ),
+        err
+    )]
+    pub(in crate::outbound::companies_repo) async fn qualify_in(
         conn: &mut PgConnection,
         team_id: Uuid,
         link_id: Uuid,
         archived_companies: bool,
-    ) -> Result<QualifiedRecords, RemovalError> {
+    ) -> Result<QualifiedRecords, sqlx::Error> {
         let rows = sqlx::query_file!(
             "src/outbound/companies_repo/mailbox_removal/qualify.sql",
             team_id,
@@ -58,8 +72,7 @@ impl CompaniesRepositoryImpl {
             archived_companies
         )
         .fetch_all(&mut *conn)
-        .await
-        .map_err(db)?;
+        .await?;
         let mut records = QualifiedRecords::default();
         for row in rows {
             match row.record_type.as_str() {
@@ -72,6 +85,9 @@ impl CompaniesRepositoryImpl {
         }
         records.companies.sort_unstable();
         records.contacts.sort_unstable();
+        let span = tracing::Span::current();
+        span.record("companies", records.companies.len());
+        span.record("contacts", records.contacts.len());
         Ok(records)
     }
 
@@ -472,7 +488,9 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-        let records = Self::qualify_in(&mut tx, team_id, link_id, archived_companies).await?;
+        let records = Self::qualify_in(&mut tx, team_id, link_id, archived_companies)
+            .await
+            .map_err(db)?;
         tx.commit().await.map_err(db)?;
         Ok(records)
     }
@@ -620,7 +638,9 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         }
 
         span.record("phase", "qualify");
-        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin).await?;
+        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin)
+            .await
+            .map_err(db)?;
         if found.revision(mailbox.link_id) != command.revision {
             return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
@@ -651,7 +671,11 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .fetch_all(&mut *tx)
         .await
         .map_err(db)?;
-        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin).await? != found {
+        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin)
+            .await
+            .map_err(db)?
+            != found
+        {
             return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
 

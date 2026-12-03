@@ -950,3 +950,72 @@ async fn a_member_whose_crm_access_was_revoked_removes_and_restores_nothing(pool
         Some(1)
     );
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn mailbox_teardown_deletes_what_a_members_removal_takes_and_keeps_the_rest_without_it(
+    pool: PgPool,
+) {
+    use crate::domain::companies_repo::CompaniesRepository as _;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let team_records = || {
+        sqlx::query_scalar!(
+            r#"SELECT id AS "id!" FROM crm_companies WHERE team_id = $1
+               UNION ALL SELECT id FROM crm_contacts WHERE team_id = $1"#,
+            TEAM,
+        )
+        .fetch_all(&pool)
+    };
+    let before = team_records().await.unwrap();
+    let mut gone = members_removable_people();
+    gone.push(company(2));
+
+    repo.depopulate_link_in_team(&TEAM, &SAM_MAILBOX)
+        .await
+        .unwrap();
+
+    let after = team_records().await.unwrap();
+    assert_eq!(existing(&pool, &gone).await, 0);
+    assert_eq!(
+        sorted(after),
+        sorted(before.into_iter().filter(|id| !gone.contains(id)).collect()),
+        "everything someone worked on stays, with the archived company's people"
+    );
+    let sources = sqlx::query!(
+        r#"SELECT s.contact_id, s.link_id FROM crm_contact_sources s
+           JOIN crm_contacts c ON c.id = s.contact_id WHERE c.team_id = $1"#,
+        TEAM,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        sources
+            .iter()
+            .map(|s| (s.contact_id, s.link_id))
+            .collect::<Vec<_>>(),
+        [(person(4, 2), KIM_MAILBOX)],
+        "what stays loses the mailbox's source"
+    );
+    // Only Kim's earlier rule named a deleted person, so its history learns of it.
+    let events = sqlx::query!(
+        "SELECT source_kind, source_id FROM crm_email_policy_source_events WHERE team_id = $1",
+        TEAM,
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        events
+            .iter()
+            .map(|e| (e.source_kind.as_str(), e.source_id))
+            .collect::<Vec<_>>(),
+        [("contact", friend(10))]
+    );
+    assert_eq!(
+        records(&pool).await["blocked"],
+        serde_json::json!(["blocked.example"])
+    );
+}
