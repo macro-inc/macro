@@ -641,3 +641,36 @@ async fn a_lease_that_runs_out_while_its_run_is_locked_journals_nothing(pool: Pg
     assert_eq!(journal.await.unwrap(), HeldWrite::LeaseLost);
     assert!(repo.written(&ana, &[anas]).await.unwrap().is_empty());
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn waiting_on_a_held_holder_gives_up_within_its_bound(pool: PgPool) {
+    let repo = PgImportRepo::new(pool.clone());
+    let team = Uuid::now_v7();
+    let ana = member(&pool, "busy-wait-ana", team).await;
+    let bo = member(&pool, "busy-wait-bo", team).await;
+    let anas = roadmap_plan(&repo, &ana).await;
+    let bos = roadmap_plan(&repo, &bo).await;
+    repo.claim_importing(&ana, &[anas], &[anas], Some(team))
+        .await
+        .unwrap();
+    repo.claim_importing(&bo, &[bos], &[bos], Some(team))
+        .await
+        .unwrap();
+    // Another statement holds Ana's row and does not let go.
+    let mut blocker = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM import_entity WHERE id = $1 FOR UPDATE",
+        anas
+    )
+    .fetch_one(&mut *blocker)
+    .await
+    .unwrap();
+
+    let waited = tokio::time::timeout(Duration::from_secs(20), repo.wait_on(&bo, bos, anas))
+        .await
+        .expect("the wait gave up within its bound");
+    blocker.rollback().await.unwrap();
+
+    assert!(matches!(waited, Err(ImportError::LedgerBusy)), "{waited:?}");
+    assert_eq!(repo.get(&bo, bos).await.unwrap().unwrap().waiting_on, None);
+}

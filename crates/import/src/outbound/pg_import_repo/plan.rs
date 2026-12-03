@@ -845,7 +845,11 @@ impl NotionPlanRepo for PgImportRepo {
         import_id: Uuid,
         holder: Uuid,
     ) -> Result<bool> {
-        let mut transaction = self.pool.begin().await?;
+        // Bounded like a fenced write: a holder row held past the bound is
+        // LedgerBusy, which the claim retries.
+        let mut transaction = held::begin_held(&self.pool, true)
+            .await
+            .map_err(held::bounded)?;
         // Holding the holder's row keeps it from being imported or released
         // until this row is waiting, so whichever comes second sees the other.
         let writing = sqlx::query_scalar!(
@@ -857,7 +861,8 @@ impl NotionPlanRepo for PgImportRepo {
             holder,
         )
         .fetch_optional(&mut *transaction)
-        .await?;
+        .await
+        .map_err(held::bounded)?;
         if writing.is_none() {
             return Ok(false);
         }
@@ -871,8 +876,9 @@ impl NotionPlanRepo for PgImportRepo {
             holder,
         )
         .execute(&mut *transaction)
-        .await?;
-        transaction.commit().await?;
+        .await
+        .map_err(held::bounded)?;
+        transaction.commit().await.map_err(held::bounded)?;
         Ok(result.rows_affected() > 0)
     }
 }
