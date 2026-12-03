@@ -27,10 +27,13 @@ function $deleteInlineDecorator(event: InputEvent) {
     return false;
   }
 
+  // Only a deletion within one chip: one that runs on past it (a selection
+  // dragged from inside the chip) is left to Lexical.
   const range = event.getTargetRanges()[0];
   if (!range) return false;
   const node = $getNearestNodeFromDOMNode(range.startContainer);
   if (!$isDecoratorNode(node) || !node.isInline()) return false;
+  if ($getNearestNodeFromDOMNode(range.endContainer) !== node) return false;
 
   event.preventDefault();
   $removeNodeAndRestoreSelection(node);
@@ -57,14 +60,19 @@ function keepCaretOutsideInlineDecorators(
   const element = anchor instanceof Element ? anchor : anchor.parentElement;
   const host = element?.closest<HTMLElement>('[data-lexical-decorator]');
   if (!host || !root.contains(host)) return;
-  const inline = editor.read(() => {
-    const node = $getNearestNodeFromDOMNode(host);
-    return (
-      $isDecoratorNode(node) &&
-      node.isInline() &&
-      !isSelectionCapturedInDecoratorInput(anchor)
-    );
-  });
+  // Read the committed state: `editor.read` would commit pending updates
+  // in the middle of the keyboard's input.
+  const inline = editor.getEditorState().read(
+    () => {
+      const node = $getNearestNodeFromDOMNode(host);
+      return (
+        $isDecoratorNode(node) &&
+        node.isInline() &&
+        !isSelectionCapturedInDecoratorInput(anchor)
+      );
+    },
+    { editor }
+  );
   if (!inline) return;
 
   const textBefore = root.ownerDocument.createRange();
