@@ -86337,9 +86337,9 @@ export const passwordsAgentDiscloseBody = zod
       .nullish()
       .describe('When given, the committed version must match.'),
     purpose: zod
-      .enum(['copy'])
+      .enum(['copy', 'request_header'])
       .describe(
-        'Accepted disclosure intent. Typing is a later additive value.'
+        "Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value."
       ),
     selector: zod
       .union([
@@ -86446,9 +86446,9 @@ export const passwordsAgentTotpCodeHeader = zod.object({
 export const passwordsAgentTotpCodeBody = zod
   .object({
     purpose: zod
-      .enum(['copy'])
+      .enum(['copy', 'request_header'])
       .describe(
-        'Accepted disclosure intent. Typing is a later additive value.'
+        "Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value."
       ),
   })
   .describe('Verification-code request.');

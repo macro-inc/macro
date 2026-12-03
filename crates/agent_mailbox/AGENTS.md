@@ -3,14 +3,19 @@
 ## What it is
 
 Part of agent teammates: an email inbox and address of its own for each agent
-account, made the first time the agent uses it, which the agent reads, sends
+account, made when the agent is created, which the agent reads, sends
 and replies from through routes that take no mailbox id. Mail is hosted by a
 provider (deadsimple.email for now) behind the provider-neutral `MailProvider`
 port. Design: `docs/design/agent-mailboxes.md`.
 
 ## Start here
 
-- `src/domain/service.rs`: creating the mailbox on first use, the agent's reads
+- `src/domain/service/provisioning.rs`: every seated agent has a mailbox
+  (`provision` for the invite, `reconcile` to retry, backfill and release
+  unseated agents', `setup` for the Mail pane).
+- `src/domain/admin.rs`: operator views for `tooling/teammates_admin`
+  (`mail list|release|delete-orphan`).
+- `src/domain/service.rs`: creating the mailbox, the agent's reads
   and sends, release, and the one walk of each mailbox's provider listing
   into the index (`walk_next`, for mail the webhook never recorded).
   `src/domain/service/queued.rs`: queued sends (mail past the caps), the
@@ -21,8 +26,9 @@ port. Design: `docs/design/agent-mailboxes.md`.
   answers `not_an_agent`, release is never gated).
 - `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`; a send
   answers `200 sent` or `202 queued`, `DELETE /queued/{id}`, `GET /caps`) and
-  the internal routes (`/internal/agent-mailboxes/user/{agent}`: `DELETE`
-  release, and the read-only `GET`s team_agents serves to team admins).
+  the internal routes (`/internal/agent-mailboxes/user/{agent}`: `PUT` makes
+  the mailbox, `DELETE` releases it, and the read-only `GET`s team_agents
+  serves to team admins, the mailbox's with its setup state).
 - `src/wire.rs`: route bodies and error codes.
 - `src/domain/arrivals.rs`: mail arriving: the screen, the outbox and the relay
   (publish `mail.received`, then wake the computer).
@@ -36,7 +42,8 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 ## Scope
 
-- Owns: `agent_mailboxes`, `agent_mailbox_sends`, `agent_mailbox_messages` (the mailbox index, the wake outbox and queued sends),
+- Owns: `agent_mailboxes`, `agent_mailbox_sends`, `agent_mailbox_provisioning`
+  (failed attempts to make a mailbox, and their retry), `agent_mailbox_messages` (the mailbox index, the wake outbox and queued sends),
   the provider adapter.
 - Not here: when an agent is removed → `crates/team_agents` (calls release
   through authentication_service's `outbound/agent_mailboxes.rs`); the fake
@@ -45,9 +52,10 @@ port. Design: `docs/design/agent-mailboxes.md`.
 ## Boundaries
 
 - Hosted by `email_service` (`composition/agent_mailboxes.rs`).
-- Release is called by authentication_service on agent removal (best effort)
-  and account deletion (retried); the read-only `GET`s by its team_agents
-  oversight reads (`outbound/agent_mailboxes.rs`).
+- Provision is called by authentication_service's invite; release on agent
+  removal (best effort, then the reconciler) and account deletion (retried);
+  the read-only `GET`s by its team_agents oversight reads
+  (`outbound/agent_mailboxes.rs`).
 
 ## Checks
 
@@ -55,6 +63,13 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 ## Gotchas
 
+- Every mailbox is tagged `macro-env:<environment>` by the environment that
+  made it (`MailboxOwner`), since one provider account serves them all; only
+  the tag says whose a mailbox no database knows is. Older mailboxes are
+  untagged.
+- The provider documents no code for its mailbox cap: a `403` with a
+  `limit`/`quota` code on create is read as `MailboxLimit` (the fake's is
+  `inbox_limit_reached`); confirm it live before relying on the reason.
 - Every environment shares the provider account, so each one's webhook hears
   every environment's mail. A mailbox not in this environment's database is
   answered `204` (never a failure the provider counts) and never read.

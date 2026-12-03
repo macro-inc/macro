@@ -2544,17 +2544,49 @@ export type TeamAgentMailSummary = {
 };
 
 /**
- * The agent's mailbox, if it has made one.
+ * The agent's mailbox, made when the agent is.
  */
 export type TeamAgentMailbox = {
     /**
-     * Its email address; `null` until the agent first uses email.
+     * Its email address; `null` while it is being made.
      */
     address?: string | null;
     /**
      * Set when a fake provider serves this deployment: no real mail moves.
      */
     notice?: string | null;
+    /**
+     * Where making it stands.
+     */
+    setup: TeamAgentMailboxSetup;
+};
+
+/**
+ * Why making an agent's mailbox failed.
+ */
+export type TeamAgentMailboxFailure = 'mailbox_limit' | 'provider_unavailable' | 'rejected' | 'key_refused' | 'teammates_off' | 'internal';
+
+/**
+ * Where making the agent's mailbox stands.
+ */
+export type TeamAgentMailboxSetup = {
+    state: 'ready';
+} | {
+    state: 'pending';
+} | {
+    /**
+     * Attempts so far.
+     */
+    attempts: number;
+    /**
+     * Why.
+     */
+    reason: TeamAgentMailboxFailure;
+    /**
+     * When it is tried again.
+     */
+    retry_at: string;
+    state: 'failed';
 };
 
 /**

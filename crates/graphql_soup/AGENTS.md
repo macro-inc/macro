@@ -88,5 +88,12 @@ viewer pattern), which apply to every type defined here.
   per-item data in one batch per loader (`SoupEntityEdges::prefetch_page`;
   `complete_graph` reads the selection and picks the loaders). Insert it only
   when the request's loaders cache (stream pages), or the entities load twice.
+- `ShareProvenanceDataLoader` (`share_provenance_loader`, one per request)
+  backs `shareProvenance`: up to 200 entities per lookup, one lookup at a
+  time, and dropping it with the request stops batches still queued. A
+  WebSocket holds a `ShareProvenanceSource` in session data instead, and the
+  schema's `ShareProvenancePerOperation` extension builds each operation its
+  own loader, so a cancelled operation's lookups stop and a retry does not
+  queue behind them. Never put the loader itself in session data.
 - On `soupUpdates`, a successful primary lookup with no visible call produces
   a tombstone. A share edit can reach an old viewer whose access just ended.

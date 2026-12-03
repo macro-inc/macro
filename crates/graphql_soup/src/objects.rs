@@ -7,6 +7,8 @@ use graphql_common::{
 };
 use graphql_email::GraphqlEmailLabel;
 use graphql_permission::GraphqlEntityPermission;
+
+use crate::share_provenance::GraphqlShareProvenance;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_entity::Entity;
 use models_pagination::PaginatedOpaqueCursor;
@@ -202,6 +204,12 @@ pub trait SoupEntityEdges: ObjectType + Clone + Send + Sync + 'static {
         ctx: &Context<'_>,
         limit: Option<i32>,
     ) -> impl Future<Output = async_graphql::Result<Vec<Self::ActivityEvent>>> + Send;
+
+    /// Resolve how this entity reached the authenticated viewer.
+    fn resolve_share_provenance(
+        &self,
+        ctx: &Context<'_>,
+    ) -> impl Future<Output = async_graphql::Result<Option<GraphqlShareProvenance>>> + Send;
 }
 
 /// Page returned by `Query.soup`.
@@ -532,6 +540,12 @@ pub struct GraphqlEntityMetadata {
         ty = "Vec<E::ActivityEvent>",
         arg(name = "limit", ty = "Option<i32>"),
         desc = "The newest activity on this entity, newest first."
+    ),
+    field(
+        name = "shareProvenance",
+        method = "interface_share_provenance",
+        ty = "Option<GraphqlShareProvenance>",
+        desc = "How this entity reached the current viewer: the most direct of their grants on it."
     )
 )]
 #[expect(
@@ -3395,6 +3409,13 @@ macro_rules! impl_common_interface_edges {
                     self.1.resolve_activity(ctx, limit).await
                 }
 
+                /// Resolve shared share provenance through the composed edge adapter.
+                async fn interface_share_provenance(
+                    &self,
+                    ctx: &Context<'_>,
+                ) -> async_graphql::Result<Option<GraphqlShareProvenance>> {
+                    self.1.resolve_share_provenance(ctx).await
+                }
             }
         )+
     };

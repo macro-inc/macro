@@ -148,6 +148,13 @@ pub trait AgentApiKeys: Send + Sync + 'static {
 
 /// The agent's own email mailbox, hosted by email_service.
 pub trait AgentMailboxes: Send + Sync + 'static {
+    /// Make the agent's mailbox now. A failure is recorded and retried in
+    /// the background by the mailbox's owner; the caller only logs it.
+    fn provision(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
+
     /// Delete the agent's mailbox and its mail; an agent without one is
     /// success, and so is a repeat.
     fn release(

@@ -511,6 +511,7 @@ where
     )
     // Authored operations peak at depth 10; retain headroom without unbounded nesting.
     .limit_depth(32)
+    .extension(graphql_soup::ShareProvenancePerOperation)
     .extension(graphql_entity_mutation::FolderCopyRequestLimit)
     .finish()
 }
