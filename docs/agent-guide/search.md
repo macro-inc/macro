@@ -414,7 +414,8 @@ still match it as a prefix.
 A channel or DM message also matches the words of the web links it shares,
 whether its text shows the URL or a label: the names in the host
 (`sketchpad` finds `app.sketchpad.example`), the domain (`sketchpad.example`) and
-the words of the path. A message found only through a link shows that link as
+the words of the path, each word of a name joined by underscores included
+(`system` finds `wiki/Solar_System`). A message found only through a link shows that link as
 its snippet, with the match highlighted. `http`, `https`, `www`, `com`, `org`,
 `net` or the start of one, typed alone, find only messages whose text holds
 them.
