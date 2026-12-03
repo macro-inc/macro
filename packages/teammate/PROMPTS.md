@@ -153,7 +153,9 @@ Paths under `behavior/capabilities/`.
 | Line | Source | When |
 |---|---|---|
 | "I'm out of AI credits, so I've stopped. Add credits or turn on automatic reload in Settings, under Usage." | `agent/budget.ts` `outOfCreditsLine`, in the owner's DM | once a day, when a model call is refused for credits |
-| "I'm paused: my owner is out of AI credits." | `agent/paused.ts` `pausedLine`, posted by `events/handlers/paused.ts` in the conversation | once per conversation and day, to a DM or mention from someone other than the owner whose run ended out of credits with nothing posted |
+| "I'm paused: my owner is out of AI credits. I'll pick this up once they add credits." | `agent/paused.ts` `pausedLine`, posted by `events/handlers/paused.ts` in the conversation | once per conversation and day, to a DM or mention from someone other than the owner whose run ended out of credits with nothing posted |
+| "I'm back: AI credits are available again. I'm picking this up now." | `agent/paused.ts` `backLine`, posted by `events/handlers/restored.ts` in the conversation (its thread) | once per conversation that heard the paused line, when credits are back (`usage.restored`) |
+| "AI credits were added / My AI allowance reset for the new period / A new month's AI allowance started, so I'm working again and picking up what I paused. …" | `events/handlers/restored.ts` `restoredLine`, in the owner's DM | when credits are back, if the owner was told they ran out before then |
 
 ### Findings
 

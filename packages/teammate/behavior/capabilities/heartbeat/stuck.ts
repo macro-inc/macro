@@ -189,7 +189,9 @@ export const jobFindings = (
               },
             ];
       })
-      .with('queued', (): readonly Finding[] => [])
+      // Paused for credits isn't stuck: the owner was told, and it resumes
+      // when credits are back.
+      .with('queued', 'paused', (): readonly Finding[] => [])
       .exhaustive()
   );
 

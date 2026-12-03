@@ -282,7 +282,9 @@ test('a wake that ends out of AI credits keeps the provider error, and the owner
   expect(told).toEqual([outOfCreditsLine]);
   expect(spans.at(-1)).toEqual({ 'agent.credits.told': 'already' });
   // What it told is bookkeeping in the budget's run bucket.
-  expect(await disk.read(`${directory}/told-credits`)).toBe('2026-11-09\n');
+  expect(await disk.read(`${directory}/told-credits`)).toBe(
+    '2026-11-09T15:00:00Z\n'
+  );
   // The next day is news again.
   clock.advance(24 * 60 * 60 * 1000);
   await agent.wake(wakeContext());

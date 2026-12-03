@@ -118,6 +118,16 @@ The agent's process is the only one that holds its credentials.
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;
   the first refusal of a day DMs the owner.
+- **Out of AI credits**: when the gateway refuses a teammate's model call
+  because its payer is out of AI credits, the owner hears it once a day, a
+  person who asked hears one paused line, and the job pauses in its place.
+  The harness closes the pause once the payer can spend again (credits
+  added, the allowance reset, a new month), wakes the computer, and hands
+  the agent a `usage.restored` event (`POST /brain/teammate/usage-restored`,
+  read after a cursor, so a restart or a hibernation never loses one). The
+  agent requeues the paused jobs and tells each person it told, and the
+  owner, that it is back. `remaining` is the payer's credits and allowance
+  left when the harness could read them, else null.
 
 The runtime's contract with the image (variables, exit codes, files) is in
 `packages/starter-agent/README.md`.
