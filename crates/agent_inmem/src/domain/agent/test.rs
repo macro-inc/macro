@@ -3171,6 +3171,52 @@ async fn a_turn_whose_call_the_harness_holds_for_the_owner_outlasts_the_idle_tim
     assert_eq!(spoken(&notifications), "approved");
 }
 
+/// A silent engine whose answer to whether the owner holds a call never
+/// comes, as when the approvals can't be read.
+struct StalledHoldLookupEngine;
+
+impl TurnEngine for StalledHoldLookupEngine {
+    fn supported_models(&self) -> &[&str] {
+        crate::testing::TEST_MODELS
+    }
+
+    fn run_turn(
+        &self,
+        request: TurnRequest,
+    ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent::AgentError>> {
+        HangingEngine.run_turn(request)
+    }
+
+    fn awaits_owner(
+        &self,
+        _session: AgentSessionId,
+    ) -> std::pin::Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+        Box::pin(std::future::pending())
+    }
+}
+
+/// A lookup that stalls counts as no held call: the idle timeout still stops
+/// the turn rather than leaving it, and its session's lock, waiting forever.
+#[tokio::test(start_paused = true)]
+async fn a_stalled_held_call_lookup_still_lets_the_idle_timeout_stop_the_turn() {
+    let (_notifications, _config_options, response) = with_agent(
+        Arc::new(StalledHoldLookupEngine),
+        async |connection, session| {
+            connection
+                .send_request(text_prompt(&session, "hang"))
+                .block_task()
+                .await
+        },
+    )
+    .await;
+
+    let error = response.expect_err("a timed-out turn fails");
+    assert!(
+        format!("{error:?}").contains("produced nothing"),
+        "got {error:?}"
+    );
+}
+
 #[tokio::test]
 async fn ask_without_form_support_explains_instead_of_asking() {
     let engine = Arc::new(ScriptedEngine::new(vec![]));

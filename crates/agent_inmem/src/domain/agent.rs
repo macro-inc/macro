@@ -76,6 +76,9 @@ pub(crate) mod compaction;
 /// cancelling, however long the user takes. The question ends with an answer,
 /// a stop, or the connection going away.
 const TURN_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
+/// How long a silent turn waits to learn whether a call of its is held for
+/// the owner; an answer that doesn't come counts as none.
+const AWAITS_OWNER_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// What a failed turn says to the person it answers, wherever its reply is
 /// read. The failure itself goes to the prompt's error, not to them.
@@ -1022,6 +1025,20 @@ fn model_access_error(error: ModelAccessError) -> AcpError {
 }
 
 /// Run one turn to completion, streaming updates as they arrive.
+/// Whether a call of the turn is held for the owner outside its own tools.
+/// A lookup that stalls or outlives the turn's cancellation answers no, so
+/// the idle timeout still stops the turn.
+async fn owner_holds_a_call(state: &AgentState, cancel: &CancellationToken) -> bool {
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => false,
+        held = tokio::time::timeout(
+            AWAITS_OWNER_TIMEOUT,
+            state.engine.awaits_owner(state.session_id),
+        ) => held.unwrap_or(false),
+    }
+}
+
 async fn run_turn(
     state: &Arc<AgentState>,
     connection: &ConnectionTo<Client>,
@@ -1264,7 +1281,7 @@ async fn run_turn(
             // So is a call held for the owner outside the turn's own tools:
             // an ExecuteCode run asking to act as the owner waits for them
             // in the harness, past the turn's sight.
-            Err(_) if state.engine.awaits_owner(state.session_id).await => continue,
+            Err(_) if owner_holds_a_call(state, &cancel).await => continue,
             Err(_) => {
                 failure = Some(format!(
                     "the turn produced nothing for {} seconds and was stopped",
