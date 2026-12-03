@@ -267,7 +267,9 @@ per-entity-type search plus a unified search across them — mounted into
   `simple::filter::mail_senders` turns them into one sender condition once
   the caller's own inboxes stand in for `me`, every group holding. Beside
   `type:email` it is read here too, unless the request reaches only email
-  (Mail's own field). Elsewhere (Mail's own field, a single `from:` or
+  (Mail's own field), and so is a `-from:` joined by `OR`
+  (`Group::leaves_out_senders`), which Mail's operators would keep as two
+  senders and the word `OR`. Elsewhere (Mail's own field, a single `from:` or
   `in:` beside `type:email`, `-in:`) both stay Mail's, which
   the email operators read. A sender makes channel and call names stop
   matching (a name says nothing of who posted or spoke). Alone, with no
@@ -337,9 +339,11 @@ per-entity-type search plus a unified search across them — mounted into
   `leave_out_names`), and mail as Mail's `-from:` does (`from_me` false, or
   an excluded `EmailTextPart::From`). Each operator's people add to one
   list, so `-from:a -from:b` and `-from:a OR -from:b` both leave out a and
-  b; `OR` joins only operators with the same minus. Beside the operator
-  without it both hold (`from:me -from:me` finds nothing, and searches no
-  mail), and only included `from:` count toward `SpeakersDontCombine`.
+  b (beside `type:email`, Mail's operators read the first and this reader
+  the second); `OR` joins only operators with the same minus. Beside the
+  operator without it both hold (`from:me -from:me` finds nothing, and
+  searches no mail), and only included `from:` count toward
+  `SpeakersDontCombine`.
   Alone it lists everyone else's as a sender alone lists theirs; a name
   naming nobody leaves out nothing, and with no word the kinds it alone
   let the search list drop out (`LeftOut::leave_out_unlisted`), as `from:`

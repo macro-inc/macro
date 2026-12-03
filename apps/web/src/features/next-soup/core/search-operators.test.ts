@@ -253,6 +253,14 @@ describe('searchQueryParts', () => {
     expect(searchQueryParts('from:me in:#launch').serviceText).toBe(
       'from:me in:#launch'
     );
+    const leftOut = searchQueryParts(
+      'type:email -from:ana@example.com OR -from:me'
+    );
+    expect(
+      leftOut.serviceText,
+      'mail from neither of two left-out senders'
+    ).toBe('type:email -from:ana@example.com OR -from:me');
+    expect(leftOut.read.terms).toEqual([]);
     expect(
       searchQueryParts('from:me -draft').waitsForWord,
       'mail is searched by a sender and minus words alone'

@@ -98,6 +98,7 @@ import { createConversationListView } from '../primitives/conversation-list-view
 import { useWorkspaceDrawerEntry } from '../primitives/drawer-navigation';
 import { mobileAgentRequest } from '../primitives/mobile-agent-request';
 import { createOpenTeammateDm } from '../primitives/open-teammate-dm';
+import { followRoutedConversation } from '../primitives/routed-conversation';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
 import { agentConversationsSoupInput } from '../queries/agent-conversations-query';
 import { createAgentRosterSource } from '../queries/agent-roster-source';
@@ -187,6 +188,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
     if (content.id === AGENTS_ARCHIVE_VIEW_ID) return 'archived';
   };
   const page = () => routedPage() ?? localPage();
+  const [mobileList, setMobileList] = createSignal(
+    routedPage() !== 'routines' && !props.route
+  );
   const [selected, setSelected] = createSignal<
     SelectedConversation | undefined
   >(
@@ -212,29 +216,13 @@ function AgentsWorkspace(props: AgentsViewProps) {
     });
   // The list and its conversations share one mount (`mountKey` in the routes),
   // so the selection follows navigation, including Back and Forward.
-  createEffect(
-    on(
-      () => {
-        const conversation = props.route?.conversation;
-        return conversation && `${conversation.type}:${conversation.id}`;
-      },
-      () => {
-        const conversation = props.route?.conversation;
-        if (!conversation) {
-          setSelected(undefined);
-          return;
-        }
-        // An adopted session id is the conversation already on screen.
-        if (selected()?.activeConversationId === conversation.id) return;
-        selectConversation(conversation);
-      },
-      { defer: true }
-    )
-  );
+  followRoutedConversation({
+    route: () => props.route?.conversation,
+    shows: (id) => selected()?.activeConversationId === id,
+    select: selectConversation,
+    clear: () => setSelected(undefined),
+  });
   const dataMode = () => dataModeFor(selected() ? mode() : workspace.mode());
-  const [mobileList, setMobileList] = createSignal(
-    routedPage() !== 'routines' && !props.route
-  );
   const persistedDraft = createPersistedComposerDraft(undefined, userId);
   const [search, setSearch] = createSignal('');
   const [archivedSearch, setArchivedSearch] = createSignal('');
