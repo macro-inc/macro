@@ -39,7 +39,7 @@ pub mod lease;
 mod list;
 mod models;
 mod ports;
-pub use list::{ProxyListError, parse_proxy_list};
+pub use list::{ProxyListError, lapses_after, parse_proxy_list};
 pub use models::{
     BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason, BrowserNetworkEvents,
     CheckRecorded, EncryptedProxyCredentials, EventCursor, ExistingProxy, HeldLease, ImportReport,
