@@ -18,6 +18,22 @@ const emailPill = (page: Page) =>
     .locator('[aria-label="Contact details"]')
     .getByRole('button', { name: /^(Email:|Add email$)/ });
 
+/** The header's LinkedIn chip, which opens the profile. */
+const linkedinChip = (page: Page) =>
+  page
+    .locator('[aria-label="Contact details"]')
+    .getByRole('link', { name: 'Open LinkedIn', exact: true });
+
+/** The LinkedIn row in Record details. */
+const linkedinField = (page: Page) =>
+  page.getByRole('group', { name: 'LinkedIn', exact: true });
+
+/** The contact's stored LinkedIn link. */
+const storedLinkedin = (page: Page) =>
+  page.evaluate(
+    () => window.archiveFixture.snapshot().contacts[0].linkedinUrl ?? null
+  );
+
 /**
  * A row action in the email editor or Record details. On desktop a row shows
  * its actions while the pointer is on it, so the pointer goes there first.
@@ -949,4 +965,112 @@ test('a server without the address list keeps addresses and company read-only', 
   await expect(
     page.getByRole('button', { name: /^Email:|Add email/ })
   ).toHaveCount(0);
+});
+
+test('a LinkedIn profile opens from the header, and Record details edits, refuses, removes and adds it', async ({
+  page,
+  isMobile,
+}, info) => {
+  // Links open through the app, which hands them to `window.open`.
+  await page.addInitScript(() => {
+    window.open = (url) => {
+      document.documentElement.dataset.opened = String(url);
+      return null;
+    };
+  });
+  const profile = 'https://www.linkedin.com/in/example-person';
+  await page.goto('/?linkedin');
+  const chip = linkedinChip(page);
+  await expect(chip).toHaveText('LinkedIn');
+  await expect(chip).toHaveAttribute('href', profile);
+  await chip.click();
+  await expect(page.locator('html')).toHaveAttribute('data-opened', profile);
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('linkedin-header.png'),
+  });
+
+  await page.getByRole('button', { name: 'Show details', exact: true }).click();
+  const field = linkedinField(page);
+  await expect(field.locator('xpath=../preceding-sibling::span[1]')).toHaveText(
+    'LinkedIn'
+  );
+  const link = field.getByRole('link');
+  await expect(link).toHaveText('linkedin.com/in/example-person');
+  await expect(link).toHaveAttribute('href', profile);
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('linkedin-details.png'),
+  });
+
+  const edit = await rowAction(field, 'Edit LinkedIn', isMobile);
+  await edit.click();
+  const input = page.getByRole('textbox', { name: 'LinkedIn', exact: true });
+  await expect(input).toHaveValue(profile);
+  if (!isMobile) await expect(input).toBeFocused();
+
+  // A company page is refused, and stays in the field with the reason.
+  await input.fill('linkedin.com/company/example');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText(
+    'Enter a LinkedIn profile link, such as linkedin.com/in/name.'
+  );
+  await expect(input).toHaveValue('linkedin.com/company/example');
+  expect(await storedLinkedin(page)).toBe(profile);
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('linkedin-refused.png'),
+  });
+
+  // A pasted profile link is stored, and shown, in its one form.
+  await input.fill('https://uk.linkedin.com/in/new-name/?trk=share');
+  await expect(page.getByRole('alert')).toBeHidden();
+  await input.press('Enter');
+  await expect(input).toBeHidden();
+  await expect(link).toHaveText('linkedin.com/in/new-name');
+  expect(await storedLinkedin(page)).toBe(
+    'https://www.linkedin.com/in/new-name'
+  );
+  if (!isMobile) await expect(edit).toBeFocused();
+
+  await (await rowAction(field, 'Remove LinkedIn', isMobile)).click();
+  const add = field.getByRole('button', { name: 'Add LinkedIn', exact: true });
+  await expect(add).toBeVisible();
+  if (!isMobile) await expect(add).toBeFocused();
+  expect(await storedLinkedin(page)).toBeNull();
+  await page.screenshot({
+    animations: 'disabled',
+    path: info.outputPath('linkedin-removed.png'),
+  });
+
+  // Record details is a sheet over the header on a phone.
+  if (isMobile) await page.keyboard.press('Escape');
+  await expect(chip).toHaveCount(0);
+  await expect(
+    page.locator('[aria-label="Contact details"]').getByText('LinkedIn')
+  ).toHaveCount(0);
+  if (isMobile)
+    await page
+      .getByRole('button', { name: 'Show details', exact: true })
+      .click();
+
+  await add.click();
+  await expect(input).toHaveValue('');
+  await input.fill('linkedin.com/in/example-person');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(input).toBeHidden();
+  await expect(link).toHaveText('linkedin.com/in/example-person');
+  expect(await storedLinkedin(page)).toBe(profile);
+  if (isMobile) await page.keyboard.press('Escape');
+  await expect(chip).toHaveAttribute('href', profile);
+});
+
+test('a server that predates LinkedIn shows no LinkedIn row or chip', async ({
+  page,
+}) => {
+  await page.goto('/?legacy');
+  await page.getByRole('button', { name: 'Show details', exact: true }).click();
+  await expect(page.getByText('Record details', { exact: true })).toBeVisible();
+  await expect(linkedinField(page)).toHaveCount(0);
+  await expect(linkedinChip(page)).toHaveCount(0);
 });

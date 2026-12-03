@@ -1,12 +1,13 @@
 import { cleanup, render } from '@solidjs/testing-library';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { ok } from 'neverthrow';
+import { err, ok } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useCompanyContactsQuery } from './company-contacts';
 import {
   useContactQuery,
   useCrmContactByEmailQuery,
+  useSetContactLinkedinMutation,
   useSetContactNameMutation,
 } from './contacts';
 import type { CrmRecordDependencies } from './dependencies';
@@ -160,5 +161,75 @@ it('refetches a searched Team list when a rename stops matching it', async () =>
   expect(where({ initial: { filters: { crmCompanyFilter: visible } } })).toBe(
     false
   );
+  dispose();
+});
+
+it("shows a saved LinkedIn link on the contact's page and hover card, and nothing for a refused one", async () => {
+  const detail = crmKeys.contact(contact.id).queryKey;
+  const byEmail = crmKeys.contactByEmail('team-1', contact.email).queryKey;
+  const other = crmKeys.contactByEmail('team-1', 'other@example.com').queryKey;
+  client.setQueryData(detail, { ...contact, company, linkedinUrl: null });
+  client.setQueryData(byEmail, { ...contact, linkedinUrl: null });
+  client.setQueryData(other, { ...contact, id: 'contact-2' });
+  const url = 'https://www.linkedin.com/in/example-person';
+  type Storage = CrmRecordDependencies['storage'];
+  const setContactLinkedin: Storage['setContactLinkedin'] = async ({
+    url: typed,
+  }) =>
+    typed.includes('/company/')
+      ? err([{ code: 'BAD_REQUEST', message: 'refused' }])
+      : ok({ ...contact, linkedinUrl: url });
+  const removeContactLinkedin = vi.fn<Storage['removeContactLinkedin']>(
+    async () => ok({ ...contact, linkedinUrl: null })
+  );
+  const storage: Partial<Storage> = {
+    setContactLinkedin,
+    removeContactLinkedin,
+  };
+  const deps: CrmRecordDependencies = { client, storage: storage as Storage };
+  const { save, dispose } = createRoot((dispose) => ({
+    save: useSetContactLinkedinMutation(deps),
+    dispose,
+  }));
+
+  // The server answers with the link in its one stored form.
+  await save.mutateAsync({
+    contactId: contact.id,
+    url: 'linkedin.com/in/example-person/',
+  });
+  expect(client.getQueryData(detail)).toEqual({
+    ...contact,
+    company,
+    linkedinUrl: url,
+  });
+  expect(client.getQueryData(byEmail)).toEqual({
+    ...contact,
+    linkedinUrl: url,
+  });
+  expect(client.getQueryData(other)).toEqual({ ...contact, id: 'contact-2' });
+
+  await expect(
+    save.mutateAsync({
+      contactId: contact.id,
+      url: 'linkedin.com/company/example',
+    })
+  ).rejects.toThrow();
+  expect(client.getQueryData(detail)).toEqual({
+    ...contact,
+    company,
+    linkedinUrl: url,
+  });
+
+  await save.mutateAsync({ contactId: contact.id, url: null });
+  expect(removeContactLinkedin).toHaveBeenCalledWith({ contactId: contact.id });
+  expect(client.getQueryData(detail)).toEqual({
+    ...contact,
+    company,
+    linkedinUrl: null,
+  });
+  expect(client.getQueryData(byEmail)).toEqual({
+    ...contact,
+    linkedinUrl: null,
+  });
   dispose();
 });
