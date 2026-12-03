@@ -474,10 +474,14 @@ mod wait_sites {
 
         let sites = describe(Pid::this());
 
-        // This thread is running its read of its own `syscall` file (read is
-        // system call 0 on x86-64 and aarch64), so it has no wait channel.
+        // This thread is running its read of its own `syscall` file, so it
+        // has no wait channel.
         assert!(
-            sites.contains(&format!("{} wchan=0 syscall=0 x", thread.trim())),
+            sites.contains(&format!(
+                "{} wchan=0 syscall={} x",
+                thread.trim(),
+                nix::libc::SYS_read
+            )),
             "{sites}"
         );
     }
