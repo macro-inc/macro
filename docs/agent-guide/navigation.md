@@ -430,7 +430,17 @@ Cmd+K includes a Projects category, projects matching a typed All query, and
 `New project`. Projects come from Quick Access like documents and channels:
 the GraphQL cache backfills them in its `initiatives` lane and indexes them for
 local search, so typing never waits on a request and rows stay in place. Cmd+K
-finds only projects the cache or the Quick Access feed has loaded. Selecting a
+finds only projects the cache or the Quick Access feed has loaded. When the
+cache has not answered a typed Cmd+K search within two seconds, or has failed
+it (a cache that is starting, busy, or changing owner across tabs), Cmd+K and
+phone Search's name list also ask the search service for names matching the
+text (`useCommandServiceSearch`, `search_on: name`), once typing pauses for
+`SERVICE_SEARCH_DEBOUNCE_MS` as Search does, and list them among the rows,
+shown as the cache's rows are (no highlighted name), until the query is
+cleared; a late cache answer still joins them. A picked
+category narrows the request with its `type:` names before the service's page
+limit (All asks for every kind; People and Projects don't ask), and nothing is
+asked with the search service off or for text it doesn't search (quotes alone). Selecting a
 project opens its overview; Shift-selection opens a new split. The global Create menu also offers `Project` (C, then P), including
 the full mobile Create sheet. Project opens the same popover host as task creation: a dialog
 on desktop and a bottom drawer on touch. It keeps focus in the project-name
@@ -609,6 +619,17 @@ placeholders retain diagonal stripes.
 
 Shift-click on content links requests a new split wherever splits are supported,
 including mentions, references, folder links, and list rows with a linked preview.
+The new split stays active with the keyboard: the split focus tracker lets only
+focus the person moves claim activation, a focus change more than 90 ms after the
+latest activation that follows a press or key after it. So the press's own focus
+in the list, however late it is handled, and a list putting focus back on its row
+as it re-renders, don't take activation back. Focus that lands on an iframe
+(whose press only the iframe hears), or that follows the active split's close,
+still claims it (`tests/splitFocusTracker-order.test.ts`).
+A plain click in a split that isn't active makes it active, also when the open
+replaces the clicked row, as Tasks and Mail lists do: the tracker remembers the
+split a press lands in, and when focus then falls to the page within a second,
+it activates that split unless another activation came after the press.
 Unmodified clicks keep each surface’s default (same split, preview, or new split).
 Existing-content deduplication and split-capacity limits still apply; touch devices
 continue to navigate in place. When another split already shows the target, even
@@ -906,7 +927,7 @@ show the other participant's avatar instead of a glyph.
 
 ### Universal Input in Command K and mobile Search
 
-Home keeps its usual agent or classic chat composer and suggestions.
+Home keeps its usual agent or classic chat composer.
 PostHog **enable-universal-input** is the only control for Universal Input in
 Command K and mobile Search. When enabled, the composer is available immediately;
 there is no Settings page, account-domain restriction, or saved opt-out.
@@ -964,7 +985,9 @@ Search mode embeds Global Search's editor and result rows with highlighted
 message snippets; there is no filter row. **Search for** holds the whole search,
 as the Search view's field does: the extracted filters are written into it as
 operators before the keywords, and it reads, draws and suggests operators the
-same way. Extraction first selects the search type, then uses its schema:
+same way. Extraction first selects the search type, the kind of item the draft
+asks for whoever wrote it and whatever it is about (“find documents written by
+Teo” is a document search), or every kind when it names none, then uses its schema:
 Channels has In/From; Tasks has status, priority, assignees and creators; Calls
 has In/From/attendance; Email has importance (written as `in:signal` or
 `in:noise`) and connected inboxes; Documents have authors, who wrote, own or
@@ -973,7 +996,7 @@ keywords. Task assignees and creators are distinct, a person named "me" (assigne
 to me) is the viewer, written `assignee:me`, and unsupported filter wording
 (including tags) remains in the keyword query, except that a document search
 drops when the documents were written or shared, which it cannot filter (“the
-frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`). Results wait for extraction; no local language
+frogs doc Teo shared with me last week” is `type:doc author:teo@… frogs`), and both models are prompted to leave the request itself out of the keywords (“find all the budget docs teo wrote last week” is `type:doc author:teo@… budget`). One that names only its author (“documents from teo”, “find docs by teo”) keeps no keywords, whichever model answered, while any other word the models leave keeps them all. Whoever shared or sent the documents is their author (“files sam shared with me about pricing” is `type:doc author:sam@… pricing`). With no sharer named, the fallback model keeps “shared with me” beside the topic, while Clairic answers the topic alone (“the onboarding docs shared with me” is `type:doc onboarding`). Results wait for extraction; no local language
 parser strips commands or filter clauses. For example, “search messages from
 Julia in #sales about budget” fills **Search for** with `type:channel in:#sales
 from:julia@… budget`, resolving Julia through the people directory, with the
@@ -1177,8 +1200,11 @@ the default; the preference persists across opens. Search filters both Recents
 and categories; a recent choice appears only under Recents, not again in its
 category. Up/Down moves through the displayed order and scrolls the selected row into view; Left/Right
 edits the search input. Enter creates the selected item, Shift+Enter opens it in a
-new split where supported, and Escape closes the launcher. Typing in search mode
-never runs an entity shortcut. Switching modes preserves selection and dimensions.
+new split where supported, and Escape closes the launcher. The first key after
+the **C** shortcut runs its entity shortcut in either mode, so **C then E**
+creates an email even with search on; after that key, and whenever the launcher
+was opened another way, typing in search mode only searches. Switching modes
+preserves selection and dimensions.
 
 The detailed layout replaces the old desktop launcher, including the onboarding
 Create lesson. The PostHog flag `enable-carousel-create-menu` opts into the
@@ -1643,7 +1669,8 @@ taps; a tap on the bar's empty space reaches the page under it.
 Overview is the routine as a page:
 its icon (the same one the top bar shows: the icon chosen for it in its colour,
 else the icon of its first trigger, such as a clock for a schedule or an
-envelope for email), an editable title, an editable description (**Add a description…**;
+envelope for email) on the tile its list card shows (`RoutineTile`: tinted by
+its colour or its trigger's area, grey while off), an editable title, an editable description (**Add a description…**;
 saves on blur or Enter, Escape discards, up to 1000 characters; a drafted
 routine starts with the sentence it was drafted from, a template's with the
 template's description), then a line with the **Enabled** switch (disabled
@@ -1816,7 +1843,9 @@ the top hit. The top hit is selected only when its names hold every typed word
 any text with a search operator (`type:task`, `from:me`, `type:doc frogs`), leave
 **Search for** selected, so Enter searches. `#launch` lists channels named like
 `launch`, from All or Channels. Also exposes commands: `Create`, `Change theme`,
-`MCP setup`. Keys: Tab cycles category, Esc closes; the menu opens on All again,
+`MCP setup`. Keys: Tab cycles category, Esc closes; clicking a category, the
+selected one too, leaves focus in the field, so typing goes on there (arrow
+keys on a focused category still move between categories); the menu opens on All again,
 except that a category shortcut opens it on its category. Enter and Shift+Enter
 never add a line break to the field, rows or not. The category strip and
 footer have transparent backgrounds.
@@ -1850,7 +1879,9 @@ restores that palette (including unsaved edits); Enter commits the highlighted
 theme. Browser and notification icons change only when a theme is committed.
 
 With the local GraphQL cache enabled, Cmd+K and document/channel `@` mentions
-search cached entities without waiting for a server search. Background hydration
+search cached entities without waiting for a server search. A typed Cmd+K
+search the cache leaves unanswered for two seconds, or fails, also asks the
+search service for names (see Projects above). Background hydration
 updates an already-open menu only when a bucket it uses changes. Email/body/tag-only
 hydration must not reread History or the cached channel list; a newly hydrated note
 refreshes History and matching menus, and a channel/DM refreshes channel consumers.
@@ -2020,7 +2051,9 @@ from an earlier query must disappear unless they still match), scrolling or Down
 past the last row to load more, and that Files/Tasks/Channels/Agents never show
 contacts.
 
-Cmd+K merges cached and locally available items before applying recency order.
+Cmd+K merges cached and locally available items, then the search service's rows
+for a late cache that they don't already list (by ID), before applying recency
+order.
 An empty query prefers when an item was last viewed, falling back to its update
 time; equal timestamps have a stable entity-type and ID order. Typed searches give
 channels (including DMs) the same 3x boost as the main search view, with the menu's
@@ -2183,9 +2216,10 @@ toast and leaves its own split active,
 so the view keeps its keys: the arrows and `j`/`k` in the Notifications, Home,
 Chat and Mail lists (Mail with its reading pane), stepping to the next or
 previous thread from a Mail thread or task from the Tasks view (`j`/`k` or the
-header's arrows), and moving on from a done
-(`createPreviewSelectionGuard.focus.test.tsx`). Back and Forward skip such
-entries, as above.
+header's arrows), and moving on from a done. From an open thread or task,
+the next step the same way moves past that item, as the lists' cursors do
+(`use-list-detail-navigation.test.ts`). Back and Forward skip such entries, as
+above.
 A list whose detail cannot claim that entity keeps its previous selection and history.
 Opening an entity already in a split focuses that split when activation is
 requested; the sidebar's **Open in new split** also shows a **Content already open** toast.

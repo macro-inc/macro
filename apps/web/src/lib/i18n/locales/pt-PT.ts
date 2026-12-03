@@ -736,10 +736,6 @@ export default {
     updateWebFailedLoadDescription:
       'Não foi possível carregar parte do Macro porque saiu uma nova versão. Recarregue a página para a usar.',
     updateReload: 'Recarregar',
-    updateReadyTitle: 'Atualização pronta',
-    updateBundleDescription:
-      'Foi transferida uma nova versão da app de computador do Macro. Atualize para começar a usá-la.',
-    updateAction: 'Atualizar',
     updateDesktopReadyTitle: 'Atualização da app de computador pronta',
     updateNativeDescription:
       'Reinicie o Macro para a instalar, ou continue a trabalhar e será instalada quando sair.',

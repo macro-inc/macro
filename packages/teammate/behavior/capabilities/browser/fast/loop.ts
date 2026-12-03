@@ -3,7 +3,7 @@
  * one Jev decision cycle → execute on the observed node → observe, until
  * the subgoal looks done or it needs Claude. It hands back on DONE (Claude
  * checks), BLOCKED, an unsure decision, no progress, a human check, a
- * password or code field, a value the goal doesn't give, or too many steps.
+ * password field, a code or a value it can't get, or too many steps.
  * Model output only picks among observed operations and refs, and becomes a
  * typed field value; never a selector, a coordinate or code.
  */
@@ -49,7 +49,9 @@ export type LoopPorts = {
   readonly write: (context: TextContext) => Promise<unknown>;
   /**
    * The agent's own mailbox for this subgoal: its address goes into email
-   * fields, and a code field waits for the code's email.
+   * fields, and a code field waits for the code's email. Opened as the
+   * subgoal starts, so older mail doesn't count, and awaited only when a
+   * field needs it.
    */
   readonly mail: () => Promise<SubgoalMail>;
   /**
@@ -66,7 +68,7 @@ export type LoopPorts = {
 export type Subgoal = {
   /** One concrete subgoal, with when to stop: "sign up with ada@example.com; stop at the code". */
   readonly goal: string;
-  /** Browser actions at most; 25 by default. */
+  /** Browser actions at most, a whole number from 1; 25 by default. */
   readonly maxSteps?: number;
 };
 
@@ -79,7 +81,9 @@ export type Reason =
   | 'captcha'
   | 'secret_field'
   | 'no_text'
+  | 'text_failed'
   | 'no_code'
+  | 'no_mailbox'
   | 'step_limit'
   | 'unanswered'
   | 'dialog'
@@ -111,8 +115,11 @@ export type Outcome = {
   readonly questions: number;
   readonly textCalls: number;
   readonly elapsedMs: number;
-  /** The page as it is now, with refs to carry on from. */
-  readonly page: Stepped;
+  /**
+   * The page as it is now, with refs to carry on from; or why it couldn't
+   * be read (the owner took the screen): look at it before acting again.
+   */
+  readonly page: Stepped | { readonly unavailable: string };
 };
 
 export const defaultMaxSteps = 25;
@@ -178,6 +185,27 @@ const carriesOn = new Set(['solved', 'injected', 'noChallenge']);
 export const isStale = (error: unknown): boolean =>
   error instanceof Error && error.message.startsWith(staleMark);
 
+/** An error's first line, cut short: what a hand-back's detail says of it. */
+const firstLine = (error: unknown): string =>
+  (error instanceof Error
+    ? (error.message.split('\n')[0] ?? '')
+    : String(error)
+  ).slice(0, 200);
+
+type MailOpened =
+  | { readonly kind: 'ready'; readonly mail: SubgoalMail }
+  | { readonly kind: 'unavailable'; readonly why: string };
+
+const opened = async (
+  open: () => Promise<SubgoalMail>
+): Promise<MailOpened> => {
+  try {
+    return { kind: 'ready', mail: await open() };
+  } catch (error) {
+    return { kind: 'unavailable', why: firstLine(error) };
+  }
+};
+
 const observedOf = (stepped: Stepped): Observed => {
   if (stepped.observed === undefined)
     throw new Error("your browser didn't return what it saw");
@@ -191,6 +219,10 @@ export const runSubgoal = (
   confidence: Confidence = defaultConfidence
 ): Promise<Outcome> =>
   ports.trace('browser.subgoal', async (subgoal) => {
+    if (!Number.isInteger(maxSteps) || maxSteps < 1)
+      throw new Error(
+        `maxSteps must be a whole number from 1, not ${String(maxSteps)}`
+      );
     const started = ports.now();
     const steps: Taken[] = [];
     const recent: string[] = [];
@@ -201,7 +233,8 @@ export const runSubgoal = (
     let failures = 0;
     let unansweredInRow = 0;
     let solveTried = false;
-    const mail = await ports.mail();
+    const typedCodes: string[] = [];
+    const mailing = opened(ports.mail);
     let observed = observedOf(await ports.step({ kind: 'observe' }));
 
     const finish = async (reason: Reason, detail: string): Promise<Outcome> => {
@@ -210,7 +243,12 @@ export const runSubgoal = (
       subgoal.set('browser.subgoal.decisions', decisions);
       subgoal.set('browser.subgoal.questions', questionsAsked);
       subgoal.set('browser.subgoal.text_calls', textCalls);
-      const page = await ports.step({ kind: 'snapshot' });
+      let page: Outcome['page'];
+      try {
+        page = await ports.step({ kind: 'snapshot', hidden: typedCodes });
+      } catch (error) {
+        page = { unavailable: firstLine(error) };
+      }
       return {
         status: reason === 'done' ? 'done' : 'handed_back',
         reason,
@@ -288,7 +326,7 @@ export const runSubgoal = (
             span.fail?.('browser_fast_decision_failed');
             return {
               end: 'unanswered',
-              detail: `the decision model didn't answer: ${error instanceof Error ? (error.message.split('\n')[0] ?? '') : String(error)}`,
+              detail: `the decision model didn't answer: ${firstLine(error)}`,
             };
           }
           const decideMs = ports.now() - asked;
@@ -358,9 +396,22 @@ export const runSubgoal = (
           let text: string | undefined;
           let textMs: number | undefined;
           let keys = false;
-          if (codeField) {
+          const needsMail =
+            codeField ||
+            (typing !== undefined &&
+              observed.emails.includes(typing) &&
+              !namesAnAddress.test(goal));
+          const mail = needsMail ? await mailing : undefined;
+          if (mail?.kind === 'unavailable') {
+            span.set('browser.fast.outcome', 'no_mailbox');
+            return {
+              end: 'no_mailbox',
+              detail: `your mailbox couldn't be read for the field (ref ${typing}${named}): ${mail.why}`,
+            };
+          }
+          if (codeField && mail !== undefined) {
             const waiting = ports.now();
-            const code = await mail.code();
+            const code = await mail.mail.code();
             textMs = ports.now() - waiting;
             span.set('browser.fast.code_ms', textMs);
             span.set('browser.fast.typed_from', 'mailbox_code');
@@ -373,43 +424,54 @@ export const runSubgoal = (
             }
             text = code;
             keys = true;
-          } else if (
-            typing !== undefined &&
-            observed.emails.includes(typing) &&
-            !namesAnAddress.test(goal)
-          ) {
-            text = await mail.address();
+          } else if (mail !== undefined) {
+            text = await mail.mail.address();
             span.set('browser.fast.typed_from', 'own_address');
           } else if (operation === 'TYPE_TEXT' && control !== undefined) {
             const writing = ports.now();
-            // A model answer that isn't a value is no value: hand back rather than throw.
-            const written = await ports
-              .write({
-                goal,
-                field: {
-                  role: control.role,
-                  name: control.name,
-                  value: control.value,
-                },
-                page: {
-                  title: observed.title,
-                  text: observed.text.slice(0, mostPageText),
-                },
-                recent: recent.slice(-recentShown),
-              })
-              .then(parseText)
-              .catch(() => undefined);
+            let written:
+              | { readonly text: string | undefined }
+              | { readonly failed: string };
+            try {
+              written = {
+                text: parseText(
+                  await ports.write({
+                    goal,
+                    field: {
+                      role: control.role,
+                      name: control.name,
+                      value: control.value,
+                    },
+                    page: {
+                      title: observed.title,
+                      text: observed.text.slice(0, mostPageText),
+                    },
+                    recent: recent.slice(-recentShown),
+                  })
+                ),
+              };
+            } catch (error) {
+              written = { failed: firstLine(error) };
+            }
             textMs = ports.now() - writing;
             textCalls++;
             span.set('browser.fast.text_ms', textMs);
-            if (written === undefined) {
+            if ('failed' in written) {
+              span.set('browser.fast.outcome', 'text_failed');
+              span.fail?.('browser_fast_text_failed');
+              return {
+                end: 'text_failed',
+                detail: `the text model gave no value for ${quoted(control.name)} (ref ${control.ref}): ${written.failed}`,
+              };
+            }
+            if (written.text === undefined) {
               span.set('browser.fast.outcome', 'no_text');
               return {
                 end: 'no_text',
                 detail: `the goal doesn't say what to type into ${quoted(control.name)} (ref ${control.ref})`,
               };
             }
-            text = written;
+            text = written.text;
           }
           // A code is never repeated to a model or back to Claude.
           const shown =
@@ -419,6 +481,7 @@ export const runSubgoal = (
                 ? '(the code from your mailbox)'
                 : JSON.stringify(text);
           const acting = ports.now();
+          if (keys && text !== undefined) typedCodes.push(text);
           try {
             const stepped = await ports.step({
               kind: 'act',
@@ -441,6 +504,7 @@ export const runSubgoal = (
                     }),
               },
             });
+            if (keys && mail?.kind === 'ready') mail.mail.entered();
             if (
               stepped.observed === undefined &&
               stepped.dialog !== undefined
@@ -492,7 +556,7 @@ export const runSubgoal = (
             if (failures >= failuresAllowed)
               return {
                 end: 'failing',
-                detail: `the browser refused ${failuresAllowed} actions in a row: ${error instanceof Error ? (error.message.split('\n')[0] ?? '') : String(error)}`,
+                detail: `the browser refused ${failuresAllowed} actions in a row: ${firstLine(error)}`,
               };
             return {
               observed: observedOf(await ports.step({ kind: 'observe' })),

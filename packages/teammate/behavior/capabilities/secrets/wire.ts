@@ -5,17 +5,24 @@
  * their fixed fields; every other kind shows in search but can't be copied
  * or written.
  */
-import { z } from 'zod';
 
-/** Every item kind the vault has. */
-export const ItemKind = z.enum([
-  'login',
-  'api',
-  'card',
-  'note',
-  'identity',
-  'verification_code',
-]);
+import type { VaultItemKind, VaultRefusalCode } from '@macro-inc/sdk';
+import { z } from 'zod';
+import type {
+  CredentialScheme as CredentialSchemeType,
+  CredentialUse as CredentialUseType,
+  SecretFieldName,
+} from '../../contracts.ts';
+
+/** Every item kind the vault has: exactly the SDK's, which the type checks both ways. */
+export const ItemKind = z.enum({
+  login: 'login',
+  api: 'api',
+  card: 'card',
+  note: 'note',
+  identity: 'identity',
+  verification_code: 'verification_code',
+} as const satisfies { readonly [Kind in VaultItemKind]: Kind });
 export type ItemKind = z.infer<typeof ItemKind>;
 
 /** The fields an agent may copy or write, per kind. */
@@ -29,6 +36,20 @@ export type SecretField = FieldOf<AgentKind>;
 
 /** The field each agent kind can't be created without. */
 export const requiredField = { login: 'password', api: 'secret' } as const;
+
+/**
+ * Every field an agent may copy or write, as one schema: exactly the
+ * contract's `SecretFieldName`, and exactly the fields of `kindFields`,
+ * which the types check both ways.
+ */
+export const SecretFieldSchema = z.enum({
+  username: 'username',
+  password: 'password',
+  key: 'key',
+  secret: 'secret',
+} as const satisfies { readonly [Field in SecretFieldName]: Field } & {
+  readonly [Field in SecretField]: Field;
+});
 
 export const isAgentKind = (kind: ItemKind): kind is AgentKind =>
   kind in kindFields;
@@ -110,6 +131,18 @@ export const AgentItemAccess = z.object({
 });
 export type AgentItemAccess = z.infer<typeof AgentItemAccess>;
 
+/** How an item's value is sent as a credential: a bearer token or one named header. */
+export const CredentialScheme: z.ZodType<CredentialSchemeType> = z.union([
+  z.literal('bearer'),
+  z.strictObject({ header: z.string() }),
+]);
+
+/** Where and how an item's value may be sent as a credential (`contracts.ts`). */
+export const CredentialUse: z.ZodType<CredentialUseType> = z.object({
+  hosts: z.array(z.string()),
+  scheme: CredentialScheme,
+});
+
 export const AgentSearchHit = z.object({
   id: z.string(),
   name: z.string(),
@@ -117,6 +150,7 @@ export const AgentSearchHit = z.object({
   url: z.string().nullable(),
   version: z.number().int(),
   access: AgentItemAccess,
+  credentialUse: CredentialUse.nullable().optional(),
 });
 export type AgentSearchHit = z.infer<typeof AgentSearchHit>;
 
@@ -167,23 +201,25 @@ export const AccessRequestState = z.object({
 });
 export type AccessRequestState = z.infer<typeof AccessRequestState>;
 
-export const ErrorCode = z.enum([
-  'unauthorized',
-  'invalid_agent',
-  'invalid_session_attribution',
-  'not_found',
-  'not_granted',
-  'pending',
-  'forbidden',
-  'invalid_request',
-  'unsupported_kind',
-  'field_not_set',
-  'rate_limited',
-  'version_conflict',
-  'vault_busy',
-  'vault_unavailable',
-  'vault_not_provisioned',
-]);
+/** Every code the vault refuses an agent with: exactly the SDK's, which the type checks both ways. */
+export const ErrorCode = z.enum({
+  unauthorized: 'unauthorized',
+  invalid_agent: 'invalid_agent',
+  invalid_session_attribution: 'invalid_session_attribution',
+  not_found: 'not_found',
+  not_granted: 'not_granted',
+  pending: 'pending',
+  forbidden: 'forbidden',
+  invalid_request: 'invalid_request',
+  unsupported_kind: 'unsupported_kind',
+  credential_use_required: 'credential_use_required',
+  field_not_set: 'field_not_set',
+  rate_limited: 'rate_limited',
+  version_conflict: 'version_conflict',
+  vault_busy: 'vault_busy',
+  vault_unavailable: 'vault_unavailable',
+  vault_not_provisioned: 'vault_not_provisioned',
+} as const satisfies { readonly [Code in VaultRefusalCode]: Code });
 export type ErrorCode = z.infer<typeof ErrorCode>;
 
 export const ErrorBody = z.object({

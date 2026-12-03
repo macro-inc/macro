@@ -240,7 +240,8 @@ Every computer is a restore of one golden snapshot per image and shape:
   refuses to snapshot while any warm-up process is alive, and `/etc/skel`
   gains only first-run settings with no per-install ids.
 - **The `/home` template is shared customer storage.** Every new computer's
-  `/home` starts as a clone of one template per size. The template holds no
+  `/home` starts as a clone of one template per `/home` size in the host
+  limits (the 68 GiB one for every new computer). The template holds no
   keyring, Safe Storage or `os_crypt` material, Chromium install or client ids,
   push-messaging store, NSS key database, GnuPG `random_seed`, SSH or Docker
   credentials, PulseAudio cookie, VNC password, `.Xauthority`, or Claude,

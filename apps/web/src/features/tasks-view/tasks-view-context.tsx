@@ -44,6 +44,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useStartDatesOff } from '@property/hooks/useStartDateEnabled';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import type { ContextProviderProps } from '@solid-primitives/context';
 import deepEqual from 'fast-deep-equal';
@@ -193,6 +194,8 @@ export type TasksViewContext = {
       keepActive?: boolean;
     }
   ) => boolean;
+  /** Whether another split already shows the task, so it can't open here. */
+  taskShownElsewhere: (taskId: string) => boolean;
   closeTask: () => void;
   setTab: (tab: TasksTab) => void;
   setFacets: (facets: TasksViewState['facets']) => void;
@@ -203,7 +206,7 @@ export type TasksViewContext = {
   filterByTag: (optionId: string) => void;
   /** Filters by one assignee the same way, from an assignee's hover card. */
   filterByAssignee: (userId: string) => void;
-  setPrimarySort: (id: TaskSortId) => void;
+  setPrimarySort: (id: TaskSortId, reversed?: boolean) => void;
   isSidebarSectionOpen: (id: string) => boolean;
   setSidebarSectionOpen: (id: string, open: boolean) => void;
 };
@@ -770,6 +773,23 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     closeTask();
     setState('facets', reconcile(normalizeFacetSelection(facets)));
   };
+  // Written in place, without closing the open task: nothing the person did.
+  useDropDeletedTags({
+    selected: () => state.facets.tags ?? [],
+    remove: (deleted) =>
+      setState(
+        'facets',
+        reconcile(
+          normalizeFacetSelection({
+            ...state.facets,
+            tags: (state.facets.tags ?? []).filter(
+              (id) => !deleted.includes(id)
+            ),
+          })
+        )
+      ),
+    enabled: () => !state.savedViewActive,
+  });
 
   // Filters by a single tag without changing tabs. Used by the inline
   // "filter by tag" button on entity rows.
@@ -832,6 +852,8 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     list,
     registerListActivationHandler,
     openTask,
+    taskShownElsewhere: (taskId: string) =>
+      selectPreview.shownElsewhere(taskSelection(taskId)),
     closeTask,
     setTab: (tab: TasksTab) => runViewNavigation(() => setTabNow(tab)),
     setFacets,

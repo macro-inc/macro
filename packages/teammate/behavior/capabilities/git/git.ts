@@ -1,8 +1,7 @@
 /**
  * The agent's own git, as typed calls on its live checkout: what changed,
  * a commit of it, a push. Every write takes the same git lock as the
- * library's committer (`heartbeat/committer.ts`), `bin/agent commit` and
- * landing, so the agent's commits never race them. Reads take no lock and
+ * library's committer (`heartbeat/committer.ts`) and landing, so the agent's commits never race them. Reads take no lock and
  * never the index's either.
  */
 import { firstLine, syncMain } from '../heartbeat/commit.ts';
@@ -70,7 +69,7 @@ export type PushOutcome =
   /** No remote to push to: commits stay local. */
   | { readonly result: 'no-remote' }
   | { readonly result: 'not-on-main'; readonly branch: string | undefined }
-  /** The remote moved and the tree has uncommitted changes: commit them first. */
+  /** The remote's main changes files you have uncommitted changes in: commit them, then push again. */
   | {
       readonly result: 'uncommitted-changes';
       readonly paths: readonly string[];
@@ -330,9 +329,10 @@ export const commit = async (
 };
 
 /**
- * Pushes main under the git lock: fetch, then push when the remote's main
- * is in yours; when it moved, `pull --rebase` first (a clean tree only).
- * Never forces; a conflict is aborted and reported.
+ * Pushes main under the git lock: fetch, then replay your commits on the
+ * remote's if it moved, then push. Uncommitted changes stay where they are;
+ * only an owner's change to a file you haven't committed stops it. Never
+ * forced; a conflict is aborted and reported.
  */
 export const push = async (
   repository: Repository,
@@ -341,54 +341,36 @@ export const push = async (
   const held = await repository.hold(waitMs);
   if (held === undefined) return { result: 'locked' };
   try {
-    const { git, main, remote } = repository;
+    const { git, main } = repository;
     const head = (
       await git(['symbolic-ref', '--short', '-q', 'HEAD'])
     ).stdout.trim();
     if (head !== main)
       return { result: 'not-on-main', branch: head === '' ? undefined : head };
     if (!(await repository.hasRemote())) return { result: 'no-remote' };
-    const upstream = upstreamRef(repository);
-    const fetched = await git([
-      'fetch',
-      '-q',
-      remote,
-      `+refs/heads/${main}:${upstream}`,
-    ]);
-    const noRemoteMain = /couldn't find remote ref/.test(fetched.stderr);
-    if (fetched.code !== 0 && !noRemoteMain)
-      return { result: 'failed', reason: firstLine(fetched.stderr) };
-    const inMine =
-      noRemoteMain ||
-      (await git(['merge-base', '--is-ancestor', upstream, 'HEAD'])).code === 0;
-    if (!inMine) {
-      const dirty = (await status(repository)).changed.map(({ path }) => path);
-      if (dirty.length > 0)
-        return { result: 'uncommitted-changes', paths: dirty };
-      const synced = await syncMain(repository, 'clean');
-      if (synced === 'rebase-conflict') return { result: 'conflict' };
-      if (synced === 'pushed') return { result: 'pushed' };
-      if (synced === 'clean' || synced === 'committed')
-        return { result: 'up-to-date' };
-      return { result: 'failed', reason: synced };
-    }
-    if (
-      !noRemoteMain &&
-      (await git(['rev-parse', upstream])).stdout.trim() ===
-        (await git(['rev-parse', 'HEAD'])).stdout.trim()
-    )
+    const synced = await syncMain(repository, 'clean');
+    if (synced === 'pushed') return { result: 'pushed' };
+    if (synced === 'clean' || synced === 'committed')
       return { result: 'up-to-date' };
-    const pushed = await git(['push', '-q', remote, `HEAD:${main}`]);
-    if (pushed.code === 0) return { result: 'pushed' };
-    return {
-      result: 'failed',
-      reason:
-        pushed.stderr
-          .split('\n')
-          .find((line) => /rejected|error|fatal|denied/i.test(line))
-          ?.trim()
-          .slice(0, 300) ?? firstLine(pushed.stderr),
-    };
+    if (synced === 'rebase-conflict') return { result: 'conflict' };
+    if (synced === 'checkout-in-the-way') {
+      // What the remote changed that you haven't committed.
+      const theirs = (
+        await git([
+          'diff',
+          '--name-only',
+          '-z',
+          'HEAD',
+          upstreamRef(repository),
+        ])
+      ).stdout.split('\0');
+      const dirty = (await status(repository)).changed.map(({ path }) => path);
+      return {
+        result: 'uncommitted-changes',
+        paths: dirty.filter((path) => theirs.includes(path)),
+      };
+    }
+    return { result: 'failed', reason: synced };
   } finally {
     held.release();
   }

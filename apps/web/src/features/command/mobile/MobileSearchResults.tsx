@@ -29,12 +29,11 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { toast } from '@core/component/Toast/Toast';
-import type { QuickAccessItem } from '@core/context/quickAccess';
+import type { Bucket, QuickAccessItem } from '@core/context/quickAccess';
 import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import { isTransientRequestError } from '@core/util/request-error';
-import { createSteadyFlag } from '@core/util/steady-flag';
 import {
   type EntityData,
   ListEntity,
@@ -61,7 +60,10 @@ import {
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
 import { ItemDisplay } from '../CommandItem';
-import { searchIndexCategory } from '../category-search-filters';
+import {
+  searchIndexCategory,
+  searchIndexLeavesOut,
+} from '../category-search-filters';
 import { commandSearchResultKey } from '../contact-items';
 import { channelNameQuery } from '../core/channel-name-query';
 import {
@@ -72,6 +74,8 @@ import {
   createMobileCategoryFullTextSearch,
   createMobileFullTextSearch,
 } from '../queries/mobile-full-text-search';
+import { useCommandServiceSearch } from '../queries/service-search';
+import { createSearchingLine } from '../views/searching-line';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
@@ -85,8 +89,22 @@ import {
 import type { MobileSearchSession } from './mobileSearchState';
 import { useTypedSearch } from './use-typed-search';
 
-/** What the name results search for: the words and the category. */
-type NameSearch = { query: string; category: EntitySearchCategory };
+/** The name a channel result shows, which names the channel it opens until
+ * the channel list loads, as an inbox row's name does. A full-text message
+ * hit carries its channel's name. */
+function channelFallbackName(entity: EntityData): string | undefined {
+  if (entity.type === 'channel') return entity.name || undefined;
+  if (entity.type === 'channel_message') return entity.channelName || undefined;
+  return undefined;
+}
+
+/** What the name results search for: the words and the category, and what of
+ * the category the typed `type:` leaves out. */
+type NameSearch = {
+  query: string;
+  category: EntitySearchCategory;
+  leaveOut?: readonly Bucket[];
+};
 
 /**
  * The name results a query's operators leave: `type:` alone narrows them to
@@ -109,7 +127,10 @@ export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
   if (!category) return undefined;
   // Typed words keep their quotes, which rank exact names first.
   const query = parts.read.operators === 0 ? parts.serviceText : parts.nameText;
-  return channelNameSearch({ query, category });
+  const leaveOut = only && searchIndexLeavesOut(only);
+  return channelNameSearch(
+    leaveOut ? { query, category, leaveOut } : { query, category }
+  );
 }
 
 /** `#name` searches Channels for the name from All or Channels, as Command-K
@@ -126,6 +147,7 @@ function MobileNameResults(props: {
   accountId: string;
   query: Accessor<string>;
   category: Accessor<EntitySearchCategory>;
+  leaveOut: Accessor<readonly Bucket[] | undefined>;
 }) {
   const state = props.session;
   const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
@@ -134,9 +156,9 @@ function MobileNameResults(props: {
   const source = useEntitySearch(props.query, category, {
     enabled: () => true,
     contactDiscovery: useCrmContactDiscovery,
+    serviceSearch: useCommandServiceSearch,
   });
   usePending('search.names', source.isLoadingEntities);
-  const searchingShown = createSteadyFlag(source.isSearchingEntities);
   usePending('search.rank', source.isSettling);
   let previousWindow: string | undefined;
   let previousWindowQuery = '';
@@ -157,9 +179,13 @@ function MobileNameResults(props: {
     )
   );
   useDatabaseDiscoverySync(() => true);
-  const incoming = createMemo(() =>
-    source.rankItems(source.items(), props.query())
-  );
+  const incoming = createMemo(() => {
+    const leaveOut = props.leaveOut();
+    const items = leaveOut
+      ? source.items().filter((item) => !leaveOut.includes(item.bucket))
+      : source.items();
+    return source.rankItems(items, props.query());
+  });
   const itemKey = (item: QuickAccessItem) =>
     commandSearchResultKey(item, props.accountId);
   const results = createSearchResultWindow({
@@ -172,6 +198,13 @@ function MobileNameResults(props: {
     discard: source.hasAuthoritativeError,
   });
   const items = results.items;
+  const searchingLine = createSearchingLine(
+    source.isSearchingEntities,
+    () => items().length > 0
+  );
+  // The rows loaded so far can all be ones the typed `type:` leaves out while
+  // the search still answers.
+  const stillLoading = () => source.isLoadingEntities() || source.isSettling();
   const restoration = createSearchScrollRestoration({
     key: 'mobileSearch.nameScroll',
     accountId: () => props.accountId,
@@ -243,6 +276,7 @@ function MobileNameResults(props: {
       } else {
         await openEntityInSplitFromUnifiedList(item.data, {
           splitHandle: panel.handle,
+          channelFallbackName: channelFallbackName(item.data),
         });
       }
     });
@@ -306,17 +340,21 @@ function MobileNameResults(props: {
           )}
         </VList>
       </Show>
-      <Show when={searchingShown() && items().length > 0}>
-        <p role="status" class="px-2 py-2 text-sm text-ink-muted">
+      <Show when={searchingLine.present()}>
+        <p
+          ref={searchingLine.fadeIn}
+          role="status"
+          class="px-2 py-2 text-sm text-ink-muted"
+        >
           {t('commandMenu.searching')}
         </p>
       </Show>
-      <Show when={source.isLoadingEntities() && items().length === 0}>
+      <Show when={stillLoading() && items().length === 0}>
         <p role="status" class="p-3 text-ink-muted">
           {t('commandMenu.loading')}
         </p>
       </Show>
-      <Show when={!source.isLoadingEntities() && items().length === 0}>
+      <Show when={!stillLoading() && items().length === 0}>
         <p class="p-3 text-ink-muted">{t('commandMenu.noResults')}</p>
       </Show>
     </div>
@@ -448,6 +486,7 @@ function MobileFullTextResults(props: {
         await openEntityInSplitFromUnifiedList(entity, {
           splitHandle: panel.handle,
           location,
+          channelFallbackName: channelFallbackName(entity),
         });
       });
     } catch {
@@ -656,6 +695,7 @@ export function MobileSearchResults() {
                           accountId={id}
                           query={() => current().query}
                           category={() => current().category}
+                          leaveOut={() => current().leaveOut}
                         />
                       );
                     }}

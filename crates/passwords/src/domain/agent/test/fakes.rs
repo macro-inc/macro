@@ -1,6 +1,7 @@
 use crate::domain::{
     agent::{
-        AgentAccessRow, AgentAction, DirectoryAgent, StoredRequest, StoredRequestStatus, ports::*,
+        AgentAccessRow, AgentAction, Attribution, DirectoryAgent, StoredRequest,
+        StoredRequestStatus, ports::*,
     },
     models::*,
     service::test::fakes::{FakeEnrollment, FakeRepository},
@@ -258,6 +259,42 @@ impl AgentRepository for FakeAgents {
         rows.truncate(usize::from(limit));
         Ok(rows)
     }
+    async fn agent_access(
+        &self,
+        team: TeamId,
+        agent: &MacroUserIdStr<'_>,
+        creator: Option<&MacroUserIdStr<'_>>,
+        after: Option<ItemId>,
+        limit: u8,
+    ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let records = self.items.records.lock().unwrap();
+        let rows = self.rows.lock().unwrap();
+        let mut found: Vec<(Record, Option<AgentAccessRow>)> = records
+            .iter()
+            .filter(|(id, record)| {
+                record.metadata.team_id == team
+                    && !record.deleting
+                    && creator.is_none_or(|creator| record.user_id.as_ref() == creator.as_ref())
+                    && after.is_none_or(|after| **id > after.0)
+            })
+            .filter_map(|(id, record)| {
+                let row = rows.get(&(*id, agent.as_ref().to_owned())).cloned();
+                let granted = record.grants.iter().any(|grant| {
+                    matches!(grant.kind, GranteeKind::Agent) && grant.id == agent.as_ref()
+                });
+                let pending = row.as_ref().is_some_and(|row| {
+                    row.request
+                        .as_ref()
+                        .is_some_and(|request| request.status == StoredRequestStatus::Pending)
+                });
+                (granted || pending).then(|| (record.clone(), row))
+            })
+            .collect();
+        found.sort_by_key(|(record, _)| record.metadata.id.0);
+        found.truncate(usize::from(limit));
+        Ok(found)
+    }
     async fn defer(&self, id: Uuid) -> Result<(), Error> {
         self.deferred.lock().unwrap().push(id);
         Ok(())
@@ -354,8 +391,7 @@ impl AgentRepository for FakeAgents {
             item: request.item,
             actor: request.agent.clone(),
             agent: request.agent.clone(),
-            wake: Some(request.wake),
-            run: None,
+            attribution: Some(Attribution::Wake(request.wake)),
             action: crate::domain::agent::AgentAction::AgentAccessRequest,
             permission_revision: Some(row.permission_revision),
             item_version: None,
@@ -436,8 +472,7 @@ impl AgentRepository for FakeAgents {
             item,
             actor: transition.reviewer.clone(),
             agent: transition.agent.clone(),
-            wake: None,
-            run: None,
+            attribution: None,
             action: transition.action,
             permission_revision: Some(row.permission_revision),
             item_version: None,
@@ -537,7 +572,7 @@ impl AgentRepository for FakeAgents {
                     && audit.action == AgentAction::AgentCredentialFetch
             })
             .count();
-        if i64::try_from(recent).unwrap() >= limits.max_fetches {
+        if recent >= usize::try_from(limits.max_fetches).unwrap() {
             return Ok(FetchAdmission::RetryAt(chrono::Utc::now() + limits.window));
         }
         audits.push(entry.clone());

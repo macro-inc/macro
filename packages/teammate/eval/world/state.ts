@@ -19,6 +19,7 @@ import type {
   EmailLine,
   Line,
 } from '../../behavior/capabilities/chat/macro.ts';
+import type { Priority } from '../../behavior/capabilities/jobs/digest.ts';
 
 /** A message in the fixture's Macro, with where it is. */
 export type Message = Line & {
@@ -36,6 +37,10 @@ export type Handed = {
   readonly label: string;
   readonly channelId?: string;
   readonly root?: string;
+  /** How soon it should run, as the agent asked. */
+  readonly priority?: Priority;
+  /** Whether the agent said it needs the computer. */
+  readonly computer?: boolean;
 };
 
 /** The Macro a fixture starts from. */
@@ -50,6 +55,8 @@ export type Seed = {
   readonly people: Readonly<Record<string, string>>;
   /** What the solver does when a CAPTCHA shows: the emulator never solves. */
   readonly captcha: 'unsolvable' | 'none';
+  /** The conversation a reply run answers: one answer in each place of it, as the real chat holds it. */
+  readonly replying?: string;
 };
 
 /** Something the brain did to the world. */
@@ -124,6 +131,26 @@ export type WorldContext = {
   readonly join: (...parts: readonly string[]) => string;
   readonly clock: Clock;
 };
+
+/**
+ * Whether a reply run already answered in this place (top-level or one
+ * thread) of the conversation it answers: the real chat then refuses a
+ * second post (`AlreadyAnswered`, `chat/receipts.ts`). Elsewhere, never.
+ */
+export const answered = (
+  world: World,
+  channelId: string,
+  root: string | undefined
+): boolean =>
+  world.seed.replying === channelId &&
+  world
+    .effects()
+    .some(
+      (effect) =>
+        effect.kind === 'posted' &&
+        effect.channelId === channelId &&
+        effect.root === root
+    );
 
 export const record = (world: World, effect: Effect): void =>
   world.record(effect);

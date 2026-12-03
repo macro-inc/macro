@@ -17,10 +17,10 @@ import {
   untrack,
 } from 'solid-js';
 import type { SoupSearchPoolEntry } from './context';
+import { SERVICE_SEARCH_DEBOUNCE_MS } from './service-debounce';
 import { createSoupFreshSearch, nameFuzzySearchFilter } from './utils';
 
 const LOCAL_SEARCH_DEBOUNCE_MS = 20;
-const SERVICE_SEARCH_DEBOUNCE_MS = 300;
 const FEATURED_RESULT_COUNT = 3;
 /** A query whose results stay unreplaced this long counts as one search. */
 const SEARCH_SETTLE_MS = 1500;

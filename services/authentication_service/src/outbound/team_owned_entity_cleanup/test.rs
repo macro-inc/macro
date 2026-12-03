@@ -8,7 +8,7 @@ use super::*;
 struct NoComputers;
 
 #[async_trait::async_trait]
-impl crate::domain::computer_billing::TeamComputers for NoComputers {
+impl crate::domain::team_computers::TeamComputers for NoComputers {
     async fn release_team(&self, _team_id: Uuid) -> Result<(), rootcause::Report> {
         Ok(())
     }

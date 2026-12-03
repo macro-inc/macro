@@ -13,10 +13,24 @@ import { type Page, chromium as playwright } from 'playwright-core';
 import { waitForBrowser } from '../../context/desktop-ready.ts';
 import type { Base } from '../../context/index.ts';
 import { keyHeader } from '../../context/relay.ts';
-import { bridgeClient, bridgeHandler, routeName } from './bridge.ts';
+import type { Side } from '../../context/side.ts';
+import type {
+  SecretFieldName,
+  SecretTarget,
+  StoredSecret,
+  StoreSecret,
+} from '../../contracts.ts';
+import { screenPorts } from '../screen/context.ts';
+import {
+  bridgeClient,
+  bridgeHandler,
+  routeName,
+  saveClient,
+} from './bridge.ts';
 import { type Step, type Stepped, step } from './browse.ts';
 import { type BrowserConfig, browserConfig } from './config.ts';
 import { type DriverPorts, driverPorts, refusal } from './driver.ts';
+import { writeField } from './fast/platform.ts';
 import { browserSession } from './session.ts';
 
 /** A connection of a script's own to the current tab, for `withPage`. */
@@ -27,6 +41,16 @@ export type Attached = {
   /** Whether the page showed a dialog: the connection then closed, so the session answers it. */
   readonly dialogOpened: () => boolean;
 };
+
+/** A field on the page to store in the vault: by its snapshot ref, as `field` of `item`. */
+export type SaveToVault = {
+  readonly ref: string;
+  readonly item: SecretTarget;
+  readonly field: SecretFieldName;
+};
+
+/** What saving stored: the item, never the value. */
+export type Saved = { readonly item: StoredSecret; readonly version: number };
 
 export type BrowserPorts = {
   readonly config: BrowserConfig;
@@ -43,7 +67,12 @@ export type BrowserPorts = {
   ) => Promise<Value>;
   /** Who drives the screen, and the CAPTCHA solver's lease on it. */
   readonly driving: DriverPorts;
+  /** Stores a field's value in the vault, read in the agent's process: the value never comes back. */
+  readonly save: (input: SaveToVault) => Promise<Saved>;
 };
+
+/** How the agent's process stores a value, given by the secrets area (`browserContext`). */
+const stores = new WeakMap<Base, StoreSecret>();
 
 /**
  * Connects to the tab with `targetId`. The connection answers no dialog
@@ -97,12 +126,24 @@ export const connectTo = async ({
 
 const makePorts = (base: Base): BrowserPorts => {
   const config = browserConfig(base);
-  const driving = driverPorts({
+  const read = driverPorts({
     advisory: config.screenDriver,
     lease: config.solverLease,
     now: () => base.clock.now().epochMilliseconds,
   });
-  const serve = base.serve;
+  // Every reader refuses its step when the owner drives (a step, attach,
+  // withPage's watch, a call's show): each is recorded, so the hand-back
+  // wakes the agent to carry on.
+  const screen = screenPorts(base);
+  const driving = {
+    ...read,
+    driver: async () => {
+      const current = await read.driver();
+      if (current.kind === 'owner' && current.driveId !== undefined)
+        await screen.interrupt(current.driveId);
+      return current;
+    },
+  };
   // The image may still be starting the browser (see desktop-ready.ts).
   const ready = () => waitForBrowser(config.endpoint);
   // Checked here too, so attaching is refused however a script reaches it.
@@ -121,9 +162,14 @@ const makePorts = (base: Base): BrowserPorts => {
     },
     driving,
   };
-  if (serve === undefined) {
+  if (base.side.kind === 'script') {
     // A script's (or a call's) process: the session is the agent's.
     const send = bridgeClient({
+      relay: base.relay,
+      keyHeader,
+      send: (request) => fetch(request),
+    });
+    const save = saveClient({
       relay: base.relay,
       keyHeader,
       send: (request) => fetch(request),
@@ -134,6 +180,11 @@ const makePorts = (base: Base): BrowserPorts => {
         base.trace('browser.request', async (span) => {
           span.set('browser.step', action.kind);
           return send(action, span.traceparent());
+        }),
+      save: (input) =>
+        base.trace('browser.request', async (span) => {
+          span.set('browser.step', 'saveToVault');
+          return save(input, span.traceparent());
         }),
     };
   }
@@ -163,8 +214,34 @@ const makePorts = (base: Base): BrowserPorts => {
       action,
       parent
     );
-  serve(routeName, bridgeHandler(guarded));
-  return { ...shared, step: (action) => guarded(action) };
+  // Read here and stored from here: the value never leaves this process. Its
+  // span has the field and the item's id, never the value.
+  const save = (input: SaveToVault, parent?: string): Promise<Saved> =>
+    base.trace(
+      'browser.save_to_vault',
+      async (span) => {
+        span.set('browser.save_field', input.field);
+        const store = stores.get(base);
+        if (store === undefined)
+          throw new Error("this process can't store in the vault");
+        const ready = async () => {
+          const refused = refusal(await driving.driver());
+          if (refused !== undefined) throw new Error(refused);
+        };
+        await ready();
+        const value = await session.read({ ref: input.ref }, ready);
+        const saved = await store({
+          value,
+          field: input.field,
+          item: input.item,
+        });
+        span.set('browser.save_item_id', saved.item.itemId);
+        return saved;
+      },
+      parent
+    );
+  base.side.serve(routeName, bridgeHandler(guarded, save));
+  return { ...shared, step: (action) => guarded(action), save };
 };
 
 /** One set of ports per context: the agent's process keeps one session, and serves only it. */
@@ -178,8 +255,16 @@ export const browserPorts = (base: Base): BrowserPorts => {
   return ports;
 };
 
-/** What the browser adds to the agent's context. */
-export const browserContext = (base: Base) =>
-  behavior<Base>().decorate({ browser: browserPorts(base) });
+/**
+ * What the browser adds to the agent's context; `store` is how the agent's
+ * process stores a value it reads (saveToVault).
+ */
+export const browserContext = (base: Base, side: Side, store: StoreSecret) => {
+  stores.set(base, store);
+  return behavior<Base>().decorate({
+    browser: browserPorts(base),
+    writeBrowserField: writeField(side),
+  });
+};
 
 export type BrowserContext = ContextOf<ReturnType<typeof browserContext>>;

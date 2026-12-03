@@ -14,6 +14,13 @@ import { anthropicRoute } from './children.ts';
 /** The header a user API key travels in, both from the script and on to Macro. */
 export const keyHeader = 'x-macro-user-api-key';
 
+/**
+ * The header that lets the vault answer a credential fetch with a value. Only
+ * the agent's own process may send it (`capabilities/credentials`), so the
+ * relay drops it from every script's call: a script can never fetch a value.
+ */
+export const credentialDeliveryHeader = 'x-macro-credential-delivery';
+
 /** Headers that say who is calling: the script's are dropped, and only the agent's key goes on. */
 const dropped = new Set([
   keyHeader,
@@ -26,6 +33,7 @@ const dropped = new Set([
   'proxy-authorization',
   'transfer-encoding',
   'content-length',
+  credentialDeliveryHeader,
 ]);
 const botHeaders = 'x-macro-bot-';
 
@@ -86,7 +94,7 @@ const target = (
 const bearer = (request: Request): string =>
   /^Bearer (.+)$/.exec(request.headers.get('authorization') ?? '')?.[1] ?? '';
 
-/** A Claude Code request on to the Anthropic gateway, with the gateway's real token. */
+/** A model request on to the Anthropic gateway, with the gateway's real token. */
 const forwardAnthropic = async ({
   request,
   url,
@@ -166,7 +174,8 @@ const brainCapability = (request: Request): string =>
 /**
  * The harness's brain routes a script may use, exactly: the CAPTCHA
  * solver's runs, its model (Kimi on Fireworks) and its solves, and the
- * teammate's own brain on OpenAI (Responses) and Gemini. The harness
+ * teammate's own brain on OpenAI (Responses) and Gemini, and its wake and
+ * work log routes. The harness
  * accepts a CAPTCHA model call or a solve only under a live run of the
  * agent's. On the relay each is `/brain/<path>`, upstream `<brain>/<path>`,
  * POST only.
@@ -178,6 +187,8 @@ export const brainRoutes = [
   /^captcha\/solve$/,
   /^openai\/v1\/responses$/,
   geminiRoute,
+  /^teammate\/wakes\/[0-9a-f-]{36}\/finish$/,
+  /^teammate\/work-log$/,
 ] as const;
 
 const brainPrefix = 'brain';
@@ -291,7 +302,7 @@ export const relayHandler =
         send,
         equal,
       });
-    // Claude Code presents its ANTHROPIC_AUTH_TOKEN, the capability, as a bearer token.
+    // A client presents the capability as a bearer token (Anthropic's SDKs send it so).
     if (url.pathname.split('/')[1] === anthropicRoute)
       return forwardAnthropic({
         request,

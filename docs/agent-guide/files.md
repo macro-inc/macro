@@ -18,7 +18,7 @@ viewer identity is available, document inserts into Shared are rejected.
 
 Files opens **Drive** using the same shell as Tasks, on desktop and touch
 devices alike.
-The top of Drive's My Files, Recent and Shared lists (not folders) holds the Drive `TutorialRow`, outside the virtualized rows, and the top of Drive's sidebar holds the Docs `TutorialSidebarItem`, followed by Spreadsheets' and Databases' (all from `features/video-tutorials`, each once its video is in the catalog). While Drive's sidebar lists more than Docs, each item is labelled with its Block (**Macro Docs**, **Macro Spreadsheets**, **Macro Databases**) instead of **Watch tutorial**.
+The top of Drive's My Files, Recent and Shared lists (not folders) holds the Drive `TutorialRow`, outside the virtualized rows, and the top of Drive's sidebar holds the Docs `TutorialSidebarItem`, followed by Spreadsheets' and Databases' (all from `features/video-tutorials`, each once its video is in the catalog). While Drive's sidebar lists more than Docs, each item is labelled with its Block (**Macro Docs**, **Macro Spreadsheets**, **Macro Databases**) instead of **Watch tutorial**. Drive's list leaves Enter and Shift+Enter to a focused control marked `data-owns-enter` (`driveListHandlesKeyEvent`), as every tutorial entry and its **Dismiss** are, so Enter on one plays or dismisses the tutorial instead of opening the selected file; other buttons in the pane still leave Enter to the list. Moving with the arrows or j/k brings the keyboard into the list, so Enter then opens the file the highlight landed on.
 
 The document header's **Copy Share Link** and the Share dialog's **Copy Link**
 copy a standalone link to the selected file, not the current browser URL.
@@ -303,7 +303,7 @@ comes from one Soup query over its own entities, so a folder sorted by Name
 lists files, chats, and subfolders without filed email threads; the date sorts
 still show them.
 Recent uses the viewer's own interaction order and does not offer a sort override.
-The New menu and drag/drop uploads target the selected folder. **New → Folder**
+The New menu and drag/drop uploads target the selected folder. Each New choice is one line: the title beside a muted description, in a wider menu that truncates the description only when the window is narrow. **New → Folder**
 and the launcher’s **Folder** action open the folder composer. Enter **Folder name**,
 choose **Add tags**, and stage files or nested folders in the large drop area
 (or use **Add files** / **Add folder**). Staged items can be removed before
@@ -390,7 +390,10 @@ header exposes **Download** on desktop, phone, and tablet. The file menu uses
 the same action. Video routes also expose it in their header; channel videos
 expose it over the player on hover or keyboard focus (always visible on touch)
 and in the expanded viewer. Linked video cards also offer Download in their
-preview header without opening the file.
+preview header without opening the file. An email attachment chip's download
+segment saves the attachment under its original name, without filing a Drive
+copy, in the browser and in the desktop, iOS and Android apps. It hands off
+like the action below but shows no progress, Cancel or Retry.
 
 - Click Download once. The control shows preparation progress when the server
   provides a length, disables repeat clicks, and offers Cancel. Browser users
@@ -408,7 +411,9 @@ preview header without opening the file.
   for another attempt and does not report success.
 - Installed iOS binaries without the optional file-export bridge use the system
   share sheet for saving too. After a slow preparation, tap **Save file** to open
-  it, then choose Save to Files or another available system action. The dedicated
+  it, then choose Save to Files or another available system action. An email
+  attachment chip has no button of its own to tap again, so its **File ready**
+  notice carries the **Save file** button. The dedicated
   save picker becomes available when the new native binary ships.
 - Change files or close the viewer during preparation: the old request must stop
   and must not save a late response. Close the expanded viewer with Escape and

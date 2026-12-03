@@ -38,7 +38,7 @@ import { buildSoupSearchRequest } from './search-request';
  * The base query every search starts from, before its operators. Read at each
  * request: the Search preset follows flags that may load later.
  */
-const searchBase = () =>
+export const searchBase = () =>
   queryStateFrom(compileSearchQuery(searchFiltersSchema.parse({})));
 
 /**

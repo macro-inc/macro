@@ -79,11 +79,12 @@ export const commit = (
 
 /**
  * Push main to your repository's remote, under the same lock. When the
- * remote's main moved, it is pulled with --rebase first, which needs every
- * change committed (`uncommitted-changes` lists what isn't). Never forces:
- * a `conflict` is aborted, your commits stay local, and your owner has been
- * told; settle it as your repository section says. `up-to-date` means
- * nothing to push.
+ * remote's main moved, your commits are replayed on top of it; changes you
+ * haven't committed stay where they are, unless the remote changed one of
+ * those files (`uncommitted-changes` names them: commit them, then push
+ * again). Never forces: a `conflict` is aborted, your commits stay local,
+ * and your owner has been told; settle it as your repository section says.
+ * `up-to-date` means nothing to push.
  */
 export const push = (context: Needs): Promise<PushOutcome> =>
   context.trace(pushSpan, async (span) => {

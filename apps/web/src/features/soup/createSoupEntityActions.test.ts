@@ -2,6 +2,7 @@ import type {
   EntityActionListState,
   EntityActionViewContext,
 } from '@app/features/next-soup/actions';
+import { openPropertyEditor } from '@app/features/property/editor/state/propertyEditor';
 import { CHANNEL_ACTION_VIEW_CONTEXT } from '@channel/Channel/channel-actions';
 import {
   consumeOpenInNewTabIntent,
@@ -9,6 +10,7 @@ import {
 } from '@components/app/tab-layout/open-in-tab-intent';
 import { waitForFrames } from '@core/util/sleep';
 import type { EntityData } from '@entity';
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { DialogCloseReason, DialogHandle } from '@ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSoupEntityActions } from './createSoupEntityActions';
@@ -29,6 +31,9 @@ const mocks = vi.hoisted(() => ({
   settingsMenu: vi.fn<() => object | undefined>(() => undefined),
   snooze: vi.fn(),
   remind: vi.fn(),
+  share: vi.fn(),
+  canShare: false,
+  properties: [] as { id: string }[],
   restoreSoupFocus: vi.fn(async (_entityId?: string) => {}),
 }));
 
@@ -66,7 +71,10 @@ vi.mock('@app/features/next-soup/actions', () => ({
   }),
   makeRemoveFromProjectAction: mocks.action,
   makeRenameAction: mocks.action,
-  makeShareAction: mocks.action,
+  makeShareAction: () => ({
+    canExecute: () => mocks.canShare,
+    executeWithSoup: mocks.share,
+  }),
   notificationSettingsMenuFor: mocks.settingsMenu,
 }));
 vi.mock(
@@ -85,7 +93,7 @@ vi.mock('@app/features/next-soup/utils', () => ({
   restoreSoupFocus: mocks.restoreSoupFocus,
 }));
 vi.mock('@app/features/property/editor/hooks/useAllProperties', () => ({
-  useAllProperties: () => () => [],
+  useAllProperties: () => () => mocks.properties,
 }));
 vi.mock('@app/features/property/editor/state/propertyEditor', () => ({
   openPropertyEditor: vi.fn(),
@@ -113,7 +121,10 @@ vi.mock('../entity-appearance/queries/access', () => ({
   useAppearanceEditAccess: () => () => false,
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user' }));
-vi.mock('@queries/team/teams', () => ({ useIsTeamAdmin: () => () => false }));
+vi.mock('@queries/team/teams', () => ({
+  useIsTeamAdmin: () => () => false,
+  useIsAdminOfTeammate: () => () => false,
+}));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 
 const channel = {
@@ -142,6 +153,10 @@ beforeEach(() => {
   mocks.settingsMenu.mockReset();
   mocks.snooze.mockReset();
   mocks.remind.mockReset();
+  mocks.share.mockReset();
+  mocks.canShare = false;
+  mocks.properties = [];
+  vi.mocked(openPropertyEditor).mockClear();
   mocks.restoreSoupFocus.mockClear();
 });
 
@@ -365,6 +380,41 @@ describe('dialogs a row menu opens', () => {
     await vi.waitFor(() =>
       expect(restoreFocus).toHaveBeenCalledExactlyOnceWith('channel')
     );
+  });
+
+  it('gives the list the keyboard back once a Share dialog for one row is dismissed', async () => {
+    const restoreFocus = vi.fn();
+    mocks.canShare = true;
+    mocks.share.mockResolvedValue(closedAs('dismissed'));
+
+    await itemOf(thread, 'share', { restoreFocus })?.onClick();
+
+    await vi.waitFor(() =>
+      expect(restoreFocus).toHaveBeenCalledExactlyOnceWith('thread')
+    );
+  });
+
+  it('gives the list the keyboard back once a task property editor closes', async () => {
+    const restoreFocus = vi.fn();
+    const task = {
+      type: 'document',
+      id: 'task',
+      name: 'Ship it',
+      fileType: 'md',
+      subType: { type: 'task' },
+    } as unknown as EntityData;
+    mocks.properties = [{ id: SYSTEM_PROPERTY_IDS.STATUS }];
+
+    await itemOf(task, `set-${SYSTEM_PROPERTY_IDS.STATUS}`, {
+      restoreFocus,
+    })?.onClick();
+    const [, , , options] = vi.mocked(openPropertyEditor).mock.calls[0];
+    await options?.restoreFocus?.();
+
+    await vi.waitFor(() =>
+      expect(restoreFocus).toHaveBeenCalledExactlyOnceWith('task')
+    );
+    expect(mocks.restoreSoupFocus).not.toHaveBeenCalled();
   });
 
   it('finds a Soup view by its split when the list has no focus of its own', async () => {

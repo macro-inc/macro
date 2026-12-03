@@ -44,7 +44,6 @@ export type Said = {
 export type Ask = (
   prompt: string,
   options?: {
-    readonly model?: string;
     /** Replaces the model's system prompt. */
     readonly system?: string;
     readonly timeoutMs?: number;

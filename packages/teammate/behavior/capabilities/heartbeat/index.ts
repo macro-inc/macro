@@ -7,16 +7,9 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Schedule } from '@macro-inc/muppet/utilities/schedules/schedule';
 import type { Changed } from '@macro-inc/muppet/utilities/schedules/schedules';
-import { z } from 'zod';
 import { lastLines, readJson } from '../../context/disk.ts';
 import { buckets } from '../../context/state.ts';
-import {
-  type CommitResult,
-  commit as commitChanges,
-  concerns,
-  selfEditMessage,
-} from './commit.ts';
-import { limits, type logs } from './config.ts';
+import type { logs } from './config.ts';
 import { land as landBranch, mergeRow } from './land.ts';
 import {
   collectNow,
@@ -35,8 +28,8 @@ import { Cursor, snapshotHash, wakeReason } from './tick.ts';
  * Whether your next heartbeat tick would wake you, and why, with the
  * snapshot it would wake you on.
  *
- * Every 30 minutes your heartbeat commits your repository, pulls and pushes
- * it, prunes, and builds a snapshot: what is wrong with your repository,
+ * Every 30 minutes your heartbeat commits the records your library keeps
+ * (never your own changes), pulls and pushes your repository, prunes, and builds a snapshot: what is wrong with your repository,
  * and what the other areas of you watch. It wakes you when the snapshot
  * changed and has something in it. This is a dry run of that decision:
  * nothing is recorded and you aren't woken. `lastRun` is when a tick last
@@ -91,78 +84,6 @@ const filled = (value: string, what: string): string => {
   const trimmed = value.trim();
   if (trimmed === '') throw new Error(`${what} must not be empty`);
   return trimmed;
-};
-
-/**
- * Commit everything changed in your own repository, then pull its remote's
- * main with --rebase and push.
- *
- * For your own changes use git's `commit` and `push`, a step at a time with
- * a message saying what changed and why. This commits everything under one
- * message, and also runs by itself after every wake and on every heartbeat
- * tick: use it to take in what your owner pushed. Only main is pulled
- * and pushed. Results: clean (nothing to commit or push), committed (local
- * only: no remote, or not on main), pushed, commit-failed (it stays staged),
- * pull-failed and push-failed (retried by the next commit), rebase-conflict
- * (your commits and the remote's conflict: the rebase was aborted, your
- * commits stay local, your owner has one alarm, and the next commit tries
- * again), locked (a landing holds the lock; the change waits for the next
- * commit). Never pull, rebase or reset main in this checkout yourself.
- * `message` mustn't be blank.
- */
-export const commit = async (
-  context: Needs,
-  input: { readonly message: string }
-): Promise<{ readonly result: CommitResult }> => {
-  const message = filled(input.message, 'message');
-  return {
-    result: await commitChanges(
-      repositoryOf(context),
-      message,
-      limits.commitLockWait
-    ),
-  };
-};
-
-const Hook = z.object({
-  hook_event_name: z.string().optional(),
-  cwd: z.string().optional(),
-  tool_input: z
-    .object({
-      file_path: z.string().optional(),
-      notebook_path: z.string().optional(),
-    })
-    .optional(),
-});
-
-/**
- * A Claude Code hook: commit your repository when a session outside your runs
- * changed it.
- *
- * Its input is the hook's own JSON, so the hook command is `bin/agent
- * commitSelfEdit -` (PostToolUse on Write|Edit|NotebookEdit, and Stop for
- * edits made through Bash). A PostToolUse for a file outside this repository
- * is skipped, and so is a tree with nothing to commit or push. The message
- * names the files and the session's folder.
- */
-export const commitSelfEdit = async (
-  context: Needs,
-  // Claude Code sends far more than is read here, and adds to it: a closed
-  // type would refuse the hook's own JSON. What is read is parsed out.
-  hook: Readonly<Record<string, unknown>>
-): Promise<{ readonly result: CommitResult | 'skipped' }> => {
-  const input = Hook.parse(hook);
-  if (!concerns(input, context.config.root)) return { result: 'skipped' };
-  const repository = repositoryOf(context);
-  const status = await repository.git(['status', '--porcelain']);
-  if (status.code !== 0) return { result: 'skipped' };
-  return {
-    result: await commitChanges(
-      repository,
-      selfEditMessage(status.stdout, input.cwd),
-      limits.commitLockWait
-    ),
-  };
 };
 
 /**
@@ -402,8 +323,6 @@ export const heartbeatModule = module({
   functions: {
     heartbeatCheck,
     prune,
-    commit,
-    commitSelfEdit,
     land,
     logMerge,
     stateWhere,

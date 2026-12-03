@@ -42,6 +42,9 @@ impl BrainAuthenticator for TwoAgents {
             Ok(Some(BrainCaller {
                 user_id: MacroUserIdStr::parse_from_str(agent).unwrap().into_owned(),
                 team_id: TEAM,
+                payer: MacroUserIdStr::parse_from_str(CREATOR)
+                    .unwrap()
+                    .into_owned(),
             }))
         })
     }
@@ -322,7 +325,12 @@ async fn a_recaptcha_v2_is_solved_from_its_page_without_query_and_billed_once(po
     );
     let events = usage.events();
     assert_eq!(events.len(), 1);
-    assert_eq!(events[0].user.as_ref(), AGENT);
+    // Billed to the agent's creator, kept per agent.
+    assert_eq!(events[0].user.as_ref(), CREATOR);
+    assert_eq!(
+        events[0].agent_user_id.as_ref().map(|agent| agent.as_ref()),
+        Some(AGENT)
+    );
     assert_eq!(events[0].feature, AiFeature::AgentSession);
     assert_eq!(events[0].model, "capsolver-recaptcha-v2");
     assert_eq!(

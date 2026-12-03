@@ -32,6 +32,7 @@ import {
   authorityFiles,
 } from '../agent/authority.ts';
 import { guards } from '../agent/guards/index.ts';
+import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
 import {
   ledgerDirectory,
@@ -51,14 +52,20 @@ import {
   type ServiceName,
 } from './addresses.ts';
 import {
+  anthropicKeys,
   anthropicUpstream,
   childEnvironment,
-  claudeAccess,
-  claudeKeys,
 } from './children.ts';
 import { type Config, config as makeConfig, settingsFile } from './config.ts';
 import type { Credentials } from './credentials.ts';
 import type { Disk } from './disk.ts';
+import {
+  type Effects,
+  effectLedger,
+  effectsRoute,
+  relayedEffects,
+  unrecorded,
+} from './effects.ts';
 import { agentEnvironment } from './identity.ts';
 import { failuresLog, type Log, log as makeLog } from './log.ts';
 import { startRelay } from './relay.ts';
@@ -105,20 +112,33 @@ export type Base = {
   readonly trace: Trace;
   /** This process's own recent spans (`startTelemetry` fills it): the agent reads its process's through `telemetry`. */
   readonly ring: WatchedRing;
+  /** Runs a capability's side effect, recorded in the session of the run whose script made it. */
+  readonly effects: Effects;
   /** What a child is started under so it can't read the enrollment's secrets: `Startup.sandbox`. */
   readonly sandbox: readonly string[];
   /** The DevTools endpoint of the agent's browser (`Startup.browserEndpoint`). */
   readonly browserEndpoint: string;
   /**
-   * Serves `handler` to this agent's scripts at `/local/<name>/...` on its
-   * relay, behind the relay's capability. Only the process that owns the
-   * relay (the agent's) has it; a script's or a call's process reaches those
-   * routes through `relay()` instead.
+   * Which process this is: the agent's own, which owns the relay and holds
+   * the Macro key, or a script's (or a call's), which reaches both through
+   * `relay()`.
    */
-  readonly serve?: (
+  readonly side: AgentSide | { readonly kind: 'script' };
+};
+
+/** What only the agent's own process has. */
+export type AgentSide = {
+  readonly kind: 'agent';
+  /**
+   * Serves `handler` to this agent's scripts at `/local/<name>/...` on its
+   * relay, behind the relay's capability.
+   */
+  readonly serve: (
     name: string,
     handler: (request: Request) => Promise<Response>
   ) => void;
+  /** The harness's brain routes (`Addresses.brain`), which take the agent's Macro key. */
+  readonly brain: () => Promise<string>;
 };
 
 /** A relay's address and the capability it takes. */
@@ -134,12 +154,12 @@ export type Wiring = {
    * relay, never its key. The relay starts on first use.
    */
   readonly relayed: () => Promise<Readonly<Record<string, string>>>;
-  /** What Claude Code needs to reach Anthropic, if enrollment gave it (Macro-credits mode); nothing otherwise. */
-  readonly claudeAccess: () => Promise<Readonly<Record<string, string>>>;
   /** A wake began: its scripts' connected-app calls count as its own. */
   readonly wakeStarted: (wakeId: string) => void;
   /** A wake is over: its id counts as no wake's. */
   readonly wakeEnded: (wakeId: string) => void;
+  /** The sessions of the runs in flight, which scripts' side effects are recorded in. */
+  readonly effects: Pick<ReturnType<typeof effectLedger>, 'attach' | 'detach'>;
 };
 
 // A path is missing when it isn't there, or when it runs through a file
@@ -307,6 +327,15 @@ const readText = (file: string): string | undefined => {
   }
 };
 
+/** Settings use defaults only when their file is absent. */
+const readSettings = (file: string): string | undefined => {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    return orMissing(undefined)(error);
+  }
+};
+
 /** Values the credentials hold, by name, leaving out the ones they don't. */
 const held = async (
   credentials: Credentials,
@@ -334,7 +363,6 @@ const source = (
   readonly relay?: {
     readonly url: string;
     readonly token: string;
-    readonly claude: Readonly<Record<string, string>>;
     readonly webApp?: string;
   };
 }> => {
@@ -350,7 +378,6 @@ const source = (
       relay: {
         url: from.url,
         token: from.token,
-        claude: from.claude,
         ...(from.webApp === undefined ? {} : { webApp: from.webApp }),
       },
     });
@@ -381,14 +408,19 @@ const source = (
 
 /** Builds the real context for the agent its startup configuration describes. */
 export const base = (
-  startup: Startup
+  startup: Startup,
+  reportLegacySettings?: (keys: readonly string[]) => void
 ): Configured<{ readonly base: Base; readonly wiring: Wiring }> => {
   const root = startup.workspace;
   // The settings are read once, as the process starts: a change takes a restart.
   const file = join(root, settingsFile);
+  const rolesFile = join(root, ...rolesOverrideFile);
   const settings = (() => {
     try {
-      return configured(parseSettings(readText(file), file));
+      return configured({
+        settings: parseSettings(readSettings(file), file, reportLegacySettings),
+        roles: roles(readSettings(rolesFile), rolesFile),
+      });
     } catch (error) {
       return {
         kind: 'invalid' as const,
@@ -405,15 +437,20 @@ export const base = (
     behavior: join(import.meta.dir, '..'),
     home: homedir(),
     join,
-    settings: settings.value,
-    owner: () => owners?.owner() ?? settings.value.owner,
+    settings: settings.value.settings,
+    roles: settings.value.roles,
+    owner: () => owners?.owner() ?? settings.value.settings.owner,
   });
   const found = source(startup);
   if (found.kind === 'invalid') return found;
   const { credentials, addresses, relay: given } = found.value;
   let macro: Promise<Macro> | undefined;
   let relay: Promise<Relayed> | undefined;
-  const served = new Map<string, (request: Request) => Promise<Response>>();
+  // The sessions of this process's runs in flight, which scripts record their side effects in.
+  const ledger = effectLedger();
+  const served = new Map<string, (request: Request) => Promise<Response>>([
+    [effectsRoute, ledger.serve],
+  ]);
   // The wakes running now: only their ids count as a wake's for the caps.
   const live = new Set<string>();
   // The connected server's name, as the harness lists it, for the guards:
@@ -457,13 +494,13 @@ export const base = (
   const ownRelay = () => {
     relay ??= Promise.all([addresses(), credentials.get(macroKey)]).then(
       ([{ hosts, speech, brain }, apiKey]) =>
-        held(credentials, claudeKeys).then((claude) =>
+        held(credentials, anthropicKeys).then((keys) =>
           startRelay({
             targets: hosts,
             speech,
             brain,
             apiKey,
-            anthropic: anthropicUpstream(claude),
+            anthropic: anthropicUpstream(keys),
             local: (name) => served.get(name),
             // Guards and caps on connected-app calls hold here, where a script can't reach around them.
             gate: gate({
@@ -487,11 +524,6 @@ export const base = (
     );
     return relay;
   };
-  // Claude Code, wherever it is started, reaches Anthropic through the relay.
-  const claude = async (): Promise<Readonly<Record<string, string>>> =>
-    given === undefined
-      ? claudeAccess(await held(credentials, claudeKeys), await ownRelay())
-      : given.claude;
   // A script's links to people open where the agent's do.
   const webApp = async (): Promise<string | undefined> =>
     given === undefined ? (await addresses()).webApp : given.webApp;
@@ -504,7 +536,6 @@ export const base = (
       [variables.relayToken]: token,
       [variables.credentialNames]: (await credentials.names()).join(','),
       ...(app === undefined ? {} : { [variables.webAppUrl]: app }),
-      ...(await claude()),
     };
   };
   const macroClient = () => {
@@ -534,7 +565,7 @@ export const base = (
   // A script's process reads what the agent's process last decided.
   const files = authorityFiles(state, join);
   owners = authority({
-    configured: settings.value.owner,
+    configured: settings.value.settings.owner,
     initial: readText(files.current)?.trim() || undefined,
     team: async () => {
       const team = await (await macroClient()).teams.current();
@@ -577,29 +608,37 @@ export const base = (
           error: errorMessage(error),
         });
       }),
+      effects:
+        given === undefined || startup.invocation === undefined
+          ? unrecorded
+          : relayedEffects({
+              relay: given,
+              ...startup.invocation,
+              fetch: (request) => fetch(request),
+            }),
       sandbox: startup.sandbox,
       browserEndpoint: startup.browserEndpoint,
-      ...(given === undefined
-        ? {
-            serve: (
-              name: string,
-              handler: (request: Request) => Promise<Response>
-            ) => {
-              served.set(name, handler);
-            },
-          }
-        : {}),
+      side:
+        given === undefined
+          ? {
+              kind: 'agent',
+              serve: (name, handler) => {
+                served.set(name, handler);
+              },
+              brain: async () => (await addresses()).brain,
+            }
+          : { kind: 'script' },
     },
     wiring: {
       addresses,
       relayed,
-      claudeAccess: claude,
       wakeStarted: (wakeId) => {
         live.add(wakeId);
       },
       wakeEnded: (wakeId) => {
         live.delete(wakeId);
       },
+      effects: ledger,
     },
   });
 };

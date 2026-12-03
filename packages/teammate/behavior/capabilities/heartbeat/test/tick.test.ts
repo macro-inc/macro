@@ -5,6 +5,7 @@ import type { Finding } from '../stuck.ts';
 import {
   type Beat,
   beat,
+  type Checked,
   type Cursor,
   mentionedIds,
   snapshotDiff,
@@ -117,9 +118,9 @@ const tick = (
       prompts.push(prompt);
       return { kind: 'done', reply: 'ok' };
     },
-    check: async (prompt): Promise<Woke> => {
+    check: async (prompt): Promise<Checked> => {
       checks.push(prompt);
-      return { kind: 'done', reply: 'ok' };
+      return { kind: 'started' };
     },
     log: async (entry) => {
       logged.push(entry);
@@ -280,10 +281,7 @@ test('stale work that grows wakes a check, not a tick, and is remembered', async
     },
     { cursor: quiet('S'), last: 'S\n' }
   );
-  const beaten = await beat(first.deps);
-  if (beaten.kind !== 'woke') throw new Error('should have checked');
-  expect(beaten.reason).toBe('stuck');
-  await beaten.finished;
+  expect(await beat(first.deps)).toEqual({ kind: 'checking' });
   expect(first.prompts).toEqual([]);
   expect(first.checks).toEqual([
     'CHECK\n\n## Is anything stuck?\n- [over 30 min] Job j1 "sign up" is running and has reported nothing.',
@@ -297,7 +295,7 @@ test('stale work that grows wakes a check, not a tick, and is remembered', async
       reason: 'stuck',
       kinds: ['stalled'],
       fresh: 1,
-      result: 'ok',
+      result: 'started',
     },
   ]);
 
@@ -330,9 +328,7 @@ test('a bucket older is a check again', async () => {
       cursor: { ...quiet('S'), stuck: ['stalled:j1:over 30 min'] },
     }
   );
-  const beaten = await beat(deps);
-  if (beaten.kind !== 'woke') throw new Error('should have checked');
-  await beaten.finished;
+  expect(await beat(deps)).toEqual({ kind: 'checking' });
   expect(checks[0]).toContain('- [over 2 h] Job j1');
 });
 
@@ -384,9 +380,21 @@ test('a check while the rest went empty forgets the last snapshot, so its return
     },
     { cursor: quiet('S'), last: 'S\n' }
   );
-  const beaten = await beat(deps);
-  if (beaten.kind !== 'woke') throw new Error('should have checked');
-  await beaten.finished;
+  expect(await beat(deps)).toEqual({ kind: 'checking' });
   expect(checks).toHaveLength(1);
   expect(state.last).toBe('');
+});
+
+test('a check its limits hold back wakes nobody, and is tried again next tick', async () => {
+  const { deps, state, logged } = tick(
+    {
+      collect: async () => 'S',
+      stuck: async () => [stalled('2026-11-03T09:15:00Z')],
+      check: async () => ({ kind: 'held', why: 'recent' }),
+    },
+    { cursor: { ...quiet('S'), stuck: [] } }
+  );
+  expect(await beat(deps)).toEqual({ kind: 'asleep' });
+  expect(state.cursor?.stuck).toEqual([]);
+  expect(logged).toEqual([{ woke: false, reason: 'stuck', held: 'recent' }]);
 });

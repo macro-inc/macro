@@ -17,7 +17,7 @@ each time ([Rules](../../CLAUDE.md)).
   not bring its own swap file or partition.
 - **One durable disk** holding the ZFS pool `tank`. Everything lives under
   `tank/firecracker` (lz4, ARC capped at 8 GiB): each golden is a dataset
-  (`rootfs.ext4`, `mem`, `vmstate` and an empty `/home` of every sold size),
+  (`rootfs.ext4`, `mem`, `vmstate` and an empty `/home` of every size in the host limits),
   snapshotted once built and again when a size is added; each computer is a
   `zfs clone` of the latest snapshot, so a move or backup sends only its own
   blocks (`zfs send -i`).

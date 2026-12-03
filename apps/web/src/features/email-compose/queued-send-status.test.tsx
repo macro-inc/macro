@@ -171,6 +171,28 @@ it.each([
   expect(screen.getByRole('status').textContent).toContain('Cancel');
 });
 
+it('says a started send that cannot reach the server is waiting for a connection', () => {
+  mocks.intents = [
+    {
+      ...queuedIntent('ACCEPTED'),
+      phase: 'pending',
+      submissionStarted: true,
+      response: undefined,
+      dispatch: {
+        generation: 3,
+        leaseUntil: 0,
+        nextAttemptAt: 0,
+        failures: 3,
+        error: 'Waiting for a connection.',
+      },
+    },
+  ];
+  render(() => <QueuedSendStatus />);
+  expect(screen.getByRole('status').textContent).toBe(
+    'Waiting for a connection.'
+  );
+});
+
 it('says why a send made on another device failed', async () => {
   vi.mocked(readPendingEmailSends).mockResolvedValue({
     id: 'owner',

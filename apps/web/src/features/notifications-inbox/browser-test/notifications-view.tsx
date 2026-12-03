@@ -5,6 +5,7 @@ import '@app/index.css';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { type PaneId, SplitRouter } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
@@ -14,16 +15,20 @@ import {
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
+import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
 import { UserContextProvider } from '@core/context/user';
 import {
   attachGlobalDOMScope,
+  registerHotkey,
   useHotKeyRoot,
   useHotkeyDOMScope,
 } from '@core/hotkey/hotkeys';
+import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { BlockOrchestrator } from '@core/orchestrator';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { EntityProvider } from '@entity';
 import type { NotificationSource } from '@notifications';
 import type { UnifiedNotification } from '@notifications/types';
@@ -34,7 +39,7 @@ import { queryClient } from '@queries/client';
 import { MutationUndoProvider, useMutationUndoContext } from '@queries/undo';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import type {
@@ -52,6 +57,8 @@ declare global {
   interface Window {
     /** Each done the feed took, in order, with when it took it. */
     __inboxDone: { id: string; at: number }[];
+    /** `?reaction`: someone who isn't the teammate reacts, live. */
+    __reactFromOutsider: () => void;
     /** Each row the view opened in place of a preview, in order. */
     __inboxOpened: string[];
     /** Each row and notification the view previewed, in order. */
@@ -81,6 +88,8 @@ for (const [token, value] of Object.entries(macroLightTheme.colorTokens)) {
 }
 
 const PEOPLE = ['Ana', 'Leo', 'Mara', 'Noor', 'Sam', 'Theo', 'Uma', 'Vic'];
+/** `?reaction`'s reactor from outside the team, who isn't the teammate. */
+const OUTSIDER = 'Quinn';
 const idOf = (name: string) => `macro|${name.toLowerCase()}@example.test`;
 
 // Every row lands in one date section, so a done takes no divider with it.
@@ -88,6 +97,8 @@ const NOW = Date.now();
 // `?keep=<row id>`: the feed keeps that row through a done, as the real one
 // does when the row changed while the done was on its way.
 const KEPT = new URLSearchParams(location.search).get('keep');
+// `?reaction`: one row of reactions in a channel, in place of the DMs.
+const REACTION = new URLSearchParams(location.search).has('reaction');
 
 const message = (id: string, sender: string, at: number, text: string) =>
   ({
@@ -144,6 +155,9 @@ const LINKS = new URLSearchParams(location.search).has('links');
 const PROJECT = new URLSearchParams(location.search).has('project');
 // `?three`: the first stack holds three notifications instead of two.
 const THREE = new URLSearchParams(location.search).has('three');
+// `?notices`: notices show, a clear hides the rows it takes, and Ctrl+Z
+// undoes through the undo stack, as the app's global hotkey does.
+const NOTICES = new URLSearchParams(location.search).has('notices');
 
 const PROJECT_ID = '01a1899a-b629-7e50-8e65-079fca623856';
 
@@ -214,7 +228,79 @@ const ROWS: NotificationInboxRow[] = [
   ...(PROJECT ? [projectCommentRow(NOW - (PEOPLE.length + 2) * 1_000)] : []),
 ];
 
-/** A feed over `ROWS` that hides done rows at once, as the real one does. */
+const reaction = (
+  id: string,
+  sender: string,
+  at: number,
+  emoji: string,
+  messageId: string,
+  messageContent: string
+) =>
+  ({
+    id,
+    entity_type: 'channel',
+    entity_id: 'support',
+    sender_id: idOf(sender),
+    created_at: new Date(at).toISOString(),
+    notification_metadata: {
+      tag: 'channel_message_reaction',
+      content: {
+        messageId,
+        messageContent,
+        emoji,
+        channelType: 'public',
+        channelName: 'support',
+      },
+    },
+  }) as unknown as UnifiedNotification;
+
+/**
+ * #support's row: reactions to the viewer's messages there, one message each,
+ * from their teammate Noor. The outsider's reaction to another message joins
+ * the row while it is on screen, so the row's newest notification, and so its
+ * author, becomes theirs.
+ */
+const reactionRow = (
+  notifications: UnifiedNotification[]
+): NotificationInboxRow => ({
+  id: 'reactions',
+  type: 'channel_messages',
+  alsoListedAs: [],
+  revision: `rev-${notifications.length}`,
+  latestAt: Date.parse(notifications[0]?.created_at ?? ''),
+  actor: { kind: 'user', id: notifications[0]?.sender_id ?? '' },
+  actions: [],
+  unseen: true,
+  count: notifications.length,
+  content: {
+    entity: {
+      type: 'channel',
+      id: 'support',
+      name: 'support',
+      channelType: 'public',
+    } as never,
+    notifications,
+  },
+});
+
+const TEAMMATE_REACTIONS = [
+  reaction('r-2', 'Noor', NOW - 60_000, '👍', 'm-2', 'Found the cause'),
+  reaction('r-1', 'Noor', NOW - 120_000, '🎉', 'm-1', 'Looking into it'),
+];
+
+const [rows, setRows] = createSignal<NotificationInboxRow[]>(
+  REACTION ? [reactionRow(TEAMMATE_REACTIONS)] : ROWS
+);
+
+window.__reactFromOutsider = () =>
+  setRows([
+    reactionRow([
+      reaction('r-3', OUTSIDER, NOW, '❤️', 'm-3', 'The fix ships tomorrow'),
+      ...TEAMMATE_REACTIONS,
+    ]),
+  ]);
+
+/** A feed over `rows` that hides done rows at once, as the real one does. */
 function createFixtureFeed(): InboxFeedSource {
   // Hidden row and notification ids.
   const [hidden, setHidden] = createSignal<readonly string[]>([]);
@@ -229,7 +315,7 @@ function createFixtureFeed(): InboxFeedSource {
   return {
     rows: () =>
       withoutDoneNotifications(
-        ROWS.filter((row) => !hidden().includes(row.id)),
+        rows().filter((row) => !hidden().includes(row.id)),
         hidden()
       ),
     isLoading: () => false,
@@ -248,7 +334,13 @@ function createFixtureFeed(): InboxFeedSource {
       window.__inboxDone.push({ id: notification.id, at: performance.now() });
       return hide([notification.id]);
     },
-    clear: async () => ({ count: 0, complete: true, undo: async () => {} }),
+    clear: async (request) => {
+      if (!NOTICES) return { count: 0, complete: true, undo: async () => {} };
+      const ids = ROWS.filter((row) =>
+        request.rowTypes.some((type) => type === row.type)
+      ).map((row) => row.id);
+      return { count: ids.length, complete: true, ...hide(ids) };
+    },
     markSeen: async (rows) => {
       for (const row of rows) window.__inboxSeen.push(row.id);
     },
@@ -261,7 +353,8 @@ const inboxContext: NotificationsInboxContext = {
     answerJoinRequest: async () => {},
   },
   createFeed: createFixtureFeed,
-  userName: (userId) => PEOPLE.find((name) => idOf(name) === userId),
+  userName: (userId) =>
+    [...PEOPLE, OUTSIDER].find((name) => idOf(name) === userId),
   senderName: () => undefined,
   openUrl: () => {},
   filterStorage: { read: () => null, write: () => {} },
@@ -309,6 +402,22 @@ function UndoButton() {
       Undo last done
     </button>
   );
+}
+
+function UndoHotkey() {
+  const { undo } = useMutationUndoContext();
+  registerHotkey({
+    hotkeyToken: TOKENS.global.undo,
+    hotkey: 'cmd+z',
+    scopeId: 'global',
+    description: () => t('commands.undo'),
+    keyDownHandler: (event) => {
+      event?.preventDefault();
+      fireAndForget(undo(), 'notifications-inbox');
+      return true;
+    },
+  });
+  return null;
 }
 
 function Fixture() {
@@ -372,6 +481,10 @@ function Fixture() {
         </SplitLayoutContext.Provider>
       </div>
       <UndoButton />
+      <Show when={NOTICES}>
+        <ToastRegion />
+        <UndoHotkey />
+      </Show>
     </div>
   );
 }

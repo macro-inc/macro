@@ -1,7 +1,7 @@
 /**
  * The agent in one call: the process `bin/agent joinCall '<json>'` runs.
  * Room audio goes to a LiveKit AgentSession (VAD, STT, turns, interruptions,
- * TTS, playout) with one Claude Code session as its brain, and out on the
+ * TTS, playout) with one Pi session as its brain, and out on the
  * agent's track. Everything lands in the call's log directory: its events from t=0,
  * and a WAV per voice.
  *

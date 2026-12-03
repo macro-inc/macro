@@ -22,6 +22,7 @@ import {
   ListEntityMetadataQueryProvider,
 } from '@entity';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
 import {
   createEffect,
@@ -72,6 +73,27 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const tagSetsReady = useTagSetsReady();
   const view = createDriveViewState(props.route, () => list.reset());
   const viewState = view.value;
+  const selectedTags = createMemo(() => viewState().facets.tags ?? [], [], {
+    equals: (previous, next) =>
+      previous.length === next.length &&
+      previous.every((id, index) => id === next[index]),
+  });
+  // Replaces the history entry and leaves the list and any open item alone,
+  // as the unavailable-folder correction below does.
+  useDropDeletedTags({
+    selected: selectedTags,
+    remove: (deleted) =>
+      view.update(
+        {
+          ...viewState(),
+          facets: {
+            ...viewState().facets,
+            tags: selectedTags().filter((id) => !deleted.includes(id)),
+          },
+        },
+        { replace: true }
+      ),
+  });
   const searchText = () => view.value().search;
   const selection = () => ({ ...viewState(), search: searchText() });
   const sidebar = createDriveSidebarSource({

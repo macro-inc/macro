@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE agent_mailboxes\n            SET index_walked_at = now()\n            WHERE user_id = $1 AND provider_mailbox_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "578c9ed4b8da5210c36bdf287ccd152d8b65f0438bba13e8bf27442fe519c53f"
+}

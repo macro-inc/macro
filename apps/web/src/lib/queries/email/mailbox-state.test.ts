@@ -70,15 +70,18 @@ vi.mock('../soup/graphql/active-queries', () => ({
 const BEFORE_TRASH = {
   __typename: 'GraphqlSoupEmailThread',
   id: 'one',
-  cacheProjection: 'capsule',
   inboxVisible: true,
   isSignal: true,
   latestInboundMessageTs: '2026-12-01T10:00:00Z',
   latestNonSpamMessageTs: '2026-12-01T10:00:00Z',
+  latestOutboundMessageTs: null,
   mailAllPreview: { __typename: 'GraphqlMailPreviewMessage', id: 'message' },
   mailDraftPreview: null,
   mailSentPreview: null,
 } as const;
+
+// A thread without an outbound time is predicted without it.
+const { latestOutboundMessageTs: _outbound, ...RESTORED } = BEFORE_TRASH;
 
 /** The cache client: queues a predicted write and says so, then answers it,
  * reports it as queued behind another write, or sends it on as the network. */
@@ -181,13 +184,56 @@ describe('setEmailMailboxFolderStates', () => {
     expect(sentPrediction(1)?.authorizationEpoch).toBe('epoch-1');
     expect(sentPrediction(1)?.optimisticResponse).toEqual({
       setEmailThreadFolderStates: [
-        { threadId: 'one', error: null, effect: BEFORE_TRASH },
+        { threadId: 'one', error: null, effect: RESTORED },
         {
           threadId: 'two',
           error: null,
           effect: { __typename: 'GraphqlSoupEmailThread', id: 'two' },
         },
       ],
+    });
+  });
+
+  it('predicts no sort the Mail projection would read as cleared', async () => {
+    const received = { ...BEFORE_TRASH, cacheProjection: 'received' };
+    const archived = {
+      ...BEFORE_TRASH,
+      id: 'two',
+      inboxVisible: false,
+      latestInboundMessageTs: null,
+      cacheProjection: 'archived',
+    };
+    const replied = {
+      ...BEFORE_TRASH,
+      id: 'three',
+      latestOutboundMessageTs: '2026-12-01T11:00:00Z',
+      cacheProjection: 'replied',
+    };
+    mocks.readRecordsByKeys.mockResolvedValue({
+      records: [received, archived, replied].map((record) => ({
+        recordKey: record.id,
+        record,
+      })),
+    });
+    const restorePoint = emailTrashRestorePoint();
+    const ids = ['one', 'two', 'three'];
+    await setEmailMailboxFolderStates(ids, 'TRASHED', true, { restorePoint });
+    await setEmailMailboxFolderStates(ids, 'TRASHED', false, { restorePoint });
+
+    const response = sentPrediction(1)?.optimisticResponse as
+      | { setEmailThreadFolderStates: { effect: Record<string, unknown> }[] }
+      | undefined;
+    const effects = (response?.setEmailThreadFolderStates ?? []).map(
+      ({ effect }) => effect
+    );
+    expect(effects).toHaveLength(3);
+    expect(effects[0]).not.toHaveProperty('cacheProjection');
+    expect(effects[0]).toHaveProperty('latestInboundMessageTs');
+    expect(effects[1]).not.toHaveProperty('latestInboundMessageTs');
+    expect(effects[1]).not.toHaveProperty('cacheProjection');
+    expect(effects[2]).toMatchObject({
+      cacheProjection: 'replied',
+      latestOutboundMessageTs: '2026-12-01T11:00:00Z',
     });
   });
 

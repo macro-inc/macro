@@ -4327,9 +4327,17 @@ export type DecisionsBatchErrors = {
      */
     413: unknown;
     /**
-     * Every decision of the batch failed
+     * Every decision of the batch failed in its task
      */
     500: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: the classifier could not produce a valid result
+     */
+    502: DecisionErrorBody;
+    /**
+     * Every decision of the batch failed: decision capacity, provider, or usage validation unavailable
+     */
+    503: DecisionErrorBody;
     /**
      * No decision of the batch answered by the deadline
      */
