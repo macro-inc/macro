@@ -151,11 +151,6 @@ function onReconnectOpportunity(listener: () => void): () => void {
   };
 }
 
-/**
- * Waits before reconnect attempt `retries`: graphql-ws's randomized
- * exponential backoff, capped at a minute, and cut short when the app returns
- * to the foreground or regains connectivity.
- */
 // Reconnect waits under way, ended early by wakeGraphqlSoupWebSocketRetries.
 const retryWaits = new Set<() => void>();
 
@@ -168,6 +163,11 @@ export function wakeGraphqlSoupWebSocketRetries(): void {
   for (const finish of [...retryWaits]) finish();
 }
 
+/**
+ * Waits before reconnect attempt `retries`: graphql-ws's randomized
+ * exponential backoff, capped at a minute, and cut short when the app returns
+ * to the foreground or regains connectivity, or when a login as another account wakes it.
+ */
 export function waitToRetryGraphqlSoupWebSocket(
   retries: number
 ): Promise<void> {
