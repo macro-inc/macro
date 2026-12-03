@@ -155,6 +155,36 @@ it.each(['next', 'previous'] as const)(
   }
 );
 
+it('stops at a reply under its own card after newer mail arrives', () => {
+  const state = navigationWithList(['a', 'b']);
+  const editor = document.createElement('div');
+  editor.setAttribute('contenteditable', 'true');
+  editor.tabIndex = 0;
+  state.container.querySelector('[data-message-body-id="b"]')?.append(editor);
+  const newer = document.createElement('div');
+  newer.dataset.messageBodyId = 'c';
+  state.container.append(newer);
+  try {
+    state.context.messages.setBottomReplyOpen(true);
+    state.setSnapshot(
+      thread([message('a'), message('b'), message('c', { is_read: false })])
+    );
+    const handlers = state.handlers();
+
+    state.context.messages.setFocused('b');
+    expect(handlers?.navigateToNextMessage()).toBe(true);
+    expect(document.activeElement).toBe(editor);
+
+    expect(handlers?.navigateToNextMessage()).toBe(true);
+    expect(state.context.messages.focusedId()).toBe('c');
+
+    expect(handlers?.navigateToPreviousMessage()).toBe(true);
+    expect(document.activeElement).toBe(editor);
+  } finally {
+    state.dispose();
+  }
+});
+
 it('retains Enter activation of the focused hidden-message button', () => {
   const state = navigationWithList([
     'first',

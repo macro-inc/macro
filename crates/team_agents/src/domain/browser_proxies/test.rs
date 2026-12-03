@@ -174,6 +174,15 @@ impl TeamAgentRepository for World {
         Err(FakeError)
     }
 
+    async fn update_profile(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Uuid,
+        _: &crate::domain::models::TeamAgentProfileChange,
+    ) -> Result<bool, FakeError> {
+        Err(FakeError)
+    }
+
     async fn set_browser_country(
         &self,
         user_id: &MacroUserIdStr<'_>,

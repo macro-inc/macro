@@ -6,12 +6,24 @@ import type { MutationSettlement } from '@graphql-cache/protocol';
 import type { EmailTrashAcknowledgement } from '@service-storage/email-mailbox-effects-exchange';
 import { SetEmailThreadFolderStatesDocument } from '@service-storage/graphql/generated/graphql';
 import type { AnyVariables, Operation, OperationContext } from '@urql/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import {
   emailTrashRestorePoint,
   setEmailMailboxFolderStates,
 } from './mailbox-state';
-import { releaseEmailTrashHolds } from './trash-visibility';
+import {
+  EMAIL_TRASH_HOLD_MS,
+  pendingEmailTrashKeys,
+  releaseEmailTrashHolds,
+} from './trash-visibility';
 
 type Answer = 'answer' | 'queued' | 'forward';
 
@@ -21,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   answers: { true: 'answer', false: 'answer' } as Record<string, Answer>,
   contexts: [] as Partial<OperationContext>[],
   settled: new Set<(settlement: MutationSettlement) => void>(),
+  generations: new Set<(change: { queue: string }) => void>(),
   acknowledged: new Set<(answer: EmailTrashAcknowledgement) => void>(),
   host: { disabled: false } as { disabled: boolean },
 }));
@@ -37,7 +50,12 @@ vi.mock('@service-storage/graphql-soup', () => ({
             mocks.settled.add(listener);
             return () => mocks.settled.delete(listener);
           },
-          onCacheGenerationChanged: () => () => {},
+          onCacheGenerationChanged: (
+            listener: (change: { queue: string }) => void
+          ) => {
+            mocks.generations.add(listener);
+            return () => mocks.generations.delete(listener);
+          },
         }),
 }));
 
@@ -143,6 +161,7 @@ describe('setEmailMailboxFolderStates', () => {
     mocks.host = { disabled: false };
     releaseEmailTrashHolds(['one', 'two']);
     mocks.settled.clear();
+    mocks.generations.clear();
     mocks.acknowledged.clear();
   });
   afterEach(() => {
@@ -352,5 +371,136 @@ describe('setEmailMailboxFolderStates', () => {
     await Promise.resolve();
     expect(onRestoreRefused).toHaveBeenCalledTimes(2);
     expect(mocks.settled.size).toBe(0);
+  });
+});
+
+describe('Undo of a thread the cache could not read before its Trash', () => {
+  const held = (id: string) =>
+    pendingEmailTrashKeys().has(`GraphqlSoupEmailThread:${id}`);
+  // A predicted restore carries its uuid with its prediction.
+  const uuid = (call: number) =>
+    sentPrediction(call)?.uuid ??
+    (mocks.contexts[call].optimisticMutation as { uuid: string }).uuid;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.contexts.length = 0;
+    mocks.answers.true = 'answer';
+    mocks.answers.false = 'queued';
+    mocks.host = { disabled: false };
+    releaseEmailTrashHolds(['one', 'two']);
+    mocks.settled.clear();
+    mocks.generations.clear();
+    mocks.acknowledged.clear();
+    // Only 'one' was in the cache when the Trash read it.
+    mocks.readRecordsByKeys.mockResolvedValue({
+      records: [{ recordKey: 'one', record: BEFORE_TRASH }],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function trashThenUndo() {
+    const restorePoint = emailTrashRestorePoint();
+    await setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', true, {
+      restorePoint,
+    });
+    expect(held('one') && held('two')).toBe(true);
+    await setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', false, {
+      restorePoint,
+    });
+  }
+
+  it('shows the thread it predicts at once and keeps the other hidden until its restore is answered', async () => {
+    await trashThenUndo();
+    expect(held('one')).toBe(false);
+    expect(held('two')).toBe(true);
+
+    settle({
+      mutationUuid: uuid(1),
+      transactionId: 'queued',
+      status: 'committed',
+    });
+    expect(held('two')).toBe(false);
+  });
+
+  it('stops hiding it when the restore is refused, leaving it to the Trash', async () => {
+    await trashThenUndo();
+    settle({
+      mutationUuid: uuid(1),
+      transactionId: 'queued',
+      status: 'permanently-failed',
+      error: 'refused',
+    });
+    expect(held('two')).toBe(false);
+  });
+
+  it('stops hiding it when the queue is reset', async () => {
+    await trashThenUndo();
+    for (const listener of [...mocks.generations]) listener({ queue: 'reset' });
+    expect(held('two')).toBe(false);
+  });
+
+  it("stops hiding it after a Trash hold's time while the restore waits offline", async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    // Queued too, the Trash's own hold has no time limit to end it first.
+    mocks.answers.true = 'queued';
+    await trashThenUndo();
+    await vi.advanceTimersByTimeAsync(EMAIL_TRASH_HOLD_MS - 1);
+    expect(held('two')).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(held('two')).toBe(false);
+  });
+
+  it('stops hiding it once a restore sent without the queue is answered', async () => {
+    mocks.answers.false = 'answer';
+    await trashThenUndo();
+    expect(held('two')).toBe(false);
+  });
+
+  it('leaves a newer Trash of the thread hiding it when the restore is answered', async () => {
+    await trashThenUndo();
+    await setEmailMailboxFolderStates(['two'], 'TRASHED', true, {
+      restorePoint: emailTrashRestorePoint(),
+    });
+    settle({
+      mutationUuid: uuid(1),
+      transactionId: 'queued',
+      status: 'committed',
+    });
+    expect(held('two')).toBe(true);
+  });
+
+  it('shows each batch of a large Undo as its own restore is answered', async () => {
+    const ids = Array.from({ length: 33 }, (_, i) => `thread-${i}`);
+    onTestFinished(() => releaseEmailTrashHolds(ids));
+    mocks.readRecordsByKeys.mockResolvedValue({ records: [] });
+    const restorePoint = emailTrashRestorePoint();
+    await setEmailMailboxFolderStates(ids, 'TRASHED', true, { restorePoint });
+    await setEmailMailboxFolderStates(ids, 'TRASHED', false, { restorePoint });
+    expect(mocks.contexts).toHaveLength(4);
+
+    settle({
+      mutationUuid: uuid(3),
+      transactionId: 'queued',
+      status: 'committed',
+    });
+    expect(held('thread-32')).toBe(false);
+    expect(held('thread-0')).toBe(true);
+    settle({
+      mutationUuid: uuid(2),
+      transactionId: 'queued',
+      status: 'committed',
+    });
+    expect(held('thread-0')).toBe(false);
+  });
+
+  it('shows a thread a Restore names at once, without a restore point', async () => {
+    await setEmailMailboxFolderStates(['one', 'two'], 'TRASHED', true, {
+      restorePoint: emailTrashRestorePoint(),
+    });
+    await setEmailMailboxFolderStates(['two'], 'TRASHED', false);
+    expect(held('two')).toBe(false);
   });
 });

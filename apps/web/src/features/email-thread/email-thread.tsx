@@ -2,7 +2,6 @@ import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useUserContext } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createEffectOnEntityTypeNotification } from '@notifications';
 import { InlineFetchedEntityTagsPill, LabelsMenuPill } from '@property/tags';
 import { useInboxEmail } from '@queries/email/inbox-email';
 import { useShownThreadLabels } from '@queries/email/thread-labels';
@@ -36,6 +35,7 @@ import type {
 } from './context/email-thread-context';
 import type { EmailThreadOrganizationStatus } from './context/email-thread-view-context';
 import { EmailThreadOperations } from './email-thread-operations';
+import { refreshOnNewMail } from './primitives/new-mail-refresh';
 import { createOptimisticThreadSend } from './primitives/optimistic-send';
 import { createThreadReadReceipts } from './read-receipts';
 import { createThreadActionAdapter } from './thread-action-adapter';
@@ -145,18 +145,7 @@ export function EmailThread(props: EmailThreadProps) {
     },
   };
   const rendering = createEmailRenderingContext();
-  createEffectOnEntityTypeNotification(
-    useGlobalNotificationSource(),
-    'email',
-    (notification) => {
-      const meta = notification.notification_metadata;
-      if (
-        meta.tag === 'new_email' &&
-        meta.content.threadId === source.thread()?.db_id
-      )
-        void source.refresh().catch(compose.notices.reportError);
-    }
-  );
+  refreshOnNewMail(useGlobalNotificationSource(), source);
   return (
     <EmailThreadSurface
       {...props}

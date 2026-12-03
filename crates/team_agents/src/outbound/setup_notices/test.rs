@@ -118,6 +118,15 @@ impl TeamAgentRepository for Agents {
         Err(Unused)
     }
 
+    async fn update_profile(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Uuid,
+        _: &crate::domain::models::TeamAgentProfileChange,
+    ) -> Result<bool, Unused> {
+        Err(Unused)
+    }
+
     async fn mark_online(&self, _: &MacroUserIdStr<'_>) -> Result<(), Unused> {
         Err(Unused)
     }

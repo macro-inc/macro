@@ -10,7 +10,8 @@ use crate::domain::activity::{Activity, ActivityKind, ActivityLine};
 use crate::domain::admission::AgentAccountFacts;
 use crate::domain::browser_network::ProxyCountry;
 use crate::domain::models::{
-    CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentManager, TeamAgentRecord,
+    CreatedAccount, NewAgentAccount, PersonaSeed, TeamAgentManager, TeamAgentProfileChange,
+    TeamAgentRecord,
 };
 use crate::domain::ports::{AgentAccounts, TeamAgentManagers, TeamAgentRepository};
 use crate::outbound::pg_browser_proxies::POOL_LOCK;
@@ -250,6 +251,76 @@ impl TeamAgentRepository for PgTeamAgentsRepo {
         .await?;
 
         rows.into_iter().map(TeamAgentRecord::try_from).collect()
+    }
+
+    #[tracing::instrument(skip_all, fields(%team_id), err)]
+    async fn update_profile(
+        &self,
+        user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: &TeamAgentProfileChange,
+    ) -> Result<bool, Self::Err> {
+        let name = change.name.as_ref().map(|name| name.as_str());
+        let mut transaction = self.pool.begin().await?;
+
+        // The seed holds what the agent's repository is created from and
+        // what the list shows; only the keys that change are replaced.
+        let seat = sqlx::query_scalar!(
+            r#"
+            UPDATE team_agents
+            SET persona_seed = persona_seed || jsonb_strip_nulls(
+                jsonb_build_object('name', $3::text, 'job_description', $4::text)
+            )
+            WHERE user_id = $1 AND team_id = $2
+            RETURNING user_id
+            "#,
+            user_id.as_ref(),
+            team_id,
+            name,
+            change.job_description.as_deref(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await?;
+        if seat.is_none() {
+            transaction.rollback().await?;
+            return Ok(false);
+        }
+
+        // Where Macro reads a person's name, as the invite wrote it.
+        if let Some(name) = name {
+            sqlx::query!(
+                r#"
+                WITH account AS (
+                    UPDATE "User" SET name = $2::text, "firstName" = $2::text
+                    WHERE id = $1
+                    RETURNING macro_user_id
+                )
+                UPDATE macro_user_info info SET first_name = $2::text
+                FROM account
+                WHERE info.macro_user_id = account.macro_user_id
+                "#,
+                user_id.as_ref(),
+                name,
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+
+        if let Some(avatar_url) = &change.avatar_url {
+            sqlx::query!(
+                r#"
+                UPDATE macro_user_info SET profile_picture = $2
+                WHERE macro_user_id = (SELECT macro_user_id FROM "User" WHERE id = $1)
+                "#,
+                user_id.as_ref(),
+                avatar_url.as_deref(),
+            )
+            .execute(&mut *transaction)
+            .await?;
+        }
+
+        transaction.commit().await?;
+        Ok(true)
     }
 
     #[tracing::instrument(skip_all, err)]

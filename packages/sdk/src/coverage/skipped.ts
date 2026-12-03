@@ -176,6 +176,7 @@ export const authBacklog = [
   'setTeamAgentVoice', // An agent teammate's call voice is an admin app setting for now.
   'getTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
   'setTeamAgentBrowserCountry', // An agent teammate's browser exit country is an admin app setting.
+  'updateTeamAgent', // Renaming or re-describing an agent teammate is an admin app flow in its sidebar for now.
   'getTeamAgentMailbox', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
   'listTeamAgentMail', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.
   'getTeamAgentMailMessage', // A team admin's read-only view of an agent teammate's mail, in the app's teammate sidebar.

@@ -98,11 +98,22 @@ export function EmailDetailView(props: {
       done: !thread.inbox_visible,
     });
   });
+  // The Trash closes the thread. Beside the list, the list takes back the
+  // keyboard the thread had, as it does on Escape.
+  const closeTrashed = () => {
+    closeThread();
+    if (!isTouchDevice()) pane?.focusList();
+  };
+  const returnToRow = (restoredId: string, undone: Promise<void>) =>
+    listNavigation.returnToRow(restoredId, undone);
   useBlockEntityCommands({
     id: props.thread.id,
     scopeId: keyScope,
     resolveEntity: commandEntity,
-    onDeleted: closeThread,
+    onDeleted: closeTrashed,
+    onTrashUndone: ([email], undone) => {
+      if (email) returnToRow(email.id, undone);
+    },
     onEmailReminderSaved: async () => {
       await listNavigation.afterReminderSaved?.();
     },
@@ -208,6 +219,8 @@ export function EmailDetailView(props: {
             inReadingPane={!!pane}
             hotkeyScope={keyScope}
             onClose={closeThread}
+            onTrashed={closeTrashed}
+            onTrashUndone={returnToRow}
             onEmailReminderSaved={afterReminderSaved}
             frame={threadFrame}
           />

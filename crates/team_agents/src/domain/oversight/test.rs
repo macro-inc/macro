@@ -67,6 +67,14 @@ impl TeamAgentRepository for OneAgent {
     async fn list_for_team(&self, _: Uuid) -> Result<Vec<TeamAgentRecord>, Self::Err> {
         unreachable!("oversight reads one agent")
     }
+    async fn update_profile(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        _: Uuid,
+        _: &crate::domain::models::TeamAgentProfileChange,
+    ) -> Result<bool, Self::Err> {
+        unreachable!("oversight never edits")
+    }
     async fn mark_online(&self, _: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
         unreachable!("oversight never writes")
     }
