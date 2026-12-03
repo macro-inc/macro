@@ -72,7 +72,7 @@ test('a teammate with everything set up is told all of it, from its live state',
     },
     skills: ['sign-up', 'log-in'],
     askYourOwner:
-      "DM your owner (dmOwner) before spending money, posting in public, writing first to someone outside your team or deleting something that isn't yours alone, and for who you are; decide everything else yourself.",
+      "DM your owner (dmOwner) before spending money, posting in public, writing first to someone outside your team or deleting something that isn't yours alone, unless they asked for it, and for what only they have (a phone number, card or ID check, their own accounts); decide everything else yourself.",
     unavailable: [],
   });
 });

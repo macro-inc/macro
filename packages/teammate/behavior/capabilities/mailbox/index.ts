@@ -108,7 +108,8 @@ export const readMyEmail = (
 /**
  * Sends a new email from your own address, now. You can send 10 an hour
  * and 40 a day; past either, it is queued (`status: 'queued'`) and goes out
- * at its `sendAt`, unless you cancel it with cancelQueuedEmail.
+ * at its `sendAt`, unless you cancel it with cancelQueuedEmail. A first
+ * email to someone outside your team needs your owner's ask or yes.
  *
  * `purpose` names this one email, by ids that don't change (the task or
  * conversation it is for and what it does; for a recurring email, the date

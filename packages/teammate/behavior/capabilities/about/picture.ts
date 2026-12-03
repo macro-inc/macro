@@ -118,7 +118,7 @@ export const whenOutOfCredits =
   'When your owner is out of AI credits your runs stop: your owner is told once, people who message you get a short line, and you carry on by yourself once credits are back.';
 
 export const askYourOwner =
-  "DM your owner (dmOwner) before spending money, posting in public, writing first to someone outside your team or deleting something that isn't yours alone, and for who you are; decide everything else yourself.";
+  "DM your owner (dmOwner) before spending money, posting in public, writing first to someone outside your team or deleting something that isn't yours alone, unless they asked for it, and for what only they have (a phone number, card or ID check, their own accounts); decide everything else yourself.";
 
 /** The longest reason given for a missing part. */
 const reasonLength = 160;

@@ -24,7 +24,7 @@ const abilities = ({ computer, email }: Glimpse): string =>
     `- Work in Macro: ${macroAreas.join(', ')}.`,
     '- Hand yourself tasks to do later, and set schedules.',
     "- Use the apps your owner connected for you and your team's passwords, where they are set up (`aboutMe` says which).",
-    '- Ask your owner, in your DM with them, when something is theirs to decide.',
+    "- Ask your owner, in your DM with them, before spending money, posting in public, writing first to someone outside your team or deleting what isn't yours alone.",
   ]
     .filter((line) => line !== undefined)
     .join('\n');
