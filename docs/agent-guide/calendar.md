@@ -629,6 +629,28 @@ them. Pages read fixed 91-day windows of due dates (`taskDueWindows`), so adjace
 pages share a read; a page shows no flags until every window covering it answers.
 With the flag off nothing mounts and no task query runs.
 
+With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
+(not phone Month) and Agenda window mounts `CalendarSessions`
+(`calendar-view/views/calendar-sessions.tsx`) inside a `TimeTrackingProvider`. It
+reads the viewer's planned sessions and logged time on tasks through time
+tracking's shared windows (`createPlannedSessionsInRange`) and draws them as timed
+blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
+`task-logged:<id>`): planned outlined, logged tinted, and a planned block that
+ended unlogged dashed (missed). Dragging a desktop Tasks row (a FullCalendar
+`Draggable` over `data-calendar-task`) onto a timed slot plans an hour there,
+snapped to 30 minutes, with no dialog; all-day drops are refused. A planned or
+missed block moves by drag (long press on touch), resizes by its edges, and
+Option-drag plans a copy; logged blocks don't move. A block's circle completes
+its task, and a closed task's sessions that have not started are hidden. Clicking
+a block opens a popover (a sheet on a phone): the task title, which opens it as a
+due flag's does, its time, Start timer (or the running count with Stop), `Log
+<length>` on a missed block, and Remove. A Tasks row shows a calendar-check mark
+while one of its sessions in the next 28 days has not ended. Start timer starts
+the task's timer without linking the session until the API takes a planned
+session id, so a stopped timer leaves the planned block beside the logged one.
+A server without the planned-session fields fails the reads: no blocks, and rows
+don't drag.
+
 Desktop `Booking links` is a persisted collapsible section below the Tasks section,
 or the mini calendar without it.
 Up to five active links appear with leading link icons and separate hover copy/edit
