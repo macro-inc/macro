@@ -7,7 +7,10 @@ import {
 import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
 import { MultiSelectCheckbox } from '@app/features/entity/components/MultiSelectCheckbox';
 import { registerHomeComposerEnter } from '@app/features/home/home-composer-enter';
-import { useSoupViewHotkeys } from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
+import {
+  createKeyboardReturn,
+  useSoupViewHotkeys,
+} from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
 import { TaskListContinuationRow } from '@app/features/tasks-view/components/task-list/TaskListContinuationRow';
 import {
   TutorialPillView,
@@ -384,11 +387,12 @@ type SoupHotkeys = Parameters<typeof useSoupViewHotkeys>[0];
  * rows, and the tutorial pill and sidebar item beside them.
  */
 function SoupPane(props: { scopeId: string }) {
+  const [view, setView] = createSignal<HTMLElement>();
   const [rows, setRows] = createSignal<HTMLElement>();
   useSoupViewHotkeys({
     scopeId: props.scopeId,
     soup: {
-      navigate: { toFirst: () => undefined },
+      navigate: { toFirst: () => ({ index: 0 }), toLast: () => ({ index: 0 }) },
       focus: {
         id: () => ITEMS[0],
         row: () => ({ getIsGrouped: () => false, getIsLoadMore: () => false }),
@@ -404,6 +408,7 @@ function SoupPane(props: { scopeId: string }) {
       return true;
     },
     rows,
+    bringKeyboardIn: createKeyboardReturn(view, rows),
   });
   return (
     <>
@@ -420,24 +425,26 @@ function SoupPane(props: { scopeId: string }) {
         {...tutorialProps}
         title="Learn how to use Macro Calls"
       />
-      <div ref={setRows} role="grid" aria-label="Companies" tabIndex={0}>
-        <TutorialRowView
-          {...tutorialProps}
-          title="Learn how to use Macro Docs"
-        />
-        <div class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
-          <MultiSelectCheckbox
-            checked={checked().includes(ITEMS[0])}
-            onChecked={(on) => toggleChecked(ITEMS[0], on)}
+      <div ref={setView} tabIndex={-1} data-testid="soup-view">
+        <div ref={setRows} role="grid" aria-label="Companies" tabIndex={0}>
+          <TutorialRowView
+            {...tutorialProps}
+            title="Learn how to use Macro Docs"
           />
-          {ITEMS[0]}
-          <button
-            type="button"
-            data-reminder-action
-            onClick={() => setPressed('Remind me')}
-          >
-            Remind me
-          </button>
+          <div class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
+            <MultiSelectCheckbox
+              checked={checked().includes(ITEMS[0])}
+              onChecked={(on) => toggleChecked(ITEMS[0], on)}
+            />
+            {ITEMS[0]}
+            <button
+              type="button"
+              data-reminder-action
+              onClick={() => setPressed('Remind me')}
+            >
+              Remind me
+            </button>
+          </div>
         </div>
       </div>
     </>

@@ -50,7 +50,51 @@ type UseSoupViewHotkeysOptions = {
   /** The element holding the list's rows, while it has any. A focused button
    * or link outside it answers Enter itself. */
   rows: Accessor<HTMLElement | undefined>;
+  /** From `createKeyboardReturn`: Home, End and g g bring focus back from a
+   * button beside the list. */
+  bringKeyboardIn: () => void;
 };
+
+/**
+ * A focused button or link answers Enter itself, as a click would (the filter
+ * bar's Filter or Sort, the selection toolbar's Actions), as in lists on the
+ * list controller, unless it sits in the list's rows: a row's checkbox that a
+ * click left focused still leaves Enter to the list. A reminder button, or one
+ * marked `data-owns-enter`, answers Enter wherever it is.
+ */
+function controlOwnsEnter(
+  target: EventTarget | null | undefined,
+  rows: HTMLElement | undefined
+) {
+  if (!(target instanceof Element)) return false;
+  const control = target.closest('button, a[href]');
+  if (!control) return false;
+  if (control.matches('[data-reminder-action], [data-owns-enter]')) return true;
+  return !rows?.contains(control);
+}
+
+/**
+ * The keyboard follows the highlight: once a click has left focus on a button
+ * beside the list, a key that moves the highlight (an arrow, j or k, Home,
+ * End) brings focus back to the list, so Enter opens the row it lands on
+ * rather than pressing that button again. A button in a region with keys of
+ * its own (an open preview's Reply) keeps focus.
+ */
+export function createKeyboardReturn(
+  view: Accessor<HTMLElement | undefined>,
+  rows: Accessor<HTMLElement | undefined>
+) {
+  return () => {
+    const element = view();
+    const list = rows();
+    const active = document.activeElement;
+    // An empty or failed list shows no rows: its Retry keeps focus.
+    if (!element || !list?.isConnected) return;
+    if (!controlOwnsEnter(active, list)) return;
+    if (!active?.closest('[data-hotkey-scope]')?.contains(element)) return;
+    element.focus({ preventScroll: true });
+  };
+}
 
 // Escape belongs to the split, not the mounted list. Do not capture view
 // props, virtualizers, or the other view hotkeys in its persistent callbacks.
@@ -139,6 +183,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     keyDownHandler: () => {
       const next = soup.navigate.toFirst();
       if (next) {
+        options.bringKeyboardIn();
         virtualizerHandle()?.scrollToIndex(next.index, { align: 'nearest' });
       }
       // A search field reads an empty list from this and keeps the keys.
@@ -157,6 +202,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     keyDownHandler: () => {
       const next = soup.navigate.toFirst();
       if (next) {
+        options.bringKeyboardIn();
         virtualizerHandle()?.scrollToIndex(next.index, { align: 'nearest' });
       }
       return true;
@@ -173,6 +219,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     keyDownHandler: () => {
       const next = soup.navigate.toLast();
       if (next) {
+        options.bringKeyboardIn();
         virtualizerHandle()?.scrollToIndex(next.index, { align: 'nearest' });
       }
       return true;
@@ -221,22 +268,10 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     virtualizerHandle()?.scrollToIndex(index, { align: 'nearest' });
   };
 
-  // A focused button or link answers Enter itself, as a click would (the
-  // filter bar's Filter or Sort, the selection toolbar's Actions), as in lists
-  // on the list controller, unless it sits in the list's rows: a row's
-  // checkbox that a click left focused still leaves Enter to the list. A
-  // reminder button, or one marked `data-owns-enter`, answers Enter wherever
-  // it is. The document hotkey runs during capture, before the control's own
+  // The document hotkey runs during capture, before the control's own
   // handlers.
-  const controlOwnsEnter = (event?: KeyboardEvent) => {
-    if (!(event?.target instanceof Element)) return false;
-    const control = event.target.closest('button, a[href]');
-    if (!control) return false;
-    if (control.matches('[data-reminder-action], [data-owns-enter]')) {
-      return true;
-    }
-    return !options.rows()?.contains(control);
-  };
+  const enterIsTheControls = (event?: KeyboardEvent) =>
+    controlOwnsEnter(event?.target, options.rows());
 
   // enter - Open entity in split, toggle group, or load more
   registerHotkey({
@@ -246,7 +281,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     description: 'Open',
     hide: true,
     keyDownHandler: (event) => {
-      if (controlOwnsEnter(event)) return false;
+      if (enterIsTheControls(event)) return false;
       const focusedRow = soup.focus.row();
       if (!focusedRow) return false;
 
@@ -372,7 +407,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     description: 'Open in new split',
     condition: () => soup.focus.id() !== undefined,
     keyDownHandler: (event) => {
-      if (controlOwnsEnter(event)) return false;
+      if (enterIsTheControls(event)) return false;
 
       const kept = soup.focus.item();
       if (kept && options.isKeptRow?.(kept.id)) return true;

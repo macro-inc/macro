@@ -40,6 +40,7 @@ function SoupListKeys(props: ParentProps<{ scopeId: string }>) {
       document.querySelector<HTMLElement>(
         '[role="grid"][aria-label="Companies"]'
       ) ?? undefined,
+    bringKeyboardIn: () => {},
   });
   return props.children;
 }

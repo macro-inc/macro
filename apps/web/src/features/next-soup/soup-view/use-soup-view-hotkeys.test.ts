@@ -129,6 +129,7 @@ function mountHotkeys(
       virtualizerHandle: () => undefined,
       currentView: () => 'mail',
       rows: () => undefined,
+      bringKeyboardIn: () => {},
       ...more,
     } as unknown as Parameters<typeof useSoupViewHotkeys>[0]);
   });

@@ -324,6 +324,24 @@ test.describe('beside the Soup list keys', () => {
     });
   }
 
+  for (const key of ['Home', 'End']) {
+    test(`${key} after a click on Sort moves the keyboard back into the list`, async ({
+      page,
+    }) => {
+      const { opened, pressed } = await open(page, 'soup');
+      const sort = page.getByRole('button', { name: 'Sort', exact: true });
+
+      await sort.click();
+      await expect(pressed).toHaveText('Sort');
+      await expect(sort).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(page.getByTestId('soup-view')).toBeFocused();
+
+      await page.keyboard.press('Enter');
+      await expect(opened).toHaveText('Budget 2026');
+    });
+  }
+
   test('Shift+Enter on Filter presses it instead of opening the highlighted item', async ({
     page,
   }) => {
