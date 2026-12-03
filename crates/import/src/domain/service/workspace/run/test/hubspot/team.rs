@@ -261,3 +261,72 @@ async fn a_moved_members_row_held_past_its_bound_leaves_the_others_refused(pool:
         }
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_row_staged_with_no_team_is_refused_and_never_claimed(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-no-team", team).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-no-team@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    // A build from before team-bound plans staged this row: it names no
+    // team. A team claim on it fails loudly instead of the typed refusal.
+    let acme = row_id(&pool, &owner, "company:10").await;
+    sqlx::query!(
+        "UPDATE import_entity SET metadata = metadata - 'team' WHERE id = $1",
+        acme
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "CREATE FUNCTION refuse_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             RAISE EXCEPTION 'a team claim was taken';
+         END $$"
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(&format!(
+        "CREATE TRIGGER refuse_claim BEFORE UPDATE OF team_id ON import_entity
+         FOR EACH ROW WHEN (NEW.team_id IS NOT NULL AND NEW.id = '{acme}') EXECUTE FUNCTION refuse_claim()"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let report = finish(planned, &owner, NotionWriteChoices::default()).await;
+
+    let row = PgImportRepo::new(pool.clone())
+        .for_source(ImportSource::Hubspot)
+        .get(&owner, acme)
+        .await
+        .unwrap()
+        .unwrap();
+    let reason = ImportError::CrmPlannedBeforeUpgrade.to_string();
+    assert_eq!(row.status, ImportStatus::Staged, "{row:?}");
+    assert_eq!(row.team_id, None, "nothing is claimed: {row:?}");
+    assert_eq!(row.last_error.as_deref(), Some(reason.as_str()));
+    assert!(
+        report
+            .failures
+            .iter()
+            .any(|failure| failure.import_id == acme
+                && failure.reason.as_deref() == Some(reason.as_str())),
+        "{:?}",
+        report.failures
+    );
+    // Its company is never made; the rows that name their team still are.
+    let companies = crm.companies.lock().unwrap().clone();
+    assert!(
+        companies.iter().all(|(_, name, _)| name != "Acme"),
+        "{companies:?}"
+    );
+    assert_eq!(crm.pipelines.lock().unwrap().len(), 1);
+}

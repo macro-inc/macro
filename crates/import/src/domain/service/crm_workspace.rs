@@ -184,7 +184,7 @@ pub(in crate::domain::service) struct CrmMeta {
     )]
     pub summary: Option<PlanSummary>,
     /// The CRM team the plan was staged for, which the write must still be
-    /// in. Absent on rows an older build staged.
+    /// in. Absent on rows an older build staged, which are refused.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub team: Option<Uuid>,
 }
@@ -336,11 +336,29 @@ where
                     && row.waiting_on.is_none()
             })
             .collect();
+        // A row a build from before team-bound plans staged names no team
+        // to write it into: it is refused before anything is claimed.
         let mut failed = 0;
+        let (todo, untargeted): (Vec<&ImportEntity>, Vec<&ImportEntity>) =
+            todo.into_iter().partition(|row| {
+                serde_json::from_value::<CrmMeta>(row.metadata.clone())
+                    .is_ok_and(|meta| meta.team.is_some())
+            });
+        match self
+            .refuse_crm_rows(
+                user,
+                &untargeted,
+                ImportError::CrmPlannedBeforeUpgrade,
+                control,
+            )
+            .await?
+        {
+            Some(refused) => failed += refused,
+            None => return Ok(failed),
+        }
         // The plan is written into the team it was reviewed for, never the
         // one the user is in now: a user who moved since gets every object
-        // refused before anything is claimed or asked of CRM. A plan an older
-        // build staged names no team and is written for the current one.
+        // refused before anything is claimed or asked of CRM.
         let expected = todo.iter().find_map(|row| {
             serde_json::from_value::<CrmMeta>(row.metadata.clone())
                 .ok()?
@@ -358,7 +376,7 @@ where
             span.record("failed", failed);
             return Ok(failed);
         }
-        let team = expected.or(current);
+        let team = expected;
         // Records a stopped write already made, read once for the whole write.
         let ids: Vec<Uuid> = todo.iter().map(|row| row.id).collect();
         let earlier: HashMap<Uuid, Uuid> = self
@@ -586,7 +604,7 @@ where
     ) -> Result<(Option<Uuid>, WriteOutcome)> {
         let meta: CrmMeta = serde_json::from_value(row.metadata.clone())?;
         let team = team.ok_or(ImportError::CrmAccessRequired)?;
-        if meta.team.is_some_and(|planned| planned != team) {
+        if meta.team != Some(team) {
             return Err(ImportError::CrmTeamChanged);
         }
         let resolved = claim::resolve(
@@ -1224,6 +1242,7 @@ fn crm_error_kind(error: &ImportError) -> &'static str {
     match error {
         ImportError::CrmTeamChanged => "team_changed",
         ImportError::CrmStartedBeforeUpgrade => "started_before_upgrade",
+        ImportError::CrmPlannedBeforeUpgrade => "planned_before_upgrade",
         ImportError::CrmRecordUnavailable => "unavailable",
         ImportError::LedgerBusy => "busy",
         ImportError::CrmAccessRequired => "crm_access",

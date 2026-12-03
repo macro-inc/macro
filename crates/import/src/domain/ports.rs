@@ -85,6 +85,10 @@ pub enum ImportError {
         "This was started before an upgrade and may already be in Macro. Check for a copy, then plan it again."
     )]
     CrmStartedBeforeUpgrade,
+    /// A reviewed row a build from before team-bound plans staged, naming no
+    /// team to write it into.
+    #[error("This was planned before an upgrade. Plan it again.")]
+    CrmPlannedBeforeUpgrade,
     /// The CRM record an earlier write of this object made was deleted in
     /// Macro since, or the user can no longer see it; it is not made again.
     #[error(

@@ -993,7 +993,8 @@ async fn a_row_staged_before_the_crm_import_was_shared_is_written(pool: PgPool) 
         "url": "https://app.hubspot.com/contacts/248109388/record/0-2/10",
         "plan": {"path": [], "shared": true, "decision": "copy", "shareable": false},
         "object": {"type": "company", "value": {"domain": "stored.example"}},
-        "losses": ["company_owner"]
+        "losses": ["company_owner"],
+        "team": team
     });
     let acme = row_id(&pool, &owner, "company:10").await;
     sqlx::query!(

@@ -699,8 +699,9 @@ differs when the write starts has every object refused with
 requests, natural-key lookups (`company_by_domain`, `contact_by_email`,
 which CRM answers only while that team is still the user's, else
 `CrmMatch::TeamChanged`) and `resolve` all name that team. A row an older
-build staged names no team and is written for the user's team at write
-start.
+build staged names no team and is refused before anything is claimed
+(`ImportError::CrmPlannedBeforeUpgrade`, through `fail_held` like the team
+change), while the rows that name their team are written.
 A run a build from before CRM create receipts may have held is guarded on
 adoption. Taking or adopting a run records that lease in the same UPDATE as
 the receipts marker (`import_run.crm_receipts_owner`, `crm_receipts_epoch`;
