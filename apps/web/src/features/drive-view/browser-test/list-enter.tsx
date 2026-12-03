@@ -194,7 +194,7 @@ function Fixture() {
               class="flex flex-col gap-2 outline-none"
             >
               <div role="alert" class="flex items-center gap-2 text-xs">
-                Databases couldn’t be loaded.
+                More files couldn’t be loaded.
                 <Button
                   variant="secondary"
                   onClick={() => setRetries((count) => count + 1)}

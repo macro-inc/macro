@@ -934,6 +934,17 @@ pub async fn run() -> anyhow::Result<()> {
             connector_tools: tool_context.connector_tool_context.clone(),
         }),
     );
+    // An agent teammate's scripts reach the apps its owner connected for it,
+    // through the same egress credential resolution and call budgets.
+    let teammate_apps = agent_code_mode::domain::teammate_apps::TeammateAppService::new(
+        Arc::new(code_mode::teammate_apps::TeamAgentTeammates(
+            team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(pool.clone()),
+        )),
+        Arc::new(code_mode::teammate_apps::AccountConnectedApps {
+            egress: Arc::clone(&egress),
+            connections: Arc::clone(&connectors_service),
+        }),
+    );
     // A running program's `macro.ui.open`: the prompting person's own tab,
     // through the gateway, within budgets every replica shares.
     let ui_commands = agent_code_mode::domain::ui_commands::UiCommandService::new(
@@ -2383,6 +2394,12 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
+    let teammates = agent_code_mode::inbound::teammate_router::teammate_apps_router(
+        agent_code_mode::inbound::teammate_router::TeammateAppsRouterState::new(
+            teammate_apps,
+            MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        ),
+    );
     let sharing = agent_session::inbound::axum_router::sharing::agent_session_sharing_router(
         AgentSessionRouterState::new(
             agent_session::domain::sharing::SessionSharingService::new(session_repo.clone()),
@@ -2548,6 +2565,7 @@ pub async fn run() -> anyhow::Result<()> {
             .with_tool_approvals(tool_approval_answers)
             .with_app_connections(app_connections)
             .with_code_executions(code_executions)
+            .with_teammates(teammates)
             .with_notifications(notification_ingress)
             .with_operational_telemetry(operational_telemetry)
             .with_cognition(cognition_router)

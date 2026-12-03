@@ -117,8 +117,11 @@ the entity-access domain service.
   new callers' errors through it.
 - `ExternalChat` resolves ordinary entity-access/link/team grants through `external_chat_access_level`; its extractor reads `chat_id`.
 - `get_entity_permissions` answers many entities for one signed-in user:
-  every UUID document in two statements (`get_documents_access`), owned email threads in one, and anything else
-  through the single-entity lookup. `get_documents_access` repeats the sources
+  every UUID document in two statements (`get_documents_access`), owned email threads in one,
+  databases and forms one statement per kind (`get_databases_access`, `get_forms_access`, after
+  the viewer's source ids, which `user_source_ids` reads on a cache miss), and
+  anything else through the single-entity lookup. A database or form the batch finds no grant
+  for (a public form) also falls back to the single-entity lookup. `get_documents_access` repeats the sources
   of `get_document_access`; change both together (`document_access/test.rs`
   compares their answers).
 - `EntityAccessServiceImpl::for_one_query` gives a service for one read-only
@@ -143,3 +146,4 @@ the entity-access domain service.
   delegate both lookups: their defaults answer that nothing was merged.
 - Source and grant lookups used by live activity checks have a local 15-second statement timeout. Keep team-bot company/contact lookups fenced by record ID before filtering team ownership; stale statistics otherwise favor team-wide scans.
 - Keep fresh pipeline channel-source lookups parameterized through the fenced viewer row; stale statistics can otherwise choose a scan of all channel memberships.
+- `EntityShareProvenanceLookup::get_entities_share_provenance` (`queries/share_provenance.rs`) ranks how up to `MAX_SHARE_PROVENANCE_ENTITIES` (200) entities reached one viewer in one statement (`share_provenance/grants.sql`). It probes each requested entity's grants through `entity_access`'s entity index in a fenced lateral (joined plainly, stale statistics hash every grant the viewer holds), drops other sources with a hashed subplan (`= ANY($3)` makes a generic plan compare each grant with every source), resolves and ranks only the sources those grants came through, once each, into two `jsonb` lookups (not the viewer's every channel, and not once per grant), and keeps each entity's best rank. Read-only, 5 s `statement_timeout`. Precedence: `Direct > Dm > Channel > Team`, then named, then name (byte order), then lowest id.

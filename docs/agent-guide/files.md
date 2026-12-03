@@ -69,14 +69,19 @@ contents for everyone who can open it, inherits the folder's sharing like a
 document, and stays in the file tabs. Verify moving one into a nested folder
 shared with another user, that user opening it from the folder, and moving it
 back to root, by **Remove from folder** or a drop on the sidebar's **Drive**
-row. Each move toasts success once: databases and forms have no Soup record, so
-the move's result carries no cache patch for them. Deleting a folder trashes the
+row. Each move toasts success once. Drive lists databases and forms from the same
+Soup page as files (`databaseFilter` and `formFilter`); a move re-reads that
+page once it settles, so the row changes folder after the write's round trip.
+Other views' database and form lists are refiled at once and re-read. Deleting a folder trashes the
 documents and chats inside it but returns its databases and forms (and those in
 its subfolders) to the root, without the sharing the folder passed down; they show
 no folder chip, even after a reload, and restoring the folder does not file them
 again. Databases have no view history and do not appear in **Recent** or
-**Email attachments**. Creation time orders them when the selected sort has no
-corresponding database timestamp.
+**Email attachments**; they sort by the page's timestamp like files, and last
+under **Last viewed**. Search matches the tab's or folder's databases and
+forms by name, the first 500 A to Z, since search indexes neither. **Shared with me** labels a
+row shared through a channel (`#name`), a team, or a DM; a direct share has no
+label.
 
 An email attachment's Drive copy goes to the Trash within about a minute once
 its email is gone (the message deleted at the provider, a draft sent or
@@ -118,8 +123,8 @@ controls lists Folders and each ancestor; choosing one opens it. A docked sideba
 the date-sorted folder list beside the tree. By default the sidebar contains `New file or folder`, `My Files`, `Recent`,
 `Shared with me`, collapsible Favorites, a collapsible Databases section
 listing every database the viewer owns or has been shared, by name (past ten,
-it scrolls within its own height; hidden when there are none or databases are
-disabled), and a searchable folder hierarchy.
+it scrolls within its own height; hidden when there are none), and a
+searchable folder hierarchy.
 Drag the Favorites, Databases, or Folders heading before or after the unnamed
 My Files/Recent/Shared group to change their shared local order. The unnamed group
 has no grip or keyboard move control. Reload to verify persistence independently

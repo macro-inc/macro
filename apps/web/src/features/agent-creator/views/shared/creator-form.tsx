@@ -3,6 +3,11 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { type JSX, Match, Switch } from 'solid-js';
 import { AddNotice } from '../../components/add-notice';
 import {
+  FaceStep,
+  PersonalityStep,
+  RoleStep,
+} from '../../components/character-steps';
+import {
   type ConfirmComputer,
   ConfirmStep,
 } from '../../components/confirm-step';
@@ -47,6 +52,7 @@ export function CreatorForm(props: {
       <Match when={creator().state.step === 'name'}>
         <NameStep
           name={creator().state.name}
+          face={creator().state.face}
           onName={creator().setName}
           problem={creator().nameProblem()}
           asked={creator().state.nameAsked}
@@ -56,9 +62,30 @@ export function CreatorForm(props: {
           }}
         />
       </Match>
+      <Match when={creator().state.step === 'face'}>
+        <FaceStep
+          face={creator().state.face}
+          onFace={creator().setFace}
+          initial={props.model.initialOf(creator().state.name.trim())}
+          store={creator().state.faceStore}
+          onRetry={() => creator().next()}
+          onSkip={creator().continueWithoutPicture}
+        />
+      </Match>
+      <Match when={creator().state.step === 'role'}>
+        <RoleStep role={creator().state.role} onRole={creator().setRole} />
+      </Match>
+      <Match when={creator().state.step === 'personality'}>
+        <PersonalityStep
+          personality={creator().state.personality}
+          onPersonality={creator().setPersonality}
+        />
+      </Match>
       <Match when={creator().state.step === 'confirm'}>
         <ConfirmStep
           name={creator().state.name}
+          face={creator().state.face}
+          role={creator().state.role}
           initial={props.model.initialOf(creator().state.name.trim())}
           computer={props.model.computer()}
           notice={<AddNotice state={creator().state.add} />}
@@ -79,7 +106,7 @@ export function CreatorForm(props: {
 
   return (
     <form
-      class="flex h-full min-h-0 flex-col"
+      class="flex min-h-0 flex-col"
       aria-label={t('agentCreator.title')}
       noValidate
       onSubmit={(event) => {

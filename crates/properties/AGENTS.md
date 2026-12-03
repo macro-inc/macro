@@ -20,6 +20,7 @@ events to the `macro.properties` Kafka topic.
   `src/outbound/*_queries.rs`: the Postgres adapters, one file per concern
   (definitions, options, entity values, metadata, tag promotion).
 - `src/domain/service.rs`: property reads and mutations; Soup does not require a separate definition-reader collaborator.
+- `get_property_values`: bounded value-only reads for explicit definition IDs on one authorized entity; empty IDs return no values, not the full property catalog.
 
 ## Scope
 

@@ -228,6 +228,22 @@ async fn search_type_reads_documents_written_by_a_person() {
             SearchType::DocumentOrFile,
         ),
         ("meeting notes from sam", SearchType::DocumentOrFile),
+        // No category, but what a person wrote, shared or sent: their documents,
+        // unless they emailed it.
+        (
+            "bring up everything Person B has written",
+            SearchType::DocumentOrFile,
+        ),
+        (
+            "find the contract Person B sent me",
+            SearchType::DocumentOrFile,
+        ),
+        (
+            "what did Person A email me about the offsite",
+            SearchType::Email,
+        ),
+        // A person but no listed verb: still every kind of item.
+        ("anything from Person A", SearchType::All),
         // Nothing to list but a topic: every kind of item.
         ("search for quarterly revenue", SearchType::All),
         ("look up the pricing deck", SearchType::All),

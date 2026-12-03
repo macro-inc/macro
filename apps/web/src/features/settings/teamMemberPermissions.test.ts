@@ -1,8 +1,6 @@
-import {
-  SeatPlan,
-  type TeamMember,
-  TeamRole,
-} from '@service-auth/generated/schemas';
+import { SeatPlan } from '@service-auth/generated/schemas/seatPlan';
+import type { TeamMember } from '@service-auth/generated/schemas/teamMember';
+import { TeamRole } from '@service-auth/generated/schemas/teamRole';
 import { describe, expect, it } from 'vitest';
 import { canResendInvite, inviteResendAvailableAt } from './teamInviteResend';
 import {

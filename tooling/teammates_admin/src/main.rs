@@ -1,0 +1,40 @@
+//! `teammates_admin`: the one operator CLI for agent teammates. Each area is
+//! a subcommand module that composes its domain's service from its own
+//! adapters and reads only the config it needs. See `AGENTS.md` for the
+//! layout and the rules every subcommand keeps.
+
+mod confirm;
+mod environment;
+mod mail;
+
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+#[derive(Parser)]
+#[command(name = "teammates_admin", about = "Operator tools for agent teammates")]
+struct Cli {
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Agent teammates' mailboxes at the mail provider.
+    #[command(subcommand)]
+    Mail(mail::MailCommand),
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    let outcome = match Cli::parse().command {
+        Command::Mail(command) => mail::run(command).await,
+    };
+    match outcome {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(report) => {
+            eprintln!("{report}");
+            ExitCode::FAILURE
+        }
+    }
+}

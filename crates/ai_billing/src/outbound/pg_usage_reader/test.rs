@@ -59,6 +59,106 @@ fn free_completions(user: MacroUserIdStr<'static>) -> [CompletionUsage; 4] {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn daily_cost_sums_every_row_and_counted_rows_per_utc_day(pool: PgPool) {
+    use chrono::TimeZone;
+    let agent = MacroUserIdStr::try_from("macro|agent@agents.macro.invalid".to_string()).unwrap();
+    let other = MacroUserIdStr::try_from("macro|other@example.com".to_string()).unwrap();
+    let repo = PgUsageRepo::new(pool.clone());
+    for (user, total, counted, at) in [
+        (
+            &agent,
+            1.25,
+            true,
+            Utc.with_ymd_and_hms(2026, 11, 2, 0, 0, 0).unwrap(),
+        ),
+        (
+            &agent,
+            0.5,
+            true,
+            Utc.with_ymd_and_hms(2026, 11, 2, 23, 59, 59).unwrap(),
+        ),
+        // Agent session usage is recorded uncounted: it is spent, not
+        // charged against the allowance.
+        (
+            &agent,
+            50.0,
+            false,
+            Utc.with_ymd_and_hms(2026, 11, 2, 12, 0, 0).unwrap(),
+        ),
+        (
+            &agent,
+            0.25,
+            false,
+            Utc.with_ymd_and_hms(2026, 11, 4, 8, 0, 0).unwrap(),
+        ),
+        (
+            &agent,
+            0.07,
+            true,
+            Utc.with_ymd_and_hms(2026, 11, 3, 0, 0, 0).unwrap(),
+        ),
+        (
+            &agent,
+            9.0,
+            true,
+            Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap(),
+        ),
+        (
+            &other,
+            9.0,
+            true,
+            Utc.with_ymd_and_hms(2026, 11, 2, 0, 0, 0).unwrap(),
+        ),
+    ] {
+        repo.insert_usage(&completion(user.clone(), AiFeature::Chat, total), counted)
+            .await
+            .unwrap();
+        // Each user's totals are distinct, so they name the row.
+        sqlx::query!(
+            "UPDATE ai_usage SET created_at = $1 WHERE user_id = $2 AND total = $3",
+            at,
+            user.as_ref(),
+            total
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let days = PgUsageReader::new(pool)
+        .daily_usage_cost_cents(
+            &agent,
+            BillingPeriod {
+                start: Utc.with_ymd_and_hms(2026, 11, 1, 0, 0, 0).unwrap(),
+                end: Utc.with_ymd_and_hms(2026, 12, 1, 0, 0, 0).unwrap(),
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        days,
+        vec![
+            DailyUsageCost {
+                day: chrono::NaiveDate::from_ymd_opt(2026, 11, 2).unwrap(),
+                cost_cents: 5175,
+                counted_cost_cents: 175,
+            },
+            DailyUsageCost {
+                day: chrono::NaiveDate::from_ymd_opt(2026, 11, 3).unwrap(),
+                cost_cents: 7,
+                counted_cost_cents: 7,
+            },
+            DailyUsageCost {
+                day: chrono::NaiveDate::from_ymd_opt(2026, 11, 4).unwrap(),
+                cost_cents: 25,
+                counted_cost_cents: 0,
+            },
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn aggregates_only_persisted_counted_rows_for_requested_seats(pool: PgPool) {
     let first = MacroUserIdStr::try_from("macro|first@example.com".to_string()).unwrap();
     let second = MacroUserIdStr::try_from("macro|second@example.com".to_string()).unwrap();

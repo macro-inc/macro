@@ -25,8 +25,8 @@ key issuance, and account merge/link flows.
   allowlisting, OAuth/OAuth2 account linking, GTM invite links, the platform
   status banner API (`crates/system_status`), shared-mailbox
   relocation signup, Cursor/Codex API key endpoints, introductory trial
-  eligibility and subscription checkout, and Macro computer purchase and
-  billing (the `hosted_runtimes` team and internal routers, mounted with a
+  eligibility and subscription checkout, and Macro computers (free for
+  teams on a paid plan; the `hosted_runtimes` team and internal routers, mounted with a
   `ComputerService` built here), and agent teammates (`crates/team_agents`
   at `/team_agents`, plus its internal enrollment and finish-removal
   routes; computer-facing
@@ -46,11 +46,9 @@ key issuance, and account merge/link flows.
   `authentication-service` → verify with
   `authentication_service_doppler_config`.
 
-## Computer billing identifiers
+## Computer workers
 
-- Treat the six `STRIPE_COMPUTER_*_PRICE_ID` values as an optional all-or-none group: none means computer prices are not configured; any partial group fails startup and Doppler validation independently of physical fleet attachment. Validate configured price syntax in both startup and the Doppler binary.
 - Set `COMPUTERS_AGENT_EFFECTS=true` wherever the computers rollout is on: it runs the computers agents worker, the only consumer of `UndoAgentInvite`. Absent means off, and those effects wait in the outbox until it is on.
-- Store computer and seat prices as `stripe::PriceId` and reject malformed configured IDs during configuration loading with `config::configured_price_id` (async-stripe's parse accepts any string), including when no fleet is attached. `Config::computer_prices` returns a validation result.
 
 ## Checks
 
@@ -60,49 +58,33 @@ key issuance, and account merge/link flows.
   test-only queries need a live `DATABASE_URL`) and
   `cargo run -p authentication_service --bin authentication_service_doppler_config`.
 
-## Macro computers billing
+## Macro computers
 
-Team computer purchase and offers use the shared fail-closed
+Computers are free: nothing here charges, bills or reads Stripe for a
+computer. Team computer purchase and offers use the shared fail-closed
 `enable-macro-computers` rollout via `ComputerService::with_rollout`; compose
 it from the existing PostHog provider. Existing management keeps its authorization
 policy. Every computer HTTP use case also requires a fresh
 host heartbeat through `PgComputerRepo` and returns typed 503 before reads or
 effects when detached. The five-minute freshness policy belongs to hosted runtimes;
-authentication has no fleet selector or startup availability latch. Pure catalog
-access, webhook reconciliation and billing workers remain independent of attachment.
+authentication has no fleet selector or startup availability latch.
 
-- `src/outbound/computer_billing.rs`: `TeamComputerBilling`, the
-  `hosted_runtimes` `Billing` port on the team subscription. Each computer
-  bills ONE item at a price of its own, copied from
-  `STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` (chosen by
-  the subscription's interval) and tagged with `computer_id` metadata; the
-  purchase's Stripe idempotency key is `computer-add:{reservation id}`.
-  Prices are `ComputerPrices` (`src/domain/computer_billing.rs`), not seat
-  plans. Replay durable item-change receipts before applying changes;
-  `settle_computer_add` ends an unknown outcome for good (fencing a charge
-  never sent); `charge_status` reads a key's receipt. Removing an item already
-  gone, or from a deleted team, succeeds. `purchase_terms` (buy dialog
-  only) makes one `team_payment_terms` read and one `preview_item_prorations`
-  call for every size asked (the computer service asks only Standard); it refuses a trialing Stripe-billed team and previews
-  nothing for a comped one (`due_today` 0).
-- With no computer prices, purchase returns 503 `computers are not available in this environment` through the shared computer router, before contacting Stripe.
-- The Stripe inbox's `computers` consumer reports each team subscription
-  snapshot, in order, as a `SubscriptionObserved` (status, items with their
-  `computer_id`, period end, `observed_at` = the event's time) to
-  `ComputerBillingObserver` (`ComputerService::observe_subscription`), which
-  decides per computer by computer id, never by price or count. A snapshot
-  with more than ten items is completed by paging the items once.
-- Computer billing work (effects, purchase refunds and purchase confirmation)
-  and taking back the agent teammates of computers released after a failed
-  first start (`run_computer_agent_effects`,
-  with the team_agents service as `AgentInvites`) run on their own
-  `TaskTracker` (`computer_billing`), drained at shutdown.
+- `src/outbound/paid_plan.rs`: `TeamPaidPlan`, the `hosted_runtimes`
+  `PaidPlan` port: a purchase needs a team subscription that is not
+  trialing (`teams`' `TeamSubscriptionTerms`). A trial is 403
+  `team_on_trial`; no subscription is 422.
+- The reservation confirm worker (`run_computer_reservation_confirm`:
+  converts reservations a purchase request didn't) and taking back the agent
+  teammates of computers released after a failed first start
+  (`run_computer_agent_effects`, with the team_agents service as
+  `AgentInvites`) run on their own `TaskTracker` (`computer_workers`),
+  drained at shutdown.
 - Team deletion releases the team's computers first through
   `TeamOwnedEntityCleanupAdapter::release_computers`, backed by
   `hosted_runtimes`' `TeamComputerRelease` (needs only the repository).
-- `COMPUTER_RETENTION_DAYS` and `COMPUTER_PAST_DUE_GRACE_DAYS` default to 14
-  and 7 (`Config::computer_billing_policy`, zero refused); agent_harness_service
-  reads the same keys with the same defaults.
+- Computers billed before they were free keep their Stripe items until an
+  operator removes them: see
+  [docs/runbooks/computer-stripe-items.md](../../docs/runbooks/computer-stripe-items.md).
 
 ## Stripe webhook and inbox
 
@@ -130,13 +112,9 @@ access, webhook reconciliation and billing workers remain independent of attachm
 personal subscribers and team owners/admins. Allocation and access policy live in
 `service/subscription_status/billing_facts.rs`; the Stripe adapter supplies actual
 recurring prices, quantities, upcoming invoice amounts and owning-domain facts.
-Computer billing facts retain canonical `ComputerId` and `ComputerName` until
-the response renderer emits their UUID and string wire values.
-Match provider items to recorded computer IDs or price IDs and label them with
-the stored computer name. Never infer an existing computer's resources from
-the current price table.
-Every member seat is a human seat row. Comped computers appear as
-zero rows, and unmatched or ambiguous provider quantities remain `other` rather
+Every member seat is a human seat row, and unmatched or ambiguous provider
+quantities (a computer item left from before computers were free among them)
+remain `other` rather
 than invented per-account charges. Unsupported interval/price shapes have no
 breakdown. Amounts preserve Stripe wire currency units, including its currency
 exceptions; clients must use provider currency scaling. The recurring subtotal
@@ -387,11 +365,6 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
 
 - The HTTP boundary validates optional signed agent correlation without changing existing authorization.
 
-Computer billing accepts either all six
-`STRIPE_COMPUTER_{STANDARD,LARGE,XL}_{MONTHLY,YEARLY}_PRICE_ID` values or none.
-Validate syntax and reject partial groups at startup and in the Doppler check.
-Keep configured and recorded prices when no fleet is attached; cleanup and
-subscription reconciliation still use them. Prices have no fallback. See [required computer config](../../docs/development/running-locally.md#macro-computers).
 ## Team vault cleanup
 
 - Supply the Passwords metadata and team-computer release ports to the existing
@@ -403,7 +376,10 @@ subscription reconciliation still use them. Prices have no fallback. See [requir
   through team deletion; drop it before DSS RPC if data appeared.
 - Account deletion and agent removal (team_agents) delete an agent's email
   mailbox through email_service (`outbound/agent_mailboxes.rs`): deletion
-  fails and is retried if that fails; removal goes on and logs it.
+  fails and is retried if that fails; removal goes on and logs it. The same
+  adapter reads the mailbox (never makes it) for team admins' oversight
+  reads; `outbound/agent_model_costs.rs` prices the agent's costs through
+  ai_billing.
 - Agent removal (team_agents) removes and revokes the agent's connections
   through document cognition's internal connectors route
   (`outbound/agent_connections.rs`, `DELETE /internal/connectors/user/{id}`);
