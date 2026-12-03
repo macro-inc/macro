@@ -138,7 +138,11 @@ export function useCrmWorkspace() {
     host: {
       scopeId: 'crm-member-access-fixture',
       isActive: () => true,
-      focus: () => {},
+      // As the split's panel takes focus, the keyboard list takes it here.
+      focus: () =>
+        document
+          .querySelector<HTMLElement>('[role="grid"][aria-label="Companies"]')
+          ?.focus(),
       captureEntryState: () => {},
       openTeamSettings: () => {},
       settings: {

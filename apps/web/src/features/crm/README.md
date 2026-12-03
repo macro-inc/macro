@@ -130,7 +130,17 @@ chosen direction; loaded rows reorder with the same comparator (`compareSoupName
 unnamed rows last, ties newest first). Timestamp reversals still reorder only the
 loaded rows. A header button carries `data-owns-enter`, so the Soup view's Enter
 hotkey leaves it to the button; after a mouse click it focuses the list again
-(`host.focus()`), so Enter opens the highlighted row. The sidebar opens Companies,
+(`host.focus()`), so Enter opens the highlighted row. The Soup list registers
+Enter on the whole split, so CRM's own buttons around it carry
+`data-owns-enter` too: the sidebar's views, sections, New, Import, Export and
+Settings, the header's Views, Display and Visibility menus, Edit list, Back to
+companies, Close settings, Retry, the opt-in banner and the selection
+toolbar's Merge. A new CRM button in the split needs it. A sidebar view
+picked with the mouse focuses the list again, as a header does. Controls
+from shared components still give Enter to the row until the Soup hotkey
+leaves Enter to any focused button: the sidebar toggle, the header search,
+Filter, Sort and Group, the connector import card, and the selection
+toolbar's Actions and Clear. The sidebar opens Companies,
 People and lists with `apply(config, { keepSort: true })`, so applying a saved or
 default view is the only navigation that replaces the sort.
 The Companies search box (`primitives/company-search.ts`) sets the
