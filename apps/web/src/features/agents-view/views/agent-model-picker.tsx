@@ -39,7 +39,6 @@ export function AgentModelPicker(props: {
     <UnifiedModelSelector
       state={{
         agent: props.selected,
-        showModelLabel: true,
         agents: props.agents.filter((agent) => agent.id !== MACRO_PERSONA_ID),
         model:
           props.modelOverride ??

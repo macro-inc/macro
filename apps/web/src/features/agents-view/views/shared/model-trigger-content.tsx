@@ -17,10 +17,8 @@ export function UnifiedModelTriggerContent() {
     state.models.find((option) => option.id === state.model)?.label ??
     catalogModelLabel(state.model, state.models);
   const label = () => (custom() ? state.agent?.name : model());
-  const showModel = () =>
-    custom() &&
-    state.model &&
-    (state.showModelLabel || state.model !== state.agent?.defaultModel);
+  // The agent leads; its model follows as secondary text wherever it fits.
+  const showModel = () => custom() && state.model;
   const thinking = () => {
     const effort = state.effort;
     if (!effort || effort.options.length < 2) return;
@@ -50,12 +48,21 @@ export function UnifiedModelTriggerContent() {
       </span>
       <Show when={showModel()}>
         {/* Takes only the width the agent's name leaves (no basis of its
-            own), so a long model never hides which agent runs the session. */}
-        <span class="flex min-w-0 flex-1 items-center gap-1 text-ink-extra-muted">
-          <span class="min-w-0 truncate">{model()}</span>
-          <Show when={state.modelKept}>
-            <PinFill class="size-3.5 shrink-0" />
-          </Show>
+            own), so a long model never hides which agent runs the session.
+            One line tall: with less room than the model's minimum, the model
+            wraps below the zero-width first item and is clipped, leaving the
+            agent alone. Phones name the agent alone. */}
+        <span
+          data-trigger-model
+          class="flex h-lh min-w-0 flex-1 flex-wrap items-center overflow-hidden text-ink-extra-muted mobile:hidden"
+        >
+          <span class="h-lh w-0" />
+          <span class="flex min-w-12 flex-1 basis-0 items-center gap-1">
+            <span class="min-w-0 truncate">{model()}</span>
+            <Show when={state.modelKept}>
+              <PinFill class="size-3.5 shrink-0" />
+            </Show>
+          </span>
         </span>
       </Show>
       <Show when={thinking()}>

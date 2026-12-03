@@ -5,7 +5,7 @@ import type {
   EffortChoice,
   SelectSessionConfigOption,
 } from '../../../block-agent/state/session-config';
-import type { RosterAgent } from '../../core/roster';
+import type { RosterAgent, SelectorAgent } from '../../core/roster';
 
 export type SelectorActionResult = void | boolean | Promise<void | boolean>;
 export type UnifiedModelSelectorState = {
@@ -15,12 +15,11 @@ export type UnifiedModelSelectorState = {
   suggestedModels: CatalogModelOption[];
   suggestedDisabled?: boolean;
   suggestedSelected?: boolean;
-  agent?: RosterAgent;
+  /** The selected agent; absent or Macro's persona shows the model alone. */
+  agent?: SelectorAgent;
   modelKept?: boolean;
   onKeepModel?: (keep: boolean) => void;
   agents?: RosterAgent[];
-  /** Model-only target editors show the override alongside the selected agent. */
-  showModelLabel?: boolean;
   recentModelIds?: readonly string[];
   recentAgentIds?: readonly string[];
   loading?: boolean;
