@@ -357,8 +357,11 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   refuses any sign-in whose verified id_token lacks `xms_edov: true` (the
   email's domain verified by Microsoft), so FusionAuth creates or links no
   user on an unverified address.
-- `POST /logout` clears this device's cookies and ends every FusionAuth SSO
-  session the user has (`end_sso_sessions`). The native apps sign in through
+- `POST /logout` clears this device's cookies and tries to end every
+  FusionAuth SSO session the user has (`end_sso_sessions`), for a FusionAuth
+  access token only. That step is best-effort: a FusionAuth failure, or the
+  whole step taking over 10 seconds, is logged and the response is still 200, so a 200
+  does not confirm the sessions ended. The native apps sign in through
   a system browser whose `fusionauth.sso` cookie they cannot clear (on iOS
   once the sign-in sheet shares Safari's cookies, `ephemeralSession: false`
   in `native-auth.ts`); without this the next sign-in reuses the old
