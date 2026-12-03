@@ -69,7 +69,7 @@ are (Company, Stage, Outcome, Owner, Revenue, Revenue currency).
   key-share locked until commit, so none is deleted under the ledger (one a
   writer holds at that moment, being deleted or merged, is skipped and left for
   the next run), and the entries counted as already holding a company's values
-  are share-locked and read again, so an edit made in between counts against
+  are share-locked, with the select options their cells name, and read again, so an edit made in between counts against
   them and a later one waits for the commit. If those entries stay busy for
   five seconds, none counts and every company is copied instead. From this release the properties service refuses
   every write of these values, and Reset in CRM settings no longer reaches them

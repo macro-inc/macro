@@ -243,10 +243,11 @@ CROSS JOIN LATERAL (
 
 CREATE TEMP TABLE deal_entries ON COMMIT DROP AS SELECT * FROM deal_entry_cells;
 
--- The entries holding every value their company has. Their rows and cells are
--- locked, then read again: one edited in between no longer counts, and one
--- that still holds the values keeps them until commit. If the locks are not
--- granted within 5s, none counts and every company is copied instead.
+-- The entries holding every value their company has. Their rows, their cells
+-- and the options those cells name (so no Stage label they show is renamed)
+-- are locked, then read again: one edited in between no longer counts, and
+-- one that still holds the values keeps them until commit. If the locks are
+-- not granted within 5s, none counts and every company is copied instead.
 CREATE TEMP TABLE deal_matches ON COMMIT DROP AS
 SELECT DISTINCT e.row_id FROM deal_wanted w JOIN deal_entries e ON e.company_id = w.company_id
 WHERE (w.stage_label IS NULL OR lower(trim(w.stage_label)) = e.stage_label)
@@ -258,6 +259,17 @@ DO $$ BEGIN
     PERFORM 1 FROM entity_properties cell
     WHERE cell.entity_type = 'DATABASE_ROW' AND cell.entity_id IN (SELECT m.row_id::text FROM deal_matches m)
     ORDER BY cell.id FOR SHARE;
+    PERFORM 1 FROM property_options o
+    WHERE o.id IN (
+        SELECT CASE WHEN chosen.id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+            THEN chosen.id::uuid END
+        FROM entity_properties cell
+        CROSS JOIN LATERAL jsonb_array_elements_text(
+            CASE WHEN jsonb_typeof(cell.values -> 'value') = 'array' THEN cell.values -> 'value' ELSE '[]' END
+        ) chosen(id)
+        WHERE cell.entity_type = 'DATABASE_ROW' AND cell.entity_id IN (SELECT m.row_id::text FROM deal_matches m)
+          AND cell.values ->> 'type' = 'SelectOption')
+    ORDER BY o.id FOR SHARE;
 EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
     RAISE NOTICE 'Company deal copy could not hold existing entries; copying every company';
     DELETE FROM deal_matches;
