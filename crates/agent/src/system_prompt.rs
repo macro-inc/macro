@@ -29,6 +29,8 @@ pub enum PromptSection {
     MacroPrompt,
     /// The named agent's identity.
     Identity,
+    /// The default instructions the owner's team gave the Macro agent.
+    TeamInstructions,
     /// The session's own instructions.
     SessionInstructions,
     /// Which agent session this is and how to search its history.
@@ -55,6 +57,7 @@ impl PromptSection {
             Self::Preamble => "macro.genai.prompt.preamble.bytes",
             Self::MacroPrompt => "macro.genai.prompt.macro_prompt.bytes",
             Self::Identity => "macro.genai.prompt.identity.bytes",
+            Self::TeamInstructions => "macro.genai.prompt.team_instructions.bytes",
             Self::SessionInstructions => "macro.genai.prompt.session_instructions.bytes",
             Self::SessionNote => "macro.genai.prompt.session_note.bytes",
             Self::OpenerNote => "macro.genai.prompt.opener_note.bytes",
@@ -72,6 +75,7 @@ impl PromptSection {
             Self::Preamble => "macro.genai.prompt.preamble.hash",
             Self::MacroPrompt => "macro.genai.prompt.macro_prompt.hash",
             Self::Identity => "macro.genai.prompt.identity.hash",
+            Self::TeamInstructions => "macro.genai.prompt.team_instructions.hash",
             Self::SessionInstructions => "macro.genai.prompt.session_instructions.hash",
             Self::SessionNote => "macro.genai.prompt.session_note.hash",
             Self::OpenerNote => "macro.genai.prompt.opener_note.hash",

@@ -46,6 +46,7 @@ use crate::domain::auto_model::{AutoModelSelector, DefaultAutoModel, JevAutoMode
 use crate::domain::engine::{AgentIdentity, ReplyDelivery, TurnEngine, TurnRequest};
 use crate::domain::entity_routing::{EntityRoutingPolicy, NoEntityRouting};
 use crate::domain::skill_routing::{NoSkillRouting, SessionSkills, SkillRoutingPolicy};
+use crate::domain::team_instructions::{NoTeamInstructions, TeamMacroInstructions};
 use crate::domain::tool_gate::{NativeToolGate, NativeToolVerdict, UngatedNativeTools};
 use crate::domain::turn_docs::SessionDocs;
 use crate::inbound::ask_user::{AskUser, AskUserContext};
@@ -87,6 +88,7 @@ pub struct RigTurnEngine {
     entity_routing: Arc<dyn EntityRoutingPolicy>,
     tool_context: ToolServiceContext,
     gate: Arc<dyn NativeToolGate>,
+    team_instructions: Arc<dyn TeamMacroInstructions>,
     gemini_4_client: Option<Gemini4Client>,
     supported_models: Vec<&'static str>,
 }
@@ -113,6 +115,7 @@ impl RigTurnEngine {
             entity_routing: Arc::new(NoEntityRouting),
             tool_context,
             gate: Arc::new(UngatedNativeTools),
+            team_instructions: Arc::new(NoTeamInstructions),
             gemini_4_client: None,
             supported_models: crate::domain::models::advertised_models(&[]),
         }
@@ -122,6 +125,14 @@ impl RigTurnEngine {
     #[must_use]
     pub fn with_gate(mut self, gate: Arc<dyn NativeToolGate>) -> Self {
         self.gate = gate;
+        self
+    }
+
+    /// Read the default instructions the owner's team gave Macro from
+    /// `source` on each of Macro's turns.
+    #[must_use]
+    pub fn with_team_instructions(mut self, source: Arc<dyn TeamMacroInstructions>) -> Self {
+        self.team_instructions = source;
         self
     }
 
@@ -440,6 +451,7 @@ impl TurnEngine for RigTurnEngine {
         let entity_routing = Arc::clone(&self.entity_routing);
         let tool_context = self.tool_context.clone();
         let gate = Arc::clone(&self.gate);
+        let team_instructions = Arc::clone(&self.team_instructions);
         let gemini_4_client = self.gemini_4_client.clone();
         let metering = agent::MeteringContext::current();
         // A turn whose content is withheld keeps it withheld in its task.
@@ -490,6 +502,7 @@ impl TurnEngine for RigTurnEngine {
                 };
                 let turn = Box::pin(drive_turn(
                     &memory,
+                    team_instructions.as_ref(),
                     &native_tools,
                     routing,
                     tool_context,
@@ -618,6 +631,7 @@ fn code_tools_listed(request: &TurnRequest) -> Result<(), AgentError> {
 
 async fn drive_turn(
     memory: &MemoryServiceImpl<PgMemoryRepo>,
+    team_instructions: &dyn TeamMacroInstructions,
     native_tools: &NativeTools,
     routing: TurnRouting<'_>,
     base_context: ToolServiceContext,
@@ -792,8 +806,12 @@ async fn drive_turn(
                 selection.loaded,
             )
         };
-        let (user_memory, sdk_docs, loaded_skills) =
-            tokio::join!(fetch_user_memory(memory, &owner), docs, loaded_skills);
+        let (user_memory, team_instructions, sdk_docs, loaded_skills) = tokio::join!(
+            fetch_user_memory(memory, &owner),
+            fetch_team_instructions(team_instructions, identity.as_ref(), &owner),
+            docs,
+            loaded_skills
+        );
         let mut prompt = system_prompt(
             if routed {
                 &native_tools.routed_prompt
@@ -803,6 +821,7 @@ async fn drive_turn(
             session_id,
             delivery,
             identity.as_ref(),
+            team_instructions.as_deref(),
             instructions.as_deref(),
             user_memory.as_deref(),
         );
@@ -1138,7 +1157,8 @@ fn elapsed_ms(since: tokio::time::Instant) -> u64 {
 /// already be out, see [`opener`]; a session whose replies are read whole is
 /// told otherwise in its own part) and the static Macro prompt (how to use the
 /// product: mentions, tools, terminology), which are the same for every
-/// session of every agent; then the agent's identity, the session's own
+/// session of every agent; then the agent's identity, the defaults the
+/// owner's team gave Macro when there are any, the session's own
 /// instructions when there are any, which session this is, and the owner's
 /// memory when there is any. The SDK documentation picked for a turn is not
 /// here: it rides on the turn's request ([`crate::domain::turn_docs`]).
@@ -1150,16 +1170,19 @@ fn elapsed_ms(since: tokio::time::Instant) -> u64 {
 /// the standing prompt so the model reads it as the caller's word — the same
 /// reason DCS puts `additional_instructions` after the standing prompt.
 /// Memory stays after the instructions so a remembered fact is never read as
-/// an instruction.
+/// an instruction. The team's defaults come before the session's own
+/// instructions, so a session's more specific word wins.
 ///
 /// An unseen turn splits after its identity and instructions instead: its
 /// opener gives every session of its kind the same ones (every routine
 /// draft's), so they are read back from the cache across those sessions.
+/// The team's defaults differ by team, so there they follow the shared block.
 fn system_prompt(
     tools_prompt: &impl std::fmt::Display,
     session_id: agent_session::domain::model::AgentSessionId,
     delivery: ReplyDelivery,
     identity: Option<&AgentIdentity>,
+    team_instructions: Option<&str>,
     instructions: Option<&str>,
     user_memory: Option<&str>,
 ) -> SystemPrompt {
@@ -1176,6 +1199,11 @@ fn system_prompt(
     let instructions = instructions
         .filter(|text| !text.trim().is_empty())
         .map(|text| format!("\n<session_instructions>\n{text}\n</session_instructions>"));
+    let team_instructions = team_instructions
+        .filter(|text| !text.trim().is_empty())
+        .map(|text| {
+            format!("\n{TEAM_INSTRUCTIONS_LEAD}\n<team_instructions>\n{text}\n</team_instructions>")
+        });
     // A turn nobody watches has neither a conversation to write for nor the
     // tools `tools_prompt` describes. Its opener sends every session of its
     // kind (every routine draft) the same instructions, so they join the
@@ -1188,6 +1216,9 @@ fn system_prompt(
         if let Some(instructions) = &instructions {
             prompt.push_shared(PromptSection::SessionInstructions, instructions);
         }
+        if let Some(team_instructions) = &team_instructions {
+            prompt.push(PromptSection::TeamInstructions, team_instructions);
+        }
     } else {
         prompt.push_shared(
             PromptSection::Preamble,
@@ -1196,6 +1227,9 @@ fn system_prompt(
         prompt.push_shared(PromptSection::MacroPrompt, &tools_prompt.to_string());
         if let Some(identity) = &identity {
             prompt.push(PromptSection::Identity, identity);
+        }
+        if let Some(team_instructions) = &team_instructions {
+            prompt.push(PromptSection::TeamInstructions, team_instructions);
         }
         if let Some(instructions) = &instructions {
             prompt.push(PromptSection::SessionInstructions, instructions);
@@ -1248,6 +1282,38 @@ fn unseen_effort(
 /// again would repeat it, uncached, after a routing call.
 fn routes_documentation(delivery: ReplyDelivery, instructions: Option<&str>) -> bool {
     delivery != ReplyDelivery::Unseen || instructions.is_none_or(|text| text.trim().is_empty())
+}
+
+/// What introduces the team's defaults to Macro.
+const TEAM_INSTRUCTIONS_LEAD: &str = "Your user's team set these default instructions for you, Macro. Follow them unless the user or the session's own instructions say otherwise.";
+
+/// The default instructions the owner's team gave Macro, read fresh each
+/// turn so an edit reaches live sessions. Only Macro's own turns read them:
+/// a persisted agent has its own instructions. Fails open, like memory: a
+/// turn runs without them rather than not at all. Records whether they were
+/// there on the turn's span, never their text.
+async fn fetch_team_instructions(
+    source: &dyn TeamMacroInstructions,
+    identity: Option<&AgentIdentity>,
+    owner: &MacroUserIdStr<'static>,
+) -> Option<String> {
+    if identity.is_none_or(|identity| identity.bot != bot_id::MACRO_NEW_BOT_ID) {
+        return None;
+    }
+    let (outcome, text) = match source.team_instructions(owner).await {
+        Ok(Some(text)) if !text.trim().is_empty() => ("present", Some(text)),
+        Ok(_) => ("absent", None),
+        Err(error) => {
+            tracing::warn!(
+                error = %error,
+                error_kind = "team_instructions_unavailable",
+                "failed to read the team's Macro instructions; running without them"
+            );
+            ("failed", None)
+        }
+    };
+    tracing::Span::current().record("agent.macro.team_instructions", outcome);
+    text
 }
 
 /// The owner's memory block, or `None` when it is missing or failed to load.

@@ -201,6 +201,11 @@ warm sessions never get a worker, so they stay warm until
 `reap_warm_sessions` expires and deletes them. The `agent.session.idle_release`
 span's `outcome` names where a release stopped.
 
+A team's default instructions for the built-in Macro agent are never copied
+onto the session row: the in-process runtime reads them on each Macro turn
+(`crates/agent_inmem`), so warm claims, which compare `instructions`, are
+unaffected.
+
 Durable system events use the `agent_session` outbox, distinct from the user
 push notifications planned in `domain/notifications.rs`. The serialized session
 worker drains waking batches after a turn; quiet batches join a real prompt.
