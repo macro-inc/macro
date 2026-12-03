@@ -21,6 +21,7 @@ import { useTeamMembers } from '@queries/team/members';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import {
+  type Accessor,
   createEffect,
   createMemo,
   createSignal,
@@ -59,6 +60,8 @@ type EntityEditorProps = {
   selfFilter?: { entityType: EntityType; blockId?: string };
   /** Set when one control edits several properties. */
   entityPicker?: EntityPickerOptions;
+  /** Excludes additional picker choices without changing staged references. */
+  excludedIds?: Accessor<ReadonlySet<string>>;
 };
 
 type EntityEditorBodyProps = EntityEditorProps & {
@@ -129,6 +132,7 @@ export function EntityEditor(props: EntityEditorProps) {
         <EntityEditorBody
           selfFilter={props.selfFilter}
           entityPicker={props.entityPicker}
+          excludedIds={props.excludedIds}
           dialogOwner={owner}
           invite={taskInvite.invite()}
         />
@@ -288,6 +292,7 @@ function EntityEditorSelector(
             specificEntityType:
               props.entityPicker?.entityTypes ?? property.specificEntityType,
             selfFilter: props.selfFilter,
+            excludedIds: props.excludedIds,
             requireTaskEdit:
               property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING,
             users: isCompanyOwner || isAssignees ? users : undefined,
@@ -375,6 +380,7 @@ function EntityEditorBody(props: EntityEditorBodyProps) {
     <EntityEditorSelector
       selfFilter={props.selfFilter}
       entityPicker={props.entityPicker}
+      excludedIds={props.excludedIds}
       dialogOwner={props.dialogOwner}
       invite={props.invite}
       draft={draft}
@@ -447,6 +453,7 @@ export function EntitySheetEditor(props: EntityEditorProps) {
           <EntitySheetBody
             selfFilter={props.selfFilter}
             entityPicker={props.entityPicker}
+            excludedIds={props.excludedIds}
             dialogOwner={owner}
             invite={taskInvite.invite()}
           />
@@ -470,6 +477,7 @@ function EntitySheetBody(props: EntityEditorBodyProps) {
         <EntityEditorSelector
           selfFilter={props.selfFilter}
           entityPicker={props.entityPicker}
+          excludedIds={props.excludedIds}
           dialogOwner={props.dialogOwner}
           invite={props.invite}
           draft={draft}

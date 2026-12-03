@@ -1,4 +1,5 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '../identifiers';
+import type { Property } from '../types';
 
 export type DependencyMember = {
   id: string;
@@ -50,6 +51,28 @@ export function openDependentMembers(
       member.factsKnown === true &&
       isOpenStatus(member.statusId)
   );
+}
+
+/** Exclude reciprocal links, including opaque or completed ones, from new picks. */
+export function dependencyExcludedIds(
+  properties: readonly Property[],
+  taskId: string,
+  direction: 'blockers' | 'dependents'
+): ReadonlySet<string> {
+  const oppositeId =
+    direction === 'blockers'
+      ? SYSTEM_PROPERTY_IDS.BLOCKING
+      : SYSTEM_PROPERTY_IDS.DEPENDS_ON;
+  const opposite = properties.find(
+    (property) => property.propertyDefinitionId === oppositeId
+  );
+  const ids = new Set([taskId]);
+  if (opposite?.valueType === 'ENTITY') {
+    for (const reference of opposite.value ?? []) {
+      ids.add(reference.entity_id);
+    }
+  }
+  return ids;
 }
 
 export type TaskDependencyDisplayProperty = 'blockedBy' | 'blocking';

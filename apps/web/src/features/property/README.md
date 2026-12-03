@@ -34,7 +34,12 @@ Retain inaccessible unchanged selections as opaque references. Server saves
 still authorize every added or removed endpoint. A rejected save rolls back
 the shared cache layer and Root's pending pick. Name an Edit-required endpoint
 only through a failure-only fresh authorized read; hidden or unavailable names
-stay generic. Cycle feedback explains that the tasks would block each other.
+stay generic. Both pickers exclude the current task and every ID in the
+opposite canonical relationship property, including completed and opaque references; filtered
+visible pills never determine eligibility. The selector uses its existing
+excluded IDs accessor in both the desktop popover and phone sheet. Existing
+selected references remain staged and unchanged through unrelated edits.
+Server self/direct-cycle rejection and the cycle toast remain race fallbacks.
 Close the picker before awaiting settlement so an older save cannot close a
 reopened picker.
 Desktop Blocked by and Blocking pickers use a roughly 360px menu, clamped to the available viewport width; phone sheets remain unchanged. A single task preview sits beside the menu (right first, flipping left when needed), sized to the available viewport. Pointer or keyboard movement onto a viewable task starts a short preview delay; the default highlight never loads a preview. Row changes reuse the preview surface, and opaque references never acquire previews.

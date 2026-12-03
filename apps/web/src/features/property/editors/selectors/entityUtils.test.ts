@@ -1,5 +1,9 @@
 import type { QuickAccessList } from '@core/context/quickAccess/types';
 import type { EntityData, TaskEntity } from '@entity';
+import { dependencyExcludedIds } from '@property/core/task-dependencies';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import type { EntityProperty, Property } from '@property/types';
+import { updateEntityReferences } from '@property/utils/entityConversion';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -120,6 +124,64 @@ describe('Blocking cached access', () => {
       },
     };
     expect(canEditTask(selected)).toBe(false);
+  });
+});
+
+const dependencyProperty = (id: string, refs: string[]): EntityProperty => ({
+  propertyId: id,
+  propertyDefinitionId: id,
+  displayName: id,
+  isMultiSelect: true,
+  owner: { scope: 'system' },
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+  valueType: 'ENTITY',
+  value: refs.map((entity_id) => ({ entity_id, entity_type: 'TASK' })),
+});
+
+describe('dependency picker exclusions', () => {
+  const properties: Property[] = [
+    dependencyProperty(SYSTEM_PROPERTY_IDS.DEPENDS_ON, [
+      'opaque-blocker',
+      'completed-blocker',
+    ]),
+    dependencyProperty(SYSTEM_PROPERTY_IDS.BLOCKING, [
+      'opaque-dependent',
+      'completed-dependent',
+    ]),
+  ];
+
+  it('excludes self and all canonical Blocking IDs when choosing Blocked by', () => {
+    expect(dependencyExcludedIds(properties, 'current', 'blockers')).toEqual(
+      new Set(['current', 'opaque-dependent', 'completed-dependent'])
+    );
+  });
+
+  it('excludes self and all canonical Blocked by IDs when choosing Blocking', () => {
+    expect(dependencyExcludedIds(properties, 'current', 'dependents')).toEqual(
+      new Set(['current', 'opaque-blocker', 'completed-blocker'])
+    );
+    expect(dependencyExcludedIds([], 'current', 'dependents')).toEqual(
+      new Set(['current'])
+    );
+  });
+
+  it('retains unchanged selected references even when an opposite link now excludes them', () => {
+    const selected = [
+      { entity_id: 'opaque-dependent', entity_type: 'TASK' as const },
+      { entity_id: 'completed-dependent', entity_type: 'TASK' as const },
+    ];
+    const excluded = dependencyExcludedIds(properties, 'current', 'blockers');
+    expect(selected.every((ref) => excluded.has(ref.entity_id))).toBe(true);
+    const updated = updateEntityReferences(
+      selected,
+      new Set([...selected.map((ref) => ref.entity_id), 'new']),
+      [{ id: 'new', entity_type: 'TASK' }]
+    );
+    expect(updated).toEqual([
+      ...selected,
+      { entity_id: 'new', entity_type: 'TASK' },
+    ]);
   });
 });
 

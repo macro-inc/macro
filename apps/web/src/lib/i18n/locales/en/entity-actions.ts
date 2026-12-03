@@ -14,8 +14,7 @@ export default {
     'You need edit access to “{{name}}” to change this dependency.',
   taskDependencyAccessDeniedError:
     'You need edit access to the blocked task and view access to its blocker.',
-  taskDependencyCycleError:
-    'These tasks would block each other. Remove the opposite dependency first.',
+  taskDependencyCycleError: 'These tasks already block each other',
   taskDependencySelfError: 'A task cannot block itself.',
   taskDependenciesGallery: 'Task dependencies',
   taskBlockedByCount: {

@@ -9,6 +9,7 @@ import { TaskReference } from '../component/TaskReference';
 import {
   blockerMembers,
   type DependencyMember,
+  dependencyExcludedIds,
 } from '../core/task-dependencies';
 import { PropertyTooltip } from '../extractors/PropertyTooltip';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
@@ -130,7 +131,16 @@ function DependencyPill(props: DependencyPillProps) {
           <Property.Caret />
         </Property.Pill>
       </PropertyTooltip>
-      <TaskDependencyEditorView taskId={props.taskId} />
+      <TaskDependencyEditorView
+        taskId={props.taskId}
+        excludedIds={() =>
+          dependencyExcludedIds(
+            props.model.properties(),
+            props.taskId,
+            props.direction
+          )
+        }
+      />
     </Property.Root>
   );
 }
