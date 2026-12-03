@@ -35,7 +35,8 @@ and highlights.
 ## Per view
 
 - **Agents:** the Chat / Code switch, then the
-  agent and model picker (both use a Create → Agent entry when the composer is hidden), then the
+  agent and model picker (with `enable-composer-auto-mode`, the picker, then the
+  Work in a repository toggle; each uses a Create → Agent entry when the composer is hidden), then the
   Your agents list and the Cursor / Bring your own agent strips (beacon on
   Agents), then Create for automations.
 - **Channels:** the channel and DM sidebar, then New, threads, @mentions, and

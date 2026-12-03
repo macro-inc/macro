@@ -403,9 +403,9 @@ or open a code block's type menu (its language label, top left) and choose
 reads **Prompt** with an agent picker and **Run** at the top right; its text
 is plain prose with no line numbers.
 
-The picker starts on **Auto** (Macro where the composer's Auto mode is off) and
+The picker starts on **Auto** (Macro where `enable-composer-auto-mode` is off) and
 lists the agents and coding agents that can start. Auto picks Chat or Code per
-prompt, as the new chat composer does. **Run** opens a **Run this prompt?**
+prompt, as the new chat composer's Auto does. **Run** opens a **Run this prompt?**
 confirmation showing the whole prompt and warning that the agent acts on the
 viewer's workspace; **Cancel** does nothing, **Proceed** starts a session with
 the prompt as its first message and opens it in a new split (full screen on a

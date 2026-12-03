@@ -100,7 +100,7 @@ import { createOpenTeammateDm } from '../primitives/open-teammate-dm';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
 import { agentConversationsSoupInput } from '../queries/agent-conversations-query';
 import { createAgentRosterSource } from '../queries/agent-roster-source';
-import { agentsTour } from '../tour';
+import { agentsTour, unifiedAgentsTour } from '../tour';
 import { AgentDmPane } from './agent-dm-pane';
 import { DesktopAgentsSidebar } from './agents-sidebar/agents-sidebar';
 import { TeammateAgentsSection } from './agents-sidebar/teammate-agents-section';
@@ -160,7 +160,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
   useWarmAgentSessionQuery(userId);
   const notifications = useGlobalNotificationSource();
   const mode = (): AgentsMode => props.route?.mode ?? 'chat';
-  // The composer's Auto/Chat/Code choice; an open conversation keeps its own mode.
+  // The composer's Chat or Code; an open conversation keeps its own mode.
   const workspace = createWorkspaceMode();
   // A coding agent another surface asked the composer to start with.
   const [requestedAgent, setRequestedAgent] = createSignal<AgentRequest>();
@@ -747,7 +747,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
               when={page() === 'archived' && !props.dmChannelId}
               fallback={
                 <>
-                  <ViewTour tour={agentsTour} />
+                  <ViewTour
+                    tour={workspace.unified() ? unifiedAgentsTour : agentsTour}
+                  />
                   <main
                     class="main touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:[&>*]:[--mobile-content-inset-top:0px]"
                     classList={{

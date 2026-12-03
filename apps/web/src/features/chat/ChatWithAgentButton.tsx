@@ -72,7 +72,7 @@ async function createAndOpenAgent(seed: {
     return false;
   }
   // Unsent text with no session settings is a draft for the new-conversation
-  // composer, where the user picks Auto, Chat, or Code and the agent first.
+  // composer, where the user picks the agent and model first.
   if (
     manager &&
     seed.input !== undefined &&

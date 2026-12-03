@@ -25,7 +25,7 @@ import {
   onMount,
 } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ComposerMode } from '../core/mode';
+import type { AgentsMode } from '../core/mode';
 import {
   buildAgentRoster,
   type PersistedAgentLike,
@@ -62,7 +62,10 @@ const mocks = vi.hoisted(() => ({
     mocks.preferredInmemModel = id;
   }),
   repositories: [] as { url: string; defaultBranch?: string }[],
-  autoEnabled: true,
+  /** The flag for the composer without its mode switch. */
+  autoEnabled: false,
+  /** Whether the Macro catalog offers the Auto model. */
+  autoModel: false,
   setFlagsLoaded: (_loaded: boolean) => {},
   chooseAgentMode: vi.fn(async (_prompt: string) => 'chat' as 'chat' | 'code'),
 }));
@@ -216,6 +219,7 @@ vi.mock('@queries/agents/models', () => ({
                 { id: 'gpt-5', name: 'GPT-5' },
               ]
             : [
+                ...(mocks.autoModel ? [{ id: 'auto', name: 'Auto' }] : []),
                 { id: 'chat-default', name: 'Chat Default' },
                 { id: 'claude-sonnet-4', name: 'Sonnet 4' },
                 {
@@ -307,6 +311,7 @@ vi.mock('@core/component/LexicalMarkdown/builder/MarkdownShell', () => ({
 type ComposerProps = {
   corner: JSX.Element;
   selector: JSX.Element;
+  leadingControls?: JSX.Element;
   drawer: JSX.Element;
   drawerOpen: boolean;
   settingsPlacement?: 'inside' | 'below';
@@ -324,6 +329,7 @@ vi.mock('../components/ChatComposer', () => ({
       <>
         {props.corner}
         {props.selector}
+        {props.leadingControls}
         <output data-testid="attachments">
           {props.attachments.map((a) => a.name).join(',')}
         </output>
@@ -365,16 +371,13 @@ vi.mock('../components/ChatComposer', () => ({
   },
 }));
 
-/** Most cases exercise an explicit Chat or Code choice; Auto has its own. */
-let startInChat = true;
-
 beforeEach(() => {
   localStorage.clear();
-  startInChat = true;
   mocks.renderRealComposer = undefined;
   mocks.userId = () => 'user';
   mocks.chooseAgentMode.mockClear();
-  mocks.autoEnabled = true;
+  mocks.autoEnabled = false;
+  mocks.autoModel = false;
   mocks.setFlagsLoaded(true);
 });
 
@@ -383,7 +386,7 @@ function page(
   agents: PersistedAgentLike[] = [],
   availabilityLoading = false,
   runtimes: RuntimeLike[] = [],
-  mode?: ComposerMode
+  mode?: AgentsMode
 ) {
   const onStart = vi.fn();
   render(() => (
@@ -404,8 +407,6 @@ function page(
       onOpenRoster={vi.fn()}
     />
   ));
-  const chat = screen.queryByRole('radio', { name: 'Chat' });
-  if (mode === undefined && startInChat && chat) fireEvent.click(chat);
   return onStart;
 }
 function openAgents() {
@@ -602,20 +603,6 @@ describe('agent-led new conversation', () => {
       fireEvent.keyDown(search, { key: 'Escape' });
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     }
-  });
-  it('starts in Auto without an agent, model, or effort to pick', () => {
-    startInChat = false;
-    page();
-    expect(
-      (screen.getByRole('radio', { name: 'Auto' }) as HTMLInputElement).checked
-    ).toBe(true);
-    expect(
-      screen.getByRole('heading', { name: 'What should we work on?' })
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole('button', { name: 'Choose an agent or model' })
-    ).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Repository' })).toBeNull();
   });
   it.each([false, true])(
     'opens the Auto model directly in the list and returns real models to cards (touch: %s)',
@@ -847,13 +834,15 @@ describe('agent-led new conversation', () => {
       translated.mockRestore();
     }
   });
-  it('offers only Chat and Code without the Auto flag', () => {
-    mocks.autoEnabled = false;
+  it('keeps the Chat and Code switch, and its own default model, without the flag', () => {
+    mocks.autoModel = true;
     const send = page();
-    expect(screen.queryByRole('radio', { name: 'Auto' })).toBeNull();
     expect(
       (screen.getByRole('radio', { name: 'Chat' }) as HTMLInputElement).checked
     ).toBe(true);
+    expect(
+      screen.queryByRole('button', { name: 'Work in a repository' })
+    ).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(mocks.chooseAgentMode).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledWith(
@@ -863,48 +852,255 @@ describe('agent-led new conversation', () => {
       })
     );
   });
-  it('sends a coding prompt in Auto to the usual coding agent with its defaults', async () => {
-    mocks.chooseAgentMode.mockResolvedValueOnce('code');
-    const send = page(true, [], false, [], undefined);
-    fireEvent.click(screen.getByRole('radio', { name: 'Auto' }));
-    fireEvent.input(screen.getByRole('textbox', { name: 'Draft' }), {
-      target: { value: 'Fix the login bug' },
+  describe('without the mode switch', () => {
+    beforeEach(() => {
+      mocks.autoEnabled = true;
+      mocks.autoModel = true;
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    expect(mocks.chooseAgentMode).toHaveBeenCalledWith('Fix the login bug');
-    expect(send).toHaveBeenCalledWith({
-      onFailure: expect.any(Function),
-      prompt: 'Fix the login bug',
-      botId: CURSOR_BOT_ID,
-      repoUrl: undefined,
+
+    it('sends a coding prompt on Auto to the usual coding agent with its defaults', async () => {
+      mocks.chooseAgentMode.mockResolvedValueOnce('code');
+      const send = page();
+      expect(
+        screen.queryByRole('radiogroup', { name: 'Conversation mode' })
+      ).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+          .textContent
+      ).toBe('Auto');
+      fireEvent.input(screen.getByRole('textbox', { name: 'Draft' }), {
+        target: { value: 'Fix the login bug' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(mocks.chooseAgentMode).toHaveBeenCalledWith('Fix the login bug');
+      expect(send).toHaveBeenCalledWith({
+        onFailure: expect.any(Function),
+        prompt: 'Fix the login bug',
+        botId: CURSOR_BOT_ID,
+        repoUrl: undefined,
+      });
     });
-  });
-  it('sends any other prompt in Auto to the chat agent with its model', async () => {
-    mocks.chooseAgentMode.mockResolvedValueOnce('chat');
-    const send = page();
-    fireEvent.click(screen.getByRole('radio', { name: 'Auto' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    expect(send).toHaveBeenCalledWith({
-      onFailure: expect.any(Function),
-      prompt: 'Prompt',
-      botId: undefined,
-      repoUrl: undefined,
-      modelOverride: 'chat-default',
-    });
-  });
-  it('skips the choice in Auto when no coding agent can start', () => {
-    const send = page(false);
-    fireEvent.click(screen.getByRole('radio', { name: 'Auto' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(mocks.chooseAgentMode).not.toHaveBeenCalled();
-    expect(send).toHaveBeenCalledWith(
-      expect.objectContaining({
+
+    it('sends any other prompt on Auto to Macro on the Auto model', async () => {
+      mocks.chooseAgentMode.mockResolvedValueOnce('chat');
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(mocks.chooseAgentMode).toHaveBeenCalledWith('Prompt');
+      expect(send).toHaveBeenCalledWith({
+        onFailure: expect.any(Function),
+        prompt: 'Prompt',
         botId: undefined,
-        modelOverride: 'chat-default',
-      })
-    );
+        repoUrl: undefined,
+        modelOverride: 'auto',
+      });
+    });
+
+    it('skips the choice on Auto when no coding agent can start', () => {
+      const send = page(false);
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ botId: undefined, modelOverride: 'auto' })
+      );
+    });
+
+    it('starts on a remembered model instead of Auto, with no choice to make', () => {
+      mocks.preferredInmemModel = 'anthropic/claude-sonnet-5-5';
+      const send = page();
+      expect(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+          .textContent
+      ).toBe('Sonnet 5.5');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          botId: undefined,
+          modelOverride: 'anthropic/claude-sonnet-5-5',
+        })
+      );
+    });
+
+    it('lets a model picked while Auto is choosing win over its choice', async () => {
+      let route!: (mode: 'chat' | 'code') => void;
+      mocks.chooseAgentMode.mockReturnValueOnce(
+        new Promise((resolve) => {
+          route = resolve;
+        })
+      );
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).toHaveBeenCalledWith('Prompt');
+      openAgents();
+      fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
+      route('code');
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({
+          botId: undefined,
+          modelOverride: 'anthropic/claude-sonnet-5-5',
+        })
+      );
+    });
+
+    it('returns the prompt to the input when a pick made while Auto is choosing cannot start', async () => {
+      let route!: (mode: 'chat' | 'code') => void;
+      mocks.chooseAgentMode.mockReturnValueOnce(
+        new Promise((resolve) => {
+          route = resolve;
+        })
+      );
+      const send = page(true, [
+        {
+          bot: { id: 'paired-agent', name: 'Laptop agent', handle: 'laptop' },
+          harness: 'macrod',
+          harness_id: 'offline-machine',
+          default_model: 'saved-default',
+        },
+      ]);
+      const draft = screen.getByRole('textbox', {
+        name: 'Draft',
+      }) as HTMLInputElement;
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).toHaveBeenCalledWith('Prompt');
+      fireEvent.change(screen.getByRole('textbox', { name: 'Mention' }), {
+        target: { value: 'bot|paired-agent' },
+      });
+      fireEvent.input(draft, { target: { value: 'Next' } });
+      route('chat');
+      // The fixture's one-line input drops the blank line between the two.
+      await waitFor(() => expect(draft.value).toMatch(/^Prompt\s*Next$/));
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it('sends to Macro when the coding agent stops being available while Auto is choosing', async () => {
+      let route!: (mode: 'chat' | 'code') => void;
+      mocks.chooseAgentMode.mockReturnValueOnce(
+        new Promise((resolve) => {
+          route = resolve;
+        })
+      );
+      const [connected, setConnected] = createSignal(true);
+      const send = vi.fn();
+      render(() => (
+        <NewChatPage
+          roster={buildAgentRoster({
+            agents: [],
+            runtimes: [],
+            cursorConnected: connected(),
+            cursorNeedsConnection: !connected(),
+            macroDefaultModel: 'chat-default',
+            cursorDefaultModel: 'cursor-default',
+          })}
+          rosterLoading={false}
+          onStart={send}
+          onOpenRoster={vi.fn()}
+        />
+      ));
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).toHaveBeenCalledWith('Prompt');
+      setConnected(false);
+      route('code');
+      await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(send).toHaveBeenCalledWith(
+        expect.objectContaining({ botId: undefined, modelOverride: 'auto' })
+      );
+    });
+
+    it('starts a coding agent on a repository while its toggle is on', () => {
+      const send = page();
+      const toggle = screen.getByRole('button', {
+        name: 'Work in a repository',
+      });
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(screen.queryByRole('button', { name: 'Repository' })).toBeNull();
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute('aria-pressed')).toBe('true');
+      expect(
+        screen.getByRole('heading', { name: 'What should we build?' })
+      ).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Repository' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).not.toHaveBeenCalled();
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ prompt: 'Prompt', botId: CURSOR_BOT_ID })
+      );
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute('aria-pressed')).toBe('false');
+      expect(screen.queryByRole('button', { name: 'Repository' })).toBeNull();
+      expect(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+          .textContent
+      ).toBe('Auto');
+    });
+
+    it('offers chat and coding agents together and switches to the mode of the one picked', () => {
+      const send = page(true, [
+        {
+          bot: { id: 'saved-agent', name: 'Reviewer', handle: 'reviewer' },
+          harness: 'in-memory',
+          default_model: 'saved-default',
+        },
+      ]);
+      openAgents();
+      fireEvent.click(screen.getByRole('button', { name: 'See all' }));
+      expect(screen.getByRole('button', { name: /Reviewer/ })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /Cursor/ }));
+      expect(
+        screen
+          .getByRole('button', { name: 'Work in a repository' })
+          .getAttribute('aria-pressed')
+      ).toBe('true');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).not.toHaveBeenCalled();
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ prompt: 'Prompt', botId: CURSOR_BOT_ID })
+      );
+    });
+
+    it('returns to Chat when a Macro model is picked from Code', () => {
+      const send = page();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Work in a repository' })
+      );
+      openAgents();
+      fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
+      expect(
+        screen
+          .getByRole('button', { name: 'Work in a repository' })
+          .getAttribute('aria-pressed')
+      ).toBe('false');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          botId: undefined,
+          modelOverride: 'anthropic/claude-sonnet-5-5',
+        })
+      );
+    });
+
+    it('selects an @mentioned agent over Auto', () => {
+      const send = page();
+      fireEvent.change(screen.getByRole('textbox', { name: 'Mention' }), {
+        target: { value: `bot|${CURSOR_BOT_ID}` },
+      });
+      expect(
+        screen
+          .getByRole('button', { name: 'Work in a repository' })
+          .getAttribute('aria-pressed')
+      ).toBe('true');
+      expect(
+        screen.getByRole('button', { name: 'Choose an agent or model' })
+          .textContent
+      ).toContain('Cursor');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(mocks.chooseAgentMode).not.toHaveBeenCalled();
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ prompt: 'Prompt', botId: CURSOR_BOT_ID })
+      );
+    });
   });
   it('starts in a remembered Chat and switches to Code from the composer', async () => {
     const send = page();
@@ -1237,15 +1433,17 @@ describe('agent-led new conversation', () => {
     });
 
     it('but not the flags loading', () => {
+      mocks.autoEnabled = true;
       mocks.setFlagsLoaded(false);
       const { send, mention, load, sendNow } = loadingPage();
       mention('bot|maya-agent');
       mocks.setFlagsLoaded(true);
       load();
       expect(
-        (screen.getByRole('radio', { name: 'Code' }) as HTMLInputElement)
-          .checked
-      ).toBe(true);
+        screen
+          .getByRole('button', { name: 'Work in a repository' })
+          .getAttribute('aria-pressed')
+      ).toBe('true');
       sendNow();
       expect(send).toHaveBeenLastCalledWith(
         expect.objectContaining({ botId: 'maya-agent' })
@@ -1264,28 +1462,6 @@ describe('agent-led new conversation', () => {
         expect.objectContaining({ botId: 'ben-agent' })
       );
     });
-  });
-  it('selects an @mentioned agent from Auto, showing its selector', () => {
-    startInChat = false;
-    const send = page();
-    expect(
-      screen.queryByRole('button', { name: 'Choose an agent or model' })
-    ).toBeNull();
-    fireEvent.change(screen.getByRole('textbox', { name: 'Mention' }), {
-      target: { value: `bot|${CURSOR_BOT_ID}` },
-    });
-    expect(
-      (screen.getByRole('radio', { name: 'Code' }) as HTMLInputElement).checked
-    ).toBe(true);
-    expect(
-      screen.getByRole('button', { name: 'Choose an agent or model' })
-        .textContent
-    ).toContain('Cursor');
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-    expect(mocks.chooseAgentMode).not.toHaveBeenCalled();
-    expect(send).toHaveBeenLastCalledWith(
-      expect.objectContaining({ prompt: 'Prompt', botId: CURSOR_BOT_ID })
-    );
   });
   it('blocks the send on an @mentioned unavailable agent instead of sending it elsewhere', () => {
     const send = page(false);
@@ -3001,7 +3177,12 @@ it('drops an Auto prompt when another account signs in while it is being routed'
       route = resolve;
     })
   );
-  const start = page(true, [], false, [], 'auto');
+  mocks.autoEnabled = true;
+  mocks.autoModel = true;
+  mocks.freePlan = false;
+  mocks.modelsPending = false;
+  mocks.preferredInmemModel = undefined;
+  const start = page();
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(mocks.chooseAgentMode).toHaveBeenCalledWith('Prompt');
   setIdentity('bob');

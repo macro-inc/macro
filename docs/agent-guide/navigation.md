@@ -805,15 +805,17 @@ Use **Search conversations** beside the sidebar collapse icon to open a search
 field above New and filter by title.
 Results stay packed at the top with compact spacing, even with only a few matches;
 clearing the search restores the list.
-Its **New conversation** button opens the composer for the current mode with one
-**Agent** selector on the right. In Work the selector lists Macro's models and
-chat agents, and the composer stays on one line. In Code it lists coding agents
-only, the composer opens expanded with the repository drawer below it, and the
+Its **New conversation** button opens the composer with one
+**Agent** selector on the right. Without `enable-composer-auto-mode` the selector
+follows the Chat / Code switch below the composer: Chat lists Macro's models and
+chat agents, Code lists coding agents only. With the flag there is no switch: the
+selector lists both kinds, and picking an agent sets the mode. In Code the
+repository row opens below the composer and the
 greeting reads "What should we build?". New sessions use the selected agent's
 default model and the URL for its kind. Home keeps its usual agent composer.
 On the Agents page, Home, and the phone composer, picking an agent from the
-composer's `@` menu selects it, switching to its mode (Chat or Code, also from
-Auto); the mention stays in the prompt and the last agent picked wins. Mentioning
+composer's `@` menu selects it, switching to its mode (Chat or Code); the
+mention stays in the prompt and the last agent picked wins. Mentioning
 the agent already selected keeps its model pick, and a mention made while the
 agent list loads applies once it arrives. An unavailable agent blocks Send with
 its reason.

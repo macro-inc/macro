@@ -151,6 +151,23 @@ export function ModelSelectionList(props: {
   onMount(() => {
     if (!props.mobile) search?.focus({ preventScroll: true });
   });
+  const autoSection = () => (
+    <Show when={auto()}>
+      {(option) => (
+        <ModelSelectionSection mobile={props.mobile}>
+          <ModelRows
+            models={[option()]}
+            mobile={props.mobile}
+            selected={
+              state.suggestedSelected !== false ? state.model : undefined
+            }
+            disabled={state.disabled || state.suggestedDisabled}
+            onPick={pickModel}
+          />
+        </ModelSelectionSection>
+      )}
+    </Show>
+  );
   return (
     <div
       ref={root}
@@ -278,6 +295,7 @@ export function ModelSelectionList(props: {
               searching() && !auto() ? 'gap-8' : 'gap-6'
             )}
           >
+            <Show when={state.autoFirst}>{autoSection()}</Show>
             <Show when={bubbles().length || (!searching() && state.onCreate)}>
               <ModelSelectionSection
                 title={t('nav.agents')}
@@ -340,25 +358,15 @@ export function ModelSelectionList(props: {
                 </div>
               </ModelSelectionSection>
             </Show>
-            <Show when={auto() || searchModels().length || !searching()}>
+            <Show
+              when={
+                (auto() && !state.autoFirst) ||
+                searchModels().length ||
+                !searching()
+              }
+            >
               <div class="flex flex-col gap-4">
-                <Show when={auto()}>
-                  {(option) => (
-                    <ModelSelectionSection mobile={props.mobile}>
-                      <ModelRows
-                        models={[option()]}
-                        mobile={props.mobile}
-                        selected={
-                          state.suggestedSelected !== false
-                            ? state.model
-                            : undefined
-                        }
-                        disabled={state.disabled || state.suggestedDisabled}
-                        onPick={pickModel}
-                      />
-                    </ModelSelectionSection>
-                  )}
-                </Show>
+                <Show when={!state.autoFirst}>{autoSection()}</Show>
                 <Show when={searching() && searchModels().length > 0}>
                   <ModelSelectionSection
                     title={t('agentControls.models')}
@@ -452,23 +460,7 @@ export function ModelSelectionList(props: {
         </Show>
         <Show when={nav.page() === 'all'}>
           <div class="flex flex-col gap-4">
-            <Show when={auto()}>
-              {(option) => (
-                <ModelSelectionSection mobile={props.mobile}>
-                  <ModelRows
-                    models={[option()]}
-                    mobile={props.mobile}
-                    selected={
-                      state.suggestedSelected !== false
-                        ? state.model
-                        : undefined
-                    }
-                    disabled={state.disabled || state.suggestedDisabled}
-                    onPick={pickModel}
-                  />
-                </ModelSelectionSection>
-              )}
-            </Show>
+            {autoSection()}
             <Key each={filtered().allProviders} by="label">
               {(group) => (
                 <ModelSelectionSection

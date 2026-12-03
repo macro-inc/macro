@@ -331,7 +331,7 @@ export async function expectHomeEmpty(
 }
 
 /**
- * The Home composer's mode options (Auto, Chat, Code) whose name is cut off:
+ * The Home composer's mode options (Chat, Code) whose name is cut off:
  * its text ellipsized, or the option outside the switch's track or the window.
  * An empty list means every option reads in full.
  */

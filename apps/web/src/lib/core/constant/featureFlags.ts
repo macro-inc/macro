@@ -159,8 +159,10 @@ export const enableAgentTeammates = defineFlag({
 });
 
 /**
- * Auto in the agent composer's mode switch: the agent harness picks Chat or
- * Code per prompt. Macro employees only; the backend checks the same key.
+ * The agent composer without its Chat / Code switch: the agent and model
+ * picker offers every agent, and on its Auto the agent harness picks Chat or
+ * Code per prompt, as a prompt block's Auto does. Macro employees only; the
+ * backend checks the same key.
  */
 export const enableComposerAutoMode = defineFlag({
   key: 'enable-composer-auto-mode',

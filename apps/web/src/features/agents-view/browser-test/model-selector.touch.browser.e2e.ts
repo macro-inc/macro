@@ -38,11 +38,6 @@ test('the touch model selector opens on one tap and closes every way, again and 
   await mockServices(page);
   await page.goto('/?compact');
   await page.getByRole('textbox').tap();
-  // Auto has no model to choose; Chat shows the selector. Each icon tab is
-  // its own group around a hidden radio, so tap Chat's.
-  const chat = page.getByRole('radio', { name: 'Chat' });
-  await page.getByRole('group').filter({ has: chat }).last().tap();
-  await expect(chat).toBeChecked();
 
   const trigger = page.getByRole('button', {
     name: 'Choose an agent or model',

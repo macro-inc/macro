@@ -328,8 +328,11 @@ the shape grows over 200ms and controls fade and scale in during its final part.
 transition without moving the list behind it. Reduced motion skips the transition.
 The editor, controls, and attachment owners stay mounted while clipped or inert. Home keeps a separate draft and attachment store.
 
-The expanded composer shows icon-only Chat and Code tabs above the island.
-Code shows a content-width repository-and-branch pill beside the tabs. The
+Without `enable-composer-auto-mode`, the expanded composer shows icon-only Chat
+and Code tabs above the island, and Code shows a content-width
+repository-and-branch pill beside the tabs. With the flag there are no tabs: a
+**Work in a repository** toggle follows Add, and turning it on, or picking a
+coding agent, shows that pill above the island. The
 repository and branch each open their own sheet; selecting a new repository
 resets the starting branch. A paired local runtime locks its branch to main.
 The composer stays expanded while repository, branch, or model overlays are open.
@@ -441,7 +444,8 @@ empty session there. Command-menu actions open a new split.
 code files, images, canvases, spreadsheets, email, channels, calls, and projects,
 and the channel message hover menu, open the Agents workspace's new-conversation
 composer in a new split, the same centered composer as Home and **Create → Agent**,
-with its grouped Auto/Chat/Code switch and unified agent/model selector. Their entity
+with its unified agent/model selector and, without `enable-composer-auto-mode`, its
+Chat/Code switch. Their entity
 mention fills the composer as an unsent draft; an Agents split that is already open
 returns to its composer with that draft. The mention fills the composer once: after
 sending, Back, Forward, or returning to Agents from the dock or sidebar shows the
@@ -663,19 +667,34 @@ the shimmer.
   16px top padding when expanded. Light mode uses a faint shadow outline and
   layered outer shadow; dark mode retains the production glass rim and shadow.
   Both modes retain the production composer background.
-- Full new-session pages share Home's **Auto / Chat / Code** Tabs and repository row below the composer on desktop and phone, using the same composition, spacing, and alignment. The compact phone list accessory retains its grouped upper drawer. Opening a sent conversation leaves the preflight modes behind. The shared Tabs component owns selection, focus, and touch treatment; verify pointer and keyboard changes on desktop and at 390×844.
-  Chat and Code limit the offered agents; the choice
-  lasts only while the composer is mounted, and every composer opens in **Auto**. Auto is
-  behind the `enable-composer-auto-mode` PostHog flag (Macro employees only), which the
-  agent harness checks too; without it the switch is Chat / Code and Auto reads as Chat.
-  **Auto** (sparkle, the sidebar's Agents icon) hides the agent, model, effort, and speed controls. On send, the
+- Full new-session pages share Home's composer and the repository row below it on desktop and phone, using the same composition, spacing, and alignment. The compact phone list accessory retains its grouped upper drawer. Opening a sent conversation leaves the preflight modes behind. The composer has two shapes, chosen by the `enable-composer-auto-mode` PostHog flag (Macro employees only), which the agent harness checks too. Verify pointer and keyboard changes on desktop and at 390×844.
+  With the flag there is no mode switch. The agent and model picker is always in the
+  input and lists chat and coding agents together; picking an agent switches to its
+  mode, and picking one of Macro's models from Code returns to Chat. A **Work in a
+  repository** toggle (code icon, after +) switches Chat and Code by hand: on, the
+  usual coding agent is selected, the greeting reads "What should we build?", and the
+  repository row opens below the composer.
+  **Auto** is the picker's first row, and where the plan offers it the default
+  when no remembered model is on offer; a remembered model the plan still offers, or
+  the last-used custom agent, still wins. A prompt sent before Macro's models have
+  loaded goes to Macro on the server's default model, as without the flag.
+  While a coding agent can start, its row reads "Picks chat or code and the
+  model for you", and on send the
   input is briefly blocked (“Choosing Chat or Code…”) while `POST /agent-mode-choice` on the
   agent harness asks Cloudflare's Clef Flash whether the prompt needs a coding agent. Code
   starts the user's most recently used coding agent (else the first that can start) with its default model and
-  **Auto-detect** for the repository, not the saved default; Chat starts the chat agent with the same
-  model Chat mode would use. If no coding agent can start, the prompt goes to Chat
-  without asking; any failure or a 3s timeout also falls back to Chat. The session opens
+  **Auto-detect** for the repository, not the saved default; Chat sends to Macro on the
+  Auto model. If no coding agent can start, the prompt goes to Chat
+  without asking; any failure, or no answer within 3s, also falls back to Chat, and so does a
+  Code answer that arrives once no coding agent can start. An agent, model,
+  or mode picked while the choice is pending wins over it; when that pick cannot take the
+  send yet (an unavailable agent, repositories still loading), the prompt returns to the
+  input, ahead of anything typed since. The session opens
   under Chat or Code like one started from that mode.
+  Without the flag, **Chat / Code** Tabs sit in the row below the composer (the shared
+  Tabs component owns selection, focus, and touch treatment) and limit the offered
+  agents, and Auto only picks the model.
+  The mode lasts only while the composer is mounted, and every composer opens in Chat.
   Switching modes preserves the draft and attachments and
   clears the model override from the previous mode. It does not filter
   the conversation sidebar. Session composers start at one line and grow with
@@ -1210,8 +1229,10 @@ file or a guessed remote revision.
 ## Starting from Home
 
 Home shares new-conversation behavior with the Agents page but preserves its
-original layout: track mode tabs and repository/branch controls stay below the
-desktop composer. The unified model selector stays inside the composer. Its bottom row keeps only + on the left, with model, dictation,
+original layout: repository/branch controls, and without
+`enable-composer-auto-mode` the track mode tabs, stay below the
+desktop composer. The unified model selector stays inside the composer. Its bottom row keeps only + on the left
+(followed, with that flag, by the **Work in a repository** toggle), with model, dictation,
 and Send on the right. Sending stays on Home and opens the new session in Home's detail
 pane (`/home/agent/<id>`) with the first prompt shown as sent; its row joins the
 top of the Home list once the session is created.

@@ -28,6 +28,8 @@ export function ModelRows(props: {
             props.mobile
               ? 'h-11 rounded-[22px] gap-3 px-3 py-2.5 text-base leading-[22px]'
               : 'min-h-9',
+            // A described row grows with its description.
+            props.mobile && option().description && 'h-auto min-h-11',
             props.class
           )}
           disabled={props.disabled}
@@ -39,7 +41,20 @@ export function ModelRows(props: {
               class={props.mobile ? 'size-[18px] shrink-0' : 'size-4 shrink-0'}
             />
           </Show>
-          <span class="min-w-0 flex-1 truncate">{option().label}</span>
+          <span class="flex min-w-0 flex-1 flex-col">
+            <span class="truncate">{option().label}</span>
+            <Show when={option().description}>
+              <span
+                // Wraps instead of cutting off: translations run longer.
+                class={cn(
+                  'whitespace-normal text-balance text-ink-extra-muted',
+                  props.mobile ? 'text-sm leading-5' : 'text-xs'
+                )}
+              >
+                {option().description}
+              </span>
+            </Show>
+          </span>
           <Show when={props.selected === option().id}>
             <Check
               class={

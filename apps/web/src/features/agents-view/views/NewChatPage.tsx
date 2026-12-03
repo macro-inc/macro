@@ -26,12 +26,11 @@ import { uploadFile } from '@core/util/upload';
 import type { AgentSessionEntity } from '@entity';
 import ChatIcon from '@icon/system/regular/chat-circle.svg';
 import CodeIcon from '@icon/system/regular/code.svg';
-import AutoIcon from '@icon/system/regular/sparkle.svg';
 import { useAgentCapabilitiesQuery } from '@queries/agents/capabilities';
 import { chooseAgentMode } from '@queries/agents/mode-choice';
 import { useAiBillingSummaryQuery } from '@queries/auth/ai-billing';
 import type { PromptAttachment } from '@service-agent-harness/generated/schemas';
-import { Tabs } from '@ui';
+import { Button, Tabs } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import {
   createEffect,
@@ -49,11 +48,8 @@ import {
 } from '../../block-agent/state/session-config';
 import { ChatComposer } from '../components/ChatComposer';
 import { type AgentKind, kindForMode, modeForKind } from '../core/agent-kind';
-import {
-  type AgentsMode,
-  agentsModeLabel,
-  type ComposerMode,
-} from '../core/mode';
+import { type AgentsMode, agentsModeLabel } from '../core/mode';
+import { isAutoModel } from '../core/model-selection';
 import { defaultBranchFor, sameRepository } from '../core/repository';
 import {
   MACRO_PERSONA_ID,
@@ -101,7 +97,7 @@ export type StartConversation = {
 /** One agent choice determines the session kind, default model, and repository context. */
 export function NewChatPage(props: {
   compact?: boolean;
-  /** Keep Home's original settings drawer and mode tabs. */
+  /** Keep Home's settings row below the composer. */
   homeLayout?: boolean;
   active?: boolean;
   workspaceId?: string;
@@ -113,11 +109,11 @@ export function NewChatPage(props: {
   registerFocus?: (focus: () => void) => void;
   roster: RosterAgent[];
   /**
-   * Auto, Chat, or Code; Chat and Code also limit the agents offered.
-   * Uncontrolled callers start in Auto.
+   * Chat or Code: the kind of agent that starts. Uncontrolled callers start
+   * in Chat.
    */
-  mode?: ComposerMode;
-  onModeChange?: (mode: ComposerMode) => void;
+  mode?: AgentsMode;
+  onModeChange?: (mode: AgentsMode) => void;
   /**
    * An agent to select, e.g. one just set up on a Macro computer. Each
    * request selects it again, also after the user picked another; one not in
@@ -146,12 +142,13 @@ export function NewChatPage(props: {
   const keptModels = createMemo(() => createKeptAgentModels(userId()));
   const ownMode = createWorkspaceMode();
   const mode = () => props.mode ?? ownMode.mode();
-  const auto = () => mode() === 'auto';
-  /** Auto shows and prepares the chat agent; a prompt it sends to Code starts the coding agent. */
-  const agentsMode = (): AgentsMode => (mode() === 'code' ? 'code' : 'chat');
+  /** No mode switch: the picker offers every agent, and the agent picked sets the mode. */
+  const unified = ownMode.unified;
   const optionsFor = (kind: AgentsMode) =>
     props.roster.filter((agent) => agent.kind === kindForMode(kind));
-  const options = () => optionsFor(agentsMode());
+  const options = () => optionsFor(mode());
+  /** The agents the picker offers: every agent where unified, else the mode's kind. */
+  const pickable = () => (unified() ? props.roster : options());
   const [agentId, setAgentId] = createSignal<string>();
   // A mention made before the roster has loaded is applied once it has,
   // unless something later decides first: another mention, a pick, a mode
@@ -167,8 +164,8 @@ export function NewChatPage(props: {
       }
     )
   );
-  // A switch between Chat and Code, not Auto appearing once the flags load.
-  const agentKind = createMemo(agentsMode);
+  // A switch between Chat and Code; a host's mode can notify without one.
+  const agentKind = createMemo(mode);
   createEffect(
     on(agentKind, () => setPendingMention(undefined), { defer: true })
   );
@@ -229,9 +226,9 @@ export function NewChatPage(props: {
     }
     return options.find((agent) => !agent.unavailableReason) ?? options[0];
   };
-  const selected = createMemo(() => preferredAgent(agentsMode(), agentId()));
+  const selected = createMemo(() => preferredAgent(mode(), agentId()));
   const selectedCatalog = createComposerModels(selected);
-  const macro = () => options().find((agent) => agent.id === MACRO_PERSONA_ID);
+  const macro = () => pickable().find((agent) => agent.id === MACRO_PERSONA_ID);
   const macroCatalog = createComposerModels(macro);
   /** Kept choices survive sends; only a successful catalog can retire one. */
   createEffect(
@@ -279,9 +276,16 @@ export function NewChatPage(props: {
     }
     const model =
       preferred ?? (custom ? agent.defaultModel : preferredInmem().model());
-    return selectedCatalog.models().some((option) => option.id === model)
-      ? model
-      : selectedCatalog.currentModel();
+    const models = selectedCatalog.models();
+    if (models.some((option) => option.id === model)) return model;
+
+    // With no remembered model on offer, the unified composer starts Macro on
+    // Auto where the plan offers it.
+    const autoModel =
+      unified() && !custom
+        ? models.find((option) => isAutoModel(option.id))
+        : undefined;
+    return autoModel?.id ?? selectedCatalog.currentModel();
   };
   const capabilityTarget = () => {
     const agent = selected();
@@ -356,6 +360,17 @@ export function NewChatPage(props: {
       : undefined;
   };
   const coding = () => mode() === 'code';
+  /**
+   * The unified composer on Auto: Macro on its Auto model, where the backend
+   * also picks Chat or Code for each prompt. False until Macro's models have
+   * loaded: a prompt sent before then goes to Macro on the server's default
+   * model, as it does with the mode switch.
+   */
+  const auto = () =>
+    unified() &&
+    !coding() &&
+    selected()?.id === MACRO_PERSONA_ID &&
+    isAutoModel(composerModelOverride());
   // Auto holds the send while the backend picks Chat or Code.
   const [choosingMode, setChoosingMode] = createSignal(false);
   const localRuntime = () => selected()?.harness === 'macrod';
@@ -462,13 +477,18 @@ export function NewChatPage(props: {
     else start(prompt, attachments);
   };
 
+  /** The user's usual coding agent, when Auto could start it. */
+  const autoCoder = () => {
+    const coder = preferredAgent('code');
+    return coder?.unavailableReason ? undefined : coder;
+  };
+
   /** Starts the user's usual coding agent when the prompt needs one, else the chat agent. */
   const sendAuto = async (
     prompt: string,
     attachments: InputAttachmentData[]
   ) => {
-    const coder = preferredAgent('code');
-    if (!prompt.trim() || !coder || coder.unavailableReason) {
+    if (!prompt.trim() || !autoCoder()) {
       start(prompt, attachments);
       return;
     }
@@ -478,7 +498,17 @@ export function NewChatPage(props: {
     setChoosingMode(false);
     // A different account signed in meanwhile; this prompt was not theirs.
     if (userId() !== submittedUserId) return;
-    start(prompt, attachments, chosen === 'code' ? coder : undefined);
+    // An agent, model, or mode picked while the choice was pending wins over
+    // it, and gets the checks a send to it would. When one fails (its
+    // repositories are still loading, say), the prompt returns to the input,
+    // ahead of anything typed since.
+    if (blocked()) {
+      setDraft(draft().trim() ? `${prompt}\n\n${draft()}` : prompt);
+      return;
+    }
+    // Read now: the coding agent may have stopped being available meanwhile.
+    const coder = chosen === 'code' && auto() ? autoCoder() : undefined;
+    start(prompt, attachments, coder);
   };
 
   /**
@@ -570,6 +600,13 @@ export function NewChatPage(props: {
     if (harness === 'in-memory') setPreferredSpeed('standard');
   };
 
+  /** Selects an agent of either kind, switching to its mode first. */
+  const selectInItsMode = (agent: RosterAgent) => {
+    const agentMode = modeForKind(agent.kind);
+    if (mode() !== agentMode) setMode(agentMode);
+    selectAgent(agent);
+  };
+
   // An @mentioned agent becomes the active one, switching to its mode, as
   // mentioning it in a channel starts it; the mention stays in the prompt.
   // An unavailable one is selected too, so the send is blocked with its
@@ -577,10 +614,9 @@ export function NewChatPage(props: {
   // Mentioning the agent already active changes nothing, so a model picked
   // for it stays.
   const activateMentioned = (agent: RosterAgent) => {
-    const agentMode = modeForKind(agent.kind);
-    if (agent.id === selected()?.id && mode() === agentMode) return;
-    if (mode() !== agentMode) setMode(agentMode);
-    selectAgent(agent);
+    if (agent.id === selected()?.id && mode() === modeForKind(agent.kind))
+      return;
+    selectInItsMode(agent);
   };
   const selectMentionedAgent = (mentionedId: string) => {
     // Only agents select; a person mentioned meanwhile keeps a pending one.
@@ -630,12 +666,19 @@ export function NewChatPage(props: {
       group: option.group ?? undefined,
     }))
   );
+  // Auto says what it picks only where it also picks Chat or Code.
+  const autoDescription = createMemo(() =>
+    unified() && macro() && autoCoder()
+      ? t('agentControls.autoDescription')
+      : undefined
+  );
   const suggestedModels = createMemo(() =>
     (macro() ? macroCatalog.models() : selectedCatalog.models()).map(
       (option) => ({
         id: option.id,
         label: modelLabel(option.id, option.name, option.description),
         group: option.group ?? undefined,
+        description: isAutoModel(option.id) ? autoDescription() : undefined,
       })
     )
   );
@@ -643,7 +686,7 @@ export function NewChatPage(props: {
     <UnifiedModelSelector
       state={{
         agent: selected(),
-        agents: options().filter((agent) => agent.id !== MACRO_PERSONA_ID),
+        agents: pickable().filter((agent) => agent.id !== MACRO_PERSONA_ID),
         model:
           composerModelOverride() ??
           selected()?.defaultModel ??
@@ -652,6 +695,7 @@ export function NewChatPage(props: {
         suggestedModels: suggestedModels(),
         suggestedDisabled: Boolean((macro() ?? selected())?.unavailableReason),
         suggestedSelected: selected()?.id === MACRO_PERSONA_ID,
+        autoFirst: unified(),
         loading: props.rosterLoading,
         effort: effort(),
         effortValue: effortOverride()?.value,
@@ -685,14 +729,15 @@ export function NewChatPage(props: {
           return true;
         },
         onSuggestedModel: (model) => {
-          const agent =
-            options().find((option) => option.id === MACRO_PERSONA_ID) ??
-            selected();
+          const agent = macro() ?? selected();
           if (!agent || agent.unavailableReason) return false;
+          // Macro's models are chat models: picking one from Code leaves Code.
+          const agentMode = modeForKind(agent.kind);
+          if (mode() !== agentMode) setMode(agentMode);
           selectPickerModel(agent, model);
           return true;
         },
-        onAgent: (agent) => selectAgent(agent),
+        onAgent: (agent) => selectInItsMode(agent),
         onConnect: connect,
         onCreate: () => props.onOpenRoster(coding() ? 'coder' : 'agent'),
         onEffort: rememberEffort,
@@ -703,7 +748,7 @@ export function NewChatPage(props: {
     />
   );
 
-  const setMode = (next: ComposerMode) => {
+  const setMode = (next: AgentsMode) => {
     setPendingMention(undefined);
     // A model picked for the other mode's agent does not carry over.
     setModelOverride(undefined);
@@ -712,7 +757,7 @@ export function NewChatPage(props: {
   };
 
   const phoneComposer = () => !!props.compact && isTouchDevice();
-  // Full new-session views share Home's below-composer mode/repository row.
+  // Full new-session views share Home's below-composer settings row.
   // Only the collapsed phone accessory keeps its compact upper drawer.
   const homeLayout = () => Boolean(props.homeLayout || !props.compact);
   const modeSwitch = () => (
@@ -724,15 +769,6 @@ export function NewChatPage(props: {
       <Tabs
         aria-label="Conversation mode"
         options={[
-          ...(ownMode.autoAvailable()
-            ? [
-                {
-                  value: 'auto' as const,
-                  label: agentsModeLabel('auto'),
-                  icon: AutoIcon,
-                },
-              ]
-            : []),
           { value: 'chat', label: agentsModeLabel('chat'), icon: ChatIcon },
           { value: 'code', label: agentsModeLabel('code'), icon: CodeIcon },
         ]}
@@ -740,9 +776,7 @@ export function NewChatPage(props: {
           ? {
               variant: 'track' as const,
               fullWidth: true,
-              class: ownMode.autoAvailable()
-                ? 'w-72 max-w-full touch:w-36'
-                : 'w-56 max-w-full touch:w-24',
+              class: 'w-56 max-w-full touch:w-24',
             }
           : {
               variant: 'grouped' as const,
@@ -754,6 +788,28 @@ export function NewChatPage(props: {
         value={mode()}
         onChange={setMode}
       />
+    </div>
+  );
+
+  // The unified composer's way into Code, beside picking a coding agent.
+  const repositoryToggle = () => (
+    <div ref={tourTarget(AGENTS_TOUR.repositoryToggle)}>
+      <Button
+        variant="ghost"
+        size="icon-md"
+        aria-label={t('agentControls.workInRepository')}
+        aria-pressed={coding()}
+        tooltip={t('agentControls.workInRepository')}
+        // Auto is deciding the mode for a prompt already sent.
+        disabled={choosingMode()}
+        // Keep the editor's focus, and with it the keyboard, through the press.
+        onMouseDown={(event: MouseEvent) => {
+          if (event.button === 0) event.preventDefault();
+        }}
+        onClick={() => setMode(coding() ? 'chat' : 'code')}
+      >
+        <CodeIcon class="pointer-events-none size-5 shrink-0 touch:size-6" />
+      </Button>
     </div>
   );
 
@@ -794,11 +850,14 @@ export function NewChatPage(props: {
       onDraftChange={setDraft}
       blockedReason={blocked()}
       selector={
-        // Auto picks the agent per prompt, so it has no agent, model, or effort to choose.
-        <div class="flex min-w-0 items-center gap-1" hidden={auto()}>
+        <div
+          ref={tourTarget(AGENTS_TOUR.picker)}
+          class="flex min-w-0 items-center gap-1"
+        >
           {agentSelector()}
         </div>
       }
+      leadingControls={<Show when={unified()}>{repositoryToggle()}</Show>}
       drawer={
         <div
           class="flex min-w-0 items-center gap-2"
@@ -807,14 +866,18 @@ export function NewChatPage(props: {
             'flex-wrap not-touch:justify-end': !homeLayout(),
           }}
         >
-          {modeSwitch()}
+          <Show when={!unified()}>{modeSwitch()}</Show>
           <Show when={coding()}>
             <div
               class="min-w-0"
               classList={{
                 'w-60 max-w-full': !phoneComposer() && !homeLayout(),
-                'flex-1 touch:[&>div]:justify-end': homeLayout(),
-                'w-fit max-w-[calc(100%_-_96px)]': phoneComposer(),
+                'flex-1': homeLayout(),
+                // Beside the mode switch the picker hugs the far edge.
+                'touch:[&>div]:justify-end': homeLayout() && !unified(),
+                'w-fit': phoneComposer(),
+                'max-w-[calc(100%_-_96px)]': phoneComposer() && !unified(),
+                'max-w-full': phoneComposer() && unified(),
               }}
             >
               {repositoryPicker()}
@@ -822,7 +885,9 @@ export function NewChatPage(props: {
           </Show>
         </div>
       }
-      drawerOpen
+      // Without a mode switch only the repository row opens the drawer.
+      drawerOpen={!unified() || coding()}
+      roomy
       placeholder={coding() ? 'Describe what you want to build' : undefined}
       onSend={send}
       onMentionUser={selectMentionedAgent}

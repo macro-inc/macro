@@ -271,14 +271,15 @@ export const agentHarnessServiceClient = {
     });
   },
 
-  /** Whether the composer's Auto mode sends `prompt` to a chat or a coding agent. */
-  chooseMode(prompt: string) {
+  /** Whether the composer's Auto sends `prompt` to a chat or a coding agent. */
+  chooseMode(prompt: string, signal?: AbortSignal) {
     return fetchWithToken<AgentModeChoiceResponse>(
       `${agentHarnessHost}/agent-mode-choice`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt }),
+        signal,
       }
     );
   },

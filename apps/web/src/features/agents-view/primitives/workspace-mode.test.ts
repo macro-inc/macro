@@ -12,28 +12,28 @@ beforeEach(() => {
 });
 
 describe('workspace mode', () => {
-  it('opens every composer in Auto, whatever was chosen before', () => {
+  it('opens every composer in Chat, whatever was chosen before', () => {
     createRoot((dispose) => {
       const workspace = createWorkspaceMode();
-      expect(workspace.mode()).toBe('auto');
+      expect(workspace.mode()).toBe('chat');
       workspace.setMode('code');
       expect(workspace.mode()).toBe('code');
       dispose();
     });
     createRoot((dispose) => {
-      expect(createWorkspaceMode().mode()).toBe('auto');
+      expect(createWorkspaceMode().mode()).toBe('chat');
       dispose();
     });
   });
 
-  it('reads Auto as Chat without the flag and keeps an explicit Code', () => {
+  it('is unified only with the flag', () => {
+    createRoot((dispose) => {
+      expect(createWorkspaceMode().unified()).toBe(true);
+      dispose();
+    });
     flag.autoEnabled = false;
     createRoot((dispose) => {
-      const workspace = createWorkspaceMode();
-      expect(workspace.autoAvailable()).toBe(false);
-      expect(workspace.mode()).toBe('chat');
-      workspace.setMode('code');
-      expect(workspace.mode()).toBe('code');
+      expect(createWorkspaceMode().unified()).toBe(false);
       dispose();
     });
   });
