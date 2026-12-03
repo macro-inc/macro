@@ -308,14 +308,32 @@ impl TimeTrackingRepository for FakeRepo {
         if current != previous.map(|previous| previous.timer_id()) {
             return Ok(StartTimerOutcome::TimerChanged);
         }
-        let stopped = match previous {
-            Some(PreviousTimer::Stop(row)) => Some(store(&mut state, row)),
-            Some(PreviousTimer::Drop(_)) | None => None,
+        let previous_session = state
+            .timers
+            .get(user_id.as_ref())
+            .and_then(|timer| timer.planned_session_id);
+        let (stopped, replaced_session_id) = match previous {
+            Some(PreviousTimer::Stop(row)) => (
+                Some(store(&mut state, row)),
+                replace_session(&mut state, previous_session),
+            ),
+            Some(PreviousTimer::Drop(_)) | None => (None, None),
         };
+        if let Some(session_id) = timer.planned_session_id {
+            let usable = state.sessions.get(&session_id).is_some_and(|session| {
+                session.user_id.as_ref() == user_id.as_ref() && session.task_id == timer.task_id
+            });
+            if !usable {
+                return Ok(StartTimerOutcome::SessionUnavailable);
+            }
+        }
         state
             .timers
             .insert(user_id.as_ref().to_string(), timer.clone());
-        Ok(StartTimerOutcome::Started(stopped))
+        Ok(StartTimerOutcome::Started {
+            stopped,
+            replaced_session_id,
+        })
     }
 
     async fn stop_timer(&self, row: &NewEntryRow) -> Result<StopTimerOutcome, Infallible> {
@@ -327,8 +345,15 @@ impl TimeTrackingRepository for FakeRepo {
         if !running {
             return Ok(StopTimerOutcome::TimerGone);
         }
-        state.timers.remove(row.user_id.as_ref());
-        Ok(StopTimerOutcome::Stopped(store(&mut state, row)))
+        let session_id = state
+            .timers
+            .remove(row.user_id.as_ref())
+            .and_then(|timer| timer.planned_session_id);
+        let logged = store(&mut state, row);
+        Ok(StopTimerOutcome::Stopped {
+            logged,
+            replaced_session_id: replace_session(&mut state, session_id),
+        })
     }
 
     async fn discard_timer(
@@ -363,6 +388,21 @@ fn session_from(row: &NewSessionRow) -> PlannedSession {
         created_at: noon(),
         updated_at: noon(),
     }
+}
+
+/// The session a stopped timer's entry replaces, removed.
+fn replace_session(state: &mut RepoState, session_id: Option<Uuid>) -> Option<Uuid> {
+    session_id.filter(|session_id| delete_session(state, *session_id).is_some())
+}
+
+/// Remove a session, unlinking timers started from it as the foreign key does.
+fn delete_session(state: &mut RepoState, session_id: Uuid) -> Option<PlannedSession> {
+    for timer in state.timers.values_mut() {
+        if timer.planned_session_id == Some(session_id) {
+            timer.planned_session_id = None;
+        }
+    }
+    state.sessions.remove(&session_id)
 }
 
 fn sorted_sessions(mut sessions: Vec<PlannedSession>, limit: u16) -> Vec<PlannedSession> {
@@ -507,7 +547,7 @@ impl PlannedSessionRepository for FakeRepo {
         if !state.live_tasks.contains(&task_id) {
             return Ok(RemoveSessionOutcome::TaskUnavailable);
         }
-        state.sessions.remove(&id);
+        delete_session(&mut state, id);
         Ok(RemoveSessionOutcome::Removed)
     }
 
@@ -541,8 +581,31 @@ impl PlannedSessionRepository for FakeRepo {
         if state.entries.contains_key(&row.id) {
             return Ok(LogSessionOutcome::IdTaken);
         }
-        state.sessions.remove(&session.id);
+        delete_session(&mut state, session.id);
         Ok(LogSessionOutcome::Logged(store(&mut state, row)))
+    }
+
+    async fn release_sessions(
+        &self,
+        task_id: &str,
+        after: DateTime<Utc>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Infallible> {
+        let mut state = self.0.lock().unwrap();
+        let released: Vec<Uuid> = state
+            .sessions
+            .values()
+            .filter(|session| session.task_id == task_id && session.starts_at > after)
+            .map(|session| session.id)
+            .collect();
+        let mut people: Vec<MacroUserIdStr<'static>> = Vec::new();
+        for id in released {
+            if let Some(session) = delete_session(&mut state, id)
+                && !people.contains(&session.user_id)
+            {
+                people.push(session.user_id);
+            }
+        }
+        Ok(people)
     }
 }
 

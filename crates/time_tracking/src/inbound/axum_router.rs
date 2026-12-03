@@ -395,6 +395,10 @@ pub struct StartTimerRequest {
     /// An earlier start within the last 24 hours; only Undo on a switch sends it.
     #[serde(default)]
     pub started_at: Option<DateTime<Utc>>,
+    /// The caller's planned session on the task to work from; the entry the
+    /// timer saves replaces it.
+    #[serde(default)]
+    pub planned_session_id: Option<Uuid>,
 }
 
 /// Stop the caller's timer.
@@ -676,6 +680,7 @@ where
                 id: request.id,
                 time_zone,
                 started_at: request.started_at,
+                planned_session_id: request.planned_session_id,
             },
         )
         .await?;

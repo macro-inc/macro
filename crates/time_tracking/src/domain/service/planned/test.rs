@@ -7,7 +7,11 @@ use super::*;
 use crate::{
     domain::{
         events::TimeEntryTopicEvent,
-        models::{EntrySpan, EntryValues, NewEntryRow, TIME_TRACKING_OFF, TimeEntrySource},
+        models::{
+            EntrySpan, EntryValues, NewEntryRow, StartTimer, StopTimer, TIME_TRACKING_OFF,
+            TimeEntrySource, TimerEnding,
+        },
+        service::TimeTrackingService,
     },
     test_support::{
         AUTHOR, EDITOR, FakeAccess, FakeRepo, FixedRollout, OTHER_TASK, OUTSIDER,
@@ -731,5 +735,145 @@ async fn a_session_whose_id_another_entry_has_is_not_logged() {
             .stored_entry(Uuid::from_u128(1))
             .map(|entry| entry.user_id),
         Some(user(EDITOR))
+    );
+}
+
+fn start_from(session: &PlannedSession) -> StartTimer {
+    StartTimer {
+        id: Some(Uuid::from_u128(0x71)),
+        planned_session_id: Some(session.id),
+        ..StartTimer::default()
+    }
+}
+
+fn stop_now() -> StopTimer {
+    StopTimer {
+        timer_id: Uuid::from_u128(0x71),
+        time_zone: None,
+        ending: TimerEnding::Now,
+    }
+}
+
+fn timer_only() -> TimeTrackingChange {
+    TimeTrackingChange {
+        timer: true,
+        task_id: None,
+        planned_sessions: false,
+    }
+}
+
+#[tokio::test]
+async fn a_timer_started_from_a_session_takes_its_place_when_stopped() {
+    let h = harness();
+    let session = planned_by(&h.repo, 1, AUTHOR, TASK, today(12, 0), today(13, 0)).await;
+
+    let started = h
+        .service
+        .start_timer(&edit_receipt(AUTHOR, TASK), start_from(&session))
+        .await
+        .unwrap();
+    h.clock.advance(TimeDelta::minutes(40));
+    let stopped = h
+        .service
+        .stop_timer(&user(AUTHOR), stop_now())
+        .await
+        .unwrap();
+
+    assert_eq!(started.timer.planned_session_id, Some(session.id));
+    let logged = stopped.logged.expect("the saved entry");
+    assert_eq!(logged.entry.minutes, 40);
+    assert_eq!(logged.entry.started_at, Some(today(12, 0)));
+    assert_eq!(logged.entry.ended_at, Some(today(12, 40)));
+    assert_eq!(stopped.replaced_session_id, Some(session.id));
+    assert_eq!(h.repo.stored_session(session.id), None);
+    assert_eq!(
+        h.updates.sent(),
+        vec![
+            (AUTHOR.to_string(), timer_only()),
+            (
+                AUTHOR.to_string(),
+                TimeTrackingChange {
+                    timer: true,
+                    task_id: Some(TASK.to_string()),
+                    planned_sessions: true,
+                },
+            ),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_timer_stopped_within_half_a_minute_leaves_its_session_as_it_was() {
+    let h = harness();
+    let session = planned_by(&h.repo, 1, AUTHOR, TASK, today(12, 0), today(13, 0)).await;
+    h.service
+        .start_timer(&edit_receipt(AUTHOR, TASK), start_from(&session))
+        .await
+        .unwrap();
+    h.clock.advance(TimeDelta::seconds(20));
+
+    let stopped = h
+        .service
+        .stop_timer(&user(AUTHOR), stop_now())
+        .await
+        .unwrap();
+
+    assert_eq!(stopped.logged, None);
+    assert_eq!(stopped.replaced_session_id, None);
+    assert_eq!(h.repo.stored_session(session.id), Some(session));
+    assert_eq!(h.repo.entry_count(), 0);
+}
+
+#[tokio::test]
+async fn starting_from_another_persons_session_or_another_tasks_is_not_found() {
+    let h = harness();
+    let editors = planned_by(&h.repo, 1, EDITOR, TASK, today(12, 0), today(13, 0)).await;
+    let other_task = planned_by(&h.repo, 2, AUTHOR, OTHER_TASK, today(12, 0), today(13, 0)).await;
+
+    for session in [&editors, &other_task] {
+        let refused = h
+            .service
+            .start_timer(&edit_receipt(AUTHOR, TASK), start_from(session))
+            .await;
+        assert!(matches!(
+            refused,
+            Err(TimeTrackingError::NotFound(MISSING_SESSION))
+        ));
+    }
+    assert_eq!(h.repo.stored_timer(AUTHOR), None);
+    assert_eq!(h.updates.sent(), vec![]);
+}
+
+#[tokio::test]
+async fn closing_a_task_releases_everyones_sessions_not_yet_started_and_tells_each_planner() {
+    let h = harness();
+    let started = planned_by(&h.repo, 1, AUTHOR, TASK, today(11, 0), today(13, 0)).await;
+    let authors = planned_by(&h.repo, 2, AUTHOR, TASK, today(14, 0), today(15, 0)).await;
+    let authors_later = planned_by(&h.repo, 3, AUTHOR, TASK, today(16, 0), today(17, 0)).await;
+    let editors = planned_by(&h.repo, 4, EDITOR, TASK, today(14, 0), today(15, 0)).await;
+    let elsewhere = planned_by(&h.repo, 5, AUTHOR, OTHER_TASK, today(14, 0), today(15, 0)).await;
+    h.repo.put_entry(&entry(9, AUTHOR, TASK, 19));
+
+    let people = h.service.release_task_sessions(TASK, noon()).await.unwrap();
+
+    assert_eq!(people, 2);
+    assert_eq!(h.repo.stored_session(started.id), Some(started));
+    assert_eq!(h.repo.stored_session(elsewhere.id), Some(elsewhere));
+    for released in [authors, authors_later, editors] {
+        assert_eq!(h.repo.stored_session(released.id), None);
+    }
+    assert_eq!(h.repo.entry_count(), 1);
+    let mut told = h.updates.sent();
+    told.sort_by(|left, right| left.0.cmp(&right.0));
+    assert_eq!(
+        told,
+        vec![
+            (AUTHOR.to_string(), sessions_of(TASK)),
+            (EDITOR.to_string(), sessions_of(TASK)),
+        ]
+    );
+    assert_eq!(
+        h.service.release_task_sessions(TASK, noon()).await.unwrap(),
+        0
     );
 }

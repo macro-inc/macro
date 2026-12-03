@@ -4,8 +4,9 @@
 //! is an entry write: it deletes the session and inserts its entry under the
 //! task's lock, then rewrites the task's Time logged, in one transaction.
 //!
-//! The lists read one person's rows, so their cost grows with how much that
-//! person planned or logged: each runs under a statement timeout.
+//! The lists read one person's rows, and a task's release reads its
+//! sessions, so their cost grows with how much was planned: each runs under a
+//! statement timeout.
 //!
 //! One session is found by its id alone and its owner compared here, never
 //! in SQL: keyed on the person as well, statistics that have not seen how
@@ -36,9 +37,9 @@ use crate::domain::{
     },
 };
 
-/// How a list read is planned.
+/// How a timed statement is planned.
 #[derive(Clone, Copy)]
-enum ListPlan {
+enum Plan {
     /// For the values given, as Postgres plans a statement's first runs.
     Custom,
     /// From the columns' average selectivity. A person's sessions on a task
@@ -51,13 +52,13 @@ enum ListPlan {
 }
 
 impl PgTimeTrackingRepository {
-    async fn begin_list(
+    async fn begin_timed(
         &self,
-        plan: ListPlan,
+        plan: Plan,
     ) -> Result<Transaction<'static, Postgres>, PgTimeTrackingError> {
         let plan_cache_mode = match plan {
-            ListPlan::Custom => "auto",
-            ListPlan::Generic => "force_generic_plan",
+            Plan::Custom => "auto",
+            Plan::Generic => "force_generic_plan",
         };
         let mut tx = self.pool.begin().await?;
         sqlx::query!(
@@ -162,7 +163,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         after: Option<PlannedSessionCursor>,
     ) -> Result<Vec<PlannedSession>, Self::Err> {
         let limit = i64::from(limit);
-        let mut tx = self.begin_list(ListPlan::Generic).await?;
+        let mut tx = self.begin_timed(Plan::Generic).await?;
         let rows = match after {
             None => {
                 sqlx::query_as!(
@@ -221,7 +222,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         // A session overlapping the span ends after it starts, so it started
         // at most the longest session before the span: the start bounds the
         // index range and the end test runs on the index's included column.
-        let mut tx = self.begin_list(ListPlan::Custom).await?;
+        let mut tx = self.begin_timed(Plan::Custom).await?;
         let rows = sqlx::query_as!(
             SessionRow,
             r#"
@@ -261,7 +262,7 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
         days: DayRange,
         limit: u16,
     ) -> Result<Vec<TimeEntry>, Self::Err> {
-        let mut tx = self.begin_list(ListPlan::Custom).await?;
+        let mut tx = self.begin_timed(Plan::Custom).await?;
         let rows = sqlx::query_as!(
             EntryRow,
             r#"
@@ -434,5 +435,41 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
             entry,
             total_minutes,
         }))
+    }
+
+    #[tracing::instrument(
+        name = "time.release_session_rows",
+        skip(self),
+        fields(released = tracing::field::Empty),
+        err
+    )]
+    async fn release_sessions(
+        &self,
+        task_id: &str,
+        after: DateTime<Utc>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Self::Err> {
+        let mut tx = self.begin_timed(Plan::Custom).await?;
+        let owners = sqlx::query_scalar!(
+            "DELETE FROM time_planned_session WHERE task_id = $1 AND starts_at > $2 RETURNING user_id",
+            task_id,
+            after,
+        )
+        .fetch_all(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        tracing::Span::current().record("released", owners.len());
+        let mut people = owners;
+        people.sort_unstable();
+        people.dedup();
+        people
+            .into_iter()
+            .map(|person| {
+                MacroUserIdStr::parse_from_str(&person)
+                    .map(|person| person.into_owned())
+                    .map_err(|_| {
+                        PgTimeTrackingError::InvalidRow("released session user id".to_owned())
+                    })
+            })
+            .collect()
     }
 }
