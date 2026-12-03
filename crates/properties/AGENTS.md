@@ -73,6 +73,9 @@ events to the `macro.properties` Kafka topic.
   refuses Stage, Owner and Revenue and a team's "Deal Stage" definition
   (`reject_company_deal_field`, for internal callers too), so the values
   companies hold stay as copied until the cleanup release deletes them.
+  Removing an option of or deleting a "Deal Stage" value on anything but a
+  company (a contact that was given one) stays allowed: the cleanup compares
+  only company values.
   `inbound/axum_router/test/crm_contact_access.rs` exercises the HTTP routes
   against real CRM access.
 

@@ -607,6 +607,42 @@ async fn a_team_whose_values_all_sit_in_pipelines_gets_none(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = false)]
+async fn an_amount_in_another_currency_is_not_the_companys_revenue(pool: PgPool) {
+    let team = fixture(&pool, LEGACY_SALES_COPY).await;
+    let euros = company(&pool, team, false).await;
+    revenue(&pool, euros, 100.0).await;
+    migrate_below(&pool, DEAL_COPY).await;
+    let (sales, _) = sales(&pool, team).await;
+    let row = sales_row(&pool, sales, euros).await;
+    let changed = sqlx::query!(
+        r#"UPDATE entity_properties cell
+           SET values = jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array(o.id))
+           FROM crm_pipeline_entities p
+           CROSS JOIN LATERAL jsonb_array_elements(p.commercial_fields -> 'money') pair
+           JOIN database_columns cc ON cc.id::text = pair ->> 'currency'
+           JOIN property_options o ON o.property_definition_id = cc.property_definition_id
+             AND o.string_value = 'EUR'
+           WHERE p.id = $1 AND cell.entity_type = 'DATABASE_ROW' AND cell.entity_id = $2
+             AND cell.property_definition_id = cc.property_definition_id"#,
+        sales,
+        row.to_string()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(changed.rows_affected(), 1);
+
+    migrate(&pool).await.unwrap();
+
+    let copied = copy(&pool, euros).await.unwrap();
+    assert!(copied.copied);
+    assert_ne!(copied.pipeline, sales);
+    let cells = cells(&pool, copied.row).await;
+    assert_eq!(cells["Revenue"], json!({"type": "Number", "value": 100.0}));
+    assert_eq!(cells["Revenue currency"], json!("USD"));
+}
+
+#[sqlx::test(migrations = false)]
 async fn entries_in_trashed_pipelines_do_not_count(pool: PgPool) {
     let team = fixture(&pool, LEGACY_SALES_COPY).await;
     let held = company(&pool, team, false).await;
@@ -969,6 +1005,36 @@ async fn a_rerun_after_the_copy_pipeline_is_trashed_makes_a_new_one(pool: PgPool
     };
     assert_eq!(copy(&pool, first).await.unwrap().pipeline, trashed);
     assert_eq!(copy(&pool, later).await.unwrap().pipeline, fresh);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_rerun_puts_no_dollars_in_a_revenue_without_currency(pool: PgPool) {
+    let team = fixture(&pool, DEAL_COPY).await;
+    let first = company(&pool, team, false).await;
+    stage(&pool, first, StageOption::Lead).await;
+    migrate(&pool).await.unwrap();
+    let [(earlier, _, _)] = deal_pipelines(&pool, team).await[..] else {
+        panic!("one Company deals pipeline");
+    };
+    sqlx::query!(
+        r#"UPDATE crm_pipeline_entities SET commercial_fields = jsonb_set(commercial_fields, '{money}', '[]')
+           WHERE id = $1"#,
+        earlier
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let later = company(&pool, team, false).await;
+    revenue(&pool, later, 40.0).await;
+
+    rerun(&pool).await;
+
+    let later = copy(&pool, later).await.unwrap();
+    assert_ne!(later.pipeline, earlier);
+    assert_eq!(
+        cells(&pool, later.row).await["Revenue currency"],
+        json!("USD")
+    );
 }
 
 #[sqlx::test(migrations = false)]

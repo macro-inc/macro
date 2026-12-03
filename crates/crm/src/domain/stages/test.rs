@@ -389,13 +389,11 @@ async fn invalid_sets_are_rejected() {
     let too_many = (0..=MAX_STAGES)
         .map(|index| new_stage(&format!("Stage {index}")))
         .collect();
-    let id = Uuid::now_v7();
     for stages in [
         vec![],
         vec![new_stage("  ")],
         vec![new_stage(&"x".repeat(MAX_STAGE_LABEL_CHARS + 1))],
         vec![new_stage("Lead"), new_stage("lead")],
-        vec![keep(id, "Lead"), keep(id, "Demo")],
         too_many,
     ] {
         let settings = StubSettings::requiring(CrmPermissionRole::Admin);
@@ -406,6 +404,20 @@ async fn invalid_sets_are_rejected() {
         assert!(matches!(err, CrmError::InvalidRequest(_)));
         assert!(settings.patches().is_empty());
     }
+}
+
+#[tokio::test]
+async fn a_stage_id_named_twice_is_rejected_before_any_write() {
+    let settings = StubSettings::requiring(CrmPermissionRole::Admin).customized(&["Lead"]);
+    let [lead] = settings.stage_ids()[..] else {
+        panic!("expected one stage");
+    };
+    let err = CrmStageServiceImpl::new(settings.clone())
+        .replace_stages(&admin(), vec![keep(lead, "Lead"), keep(lead, "Demo")])
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::InvalidRequest(_)));
+    assert!(settings.patches().is_empty());
 }
 
 #[tokio::test]

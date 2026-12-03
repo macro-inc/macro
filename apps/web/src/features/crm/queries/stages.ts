@@ -23,11 +23,15 @@ export function useCrmDefaultStages(
     () => defaultStagesQueryOptions(deps),
     () => deps.client
   );
+  // With no data, `data` is not read: that read would suspend the whole
+  // settings page instead of letting this section show its own loading.
+  const loaded = () =>
+    query.isPending || query.isLoadingError ? undefined : query.data;
   return {
-    stages: () => query.data?.stages ?? [],
-    isCustomized: () => query.data?.customized ?? false,
-    isLoading: () => query.isLoading,
-    isError: () => query.isError && query.data === undefined,
+    stages: () => loaded()?.stages ?? [],
+    isCustomized: () => loaded()?.customized ?? false,
+    isLoading: () => query.isPending,
+    isError: () => query.isLoadingError,
   };
 }
 

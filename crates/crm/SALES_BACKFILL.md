@@ -38,7 +38,8 @@ are (Company, Stage, Outcome, Owner, Revenue, Revenue currency).
 
 - A company's values count as present when a live entry of a company pipeline
   of its team already holds them (each value the company has: the Stage label,
-  case-insensitively, the Owner and the Revenue amount). Present companies are
+  case-insensitively, the Owner and the Revenue amount, in USD or with no
+  currency set, since company revenue was kept in dollars). Present companies are
   recorded, not copied. Every other company with a value gets one entry. A team
   whose values all sit in pipelines already gets no pipeline.
 - Stage reads as the company record showed it: a customized team's "Deal
@@ -56,7 +57,9 @@ are (Company, Stage, Outcome, Owner, Revenue, Revenue currency).
 - Reruns are safe: the migration copies only companies without a ledger row,
   into the team's live Company deals pipeline (a new one if that was trashed),
   appends any stage label the pipeline lacks, and journals the rows so open
-  editors reload. A team whose pipeline stays locked for five seconds is skipped
+  editors reload. A rerun writes the fields the team names Stage, Owner and
+  Revenue; when that Revenue has no currency field, the team gets a new
+  pipeline instead. A team whose pipeline stays locked for five seconds is skipped
   with a notice and copied by the next run.
 - No table is locked. While the deploy rolls out, code still running can write
   these values: a company that had none is copied by the next run, and a value
@@ -72,7 +75,10 @@ still equals the ledger's `source_values` for that company. It must not delete
 anything the ledger did not copy: hidden companies, companies with nothing to
 copy, and teams skipped on a lock have no ledger row, and a value changed after
 the copy no longer matches. The cleanup either copies those values too or keeps
-them. It drops the ledger and the "Deal Stage" definitions in the same release.
+them. It drops the ledger in the same release, and a team's "Deal Stage"
+definition only once no value remains under it: deleting a definition deletes
+every value it holds, including a hidden company's, a contact's or any other
+item's.
 
 On a 10,000-company team (one transaction, 2 million unrelated property rows)
 the copy takes 5 to 7 s on a busy local Postgres 14, with or without a GIN

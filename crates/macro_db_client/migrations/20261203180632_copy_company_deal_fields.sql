@@ -153,11 +153,13 @@ SELECT v.company_id, v.team_id, v.source_values,
 FROM deal_values v;
 DELETE FROM deal_wanted WHERE stage_label IS NULL AND owner_id IS NULL AND revenue_value IS NULL;
 ALTER TABLE deal_wanted ADD PRIMARY KEY (company_id);
+-- The copy below reads each team's companies once per statement.
+CREATE INDEX ON deal_wanted (team_id);
 ANALYZE deal_wanted;
 
 -- The companies' live entries: rows of the team's live company pipelines
--- whose Company cell names them, with the Stage, Owner and Revenue they hold,
--- each from the first field of that name and type. Each pipeline's Company
+-- whose Company cell names them, with the Stage, Owner and Revenue (in
+-- dollars) they hold, each from the first field of that name and type. Each pipeline's Company
 -- cells are read in one fenced scan of
 -- idx_entity_properties_property_definition_id, so the cost follows the
 -- teams' entries; a probe per company through
@@ -180,7 +182,20 @@ SELECT w.company_id, cells.pipeline_id, r.id AS row_id, r.position,
      WHERE c.table_id = r.table_id AND d.data_type = 'ENTITY'
        AND lower(coalesce(c.display_name, d.display_name)) = 'owner'
      ORDER BY c.position, c.id LIMIT 1) AS owner_id,
-    (SELECT CASE WHEN jsonb_typeof(cell.values -> 'value') = 'number' THEN (cell.values ->> 'value')::numeric END
+    -- Company revenue was kept in dollars: an amount in another currency
+    -- (its pair's currency, USD when unset) is not the company's.
+    (SELECT CASE WHEN jsonb_typeof(cell.values -> 'value') = 'number'
+            AND coalesce((SELECT o.string_value
+                FROM crm_pipeline_entities p
+                CROSS JOIN LATERAL jsonb_array_elements(p.commercial_fields -> 'money') pair
+                JOIN database_columns cc ON cc.id::text = pair ->> 'currency'
+                JOIN entity_properties cur ON cur.entity_type = 'DATABASE_ROW'
+                    AND cur.entity_id = r.id::text AND cur.property_definition_id = cc.property_definition_id
+                JOIN property_options o ON o.property_definition_id = cc.property_definition_id
+                    AND o.id::text = cur.values -> 'value' ->> 0
+                WHERE p.id = cells.pipeline_id AND pair ->> 'amount' = c.id::text
+                LIMIT 1), 'USD') = 'USD'
+        THEN (cell.values ->> 'value')::numeric END
      FROM database_columns c JOIN property_definitions d ON d.id = c.property_definition_id
      JOIN entity_properties cell ON cell.entity_type = 'DATABASE_ROW' AND cell.entity_id = r.id::text
          AND cell.property_definition_id = d.id
@@ -299,8 +314,12 @@ BEGIN
                 FROM crm_pipeline_entities p, jsonb_array_elements(p.commercial_fields -> 'money') pair
                 WHERE p.id = v_pipeline AND pair ->> 'amount' = v_revenue::text;
             END IF;
+            -- Fields are the ones the team names Stage, Owner and Revenue, as
+            -- for entries already holding the values; an earlier pipeline
+            -- whose Revenue has no currency field takes no dollars, and the
+            -- team gets a new one.
             v_appending := v_pipeline IS NOT NULL AND v_stage IS NOT NULL
-                AND v_owner IS NOT NULL AND v_revenue IS NOT NULL;
+                AND v_owner IS NOT NULL AND v_revenue IS NOT NULL AND v_currency IS NOT NULL;
 
             IF v_appending THEN
                 -- Row writers serialize on the table row; take it after the pipeline, as they do.

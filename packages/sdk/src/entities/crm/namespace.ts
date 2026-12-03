@@ -99,7 +99,8 @@ export class CrmNamespace {
   }
 
   /**
-   * Resolve a CRM contact by email in the caller's current team, if present.
+   * Resolve a CRM contact by email, if present. Looks in the caller's
+   * current team.
    *
    * @readonly
    */
@@ -127,9 +128,9 @@ export class CrmNamespace {
   }
 
   /**
-   * Search the caller's team's CRM contacts by email or name, most recently
-   * interacted first. Matches contain `query`, case-insensitive; an empty
-   * query lists the most recent contacts.
+   * Search CRM contacts by email or name, most recently interacted first.
+   * Searches the caller's current team; matches contain `query`,
+   * case-insensitive, and an empty query lists the most recent contacts.
    *
    * @param opts.limit Maximum contacts to return (1-500, default 20).
    *
@@ -177,7 +178,8 @@ export class CrmNamespace {
   }
 
   /**
-   * The domains the caller's current team keeps out of email sync.
+   * The domains the team keeps out of email sync. The team is the caller's
+   * current team.
    *
    * @readonly
    */
@@ -226,7 +228,8 @@ export class CrmNamespace {
   }
 
   /**
-   * Partially update the caller's current team's CRM settings.
+   * Partially update the team's CRM settings. The team is the caller's
+   * current team.
    *
    * @write
    * @idempotent
@@ -240,9 +243,10 @@ export class CrmNamespace {
   }
 
   /**
-   * The stages the caller's current team's new pipelines start with: the
-   * team's own once customized, otherwise Macro's. Existing pipelines keep
-   * their own stages; change those with the pipeline's `edit`.
+   * The default stages for new pipelines. They are the stages the caller's
+   * current team's new pipelines start with: the team's own once customized,
+   * otherwise Macro's. Existing pipelines keep their own stages; change those
+   * with the pipeline's `edit`.
    *
    * @readonly
    */
@@ -251,8 +255,9 @@ export class CrmNamespace {
   }
 
   /**
-   * Replace the stages the caller's current team's new pipelines start with,
-   * in pipeline order. No existing pipeline or company changes.
+   * Replace the default stages for new pipelines. Takes the stages the
+   * caller's current team's new pipelines start with, in pipeline order; no
+   * existing pipeline or company changes.
    *
    * @destructive
    * @idempotent
@@ -262,8 +267,9 @@ export class CrmNamespace {
   }
 
   /**
-   * Start the caller's current team's new pipelines with Macro's default
-   * stages again. No existing pipeline or company changes.
+   * Reset the default stages for new pipelines. The caller's current team's
+   * new pipelines start with Macro's stages again; no existing pipeline or
+   * company changes.
    *
    * @destructive
    * @idempotent

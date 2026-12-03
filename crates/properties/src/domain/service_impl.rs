@@ -370,7 +370,9 @@ where
     }
 
     /// [`reject_company_deal_field`] on a path that has not loaded the
-    /// definition; only a company's values can hold one.
+    /// definition, for company values only: the cleanup compares only those
+    /// with what the copy read, so removing another item's "Deal Stage"
+    /// value stays allowed without a definition read on every removal.
     async fn reject_company_deal_value(
         &self,
         property_definition_id: Uuid,
