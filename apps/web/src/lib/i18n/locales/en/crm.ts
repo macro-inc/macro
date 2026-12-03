@@ -110,7 +110,8 @@ export default {
   policyCountRetained: 'Still shared',
   policyCountDenied: 'Kept private by exclusions',
   policyHistoryTitle: 'Sharing history',
-  policyHistoryDescription: 'Changes made by you and agents acting for you.',
+  policyHistoryDescription:
+    'Changes made by you, by agents acting for you, and by merges.',
   policyHistoryRecent: 'Recent changes',
   policyHistoryEmpty: 'No changes yet.',
   policyHistoryOlder: 'Load older changes',
