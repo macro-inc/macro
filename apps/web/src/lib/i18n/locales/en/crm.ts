@@ -110,7 +110,8 @@ export default {
   policyCountRetained: 'Still shared',
   policyCountDenied: 'Kept private by exclusions',
   policyHistoryTitle: 'Sharing history',
-  policyHistoryDescription: 'Changes made by you and agents acting for you.',
+  policyHistoryDescription:
+    'Changes made by you, by agents acting for you, and by merges.',
   policyHistoryRecent: 'Recent changes',
   policyHistoryEmpty: 'No changes yet.',
   policyHistoryOlder: 'Load older changes',
@@ -463,6 +464,9 @@ export default {
     'Merging these companies merges the people who share an address too, but some of them can’t be merged yet.',
   mergePeopleGroupArchived:
     'Restore {{names}} to merge them with these companies.',
+  mergeRestorePeople: 'Restore',
+  mergeRestorePeopleLabel: 'Restore {{names}}',
+  mergeRestoreFailed: 'Couldn’t restore {{names}}. Try again.',
   mergePeopleGroupTooMany: {
     other:
       '{{count}} people share {{address}}, more than one merge takes ({{max}}).',
