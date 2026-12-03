@@ -377,3 +377,59 @@ test('a person without a calendar sees the same prompt on Availability and Booki
     page.getByText('Connect calendar selected (preview only)')
   ).toBeVisible();
 });
+
+test.describe('a German browser', () => {
+  test.use({ locale: 'de-DE' });
+
+  test('books in German, with German dates and times', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Public booking page' }).click();
+    await expect(page.getByText('Termin finden')).toBeVisible();
+    await expect(page.getByText('30 Minuten · Macro-Anruf')).toBeVisible();
+
+    await page
+      .getByRole('button', { name: /30 minute meeting/ })
+      .first()
+      .click();
+    await expect(
+      page.getByRole('heading', { name: 'Datum & Uhrzeit wählen' })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Nächster Monat' }).click();
+    await page.getByRole('button', { name: /, 15\. \S+ \d{4}$/ }).click();
+    await page.getByRole('button', { name: /^14:00$/ }).click();
+    await page.getByLabel('Name').fill('Grace Hopper');
+    await page.getByLabel('E-Mail-Adresse').fill('grace@example.com');
+    await capture(page, 'details-german');
+    await page.getByRole('button', { name: 'Buchung bestätigen' }).click();
+
+    await expect(
+      page.getByRole('heading', { name: 'Ihr Termin ist gebucht' })
+    ).toBeVisible();
+    await expect(page.getByText(/, 15\. \S+ \d{4} um 14:00$/)).toBeVisible();
+    await page.getByRole('button', { name: 'Verschieben' }).click();
+    await expect(
+      page.getByRole('heading', { name: 'Neue Zeit wählen' })
+    ).toBeVisible();
+    await capture(page, 'receipt-german');
+  });
+});
+
+test.describe('a browser in a language Macro does not offer', () => {
+  test.use({ locale: 'sw-KE' });
+
+  test('books in English, with English dates and times', async ({ page }) => {
+    await page.goto(fixture);
+    await page.getByRole('button', { name: 'Public booking page' }).click();
+    await expect(page.getByText('Find a time to connect')).toBeVisible();
+    await page
+      .getByRole('button', { name: /30 minute meeting/ })
+      .first()
+      .click();
+    await page.getByRole('button', { name: 'Next month' }).click();
+    await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+    await expect(
+      page.getByRole('button', { name: /^2:00\sPM$/ })
+    ).toBeVisible();
+  });
+});
