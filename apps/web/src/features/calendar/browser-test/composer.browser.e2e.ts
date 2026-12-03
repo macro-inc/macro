@@ -1,4 +1,10 @@
-import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  expect,
+  type Locator,
+  type Page,
+  type Request,
+  test,
+} from '@playwright/test';
 import {
   answerCalendar,
   designReview,
@@ -6,6 +12,10 @@ import {
   planning,
   weeklyReview,
 } from './calendar-routes';
+import {
+  calendarOccurrencesAnswer,
+  isCalendarOccurrencesRead,
+} from './graphql-occurrences';
 import { openFixture } from './serve-from-node';
 
 /** Opens the weekly review, noon to one on a Wednesday, in the composer. */
@@ -418,4 +428,94 @@ test.describe('a click on empty grid time with a composer menu open', () => {
       await expect(created).toHaveCount(1);
     });
   }
+});
+
+/** The viewer's only inbox, connected moments ago, with calendar access. */
+const newInbox = () => ({
+  id: 'link-1',
+  macro_id: 'fixture-viewer',
+  fusionauth_user_id: 'fixture-viewer',
+  email_address: 'viewer@example.com',
+  provider: 'OUTLOOK',
+  is_primary: true,
+  is_sync_active: true,
+  needs_reauth: false,
+  needs_calendar_permission: false,
+  calendar_disabled: false,
+  has_calendar_data: false,
+  sync_status: 'SYNCING',
+  settings: {},
+  created_at: '2030-01-01T00:00:00Z',
+  updated_at: '2030-01-01T00:00:00Z',
+});
+
+/** The one-occurrence read the app samples a calendar's import state with. */
+const isImportSample = (request: Request) =>
+  isCalendarOccurrencesRead(request) &&
+  (request.postDataJSON() as { variables?: { input?: { first?: number } } })
+    .variables?.input?.first === 1;
+
+test.describe('a new event started before the first calendar arrives', () => {
+  // Class web-cal-first-sync: when this fails, a new event started right
+  // after an inbox connects, before its first writable calendar is
+  // imported, offers Choose calendar over an empty list and a Create event
+  // button that cannot save, instead of waiting for the calendar with the
+  // draft kept.
+  test('waits for the calendar, then creates with the draft kept', async ({
+    page,
+  }) => {
+    const calendars: unknown[] = [];
+    await answerCalendar(page, { events: [], calendars });
+    await page.route('**/email/links', (route) =>
+      route.fulfill({ json: { links: [newInbox()] } })
+    );
+    let importing = true;
+    await page.route('**/dss/items/soup/graphql', (route) => {
+      if (!importing || !isImportSample(route.request()))
+        return route.fallback();
+      const answer = calendarOccurrencesAnswer([]);
+      answer.data.user.calendarOccurrences.syncStatus = 'SYNCING';
+      return route.fulfill({ json: answer });
+    });
+    const creates: string[] = [];
+    page.on('request', (request) => {
+      if (
+        request.method() === 'POST' &&
+        new URL(request.url()).pathname.endsWith('/calendar/events')
+      )
+        creates.push(request.url());
+    });
+
+    await openFixture(page, '/composer.html?grid');
+    const slot = await emptyTime(page);
+    await page.mouse.click(slot.x, slot.y);
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    const title = composer.getByLabel('Title');
+    await title.fill('Offsite');
+    const syncing = composer
+      .getByRole('status')
+      .filter({ hasText: 'Syncing your calendar…' });
+    await expect(syncing).toBeVisible();
+    await expect(
+      composer.getByRole('button', { name: 'Create event' })
+    ).toHaveCount(0);
+    await expect(composer.getByText('Choose calendar')).toHaveCount(0);
+    await title.press('Enter');
+
+    // The calendar list answers with what `calendars` holds at each read.
+    importing = false;
+    calendars.push(outlookCalendar());
+    await page.evaluate(() =>
+      window.calendarFixture.refreshCalendar({
+        event: 'synced',
+        link_id: 'link-1',
+      })
+    );
+    await expect(
+      composer.getByRole('button', { name: 'Create event' })
+    ).toBeVisible();
+    await expect(syncing).toHaveCount(0);
+    await expect(title).toHaveValue('Offsite');
+    expect(creates).toEqual([]);
+  });
 });
