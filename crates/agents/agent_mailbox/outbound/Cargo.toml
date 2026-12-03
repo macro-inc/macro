@@ -12,7 +12,7 @@ agent_mailbox_core = { workspace = true, default-features = false, features = ["
 chrono = { workspace = true, features = ["serde"] }
 computer_wake_client = { workspace = true }
 http = { workspace = true }
-macro_service_urls = { workspace = true }
+service_urls = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 reqwest = { workspace = true }

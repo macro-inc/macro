@@ -22,7 +22,7 @@ use agent_git_outbound::pg_repo_repository::PgRepoRepository;
 use agent_git_outbound::push_rate_limiter::PgPushRateLimiter;
 use agent_git_outbound::repo_directories::RepoDirectories;
 use agent_git_outbound::team_admins::TeamRepositoryAdmins;
-use agent_git_service_url::AgentGitServiceUrl;
+use service_urls::AgentGitServiceUrl;
 use axum::Router;
 use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use sqlx::PgPool;

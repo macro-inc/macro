@@ -24,7 +24,7 @@ wire types, which the harness uses as they are.
 
 ## Boundaries
 
-- Depends on: `agent_harness_service_url` (`AgentHarnessServiceUrl`), `macro_auth`
+- Depends on: `service_urls` (`AgentHarnessServiceUrl`), `macro_auth`
   (the internal key header), `macro_tower_layers` (trace headers).
 - Used by: agent_harness_service (wire types), the email service's mailbox
   wakes.

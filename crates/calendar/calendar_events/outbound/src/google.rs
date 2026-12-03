@@ -3,10 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use chrono::{DateTime, NaiveDate, Utc};
-use google_calendar_api_url::GoogleCalendarApiUrl;
 use reqwest::{Client, RequestBuilder, StatusCode};
 use rootcause::Report;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use service_urls::GoogleCalendarApiUrl;
 use uuid::Uuid;
 
 mod import;

@@ -81,8 +81,7 @@ utoipa-swagger-ui = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 
-connection_gateway_url = { workspace = true }
-notification_service_url = { workspace = true }
+service_urls = { workspace = true }
 attention_feed_core = {workspace = true, features = ["inbound"], default-features = false}
 attention_feed_inbound = {workspace = true, features = ["inbound"], default-features = false}
 attention_feed_outbound = {workspace = true, features = ["inbound"], default-features = false}

@@ -395,7 +395,7 @@ resumes the same way.
 
 The internal routes are behind the gateway: `https://dev-gateway.macro.com/search-processing`
 on dev and `https://gateway.macro.com/search-processing` in production
-(`SearchProcessingServiceUrl` in `crates/service_urls/macro_service_urls`). They take the
+(`SearchProcessingServiceUrl` in `crates/service_urls/service_urls`). They take the
 service's `INTERNAL_API_KEY`, which `doppler run` hands to curl without printing
 it:
 

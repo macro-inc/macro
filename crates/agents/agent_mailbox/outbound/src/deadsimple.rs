@@ -79,8 +79,8 @@ pub struct MailboxOwner {
 impl MailboxOwner {
     /// Mailboxes `environment` makes.
     #[must_use]
-    pub fn of(environment: macro_service_urls::macro_env::Environment) -> Self {
-        use macro_service_urls::macro_env::Environment;
+    pub fn of(environment: service_urls::macro_env::Environment) -> Self {
+        use service_urls::macro_env::Environment;
         let environment = match environment {
             Environment::Production => "prod",
             Environment::Develop => "dev",
@@ -114,7 +114,7 @@ pub const OWNER_TAG_PREFIX: &str = "macro-env:";
 pub struct DeadSimpleClientError(#[from] reqwest::Error);
 
 impl DeadSimple {
-    /// An adapter for `base_url` (from `macro_service_urls::DeadSimpleApiUrl`)
+    /// An adapter for `base_url` (from `service_urls::DeadSimpleApiUrl`)
     /// that tags every mailbox it makes as `owner`'s.
     pub fn new(
         base_url: &str,
@@ -137,12 +137,8 @@ impl DeadSimple {
     pub fn vendor_mode(base_url: &str) -> VendorMode {
         // Compared as origins, so `https://api.deadsimple.email:443` is the
         // real API too.
-        let origin = |url: &str| {
-            macro_service_urls::Url::parse(url)
-                .ok()
-                .map(|url| url.origin())
-        };
-        let real = origin(macro_service_urls::DeadSimpleApiUrl::PROD);
+        let origin = |url: &str| service_urls::Url::parse(url).ok().map(|url| url.origin());
+        let real = origin(service_urls::DeadSimpleApiUrl::PROD);
         if real.is_some() && origin(base_url) == real {
             VendorMode::Live
         } else {

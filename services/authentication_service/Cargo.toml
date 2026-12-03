@@ -144,17 +144,7 @@ zeroize = { workspace = true }
 doppler-config = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 datastore_env_vars = { workspace = true }
-agent_harness_service_url = { workspace = true }
-app_service_url = { workspace = true }
-connection_gateway_url = { workspace = true }
-document_storage_service_url = { workspace = true }
-email_service_url = { workspace = true }
-scheduled_action_service_url = { workspace = true }
-static_file_public_url = { workspace = true }
-static_file_service_url = { workspace = true }
-document_cognition_service_url = { workspace = true }
-agent_git_service_url = { workspace = true }
-google_oauth_authorization_url = { workspace = true }
+service_urls = { workspace = true }
 team_id = { workspace = true }
 passwords_core = {workspace = true, default-features = false}
 passwords_outbound = {workspace = true, default-features = false}

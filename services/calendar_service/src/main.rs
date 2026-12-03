@@ -3,8 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
-use app_service_url::AppServiceUrl;
-use auth_service_url::AuthServiceUrl;
+use service_urls::{AppServiceUrl, AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl};
 use calendar_events_outbound::gateway_refresh::GatewayCalendarRefresh;
 use {calendar_events_core::mutations::CalendarMutationServiceImpl, calendar_events_core::service::CalendarService, calendar_events_outbound::google::GoogleCalendarClient, calendar_events_outbound::pg::PgCalendarRepository};
 use calendar_service::api::context::{ApiContext, AuthorizationService};
@@ -15,8 +14,6 @@ use calendar_service::calendar_ratelimit::CalendarRateLimiter;
 use calendar_service::calendar_reauth::LinkManagerReauthNotifier;
 use calendar_service::calendar_tokens::CalendarTokenProviderAdapter;
 use calendar_service::config::{Config, calendar_watch_config};
-use connection_gateway_url::ConnectionGatewayUrl;
-use document_storage_service_url::DocumentStorageServiceUrl;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use macro_entrypoint::MacroEntrypoint;

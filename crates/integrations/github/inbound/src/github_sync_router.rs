@@ -10,7 +10,7 @@ mod test;
 
 use std::sync::Arc;
 
-use app_service_url::AppServiceUrl;
+use service_urls::AppServiceUrl;
 use axum::{
     Router,
     extract::{FromRef, FromRequest, Query, Request, State},

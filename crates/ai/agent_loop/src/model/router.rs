@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use ai_toolset::RequestContext;
 use {ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use futures::StreamExt;
-use google_generative_ai_api_url::GoogleGenerativeAiApiUrl;
+use service_urls::GoogleGenerativeAiApiUrl;
 use macro_env_var::env_var;
 use rig_agent::agent::{Agent, AgentBuilder, MultiTurnStreamItem};
 use rig_agent::streaming::StreamingPrompt;

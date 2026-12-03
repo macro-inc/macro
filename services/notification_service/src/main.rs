@@ -17,7 +17,7 @@ use ::notification_outbound::websocket::{ConnectionGatewayClient, WebSocketGatew
 use ::rate_limit_core::RateLimitServiceImpl;
 use anyhow::Context;
 use config::Config;
-use connection_gateway_url::ConnectionGatewayUrl;
+use service_urls::ConnectionGatewayUrl;
 use email_formatting::EmailDigestNotification;
 use hmac::{Hmac, Mac};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
@@ -237,7 +237,7 @@ pub async fn main() -> anyhow::Result<()> {
             crate::env::SENDER_ADDRESS.clone(),
             config.ses_configuration_set.value().map(str::to_owned),
         ),
-        notification_service_url::NotificationServiceUrl::new_for_environment(config.environment)?
+        service_urls::NotificationServiceUrl::new_for_environment(config.environment)?
             .parse_url()?,
         hmac_key.clone(),
     );

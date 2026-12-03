@@ -8,8 +8,7 @@ publish = false
 agent_mailbox_inbound = {workspace = true}
 agent_mailbox_outbound = {workspace = true}
 clap = {workspace = true, features = ["derive", "env"]}
-dead_simple_api_url = {workspace = true}
-email_service_url = {workspace = true}
+service_urls = { workspace = true }
 macro_env = {workspace = true}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}
 tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}

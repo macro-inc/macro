@@ -161,7 +161,7 @@ pub fn connect_config(customer_key: Option<&str>) -> anyhow::Result<Option<Conne
         return Ok(None);
     };
     Ok(Some(ConnectConfig {
-        api_url: connect_api_url::ConnectApiUrl::new()?.to_string(),
+        api_url: service_urls::ConnectApiUrl::new()?.to_string(),
         customer_key: customer_key.to_owned(),
         callback_url: connect_callback_url()?,
     }))
@@ -169,7 +169,7 @@ pub fn connect_config(customer_key: Option<&str>) -> anyhow::Result<Option<Conne
 
 /// Where Macro Connect sends the browser after consent.
 fn connect_callback_url() -> anyhow::Result<url::Url> {
-    let public_url = cognition_public_url::CognitionPublicUrl::new()?;
+    let public_url = service_urls::CognitionPublicUrl::new()?;
     url::Url::parse(&format!(
         "{}/pipedream/mcp/connect/callback",
         public_url.as_str().trim_end_matches('/')
@@ -180,7 +180,7 @@ fn connect_callback_url() -> anyhow::Result<url::Url> {
 /// The OAuth client Macro signs in to users' MCP servers as: its metadata
 /// document and callback are served by cognition's public origin.
 pub fn mcp_oauth_client() -> anyhow::Result<OAuthClientMetadata> {
-    let public_url = cognition_public_url::CognitionPublicUrl::new()?;
+    let public_url = service_urls::CognitionPublicUrl::new()?;
     let public_url = public_url.as_str().trim_end_matches('/');
     Ok(OAuthClientMetadata::new(
         format!("{public_url}/mcp/servers/auth/client-metadata"),
@@ -190,7 +190,7 @@ pub fn mcp_oauth_client() -> anyhow::Result<OAuthClientMetadata> {
 
 /// The web app's origin, where a user links GitHub.
 pub fn app_origin() -> anyhow::Result<url::Url> {
-    let origin = app_service_url::AppServiceUrl::new()?;
+    let origin = service_urls::AppServiceUrl::new()?;
     url::Url::parse(origin.as_str()).context("the app origin is not a URL")
 }
 

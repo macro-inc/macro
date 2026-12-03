@@ -30,8 +30,8 @@ contacts, watch) behind a single public facade; most modules are
 
 ## Boundaries
 
-- Depends on: `email_types` (response/request types), `gmail_api_url`,
-  `google_oauth_certs_url`, `google_people_api_url`.
+- Depends on: `email_types` for request and response types and `service_urls`
+  for the Gmail API, Google OAuth certificates, and Google People API endpoints.
 - Used by: `email_service`, `email_api_client_outbound`.
 
 ## Recipes

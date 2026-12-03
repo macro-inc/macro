@@ -18,10 +18,7 @@ connection_gateway = []
 default = ["connection_gateway"]
 
 [dependencies]
-document_storage_service_url = { workspace = true }
-connection_gateway_url = { workspace = true }
-auth_service_url = { workspace = true }
-app_service_url = { workspace = true }
+service_urls = { workspace = true }
 email_api_client_core = { workspace = true, features = ["ports"] }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook", "microsoft-gate"] }
 anyhow = { workspace = true }

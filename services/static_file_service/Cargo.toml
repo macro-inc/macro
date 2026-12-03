@@ -55,7 +55,7 @@ utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true, features = ["axum"] }
 uuid.workspace = true
 
-static_file_public_url = { workspace = true }
+service_urls = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 agent_correlation_inbound = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}

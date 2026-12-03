@@ -30,8 +30,7 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tracing = { workspace = true }
 urlencoding = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-lexical_service_url = { workspace = true }
-sync_service_url = { workspace = true }
+service_urls = { workspace = true }
 bots_outbound = {workspace = true, features = ["outbound"], default-features = false}
 entity_registry_core = {workspace = true, default-features = false}
 documents_core = {workspace = true, features = ["outbound", "ports"], default-features = false}

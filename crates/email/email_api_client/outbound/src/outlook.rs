@@ -17,8 +17,8 @@ mod test;
 
 use std::time::Duration;
 
-use microsoft_graph_url::MicrosoftGraphUrl;
 use reqwest::Client;
+use service_urls::MicrosoftGraphUrl;
 use url::Url;
 
 use email_api_client_core::models::EmailApiError;

@@ -10,7 +10,7 @@ path = "src/bin/brain_migrations.rs"
 [dependencies]
 agent_git_core = {workspace = true, features = ["client", "inbound", "outbound"]}
 agent_git_outbound = {workspace = true, features = ["client", "inbound"]}
-agent_git_service_url = {workspace = true}
+service_urls = { workspace = true }
 clap = {workspace = true, features = ["derive"]}
 macro_user_id = {workspace = true}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}

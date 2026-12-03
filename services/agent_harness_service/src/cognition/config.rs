@@ -1,4 +1,4 @@
-use ai_editing_worker_url::AiEditingWorkerUrl;
+use service_urls::AiEditingWorkerUrl;
 use anyhow::Context;
 use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;

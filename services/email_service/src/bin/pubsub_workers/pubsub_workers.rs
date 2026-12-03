@@ -1,9 +1,7 @@
 #![recursion_limit = "256"]
 use anyhow::Context;
-use auth_service_url::AuthServiceUrl;
-use connection_gateway_url::ConnectionGatewayUrl;
+use service_urls::{AuthServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl};
 use document_storage_service_client::DocumentStorageServiceClient;
-use document_storage_service_url::DocumentStorageServiceUrl;
 use email_api_client_outbound::GmailApiClientRepository;
 use email_service::composition::workers::CrmMetadataResolver;
 use email_service::config::Config;
@@ -20,7 +18,7 @@ use notification_outbound::queue::SqsQueue;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
-use static_file_service_url::StaticFileServiceUrl;
+use service_urls::StaticFileServiceUrl;
 use std::sync::Arc;
 use std::time::Duration;
 use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
@@ -466,7 +464,7 @@ async fn main() -> anyhow::Result<()> {
             email_core::mailbox::watches::MailboxWatchService::new(
                 mailbox_repository.clone(),
                 email_service::outbound::email_api::ProviderMailboxGateway(outlook_api.clone()),
-                email_service_url::EmailServiceUrl::new_for_environment(env)?.to_string(),
+                service_urls::EmailServiceUrl::new_for_environment(env)?.to_string(),
             ),
             worker_cancellation_token.clone(),
         ));

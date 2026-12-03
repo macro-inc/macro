@@ -38,7 +38,7 @@ pub struct AuthServiceEmailCodes {
 
 impl AuthServiceEmailCodes {
     /// Creates a provider calling the authentication service at
-    /// `auth_service_url`. `redirect_uri` fills the endpoint's required field;
+    /// `service_urls::AuthServiceUrl`. `redirect_uri` fills the endpoint's required field;
     /// redeeming with redirects disabled never sends a browser there.
     pub fn new(auth_service_url: &str, redirect_uri: String) -> anyhow::Result<Self> {
         let client = reqwest::Client::builder()

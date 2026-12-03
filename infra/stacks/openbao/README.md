@@ -429,6 +429,6 @@ environment alike:
   (`jwt_validation_pubkeys` takes a list), so rotation needs no outage.
 - **Account:** CloudTrail alarms on `Sign` volume and on any other caller of
   the JWT signing key.
-- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `macro_service_urls` entry.
+- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `service_urls` entry.
 - **Monitoring:** telemetry to Grafana/Datadog; node certificate expiry; seal, leader, and Raft-commit
   alerts; audit logs retained in immutable storage.

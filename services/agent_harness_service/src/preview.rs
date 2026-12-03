@@ -11,7 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use config::Config;
-use connection_gateway_url::ConnectionGatewayUrl;
+use service_urls::ConnectionGatewayUrl;
 use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgBotAuthorizationRepo, macro_authorization_outbound::PgBotAuthorizer, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use std::{sync::Arc, time::Duration};
 use tokio::net::TcpListener;
@@ -23,8 +23,8 @@ pub async fn build(
     shutdown: tokio_util::sync::CancellationToken,
     tasks: tokio_util::task::TaskTracker,
 ) -> Result<Router, rootcause::Report> {
-    let app_url = app_service_url::AppServiceUrl::new()?;
-    let control_url = preview_gateway_url::PreviewGatewayUrl::new()?;
+    let app_url = service_urls::AppServiceUrl::new()?;
+    let control_url = service_urls::PreviewGatewayUrl::new()?;
     let mut allowed_hosts = Vec::new();
     let mut control_urls = vec![control_url.parse_url()?];
     if matches!(config.environment, macro_env::Environment::Local) {

@@ -30,7 +30,7 @@ hex = { workspace = true }
 firecracker_host_api = { workspace = true }
 lazy-regex = { workspace = true }
 macro_env_var = { workspace = true }
-service_url = { workspace = true }
+service_urls = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }

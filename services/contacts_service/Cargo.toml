@@ -50,7 +50,7 @@ macro_user_id = { workspace = true }
 macro_config = { workspace = true }
 datastore_env_vars = { workspace = true }
 doppler-config = { workspace = true }
-connection_gateway_url = { workspace = true }
+service_urls = { workspace = true }
 agent_correlation_inbound = {workspace = true, default-features = false}
 agent_correlation_outbound = {workspace = true, default-features = false}
 contacts_core = {workspace = true}

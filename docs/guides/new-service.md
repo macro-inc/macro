@@ -108,9 +108,8 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
 
 ## 5. Service discovery
 
-- Add a crate for the URL in `crates/service_urls/` with `local`,
-  `dev`, and `prod` values; that directory's `AGENTS.md` has the steps. Callers
-  depend on that crate.
+- Add a type for the URL in [`service_urls`](../../crates/service_urls/service_urls/AGENTS.md)
+  with `local`, `dev`, and `prod` defaults. Callers depend on `service_urls`.
 - Add the in-network override in `local_env.rs`:
   `OVERRIDE_<NAME>_URL = http://<compose-alias>:8080`. The `local` default is a host
   port, which inside Docker points back at the caller.

@@ -5,13 +5,13 @@ publish = false
 version = "0.1.0"
 
 [features]
-outbound = ["dep:channels_core", "dep:entity_access_core", "dep:app_service_url", "dep:messages_core"]
+outbound = ["dep:channels_core", "dep:entity_access_core", "dep:service_urls", "dep:messages_core"]
 postgres = ["dep:sqlx"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 account_manager_core = { workspace = true, default-features = false }
-app_service_url = { workspace = true, optional = true }
+service_urls = { workspace = true, optional = true }
 chrono = { workspace = true, features = ["serde"] }
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }

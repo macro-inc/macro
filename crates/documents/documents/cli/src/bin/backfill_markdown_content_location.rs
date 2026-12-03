@@ -11,11 +11,10 @@ use documents_outbound::markdown_init::LexicalSyncMarkdownInitializer;
 use documents_outbound::pg_document_repo::PgMarkdownBackfillRepo;
 use documents_outbound::s3_markdown_source::S3MarkdownObjectReader;
 use lexical_client::LexicalClient;
-use lexical_service_url::LexicalServiceUrl;
+use service_urls::{LexicalServiceUrl, SyncServiceUrl};
 use macro_env_var::env_vars;
 use sqlx::postgres::PgPoolOptions;
 use sync_service_client::SyncServiceClient;
-use sync_service_url::SyncServiceUrl;
 
 env_vars! {
     struct DatabaseUrl;

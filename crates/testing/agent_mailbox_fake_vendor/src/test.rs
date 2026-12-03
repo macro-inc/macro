@@ -16,7 +16,7 @@ async fn adapter_against(vendor: FakeVendor) -> (DeadSimple, String) {
     let adapter = DeadSimple::new(
         &base_url,
         ApiKey::new(ADMIN_KEY.to_owned()),
-        MailboxOwner::of(macro_service_urls::macro_env::Environment::Local),
+        MailboxOwner::of(service_urls::macro_env::Environment::Local),
     )
     .unwrap();
     (adapter, base_url)

@@ -47,7 +47,7 @@ link flow, following the hexagonal architecture pattern.
 ## Boundaries
 
 - Depends on: `github_pull_requests` (ports/schema), `foreign_entity`,
-  `documents_core` (sync models/ports), `fusionauth`, `connection_gateway_client`, `app_service_url`,
+  `documents_core` (sync models/ports), `fusionauth`, `connection_gateway_client`, `service_urls`,
   `notification_core` and `github_pr_notification_types`.
 - The composition facade retains the existing normal `documents[ports]`
   request under `sync`; moving the core edge must not silently remove its

@@ -1,5 +1,5 @@
 use super::macro_mcp_endpoint;
-use mcp_service_url::McpServiceUrl;
+use service_urls::McpServiceUrl;
 
 #[test]
 fn macro_mcp_endpoint_preserves_the_gateway_prefix() {

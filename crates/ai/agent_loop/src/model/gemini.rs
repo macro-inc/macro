@@ -88,7 +88,7 @@ pub(super) fn gemini_4_client<H: HttpClientExt + Clone + 'static>(
     use super::metering_http::MeteredHttpClient;
 
     // The shared Gemini override may point at a local emulator.
-    let base_url = google_generative_ai_api_url::GoogleGenerativeAiApiUrl::dev();
+    let base_url = service_urls::GoogleGenerativeAiApiUrl::dev();
     let mut transport =
         MeteredHttpClient::new(http, "google", WireProtocol::Gemini).with_gemini_4_key(key, models);
     if let Some(replay) = replay {
@@ -112,7 +112,7 @@ pub(super) fn authorize_gemini_4_request<T>(
         return None;
     }
     let uri = request.uri();
-    let origin = google_generative_ai_api_url::GoogleGenerativeAiApiUrl::dev();
+    let origin = service_urls::GoogleGenerativeAiApiUrl::dev();
     let authority = origin.as_str().strip_prefix("https://")?;
     if uri.scheme_str() != Some("https") || uri.authority()?.as_str() != authority {
         return None;

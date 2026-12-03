@@ -17,10 +17,10 @@ use email_api_client_outbound::OutlookApiClientRepository;
 use email_core::mailbox::live_pass::LiveImportPass;
 use email_core::mailbox::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use microsoft_graph_url::MicrosoftGraphUrl;
 use outlook_emulator::{
     Fault, FaultError, MessageChange, NewMessage, OutlookEmulator, Route, Seed,
 };
+use service_urls::MicrosoftGraphUrl;
 use sqlx::PgPool;
 use uuid::Uuid;
 

@@ -11,25 +11,24 @@ use crate::cognition::{
 };
 use agent_tools::{NoOpCallRtcClient, NoOpConnectionService, NoOpNotificationIngress};
 use anyhow::Context;
-use app_service_url::AppServiceUrl;
-use auth_service_url::AuthServiceUrl;
+use service_urls::{
+    AppServiceUrl, AuthServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
+    DocumentStorageServiceUrl, EmailServiceUrl, LexicalServiceUrl, StaticFileServiceUrl,
+    SyncServiceUrl,
+};
 use bots_outbound::pg_bots_repo::PgBotsRepo;
-use calendar_service_url::CalendarServiceUrl;
 use {call_core::service::CallRecordQueryServiceImpl, call_core::service::CallServiceImpl};
 use call_inbound::toolset::CallToolContext;
 use call_outbound::pg_call_repo::PgCallRepo;
 use call_outbound::s3_recording_storage::S3RecordingStorage;
 use channels_core::list_service::ChannelListServiceImpl;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
-use connection_gateway_url::ConnectionGatewayUrl;
 use document_storage_service_client::DocumentStorageServiceClient;
-use document_storage_service_url::DocumentStorageServiceUrl;
 use {documents_core::models::CloudFrontConfig, documents_core::service::DocumentServiceImpl, documents_inbound::toolset::DocumentToolContext, documents_outbound::pg_document_repo::PgDocumentRepo, documents_outbound::s3_upload_url::S3UploadUrlAdapter};
 use email_core::ports::ReadonlyEmailPreviewAdapter;
 use email_core::service::EmailServiceImpl;
 use email_outbound::EmailPgRepo;
 use email_service_client::{EmailServiceClient, EmailServiceClientExternal};
-use email_service_url::EmailServiceUrl;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
@@ -38,7 +37,6 @@ use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_outb
 use frecency_core::services::FrecencyQueryServiceImpl;
 use frecency_outbound::postgres::FrecencyPgStorage;
 use {github_pull_requests_core::service::GithubPullRequestServiceImpl, github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo};
-use lexical_service_url::LexicalServiceUrl;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use {macro_authorization_core::models::InternalAuthConfig, macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_outbound::PgUserApiKeyAuthorizationRepo, macro_authorization_outbound::PgUserApiKeyAuthorizer};
 use {notification_core::service::NotificationReaderService, notification_core::service::PlatformArnConfig, notification_core::service::SqsNotificationIngress};
@@ -47,8 +45,6 @@ use notification_outbound::repository::DbNotificationRepository;
 use notification_outbound::websocket::ConnectionGatewayClient;
 use readonly_pool::ReadOnlyPool;
 use search_service_client::SearchServiceClient;
-use static_file_service_url::StaticFileServiceUrl;
-use sync_service_url::SyncServiceUrl;
 
 use std::sync::Arc;
 use stream_outbound::redis_pg::RedisPostgresStreamRepo;
@@ -98,7 +94,7 @@ pub async fn build(
     import_jobs: agent_tools::ImportJobs,
     composed: &connectors_outbound::composition::Composed,
 ) -> anyhow::Result<CognitionRuntime> {
-    let public_url = cognition_public_url::CognitionPublicUrl::new()?;
+    let public_url = service_urls::CognitionPublicUrl::new()?;
     let aws_config = macro_aws_config::get_macro_aws_config().await;
     let secretsmanager_client = secretsmanager_client::SecretsManager::new(
         aws_sdk_secretsmanager::Client::new(&aws_config),
@@ -379,7 +375,7 @@ pub async fn build(
         )?,
         static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
             internal_api_key.clone(),
-            macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+            service_urls::StaticFileServiceUrl::new()?.to_string(),
             std::time::Duration::from_secs(10),
         ),
     };
@@ -843,11 +839,11 @@ pub async fn build(
         Some(channels_connection_gateway.as_ref().clone()),
         agent_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
         agent_tools::FormsToolConfig {
-            app_origin: app_service_url::AppServiceUrl::new()?.to_string(),
+            app_origin: service_urls::AppServiceUrl::new()?.to_string(),
             editing_worker_url: config.ai_editing_worker_url.clone(),
             static_files: static_file_service_client::StaticFileServiceClient::new(
                 internal_api_key.clone(),
-                static_file_service_url::StaticFileServiceUrl::new()?.to_string(),
+                service_urls::StaticFileServiceUrl::new()?.to_string(),
             ),
         },
     );
@@ -918,7 +914,7 @@ pub async fn build(
             entity_access_service.clone(),
         ),
         coding_agent_tool_context: agent_tools::build_coding_agent_tool_context(
-            agent_harness_service_url::AgentHarnessServiceUrl::new()?,
+            service_urls::AgentHarnessServiceUrl::new()?,
             internal_api_key.clone(),
         )?,
         project_tool_context,

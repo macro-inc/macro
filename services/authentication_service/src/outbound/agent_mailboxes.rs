@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use agent_mailbox_core::models::MessageList;
 use {agent_mailbox_core::wire::AgentMailboxErrorBody, agent_mailbox_core::wire::AgentMailboxErrorCode, agent_mailbox_core::wire::ExistingAgentMailboxResponse};
-use email_service_url::EmailServiceUrl;
+use service_urls::EmailServiceUrl;
 use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::{Report, prelude::ResultExt};

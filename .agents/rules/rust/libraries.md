@@ -12,7 +12,7 @@ alwaysApply: false
 # Rust libraries
 
 Reach for these before writing a helper or adding a dependency. Infrastructure
-crates (`macro_config`, `macro_entrypoint`, `macro_service_urls`, `kafka_util`,
+crates (`macro_config`, `macro_entrypoint`, `service_urls`, `kafka_util`,
 `sqs_worker`, `macro_cors`, `macro_tower_layers`, `macro_auth`,
 `macro_authorization`) are covered by the config and observability rules; use
 them instead of their generic equivalents.
@@ -47,7 +47,7 @@ them instead of their generic equivalents.
   `CancellationToken` and is tracked by a `TaskTracker`.
 - **CS-62** Outbound HTTP: build one `reqwest::Client` with a timeout in the
   adapter's constructor and keep it; take the base URL from
-  `macro_service_urls`; call `macro_tower_layers::inject_trace_headers` on every
+  `service_urls`; call `macro_tower_layers::inject_trace_headers` on every
   request. Never `Client::new()` per call or `.unwrap()` the builder.
 - **CS-63** Time is `chrono` (`DateTime<Utc>`); `time` only where a dependency's
   API requires it. New ids are `Uuid::now_v7()` or a newtype's `generate()`

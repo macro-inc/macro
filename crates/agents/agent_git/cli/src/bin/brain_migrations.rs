@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use agent_git_outbound::client::AgentGitClient;
 use agent_git_core::migrations::MigrationNumber;
-use agent_git_service_url::AgentGitServiceUrl;
+use service_urls::AgentGitServiceUrl;
 use clap::{Parser, Subcommand};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::{Report, report};

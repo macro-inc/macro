@@ -31,7 +31,7 @@ tracing = { workspace = true }
 walkdir = "2.3.2"
 zip = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-connection_gateway_url = { workspace = true }
+service_urls = { workspace = true }
 
 [package.metadata.cargo-machete]
 ignored = ["connection_gateway_client"]

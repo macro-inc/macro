@@ -24,7 +24,7 @@ tokio = { workspace = true }
 tokio-util = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-search_processing_service_url = { workspace = true }
+service_urls = { workspace = true }
 channels_core = {workspace = true, default-features = false}
 entity_access_core = {workspace = true, default-features = false}
 import_core = {workspace = true, default-features = false}

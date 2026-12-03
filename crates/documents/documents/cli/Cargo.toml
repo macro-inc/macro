@@ -10,14 +10,13 @@ clap = {workspace = true, features = ["derive"]}
 documents_core = {workspace = true, features = ["ai_tools", "axum", "backfill_binary", "document_create", "document_create_adapters", "inbound", "outbound", "ports", "schema", "service"]}
 documents_outbound = {workspace = true, features = ["ai_tools", "axum", "backfill_binary", "document_create", "document_create_adapters", "inbound", "markdown_init", "outbound", "ports", "schema", "service"]}
 lexical_client = {workspace = true}
-lexical_service_url = {workspace = true}
+service_urls = { workspace = true }
 macro_aws_config = {workspace = true, features = ["s3"]}
 macro_entrypoint = {workspace = true}
 macro_env_var = {workspace = true}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
 sync_service_client = {workspace = true}
-sync_service_url = {workspace = true}
 tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
 tracing = {workspace = true}
 

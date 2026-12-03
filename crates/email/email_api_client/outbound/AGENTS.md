@@ -29,7 +29,7 @@ admission gate every Graph request passes.
 
 - Depends on: `email_api_client_core`, `email_utils`, `email_types`,
   `gmail_client` (feature `outbound-gmail`), `calendar_events` and
-  `microsoft_graph_url` (feature `outbound-outlook`).
+  `service_urls` (feature `outbound-outlook`).
 - Used by: the composition roots `services/email_service` and
   `services/calendar_service` only, so an adapter edit rebuilds only them.
 
@@ -161,7 +161,7 @@ admission gate every Graph request passes.
   `DraftContent` (from `ProviderDraft::content` or the sync read's
   `MailboxMessage::draft_content`) carries the version it was read at;
   `crates/email/email` uses it as a baseline only for that version.
-- The Graph root is `microsoft_graph_url::MicrosoftGraphUrl`, so
+- The Graph root is `service_urls::MicrosoftGraphUrl`, so
   `OVERRIDE_MICROSOFT_GRAPH_URL` points every Outlook client in a process at
   `crates/testing/outlook_emulator`; tests in other crates use
   `OutlookApiClientRepository::for_graph_url`. Continuation links and upload

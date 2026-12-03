@@ -18,9 +18,8 @@
 
 use std::time::Duration;
 
-use api_gateway_url::ApiGatewayUrl;
 use reqwest::{Client, Proxy};
-use service_url::Url;
+use service_urls::{ApiGatewayUrl, Url};
 
 use team_agents_core::browser_network::{ProxyScheme, ProxyUpstream};
 use team_agents_core::browser_proxies::{ProbeVerdict, ProxyProber};

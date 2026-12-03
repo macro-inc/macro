@@ -41,9 +41,7 @@ tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-agent_harness_service_url = { workspace = true }
-connection_gateway_url = { workspace = true }
-typesafe_api_url = { workspace = true }
+service_urls = { workspace = true }
 activity_core = {workspace = true, features = ["outbound"], default-features = false}
 activity_outbound = {workspace = true, features = ["outbound"], default-features = false}
 ai_usage_core = {workspace = true, default-features = false}

@@ -5,7 +5,6 @@ use bulk_upload_types::{
     UploadDocumentStatus, UploadFolderProgress, UploadFolderStatus, UploadFolderStatusUpdate,
 };
 use connection_gateway_client::client::ConnectionGatewayClient;
-use connection_gateway_url::ConnectionGatewayUrl;
 use document_storage_service_client::DocumentStorageServiceClient;
 use dynamodb_client::DynamodbClient;
 use entity_kind::EntityType;
@@ -19,6 +18,7 @@ use lambda_runtime::{
 };
 use macro_entrypoint::MacroEntrypoint;
 use macro_env_var::env_vars;
+use service_urls::ConnectionGatewayUrl;
 use sha2::{Digest, Sha256};
 use shared_types::{
     document::{FileType, FileTypeExt},

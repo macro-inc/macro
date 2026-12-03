@@ -515,16 +515,16 @@ pub fn build_team_calendar_tool_context(
 
 /// Build the calendar AI tool context: reads query the local occurrence
 /// projections from `pool`; mutations call the calendar service at
-/// `calendar_service_url` with the shared internal API key; Macro calls
+/// `service_urls::CalendarServiceUrl` with the shared internal API key; Macro calls
 /// attached to new events are minted through `call_service` and linked on
 /// `app_url`, the browser origin users open meetings on.
 /// `shared_event_copies` lets the agent add copies of channel-shared events.
 pub fn build_calendar_tool_context(
     pool: sqlx::PgPool,
-    calendar_service_url: calendar_service_url::CalendarServiceUrl,
+    calendar_service_url: service_urls::CalendarServiceUrl,
     internal_api_key: String,
     call_service: Arc<ToolCallService>,
-    app_url: app_service_url::AppServiceUrl,
+    app_url: service_urls::AppServiceUrl,
     shared_event_copies: bool,
 ) -> ToolCalendarToolContext {
     CalendarToolContext::new(
@@ -588,7 +588,7 @@ pub type ToolBookingManagementToolContext =
     >;
 /// Construct the authenticated scheduling client at the host composition root.
 pub fn build_booking_management_tool_context(
-    calendar_url: calendar_service_url::CalendarServiceUrl,
+    calendar_url: service_urls::CalendarServiceUrl,
     internal_api_key: String,
     environment: macro_env::Environment,
 ) -> ToolBookingManagementToolContext {
@@ -2302,7 +2302,7 @@ pub use routines_inbound::RoutineToolContext;
 pub fn build_routine_tool_context() -> anyhow::Result<RoutineToolContext> {
     Ok(RoutineToolContext {
         service: Some(routines_outbound::RoutineClient::new(
-            scheduled_action_service_url::ScheduledActionServiceUrl::new()?.as_ref(),
+            service_urls::ScheduledActionServiceUrl::new()?.as_ref(),
             &macro_auth::InternalApiKey::new()?,
         )?),
     })

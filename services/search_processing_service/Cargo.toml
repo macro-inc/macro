@@ -94,7 +94,7 @@ tracing-opentelemetry = { workspace = true, optional = true }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 uuid = { workspace = true }
-lexical_service_url = { workspace = true }
+service_urls = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 bots_outbound = {workspace = true, features = ["outbound"], default-features = false}
 entity_registry_core = {workspace = true, default-features = false}

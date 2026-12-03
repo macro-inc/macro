@@ -13,7 +13,7 @@ agent_credentials = { workspace = true, features = ["postgres"] }
 chrono = { workspace = true }
 clap = { workspace = true }
 macro_env_var = { workspace = true }
-macro_service_urls = { workspace = true }
+service_urls = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 reqwest = { workspace = true }
