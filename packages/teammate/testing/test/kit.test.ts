@@ -97,6 +97,7 @@ test('the mailbox fake delivers nothing and records sends; a reply goes to the s
     direction: 'inbound',
     threadId: undefined,
     at: undefined,
+    injectionRisk: 'none',
     untrusted: {
       from: 'lee@example.com',
       to: ['sam@example.com'],
