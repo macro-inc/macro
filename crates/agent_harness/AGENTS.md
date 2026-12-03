@@ -231,6 +231,15 @@ Reconcile active leases against terminal log evidence too: an observer can miss 
 completion during takeover. Previously bound quiet attempts reconcile before new
 wakes; interrupted quiet batches return to the next real prompt.
 
+Model and capability discovery (`domain/model_load.rs`,
+`domain/capability_discovery.rs`) take `ProbeDeadlines`: `hosted` for the
+in-memory agent and Cursor, and a longer `macrod` for a paired machine, which
+must outlast the machine's own `MODEL_PROBE_TIMEOUT` so its error arrives
+first. A paired machine's load is the `agent.models.load_macrod` span
+(`harness`, `reach`, `outcome`: available, unsupported, remembered, timeout,
+failed, disconnected; `probe_ms`), with one warning when a connected
+machine's probe fails.
+
 `RuntimeRegistry::computer_control` forwards typed computer commands to the
 local live connection, returning `None` when another replica owns it. The
 service composition owns cross-replica carriage and request deadlines.

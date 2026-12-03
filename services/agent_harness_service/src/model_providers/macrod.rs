@@ -17,6 +17,15 @@ use tokio::sync::broadcast;
 #[cfg(test)]
 mod test;
 
+/// How long the service waits for a paired machine's model probe, from the
+/// request and on the replica relaying it to the machine's socket. The
+/// machine gives its own probe [`MODEL_PROBE_TIMEOUT`] (45 s), starting a
+/// fresh agent process each time; this outlasts it, so a slow agent fails
+/// with the machine's own answer rather than a gateway timeout.
+///
+/// [`MODEL_PROBE_TIMEOUT`]: agent_runtime_protocol::domain::connection::MODEL_PROBE_TIMEOUT
+pub const MACROD_MODEL_PROBE_TIMEOUT: Duration = Duration::from_secs(50);
+
 /// Probe events broadcast alongside existing runtime commands.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]

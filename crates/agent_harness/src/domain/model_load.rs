@@ -34,8 +34,9 @@ pub struct LoadAgentModels {
 }
 
 /// Availability of the requested provider's model picker.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, strum::IntoStaticStr)]
 #[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
 pub enum AgentModelsStatus {
     /// A model select was advertised.
     Available,
@@ -115,7 +116,8 @@ pub enum ModelProbeError {
 }
 
 /// Use-case failure.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, thiserror::Error, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum LoadAgentModelsError {
     /// The target shape is invalid.
     #[error("{0}")]
@@ -135,11 +137,13 @@ pub enum LoadAgentModelsError {
     Timeout,
     /// A provider failed.
     #[error("model probe failed: {0}")]
+    #[strum(serialize = "failed")]
     Probe(String),
 }
 
 /// Whether a caller may use a paired harness, and whether it is reachable.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum HarnessModelReach {
     /// The caller cannot use or see it.
     Forbidden,
@@ -212,6 +216,21 @@ pub trait MacrodModelProbe: Send + Sync + 'static {
     ) -> impl Future<Output = Result<RawModelProbe, ModelProbeError>> + Send;
 }
 
+/// How long each provider's model or capability probe may take before the
+/// request answers [`LoadAgentModelsError::Timeout`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProbeDeadlines {
+    /// Macro's in-process agent and the caller's Cursor account.
+    pub hosted: Duration,
+    /// A paired macrod runtime. The request is relayed to the machine, which
+    /// starts a fresh agent process to answer, so this outlasts the
+    /// runtime's own deadline
+    /// ([`agent_runtime_protocol::domain::connection::MODEL_PROBE_TIMEOUT`]):
+    /// a slow agent then fails with the runtime's own answer, not this
+    /// timeout.
+    pub macrod: Duration,
+}
+
 /// Authenticated agent-model discovery use case.
 pub trait AgentModelsService: Send + Sync + 'static {
     /// Load one target's model catalog without creating a persisted session.
@@ -229,7 +248,7 @@ pub struct AgentModelsServiceImpl<Access, InMemory, Cursor, Macrod, Known> {
     cursor: Cursor,
     macrod: Macrod,
     known: Known,
-    timeout: Duration,
+    deadlines: ProbeDeadlines,
 }
 
 impl<Access, InMemory, Cursor, Macrod, Known>
@@ -242,7 +261,7 @@ impl<Access, InMemory, Cursor, Macrod, Known>
         cursor: Cursor,
         macrod: Macrod,
         known: Known,
-        timeout: Duration,
+        deadlines: ProbeDeadlines,
     ) -> Self {
         Self {
             access,
@@ -250,7 +269,7 @@ impl<Access, InMemory, Cursor, Macrod, Known>
             cursor,
             macrod,
             known,
-            timeout,
+            deadlines,
         }
     }
 }
@@ -264,29 +283,54 @@ where
 {
     /// A paired runtime's catalog: probed live when it is connected and
     /// remembered, otherwise the last one it reported.
+    #[tracing::instrument(
+        name = "agent.models.load_macrod",
+        skip_all,
+        fields(
+            harness = %harness,
+            reach = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+            probe_ms = tracing::field::Empty,
+        ),
+        err
+    )]
     async fn load_macrod(
         &self,
         caller: &MacroUserIdStr<'static>,
         harness: HarnessId,
     ) -> Result<AgentModels, LoadAgentModelsError> {
+        let span = tracing::Span::current();
         let reach = self
             .access
             .reach(caller, harness)
             .await
             .map_err(LoadAgentModelsError::Probe)?;
+        span.record("reach", <&str>::from(reach));
         let probe = match reach {
             HarnessModelReach::Forbidden => return Err(LoadAgentModelsError::Forbidden),
             HarnessModelReach::Disconnected => Err(LoadAgentModelsError::Disconnected),
             HarnessModelReach::Connected => {
-                match tokio::time::timeout(self.timeout, self.macrod.probe(harness)).await {
+                let started = tokio::time::Instant::now();
+                let probed =
+                    tokio::time::timeout(self.deadlines.macrod, self.macrod.probe(harness)).await;
+                span.record(
+                    "probe_ms",
+                    u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
+                );
+                match probed {
                     Err(_) => Err(LoadAgentModelsError::Timeout),
                     Ok(Ok(RawModelProbe::Options(options))) => {
                         if let Err(error) = self.known.remember(harness, &options).await {
                             tracing::warn!(%harness, error, "could not remember a runtime's models");
                         }
-                        return Ok(AgentModels::from_options(&options));
+                        let models = AgentModels::from_options(&options);
+                        span.record("outcome", <&str>::from(models.status));
+                        return Ok(models);
                     }
-                    Ok(Ok(RawModelProbe::Unsupported)) => return Ok(AgentModels::unsupported()),
+                    Ok(Ok(RawModelProbe::Unsupported)) => {
+                        span.record("outcome", <&str>::from(AgentModelsStatus::Unsupported));
+                        return Ok(AgentModels::unsupported());
+                    }
                     Ok(Err(ModelProbeError::Disconnected)) => {
                         Err(LoadAgentModelsError::Disconnected)
                     }
@@ -299,14 +343,33 @@ where
                 }
             }
         };
+        if let Err(error) = &probe
+            && reach == HarnessModelReach::Connected
+        {
+            tracing::warn!(
+                %harness,
+                outcome = <&str>::from(error),
+                error = %error,
+                deadline_ms = u64::try_from(self.deadlines.macrod.as_millis()).unwrap_or(u64::MAX),
+                "a connected runtime's model probe failed"
+            );
+        }
         match self
             .known
             .last_known(harness)
             .await
             .map_err(LoadAgentModelsError::Probe)?
         {
-            Some(known) => Ok(AgentModels::remembered(&known)),
-            None => probe,
+            Some(known) => {
+                span.record("outcome", "remembered");
+                Ok(AgentModels::remembered(&known))
+            }
+            None => {
+                if let Err(error) = &probe {
+                    span.record("outcome", <&str>::from(error));
+                }
+                probe
+            }
         }
     }
 }
@@ -327,12 +390,12 @@ where
     ) -> Result<AgentModels, LoadAgentModelsError> {
         let probe = match (request.harness, request.harness_id) {
             (ModelHarness::InMemory, None) => {
-                tokio::time::timeout(self.timeout, self.in_memory.probe(&caller))
+                tokio::time::timeout(self.deadlines.hosted, self.in_memory.probe(&caller))
                     .await
                     .map_err(|_| LoadAgentModelsError::Timeout)?
             }
             (ModelHarness::Cursor, None) => {
-                tokio::time::timeout(self.timeout, self.cursor.probe(&caller))
+                tokio::time::timeout(self.deadlines.hosted, self.cursor.probe(&caller))
                     .await
                     .map_err(|_| LoadAgentModelsError::Timeout)?
             }

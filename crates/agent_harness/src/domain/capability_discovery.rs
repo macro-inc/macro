@@ -8,6 +8,8 @@ use agent_fold::domain::session_config::{SessionConfigOption, session_config_opt
 use harness_id::HarnessId;
 use macro_user_id::user_id::MacroUserIdStr;
 
+use super::model_load::ProbeDeadlines;
+
 #[cfg(test)]
 mod test;
 
@@ -144,7 +146,7 @@ pub struct AgentCapabilitiesServiceImpl<Access, InMemory, Cursor, Macrod> {
     in_memory: InMemory,
     cursor: Cursor,
     macrod: Macrod,
-    timeout: Duration,
+    deadlines: ProbeDeadlines,
 }
 
 impl<Access, InMemory, Cursor, Macrod>
@@ -156,14 +158,14 @@ impl<Access, InMemory, Cursor, Macrod>
         in_memory: InMemory,
         cursor: Cursor,
         macrod: Macrod,
-        timeout: Duration,
+        deadlines: ProbeDeadlines,
     ) -> Self {
         Self {
             access,
             in_memory,
             cursor,
             macrod,
-            timeout,
+            deadlines,
         }
     }
 }
@@ -183,12 +185,22 @@ where
     ) -> Result<AgentCapabilities, DiscoverAgentCapabilitiesError> {
         match (request.harness, request.harness_id) {
             (CapabilityHarness::InMemory, None) => {
-                self.discover(&self.in_memory, &caller, request.model.as_deref())
-                    .await
+                self.discover(
+                    &self.in_memory,
+                    &caller,
+                    request.model.as_deref(),
+                    self.deadlines.hosted,
+                )
+                .await
             }
             (CapabilityHarness::Cursor, None) => {
-                self.discover(&self.cursor, &caller, request.model.as_deref())
-                    .await
+                self.discover(
+                    &self.cursor,
+                    &caller,
+                    request.model.as_deref(),
+                    self.deadlines.hosted,
+                )
+                .await
             }
             (CapabilityHarness::Macrod, Some(harness)) => {
                 let allowed = self
@@ -199,8 +211,13 @@ where
                 if !allowed {
                     return Err(DiscoverAgentCapabilitiesError::Forbidden);
                 }
-                self.discover(&self.macrod, &harness, request.model.as_deref())
-                    .await
+                self.discover(
+                    &self.macrod,
+                    &harness,
+                    request.model.as_deref(),
+                    self.deadlines.macrod,
+                )
+                .await
             }
             (CapabilityHarness::Macrod, None) => Err(DiscoverAgentCapabilitiesError::BadRequest(
                 "harnessId is required for macrod".to_owned(),
@@ -220,8 +237,9 @@ impl<Access, InMemory, Cursor, Macrod>
         adapter: &Probe,
         target: &Probe::Target,
         model: Option<&str>,
+        deadline: Duration,
     ) -> Result<AgentCapabilities, DiscoverAgentCapabilitiesError> {
-        let probe = tokio::time::timeout(self.timeout, adapter.probe(target, model))
+        let probe = tokio::time::timeout(deadline, adapter.probe(target, model))
             .await
             .map_err(|_| DiscoverAgentCapabilitiesError::Timeout)?;
         match probe {
