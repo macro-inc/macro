@@ -930,6 +930,17 @@ pub struct HeldClaim {
     pub lease: RunLease,
 }
 
+/// A held row a fenced write finished, with the teammates' rows that were
+/// waiting on it: each is still `importing`, and the writer settles it as
+/// that teammate can see the record.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeldFinish {
+    /// The finished row.
+    pub row: ImportEntity,
+    /// The rows that were waiting on it.
+    pub waiters: Vec<ImportEntity>,
+}
+
 /// How a fenced ledger write ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HeldWrite<T> {
@@ -1351,10 +1362,11 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         held: HeldClaim,
     ) -> impl Future<Output = Result<HeldWrite<()>>> + Send;
 
-    /// [`ImportRepo::mark_imported`] for a row whose team claim `held`
-    /// names, fenced as [`Self::record_held_written`] is: the team claim is
-    /// kept, never restored, and `None` comes back, as for a row that left
-    /// `importing`, when the claim or the lease no longer holds.
+    /// [`ImportRepo::mark_imported`] for a row `held` names, fenced as
+    /// [`Self::record_held_written`] is: the team claim is kept, never
+    /// restored. Unlike `mark_imported`, the rows waiting on it are not
+    /// linked here: they come back for the writer to resolve for each
+    /// teammate.
     fn mark_held_imported(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -1362,7 +1374,7 @@ pub trait NotionPlanRepo: Send + Sync + 'static {
         entity_id: &str,
         entity_type: &str,
         held: HeldClaim,
-    ) -> impl Future<Output = Result<HeldWrite<ImportEntity>>> + Send;
+    ) -> impl Future<Output = Result<HeldWrite<HeldFinish>>> + Send;
 
     /// [`ImportRepo::mark_import_failed`] fenced on `lease`, as
     /// [`Self::record_held_written`] is.

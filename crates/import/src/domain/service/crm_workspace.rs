@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 
 use connectors::McpConnectionsService;
 use import_notion::domain::ports::NotionConnections;
+use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;
@@ -533,7 +534,7 @@ where
                     .parse()
                     .map_err(|_| ImportError::NotReady("The team's copy is not a CRM record."))?;
                 let id = self
-                    .recorded_now(user, team, &meta, linked, known, writer)
+                    .recorded_now(user, team, &meta, linked, &mut known.targets, writer)
                     .await?;
                 // A row that left importing meanwhile is not this write's to
                 // link, so nothing may be filed under it.
@@ -546,7 +547,11 @@ where
                     .mark_held_imported(user, row.id, &id.to_string(), &entity_type, linked)
                     .await?;
                 return Ok(match marked {
-                    HeldWrite::Done(_) => (Some(id), WriteOutcome::Linked),
+                    HeldWrite::Done(finish) => {
+                        self.settle_waiters(team, &meta, id, &entity_type, finish.waiters, writer)
+                            .await;
+                        (Some(id), WriteOutcome::Linked)
+                    }
                     HeldWrite::Skipped => (None, WriteOutcome::FencedOut),
                     HeldWrite::LeaseLost => {
                         control.lose_lease();
@@ -568,7 +573,7 @@ where
         // never created again.
         let (id, outcome) = match known.earlier.get(&row.id).copied() {
             Some(id) => (
-                self.recorded_now(user, team, &meta, id, known, writer)
+                self.recorded_now(user, team, &meta, id, &mut known.targets, writer)
                     .await?,
                 WriteOutcome::Journaled,
             ),
@@ -618,7 +623,18 @@ where
             )
             .await?;
         match marked {
-            HeldWrite::Done(_) => Ok((Some(id), outcome)),
+            HeldWrite::Done(finish) => {
+                self.settle_waiters(
+                    team,
+                    &meta,
+                    id,
+                    meta.object.entity_type(),
+                    finish.waiters,
+                    writer,
+                )
+                .await;
+                Ok((Some(id), outcome))
+            }
             HeldWrite::Skipped => Ok((None, WriteOutcome::FencedOut)),
             HeldWrite::LeaseLost => {
                 control.lose_lease();
@@ -636,7 +652,7 @@ where
         team: Uuid,
         meta: &CrmMeta,
         id: Uuid,
-        known: &mut Known,
+        targets: &mut HashMap<String, Uuid>,
         writer: &dyn CrmImportWriter,
     ) -> Result<Uuid> {
         let target = match &meta.object {
@@ -645,7 +661,7 @@ where
             CrmObject::Contact { .. } => CrmTarget::Contact(id),
             CrmObject::Deal(deal) => CrmTarget::DealEntry {
                 pipeline: self
-                    .linked_target(user, &deal.pipeline, &mut known.targets)
+                    .linked_target(user, &deal.pipeline, targets)
                     .await?
                     .ok_or(ImportError::NotReady(
                         "Its pipeline has not been imported. Plan again to retry this deal.",
@@ -657,6 +673,69 @@ where
             CrmResolved::Live(now) => Ok(now),
             CrmResolved::Unavailable => Err(ImportError::CrmRecordUnavailable),
             CrmResolved::TeamChanged => Err(ImportError::CrmTeamChanged),
+        }
+    }
+
+    /// Settle the teammates' rows that waited on this write's object `id`
+    /// in `team`: each is read through CRM as that teammate, against the
+    /// team its own plan was staged for, exactly as a link of its own would
+    /// be. A merged record links its survivor; one the teammate cannot see,
+    /// or a teammate whose team changed, fails that row.
+    async fn settle_waiters(
+        &self,
+        team: Uuid,
+        holder: &CrmMeta,
+        id: Uuid,
+        entity_type: &str,
+        waiters: Vec<ImportEntity>,
+        writer: &dyn CrmImportWriter,
+    ) {
+        for waiter in waiters {
+            let span = tracing::info_span!(
+                "import.crm.settle_waiter",
+                entity_id = %waiter.id,
+                outcome = tracing::field::Empty
+            );
+            async {
+                let Ok(user) =
+                    MacroUserIdStr::parse_from_str(&waiter.user_id).map(|user| user.into_owned())
+                else {
+                    tracing::warn!("a waiting row's user could not be read");
+                    return;
+                };
+                let meta = serde_json::from_value::<CrmMeta>(waiter.metadata.clone())
+                    .unwrap_or_else(|_| holder.clone());
+                let planned = meta.team.unwrap_or(team);
+                let now = self
+                    .recorded_now(&user, planned, &meta, id, &mut HashMap::new(), writer)
+                    .await;
+                let settled = match &now {
+                    Ok(now) => self
+                        .repo
+                        .mark_imported(&user, waiter.id, &now.to_string(), entity_type, None)
+                        .await
+                        .map(|_| "linked"),
+                    Err(error) => self
+                        .repo
+                        .mark_import_failed(&user, waiter.id, &error.to_string())
+                        .await
+                        .map(|_| crm_error_kind(error)),
+                };
+                match settled {
+                    Ok(outcome) => {
+                        tracing::Span::current().record("outcome", outcome);
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            error.kind = crm_error_kind(&error),
+                            "a waiting row was not settled"
+                        );
+                    }
+                }
+                self.notify(&user).await;
+            }
+            .instrument(span)
+            .await;
         }
     }
 

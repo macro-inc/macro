@@ -27,8 +27,8 @@ use crate::domain::models::{
     RunStatus, WrittenKind, explain_failure,
 };
 use crate::domain::ports::{
-    CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result, RunLease,
-    SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
+    CanonicalImportRepo, EntityCreator, ImportRepo, NotionPlanRepo, NotionRunRepo, Result,
+    RunLease, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 
 /// Longest title, error or reason a settlement carries, in characters.

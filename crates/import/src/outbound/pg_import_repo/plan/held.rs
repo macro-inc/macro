@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use super::super::{ImportEntityDbRow, PgImportRepo};
 use crate::domain::models::{ImportEntity, WrittenObject};
-use crate::domain::ports::{HeldClaim, HeldWrite, Result, RunLease};
+use crate::domain::ports::{HeldClaim, HeldFinish, HeldWrite, Result, RunLease};
 
 /// Share-lock the run of the user's ledger row `import_id` while `lease`
 /// still holds it: the run is `importing` under that owner and adoption
@@ -108,7 +108,7 @@ impl PgImportRepo {
         entity_type: &str,
         team_id: Option<Uuid>,
         held: Option<HeldClaim>,
-    ) -> Result<HeldWrite<ImportEntity>> {
+    ) -> Result<HeldWrite<HeldFinish>> {
         let mut transaction = self.pool.begin().await?;
         if let Some(held) = held
             && !lock_lease(&mut transaction, user, id, held.lease).await?
@@ -139,9 +139,28 @@ impl PgImportRepo {
         )
         .fetch_optional(&mut *transaction)
         .await?;
-        if row.is_some() {
-            // Its own statement, so it sees waiters that committed while the
-            // update above waited for their lock on this row.
+        let Some(row) = row else {
+            return Ok(HeldWrite::Skipped);
+        };
+        // Its own statement, so it sees waiters that committed while the
+        // update above waited for their lock on this row. A held finish hands
+        // its waiters back instead: each is settled as its own user can see
+        // the record, not linked to it here.
+        let waiters = if held.is_some() {
+            sqlx::query_as!(
+                ImportEntityDbRow,
+                r#"
+                SELECT id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,
+                       initiator, metadata, entity_id, entity_type, last_error, waiting_on,
+                       created_at, updated_at
+                FROM import_entity
+                WHERE waiting_on = $1 AND status = 'importing'
+                "#,
+                id,
+            )
+            .fetch_all(&mut *transaction)
+            .await?
+        } else {
             sqlx::query!(
                 r#"
                 UPDATE import_entity
@@ -155,12 +174,16 @@ impl PgImportRepo {
             )
             .execute(&mut *transaction)
             .await?;
-        }
+            Vec::new()
+        };
         transaction.commit().await?;
-        Ok(match row {
-            Some(row) => HeldWrite::Done(ImportEntity::try_from(row)?),
-            None => HeldWrite::Skipped,
-        })
+        Ok(HeldWrite::Done(HeldFinish {
+            row: ImportEntity::try_from(row)?,
+            waiters: waiters
+                .into_iter()
+                .map(ImportEntity::try_from)
+                .collect::<Result<_>>()?,
+        }))
     }
 
     /// Move one `importing` row back to `staged` with `error`, dropping its

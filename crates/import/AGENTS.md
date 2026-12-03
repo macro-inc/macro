@@ -706,6 +706,10 @@ linked copy, is read through CRM (`CrmImportWriter::resolve`, the way a
 receipt's replay reads it) before it is reused: a merged company or contact
 files its survivor, and a trashed pipeline, a deleted record or one the user
 can no longer see fails the object (`CrmRecordUnavailable`). It is never
-written fresh, since a copy hidden from this user may still be live.
+written fresh, since a copy hidden from this user may still be live. Rows
+parked on a teammate's write of the object (`Waiting`) are settled the same
+way when that write finishes it: `mark_held_imported` hands back the waiting
+rows instead of linking them, and the writer resolves each as its own user,
+against the team that user's plan was staged for (`settle_waiters`).
 `ImportedTarget` stays without CRM kinds, so `claim_team_object` never
 renews a teammate's CRM copy.

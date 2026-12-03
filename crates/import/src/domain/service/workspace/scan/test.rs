@@ -168,7 +168,7 @@ impl NotionPlanRepo for Recorder {
         _: &str,
         _: &str,
         _: crate::domain::ports::HeldClaim,
-    ) -> Result<crate::domain::ports::HeldWrite<ImportEntity>> {
+    ) -> Result<crate::domain::ports::HeldWrite<crate::domain::ports::HeldFinish>> {
         unreachable!("recording a scan never writes objects")
     }
 

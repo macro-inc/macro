@@ -23,6 +23,7 @@ use crate::domain::service::WorkspaceImporter;
 mod contacts;
 mod deals;
 mod handoff;
+mod parked;
 mod recorded;
 mod resume;
 mod team;
@@ -256,6 +257,10 @@ pub(super) struct Crm {
     /// Creating a company or contact with one of these names first says so
     /// on the first notify and waits for the second, once each.
     pub(super) pauses: Mutex<std::collections::HashMap<String, (Arc<Notify>, Arc<Notify>)>>,
+    /// Users from whom every recorded company is hidden.
+    pub(super) hidden_from: Mutex<HashSet<String>>,
+    /// Users whose team is no longer the one their import is written for.
+    pub(super) moved: Mutex<HashSet<String>>,
 }
 
 impl Crm {
@@ -540,12 +545,19 @@ impl CrmImportWriter for Crm {
     }
     async fn resolve(
         &self,
-        _: &MacroUserIdStr<'static>,
+        user: &MacroUserIdStr<'static>,
         _: Uuid,
         target: CrmTarget,
     ) -> anyhow::Result<CrmResolved> {
-        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst)
+            || self.moved.lock().unwrap().contains(user.as_ref())
+        {
             return Ok(CrmResolved::TeamChanged);
+        }
+        if matches!(target, CrmTarget::Company(_))
+            && self.hidden_from.lock().unwrap().contains(user.as_ref())
+        {
+            return Ok(CrmResolved::Unavailable);
         }
         let live = match target {
             CrmTarget::Company(id) => {

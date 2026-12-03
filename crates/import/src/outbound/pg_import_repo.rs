@@ -503,7 +503,7 @@ impl ImportRepo for PgImportRepo {
                 .finish_importing(user, id, entity_id, entity_type, team_id, None)
                 .await?
             {
-                HeldWrite::Done(row) => Some(row),
+                HeldWrite::Done(finish) => Some(finish.row),
                 HeldWrite::Skipped | HeldWrite::LeaseLost => None,
             },
         )
