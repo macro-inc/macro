@@ -1,6 +1,6 @@
 //! What the runtime's use cases need from the outside.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::future::Future;
 use std::time::Duration;
 
@@ -46,12 +46,13 @@ pub trait ViewerConsents: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<Option<ViewerConsent>, ArtifactError>> + Send;
 
-    /// Record `user`'s consent on `document_id` unless one is live, and
-    /// return the live one.
+    /// Record `user`'s consent on `document_id` unless one is live, add
+    /// `apps` to the apps it allows, and return the live one.
     fn grant(
         &self,
         document_id: &str,
         user: &MacroUserIdStr<'static>,
+        apps: &BTreeSet<String>,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<ViewerConsent, ArtifactError>> + Send;
 

@@ -73,17 +73,47 @@ async fn a_consent_is_granted_once_and_can_be_given_again_after_withdrawal(pool:
     let consents = PgViewerConsents::new(pool.clone());
 
     assert_eq!(consents.live(ARTIFACT, &ava()).await.unwrap(), None);
-    let first = consents.grant(ARTIFACT, &ava(), at(9)).await.unwrap();
-    let again = consents.grant(ARTIFACT, &ava(), at(10)).await.unwrap();
-    assert_eq!(first, ViewerConsent { granted_at: at(9) });
-    assert_eq!(again, first);
+    let stripe = BTreeSet::from(["stripe".to_owned()]);
+    let first = consents
+        .grant(ARTIFACT, &ava(), &stripe, at(9))
+        .await
+        .unwrap();
+    let again = consents
+        .grant(
+            ARTIFACT,
+            &ava(),
+            &BTreeSet::from(["linear".to_owned(), "stripe".to_owned()]),
+            at(10),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        first,
+        ViewerConsent {
+            granted_at: at(9),
+            apps: stripe,
+        }
+    );
+    assert_eq!(
+        again.granted_at, first.granted_at,
+        "a second grant keeps the first"
+    );
+    assert_eq!(
+        again.apps,
+        BTreeSet::from(["linear".to_owned(), "stripe".to_owned()]),
+        "and adds the apps it allows"
+    );
 
     consents.revoke(ARTIFACT, &ava(), at(11)).await.unwrap();
     assert_eq!(consents.live(ARTIFACT, &ava()).await.unwrap(), None);
     consents.revoke(ARTIFACT, &ava(), at(11)).await.unwrap();
 
-    let renewed = consents.grant(ARTIFACT, &ava(), at(12)).await.unwrap();
+    let renewed = consents
+        .grant(ARTIFACT, &ava(), &BTreeSet::new(), at(12))
+        .await
+        .unwrap();
     assert_eq!(renewed.granted_at, at(12));
+    assert!(renewed.apps.is_empty(), "a new consent starts with no apps");
 
     let rows = sqlx::query_scalar!(
         "SELECT count(*) FROM artifact_viewer_consents WHERE document_id = $1",

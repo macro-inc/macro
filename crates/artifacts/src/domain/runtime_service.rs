@@ -3,12 +3,15 @@
 #[cfg(test)]
 mod test;
 
+use std::collections::BTreeSet;
+
 use chrono::{DateTime, Utc};
 use entity_access::domain::models::{EntityAccessReceipt, EntityPermission};
 use macro_user_id::user_id::MacroUserIdStr;
 use models_permissions::share_permission::access_level::{AccessLevel, ViewAccessLevel};
 
 use crate::domain::error::ArtifactError;
+use crate::domain::manifest::validate_apps;
 use crate::domain::runtime_api::ArtifactRuntimeApi;
 use crate::domain::runtime_models::{
     Admission, CREDENTIAL_LIFETIME, MAX_RAIL_PINS, PageCredential, RailPin, ViewerConsent,
@@ -198,13 +201,15 @@ where
     async fn grant_consent(
         &self,
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        apps: BTreeSet<String>,
         now: DateTime<Utc>,
     ) -> Result<ViewerConsent, ArtifactError> {
         let user = person(receipt)?;
+        validate_apps(&apps)?;
         // Consent lends the page a person's access; a visitor has none.
         self.viewer_level(receipt, user).await?;
         self.consents
-            .grant(&receipt.entity().entity_id, user, now)
+            .grant(&receipt.entity().entity_id, user, &apps, now)
             .await
     }
 

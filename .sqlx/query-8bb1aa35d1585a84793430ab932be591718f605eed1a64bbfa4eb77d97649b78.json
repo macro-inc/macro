@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO artifact_viewer_consents (id, document_id, user_id, granted_at, apps)\n            VALUES ($1, $2, $3, $4, $5)\n            ON CONFLICT (document_id, user_id) WHERE revoked_at IS NULL\n            DO UPDATE SET apps = ARRAY(\n                SELECT DISTINCT app\n                FROM unnest(artifact_viewer_consents.apps || EXCLUDED.apps) AS app\n                ORDER BY app\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8bb1aa35d1585a84793430ab932be591718f605eed1a64bbfa4eb77d97649b78"
+}

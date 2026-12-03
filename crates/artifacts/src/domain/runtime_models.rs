@@ -1,6 +1,7 @@
 //! What the runtime around a page needs from the server: the page's
 //! credential, the viewer's consent and the viewer's rail pins.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -110,10 +111,12 @@ impl std::fmt::Debug for IssuedCredential {
 }
 
 /// A person's consent to an artifact's page acting as them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ViewerConsent {
     /// When they agreed.
     pub granted_at: DateTime<Utc>,
+    /// The connected apps they let the page use as them, by slug.
+    pub apps: BTreeSet<String>,
 }
 
 /// What Macro's frame holds to run one person's requests from one page.

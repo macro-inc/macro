@@ -6,6 +6,7 @@
 //! caller and any program are refused, so a page can never get a credential,
 //! grant itself consent or pin itself.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use axum::extract::{FromRef, State};
@@ -22,7 +23,7 @@ use macro_authorization::{
 };
 use model_error_response::ErrorResponse;
 use models_permissions::share_permission::access_level::ViewAccessLevel;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::domain::error::ArtifactError;
@@ -90,14 +91,27 @@ fn person_in_app<Auth>(
 pub struct ArtifactConsentResponse {
     /// When they agreed.
     pub granted_at: DateTime<Utc>,
+    /// The connected apps they let the page use as them, by slug.
+    pub apps: Vec<String>,
 }
 
 impl From<ViewerConsent> for ArtifactConsentResponse {
     fn from(consent: ViewerConsent) -> Self {
         Self {
             granted_at: consent.granted_at,
+            apps: consent.apps.into_iter().collect(),
         }
     }
+}
+
+/// `POST /artifacts/{document_id}/consent`.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GrantArtifactConsentRequest {
+    /// The connected apps the person lets the page use as them, by slug:
+    /// those the page's version names, as Macro's dialog showed them. Added
+    /// to any they allowed before.
+    pub apps: BTreeSet<String>,
 }
 
 /// `GET /artifacts/{document_id}/consent`.
@@ -250,15 +264,18 @@ where
     }))
 }
 
-/// Let the page act as the caller in Macro. Asked once per artifact; a new
-/// version asks nothing. Granting again keeps the first consent.
+/// Let the page act as the caller in Macro, and use the connected apps the
+/// request names. Asked once per artifact; a new version asks again only for
+/// an app it adds. Granting again keeps the first consent and adds its apps.
 #[utoipa::path(
     tag = "artifacts",
     post,
     path = "/artifacts/{document_id}/consent",
     operation_id = "grant_artifact_consent",
     params(("document_id" = String, Path, description = "The artifact document")),
+    request_body = GrantArtifactConsentRequest,
     responses(
+        (status = 400, body = ErrorResponse),
         (status = 200, body = ArtifactConsentResponse),
         (status = 401, body = ErrorResponse),
         (status = 403, body = ErrorResponse),
@@ -271,6 +288,7 @@ async fn grant_consent_handler<R, D, Svc, Auth>(
     caller: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     access: DocumentAccessExtractor<ViewAccessLevel, Svc, Auth>,
+    Json(request): Json<GrantArtifactConsentRequest>,
 ) -> Result<Json<ArtifactConsentResponse>, ArtifactError>
 where
     R: ArtifactRuntimeApi,
@@ -280,7 +298,7 @@ where
     person_in_app(&caller, &headers)?;
     let consent = state
         .runtime
-        .grant_consent(&access.entity_access_receipt, Utc::now())
+        .grant_consent(&access.entity_access_receipt, request.apps, Utc::now())
         .await?;
     Ok(Json(consent.into()))
 }

@@ -9,7 +9,9 @@ its own inside Macro's frame document; the runtime's server side (a page's
 credential, viewer consent and rail pins); its own database (row changes at
 "Can use"); shared reads; and public links (the visitor's view, the team
 switch, reports); and refreshes (a page asking a routine its owner approved
-to run now); remix (a new artifact from another's current version) and the
+to run now); the connected apps a version calls as its viewer (`declares.apps`,
+and the apps a viewer's consent allows; the calls themselves are the agent
+harness's own-app routes in `crates/agent_code_mode`); remix (a new artifact from another's current version) and the
 team gallery. Hosted by `services/document_storage_service`; the web
 block is
 `apps/web/src/features/block-artifact`. Architecture:

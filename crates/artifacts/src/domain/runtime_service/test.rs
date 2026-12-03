@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -96,21 +96,25 @@ impl ViewerConsents for Consents {
         document_id: &str,
         _user: &MacroUserIdStr<'static>,
     ) -> Result<Option<ViewerConsent>, ArtifactError> {
-        Ok(self.0.lock().unwrap().get(document_id).copied())
+        Ok(self.0.lock().unwrap().get(document_id).cloned())
     }
 
     async fn grant(
         &self,
         document_id: &str,
         _user: &MacroUserIdStr<'static>,
+        apps: &BTreeSet<String>,
         now: DateTime<Utc>,
     ) -> Result<ViewerConsent, ArtifactError> {
-        Ok(*self
-            .0
-            .lock()
-            .unwrap()
+        let mut consents = self.0.lock().unwrap();
+        let consent = consents
             .entry(document_id.to_owned())
-            .or_insert(ViewerConsent { granted_at: now }))
+            .or_insert(ViewerConsent {
+                granted_at: now,
+                apps: BTreeSet::new(),
+            });
+        consent.apps.extend(apps.iter().cloned());
+        Ok(consent.clone())
     }
 
     async fn revoke(
@@ -282,9 +286,12 @@ async fn the_credential_carries_the_viewers_consent_until_it_is_withdrawn() {
     let viewer = receipt(AccessLevel::View);
     assert_eq!(service.credential(&viewer).await.unwrap().consent, None);
 
-    let granted = service.grant_consent(&viewer, now()).await.unwrap();
+    let granted = service
+        .grant_consent(&viewer, BTreeSet::new(), now())
+        .await
+        .unwrap();
     let again = service
-        .grant_consent(&viewer, now() + chrono::Duration::hours(1))
+        .grant_consent(&viewer, BTreeSet::new(), now() + chrono::Duration::hours(1))
         .await
         .unwrap();
     assert_eq!(granted, again, "a second grant keeps the first");
@@ -374,8 +381,37 @@ async fn a_link_only_viewer_in_the_owners_organization_gets_view_and_never_use()
 
     // They are asked for consent like any viewer.
     let viewer = receipt(AccessLevel::View);
-    service.grant_consent(&viewer, now()).await.unwrap();
+    service
+        .grant_consent(&viewer, BTreeSet::new(), now())
+        .await
+        .unwrap();
     assert!(service.credential(&viewer).await.unwrap().consent.is_some());
+}
+
+#[tokio::test]
+async fn a_consent_adds_the_apps_each_grant_allows_and_refuses_a_malformed_one() {
+    let service = service();
+    let viewer = receipt(AccessLevel::Comment);
+
+    service
+        .grant_consent(&viewer, ["stripe".to_owned()].into(), now())
+        .await
+        .unwrap();
+    let widened = service
+        .grant_consent(&viewer, ["linear".to_owned()].into(), now())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        widened.apps,
+        BTreeSet::from(["linear".to_owned(), "stripe".to_owned()])
+    );
+    assert!(matches!(
+        service
+            .grant_consent(&viewer, ["Not A Slug".to_owned()].into(), now())
+            .await,
+        Err(ArtifactError::InvalidPage(_))
+    ));
 }
 
 #[tokio::test]
@@ -390,7 +426,7 @@ async fn a_link_only_viewer_outside_the_owners_organization_is_a_visitor() {
         Err(ArtifactError::LinkOnly)
     ));
     assert!(matches!(
-        service.grant_consent(&viewer, now()).await,
+        service.grant_consent(&viewer, BTreeSet::new(), now()).await,
         Err(ArtifactError::LinkOnly)
     ));
     assert!(service.issuer.issued.lock().unwrap().is_empty());

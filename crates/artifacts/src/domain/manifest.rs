@@ -36,6 +36,9 @@ const MAX_SHARED_READS: usize = 20;
 /// The most routines a version may ask its owner to let pages run.
 const MAX_REFRESHES: usize = 10;
 
+/// The most connected apps a version may call as its viewer.
+const MAX_APPS: usize = 10;
+
 /// The shortest gap between runs a page may ask for, in seconds.
 pub const MIN_REFRESH_GAP_SECONDS: u32 = 60;
 
@@ -242,8 +245,31 @@ fn validate_declares(declares: &Declares) -> Result<(), ArtifactError> {
             )));
         }
     }
+    validate_apps(&declares.apps)?;
     if declares.model_calls {
         return Err(ArtifactError::NotYetSupported("model calls"));
+    }
+    Ok(())
+}
+
+/// Check connected apps a version calls, or a person allows a page: at most
+/// [`MAX_APPS`], each shaped like a catalog slug (`stripe`, `google_sheets`).
+pub fn validate_apps(apps: &BTreeSet<String>) -> Result<(), ArtifactError> {
+    if apps.len() > MAX_APPS {
+        return Err(ArtifactError::InvalidPage(format!(
+            "a page calls at most {MAX_APPS} connected apps"
+        )));
+    }
+    for app in apps {
+        let slug_ok = (1..=64).contains(&app.len())
+            && app
+                .bytes()
+                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
+        if !slug_ok {
+            return Err(ArtifactError::InvalidPage(format!(
+                "app {app:?} must be a connected app's slug: 1 to 64 lowercase letters, digits or `_`"
+            )));
+        }
     }
     Ok(())
 }

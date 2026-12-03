@@ -3,6 +3,8 @@
 #[cfg(test)]
 mod test;
 
+use std::collections::BTreeSet;
+
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
@@ -34,9 +36,9 @@ impl ViewerConsents for PgViewerConsents {
         document_id: &str,
         user: &MacroUserIdStr<'static>,
     ) -> Result<Option<ViewerConsent>, ArtifactError> {
-        let granted_at = sqlx::query_scalar!(
+        let consent = sqlx::query!(
             r#"
-            SELECT granted_at
+            SELECT granted_at, apps
             FROM artifact_viewer_consents
             WHERE document_id = $1 AND user_id = $2 AND revoked_at IS NULL
             "#,
@@ -46,27 +48,38 @@ impl ViewerConsents for PgViewerConsents {
         .fetch_optional(&self.pool)
         .await
         .map_err(internal)?;
-        Ok(granted_at.map(|granted_at| ViewerConsent { granted_at }))
+        Ok(consent.map(|consent| ViewerConsent {
+            granted_at: consent.granted_at,
+            apps: consent.apps.into_iter().collect(),
+        }))
     }
 
     async fn grant(
         &self,
         document_id: &str,
         user: &MacroUserIdStr<'static>,
+        apps: &BTreeSet<String>,
         now: DateTime<Utc>,
     ) -> Result<ViewerConsent, ArtifactError> {
-        // The partial unique index keeps one live row; a second grant leaves
-        // the first in place and reads it back.
+        // The partial unique index keeps one live row; a second grant keeps
+        // the first's time, adds its apps, and reads it back.
+        let apps: Vec<String> = apps.iter().cloned().collect();
         sqlx::query!(
             r#"
-            INSERT INTO artifact_viewer_consents (id, document_id, user_id, granted_at)
-            VALUES ($1, $2, $3, $4)
-            ON CONFLICT (document_id, user_id) WHERE revoked_at IS NULL DO NOTHING
+            INSERT INTO artifact_viewer_consents (id, document_id, user_id, granted_at, apps)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (document_id, user_id) WHERE revoked_at IS NULL
+            DO UPDATE SET apps = ARRAY(
+                SELECT DISTINCT app
+                FROM unnest(artifact_viewer_consents.apps || EXCLUDED.apps) AS app
+                ORDER BY app
+            )
             "#,
             uuid::Uuid::now_v7(),
             document_id,
             user.as_ref(),
             now,
+            &apps,
         )
         .execute(&self.pool)
         .await

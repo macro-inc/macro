@@ -189,6 +189,27 @@ fn shared_reads_are_declared_by_name_and_saved_query() {
 }
 
 #[test]
+fn connected_apps_are_declared_by_slug_up_to_ten() {
+    let mut input = page(&[("index.html", html())]);
+    input.declares.apps = ["stripe".to_owned(), "google_sheets".to_owned()].into();
+    validate_page(&input).unwrap();
+
+    for slug in ["", "Stripe", "stripe-v2", "a/b", &"s".repeat(65)] {
+        input.declares.apps = [slug.to_owned()].into();
+        assert!(
+            matches!(validate_page(&input), Err(ArtifactError::InvalidPage(_))),
+            "{slug:?}"
+        );
+    }
+
+    input.declares.apps = (0..11).map(|index| format!("app{index}")).collect();
+    assert!(matches!(
+        validate_page(&input),
+        Err(ArtifactError::InvalidPage(_))
+    ));
+}
+
+#[test]
 fn a_database_declaration_reads_true_or_an_id() {
     let own: Declares = serde_json::from_str(r#"{"database": true}"#).unwrap();
     assert_eq!(own.database, Some(DatabaseDeclaration::Own(true)));
