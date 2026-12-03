@@ -49,6 +49,7 @@ import { macroLightTheme } from '../../theme/themes/macro-light';
 import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { currentCostMonth } from '../core/costs';
 import { parseTeammatePane } from '../core/panes';
+import { useConversationName } from '../primitives/conversation-name';
 import {
   TeammateSidebarFrame,
   TeammateSidebarProvider,
@@ -117,6 +118,8 @@ const agent: TeamAgent = {
   teamId: TEAM_ID,
   computerId: COMPUTER_ID,
   createdAt: '2026-11-20T00:00:00Z',
+  // Its picture was drawn from amber over dunes.
+  portrait: { colour: 'amber', background: 'dunes' },
 };
 
 // Everything the panes read is seeded and never stale; a query without a
@@ -135,8 +138,26 @@ window.fetch = async (input, init) => {
     edits.push(body);
     return Response.json({ ...agent, ...body });
   }
+  // `?picture`: the teammate has a stored picture.
+  if (url.endsWith('/user/profile_pictures') && params.has('picture'))
+    return Response.json({ pictures: [{ id: AGENT, url: PICTURE }] });
   return Response.json({}, { status: 404 });
 };
+// A stored picture: one amber pixel.
+const PICTURE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8v5ahHgAFgAJAnuUIPgAAAABJRU5ErkJggg==';
+// The teammate's status changes, as the gateway's push changes it.
+Object.assign(window, {
+  setTeammateActivity: (line: string) =>
+    queryClient.setQueryData(teamAgentKeys.list(TEAM_ID).queryKey, {
+      agents: [
+        {
+          ...agent,
+          activity: { line, kind: 'working', at: new Date().toISOString() },
+        },
+      ],
+    }),
+});
 
 const computer = {
   id: COMPUTER_ID,
@@ -314,6 +335,16 @@ function DmPane(props: { children: JSX.Element }) {
   );
 }
 
+/** The DM's title as its header reads it, live through a rename. */
+function ConversationTitle() {
+  const name = useConversationName(CHANNEL_ID, AGENT_NAME);
+  return (
+    <span data-testid="dm-title" class="font-semibold">
+      {name()}
+    </span>
+  );
+}
+
 function Fixture() {
   useHotKeyRoot();
   const [attachSplit, scopeId] = useHotkeyDOMScope('dm-split');
@@ -394,7 +425,7 @@ function Fixture() {
                   <DmPane>
                     <TeammateSidebarFrame>
                       <header class="flex h-12 shrink-0 items-center gap-2 border-b border-edge-muted px-4 touch:pt-2">
-                        <span class="font-semibold">{AGENT_NAME}</span>
+                        <ConversationTitle />
                         <span class="text-sm text-ink-muted">
                           {agent.jobDescription}
                         </span>
