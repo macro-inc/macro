@@ -776,5 +776,5 @@ teammate's). Shared folders and files are shared with the team. A file whose
 download fails (too large, Autodesk unavailable) is marked failed with a
 Macro-written sentence and the rest go on. Folders count in the report's
 `projects`, files in `pages` (copies in `documents`), left-out rows in `skip`.
-`ImportWorkspace` has no Fusion value yet, so the presenting session hears no
-`import.planned` or `review.settled` for it.
+Fusion runs map to `ImportWorkspace::Fusion`, so the presenting session hears
+`import.planned` and `review.settled` for them like any workspace source.
