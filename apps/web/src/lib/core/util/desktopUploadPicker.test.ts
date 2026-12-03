@@ -32,8 +32,7 @@ async function loadPicker(support: () => Promise<unknown>) {
     command === 'desktop_upload_support' ? support() : Promise.resolve([])
   );
   const picker = await import('./desktopUploadPicker');
-  // Let the support probe settle.
-  await new Promise((resolve) => setTimeout(resolve));
+  await picker.pickerSupportLoaded;
   return picker;
 }
 

@@ -55,7 +55,9 @@ async function loadPickerSupport() {
   );
   pickerAvailable = support.isOk() && support.value.picker;
 }
-fireAndForget(loadPickerSupport(), 'desktop-upload-picker');
+/** Settles once the startup probe has answered; it never rejects. */
+export const pickerSupportLoaded = loadPickerSupport();
+fireAndForget(pickerSupportLoaded, 'desktop-upload-picker');
 
 /** The accept list of a file input's `accept` attribute. */
 export function acceptList(accept: string | undefined): string[] {
