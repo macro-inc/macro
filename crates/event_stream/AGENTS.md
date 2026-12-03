@@ -126,7 +126,10 @@ turns it into an `event: heartbeat` on every stream.
 - A stream whose user is an agent teammate (`TeamAgentDirectory`, a
   `team_agents` row, checked once per stream) gets a top-level `traceparent`
   in each event's `data`, from a `webhook.stream.deliver` span under the
-  fan-out (or replay) span. Nobody else gets one; persisted webhooks never.
+  fan-out (or replay) span, only when the broker record carried its
+  publisher's trace (`LogRecord::publisher_traced`, set by the writer from
+  `kafka_util::record_trace_context`). Nobody else gets one; persisted
+  webhooks never.
 - `ContactsOf` admits a subscriber who has the user in their directory
   (directed; DSS reads it through the `contacts-list-reads` flag).
 - Without the flag a stream behaves as before: no cursors (but `resume`

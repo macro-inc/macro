@@ -136,7 +136,13 @@ where
         async {
             match message.decode_payload() {
                 Ok(event) => {
-                    let outcome = append_with_retry(writer, kafka_message.topic(), &event).await?;
+                    // Only a publisher's own trace is continued to agent
+                    // teammates; `consumer_span` starts one when it has none.
+                    let publisher_traced =
+                        kafka_util::record_trace_context(kafka_message).is_some();
+                    let outcome =
+                        append_with_retry(writer, kafka_message.topic(), &event, publisher_traced)
+                            .await?;
                     if let (WriteOutcome::Appended(cursor), Some(published_ms)) =
                         (outcome, kafka_message.timestamp().to_millis())
                     {
@@ -171,10 +177,11 @@ async fn append_with_retry<L: EventLog, S: WriterSwitches>(
     writer: &LogWriter<L, S>,
     topic: &str,
     event: &LogMacroEvent,
+    publisher_traced: bool,
 ) -> Result<WriteOutcome, rootcause::Report> {
     let mut attempt = 1;
     loop {
-        match writer.write(topic, event).await {
+        match writer.write(topic, event, publisher_traced).await {
             Ok(outcome) => return Ok(outcome),
             Err(error) if attempt < MAX_APPEND_ATTEMPTS => {
                 let delay = APPEND_RETRY_BASE_DELAY * 2u32.pow(attempt - 1);

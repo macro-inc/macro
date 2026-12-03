@@ -40,13 +40,32 @@ fn participant_removed() -> LogMacroEvent {
     ))
 }
 
+/// Whether the broker record carried its publisher's trace travels with the
+/// entry: only then does an agent teammate's delivery continue it.
+#[tokio::test]
+async fn the_entry_records_whether_the_publisher_was_traced() {
+    let log = FakeLog::default();
+    let writer = LogWriter::new(Arc::new(log.clone()), Switches::default());
+
+    for traced in [true, false] {
+        writer
+            .write("macro.channels", &participant_removed(), traced)
+            .await
+            .unwrap();
+    }
+
+    let entries = log.entries.lock().unwrap();
+    assert!(entries[0].1.publisher_traced);
+    assert!(!entries[1].1.publisher_traced);
+}
+
 #[tokio::test]
 async fn a_public_event_is_appended_with_its_audience_and_the_access_it_changes() {
     let log = FakeLog::default();
     let writer = LogWriter::new(Arc::new(log.clone()), Switches::default());
 
     let outcome = writer
-        .write("macro.channels", &participant_removed())
+        .write("macro.channels", &participant_removed(), false)
         .await
         .unwrap();
 
@@ -81,7 +100,7 @@ async fn a_public_event_that_changes_access_is_appended_once_with_its_invalidati
             role: TeamRole::Member,
         }));
 
-    writer.write("macro.teams", &removed).await.unwrap();
+    writer.write("macro.teams", &removed, false).await.unwrap();
 
     let entries = log.entries.lock().unwrap();
     assert_eq!(entries.len(), 1);
@@ -115,7 +134,10 @@ async fn email_is_appended_only_with_its_switch_on() {
     let switches = Switches::default();
     let writer = LogWriter::new(Arc::new(log.clone()), switches);
 
-    let outcome = writer.write("macro.email", &email_event()).await.unwrap();
+    let outcome = writer
+        .write("macro.email", &email_event(), false)
+        .await
+        .unwrap();
 
     assert_eq!(outcome, WriteOutcome::Skipped("email_disabled"));
     assert!(log.entries.lock().unwrap().is_empty());
@@ -124,7 +146,10 @@ async fn email_is_appended_only_with_its_switch_on() {
     switches.email.store(true, Ordering::SeqCst);
     let writer = LogWriter::new(Arc::new(log.clone()), switches);
 
-    let outcome = writer.write("macro.email", &email_event()).await.unwrap();
+    let outcome = writer
+        .write("macro.email", &email_event(), false)
+        .await
+        .unwrap();
 
     assert!(matches!(outcome, WriteOutcome::Appended(_)));
     let entries = log.entries.lock().unwrap();
@@ -140,7 +165,7 @@ async fn the_kill_switch_stops_appending() {
     let writer = LogWriter::new(Arc::new(log.clone()), switches);
 
     let outcome = writer
-        .write("macro.channels", &participant_removed())
+        .write("macro.channels", &participant_removed(), false)
         .await
         .unwrap();
 

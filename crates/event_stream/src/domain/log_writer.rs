@@ -44,8 +44,9 @@ impl<L: EventLog, S: WriterSwitches> LogWriter<L, S> {
         Self { log, switches }
     }
 
-    /// Write one decoded event from `topic`. `Err` is an append failure
-    /// worth retrying; a malformed event is logged and skipped.
+    /// Write one decoded event from `topic`; `publisher_traced` says whether
+    /// its broker record carried the publisher's trace. `Err` is an append
+    /// failure worth retrying; a malformed event is logged and skipped.
     #[tracing::instrument(
         name = "events.log.append",
         skip_all,
@@ -61,9 +62,16 @@ impl<L: EventLog, S: WriterSwitches> LogWriter<L, S> {
             outcome = tracing::field::Empty,
         )
     )]
-    pub async fn write(&self, topic: &str, event: &LogMacroEvent) -> Result<WriteOutcome, Report> {
+    pub async fn write(
+        &self,
+        topic: &str,
+        event: &LogMacroEvent,
+        publisher_traced: bool,
+    ) -> Result<WriteOutcome, Report> {
         let span = tracing::Span::current();
-        let outcome = self.write_inner(topic, event, &span).await?;
+        let outcome = self
+            .write_inner(topic, event, publisher_traced, &span)
+            .await?;
         span.record(
             "outcome",
             match outcome {
@@ -78,6 +86,7 @@ impl<L: EventLog, S: WriterSwitches> LogWriter<L, S> {
         &self,
         topic: &str,
         event: &LogMacroEvent,
+        publisher_traced: bool,
         span: &tracing::Span,
     ) -> Result<WriteOutcome, Report> {
         if !self.switches.writer_enabled().await {
@@ -88,7 +97,10 @@ impl<L: EventLog, S: WriterSwitches> LogWriter<L, S> {
         }
 
         let record = match log_record(event) {
-            Ok(Some(record)) => record,
+            Ok(Some(record)) => crate::domain::models::LogRecord {
+                publisher_traced,
+                ..record
+            },
             Ok(None) => {
                 span.record("access", "internal");
                 return Ok(WriteOutcome::Skipped("internal"));

@@ -635,7 +635,9 @@ where
 
     /// A replayed entry, if this stream may receive it now.
     async fn replayable(&self, entry: LogEntry) -> Result<Option<Delivery>, Stop> {
-        let trace = self.traced.then(|| entry.span.context()).filter(has_span);
+        let trace = (self.traced && entry.record.publisher_traced)
+            .then(|| entry.span.context())
+            .filter(has_span);
         let Some(public) = entry.record.event else {
             return Ok(None);
         };

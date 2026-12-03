@@ -553,6 +553,7 @@ pub fn public(event: NormalizedEvent, audience: Audience) -> LogRecord {
         }),
         invalidations: Vec::new(),
         heartbeat: false,
+        publisher_traced: false,
     }
 }
 

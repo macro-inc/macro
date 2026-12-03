@@ -42,11 +42,13 @@ fn sender_trace() -> (
     (exporter, guard, sender)
 }
 
-/// A live and a resuming stream around one traced event; the `traceparent`
-/// each delivery carried.
+/// A live and a resuming stream around one event appended under `sender`;
+/// the `traceparent` each delivery carried. `publisher_traced` says whether
+/// the broker record carried the publisher's trace.
 async fn delivered_traceparents(
     agent: bool,
     sender: opentelemetry::Context,
+    publisher_traced: bool,
 ) -> Vec<Option<String>> {
     let (harness, reader) = flagged();
     if agent {
@@ -65,7 +67,14 @@ async fn delivered_traceparents(
     let _ = span.set_parent(sender);
     let cursor = harness.next_cursor();
     harness
-        .publish_at(cursor, doc_event("document.updated"), span)
+        .publish_at(
+            cursor,
+            LogRecord {
+                publisher_traced,
+                ..doc_event("document.updated")
+            },
+            span,
+        )
         .await;
     let mut resumed = harness
         .open_resuming(
@@ -97,7 +106,7 @@ async fn delivered_traceparents(
 async fn an_agent_teammate_gets_a_deliver_span_in_the_publishers_trace() {
     let (exporter, _guard, sender) = sender_trace();
 
-    let traceparents = delivered_traceparents(true, sender).await;
+    let traceparents = delivered_traceparents(true, sender, true).await;
 
     let delivered: Vec<_> = exporter
         .get_finished_spans()
@@ -120,7 +129,25 @@ async fn an_agent_teammate_gets_a_deliver_span_in_the_publishers_trace() {
 async fn any_other_subscriber_never_gets_the_publishers_trace() {
     let (exporter, _guard, sender) = sender_trace();
 
-    let traceparents = delivered_traceparents(false, sender).await;
+    let traceparents = delivered_traceparents(false, sender, true).await;
+
+    assert_eq!(traceparents, vec![None, None]);
+    assert!(
+        exporter
+            .get_finished_spans()
+            .expect("spans")
+            .iter()
+            .all(|span| span.name != "webhook.stream.deliver")
+    );
+}
+
+/// An entry whose broker record had no publisher trace carries the writer's
+/// own context: an agent teammate gets no `traceparent` from it.
+#[tokio::test]
+async fn an_agent_teammate_gets_no_trace_the_publisher_did_not_send() {
+    let (exporter, _guard, writer) = sender_trace();
+
+    let traceparents = delivered_traceparents(true, writer, false).await;
 
     assert_eq!(traceparents, vec![None, None]);
     assert!(

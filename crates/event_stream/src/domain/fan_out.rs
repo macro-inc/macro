@@ -134,6 +134,7 @@ where
                 self.registry.close_bot(*bot_id, CloseReason::BotDeleted);
             }
         }
+        let publisher_traced = record.publisher_traced;
         let Some(public) = record.event else {
             return;
         };
@@ -197,8 +198,11 @@ where
             };
 
             let event = Arc::new(public.event);
-            // Only an agent teammate's delivery opens a span under it.
-            let trace = Some(span.context()).filter(crate::domain::stream::has_span);
+            // Only an agent teammate's delivery opens a span under it, and
+            // only when the publisher's trace reached the log.
+            let trace = Some(span.context())
+                .filter(|_| publisher_traced)
+                .filter(crate::domain::stream::has_span);
             let mut delivered = 0_usize;
             for (matched, admitted) in matches.iter().zip(admitted) {
                 if !admitted {

@@ -110,6 +110,11 @@ pub struct LogRecord {
     /// their streams as a heartbeat, after every entry before it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub heartbeat: bool,
+    /// Whether the broker record carried its publisher's trace. Only then
+    /// does an agent teammate's delivery continue it: an entry's own trace
+    /// context may start at the writer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub publisher_traced: bool,
 }
 
 impl LogRecord {
@@ -119,6 +124,7 @@ impl LogRecord {
             event: None,
             invalidations: Vec::new(),
             heartbeat: true,
+            publisher_traced: false,
         }
     }
 }

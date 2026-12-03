@@ -241,5 +241,6 @@ pub fn log_record(event: &LogMacroEvent) -> Result<Option<LogRecord>, NormalizeE
         event: public,
         invalidations,
         heartbeat: false,
+        publisher_traced: false,
     }))
 }

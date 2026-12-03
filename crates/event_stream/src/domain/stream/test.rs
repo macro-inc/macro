@@ -32,6 +32,7 @@ fn preview_event(name: &str) -> LogRecord {
         }),
         invalidations: Vec::new(),
         heartbeat: false,
+        publisher_traced: false,
     }
 }
 

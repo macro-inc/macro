@@ -107,6 +107,7 @@ async fn a_revoked_accessor_stops_receiving_once_the_revocation_is_logged() {
                 entity_id: CHANNEL.to_owned(),
             }],
             heartbeat: false,
+            publisher_traced: false,
         })
         .await;
     harness
@@ -368,6 +369,7 @@ async fn a_member_removed_from_a_team_stops_receiving_its_events() {
                 user_id: Some(member.clone()),
             }],
             heartbeat: false,
+            publisher_traced: false,
         })
         .await;
     harness
@@ -765,6 +767,7 @@ async fn a_deleted_bot_loses_its_streams() {
             event: None,
             invalidations: vec![Invalidation::BotDeleted { bot_id: BOT }],
             heartbeat: false,
+            publisher_traced: false,
         })
         .await;
 
