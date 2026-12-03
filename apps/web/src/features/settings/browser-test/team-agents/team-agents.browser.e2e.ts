@@ -352,6 +352,8 @@ async function scriptAuthService(
     if (path.includes('/team_agents/') && request.method() === 'DELETE') {
       const userId = decodeURIComponent(path.split('/team_agents/')[1] ?? '');
       backend.removed.push(userId);
+      // Removing deactivates its account, as the names list then says.
+      backend.deactivated.push(userId);
       backend.agents = backend.agents.filter(
         (agent) => agent.userId !== userId
       );

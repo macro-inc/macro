@@ -419,12 +419,17 @@ is still being set up. It'll answer once it's ready."; a failed setup:
 A powered-off computer, or one that is **Not responding**: "<name> isn't
 running: its computer is offline."; a released one: "<name> isn't running
 right now."; a removed one (its account deactivated: the name data's
-`status` is `deactivated`): a **Removed** chip and "This agent was removed
-from the team. It won't answer messages here." The other states come from
+`status` is `deactivated`): a **Removed** chip, and in place of the composer
+"<name> was removed from the team. You can still read this conversation."
+(the DM is read only, in Chat's detail, the channel split and the Agents
+view's DM pane alike). The other states come from
 the team's agents, the same source as the Members row, so every member sees the same banner.
 
-Owners and admins remove an agent with its trash button and a destructive
-confirmation, **Remove <name>?** ("Its computer, mailbox and workspace are
+Owners and admins remove an agent with **Remove agent** in its Members row's
+⋯, the ⋯ at the top of the teammate sidebar's head beside its DM, its row's ⋯
+in the Agents sidebar (shown on hover or focus, always on touch), or a failed
+setup's **Remove agent**, each with the same destructive confirmation
+(`features/settings/views/remove-team-agent.tsx`), **Remove <name>?** ("Its computer, mailbox and workspace are
 deleted, and its connected apps are disconnected. What it shared stays. This
 can't be undone."), with **Cancel** and
 **Remove**; removing releases its computer, revokes its connections, deletes

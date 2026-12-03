@@ -3,17 +3,15 @@ import {
   useRegisterPriorityCollapseItem,
 } from '@app/components/priority-collapse/createPriorityCollapser';
 import { t } from '@app/lib/i18n';
-import { toast } from '@core/component/Toast/Toast';
 import { isDeactivatedAccount, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { useComputersQuery } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { useTeamAgentActivityUpdates } from '@queries/team-agents/activity';
-import { useRemoveTeamAgentMutation } from '@queries/team-agents/team-agents';
 import type { ComputerStatus } from '@service-auth/computers';
 import type { TeamAgent, TeamAgentActivity } from '@service-auth/team-agents';
-import { Button, ConfirmDialog, cn, Spinner } from '@ui';
+import { Button, cn, Spinner } from '@ui';
 import { EmptyStatePanel } from '@ui/components/EmptyStatePanel';
 import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -31,6 +29,7 @@ import {
   useRetryTeamAgentSetup,
   useTeamAgentStatus,
 } from '../primitives/team-agent-status';
+import { RemoveTeamAgentDialog } from './remove-team-agent';
 
 /**
  * The agent teammate `userId` names, when the viewer is an admin or owner of
@@ -421,7 +420,6 @@ export function TeamAgentSetupPanel(props: { userId: string | undefined }) {
 function SetupPanelBody(props: { agent: TeamAgent; state: SetupPanelState }) {
   const isAdmin = useIsTeamAdmin();
   const retry = useRetryTeamAgentSetup();
-  const remove = useRemoveTeamAgentMutation();
   const [confirmRemove, setConfirmRemove] = createSignal(false);
   // Any member can read the team's computers; the step needs the agent's.
   const computers = useComputersQuery(() => !!props.agent.computerId);
@@ -494,24 +492,9 @@ function SetupPanelBody(props: { agent: TeamAgent; state: SetupPanelState }) {
           </Show>
         </div>
       </EmptyStatePanel>
-      <ConfirmDialog
-        open={confirmRemove()}
-        onOpenChange={setConfirmRemove}
-        title={t('teamAgents.removeTitle', { name: name() })}
-        tone="danger"
-        confirmLabel={t('teamAgents.removeConfirm')}
-        pending={remove.isPending}
-        onConfirm={() =>
-          remove.mutate(
-            { teamId: props.agent.teamId, userId: props.agent.userId },
-            {
-              onSuccess: () => setConfirmRemove(false),
-              onError: () =>
-                toast.failure(t('teamAgents.removeFailed', { name: name() })),
-            }
-          )
-        }
-        body={t('teamAgents.removeBody')}
+      <RemoveTeamAgentDialog
+        agent={confirmRemove() ? props.agent : undefined}
+        onClose={() => setConfirmRemove(false)}
       />
     </div>
   );

@@ -65,6 +65,7 @@ export default {
   removeFailed: "Couldn't remove {{name}}. Try again.",
   railAgents: 'Agents',
   railYourAgents: 'Your agent teammates',
+  railActionsFor: 'Actions for {{name}}',
   railInviteAgent: 'Invite agent',
   railInviteFirstAgent: 'Invite your first agent',
   railLoading: 'Loading agents',

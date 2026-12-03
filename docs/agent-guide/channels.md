@@ -174,8 +174,10 @@ touch): its face, role and status, then one pane at a time picked from
 owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
 teammate's picture; the name renames it (Enter or leaving the field saves,
-Escape puts it back); the role line turns into a field the same way. Everyone
-else sees them read only. On a wide desktop
+Escape puts it back); the role line turns into a field the same way. A ⋯ in
+the head's top corner holds **Remove agent**, with the Members confirmation;
+the sidebar goes and the DM stays, read only. Everyone else sees them read
+only, with no ⋯. On a wide desktop
 pane it docks at the right like the left sidebar, resized by dragging the
 divider; in a narrow pane it starts hidden, and the header's button opens it
 over the conversation without a scrim, a click beside it closing it; on touch
