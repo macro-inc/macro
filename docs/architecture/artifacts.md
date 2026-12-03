@@ -913,8 +913,16 @@ card ──GET /artifacts/{id}/preview──▶ the newest picture (view, not a 
   `block-artifact/views/render-entry.tsx`) performs its requests with the
   bridge held to reads and refuses consent: only the page's own database and
   its shared reads go out, which everyone who can open the artifact reads
-  through it. Anything the page would read as a person is refused
-  (`consent_required`), so it shows its own empty or signed-out state there.
+  through it. Pages read their own database with SQL
+  (`POST /databases/query/read`), which otherwise needs consent: the render
+  host sends one whose `databaseId` is the own database without consent,
+  with `onlyDatabase` set (`ownDatabaseSqlRead` in `bridge/routing.ts`,
+  the bridge's `ownWorkspaceRead`), so the server compiles it against that
+  database alone, with no other database and none of the platform tables
+  (`DatabasesSql::read_scope_alone`), and a page can't join the owner's
+  other data into the picture. Anything else the page would read as a
+  person is refused (`consent_required`), so it shows its own empty or
+  signed-out state there.
   The owner's credential reads more of the database than a reader's, and
   anyone with Edit can publish the page that runs under it, so the render
   host allows only the own-database reads every reader can make

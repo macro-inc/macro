@@ -12,7 +12,9 @@ through `databases`' typed ops.
 - `src/inbound/axum_router.rs`: `POST /databases/query` and its read-only
   form `POST /databases/query/read` (refuses any write or schema command, so a
   reads-only credential scope such as `dry_run` may call it), delegating to
-  the same SQL service.
+  the same SQL service. The read's `onlyDatabase` compiles against
+  `databaseId` alone, with no other database and no platform tables
+  (`DatabasesSql::read_scope_alone`); an artifact's preview render sets it.
 - `src/lib.rs`: module list and public re-exports (`DatabasesSql`, `SqlRequest`,
   `SqlOutcome`).
 - `src/service.rs`: the entry point — runs a parsed statement's engine

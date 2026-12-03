@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isRead,
   isViewerOwnRead,
+  ownDatabaseSqlRead,
   type RouteContext,
   refusedEntity,
   routeRequest,
@@ -191,6 +192,52 @@ describe('isViewerOwnRead', () => {
     expect(isViewerOwnRead(`${own}/awareness`, OWN_DB)).toBe(false);
     expect(isViewerOwnRead(`${own}x`, OWN_DB)).toBe(false);
     expect(isViewerOwnRead(`${own}/tables/t1/changes/x`, OWN_DB)).toBe(false);
+  });
+});
+
+describe('ownDatabaseSqlRead', () => {
+  const bytesOf = (text: string) => {
+    const bytes = new TextEncoder().encode(text);
+    const buffer = new ArrayBuffer(bytes.length);
+    new Uint8Array(buffer).set(bytes);
+    return buffer;
+  };
+  const encode = (value: unknown) => bytesOf(JSON.stringify(value));
+  const decode = (body: ArrayBuffer | undefined) =>
+    body && JSON.parse(new TextDecoder().decode(body));
+
+  it('holds a SQL read of the own database to that database alone', () => {
+    const body = ownDatabaseSqlRead(
+      'POST',
+      '/databases/query/read',
+      encode({ sql: 'SELECT 1', databaseId: OWN_DB, extra: true }),
+      OWN_DB
+    );
+    expect(decode(body)).toEqual({
+      sql: 'SELECT 1',
+      databaseId: OWN_DB,
+      onlyDatabase: true,
+    });
+  });
+
+  it('leaves every other request alone', () => {
+    const own = encode({ sql: 'SELECT 1', databaseId: OWN_DB });
+    for (const [method, path, body] of [
+      ['POST', '/databases/query/read', encode({ sql: 'SELECT 1' })],
+      [
+        'POST',
+        '/databases/query/read',
+        encode({ sql: 'SELECT 1', databaseId: 'another' }),
+      ],
+      ['POST', '/databases/query/read', encode({ databaseId: OWN_DB })],
+      ['POST', '/databases/query/read', encode([OWN_DB])],
+      ['POST', '/databases/query/read', bytesOf('{')],
+      ['POST', '/databases/query/read', 'not bytes'],
+      ['POST', '/databases/query', own],
+      ['GET', '/databases/query/read', own],
+    ] as const) {
+      expect(ownDatabaseSqlRead(method, path, body, OWN_DB)).toBeUndefined();
+    }
   });
 });
 

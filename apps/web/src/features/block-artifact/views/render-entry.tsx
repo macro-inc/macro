@@ -6,8 +6,9 @@
  * It holds no session and mounts none of the app: Macro's frame document,
  * full viewport, for the frame URL the worker passes, and runtime 2's
  * requests performed by the bridge with the credential the worker passes.
- * The page gets its own database and its shared reads, which everyone who
- * can open the artifact sees, and nothing else: consent is never given, so
+ * The page gets its own database (its SQL reads held to that database
+ * alone) and its shared reads, which everyone who can open the artifact
+ * sees, and nothing else: consent is never given, so
  * a request for workspace data is refused; a change needs a gesture, which
  * a render never has; and it opens no link, asks for no access and starts
  * no refresh. The credential and the frame URL are never logged.
@@ -21,7 +22,11 @@ import { createEffect, on, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { createBridge, type RefusalCode } from '../bridge/bridge';
 import { artifactLimits } from '../bridge/limiter';
-import { isViewerOwnRead, serviceHosts } from '../bridge/routing';
+import {
+  isViewerOwnRead,
+  ownDatabaseSqlRead,
+  serviceHosts,
+} from '../bridge/routing';
 import { ArtifactFrame } from '../components/artifact-frame';
 import type { PageMessage } from '../core/frame-message';
 import { createArtifactFrame } from '../primitives/create-artifact-frame';
@@ -89,6 +94,12 @@ function RenderedArtifact(props: {
     // the picture shows only what every reader's page could read.
     refuseOwnPath: (path) =>
       !payload.ownDatabaseId || !isViewerOwnRead(path, payload.ownDatabaseId),
+    // Pages read their own database with SQL, which would need consent: a
+    // render sends it held to that database alone, which every reader reads.
+    ownWorkspaceRead: (method, path, body) =>
+      payload.ownDatabaseId
+        ? ownDatabaseSqlRead(method, path, body, payload.ownDatabaseId)
+        : undefined,
     hosts: HOSTS,
     credential: async () => {
       if (!payload.credential) throw new Error('No credential');

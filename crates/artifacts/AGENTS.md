@@ -137,8 +137,9 @@ block is
 - A preview shows the page's own database and shared reads, so it goes only
   to someone with the artifact's own view (`preview_router` refuses a
   visitor). The render runs any editor's page with the owner's credential:
-  never let the render host relay a request that needs consent or an
-  own-database read beyond `isViewerOwnRead`, and never log a
+  never let the render host relay a request that needs consent, an
+  own-database read beyond `isViewerOwnRead`, or a SQL read without
+  `onlyDatabase` (`ownDatabaseSqlRead`), and never log a
   `RenderRequest`'s frame URL or credential.
 - Who gets their own view and who is a visitor is one rule,
   `runtime_service::page_level`: the credential route and `audience` (which
