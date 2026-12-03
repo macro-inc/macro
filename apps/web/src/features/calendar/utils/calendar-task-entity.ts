@@ -3,8 +3,8 @@ import {
   taskDueDateUrgency,
 } from '@app/features/tasks-view/core/task-due-date';
 import { getTaskStatusOptionId, type TaskEntityWithProperties } from '@entity';
-import { getTaskDueDate, isTaskClosed } from '@entity/utils/task-properties';
 import { soupPropertyToProperty } from '@entity/extractors-property';
+import { getTaskDueDate, isTaskClosed } from '@entity/utils/task-properties';
 import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,

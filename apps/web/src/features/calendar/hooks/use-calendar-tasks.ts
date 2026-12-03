@@ -1,16 +1,16 @@
-import { usePending } from '@app/observability/flow';
-import { useUserId } from '@core/context/user';
-import { type EntityData, isTaskEntity } from '@entity';
-import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
-import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
-import { sortTasks } from '@app/features/tasks-view/constants';
 import type { FacetSelection } from '@app/features/soup/filters/facets';
+import { sortTasks } from '@app/features/tasks-view/constants';
 import { DEFAULT_TASK_FACET_SELECTION } from '@app/features/tasks-view/filters/task-facets';
 import {
   type TaskViewContext,
   taskMatchesView,
 } from '@app/features/tasks-view/filters/task-predicates';
 import { buildFlatTaskSoupInput } from '@app/features/tasks-view/queries/task-query';
+import { usePending } from '@app/observability/flow';
+import { useUserId } from '@core/context/user';
+import { type EntityData, isTaskEntity } from '@entity';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { addDays } from 'date-fns';
 import { type Accessor, createMemo } from 'solid-js';
 import {
