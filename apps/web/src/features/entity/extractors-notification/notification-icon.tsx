@@ -2,6 +2,7 @@ import { providerIdentity } from '@app/features/external-chat/providers/identity
 import type { NotificationType } from '@core/types';
 import GithubIcon from '@icon/mcp-github.svg';
 import ArrowBendUpLeftIcon from '@icon/system/regular/arrow-bend-up-left.svg';
+import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg';
 import AtIcon from '@icon/system/regular/at.svg';
 import BellIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
@@ -87,6 +88,7 @@ export function getNotificationIcon(
     .with('agent_session_waiting_for_input', () => QuestionIcon)
     .with('agent_session_mentioned', () => AtIcon)
     .with('routine_run_finished', () => ClockIcon)
+    .with('routine_template_updated', () => ArrowsClockwiseIcon)
     .with('agent_sign_in_expiry', () => HardDrivesIcon)
     .with('computer_setup', () => HardDrivesIcon)
     .with('ping', () => BellIcon)

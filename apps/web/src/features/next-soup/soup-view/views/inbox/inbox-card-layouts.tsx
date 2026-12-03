@@ -295,7 +295,7 @@ const tagBubbleIcon = (tag: NotificationTag) =>
     .with('agent_session_mentioned', () => () => (
       <AtIcon class={AVATAR_GLYPH_CLASS} />
     ))
-    .with('routine_run_finished', () => () => (
+    .with('routine_run_finished', 'routine_template_updated', () => () => (
       <ClockIcon class={AVATAR_GLYPH_CLASS} />
     ))
     .with('agent_sign_in_expiry', 'computer_setup', () => () => (

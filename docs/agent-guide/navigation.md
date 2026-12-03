@@ -1889,8 +1889,8 @@ draft is kept like a new routine's, so leaving
 and coming back to the same template keeps the edits.
 
 When the author shares a template again (a new version), the owner of each
-routine made from it sees **An update to <template> is available** above the
-routine's page, with **Review update** and **Ignore** (nothing for anyone
+routine made from it gets an inbox notification that opens the routine, and
+sees **An update to <template> is available** above the routine's page, with **Review update** and **Ignore** (nothing for anyone
 else, a template no longer shared, or with the flag off). **Ignore** hides it
 until a newer version. **Review update** opens the same new routine page in
 place, titled **Update from author’s template**: the new version filled in for

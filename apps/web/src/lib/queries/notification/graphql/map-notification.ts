@@ -477,6 +477,19 @@ function mapGraphqlNotificationMetadata(
         }) satisfies NotifEventMember<'routine_run_finished'>
     )
     .with(
+      { __typename: 'GraphqlRoutineTemplateUpdatedMetadata' },
+      (metadata) =>
+        ({
+          tag: 'routine_template_updated',
+          content: {
+            routineId: metadata.routineTemplateUpdatedRoutineId,
+            routineName: metadata.routineTemplateUpdatedRoutineName,
+            templateId: metadata.routineTemplateUpdatedTemplateId,
+            templateName: metadata.routineTemplateUpdatedTemplateName,
+          },
+        }) satisfies NotifEventMember<'routine_template_updated'>
+    )
+    .with(
       { __typename: 'GraphqlAgentSignInExpiryMetadata' },
       (metadata) =>
         ({

@@ -904,7 +904,8 @@ function getSupportedHandler(
             });
         };
       })
-      .with('routine_run_finished', () => {
+      // The routine's page offers the update above it.
+      .with('routine_run_finished', 'routine_template_updated', () => {
         return async (lm: SplitManager, newSplit: boolean = false) =>
           openContent(lm, routineContent(notification.entity_id), {
             newSplit,

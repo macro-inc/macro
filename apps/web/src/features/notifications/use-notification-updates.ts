@@ -150,6 +150,14 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
         queryKey: scheduledActionKeys.list.queryKey,
       });
     })
+    // The routine's page offers the new version above it.
+    .with({ tag: 'routine_template_updated' }, (metadata) => {
+      queryClient.invalidateQueries({
+        queryKey: scheduledActionKeys.templateUpdate({
+          scheduleId: metadata.content.routineId,
+        }).queryKey,
+      });
+    })
     // The computer's row in Runtimes shows its Claude account.
     .with({ tag: 'agent_sign_in_expiry' }, () => {
       queryClient.invalidateQueries({ queryKey: harnessKeys.list.queryKey });

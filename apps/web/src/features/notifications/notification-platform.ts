@@ -89,7 +89,10 @@ async function resolveActorName(
   ) {
     return meta.content.botName;
   }
-  if (meta.tag === 'routine_run_finished') {
+  if (
+    meta.tag === 'routine_run_finished' ||
+    meta.tag === 'routine_template_updated'
+  ) {
     return meta.content.routineName;
   }
   if (meta.tag === 'computer_setup') {
@@ -232,11 +235,12 @@ export async function maybeHandlePlatformNotification(
   delivery: { silent?: boolean } = {}
 ) {
   // Ignore notification types that should not show as browser notifications.
-  // GitHub PR and routine run notifications should remain visible in-app, but
+  // GitHub PR and routine notifications should remain visible in-app, but
   // should not render as browser/system popups.
   if (
     notification.notification_metadata.tag === 'document_mention' ||
     notification.notification_metadata.tag === 'routine_run_finished' ||
+    notification.notification_metadata.tag === 'routine_template_updated' ||
     (GITHUB_EVENT_TYPES as readonly string[]).includes(
       notification.notification_metadata.tag
     )
