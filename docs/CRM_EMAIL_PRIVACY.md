@@ -625,7 +625,8 @@ contact's scan and its guards, so a page is not expected to repeat for the same
 contact.
 
 Thread-exclusion controls and API writes are gated by the remote
-`enable-crm-thread-exclusions` flag, off by default in every environment. The
+`enable-crm-thread-exclusions` flag, on for everyone in PostHog since
+2026-12-03 and off without a PostHog answer. The
 web registry has no dev default or local override; the CRM domain independently
 requires a successful enabled snapshot for the authenticated caller before
 setting or clearing an exception. Missing flags, failed evaluations and service

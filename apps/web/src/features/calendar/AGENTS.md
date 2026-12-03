@@ -67,6 +67,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep all seven page frames laid out, recycle them during scrolling, follow the viewport centre, and prefetch three ranges ahead; never gate frames or assignment on data.
 - Reuse each slot's FullCalendar for dates within one view, remount only at view-type changes, and never overlay another grid.
 - Remeasure interactive grids when their host resizes without a window event.
+- Format FullCalendar headers through its date environment; Month weekday markers are UTC-based, not local dates, and all views share the Sunday-zero week-start preference.
 - Render phone Month directly with MonthGrid, with no hidden FullCalendar.
 - Keep compact phone Month chip height and row pitch in the shared phone constants, and use the smallest existing event text token without shrinking day hit areas.
 - Reserve the full two-row all-day envelope in phone Week; use 64px hours only in phone three-day view, leaving Day/Week spacing unchanged.

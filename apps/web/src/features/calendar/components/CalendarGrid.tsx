@@ -82,19 +82,6 @@ const TASK_DUE_RANK = 'taskDueRank';
  */
 const EVENT_ORDER = `-${TASK_DUE_RANK},start,-duration,allDay,title`;
 
-const formatWeekdayHeader = {
-  narrow: new Intl.DateTimeFormat(undefined, {
-    weekday: 'narrow',
-  }).format,
-  short: new Intl.DateTimeFormat(undefined, {
-    weekday: 'short',
-  }).format,
-};
-
-const formatDayNumber = new Intl.DateTimeFormat(undefined, {
-  day: 'numeric',
-}).format;
-
 function setCalendarEventColor(el: HTMLElement, event: CalendarEvent) {
   for (const [name, value] of Object.entries(
     calendarEventColorStyle(event.calendar)
@@ -393,6 +380,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         dayDraftSelectionPlugin,
       ]}
       initialView={initialView}
+      locale={formatLocale()}
       initialDate={initialDate}
       dayCount={props.settings.dayCount}
       dateIncrement={dateIncrement()}
@@ -520,14 +508,9 @@ export function CalendarGrid(props: CalendarGridProps) {
             view.type === 'timeGridDay' ||
             view.type === 'timeGridThreeDay'
           ) {
-            const weekday =
-              formatWeekdayHeader[
-                props.settings.useNarrowDayHeaders ? 'narrow' : 'short'
-              ](date);
-
             return (
               <>
-                <span class="calendar-day-header-weekday">{weekday}</span>{' '}
+                <span class="calendar-day-header-weekday">{text}</span>{' '}
                 <span
                   class="calendar-day-header-date"
                   classList={{
@@ -537,14 +520,14 @@ export function CalendarGrid(props: CalendarGridProps) {
                     ),
                   }}
                 >
-                  {formatDayNumber(date)}
+                  {view.calendar.formatDate(date, { day: 'numeric' })}
                 </span>
               </>
             );
           }
-          return view.type === 'dayGridMonth'
-            ? date.toLocaleDateString(formatLocale(), { weekday: 'short' })
-            : text;
+          // Month headers carry synthetic UTC weekday markers, not local dates.
+          // FullCalendar's formatter handles both those markers and dated headers.
+          return text;
         }}
       </FullCalendar.DayHeaderContent>
 

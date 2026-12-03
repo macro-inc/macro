@@ -106,6 +106,10 @@ cache serves again; then it moves to the server's id.
 
 ## Month and Agenda
 
+Week starts on Sunday or Monday consistently in the mini calendar, main grids,
+and Agenda ranges. Weekday headers use the calendar's date formatter so local
+time zones do not shift the labels relative to the dates and event columns.
+
 Desktop Month budgets event rows per day, so a busy neighbor cannot force a
 more-link into a day whose events fit. Resizing the calendar pane and changing
 between five- and six-week months recompute capacity, including during paging.

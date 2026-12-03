@@ -2,6 +2,7 @@ import CrmIcon from '@icon/system/regular/buildings.svg';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import BookingIcon from '@icon/system/regular/calendar-check.svg';
 import ChatIcon from '@icon/system/regular/chats-circle.svg';
+import DatabaseIcon from '@icon/system/regular/database.svg';
 import EmailIcon from '@icon/system/regular/envelope.svg';
 import DocsIcon from '@icon/system/regular/file.svg';
 import DriveIcon from '@icon/system/regular/folder-simple.svg';
@@ -32,8 +33,10 @@ import mailScreen from '../../../assets/homepage/mail-thread.webp';
 import mailScreenLight from '../../../assets/homepage/mail-thread-light.webp';
 import pullRequestScreen from '../../../assets/homepage/pull-request.webp';
 import pullRequestScreenLight from '../../../assets/homepage/pull-request-light.webp';
-import tasksScreen from '../../../assets/homepage/tasks-board.webp';
-import tasksScreenLight from '../../../assets/homepage/tasks-board-light.webp';
+import tasksScreen from '../../../assets/homepage/tasks.webp';
+import tasksScreenLight from '../../../assets/homepage/tasks-light.webp';
+import databaseScreen from '../assets/screens/databases-mention-picker.webp';
+import databaseScreenLight from '../assets/screens/databases-mention-picker-light.webp';
 import type { TutorialVideoId } from '../core/tutorial-videos';
 import { FeaturePageSection } from './FeaturePage';
 import { HomepageBlog } from './HomepageBlog';
@@ -68,7 +71,7 @@ const SECTIONS: readonly Section[] = [
     icon: HomeIcon,
     title: 'Replace 27 tabs with one inbox.',
     description:
-      'Home brings messages, tasks, and pull requests into one prioritized inbox. Use keyboard shortcuts to jump from an email in Macro Mail to a review in Macro GitHub.',
+      'Home pulls your @messages, @emails, and @tasks into one prioritized inbox so you can triage everything with keyboard shortcuts instead of hopping between tabs.',
     tutorial: 'home',
     screen: inboxScreen,
     alt: 'Macro Home with a pull request open beside the list: its description, status and a review request',
@@ -82,9 +85,9 @@ const SECTIONS: readonly Section[] = [
     id: 'email',
     product: 'Macro Mail',
     icon: EmailIcon,
-    title: 'Organized and prioritized email.',
+    title: 'Email, organized and prioritized.',
     description:
-      'Read and reply across all your Google and Microsoft accounts in one inbox. AI flags what needs your attention, and keyboard shortcuts let you fly through the rest.',
+      'Move through all your accounts in one inbox, share any thread straight to a Macro Chat channel, turn it into a @Task in one click, and keep your Macro CRM updated automatically.',
     tutorial: 'mail',
     screen: mailScreen,
     alt: 'An email open in Macro Mail, with a task just created from it',
@@ -98,9 +101,9 @@ const SECTIONS: readonly Section[] = [
     id: 'chat',
     product: 'Macro Chat',
     icon: ChatIcon,
-    title: 'Chat for people and agents.',
+    title: 'Chat with your team and agents.',
     description:
-      'Your teammates and Macro Agents share the same channels and DMs. Mention an agent in a thread and it can work from the conversation you’ve already had.',
+      'Bring teammates, customers, and Macro Agents into the same channels and DMs. @mention an agent in a thread or turn messages into linked @tasks without leaving chat.',
     tutorial: 'chat',
     screen: chatScreen,
     alt: 'The launch-team channel with a thread showing its first replies inline, and a task created from a message',
@@ -116,13 +119,13 @@ const SECTIONS: readonly Section[] = [
     icon: TasksIcon,
     title: 'Turn conversations into tasks.',
     description:
-      'Macro automatically creates tasks from conversations in Macro Chat and links back to the thread. Assign one to a teammate or an agent and track it through the pull request.',
+      'Macro takes inspiration from Linear and builds tasks around Macro Chat. Turn threads or @emails into tasks and assign them to an agent with the conversation attached.',
     tutorial: 'tasks',
     screen: tasksScreen,
-    alt: 'Tasks as a board grouped by priority',
+    alt: 'Tasks listed by priority with due dates, projects, and assignees',
     light: {
       screen: tasksScreenLight,
-      alt: 'Macro Tasks as a board grouped by priority, each card showing its project and assignee',
+      alt: 'Macro Tasks: all tasks in a list with status, priority and assignee',
     },
     page: { title: 'Tasks', path: '/tasks' },
   },
@@ -132,7 +135,7 @@ const SECTIONS: readonly Section[] = [
     icon: DocsIcon,
     title: 'High speed agentic documents.',
     description:
-      'Write in plain markdown and edit live with teammates and agents. You can @mention anything in your workspace so readers can open the original context right from the doc.',
+      'Write in plain markdown and edit live with teammates and agents. @mention anything in your workspace, from a task to a call, so readers can jump straight to the source.',
     tutorial: 'docs',
     screen: docsScreen,
     alt: 'A requirements doc on the left mentioning a task, with the task open in a split on the right',
@@ -149,7 +152,7 @@ const SECTIONS: readonly Section[] = [
     icon: CalendarIcon,
     title: 'A really fast calendar with agents that do the scheduling.',
     description:
-      'Let Macro Agents schedule across Google and Microsoft calendars. Guest answers from Macro Booking Links flow into Macro CRM.',
+      'Manage your Google and Microsoft calendars in one view and let Macro Agents find times and send invites. Share Macro Booking Links to collect guest answers in Macro CRM.',
     tutorial: 'calendar',
     screen: calendarScreen,
     alt: 'A week view in Macro Calendar with upcoming events in the sidebar',
@@ -165,7 +168,7 @@ const SECTIONS: readonly Section[] = [
     icon: CallsIcon,
     title: 'Calls feed into team memory.',
     description:
-      'Start a call from Macro Chat. Macro Agents turn the transcript into Macro Tasks, notes in Macro Docs, and updates in Macro CRM.',
+      'Start a call in Macro Chat or invite guests with a link. Built-in recordings and transcripts let Macro Agents turn conversations into Macro Tasks, notes in Macro Docs, and Macro CRM updates.',
     tutorial: 'calls',
     screen: callsScreen,
     alt: 'A list of recorded calls, each with a one-line summary',
@@ -181,7 +184,7 @@ const SECTIONS: readonly Section[] = [
     icon: CrmIcon,
     title: 'CRM that keeps itself up to date.',
     description:
-      'See Macro Mail threads, Macro Calls transcripts, and Macro Booking Links responses on each company record. Macro Agents update deal stages.',
+      'Each company record brings together Macro Mail threads, transcripts from Macro Calls, and responses from Macro Booking Links. Macro Agents keep deal stages up to date as conversations progress.',
     tutorial: 'crm',
     screen: crmScreen,
     alt: 'Companies grouped into Lead, Demo, Customer and Churned, with owner and revenue',
@@ -192,12 +195,28 @@ const SECTIONS: readonly Section[] = [
     page: { title: 'CRM', path: '/crm' },
   },
   {
+    id: 'databases',
+    product: 'Macro Databases',
+    icon: DatabaseIcon,
+    title: 'Dear Notion, meet big data.',
+    description:
+      'Build tables, boards, or timelines with live @mentions of people, Macro Tasks, Macro Docs, Macro Mail threads, and Macro CRM records. Collect entries through Macro Forms or ask Macro Agents to update rows in bulk.',
+    tutorial: 'databases',
+    screen: databaseScreen,
+    alt: 'A vendor table with linked owners, tasks, contracts, emails, and companies',
+    light: {
+      screen: databaseScreenLight,
+      alt: 'A vendor table with linked owners, tasks, contracts, emails, and companies',
+    },
+    page: { title: 'Databases', path: '/databases' },
+  },
+  {
     id: 'agents',
     product: 'Macro Agents',
     icon: AgentsIcon,
     title: 'Agents with omniscient context.',
     description:
-      'Your agents share your team’s memory across conversations and docs. Bring your own coding agent or tag one in Macro Chat to pick up a task with the context it needs.',
+      'Your agents share team memory across channels, emails, docs, and calls. Bring your own coding agent or @mention one in Macro Chat to pick up a task where you left off.',
     tutorial: 'agents',
     screen: agentsScreen,
     alt: 'A channel where a teammate mentions Cursor and the agent replies with the change it made',
@@ -213,7 +232,7 @@ const SECTIONS: readonly Section[] = [
     icon: GitHubIcon,
     title: 'From bug report to merged PR.',
     description:
-      'Open a Macro GitHub pull request beside the conversation that started it. Read the diff, discuss the fix in Macro Chat, and merge it right from the channel.',
+      'Open a Macro GitHub pull request beside the thread that started it. Review the diff, discuss fixes in Macro Chat, and merge without switching tabs.',
     tutorial: 'github',
     screen: pullRequestScreen,
     alt: 'An engineering channel with a pull request open in a split: description, review comments and a Merge button',
@@ -232,6 +251,7 @@ const MODULES = [
   { label: 'Tasks', href: '/tasks', icon: TasksIcon },
   { label: 'Calendar', href: '/calendar', icon: CalendarIcon },
   { label: 'Calls', href: '/calls', icon: CallsIcon },
+  { label: 'Databases', href: '/databases', icon: DatabaseIcon },
   { label: 'CRM', href: '/crm', icon: CrmIcon },
   { label: 'Agents', href: '/agents', icon: AgentsIcon },
   { label: 'Booking links', href: '/booking-links', icon: BookingIcon },
