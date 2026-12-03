@@ -193,7 +193,7 @@ its width and which pane was last picked. Tasks lists the tasks assigned to the 
 in a split; Computer shows its screen live with Take over and Hand back (the
 screen split's own controls) and says so when the computer was deleted; Mail
 shows its address on top (while its mailbox, made when it is added, is still
-being set up: "Setting up <name>'s mailbox…") and lists its mail read-only; Access lists the passwords it holds or asks for,
+being set up: "Setting up <name>'s mailbox…", or when a setup attempt failed "Couldn't set up <name>'s mailbox" with the reason and when it is tried again) and lists its mail read-only; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, and the channels it is in; Costs shows this
 month's actual model usage at API prices, in total and per day. The sidebar replaces the floating Work panel in these DMs.
 
