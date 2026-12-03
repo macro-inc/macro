@@ -335,10 +335,22 @@ where
         });
         let team = match expected {
             Some(expected) if current != Some(expected) => {
+                // Fenced like any row failure: a job whose run was adopted
+                // meanwhile must not stage its successor's rows.
                 for row in &todo {
-                    self.repo
-                        .mark_import_failed(user, row.id, &ImportError::CrmTeamChanged.to_string())
+                    let failed = self
+                        .repo
+                        .fail_held(
+                            user,
+                            row.id,
+                            &ImportError::CrmTeamChanged.to_string(),
+                            control.lease(),
+                        )
                         .await?;
+                    if failed == HeldWrite::LeaseLost {
+                        control.lose_lease();
+                        return Ok(0);
+                    }
                 }
                 self.notify(user).await;
                 let span = tracing::Span::current();

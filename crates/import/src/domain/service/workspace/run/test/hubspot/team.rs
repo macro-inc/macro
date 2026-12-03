@@ -70,3 +70,95 @@ async fn a_member_moved_after_review_has_every_object_refused_and_nothing_claime
     assert!(crm.entries.lock().unwrap().is_empty());
     assert!(!report.failures.is_empty(), "{report:?}");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_superseded_write_never_refuses_its_successors_rows(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let owner = teammate(&pool, "hubspot-superseded-owner", team).await;
+    let elsewhere = Uuid::now_v7();
+    teammate(&pool, "hubspot-superseded-elsewhere", elsewhere).await;
+    let crm = crm_for(team, &[&owner]);
+    let planned = plan(
+        &pool,
+        portal("hubspot-superseded-owner@example.com"),
+        crm.clone(),
+        &owner,
+    )
+    .await;
+    // A write takes the run and its rows, then stalls...
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    repo.transition_run(
+        &owner,
+        ImportSource::Hubspot,
+        &[RunStatus::Ready],
+        RunStatus::Importing,
+        None,
+    )
+    .await
+    .unwrap();
+    let earlier = repo
+        .take_run(
+            &owner,
+            Uuid::now_v7(),
+            LEASE,
+            &NotionJob::Write {
+                review_id: planned.review,
+            },
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let rows: Vec<Uuid> = repo
+        .list(&owner, Some(ImportSource::Hubspot), None)
+        .await
+        .unwrap()
+        .into_iter()
+        .filter(|row| row.status == ImportStatus::Staged)
+        .map(|row| row.id)
+        .collect();
+    repo.claim_importing(&owner, &rows, &rows, Some(team))
+        .await
+        .unwrap();
+    // ...its lease runs out and another process adopts the run, while the
+    // owner is in another team.
+    sqlx::query!(
+        "UPDATE import_run SET lease_expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1",
+        owner.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let adopted = repo
+        .adopt_stalled_runs(Some(&owner), Uuid::now_v7(), LEASE, LEASE, 1)
+        .await
+        .unwrap();
+    assert_eq!(adopted.len(), 1);
+    sqlx::query!(
+        "UPDATE team_user SET team_id = $1 WHERE user_id = $2",
+        elsewhere,
+        owner.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // The stalled write wakes and reads the team change.
+    let control = JobControl::new(CancellationToken::new(), earlier);
+    planned
+        .service
+        .scoped(ImportSource::Hubspot)
+        .write_hubspot(&owner, planned.review, &control)
+        .await
+        .unwrap();
+
+    assert!(control.handed_over(), "it stops as having lost its lease");
+    let refused = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM import_entity
+           WHERE user_id = $1 AND source = 'hubspot' AND last_error IS NOT NULL"#,
+        owner.as_ref()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(refused, 0, "the adopter's rows are left alone");
+}
