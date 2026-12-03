@@ -8,7 +8,7 @@ import { queryReadyGate } from '@queries/gate';
 import type { CalendarMentionEvent } from '@service-storage/generated/schemas/calendarMentionEvent';
 import { Show } from 'solid-js';
 import { dayLabel, eventSchedule } from '../core/event-time';
-import { Card, CardSingle } from './kit/card';
+import { Card, type CardPlacement, CardSingle } from './kit/card';
 import { DateTile } from './kit/parts';
 import { OpenArrow } from './reference-card';
 
@@ -51,11 +51,13 @@ export function EventCardView(props: {
   meta: string;
   onOpen?: (event: MouseEvent) => void;
   muted?: boolean;
+  placement?: CardPlacement;
 }) {
   return (
     <Card
       width="compact"
       height={72}
+      placement={props.placement}
       onOpen={props.onOpen}
       label={`Open ${props.title}`}
       muted={props.muted}
@@ -79,7 +81,11 @@ export function EventCardView(props: {
  * A calendar event, from the viewer's own copy of the meeting: its day as a
  * calendar tile, its title, and when and where on one line.
  */
-export function EventCard(props: { eventId: string; occurrenceKey?: string }) {
+export function EventCard(props: {
+  eventId: string;
+  occurrenceKey?: string;
+  placement?: CardPlacement;
+}) {
   const query = useCalendarMentionPreviewQuery(() => ({
     eventId: props.eventId,
     occurrenceKey: props.occurrenceKey,
@@ -128,6 +134,7 @@ export function EventCard(props: { eventId: string; occurrenceKey?: string }) {
       meta={meta()}
       onOpen={open()}
       muted={unavailable()}
+      placement={props.placement}
     />
   );
 }

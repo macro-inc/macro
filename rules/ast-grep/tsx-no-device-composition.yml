@@ -27,6 +27,7 @@ ignores:
   - apps/web/src/features/templates/template-date-editor.tsx
   - apps/web/src/features/templates/template-delete-action.tsx
   - apps/web/src/features/agent-creator/agent-creator-view.tsx
+  - apps/web/src/features/agent-cards/card-actions.tsx
   - apps/web/src/features/agent-screen/route-views.tsx
   - apps/web/src/features/teammate-sidebar/teammate-sidebar-panel.tsx
   - apps/web/src/features/agents-view/model-selector.tsx
