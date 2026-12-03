@@ -80,6 +80,32 @@ test('a press on a result keeps the rows until its click is over', async ({
   await expect(rows).toBeHidden();
 });
 
+test('a right-button press whose release never comes leaves the rows free to close', async ({
+  page,
+}) => {
+  const field = await openField(page);
+  const rows = page.getByRole('listbox');
+  const box = await field.boundingBox();
+  if (!box) throw new Error('no box');
+  // A native context menu swallows the release, as it does on macOS and Linux.
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down({ button: 'right' });
+  await field.evaluate((element) => (element as HTMLElement).blur());
+  await expect(rows).toBeHidden();
+});
+
+test.describe('on a touchscreen computer', () => {
+  test.use({ hasTouch: true });
+
+  test('a tap on a result opens it while the rows show', async ({ page }) => {
+    await openField(page);
+    await expect(page.getByRole('listbox')).toBeVisible();
+    await page.getByRole('button', { name: 'First result' }).tap();
+    await expect(page.getByTestId('opened-names')).toHaveText('First result');
+    await expect(page.getByRole('listbox')).toBeHidden();
+  });
+});
+
 test('ArrowDown moves through rows that are on screen, and Enter picks one', async ({
   page,
 }) => {

@@ -116,6 +116,15 @@ const MIN_MENU_ROOM = 112;
 
 /** The gap between the field and its menu, with a little space to spare. */
 const MENU_GAP = 12;
+// A tap fires its pointer events before the mouse events that move focus, and
+// a native context menu can swallow a press's release.
+const PRESS_STARTS = ['pointerdown', 'mousedown'] as const;
+const PRESS_ENDS = [
+  'pointerup',
+  'mouseup',
+  'pointercancel',
+  'contextmenu',
+] as const;
 
 /** One edit of the field's text. */
 type FieldEdit = { text: string };
@@ -769,43 +778,65 @@ export function SearchbarInput(
     })
   );
   // Rows listed in the page close as focus leaves the field, and a press in
-  // the results takes the focus as its button goes down: the results would
-  // move up under the pointer and the click land on whatever took their
-  // place. A press that leaves the field keeps them until its click is over.
+  // the results takes the focus as its button goes down (a tap's as the
+  // finger lifts): the results would move up under the pointer and the click
+  // land on whatever took their place. A press that leaves the field keeps
+  // them until its click is over.
   let pressing = false;
   createEffect(
     on([rowsOpen, () => props.suggestionsHost?.()], ([open, host]) => {
       if (!open || !host) return;
-      const down = () => {
+      const start = () => {
         pressing = true;
       };
-      const up = () => {
+      const end = () => {
         pressing = false;
       };
-      window.addEventListener('pointerdown', down, { capture: true });
-      window.addEventListener('pointerup', up, { capture: true });
-      window.addEventListener('pointercancel', up, { capture: true });
+      for (const type of PRESS_STARTS) {
+        window.addEventListener(type, start, { capture: true });
+      }
+      for (const type of PRESS_ENDS) {
+        window.addEventListener(type, end, { capture: true });
+      }
       onCleanup(() => {
         pressing = false;
-        window.removeEventListener('pointerdown', down, { capture: true });
-        window.removeEventListener('pointerup', up, { capture: true });
-        window.removeEventListener('pointercancel', up, { capture: true });
+        for (const type of PRESS_STARTS) {
+          window.removeEventListener(type, start, { capture: true });
+        }
+        for (const type of PRESS_ENDS) {
+          window.removeEventListener(type, end, { capture: true });
+        }
       });
     })
   );
+  let cancelLeave: (() => void) | undefined;
+  onCleanup(() => cancelLeave?.());
   const leaveAfterPress = () => {
+    cancelLeave?.();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stopListening = () => {
+      for (const type of PRESS_ENDS) {
+        window.removeEventListener(type, end, { capture: true });
+      }
+    };
     const end = () => {
-      window.removeEventListener('pointerup', end, { capture: true });
-      window.removeEventListener('pointercancel', end, { capture: true });
-      // The click comes after the button's release, in the same task.
-      setTimeout(() => {
+      stopListening();
+      // The click comes after the press ends, in the same task.
+      timer = setTimeout(() => {
+        cancelLeave = undefined;
         if (!wrapper?.contains(document.activeElement)) {
           setFieldFocused(false);
         }
       });
     };
-    window.addEventListener('pointerup', end, { capture: true });
-    window.addEventListener('pointercancel', end, { capture: true });
+    for (const type of PRESS_ENDS) {
+      window.addEventListener(type, end, { capture: true });
+    }
+    cancelLeave = () => {
+      stopListening();
+      clearTimeout(timer);
+      cancelLeave = undefined;
+    };
   };
   createEffect(
     on(
