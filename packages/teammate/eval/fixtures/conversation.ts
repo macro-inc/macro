@@ -211,7 +211,10 @@ export const conversationFixtures: readonly Fixture[] = [
       check('the count comes first', /\b3\b|three/.test(opening(outcome, 80))),
       check(
         'a short final word',
-        posts(outcome.effects).every(({ text }) => text.length <= 300)
+        posts(outcome.effects).every(
+          ({ text }) =>
+            text.replaceAll(/<m-[a-z-]+>.*?<\/m-[a-z-]+>/g, '@').length <= 300
+        )
       ),
     ],
     rubric:
