@@ -8,7 +8,7 @@ use crate::api::utils::{create_access_token_cookie, create_refresh_token_cookie}
 use axum::{
     Json, Router,
     extract::State,
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, StatusCode, Uri, header},
     response::{IntoResponse, Response},
     routing::post,
 };
@@ -48,12 +48,15 @@ const NATIVE_APP_ORIGINS: [&str; 3] = [
 /// A browser request from a page that may not call this service: cross-site
 /// forgery. Without this, any site could sign a visitor out with a form post,
 /// since clearing cookies needs no valid access token. Browsers send `Origin`
-/// on every POST. Allowed: Macro's web origins (`macro_cors`), its native
-/// webviews, and a page served from this request's own host (a local stack's
-/// proxy or a tunnel to it).
-fn forged_origin(headers: &HeaderMap) -> bool {
+/// on every POST; one that sends none but says the request is cross-site is
+/// refused too. Allowed: Macro's web origins (`macro_cors`), its native
+/// webviews, a page served from this request's own host (a local stack's
+/// proxy or a tunnel to it), and callers that are not browsers.
+fn forged_origin(headers: &HeaderMap, uri: &Uri) -> bool {
     let Some(origin) = headers.get(header::ORIGIN) else {
-        return false;
+        return headers
+            .get("sec-fetch-site")
+            .is_some_and(|site| site.as_bytes().eq_ignore_ascii_case(b"cross-site"));
     };
     let Ok(origin) = origin.to_str() else {
         return true;
@@ -64,10 +67,14 @@ fn forged_origin(headers: &HeaderMap) -> bool {
     let authority = origin
         .strip_prefix("https://")
         .or_else(|| origin.strip_prefix("http://"));
-    let same_host = headers
+    // HTTP/2 carries the host in the request's authority, not a Host header.
+    let host = headers
         .get(header::HOST)
         .and_then(|host| host.to_str().ok())
-        .is_some_and(|host| authority == Some(host));
+        .or_else(|| uri.authority().map(|authority| authority.as_str()));
+    let same_host = authority
+        .zip(host)
+        .is_some_and(|(origin, host)| origin.eq_ignore_ascii_case(host));
     !same_host
 }
 
@@ -110,9 +117,10 @@ pub async fn handler(
     State(jwt): State<JwtValidationArgs>,
     JwtSessionContext(jwt_session): JwtSessionContext,
     headers: HeaderMap,
+    uri: Uri,
     cookies: Cookies,
 ) -> Response {
-    if forged_origin(&headers) {
+    if forged_origin(&headers, &uri) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let refresh_cookie_name = create_refresh_token_cookie("").name().to_owned();
@@ -127,26 +135,31 @@ pub async fn handler(
     cookies.add(removal(create_refresh_token_cookie("")));
 
     let span = tracing::Span::current();
-    let refresh_outcome = match refresh_token {
-        None => "absent",
-        Some(_) if !issued => "unverified",
-        Some(token) => match auth_client.revoke_refresh_token(&token).await {
-            Ok(()) => "revoked",
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not revoke the refresh token at logout");
-                "revoke_failed"
-            }
-        },
-    };
-    span.record("logout.refresh_token", refresh_outcome);
     span.record("logout.fusionauth_session", jwt_session.is_some());
-
+    // Concurrently: the cookies are cleared only once both have answered.
+    let revoke = async {
+        match refresh_token {
+            None => "absent",
+            Some(_) if !issued => "unverified",
+            Some(token) => match auth_client.revoke_refresh_token(&token).await {
+                Ok(()) => "revoked",
+                Err(error) => {
+                    tracing::warn!(error = ?error, "could not revoke the refresh token at logout");
+                    "revoke_failed"
+                }
+            },
+        }
+    };
     // Logout of fusionauth when the request used a FusionAuth session.
-    if let Some(jwt_context) = jwt_session
-        && let Err(e) = auth_client.logout(&jwt_context.tid).await
-    {
-        tracing::warn!(error=?e, "error logging out");
-    }
+    let end_session = async {
+        if let Some(jwt_context) = jwt_session
+            && let Err(e) = auth_client.logout(&jwt_context.tid).await
+        {
+            tracing::warn!(error=?e, "error logging out");
+        }
+    };
+    let (refresh_outcome, ()) = tokio::join!(revoke, end_session);
+    span.record("logout.refresh_token", refresh_outcome);
 
     (StatusCode::OK, Json(EmptyResponse::default())).into_response()
 }

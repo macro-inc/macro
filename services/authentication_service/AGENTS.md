@@ -374,10 +374,15 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   `macro_cors::is_allowed_origin` allows it, it is one of the native webviews'
   (`tauri://localhost`, `http(s)://tauri.localhost`: the native HTTP plugin
   sends it, and Android and Windows use https), or it names the request's own
-  host (a local stack's proxy, a tunnel), so another site can't sign a
-  visitor out. Any signed-in account can still make one FusionAuth call per
-  request with a made-up refresh cookie: the route has no rate limit. The span records `logout.refresh_token` (`absent`,
-  `unverified`, `revoked`, `revoke_failed`), never the token.
+  host (`Host`, or the HTTP/2 authority; any case: a local stack's proxy, a
+  tunnel), so another site can't sign a visitor out. A request with no
+  `Origin` but `Sec-Fetch-Site: cross-site` gets 403 too; one with neither
+  (not a browser) is allowed. Any signed-in account can still make one
+  FusionAuth call per request with a made-up refresh cookie: the route has no
+  rate limit. Revocation and the FusionAuth session logout run concurrently,
+  each with a 5 s deadline, since only the response clears the cookies. The
+  span records `logout.refresh_token` (`absent`, `unverified`, `revoked`,
+  `revoke_failed`), never the token.
 - When the FusionAuth JWT populate lambda fails (its `fetch` to
   `/webhooks/user/jwt` times out after 2 s or gets a non-200), FusionAuth still
   issues the access token, just without the Macro claims. `/jwt/refresh`

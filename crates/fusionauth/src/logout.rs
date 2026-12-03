@@ -1,9 +1,16 @@
+#[cfg(test)]
+mod test;
+
 use crate::{FusionAuthClient, Result, UnauthedClient, error::FusionAuthClientError};
 use std::{borrow::Cow, time::Duration};
 
 /// How long ending the FusionAuth session may take: signing out awaits it
 /// before its response clears the device's cookies.
-const LOGOUT_TIMEOUT: Duration = Duration::from_secs(5);
+const LOGOUT_TIMEOUT: Duration = if cfg!(test) {
+    Duration::from_millis(200)
+} else {
+    Duration::from_secs(5)
+};
 
 #[derive(serde::Serialize, serde::Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]

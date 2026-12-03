@@ -24,15 +24,22 @@ const REFRESH_TOKEN: &str = "refresh-token";
 /// An access token FusionAuth issued for this application (testing secret)
 /// an hour and a half ago, so it has expired.
 fn expired_access_token() -> String {
+    access_token_issued_ago(5400)
+}
+
+/// An access token FusionAuth issued `age` seconds ago; it lasts an hour.
+fn access_token_issued_ago(age: u64) -> String {
     use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
     let issued_at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs()
-        - 5400;
+        - age;
     let claims = serde_json::json!({
         "aud": "", "exp": issued_at + 3600, "iat": issued_at, "iss": "", "sub": "fusion-user",
         "tid": "tenant", "applicationId": "", "roles": [],
+        "email": "user@example.com", "fusion_user_id": "fusion-user",
+        "macro_user_id": "macro|user@example.com",
     });
     let mut header = Header::new(Algorithm::HS256);
     header.kid = Some("fusionauth-key".into());
@@ -85,15 +92,6 @@ async fn post_logout_with(
     origin: Option<&str>,
     host: Option<&str>,
 ) -> (StatusCode, Vec<String>) {
-    let auth_client = FusionAuthClient::new(
-        "api-key".into(),
-        "client-id".into(),
-        "client-secret".into(),
-        fusionauth.uri(),
-        "http://localhost/oauth/redirect".into(),
-        "google-client-id".into(),
-        "google-client-secret".into(),
-    );
     let mut request = Request::builder().method("POST").uri("/logout");
     if !cookies.is_empty() {
         request = request.header(header::COOKIE, cookies.join("; "));
@@ -104,6 +102,20 @@ async fn post_logout_with(
     if let Some(host) = host {
         request = request.header(header::HOST, host);
     }
+    send(fusionauth, request.body(Body::empty()).unwrap()).await
+}
+
+/// Sends `request` to the logout route and returns the status and Set-Cookie headers.
+async fn send(fusionauth: &MockServer, request: Request<Body>) -> (StatusCode, Vec<String>) {
+    let auth_client = FusionAuthClient::new(
+        "api-key".into(),
+        "client-id".into(),
+        "client-secret".into(),
+        fusionauth.uri(),
+        "http://localhost/oauth/redirect".into(),
+        "google-client-id".into(),
+        "google-client-secret".into(),
+    );
     let response = Router::new()
         .route("/logout", post(handler))
         .layer(CookieManagerLayer::new())
@@ -111,7 +123,7 @@ async fn post_logout_with(
             auth_client: Arc::new(auth_client),
             jwt: JwtValidationArgs::new_testing(),
         })
-        .oneshot(request.body(Body::empty()).unwrap())
+        .oneshot(request)
         .await
         .unwrap();
     let set_cookies = response
@@ -270,4 +282,81 @@ async fn macro_apps_and_same_host_pages_can_sign_out() {
     )
     .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn a_cross_site_request_without_an_origin_is_refused() {
+    let fusionauth = fusionauth(ResponseTemplate::new(200), 0).await;
+    let post = |site: Option<&str>, origin: Option<&str>| {
+        let mut request = Request::builder().method("POST").uri("/logout");
+        if let Some(site) = site {
+            request = request.header("sec-fetch-site", site);
+        }
+        if let Some(origin) = origin {
+            request = request.header(header::ORIGIN, origin);
+        }
+        request.body(Body::empty()).unwrap()
+    };
+
+    let (status, set_cookies) = send(&fusionauth, post(Some("cross-site"), None)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(set_cookies.is_empty(), "{set_cookies:?}");
+    // An opaque origin (a sandboxed frame, a redirect) names no allowed page.
+    let (status, _) = send(&fusionauth, post(None, Some("null"))).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    for site in [Some("same-origin"), Some("none"), None] {
+        let (status, _) = send(&fusionauth, post(site, None)).await;
+        assert_eq!(status, StatusCode::OK, "{site:?}");
+    }
+}
+
+#[tokio::test]
+async fn the_same_host_matches_in_any_case_and_from_an_http2_authority() {
+    let fusionauth = fusionauth(ResponseTemplate::new(200), 0).await;
+    let (status, _) = post_logout_at(
+        &fusionauth,
+        Some("https://Example.trycloudflare.com"),
+        "example.trycloudflare.com",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+
+    // HTTP/2 sends the host as the request's authority, with no Host header.
+    let request = Request::builder()
+        .method("POST")
+        .uri("https://example.trycloudflare.com/logout")
+        .header(header::ORIGIN, "https://example.trycloudflare.com")
+        .body(Body::empty())
+        .unwrap();
+    let (status, _) = send(&fusionauth, request).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_valid_session_is_revoked_and_ended_at_fusionauth_concurrently() {
+    let delay = std::time::Duration::from_millis(600);
+    let fusionauth = fusionauth(ResponseTemplate::new(200).set_delay(delay), 1).await;
+    Mock::given(method("POST"))
+        .and(path("/oauth2/logout"))
+        .respond_with(ResponseTemplate::new(200).set_delay(delay))
+        .expect(1)
+        .mount(&fusionauth)
+        .await;
+    let access = create_access_token_cookie("");
+    let refresh = create_refresh_token_cookie("");
+
+    let started = std::time::Instant::now();
+    let (status, set_cookies) = post_logout(
+        &fusionauth,
+        &[
+            cookie_pair(&access, &access_token_issued_ago(60)),
+            cookie_pair(&refresh, REFRESH_TOKEN),
+        ],
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_clears_session_cookies(&set_cookies);
+    assert!(started.elapsed() < delay * 2, "{:?}", started.elapsed());
 }
