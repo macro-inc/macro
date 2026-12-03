@@ -1,9 +1,11 @@
-//! Axum router for time entries and the running timer, nested at `/time`.
+//! Axum router for time entries, the running timer and planned sessions,
+//! nested at `/time`.
 //!
 //! Task routes mint a view or edit receipt for the task and pass it inward;
-//! entry and timer routes pass the authenticated user. Policy lives in the
+//! entry, timer and planned session routes pass the authenticated user. Policy lives in the
 //! domain service.
 
+pub mod planned;
 #[cfg(test)]
 mod test;
 
@@ -35,7 +37,7 @@ use crate::domain::{
         StoppedTimer, TaskTimeTotal, TimeEntryChanges, TimeEntryCursor, TimeEntryPage,
         TimeEntryPageRequest, TimeTrackingError, TimerEnding, TimerState, parse_time_zone,
     },
-    service::TimeTrackingService,
+    service::{TimeTrackingService, planned::PlannedSessionService},
 };
 
 /// Router state for the time tracking endpoints.
@@ -89,11 +91,17 @@ impl<S, Eas, Auth> FromRef<TimeTrackingRouterState<S, Eas, Auth>>
 /// - `POST /timer/start` — start timing a task (edit access).
 /// - `POST /timer/stop` — stop the caller's timer and save its entry.
 /// - `POST /timer/discard` — discard the caller's timer.
+/// - `GET /planned` — the caller's planned sessions over a span.
+/// - `GET /tasks/{task_id}/planned` — the caller's sessions on a task (view access).
+/// - `POST /tasks/{task_id}/planned` — plan work on a task (edit access).
+/// - `GET`, `PATCH`, `DELETE /planned/{session_id}` — read, move or remove
+///   one's own session.
+/// - `POST /planned/{session_id}/log` — log one's own started session.
 pub fn time_tracking_router<S, Eas, Auth, T>(
     state: TimeTrackingRouterState<S, Eas, Auth>,
 ) -> Router<T>
 where
-    S: TimeTrackingService,
+    S: TimeTrackingService + PlannedSessionService,
     Eas: EntityAccessService,
     Auth: MacroAuthorizationService,
     T: Send + Sync + 'static,
@@ -114,6 +122,25 @@ where
         .route(
             "/timer/discard",
             post(discard_timer_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/planned",
+            get(planned::list_planned_sessions_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/tasks/{task_id}/planned",
+            get(planned::list_task_planned_sessions_handler::<S, Eas, Auth>)
+                .post(planned::plan_time_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/planned/{session_id}",
+            get(planned::get_planned_session_handler::<S, Eas, Auth>)
+                .patch(planned::update_planned_session_handler::<S, Eas, Auth>)
+                .delete(planned::delete_planned_session_handler::<S, Eas, Auth>),
+        )
+        .route(
+            "/planned/{session_id}/log",
+            post(planned::log_planned_session_handler::<S, Eas, Auth>),
         )
         .with_state(state)
 }
