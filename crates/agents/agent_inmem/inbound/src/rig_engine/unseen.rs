@@ -28,7 +28,7 @@ impl CodeModeOnly {
     pub(super) fn new(tools: RemoteMcpToolSet) -> Self {
         Self {
             tools,
-            execute_code: agent_code_mode::inbound::toolset::unseen_execute_code_description(),
+            execute_code: agent_code_mode_inbound::toolset::unseen_execute_code_description(),
         }
     }
 }

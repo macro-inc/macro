@@ -7,7 +7,7 @@ use last_online_tracker_inbound::LastOnlineWorker;
 use {macro_authorization_outbound::MacroAuthJwtValidator, macro_authorization_core::service::MacroAuthorizationServiceImpl, macro_authorization_inbound::MacroAuthorizationState};
 use redis::{RedisError, aio::MultiplexedConnection};
 use std::sync::Arc;
-use stream::domain::StreamManager;
+use stream_core::StreamManager;
 
 pub type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
 

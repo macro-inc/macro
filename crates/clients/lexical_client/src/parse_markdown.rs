@@ -7,7 +7,7 @@ use message_parent::MessageParent;
 use trigger_context::TriggerContext;
 
 use crate::types::MarkdownParseResult;
-use agent_fold::domain::model::MessageId;
+use agent_fold_core::model::MessageId;
 use anyhow::{Context, Result};
 use serde::de::DeserializeOwned;
 
@@ -299,7 +299,7 @@ pub struct AgentActivityRow {
     /// What the step put in front of the person, in the session fold's card
     /// shape: a view the agent presented.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub card: Option<agent_fold::domain::model::ActivityCard>,
+    pub card: Option<agent_fold_core::model::ActivityCard>,
 }
 
 /// Where one step of an agent's work got to.

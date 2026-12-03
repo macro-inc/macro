@@ -17,7 +17,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use databases::domain::models::{RowId, TableVersion, Viewer};
+use {databases_core::models::RowId, databases_core::models::TableVersion, databases_core::models::Viewer};
 use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOrInternal};
 use model_error_response::ErrorResponse;
 use uuid::Uuid;

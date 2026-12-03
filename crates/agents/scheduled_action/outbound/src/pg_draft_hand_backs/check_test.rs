@@ -4,12 +4,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::routines::{
-    PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
-    RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError, RoutineSessions,
-    ValidateRoutineSession, ValidatedRoutineSession,
-};
+use agent_session_core::model::AgentSessionId;
+use {agent_session_core::routines::PrepareRoutineSession, agent_session_core::routines::PreparedRoutineSession, agent_session_core::routines::PromptRoutineSession, agent_session_core::routines::RoutineActionStatus, agent_session_core::routines::RoutinePromptAccepted, agent_session_core::routines::RoutineSessionAction, agent_session_core::routines::RoutineSessionError, agent_session_core::routines::RoutineSessions, agent_session_core::routines::ValidateRoutineSession, agent_session_core::routines::ValidatedRoutineSession};
 use anyhow::Result;
 use bots_core::models::AgentMcpServer;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;

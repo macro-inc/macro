@@ -296,8 +296,8 @@ impl Config {
     /// The computers rollout allowlist; refused in production.
     pub fn computer_rollout_allowlist(
         &self,
-    ) -> anyhow::Result<hosted_runtimes::domain::rollout::RolloutAllowlist> {
-        Ok(hosted_runtimes::outbound::rollout_allowlist::configured(
+    ) -> anyhow::Result<hosted_runtimes_core::rollout::RolloutAllowlist> {
+        Ok(hosted_runtimes_outbound::rollout_allowlist::configured(
             self.computers_rollout_allowlist.as_deref(),
             self.environment,
         )?)

@@ -5,7 +5,7 @@ mod test;
 
 use std::sync::Arc;
 
-use documents::domain::events::{DocumentMacroEvent, DocumentPurgedMetadata};
+use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentPurgedMetadata};
 use futures::StreamExt;
 use macro_event_broker_core::MacroEventBroker;
 

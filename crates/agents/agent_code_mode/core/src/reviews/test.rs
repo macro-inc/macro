@@ -989,7 +989,7 @@ async fn interrupted_presentation_preserves_review_and_retries_same_identity() {
 #[tokio::test]
 async fn native_presentation_checks_authenticated_and_current_owner() {
     let f = Fixture::new();
-    let mut session = agent_session::testing::test_agent_session(f.session);
+    let mut session = agent_session_core::testing::test_agent_session(f.session);
     // The test session's owner differs from the authoritative review owner.
     let mut input = f.input(
         "email",

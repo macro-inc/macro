@@ -4,7 +4,7 @@
 //! through the domain enums; every status write is a CAS expressed in SQL,
 //! reporting whether it happened via `RETURNING` / rows-affected.
 
-use agent_session::domain::notifications::NotificationWriter;
+use agent_session_core::notifications::NotificationWriter;
 use chrono::{DateTime, Utc};
 use import_core::models::{
     ImportEntity, ImportKind, ImportRun, ImportSource, ImportStatus, Initiator, RunErrorKind,

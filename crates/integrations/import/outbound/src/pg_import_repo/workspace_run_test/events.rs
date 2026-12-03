@@ -46,7 +46,7 @@ async fn presented_while_planning(
 
 fn settled_import(
     notification: &PendingNotification,
-) -> &agent_runtime_protocol::domain::notification::ImportSettlement {
+) -> &agent_runtime_protocol_core::notification::ImportSettlement {
     match &notification.notification.event {
         NotificationEvent::ReviewSettled(ReviewSettlement::Import { import }) => import,
         other => panic!("expected a settled import, got {other:?}"),
@@ -457,7 +457,7 @@ async fn a_plan_that_fails_tells_no_session_it_is_ready(pool: PgPool) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn cancellation_preserves_partial_rows_and_marks_sampled_settlement(pool: PgPool) {
-    use agent_runtime_protocol::domain::notification::MAX_IMPORT_ITEMS;
+    use agent_runtime_protocol_core::notification::MAX_IMPORT_ITEMS;
     use import_core::models::{FidelityWarning, WrittenKind, WrittenObject};
 
     let owner = user("cancelled-database");

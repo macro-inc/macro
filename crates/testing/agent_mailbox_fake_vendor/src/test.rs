@@ -1,11 +1,9 @@
 use uuid::Uuid;
 
 use super::*;
-use agent_mailbox::domain::models::{
-    CreateMailbox, LocalPart, MessageDirection, MessagePage, OutgoingMessage, ReplyMessage,
-};
-use agent_mailbox::domain::ports::{MailProvider, ProviderError};
-use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
+use {agent_mailbox_core::models::CreateMailbox, agent_mailbox_core::models::LocalPart, agent_mailbox_core::models::MessageDirection, agent_mailbox_core::models::MessagePage, agent_mailbox_core::models::OutgoingMessage, agent_mailbox_core::models::ReplyMessage};
+use {agent_mailbox_core::ports::MailProvider, agent_mailbox_core::ports::ProviderError};
+use {agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple, agent_mailbox_outbound::deadsimple::MailboxOwner};
 
 const ADMIN_KEY: &str = "dse_fake_not_live";
 
@@ -440,7 +438,7 @@ async fn a_webhook_turned_off_delivers_again_once_reactivated() {
 
 #[tokio::test]
 async fn ensuring_the_webhook_finds_it_turns_it_back_on_and_refuses_a_missing_or_narrow_one() {
-    use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
+    use {agent_mailbox_outbound::deadsimple::webhooks::EnsureWebhookError, agent_mailbox_outbound::deadsimple::webhooks::EnsuredWebhook};
 
     const HOOK: &str = "https://email.example.com/email/agent-mailbox/webhooks/deadsimple";
     const NARROW: &str = "https://narrow.example.com/email/agent-mailbox/webhooks/deadsimple";

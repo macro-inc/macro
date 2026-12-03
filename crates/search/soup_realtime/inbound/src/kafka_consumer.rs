@@ -12,13 +12,11 @@ mod test;
 
 use std::{collections::HashSet, future::Future, time::Duration};
 
-use agent_session::domain::events::{
-    AgentSessionLifecycleEvent, AgentSessionLifecycleMacroEvent, SessionIdentity,
-};
+use {agent_session_core::events::AgentSessionLifecycleEvent, agent_session_core::events::AgentSessionLifecycleMacroEvent, agent_session_core::events::SessionIdentity};
 use {ai_chat_core::events::ChatMacroEvent, ai_chat_core::events::ChatTopicEvent};
 use {call_core::events::CallListChange, call_core::events::CallMacroEvent, call_core::events::CallTopicEvent};
 use {channels_core::broker_events::ChannelMacroEvent, channels_core::broker_events::ChannelTopicEvent, channels_core::models::ChannelType, channels_core::models::ReferencedShareItemType};
-use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent, InteractionReason};
+use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent, documents_core::events::InteractionReason};
 use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent};
 use entity_kind::{Entity, EntityType};
 use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};

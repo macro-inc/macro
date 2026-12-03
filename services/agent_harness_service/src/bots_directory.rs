@@ -5,8 +5,8 @@
 //! repo without either domain crate growing a dependency on `bots`.
 
 use agent_harness_core::model::AgentKind;
-use agent_session::domain::error::{AgentSessionError, Result};
-use agent_session::domain::ports::{BotDirectory, BotFacts, ManagedAgentProfile};
+use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
+use {agent_session_core::ports::BotDirectory, agent_session_core::ports::BotFacts, agent_session_core::ports::ManagedAgentProfile};
 use bot_id::BotId;
 use {bots_core::models::AgentChannelScope, bots_core::models::BotKind, bots_core::models::BotOwner};
 use bots_core::ports::BotRepo;

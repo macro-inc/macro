@@ -1074,7 +1074,7 @@ fn conversation_tools_only_advertise_new_sessions() {
 
 #[test]
 fn unrouted_prompts_inline_the_sdk_area_guidance_and_routed_ones_leave_it_to_the_turn() {
-    use agent_code_mode::domain::{GuideHost, inline_guides};
+    use {agent_code_mode_core::GuideHost, agent_code_mode_core::inline_guides};
     let code = tools_for_agent_code_mode();
     let unrouted = code.prompt.to_string();
     let routed = code.routed_prompt.to_string();

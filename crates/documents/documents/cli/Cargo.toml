@@ -1,0 +1,30 @@
+[package]
+name = "documents_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+anyhow = {workspace = true}
+clap = {workspace = true, features = ["derive"]}
+documents_core = {workspace = true, features = ["ai_tools", "axum", "backfill_binary", "document_create", "document_create_adapters", "inbound", "outbound", "ports", "schema", "service"]}
+documents_outbound = {workspace = true, features = ["ai_tools", "axum", "backfill_binary", "document_create", "document_create_adapters", "inbound", "markdown_init", "outbound", "ports", "schema", "service"]}
+lexical_client = {workspace = true}
+lexical_service_url = {workspace = true}
+macro_aws_config = {workspace = true, features = ["s3"]}
+macro_entrypoint = {workspace = true}
+macro_env_var = {workspace = true}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+sync_service_client = {workspace = true}
+sync_service_url = {workspace = true}
+tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
+tracing = {workspace = true}
+
+[dev-dependencies]
+kafka_util = {workspace = true}
+macro_event_broker_core = {workspace = true}
+macro_event_broker_outbound = {workspace = true, features = ["outbound"]}
+rdkafka = {workspace = true, features = ["cmake-build", "libz-static", "ssl-vendored", "tokio"]}
+serde_json = {workspace = true}
+tracing-subscriber = {workspace = true, features = ["env-filter", "json"]}

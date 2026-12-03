@@ -1,5 +1,5 @@
 use super::*;
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId};
 use agent_session_core::model::StoredQueuedAction;
 use agent_session_core::ports::AgentSessionRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;

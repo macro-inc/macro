@@ -132,7 +132,6 @@ fn build() -> Job {
                 .run(include_str!("scripts/build_rollout_cli.sh"))
                 .id(BUILD_CLI.id())
                 .add_env(("CLI_BIN", "agent-runtime-update"))
-                .add_env(("CLI_FEATURE", "runtime-update-cli"))
                 .shell("bash"),
         )
         .add_step(steps::upload_artifact(CLI_ARTIFACT, CLI_PATH))

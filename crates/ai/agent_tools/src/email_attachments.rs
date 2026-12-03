@@ -8,9 +8,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use documents::domain::{
-    models::LocationQueryParams, ports::DocumentService, response::LocationResponseV3,
-};
+use {documents_core::models::LocationQueryParams, documents_core::ports::DocumentService, documents_core::response::LocationResponseV3};
 use {email_core::models::EmailErr, email_core::models::MAX_DRAFT_ATTACHMENTS_BYTES, email_core::models::SourcedAttachment, email_core::ports::DraftAttachmentRepo, email_core::ports::DraftAttachmentSource, email_core::ports::DraftSendService, email_core::ports::EmailAttachmentSendService, email_core::ports::NoOpEmailAttachmentSender, email_core::service::attachments::DraftAttachmentSender};
 use email_outbound::S3DraftAttachmentStorage;
 use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel};

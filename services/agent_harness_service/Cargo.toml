@@ -43,11 +43,6 @@ search_types = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
 agent_loop = { workspace = true, features = ["debug-messages"] }
 agent-client-protocol = { workspace = true }
-agent_code_mode = { workspace = true }
-agent_git = { workspace = true, default-features = true }
-agent_fold = { workspace = true, default-features = true }
-agent_runtime_protocol = { workspace = true, default-features = true, features = ["utoipa"] }
-agent_session = { workspace = true, default-features = true, features = ["admission", "ai_tools"] }
 agent_tools = { workspace = true }
 ai_toolset = { workspace = true }
 analytics_client = { workspace = true }
@@ -69,15 +64,11 @@ channels_inbound = { workspace = true, features = ["attachment"] }
 channels_outbound = { workspace = true, features = ["attachment"], default-features = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
-codex_cloud_agents = { workspace = true }
 connection_gateway = { workspace = true }
 connection_gateway_client = { workspace = true }
 cursor_api_key = { workspace = true }
-cursor_cloud_agents = { workspace = true }
 datastore_env_vars = { workspace = true }
-databases = { workspace = true, features = ["ai_tools", "gateway", "postgres"] }
 document_storage_service_client = { workspace = true }
-documents = { workspace = true, default-features = true, features = ["ai_tools", "attachment", "outbound", "ports"] }
 doppler-config = { workspace = true }
 email_service_client = { workspace = true }
 entity_access_outbound = {workspace = true, default-features = true}
@@ -89,7 +80,6 @@ harness_id = { workspace = true }
 harnessd_protocol = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
 computer_wake_client = { workspace = true }
-hosted_runtimes = { workspace = true, features = ["outbound", "ports"] }
 http = { workspace = true }
 http-body-util = { workspace = true }
 import_linear = { workspace = true }
@@ -153,7 +143,6 @@ sqlx = { workspace = true }
 sqs_client = { workspace = true, features = ["chat", "document_text_extractor", "email", "gmail", "search"] }
 sse-core = { workspace = true }
 static_file_service_client = { workspace = true }
-stream = { workspace = true }
 strum = { workspace = true }
 sync_service_client = { workspace = true }
 tempfile = { workspace = true }
@@ -356,11 +345,34 @@ team_agents_outbound = {workspace = true, features = ["inbound", "outbound"], de
 web_search_core = {workspace = true, default-features = false}
 web_search_inbound = {workspace = true, features = ["axum"], default-features = false}
 web_search_outbound = {workspace = true, default-features = false}
+agent_code_mode_core = {workspace = true, default-features = false}
+agent_code_mode_inbound = {workspace = true, default-features = false}
+agent_code_mode_outbound = {workspace = true, default-features = false}
+agent_git_core = {workspace = true, features = ["client", "inbound", "outbound"], default-features = true}
+agent_git_inbound = {workspace = true, default-features = true}
+agent_git_outbound = {workspace = true, features = ["client", "inbound"], default-features = true}
+agent_fold_core = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport", "utoipa"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "ai_tools", "inbound", "outbound", "schema"], default-features = true}
+agent_session_inbound = {workspace = true, features = ["ai_tools", "inbound", "outbound", "schema"], default-features = true}
+agent_session_outbound = {workspace = true, features = ["ai_tools", "inbound", "outbound", "schema"], default-features = true}
+codex_cloud_agents_outbound = {workspace = true, default-features = false}
+cursor_cloud_agents_core = {workspace = true, features = ["postgres"], default-features = true}
+cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], default-features = true}
+databases_core = {workspace = true, features = ["ai_tools", "gateway", "outbound", "ports", "postgres"], default-features = false}
+databases_inbound = {workspace = true, features = ["ai_tools", "gateway", "outbound", "postgres"], default-features = false}
+databases_outbound = {workspace = true, features = ["ai_tools", "gateway", "outbound", "postgres"], default-features = false}
+documents_core = {workspace = true, features = ["ai_tools", "attachment", "axum", "document_create", "document_create_adapters", "inbound", "outbound", "ports", "schema", "service"], default-features = true}
+documents_inbound = {workspace = true, features = ["ai_tools", "attachment", "axum", "document_create", "document_create_adapters", "inbound", "outbound", "schema", "service"], default-features = true}
+documents_outbound = {workspace = true, features = ["ai_tools", "attachment", "axum", "document_create", "document_create_adapters", "inbound", "markdown_init", "outbound", "ports", "schema", "service"], default-features = true}
+hosted_runtimes_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+hosted_runtimes_outbound = {workspace = true, features = ["outbound"], default-features = false}
+stream_core = {workspace = true, default-features = false}
+stream_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 capsolver_emulator = { workspace = true }
 agent_loop = { workspace = true }
-agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 agent_tools = { workspace = true, features = ["test-support"] }
 async-trait = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }

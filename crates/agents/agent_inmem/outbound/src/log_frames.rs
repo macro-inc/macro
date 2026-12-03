@@ -1,7 +1,7 @@
 //! The production [`FrameSource`]: the session's durable Postgres log.
 
-use agent_session::domain::model::{AgentSessionId, Message};
-use agent_session::domain::ports::AgentSessionLogRepo;
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::Message};
+use agent_session_core::ports::AgentSessionLogRepo;
 use futures::future::BoxFuture;
 
 use agent_inmem_core::replay::FrameSource;
@@ -27,7 +27,7 @@ where
     fn frames(
         &self,
         session: AgentSessionId,
-    ) -> BoxFuture<'_, agent_session::domain::error::Result<Vec<Message>>> {
+    ) -> BoxFuture<'_, agent_session_core::error::Result<Vec<Message>>> {
         Box::pin(async move {
             let entries = self.repo.list_by_session(session).await?;
             Ok(entries

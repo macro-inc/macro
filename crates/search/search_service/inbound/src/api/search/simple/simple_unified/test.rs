@@ -365,15 +365,15 @@ fn search_span() -> tracing::Span {
 
 struct NoSessions;
 
-impl agent_session::domain::search::AgentSessionSearchMetadataService for NoSessions {
+impl agent_session_core::search::AgentSessionSearchMetadataService for NoSessions {
     fn search_metadata(
         &self,
         _ids: Vec<Uuid>,
     ) -> std::pin::Pin<
         Box<
             dyn std::future::Future<
-                    Output = agent_session::domain::error::Result<
-                        Vec<agent_session::domain::search::AgentSessionSearchMetadata>,
+                    Output = agent_session_core::error::Result<
+                        Vec<agent_session_core::search::AgentSessionSearchMetadata>,
                     >,
                 > + Send
                 + '_,

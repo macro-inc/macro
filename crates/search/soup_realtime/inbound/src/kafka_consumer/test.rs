@@ -12,11 +12,7 @@ use {call_core::events::CallListViewersUpdatedMetadata, call_core::events::CallR
 use {channels_core::broker_events::ChannelDeletedMetadata, channels_core::broker_events::ChannelParticipantRemovedMetadata, channels_core::broker_events::ChannelUpdatedMetadata};
 use {channels_core::models::ChannelSender, channels_core::models::ChannelType};
 use chrono::Utc;
-use documents::domain::events::{
-    DocumentContentUploadedMetadata, DocumentCreatedMetadata, DocumentDeletedMetadata,
-    DocumentInteractionMetadata, DocumentPurgedMetadata, DocumentSyncContentUpdatedMetadata,
-    DocumentUpdatedMetadata, EmailAttachmentsReleasedMetadata, InteractionReason,
-};
+use {documents_core::events::DocumentContentUploadedMetadata, documents_core::events::DocumentCreatedMetadata, documents_core::events::DocumentDeletedMetadata, documents_core::events::DocumentInteractionMetadata, documents_core::events::DocumentPurgedMetadata, documents_core::events::DocumentSyncContentUpdatedMetadata, documents_core::events::DocumentUpdatedMetadata, documents_core::events::EmailAttachmentsReleasedMetadata, documents_core::events::InteractionReason};
 use {email_core::events::EmailEventOrigin, email_core::events::EmailTopicEvent, email_core::events::MessageDraftSyncedMetadata, email_core::events::ThreadBackfilledMetadata, email_core::events::ThreadReadMetadata, email_core::events::ThreadSpamChangedMetadata, email_core::events::ThreadTrashedMetadata, email_core::events::ThreadsReindexReason, email_core::events::ThreadsReindexRequestedMetadata};
 use {folder_core::events::ProjectDeletedMetadata, folder_core::events::ProjectTopicEvent};
 use {macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MessageParts};

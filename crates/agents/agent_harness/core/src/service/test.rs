@@ -39,7 +39,7 @@ use agent_runtime_protocol_core::{
     action::{AgentAction, AgentActionId, AgentPermissionAction, PermissionAnswer},
     schema::v0::{AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage},
 };
-use agent_session::testing::{InMemoryAgentSessionRepo, RecordingLifecyclePublisher};
+use {agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::RecordingLifecyclePublisher};
 use agent_session_core::PROTOCOL_VERSION;
 use agent_session_core::events::AgentSessionLifecycleEvent;
 use agent_session_core::model::{
@@ -3249,7 +3249,7 @@ async fn claim_as_peer(
 #[tokio::test]
 async fn commands_for_a_peer_managed_session_forward_through_redis() {
     let repo = InMemoryAgentSessionRepo::new();
-    let session = agent_session::testing::test_agent_session(AgentSessionId::new());
+    let session = agent_session_core::testing::test_agent_session(AgentSessionId::new());
     let id = session.id;
     repo.insert_session(session);
     let claim = claim_as_peer(&repo, id).await;

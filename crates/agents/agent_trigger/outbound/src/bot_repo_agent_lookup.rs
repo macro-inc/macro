@@ -1,6 +1,6 @@
 //! Adapting the bots repository to the trigger domain's bot-facts port.
 
-use agent_session::domain::error::{AgentSessionError, Result};
+use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
 use bot_id::BotId;
 use {bots_core::models::Agent, bots_core::models::Bot};
 use bots_core::ports::BotRepo;

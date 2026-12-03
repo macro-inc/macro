@@ -10,7 +10,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use {agent_trigger_core::broker_events::AgentSessionRequestedEvent, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::NewAgentSessionEvent};
 use bot_id::BotId;
 use futures::StreamExt as _;

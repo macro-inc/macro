@@ -7,8 +7,8 @@
 
 use std::time::Duration;
 
-use agent_session::domain::auto_archive::AutoArchive;
-use agent_session::domain::work_registration::WorkRegistrations;
+use agent_session_core::auto_archive::AutoArchive;
+use agent_session_core::work_registration::WorkRegistrations;
 use {github_pull_requests_core::broker::GithubPullRequestMacroEvent, github_pull_requests_core::broker::GithubPullRequestTopicEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, record_span_error};
 use {macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService};

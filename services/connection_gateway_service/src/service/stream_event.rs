@@ -3,7 +3,7 @@
 //!       StreamEvents are notifcations about the state of a stream
 //!       while StreamItems represent stream data itself
 
-use stream::domain::{StreamEvent, StreamId};
+use {stream_core::StreamEvent, stream_core::StreamId};
 use tokio::{sync::mpsc::Sender, task::AbortHandle};
 
 use crate::model::{

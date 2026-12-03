@@ -328,7 +328,7 @@ async fn a_trigger_with_a_traceparent_still_decodes() {
             NewAgentSessionEvent::Requested(AgentSessionRequestedEvent {
                 repo_url: None,
                 bot_id: bot_id::BotId::TEST_A,
-                session_id: agent_session::domain::model::AgentSessionId::new_from_uuid(
+                session_id: agent_session_core::model::AgentSessionId::new_from_uuid(
                     macro_uuid::Uuid::now_v7(),
                 ),
                 owner: "macro|requester@example.com".to_owned(),

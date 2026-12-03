@@ -15,10 +15,10 @@ use std::sync::Arc;
 
 use {agent_egress_core::approval::ToolApproval, agent_egress_core::approval::ToolApprovalAnswers};
 use agent_egress_core::ports::ToolApprovalAnnouncer;
-use agent_session::domain::events::AgentSessionLifecycleEvent;
-use agent_session::domain::lifecycle::session_identity;
-use agent_session::domain::ports::AgentSessionLifecyclePublisher;
-use agent_session::domain::service::AgentSessionService;
+use agent_session_core::events::AgentSessionLifecycleEvent;
+use agent_session_core::lifecycle::session_identity;
+use agent_session_core::ports::AgentSessionLifecyclePublisher;
+use agent_session_core::service::AgentSessionService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use agent_harness_core::model::{HeldToolCall, ToolApprovalChange};

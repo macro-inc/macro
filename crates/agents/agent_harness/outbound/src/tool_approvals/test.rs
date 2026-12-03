@@ -4,15 +4,13 @@ use agent_client_protocol::RawJsonRpcMessage;
 use {agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApprovalError, agent_egress_core::approval::ToolApprovalId};
 use agent_egress_core::error::EgressError;
 use agent_egress_core::model::AgentSessionId;
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToServerMessage};
-use agent_runtime_protocol::domain::tool_approval::{ToolApprovalNotice, ToolApprovalStatus};
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::events::{
-    SessionDeletedMetadata, SessionIdentity, SessionRenamedMetadata, SessionStoppedMetadata,
-};
-use agent_session::domain::service::MockAgentSessionService;
-use agent_session::testing::RecordingLifecyclePublisher;
+use agent_runtime_protocol_core::action::AgentActionId;
+use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use {agent_runtime_protocol_core::tool_approval::ToolApprovalNotice, agent_runtime_protocol_core::tool_approval::ToolApprovalStatus};
+use agent_session_core::error::AgentSessionError;
+use {agent_session_core::events::SessionDeletedMetadata, agent_session_core::events::SessionIdentity, agent_session_core::events::SessionRenamedMetadata, agent_session_core::events::SessionStoppedMetadata};
+use agent_session_core::service::MockAgentSessionService;
+use agent_session_core::testing::RecordingLifecyclePublisher;
 use bot_id::BotId;
 use macro_uuid::Uuid;
 
@@ -48,7 +46,7 @@ fn identity(session: AgentSessionId) -> SessionIdentity {
         owner_id: MacroUserIdStr::try_from_email("owner@macro.com").unwrap(),
         origin: None,
         audience: Vec::new(),
-        source: agent_session::domain::model::SessionSource::User,
+        source: agent_session_core::model::SessionSource::User,
     }
 }
 

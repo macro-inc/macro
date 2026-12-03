@@ -10,7 +10,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use agent_code_mode::domain::symbol_reference;
+use agent_code_mode_core::symbol_reference;
 use agent_egress_outbound::macro_mcp::MacroApiTokenSigner;
 use agent_loop::structured_output::{DynamicSchema, dynamic_structured_completion};
 use agent_loop::{Message, PredefinedModel};
@@ -384,7 +384,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         user: &MacroUserIdStr<'static>,
         task: &str,
     ) -> Result<String, CodeUnavailable> {
-        let documentation = agent_code_mode::domain::documentation_for_task(
+        let documentation = agent_code_mode_core::documentation_for_task(
             user,
             task,
             self.cognition.as_ref(),
@@ -405,7 +405,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
             .join("\n\n");
         if reference.is_empty() {
             // Without a ranking, the catalog still names every entity.
-            reference = agent_code_mode::domain::sdk_documentation()
+            reference = agent_code_mode_core::sdk_documentation()
                 .iter()
                 .map(|entity| format!("{}: {}", entity.name, entity.description))
                 .collect::<Vec<_>>()
@@ -570,7 +570,7 @@ fn symbol_references(symbols: &[String], shown: &str, budget: usize) -> String {
 fn entity_index(class: &str) -> Option<&'static str> {
     static INDEXES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
         let mut indexes = HashMap::new();
-        for entity in agent_code_mode::domain::sdk_documentation() {
+        for entity in agent_code_mode_core::sdk_documentation() {
             let Some(index) = entity.index.as_deref() else {
                 continue;
             };
@@ -601,7 +601,7 @@ fn drafter_index(index: &str) -> String {
 
 /// Every SDK area, one line each: its name and when to use it.
 fn sdk_areas() -> String {
-    agent_code_mode::domain::sdk_documentation()
+    agent_code_mode_core::sdk_documentation()
         .iter()
         .filter(|entity| entity.index.is_some())
         .map(|entity| format!("- `{}`: {}", entity.name, entity.description))
@@ -655,7 +655,7 @@ struct AreaReference {
 
 /// Each SDK area's reference by its name, built once.
 static AREAS: LazyLock<HashMap<&'static str, AreaReference>> = LazyLock::new(|| {
-    agent_code_mode::domain::sdk_documentation()
+    agent_code_mode_core::sdk_documentation()
         .iter()
         .filter_map(|entity| {
             let index = entity.index.as_deref()?;

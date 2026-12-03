@@ -1,5 +1,5 @@
 use super::*;
-use agent_session::domain::model::{ManagerFence, ReplicaId};
+use {agent_session_core::model::ManagerFence, agent_session_core::model::ReplicaId};
 use std::sync::Mutex;
 
 struct ReportedBranch {
@@ -22,7 +22,7 @@ impl SessionWorkingBranches for Branches {
         branch: &'a str,
         claim: Option<SessionClaim>,
     ) -> std::pin::Pin<
-        Box<dyn Future<Output = agent_session::domain::error::Result<Option<String>>> + Send + 'a>,
+        Box<dyn Future<Output = agent_session_core::error::Result<Option<String>>> + Send + 'a>,
     > {
         Box::pin(async move {
             self.0.lock().unwrap().push(ReportedBranch {

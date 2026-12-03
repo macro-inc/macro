@@ -24,11 +24,7 @@ use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use connection_gateway_url::ConnectionGatewayUrl;
 use document_storage_service_client::DocumentStorageServiceClient;
 use document_storage_service_url::DocumentStorageServiceUrl;
-use documents::{
-    domain::{models::CloudFrontConfig, service::DocumentServiceImpl},
-    inbound::toolset::DocumentToolContext,
-    outbound::{pg_document_repo::PgDocumentRepo, s3_upload_url::S3UploadUrlAdapter},
-};
+use {documents_core::models::CloudFrontConfig, documents_core::service::DocumentServiceImpl, documents_inbound::toolset::DocumentToolContext, documents_outbound::pg_document_repo::PgDocumentRepo, documents_outbound::s3_upload_url::S3UploadUrlAdapter};
 use email_core::ports::ReadonlyEmailPreviewAdapter;
 use email_core::service::EmailServiceImpl;
 use email_outbound::EmailPgRepo;
@@ -55,7 +51,7 @@ use static_file_service_url::StaticFileServiceUrl;
 use sync_service_url::SyncServiceUrl;
 
 use std::sync::Arc;
-use stream::outbound::redis_pg::RedisPostgresStreamRepo;
+use stream_outbound::redis_pg::RedisPostgresStreamRepo;
 use sync_service_client::SyncServiceClient;
 use tokio_util::task::TaskTracker;
 
@@ -296,7 +292,7 @@ pub async fn build(
     tracing::info!("initialized soup service");
 
     let s3_client = macro_aws_config::s3_client().await;
-    let document_files = documents::outbound::s3_document_files::S3DocumentFiles::new(
+    let document_files = documents_outbound::s3_document_files::S3DocumentFiles::new(
         db.clone(),
         s3_client.clone(),
         config.document_storage_bucket.to_string(),
@@ -311,7 +307,7 @@ pub async fn build(
     let document_repo = PgDocumentRepo::new(db.clone(), owned_entity_registrar.clone());
 
     let cloudfront_config = CloudFrontConfig {
-        signing_mode: std::sync::Arc::new(documents::outbound::signing_mode::CloudFrontSigningMode),
+        signing_mode: std::sync::Arc::new(documents_outbound::signing_mode::CloudFrontSigningMode),
         distribution_url: config
             .document_storage_service_cloudfront_distribution_url
             .to_string(),
@@ -350,7 +346,7 @@ pub async fn build(
     let document_service = DocumentServiceImpl::new(
         document_repo,
         cloudfront_config,
-        documents::outbound::clients::SyncServiceDocuments::new(sync_service_client.clone()),
+        documents_outbound::clients::SyncServiceDocuments::new(sync_service_client.clone()),
         s3_upload_adapter,
         task_properties_service,
         NoOpConnectionService,
@@ -393,7 +389,7 @@ pub async fn build(
         (*entity_access_service).clone(),
         lexical_client_for_tools,
         sync_service_client.clone(),
-        documents::outbound::editing_worker_client::ReqwestEditingWorkerClient::new(
+        documents_outbound::editing_worker_client::ReqwestEditingWorkerClient::new(
             config.ai_editing_worker_url.clone(),
             std::sync::Arc::new(reqwest::Client::new()),
         ),
@@ -403,7 +399,7 @@ pub async fn build(
             lexical_client.clone(),
             &side_effect_clients,
         ),
-        documents::outbound::adapters::ClientDocumentAdapters::new(
+        documents_outbound::adapters::ClientDocumentAdapters::new(
             lexical_client.clone(),
             sync_service_client.clone(),
         ),
@@ -417,7 +413,7 @@ pub async fn build(
     tracing::info!("initialized document tool context");
 
     let attachment_provider = attachment::provider::AttachmentProvider {
-        document: documents::inbound::attachment::DocumentAttachmentService::new(
+        document: documents_inbound::attachment::DocumentAttachmentService::new(
             document_tool_context.service.clone(),
             document_tool_context.entity_access_service.clone(),
             document_tool_context.lexical_client.clone(),
@@ -712,7 +708,7 @@ pub async fn build(
         db.clone(),
         entity_access_service.clone(),
         agent_tools::ToolTableEventPublisher::Gateway(
-            databases::outbound::gateway_event_publisher::GatewayTableEventPublisher::new(
+            databases_outbound::gateway_event_publisher::GatewayTableEventPublisher::new(
                 channels_connection_gateway.as_ref().clone(),
             ),
         ),

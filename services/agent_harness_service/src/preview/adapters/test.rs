@@ -1,8 +1,5 @@
 use super::*;
-use agent_session::{
-    domain::model::SessionStatus,
-    testing::{InMemoryAgentSessionRepo, test_agent_session},
-};
+use {agent_session_core::model::SessionStatus, agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::test_agent_session};
 
 #[tokio::test]
 async fn direct_mcp_credentials_follow_revocation_while_established_previews_survive_detach() {

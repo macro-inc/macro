@@ -22,7 +22,7 @@ use harness_id::HarnessId;
 use harnessd_protocol::{AgentProvider, ClaudeAccount, Request, Response};
 use {harnesses_core::account_logins::AccountLoginChange, harnesses_core::account_logins::ProviderAccountIdentity};
 use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
 
 /// The program the control plane runs in a guest.
@@ -48,7 +48,7 @@ pub(crate) const MAX_ANSWER_BYTES: u64 = 1024 * 1024;
 /// Send `request` to a `harnessd` process and read its one answer line.
 /// Over [`MAX_ANSWER_BYTES`] the process is dropped, which stops it.
 pub(crate) async fn exchange<Err: std::fmt::Display>(
-    process: hosted_runtimes::domain::ports::GuestProcess<Err>,
+    process: hosted_runtimes_core::ports::GuestProcess<Err>,
     request: &Request,
 ) -> Result<Response, HarnessdError> {
     use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _};

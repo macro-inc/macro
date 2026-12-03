@@ -11,8 +11,8 @@ use computer_screen_outbound::pg::PgScreenRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use connection_gateway_client::models::UniqueMessage;
 use entity_kind::EntityType;
-use hosted_runtimes::domain::agent::ComputerAgents as _;
-use hosted_runtimes::outbound::pg::PgComputerAgents;
+use hosted_runtimes_core::agent::ComputerAgents as _;
+use hosted_runtimes_outbound::pg::PgComputerAgents;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use {team_agents_core::activity::ActivityAudience, team_agents_core::activity::DmPush};
@@ -32,7 +32,7 @@ const MAX_DIRECT_MESSAGES: u16 = 64;
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum AudienceError {
     #[error("could not read the agent's computer")]
-    Computer(#[source] hosted_runtimes::outbound::pg::PgComputerError),
+    Computer(#[source] hosted_runtimes_outbound::pg::PgComputerError),
     #[error("could not read the computer's screens")]
     Screens(#[source] computer_screen_outbound::pg::PgScreenError),
     #[error("could not read the agent's direct messages: {0:?}")]

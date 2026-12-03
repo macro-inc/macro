@@ -17,7 +17,6 @@ base64 = { workspace = true }
 bulk_upload_types = { workspace = true }
 chrono = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
-documents = { workspace = true }
 dynamodb_client = { workspace = true }
 entity_access_db_utils = { workspace = true }
 entity_kind = { workspace = true }
@@ -42,6 +41,7 @@ uuid = { workspace = true }
 entity_registry_core = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
+documents_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 entity_access_management_core = {workspace = true, default-features = false, features = ["ports"]}

@@ -16,8 +16,8 @@ use std::sync::Arc;
 
 use {activity_core::models::DroppedPropertyValue, activity_core::models::MergedRecordName, activity_core::models::RecordMerge};
 use {activity_core::Action, activity_core::Activity, activity_core::Actor, activity_core::DomainActivity};
-use databases::domain::models::{DatabaseId, OpBatch, Viewer};
-use databases::domain::storage::DatabaseStorageTransactions;
+use {databases_core::models::DatabaseId, databases_core::models::OpBatch, databases_core::models::Viewer};
+use databases_core::storage::DatabaseStorageTransactions;
 use databases_types::{
     CellValue, CellWrite, ColumnId, DatabaseOp, EntityKind, EntityRef, RowChange, RowChanges,
     RowId, RowsChange, TableId,

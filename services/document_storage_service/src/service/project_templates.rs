@@ -3,10 +3,7 @@
 use activity_core::Attribution;
 use chrono::{NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
-use documents_hex::domain::{
-    create::{MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument},
-    models::PropertyInput,
-};
+use {documents_core::create::MarkdownSubtype, documents_core::create::NewDocumentMetadata, documents_core::create::NewMarkdownTextDocument, documents_core::models::PropertyInput};
 use model_owner::CreationPrincipal;
 use permissions_types::share_permission::InitialLinkShare;
 use project_core::models::InitiativeId;
@@ -354,7 +351,7 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
         >,
         id: &str,
     ) -> Result<project_templates_core::capture::CapturedTask, project_templates_core::Error> {
-        use documents_hex::domain::ports::DocumentService;
+        use documents_core::ports::DocumentService;
         use entity_access_core::ports::EntityAccessService;
         let user = match receipt.auth() {
             entity_access_core::models::EntityAccessAuth::Authenticated(user) => user,
@@ -389,7 +386,7 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
             project_id: metadata.project_id,
             deleted_at: metadata.deleted_at,
         };
-        let markdown = documents_hex::domain::markdown_body::read_markdown(
+        let markdown = documents_core::markdown_body::read_markdown(
             self.documents.editing_worker.as_ref(),
             &self.documents.document_permission_jwt_secret,
             access,

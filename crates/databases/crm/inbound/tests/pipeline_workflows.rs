@@ -4,11 +4,9 @@
 
 use {crm_core::auth::CrmTeamReceipt, crm_core::model::CrmError, crm_core::pipeline_workflows::*, crm_core::pipelines::PipelineError, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineService, crm_core::pipelines::PipelineServiceImpl, crm_core::pipelines::PipelineSharing, crm_core::service::CrmServiceImpl, crm_core::stages::*};
 use {crm_outbound::companies_repo::CompaniesRepositoryImpl, crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver, crm_outbound::pipelines::PgPipelineRepo};
-use databases::domain::models::{DatabaseError, Viewer};
-use databases::outbound::{
-    gateway_event_publisher::NoOpTableEventPublisher, pg_cell_store::PgCellStore,
-};
-use databases::wiring::{PgDatabasesService, build_service};
+use {databases_core::models::DatabaseError, databases_core::models::Viewer};
+use {databases_outbound::gateway_event_publisher::NoOpTableEventPublisher, databases_outbound::pg_cell_store::PgCellStore};
+use {databases_outbound::wiring::PgDatabasesService, databases_outbound::wiring::build_service};
 use {entity_access_core::models::*, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;

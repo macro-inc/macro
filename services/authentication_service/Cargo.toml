@@ -31,10 +31,7 @@ rate_limit = []
 return_passwordless_code = []
 
 [dependencies]
-agent_mailbox = { workspace = true, features = ["wire"] }
-codex_cloud_agents = { workspace = true }
 cursor_api_key = { workspace = true }
-cursor_cloud_agents = { workspace = true }
 aes-gcm = { workspace = true }
 analytics_client = { workspace = true }
 anyhow = { workspace = true }
@@ -62,7 +59,6 @@ document_storage_service_client = { workspace = true }
 sfs_types = { workspace = true }
 static_file_service_client = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
-agent_git = { workspace = true, features = ["client"] }
 email_db_client = { workspace = true }
 email_validator = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
@@ -70,10 +66,6 @@ fusionauth = { workspace = true }
 futures = { workspace = true }
 generic_email_domains = { workspace = true }
 hmac = { workspace = true }
-hosted_runtimes = { workspace = true, features = [
-  "inbound",
-  "outbound",
-] }
 http-body-util = { workspace = true }
 jsonwebtoken = { workspace = true }
 lazy-regex = { workspace = true }
@@ -245,6 +237,14 @@ teams_outbound = {workspace = true, features = ["ai_billing", "ai_tools", "axum"
 user_language_core = {workspace = true, features = ["inbound", "outbound", "ports", "postgres"], default-features = false}
 user_language_inbound = {workspace = true, features = ["inbound", "outbound", "postgres"], default-features = false}
 user_language_outbound = {workspace = true, features = ["inbound", "outbound", "postgres"], default-features = false}
+agent_mailbox_core = {workspace = true, features = ["wire"], default-features = false}
+codex_cloud_agents_outbound = {workspace = true, default-features = false}
+cursor_cloud_agents_core = {workspace = true, features = ["postgres"], default-features = true}
+cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], default-features = true}
+agent_git_outbound = {workspace = true, features = ["client"], default-features = false}
+hosted_runtimes_core = {workspace = true, features = ["inbound", "outbound", "ports", "schema"], default-features = false}
+hosted_runtimes_inbound = {workspace = true, features = ["inbound", "outbound"], default-features = false}
+hosted_runtimes_outbound = {workspace = true, features = ["inbound", "outbound"], default-features = false}
 
 [dev-dependencies]
 cool_asserts = "2"

@@ -1,7 +1,7 @@
 //! Executes trigger work against the live service: create, dial, prompt.
 
-use agent_session::domain::model::AgentSessionId;
-use agent_session::inbound::axum_router::{CreateAgentSessionRequest, CreateSessionThread};
+use agent_session_core::model::AgentSessionId;
+use {agent_session_inbound::axum_router::CreateAgentSessionRequest, agent_session_inbound::axum_router::CreateSessionThread};
 
 use macro_user_id::user_id::MacroUserIdStr;
 

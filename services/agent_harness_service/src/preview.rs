@@ -84,7 +84,7 @@ pub async fn build(
             app_origin: app_url.to_string(),
         },
         Arc::new(adapters::MacroAuthority {
-            sessions: agent_session::outbound::postgres::PgAgentSessionRepo::new(
+            sessions: agent_session_outbound::postgres::PgAgentSessionRepo::new(
                 pool.clone(),
                 entity_registry_db_utils::OwnedEntityRegistrar::new(
                     entity_registry_core::OwnerGrantPolicy::new(

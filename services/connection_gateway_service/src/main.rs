@@ -30,7 +30,7 @@ use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use service::dynamodb::create_dynamo_db_connection_manager;
 use service::redis::poll_messages;
 use sqlx::postgres::PgPoolOptions;
-use stream::outbound::redis_pg::{RedisPostgresStreamManager, RedisPostgresStreamRepo};
+use {stream_outbound::redis_pg::RedisPostgresStreamManager, stream_outbound::redis_pg::RedisPostgresStreamRepo};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tower_http::cors::CorsLayer;
 

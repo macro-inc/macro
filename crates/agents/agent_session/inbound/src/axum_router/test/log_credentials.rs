@@ -1,5 +1,5 @@
 use super::*;
-use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
 use agent_session_core::model::{
     AgentSessionLog, CreateAgentSessionParams, Message, ReplicaId, SandboxSize,
 };
@@ -206,7 +206,7 @@ async fn router_for_viewer() -> Router {
     agent_session_read_router(AgentSessionRouterState::new(
         AgentSessionServiceImpl::new(
             repo.clone(),
-            agent_fold::domain::service::FoldedMessageService::new(repo),
+            agent_fold_core::service::FoldedMessageService::new(repo),
             NoOpRealtime,
             NoOpAgentSessionNameGenerator,
             Arc::new(NoOpTurnObserver),

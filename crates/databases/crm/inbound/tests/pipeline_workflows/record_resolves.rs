@@ -130,7 +130,7 @@ async fn recorded_records_resolve_to_what_they_are_now(pool: PgPool) {
             &owner,
             pipeline,
             vec![EntryTarget::Entry(
-                databases::domain::models::RowId::from_uuid(removed),
+                databases_core::models::RowId::from_uuid(removed),
             )],
         )
         .await

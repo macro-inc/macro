@@ -1,6 +1,6 @@
 use super::*;
-use agent_session::domain::model::AgentSessionId;
-use agent_session::testing::test_agent_session;
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::testing::test_agent_session;
 use std::{
     future::Future,
     pin::Pin,
@@ -36,7 +36,7 @@ impl NativeToolGate for Gate {
 async fn owner_approval_is_required_before_credentials_and_cancel_skips_gate() {
     let session = test_agent_session(AgentSessionId::new());
     let identity = ExecutionIdentity {
-        execution: agent_code_mode::domain::ExecutionId::mint(),
+        execution: agent_code_mode_core::ExecutionId::mint(),
         acting_as: ai_toolset::actor::ToolActor::Owner,
         session: session.id,
         agent_id: session.bot_id,
@@ -75,7 +75,7 @@ async fn execution_credentials_use_the_gate_resolved_requester() {
     let requester =
         macro_user_id::user_id::MacroUserIdStr::try_from_email("requester@example.com").unwrap();
     let identity = ExecutionIdentity {
-        execution: agent_code_mode::domain::ExecutionId::mint(),
+        execution: agent_code_mode_core::ExecutionId::mint(),
         acting_as: ai_toolset::actor::ToolActor::Requester,
         session: session.id,
         owner: session.owner_user().unwrap().clone(),
@@ -679,7 +679,7 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
     // The agent the fixture's session runs, which a correlation must name.
     let agent = bot_id::BotId::new_from_uuid(macro_uuid::Uuid::from_u128(0xa9e7));
     let identity = ExecutionIdentity {
-        execution: agent_code_mode::domain::ExecutionId::mint(),
+        execution: agent_code_mode_core::ExecutionId::mint(),
         acting_as: ai_toolset::actor::ToolActor::Owner,
         session: session.id,
         agent_id: agent,

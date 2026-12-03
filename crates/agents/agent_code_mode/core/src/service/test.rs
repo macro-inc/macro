@@ -1,5 +1,5 @@
 use super::*;
-use agent_session::testing::test_agent_session;
+use agent_session_core::testing::test_agent_session;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 use std::collections::HashMap;

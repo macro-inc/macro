@@ -6,11 +6,9 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_code_mode = { workspace = true }
 agent_inmem_core = { workspace = true, default-features = false }
 agent_loop = { workspace = true }
 agent_prompts = { workspace = true }
-agent_session = { workspace = true, default-features = true }
 agent_tools = { workspace = true }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
@@ -35,11 +33,13 @@ cognition_core = {workspace = true, default-features = false}
 memory_core = {workspace = true, default-features = false}
 memory_outbound = {workspace = true, default-features = false}
 skills_core = {workspace = true, features = ["ai_tools"], default-features = true}
+agent_code_mode_core = {workspace = true, default-features = false}
+agent_code_mode_inbound = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
 
 [dev-dependencies]
 agent_inmem_core = { workspace = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
-agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 futures = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }

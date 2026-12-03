@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use agent_client_protocol::RawJsonRpcMessage;
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, SystemEvent, ToServerMessage};
+use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::model::{
     AgentSessionId, AgentSessionLog, LogAppended, Message, StoredAgentSessionLog,
 };

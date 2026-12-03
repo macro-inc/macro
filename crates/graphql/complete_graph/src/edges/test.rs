@@ -13,10 +13,10 @@ fn graphql_session_opening_entry_removes_credentials() {
     let entry = GraphqlAgentSessionLogEntry::try_from(StoredAgentSessionLog {
         id: Uuid::from_u128(1),
         created_at: chrono::Utc::now(),
-        entry: agent_session::domain::model::AgentSessionLog {
+        entry: agent_session_core::model::AgentSessionLog {
             agent_session_id: session,
             user_id: None,
-            content: agent_session::domain::model::Message::ToRuntime(message),
+            content: agent_session_core::model::Message::ToRuntime(message),
             logged_at: None,
         },
     })

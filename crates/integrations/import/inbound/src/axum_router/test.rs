@@ -95,7 +95,7 @@ impl NotionWorkspaceImporter for FakeImportService {
         &self,
         _user: &MacroUserIdStr<'static>,
         _review_id: Uuid,
-        _session_id: agent_session::domain::model::AgentSessionId,
+        _session_id: agent_session_core::model::AgentSessionId,
     ) -> Result<u64> {
         unimplemented!("routes never attach reviews")
     }
@@ -386,7 +386,7 @@ impl WorkspaceImporter for FakeImportService {
         _: &MacroUserIdStr<'static>,
         _: ImportSource,
         _: Uuid,
-        _: agent_session::domain::model::AgentSessionId,
+        _: agent_session_core::model::AgentSessionId,
     ) -> Result<u64> {
         unreachable!()
     }

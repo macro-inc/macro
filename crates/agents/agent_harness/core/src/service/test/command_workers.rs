@@ -152,7 +152,7 @@ async fn a_worker_never_retires_an_entry_that_is_not_its_own() {
 async fn a_host_set_idle_timeout_retires_workers_on_its_schedule() {
     let repo = InMemoryAgentSessionRepo::new();
     let id = AgentSessionId::new();
-    repo.insert_session(agent_session::testing::test_agent_session(id));
+    repo.insert_session(agent_session_core::testing::test_agent_session(id));
     let service = harness_sharing_repo(repo).with_worker_idle_timeout(Duration::from_secs(60));
     service
         .execute_here(

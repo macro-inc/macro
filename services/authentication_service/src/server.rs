@@ -567,7 +567,7 @@ async fn run_server() -> anyhow::Result<()> {
         let repository = Arc::new(
             codex_connection_outbound::postgres::PostgresRepository::new(db.clone(), cipher),
         );
-        let provider = codex_cloud_agents::outbound::openai::OpenAi::new()
+        let provider = codex_cloud_agents_outbound::openai::OpenAi::new()
             .map_err(|_| anyhow::anyhow!("failed to initialize Codex OAuth client"))?;
         Some(
             Arc::new(codex_connection_core::ConnectionServiceImpl::new(
@@ -603,7 +603,7 @@ async fn run_server() -> anyhow::Result<()> {
             plan_gateway,
             feature_flags
                 .clone()
-                .map(hosted_runtimes::domain::rollout::ComputerRollout::new)
+                .map(hosted_runtimes_core::rollout::ComputerRollout::new)
                 .unwrap_or_default()
                 .with_allowlist(config.computer_rollout_allowlist()?),
         ),
@@ -689,9 +689,9 @@ async fn run_server() -> anyhow::Result<()> {
         },
         // Needs only the repository: the computer service is built after the
         // team service whose plan it checks.
-        Arc::new(hosted_runtimes::domain::service::TeamComputerRelease::new(
-            hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone()),
-            hosted_runtimes::domain::service::SystemClock,
+        Arc::new(hosted_runtimes_core::service::TeamComputerRelease::new(
+            hosted_runtimes_outbound::pg::PgComputerRepo::new(db.clone()),
+            hosted_runtimes_core::service::SystemClock,
         )),
     )
     .map_err(|error| anyhow::anyhow!("{error:?}"))?;
@@ -722,16 +722,16 @@ async fn run_server() -> anyhow::Result<()> {
     .with_invite_rewarder(Arc::new(invite_rewards));
     let computer_rollout = feature_flags
         .clone()
-        .map(hosted_runtimes::domain::rollout::ComputerRollout::new)
+        .map(hosted_runtimes_core::rollout::ComputerRollout::new)
         .unwrap_or_default()
         .with_allowlist(config.computer_rollout_allowlist()?);
-    let computer_repo = hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone());
+    let computer_repo = hosted_runtimes_outbound::pg::PgComputerRepo::new(db.clone());
     let teams_service = Arc::new(teams_service_impl);
     let computer_service = Arc::new(
-        hosted_runtimes::domain::service::ComputerService::new(
+        hosted_runtimes_core::service::ComputerService::new(
             computer_repo.clone(),
             crate::outbound::paid_plan::TeamPaidPlan::new((*teams_service).clone()),
-            hosted_runtimes::domain::service::SystemClock,
+            hosted_runtimes_core::service::SystemClock,
             computer_repo,
         )
         .with_rollout(computer_rollout),
@@ -747,7 +747,7 @@ async fn run_server() -> anyhow::Result<()> {
             ),
         )),
         team_agents_outbound::agent_git_repos::AgentGitRepos::new(
-            agent_git::client::AgentGitClient::new(
+            agent_git_outbound::client::AgentGitClient::new(
                 agent_git_service_url::AgentGitServiceUrl::new()?.to_string(),
                 internal_key.clone(),
             )
@@ -755,7 +755,7 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         team_agents_outbound::hosted_runtimes_computers::HostedRuntimesComputers::new(
             computer_service.clone(),
-            hosted_runtimes::outbound::pg::PgComputerRepo::new(db.clone()),
+            hosted_runtimes_outbound::pg::PgComputerRepo::new(db.clone()),
         ),
         agent_credentials::rollout::PgAgentCreators::new(db.clone()),
         feature_flags.clone(),
@@ -973,7 +973,7 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker.clone(),
         harnesses_core::service::HarnessServiceImpl::new(
             harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(db.clone()),
-            hosted_runtimes::outbound::pg::PgComputerAgents::new(db.clone()),
+            hosted_runtimes_outbound::pg::PgComputerAgents::new(db.clone()),
         ),
     ));
 

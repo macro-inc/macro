@@ -3,7 +3,7 @@ use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result}
 use {agent_harness_core::model::CommandOutcome, agent_harness_core::model::HarnessCommand};
 use {agent_harness_core::ports::CommandForwarder as _, agent_harness_core::ports::CommandTarget};
 use agent_harness_outbound::forward::RedisCommandForwarder;
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct RecordingHarness {
@@ -241,8 +241,8 @@ fn no_delivery()
 const AGENT_HARNESS: HarnessId = HarnessId::new_from_uuid(uuid::Uuid::from_u128(
     0x0193_0000_0000_7000_8000_0000_0000_00a1,
 ));
-const AGENT_COMPUTER: hosted_runtimes::domain::ids::ComputerId =
-    hosted_runtimes::domain::ids::ComputerId::new_from_uuid(uuid::Uuid::from_u128(
+const AGENT_COMPUTER: hosted_runtimes_core::ids::ComputerId =
+    hosted_runtimes_core::ids::ComputerId::new_from_uuid(uuid::Uuid::from_u128(
         0x0193_0000_0000_7000_8000_0000_0000_00c1,
     ));
 
@@ -251,36 +251,36 @@ const AGENT_COMPUTER: hosted_runtimes::domain::ids::ComputerId =
 struct AdaAgent {
     issued: std::sync::Mutex<
         Vec<(
-            hosted_runtimes::domain::ids::ComputerId,
-            hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+            hosted_runtimes_core::ids::ComputerId,
+            hosted_runtimes_core::enrollment::EnrollmentGeneration,
         )>,
     >,
     /// How long the authentication service takes to answer.
     answers_after: std::time::Duration,
 }
 
-impl hosted_runtimes::domain::agent::AgentEnrollmentSource for AdaAgent {
+impl hosted_runtimes_core::agent::AgentEnrollmentSource for AdaAgent {
     fn issue(
         &self,
-        computer: hosted_runtimes::domain::ids::ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-    ) -> hosted_runtimes::domain::agent::AgentEnrollmentFuture<'_> {
+        computer: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+    ) -> hosted_runtimes_core::agent::AgentEnrollmentFuture<'_> {
         self.issued.lock().unwrap().push((computer, generation));
         let answers_after = self.answers_after;
         Box::pin(async move {
             tokio::time::sleep(answers_after).await;
             let mut values = std::collections::BTreeMap::new();
             values.insert(
-                hosted_runtimes::domain::agent::AgentEnvKey::new("MACRO_API_KEY").unwrap(),
+                hosted_runtimes_core::agent::AgentEnvKey::new("MACRO_API_KEY").unwrap(),
                 "mak_ada".to_owned(),
             );
-            Ok(Some(hosted_runtimes::domain::agent::AgentEnrollment {
+            Ok(Some(hosted_runtimes_core::agent::AgentEnrollment {
                 agent_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
                     "macro|ada@agents.macro.invalid".to_owned(),
                 )
                 .unwrap(),
-                env: hosted_runtimes::domain::agent::AgentEnv::new(values).unwrap(),
-                browser_network_key: Some(hosted_runtimes::domain::agent::AgentSecret::new(
+                env: hosted_runtimes_core::agent::AgentEnv::new(values).unwrap(),
+                browser_network_key: Some(hosted_runtimes_core::agent::AgentSecret::new(
                     "mbn_ada".to_owned(),
                 )),
             }))
@@ -308,7 +308,7 @@ fn hand_off() -> DeliverAgent {
     DeliverAgent::new(
         AGENT_HARNESS,
         AGENT_COMPUTER,
-        hosted_runtimes::domain::enrollment::EnrollmentGeneration::new(2),
+        hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2),
     )
 }
 
@@ -330,7 +330,7 @@ async fn the_replica_holding_the_socket_issues_the_agent_and_sends_it_down() {
         *agents.issued.lock().unwrap(),
         vec![(
             AGENT_COMPUTER,
-            hosted_runtimes::domain::enrollment::EnrollmentGeneration::new(2)
+            hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2)
         )]
     );
     assert_eq!(

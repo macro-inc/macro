@@ -6,7 +6,6 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_session = { workspace = true, features = ["admission"] }
 axum = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
@@ -20,6 +19,7 @@ macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 scheduled_action_core = {workspace = true, default-features = false}
 suggestions_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, features = ["admission"], default-features = false}
 
 [dev-dependencies]
 http-body-util = { workspace = true }

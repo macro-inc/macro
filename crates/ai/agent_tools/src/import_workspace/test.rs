@@ -1,7 +1,5 @@
 use chrono::Utc;
-use databases::domain::models::{
-    Column, ColumnDetail, Database, DatabaseDetail, Table, TableDetail, TableVersion,
-};
+use {databases_core::models::Column, databases_core::models::ColumnDetail, databases_core::models::Database, databases_core::models::DatabaseDetail, databases_core::models::Table, databases_core::models::TableDetail, databases_core::models::TableVersion};
 use databases_types::{ColumnId, DatabaseId, TableId};
 use entity_access_core::models::AccessLevel;
 use properties_types::service::property_definition::PropertyDefinition;
@@ -120,7 +118,7 @@ fn a_new_database_without_a_starter_table_is_refused() {
 fn a_new_database_whose_starter_table_has_no_column_is_refused() {
     let database_id = Uuid::from_u128(0x0dbb_0000_0000_0000_0000_0000_0000_0003);
     let table_id =
-        *databases::domain::models::FirstTableIds::for_database(DatabaseId::from_uuid(database_id))
+        *databases_core::models::FirstTableIds::for_database(DatabaseId::from_uuid(database_id))
             .table
             .as_uuid();
     let detail = DatabaseDetail {
@@ -169,7 +167,7 @@ fn folder_access_errors_remain_run_wide_but_database_access_is_source_scoped() {
         DatabaseWriteFailure::FolderUnavailable
     ));
     assert!(matches!(
-        super::database_write_failure(databases::domain::models::DatabaseError::NotFound),
+        super::database_write_failure(databases_core::models::DatabaseError::NotFound),
         DatabaseWriteFailure::NotFound
     ));
     assert!(matches!(

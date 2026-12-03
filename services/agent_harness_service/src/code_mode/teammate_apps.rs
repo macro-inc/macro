@@ -3,12 +3,9 @@
 //! answers a session gets, over everything the teammate connected, with no
 //! session and nothing held for approval.
 
-use agent_code_mode::domain::CodeModeError;
-use agent_code_mode::domain::connected_apps::{
-    CallConnectedTool, ConnectedApp, ConnectedAppKind, ConnectedAppRef, ConnectedTool,
-    ConnectedToolResult,
-};
-use agent_code_mode::domain::teammate_apps::{OwnConnectedApps, Teammates};
+use agent_code_mode_core::CodeModeError;
+use {agent_code_mode_core::connected_apps::CallConnectedTool, agent_code_mode_core::connected_apps::ConnectedApp, agent_code_mode_core::connected_apps::ConnectedAppKind, agent_code_mode_core::connected_apps::ConnectedAppRef, agent_code_mode_core::connected_apps::ConnectedTool, agent_code_mode_core::connected_apps::ConnectedToolResult};
+use {agent_code_mode_core::teammate_apps::OwnConnectedApps, agent_code_mode_core::teammate_apps::Teammates};
 use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination, agent_egress_core::model::McpServerSlug};
 use agent_egress_core::service::AccountMcpExchange;
 use async_trait::async_trait;

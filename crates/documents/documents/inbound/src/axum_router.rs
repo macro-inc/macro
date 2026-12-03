@@ -102,7 +102,7 @@ use serde::Deserialize;
 // Existing router composition state; the text handler uses domain services, never SQL.
 // ast-grep-ignore: rust-no-sqlx-in-inbound
 use sqlx::PgPool;
-use task_dedup::PgTaskDedupService;
+use task_dedup_outbound::PgTaskDedupService;
 
 #[cfg(feature = "document_create")]
 use self::create_canvas::create_canvas_handler;

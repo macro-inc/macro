@@ -3,11 +3,7 @@
 
 use std::time::Duration;
 
-use hosted_runtimes::domain::{
-    agent::{AgentEnrollment, AgentEnrollmentError, AgentEnrollmentFuture, AgentEnrollmentSource},
-    enrollment::EnrollmentGeneration,
-    ids::ComputerId,
-};
+use {hosted_runtimes_core::agent::AgentEnrollment, hosted_runtimes_core::agent::AgentEnrollmentError, hosted_runtimes_core::agent::AgentEnrollmentFuture, hosted_runtimes_core::agent::AgentEnrollmentSource, hosted_runtimes_core::enrollment::EnrollmentGeneration, hosted_runtimes_core::ids::ComputerId};
 use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use reqwest::{StatusCode, header::HeaderValue};
 

@@ -1,7 +1,7 @@
 use std::hash::Hash;
 use std::time::{Duration, Instant};
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use dashmap::DashMap;
 
 #[cfg(test)]

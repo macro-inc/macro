@@ -1,5 +1,5 @@
 use super::*;
-use agent_session::domain::model::AgentMcpServer;
+use agent_session_core::model::AgentMcpServer;
 use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 fn slug(name: &str) -> McpServerSlug {

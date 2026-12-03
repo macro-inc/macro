@@ -1,10 +1,7 @@
 //! Composition-root adapters to existing Macro session, permission and realtime services.
 use agent_egress_core::model::SessionToken;
 use {agent_preview_core::AgentIdentity, agent_preview_core::Preview, agent_preview_core::PreviewError, agent_preview_core::ports::Authority, agent_preview_core::ports::Events};
-use agent_session::domain::{
-    model::{AgentSession, AgentSessionId},
-    ports::AgentSessionRepo,
-};
+use {agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId, agent_session_core::ports::AgentSessionRepo};
 use async_trait::async_trait;
 use {entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -29,7 +26,7 @@ impl<Repo: AgentSessionRepo, Access: EntityAccessService> Authority
     async fn agent(&self, token: &str) -> Result<AgentIdentity, PreviewError> {
         let token = SessionToken::new(token);
         let session =
-            agent_session::domain::credentials::authenticate_session(&self.sessions, &token.hash())
+            agent_session_core::credentials::authenticate_session(&self.sessions, &token.hash())
                 .await
                 .inspect_err(|error| {
                     tracing::warn!(error = %error, "preview mcp session lookup failed");

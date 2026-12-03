@@ -4,7 +4,7 @@ use axum::Json;
 use axum::extract::State;
 use axum::response::Response;
 use axum::{extract::Path, http::StatusCode, response::IntoResponse};
-use documents_hex::domain::purge::DocumentPurgeService as _;
+use documents_core::purge::DocumentPurgeService as _;
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::OwnerAccessLevel;

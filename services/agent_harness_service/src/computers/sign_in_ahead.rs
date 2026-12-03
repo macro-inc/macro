@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use harness_id::HarnessId;
 use harnessd_protocol::{AgentProvider, ClaudeAccount, Request, Response};
 use harnesses_core::ports::HarnessService;
-use hosted_runtimes::domain::operator::ComputerSetup;
+use hosted_runtimes_core::operator::ComputerSetup;
 
 use super::Operator;
 use super::harnessd::Harnessd;

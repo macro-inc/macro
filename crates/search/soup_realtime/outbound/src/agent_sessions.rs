@@ -2,9 +2,9 @@
 //! session list-field and work registration changes to a session's viewers.
 use std::sync::Arc;
 
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::pull_request_links::SessionPullRequestLinkRepo;
-use agent_session::domain::work_registration::WorkRegistrationSignal;
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::pull_request_links::SessionPullRequestLinkRepo;
+use agent_session_core::work_registration::WorkRegistrationSignal;
 use entity_kind::{Entity, EntityType};
 use rootcause::prelude::{Report, ResultExt as _};
 use soup_realtime_core::models::{Patch, SoupRealtimePatch};

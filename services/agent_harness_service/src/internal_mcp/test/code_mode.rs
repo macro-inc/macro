@@ -1,8 +1,5 @@
 use super::*;
-use agent_code_mode::{
-    domain::{ExecutionId, ExecutionStore},
-    outbound::postgres::PgExecutionStore,
-};
+use {agent_code_mode_core::ExecutionId, agent_code_mode_core::ExecutionStore, agent_code_mode_outbound::postgres::PgExecutionStore};
 use async_trait::async_trait;
 use code_execution_core::{ExecutionService, Limits};
 use code_execution_outbound::deno::DenoRunner;
@@ -12,12 +9,12 @@ use serde_json::json;
 struct NoImages;
 
 #[async_trait]
-impl agent_code_mode::domain::ModelImages for NoImages {
+impl agent_code_mode_core::ModelImages for NoImages {
     async fn load_png(
         &self,
-        _: &agent_code_mode::domain::StaticFileId,
+        _: &agent_code_mode_core::StaticFileId,
         _: &macro_user_id::user_id::MacroUserIdStr<'_>,
-    ) -> anyhow::Result<agent_code_mode::domain::ModelImage> {
+    ) -> anyhow::Result<agent_code_mode_core::ModelImage> {
         anyhow::bail!("no images in this test")
     }
 }
@@ -38,14 +35,14 @@ impl agent_egress_core::service::EgressService for NoAppEgress {
 
 struct Credentials;
 #[async_trait]
-impl agent_code_mode::domain::ExecutionCredentials for Credentials {
+impl agent_code_mode_core::ExecutionCredentials for Credentials {
     async fn issue(
         &self,
-        identity: &agent_code_mode::domain::ExecutionIdentity,
+        identity: &agent_code_mode_core::ExecutionIdentity,
         _: &str,
         _: tokio_util::sync::CancellationToken,
-    ) -> Result<agent_code_mode::domain::IssuedRun, agent_code_mode::domain::CodeModeError> {
-        Ok(agent_code_mode::domain::IssuedRun {
+    ) -> Result<agent_code_mode_core::IssuedRun, agent_code_mode_core::CodeModeError> {
+        Ok(agent_code_mode_core::IssuedRun {
             environment: code_execution_core::RunEnvironment::default(),
             acting_user: identity.owner.clone(),
         })
@@ -85,12 +82,12 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     let runner =
         ExecutionService::new(Arc::new(deno), Arc::new(checker), Limits::default()).unwrap();
     let store = Arc::new(PgExecutionStore::new(pool.clone()));
-    let code_mode = Arc::new(agent_code_mode::domain::CodeModeService::new(
+    let code_mode = Arc::new(agent_code_mode_core::CodeModeService::new(
         Some(Arc::new(runner.clone())),
         Arc::new(Credentials),
         store.clone(),
-        Arc::new(agent_code_mode::outbound::turns::SessionTurns(
-            agent_session::outbound::postgres::PgAgentSessionRepo::new(
+        Arc::new(agent_code_mode_outbound::turns::SessionTurns(
+            agent_session_outbound::postgres::PgAgentSessionRepo::new(
                 pool.clone(),
                 entity_registry_db_utils::OwnedEntityRegistrar::new(
                     entity_registry_core::OwnerGrantPolicy::new(
@@ -323,7 +320,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             if let Ok(record) = store.get(session.id, cancelled_id).await
-                && record.status == agent_code_mode::domain::ExecutionStatus::Running
+                && record.status == agent_code_mode_core::ExecutionStatus::Running
             {
                 break;
             }
@@ -348,7 +345,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     assert!(recovered.calls.is_empty());
     assert_eq!(
         recovered.status,
-        agent_code_mode::domain::ExecutionStatus::Cancelled
+        agent_code_mode_core::ExecutionStatus::Cancelled
     );
     runner.shutdown().await;
     assert_eq!(

@@ -15,12 +15,12 @@ fn announcement() -> SessionAnnouncement {
         reuse_origin_message: false,
         bot_id: BotId::TEST_A,
         is_coding: true,
-        session_id: agent_session::domain::model::AgentSessionId::TEST_A,
+        session_id: agent_session_core::model::AgentSessionId::TEST_A,
         origin_parent: MessageParent::Channel(Uuid::from_u128(1)),
         origin_thread_id: Uuid::from_u128(2),
         origin_message_id: Uuid::from_u128(3),
-        prompted_message_id: agent_session::domain::model::MessageId::first(
-            agent_session::domain::model::AuthorKind::User,
+        prompted_message_id: agent_session_core::model::MessageId::first(
+            agent_session_core::model::AuthorKind::User,
         ),
         prompted_content: "@claude fix the failing test".to_owned(),
         triggered_by: MacroUserIdStr::try_from_email("user@example.com").unwrap(),
@@ -36,8 +36,8 @@ fn chip_carries_the_announcement_identity() {
         AgentAnnouncementChip {
             agent_session_id: "00000000-0000-0000-0000-00000000000a".to_owned(),
             channel_id: None,
-            prompted_message: agent_session::domain::model::MessageId::first(
-                agent_session::domain::model::AuthorKind::User,
+            prompted_message: agent_session_core::model::MessageId::first(
+                agent_session_core::model::AuthorKind::User,
             ),
             status: "booting".to_owned(),
         }
@@ -83,8 +83,8 @@ fn reply_target_carries_the_originating_channel_message() {
     );
 }
 
-const SESSION: agent_session::domain::model::AgentSessionId =
-    agent_session::domain::model::AgentSessionId::TEST_A;
+const SESSION: agent_session_core::model::AgentSessionId =
+    agent_session_core::model::AgentSessionId::TEST_A;
 
 /// Everything the reply can say, in every state the domain can ask for.
 fn every_outcome() -> Vec<ReplyOutcome> {
@@ -426,7 +426,7 @@ async fn an_answer_the_thread_may_not_carry_points_at_the_session() {
             origin_parent: parent,
             triggered_by: MacroUserIdStr::try_from_email("user@example.com").unwrap(),
             outcome: ReplyOutcome::Answered("Your emails: <m-document-mention/>".to_owned()),
-            turn: agent_fold::domain::model::TurnId(0),
+            turn: agent_fold_core::model::TurnId(0),
             segments: Vec::new(),
         })
         .await
@@ -442,7 +442,7 @@ async fn an_answer_the_thread_may_not_carry_points_at_the_session() {
 /// grants session access, even when the live view can show tool details.
 #[tokio::test]
 async fn shared_thread_and_dm_snapshots_omit_raw_tool_details() {
-    use agent_fold::domain::model::{ActivityRow, Segment};
+    use {agent_fold_core::model::ActivityRow, agent_fold_core::model::Segment};
     let segments = vec![ProjectedSegment {
         segment: Segment {
             index: 1,
@@ -567,7 +567,7 @@ async fn shared_thread_and_dm_snapshots_omit_raw_tool_details() {
 /// it, while the step's detail stays in authorized live views.
 #[test]
 fn a_stored_step_keeps_the_view_it_presented() {
-    use agent_fold::domain::model::{ActivityCard, ActivityRow, Segment};
+    use {agent_fold_core::model::ActivityCard, agent_fold_core::model::ActivityRow, agent_fold_core::model::Segment};
     let view = dynamic_ui::View {
         title: Some("Launch notes".to_owned()),
         widgets: vec![dynamic_ui::Widget::Md {

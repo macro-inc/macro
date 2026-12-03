@@ -34,11 +34,8 @@ use contacts_outbound::repository::DbContactsRepository;
 use crm_inbound::toolset::CrmToolContext;
 use database_sql_runner_inbound::toolset::DatabasesSqlToolContext;
 use {database_sql_runner_core::DatabasesSql, database_sql_runner_core::ViewOnlyAccess};
-use databases::inbound::toolset::DatabasesToolContext;
-use documents::{
-    domain::ports::{TaskPropertiesPort, credited_task_edit_receipt, task_property_edit_receipt},
-    inbound::toolset::DocumentToolContext,
-};
+use databases_inbound::toolset::DatabasesToolContext;
+use {documents_core::ports::TaskPropertiesPort, documents_core::ports::credited_task_edit_receipt, documents_core::ports::task_property_edit_receipt, documents_inbound::toolset::DocumentToolContext};
 use {email_core::service::EmailServiceImpl, email_inbound::toolset::EmailToolContext, email_outbound::EmailPgRepo};
 use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService as _;
@@ -157,7 +154,7 @@ pub type ToolBotService = BotServiceImpl<
     MaybeToolEventBroker,
     harnesses_core::service::HarnessServiceImpl<
         harnesses_outbound::pg_harness_repo::PgHarnessRepo,
-        hosted_runtimes::outbound::pg::PgComputerAgents,
+        hosted_runtimes_outbound::pg::PgComputerAgents,
     >,
     crate::mcp_app_catalog::ConnectorsAppCatalog<connectors_outbound::composition::Connectors>,
 >;
@@ -182,7 +179,7 @@ pub fn build_bot_tool_context(
                 event_broker,
                 harnesses_core::service::HarnessServiceImpl::new(
                     harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
-                    hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+                    hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
                 ),
             )
             .with_mcp_apps(crate::mcp_app_catalog::ConnectorsAppCatalog::new(
@@ -633,7 +630,7 @@ pub fn build_crm_tool_context(pool: sqlx::PgPool) -> ToolCrmToolContext {
 /// use, so a pipeline write reaches open clients the same way.
 pub type ToolPipelineService = crm_core::pipelines::PipelineServiceImpl<
     crm_outbound::pipelines::PgPipelineRepo<
-        databases::outbound::pg_cell_store::PgCellStore<properties_outbound::properties_pg_repo::PropertiesPgRepo>,
+        databases_outbound::pg_cell_store::PgCellStore<properties_outbound::properties_pg_repo::PropertiesPgRepo>,
     >,
     ToolDatabasesService,
     ToolEntityAccessService,
@@ -661,7 +658,7 @@ pub fn build_pipeline_tool_context(
     let pipelines = crm_core::pipelines::PipelineServiceImpl::new(
         crm_outbound::pipelines::PgPipelineRepo::new(
             pool.clone(),
-            databases::outbound::pg_cell_store::PgCellStore::new(
+            databases_outbound::pg_cell_store::PgCellStore::new(
                 pool.clone(),
                 properties_outbound::properties_pg_repo::PropertiesPgRepo::new(pool),
             ),
@@ -825,7 +822,7 @@ pub fn build_team_repository(pool: sqlx::PgPool) -> Arc<ToolTeamService> {
 /// and when its write ends.
 pub fn build_import_repo(pool: sqlx::PgPool) -> import_outbound::pg_import_repo::PgImportRepo {
     import_outbound::pg_import_repo::PgImportRepo::new(pool.clone()).with_session_notifications(
-        Arc::new(agent_session::outbound::notifications::PgNotificationStore(
+        Arc::new(agent_session_outbound::notifications::PgNotificationStore(
             pool,
         )),
     )
@@ -1287,15 +1284,15 @@ pub type ToolEntityAccessManagementService =
     >;
 
 /// Type alias for the document service implementation used by AI tools
-pub type ToolDocumentService = documents::domain::service::DocumentServiceImpl<
-    documents::outbound::pg_document_repo::PgDocumentRepo<PgBotsRepo>,
-    documents::outbound::s3_upload_url::S3UploadUrlAdapter,
+pub type ToolDocumentService = documents_core::service::DocumentServiceImpl<
+    documents_outbound::pg_document_repo::PgDocumentRepo<PgBotsRepo>,
+    documents_outbound::s3_upload_url::S3UploadUrlAdapter,
     TaskPropertiesAdapter,
     NoOpConnectionService,
     ToolEntityAccessManagementService,
     ToolForeignEntityService,
     ToolEventBroker,
-    documents::outbound::clients::SyncServiceDocuments,
+    documents_outbound::clients::SyncServiceDocuments,
 >;
 
 /// Type alias for the entity access service implementation
@@ -1307,8 +1304,8 @@ pub type ToolEntityAccessService = entity_access_core::service::EntityAccessServ
 pub type ToolDocumentToolContext = DocumentToolContext<
     ToolDocumentService,
     ToolEntityAccessService,
-    documents::outbound::editing_worker_client::ReqwestEditingWorkerClient,
-    documents::outbound::adapters::ClientDocumentAdapters,
+    documents_outbound::editing_worker_client::ReqwestEditingWorkerClient,
+    documents_outbound::adapters::ClientDocumentAdapters,
 >;
 
 /// Type alias for the discussion tool context.
@@ -1505,11 +1502,11 @@ pub fn build_item_notification_preference_tool_context(
 }
 
 /// Table-changed fan-out for AI tool hosts, the databases crate's publisher.
-pub use databases::outbound::gateway_event_publisher::MaybeGatewayTableEventPublisher as ToolTableEventPublisher;
+pub use databases_outbound::gateway_event_publisher::MaybeGatewayTableEventPublisher as ToolTableEventPublisher;
 
 /// Type alias for the databases service implementation used by AI tools:
 /// the same port implementations the HTTP surface runs on.
-pub type ToolDatabasesService = databases::wiring::PgDatabasesService<
+pub type ToolDatabasesService = databases_outbound::wiring::PgDatabasesService<
     ToolTableEventPublisher,
     MaybeToolEventBroker,
     ToolEntityAccessService,
@@ -1528,7 +1525,7 @@ pub fn build_databases_tool_context(
     broker: MaybeToolEventBroker,
 ) -> ToolDatabasesToolContext {
     DatabasesToolContext::new(
-        databases::wiring::build_service(pool, entity_access_service.clone(), events, broker),
+        databases_outbound::wiring::build_service(pool, entity_access_service.clone(), events, broker),
         entity_access_service,
     )
 }
@@ -1694,7 +1691,7 @@ pub(crate) enum ImportedContent {
     /// Macro markdown.
     Markdown(String),
     /// A Notion page, converted by lexical-service.
-    Notion(documents::domain::notion_markdown::NotionMarkdown),
+    Notion(documents_core::notion_markdown::NotionMarkdown),
 }
 
 /// Creates the Macro entities the import pipeline's fixed mapping calls for
@@ -1708,9 +1705,9 @@ pub struct ToolEntityCreator {
     /// Internal link-only editing for newly imported markdown.
     pub notion_link_editor: Option<crate::import_workspace::NotionLinkEditor>,
     /// Backend-owned document creation use case (shared with document tools).
-    pub document_creator: documents::inbound::toolset::DocumentToolCreator<
+    pub document_creator: documents_inbound::toolset::DocumentToolCreator<
         ToolDocumentService,
-        documents::outbound::adapters::ClientDocumentAdapters,
+        documents_outbound::adapters::ClientDocumentAdapters,
     >,
     /// Team lookup so imported tasks get the user's team task numbering.
     pub entity_access_service: Arc<ToolEntityAccessService>,
@@ -1738,8 +1735,8 @@ pub struct ToolEntityCreator {
 fn imported_document_metadata(
     name: &str,
     visibility: import_core::ports::ImportVisibility,
-) -> documents::domain::create::NewDocumentMetadataBuilder {
-    let metadata = documents::domain::create::NewDocumentMetadata::builder(name);
+) -> documents_core::create::NewDocumentMetadataBuilder {
+    let metadata = documents_core::create::NewDocumentMetadata::builder(name);
     match imported_link_share(visibility) {
         permissions_types::share_permission::InitialLinkShare::Exact(state) => {
             metadata.initial_link_share(state)
@@ -1800,11 +1797,11 @@ impl ToolEntityCreator {
         id: Option<uuid::Uuid>,
         name: &str,
         content: ImportedContent,
-        subtype: documents::domain::create::MarkdownSubtype,
+        subtype: documents_core::create::MarkdownSubtype,
         folder: Option<uuid::Uuid>,
         dates: Option<import_core::ports::SourceDates>,
         visibility: import_core::ports::ImportVisibility,
-    ) -> anyhow::Result<documents::domain::create::CreatedDocument> {
+    ) -> anyhow::Result<documents_core::create::CreatedDocument> {
         use std::str::FromStr as _;
         let mut metadata = imported_document_metadata(name, visibility);
         if let Some(id) = id {
@@ -1823,7 +1820,7 @@ impl ToolEntityCreator {
         let created = match content {
             ImportedContent::Markdown(markdown) => {
                 let document =
-                    documents::domain::create::NewPlainTextDocument::builder(metadata.build())
+                    documents_core::create::NewPlainTextDocument::builder(metadata.build())
                         .file_type(
                             shared_types::document::FileType::from_str("md")
                                 .expect("md is a valid file type"),
@@ -1839,7 +1836,7 @@ impl ToolEntityCreator {
                 self.document_creator
                     .create_notion_markdown(
                         &ai_for_user,
-                        documents::domain::create::NewNotionDocument {
+                        documents_core::create::NewNotionDocument {
                             metadata: metadata.build(),
                             notion,
                             subtype,
@@ -1906,7 +1903,7 @@ impl ToolEntityCreator {
         // number correctly within the user's team; the roster doubles as the
         // assignee-email lookup. A teamless user gets a private task.
         let (team_id, roster) = self.team_roster(user).await;
-        let subtype = documents::domain::create::MarkdownSubtype::Task {
+        let subtype = documents_core::create::MarkdownSubtype::Task {
             property_values: None,
             pinned_property_definition_ids: None,
             share_with_team: share_with_team && team_id.is_some(),
@@ -1937,7 +1934,7 @@ impl ToolEntityCreator {
         user: &MacroUserIdStr<'static>,
         id: Option<uuid::Uuid>,
         name: &str,
-        notion: documents::domain::notion_markdown::NotionMarkdown,
+        notion: documents_core::notion_markdown::NotionMarkdown,
         properties: &import_core::ports::ImportedDocumentProperties,
         folder: Option<uuid::Uuid>,
         dates: Option<import_core::ports::SourceDates>,
@@ -1949,7 +1946,7 @@ impl ToolEntityCreator {
                 id,
                 name,
                 ImportedContent::Notion(notion),
-                documents::domain::create::MarkdownSubtype::Note,
+                documents_core::create::MarkdownSubtype::Note,
                 folder,
                 dates,
                 visibility,

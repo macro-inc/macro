@@ -56,10 +56,10 @@ pub type BackfillServiceImpl =
 
 /// Production wiring for the authoritative agent-session search projection.
 pub type AgentSessionIndexer = domain::agent_session_index::AgentSessionIndexService<
-    agent_session::domain::search::indexing::SearchSnapshotServiceImpl<
-        agent_session::outbound::postgres::search::PgSearchIndexingRepo,
-        agent_fold::domain::service::FoldedMessageService<
-            agent_session::outbound::postgres::PgAgentSessionRepo<
+    agent_session_core::search::indexing::SearchSnapshotServiceImpl<
+        agent_session_outbound::postgres::search::PgSearchIndexingRepo,
+        agent_fold_core::service::FoldedMessageService<
+            agent_session_outbound::postgres::PgAgentSessionRepo<
                 bots_outbound::pg_bots_repo::PgBotsRepo,
             >,
         >,
@@ -261,7 +261,7 @@ async fn main() -> anyhow::Result<()> {
 
     let sqs_client = Arc::new(sqs_client);
 
-    let session_repo = agent_session::outbound::postgres::PgAgentSessionRepo::new(
+    let session_repo = agent_session_outbound::postgres::PgAgentSessionRepo::new(
         db.clone(),
         entity_registry_db_utils::OwnedEntityRegistrar::new(
             entity_registry_core::OwnerGrantPolicy::new(bots_outbound::pg_bots_repo::PgBotsRepo::new(
@@ -274,12 +274,12 @@ async fn main() -> anyhow::Result<()> {
         .max_connections(10)
         .connect_lazy(config.database_url.as_ref())?;
     let agent_session_indexer = Arc::new(AgentSessionIndexer::new(
-        agent_session::domain::search::indexing::SearchSnapshotServiceImpl::new(
-            agent_session::outbound::postgres::search::PgSearchIndexingRepo::new(
+        agent_session_core::search::indexing::SearchSnapshotServiceImpl::new(
+            agent_session_outbound::postgres::search::PgSearchIndexingRepo::new(
                 db.clone(),
                 session_lock_pool,
             ),
-            agent_fold::domain::service::FoldedMessageService::new(session_repo),
+            agent_fold_core::service::FoldedMessageService::new(session_repo),
         ),
         outbound::agent_session_search::OpenSearchAgentSessionIndex(opensearch_client.clone()),
     ));

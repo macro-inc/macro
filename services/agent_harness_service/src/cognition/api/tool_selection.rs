@@ -18,7 +18,7 @@ static DATABASE_TOOL_USE_PROMPT: LazyLock<String> = LazyLock::new(|| {
     format!(
         "{}# Macro databases\n{}\n",
         agent_prompts::BASE_PROMPT,
-        agent_code_mode::domain::entity_guide("databases").unwrap_or_default()
+        agent_code_mode_core::entity_guide("databases").unwrap_or_default()
     )
 });
 

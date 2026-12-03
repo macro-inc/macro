@@ -1,12 +1,12 @@
 use super::*;
-use agent_fold::domain::model::TurnState;
+use agent_fold_core::model::TurnState;
 use agent_session_core::turn_state::SessionTurnProjectionRepo;
 
 impl<B: BotFacts + 'static> agent_session_core::ports::ActiveSessionTurn for PgAgentSessionRepo<B> {
     async fn active_turn(
         &self,
         id: AgentSessionId,
-    ) -> Result<Option<agent_runtime_protocol::domain::action::AgentActionId>> {
+    ) -> Result<Option<agent_runtime_protocol_core::action::AgentActionId>> {
         let turn = sqlx::query_scalar!(
             "SELECT turn_action_id FROM agent_session WHERE id = $1 AND archived_by IS NULL AND turn_state IN ('starting', 'running', 'blocked')",
             id.as_uuid(),
@@ -15,7 +15,7 @@ impl<B: BotFacts + 'static> agent_session_core::ports::ActiveSessionTurn for PgA
         .await
         .context("read active session turn")?
         .flatten();
-        Ok(turn.map(agent_runtime_protocol::domain::action::AgentActionId::from_uuid))
+        Ok(turn.map(agent_runtime_protocol_core::action::AgentActionId::from_uuid))
     }
 }
 

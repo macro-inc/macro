@@ -16,8 +16,8 @@ zeroize = { workspace = true }
 
 [dev-dependencies]
 chrono = { workspace = true }
-codex_cloud_agents = { workspace = true }
 macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }
 tokio = { workspace = true }
 uuid = { workspace = true }
+codex_cloud_agents_core = {workspace = true, default-features = false}

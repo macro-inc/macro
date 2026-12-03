@@ -5,9 +5,7 @@
 //! [`RELEASED_CHANNEL`]. This task drains that queue on each notification, and
 //! on a sweep that covers notifications sent while it was not listening.
 
-use documents_hex::domain::released_attachments::{
-    ReleasedAttachmentRepo, ReleasedAttachmentService,
-};
+use {documents_core::released_attachments::ReleasedAttachmentRepo, documents_core::released_attachments::ReleasedAttachmentService};
 use macro_event_broker_core::MacroEventBroker;
 use sqlx::PgPool;
 use std::time::Duration;

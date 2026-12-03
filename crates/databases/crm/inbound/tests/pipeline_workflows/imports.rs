@@ -366,7 +366,7 @@ async fn a_deleted_imported_entry_is_unavailable_not_added_again(pool: PgPool) {
             &owner,
             id,
             vec![EntryTarget::Entry(
-                databases::domain::models::RowId::from_uuid(made),
+                databases_core::models::RowId::from_uuid(made),
             )],
         )
         .await
@@ -505,7 +505,7 @@ async fn an_imported_entry_replays_as_itself_after_its_link_is_edited(pool: PgPo
             &owner,
             id,
             vec![EntryUpdate {
-                target: EntryTarget::Entry(databases::domain::models::RowId::from_uuid(made)),
+                target: EntryTarget::Entry(databases_core::models::RowId::from_uuid(made)),
                 set: vec![set("Source link", "https://crm.example.com/edited")],
             }],
             None,
@@ -755,7 +755,7 @@ fn stale_entry_batch(
     company: Uuid,
     stage: Option<databases_types::OptionId>,
     row: Uuid,
-) -> databases::domain::models::OpBatch {
+) -> databases_core::models::OpBatch {
     use databases_types::{CellValue, CellWrite, DatabaseOp, EntityRef, OptionRef, RowsChange};
     let pipeline = &overview.pipeline.pipeline;
     let mut cells = vec![CellWrite {
@@ -771,11 +771,11 @@ fn stale_entry_batch(
             value: CellValue::Options(vec![OptionRef::Id(stage)]),
         });
     }
-    databases::domain::models::OpBatch::from(vec![DatabaseOp::Rows {
+    databases_core::models::OpBatch::from(vec![DatabaseOp::Rows {
         table: pipeline.table_id,
         change: RowsChange::Insert {
             rows: vec![cells],
-            ids: Some(vec![databases::domain::models::RowId::from_uuid(row)]),
+            ids: Some(vec![databases_core::models::RowId::from_uuid(row)]),
         },
     }])
 }

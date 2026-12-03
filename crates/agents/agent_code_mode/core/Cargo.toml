@@ -29,12 +29,12 @@ macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 nom = { workspace = true }
 nutype = { workspace = true }
-rootcause = { workspace = true }
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_path_to_error = { workspace = true }
-specta = { workspace = true }
+specta = {workspace = true, features = ["derive"]}
 system_skills = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
@@ -43,7 +43,9 @@ tracing = { workspace = true }
 urlencoding = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
+specta-serde = {workspace = true}
+specta-typescript = {workspace = true}
 
 [dev-dependencies]
-agent_session = { workspace = true, features = ["test-utils", "outbound"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+agent_session_core = {workspace = true, features = ["admission", "outbound", "test-utils"], default-features = false}

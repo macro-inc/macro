@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use collab_surface_core::ports::OwnedSurfaceService;
-use databases::domain::ports::{DatabaseMetadataReads, DatabaseRowReads, DatabasesService};
+use {databases_core::ports::DatabaseMetadataReads, databases_core::ports::DatabaseRowReads, databases_core::ports::DatabasesService};
 use entity_access_core::ports::AccessibleForms;
 use macro_event_broker_core::MacroEventBroker;
 use sqlx::PgPool;

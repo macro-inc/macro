@@ -31,7 +31,7 @@ type Service = CursorSessionService<
 #[cfg(feature = "postgres")]
 #[test]
 fn admission_error_has_sanitized_retryable_protocol_details() {
-    use agent_session::domain::error::AiAdmissionError;
+    use agent_session_core::error::AiAdmissionError;
     let error = prompt_error(&SessionError::Admission(AiAdmissionError::Unavailable));
     let value = serde_json::to_value(error).unwrap();
     assert_eq!(value["message"], AiAdmissionError::Unavailable.to_string());

@@ -5,7 +5,7 @@ use ai_toolset::{
     ToolResult,
 };
 use async_trait::async_trait;
-use databases::domain::models::{RowId, TableVersion};
+use {databases_core::models::RowId, databases_core::models::TableVersion};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

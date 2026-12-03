@@ -1,7 +1,7 @@
 use anyhow::Context as _;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
-use documents::outbound::markdown_init::LexicalSyncMarkdownInitializer;
-use documents::outbound::pg_document_repo::PgDocumentRepo;
+use documents_outbound::markdown_init::LexicalSyncMarkdownInitializer;
+use documents_outbound::pg_document_repo::PgDocumentRepo;
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use lexical_client::LexicalClient;
@@ -87,8 +87,8 @@ impl AppContext {
     /// Handle one normalized object-created event.
     pub async fn handle_object_created(&self, event: ObjectCreated) -> Result<(), anyhow::Error> {
         let markdown_initializer = LexicalSyncMarkdownInitializer::new(
-            documents::outbound::clients::LexicalDocuments::new(self.lexical_client.clone()),
-            documents::outbound::clients::SyncServiceDocuments::new(
+            documents_outbound::clients::LexicalDocuments::new(self.lexical_client.clone()),
+            documents_outbound::clients::SyncServiceDocuments::new(
                 self.sync_service_client.clone(),
             ),
         );

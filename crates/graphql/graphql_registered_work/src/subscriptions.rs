@@ -1,8 +1,6 @@
 use std::{marker::PhantomData, time::Duration};
 
-use agent_session::domain::{
-    error::AgentSessionError, model::AgentSessionId, work_registration::ENDED_REPORT_WINDOW,
-};
+use {agent_session_core::error::AgentSessionError, agent_session_core::model::AgentSessionId, agent_session_core::work_registration::ENDED_REPORT_WINDOW};
 use async_graphql::{Context, ID, Subscription};
 use {attention_feed_core::live::COALESCE_WINDOW, attention_feed_core::live::coalesce, attention_feed_core::models::FeedKey, attention_feed_core::models::FeedTrigger};
 use chrono::{DateTime, Utc};

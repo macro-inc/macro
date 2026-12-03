@@ -6,8 +6,8 @@ mod test;
 
 use std::sync::Arc;
 
-use databases::domain::ports::DatabasesService;
-use databases::outbound::entity_access_creators::EntityAccessCreators;
+use databases_core::ports::DatabasesService;
+use databases_outbound::entity_access_creators::EntityAccessCreators;
 use entity_access_core::ports::EntityAccessService;
 use sqlx::PgPool;
 

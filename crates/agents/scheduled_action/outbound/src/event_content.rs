@@ -9,7 +9,7 @@
 use {call_core::models::CallError, call_core::models::CallRecord, call_core::ports::CallRecordReader};
 use channel_id::ChannelId;
 use {channels_core::models::ChannelMetadata, channels_core::models::ChannelType, channels_core::ports::ChannelService};
-use documents::domain::ports::DocumentRepo;
+use documents_core::ports::DocumentRepo;
 use {email_core::models::ContactInfo, email_core::models::ParsedMessage, email_core::ports::EmailContentService};
 use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::models::ViewOnly};
 use github_core::models::GithubWebhookReceived;

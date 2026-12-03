@@ -9,7 +9,7 @@ use {agent_harness_core::model_load::MacrodModelProbe, agent_harness_core::model
 use agent_harness_inbound::runtime_gateway::GatewaySender;
 use agent_harness_outbound::forward::COMMAND_CHANNEL;
 use agent_harness_outbound::runtime_registry::RuntimeRegistry;
-use agent_runtime_protocol::domain::schema::v0::ModelProbeResult;
+use agent_runtime_protocol_core::schema::v0::ModelProbeResult;
 use harness_id::HarnessId;
 use redis::AsyncCommands as _;
 use tokio::sync::broadcast;

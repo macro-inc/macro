@@ -96,7 +96,7 @@ async fn turn(
     };
     let system_prompt = system_prompt(
         &native.prompt,
-        agent_session::domain::model::AgentSessionId::new(),
+        agent_session_core::model::AgentSessionId::new(),
         ReplyDelivery::Streamed,
         Some(&identity),
         Some(instructions),
@@ -262,7 +262,7 @@ async fn measure_turns(model: &str) {
         name: format!("Macro {run}-turns"),
         handle: "macro".to_owned(),
     };
-    let session_id = agent_session::domain::model::AgentSessionId::new();
+    let session_id = agent_session_core::model::AgentSessionId::new();
     let session_docs = agent_inmem_core::turn_docs::SessionDocs::default();
     let prompts = [
         "Call ExecuteCode once with source `export async function main() { return {data: 1}; }`. \
@@ -283,7 +283,7 @@ async fn measure_turns(model: &str) {
         };
         // Stands in for `select_documentation`, which picks different SDK
         // references for each request.
-        let sdk_docs = agent_code_mode::domain::SelectedDocumentation {
+        let sdk_docs = agent_code_mode_core::SelectedDocumentation {
             catalog: None,
             entities: vec![format!(
                 "Turn {index} reference.\n{}",

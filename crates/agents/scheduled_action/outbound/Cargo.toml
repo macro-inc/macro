@@ -9,7 +9,6 @@ local_auth = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_session = { workspace = true, features = ["admission"] }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 bot_id = { workspace = true }
@@ -19,7 +18,6 @@ chrono = { workspace = true }
 chrono-tz = { workspace = true }
 connection_gateway_client = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
-documents = { workspace = true, features = ["outbound", "ports"] }
 entity_access_db_utils = { workspace = true }
 entity_kind = { workspace = true }
 entity_registry_db_utils = { workspace = true }
@@ -60,12 +58,14 @@ messages_core = {workspace = true, features = ["broker", "outbound", "ports"], d
 properties_core = {workspace = true, default-features = false}
 suggestions_core = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, features = ["admission"], default-features = false}
+documents_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
 
 [dev-dependencies]
 scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
-agent_runtime_protocol = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 entity_access_outbound = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
 strum = { workspace = true }
 bots_core = {workspace = true, features = ["inbound", "outbound", "ports"], default-features = true}
+agent_runtime_protocol_core = {workspace = true, default-features = false}

@@ -2,8 +2,8 @@ use std::sync::Mutex;
 
 use chrono::{TimeZone, Utc};
 use harness_id::HarnessId;
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::lifecycle::Failure;
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::lifecycle::Failure;
 use notification_core::models::request::NotificationResult;
 use {notification_core::models::Notification, notification_core::models::SendNotificationRequest};
 use notification_core::service::SendNotificationError;

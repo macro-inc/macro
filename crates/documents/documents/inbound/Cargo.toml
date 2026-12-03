@@ -18,7 +18,7 @@ attachment = [
   "documents_core/ports",
   "documents_core/attachment",
 ]
-axum = ["dep:axum", "dep:axum-extra", "dep:base64", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:task_dedup", "dep:utoipa", "entity_registry_core/axum", "entity_registry_inbound/axum", "messages_core?/inbound", "messages_core?/ports", "messages_core?/schema", "messages_inbound?/inbound", "messages_inbound?/ports", "messages_inbound?/schema", "schema", "documents_core/axum"]
+axum = ["dep:axum", "dep:axum-extra", "dep:base64", "dep:entity_registry_core", "dep:entity_registry_inbound", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:model_error_response", "dep:task_dedup_core", "dep:task_dedup_outbound", "dep:utoipa", "entity_registry_core/axum", "entity_registry_inbound/axum", "messages_core?/inbound", "messages_core?/ports", "messages_core?/schema", "messages_inbound?/inbound", "messages_inbound?/ports", "messages_inbound?/schema", "schema", "documents_core/axum"]
 backfill_binary = [
   "outbound",
   "documents_core/ports",
@@ -76,7 +76,7 @@ document_sub_type = { workspace = true, default-features = true }
 documents_core = { workspace = true, default-features = false, features = ["ports"] }
 entity_kind = { workspace = true }
 futures = { workspace = true }
-lexical_client = { workspace = true }
+lexical_client = {workspace = true}
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
@@ -94,7 +94,6 @@ shared_types = { workspace = true, default-features = true }
 sqlx = { workspace = true, optional = true }
 sync_service_client = { workspace = true }
 system_skills = { workspace = true }
-task_dedup = { workspace = true, optional = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
@@ -113,6 +112,8 @@ macro_authorization_core = {workspace = true, default-features = false, optional
 macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
 messages_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
 messages_inbound = {workspace = true, default-features = false, optional = true}
+task_dedup_core = {workspace = true, default-features = false, optional = true}
+task_dedup_outbound = {workspace = true, default-features = false, optional = true}
 
 [dev-dependencies]
 documents_outbound = { workspace = true, default-features = false, features = ["ai_tools", "axum"] }

@@ -5,7 +5,7 @@
 
 use agent_client_protocol::schema::v1::RequestId;
 use agent_loop::{GeminiReplay, MAX_GEMINI_SESSION_REPLAY_BYTES};
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use futures::TryStreamExt;
 use model_owner::Owner;
 use sqlx::PgPool;

@@ -13,15 +13,9 @@ use agent_harness_core::model_load::AgentModelsService;
 use {agent_harness_inbound::model_load::AgentModelsRouterState, agent_harness_inbound::model_load::agent_models_router};
 use {agent_harness_inbound::repositories::AgentRepositoriesRouterState, agent_harness_inbound::repositories::agent_repositories_router};
 use {agent_harness_inbound::runtime_gateway::RuntimeGatewayState, agent_harness_inbound::runtime_gateway::runtime_gateway_router};
-use agent_session::domain::ports::{
-    AgentSessionNotificationRecipient, BotDirectory, ExternalSessionRequester, SessionOpener,
-};
-use agent_session::domain::service::AgentSessionService;
-use agent_session::inbound::axum_router::{
-    AgentSessionControlState, AgentSessionRouterState, CreateSessionState,
-    agent_coding_preferences_router, agent_sandbox_size_router, agent_session_control_router,
-    agent_session_create_router, agent_session_read_router,
-};
+use {agent_session_core::ports::AgentSessionNotificationRecipient, agent_session_core::ports::BotDirectory, agent_session_core::ports::ExternalSessionRequester, agent_session_core::ports::SessionOpener};
+use agent_session_core::service::AgentSessionService;
+use {agent_session_inbound::axum_router::AgentSessionControlState, agent_session_inbound::axum_router::AgentSessionRouterState, agent_session_inbound::axum_router::CreateSessionState, agent_session_inbound::axum_router::agent_coding_preferences_router, agent_session_inbound::axum_router::agent_sandbox_size_router, agent_session_inbound::axum_router::agent_session_control_router, agent_session_inbound::axum_router::agent_session_create_router, agent_session_inbound::axum_router::agent_session_read_router};
 use anyhow::Context;
 use axum::Router;
 use axum::extract::State;
@@ -458,7 +452,7 @@ where
     Changes: AgentChanges,
 {
     let tool_actions =
-        agent_session::inbound::axum_router::tool_actions::agent_session_tool_actions_router(
+        agent_session_inbound::axum_router::tool_actions::agent_session_tool_actions_router(
             states.control.clone(),
         );
     let agent_sessions = agent_session_read_router(states.read.clone())

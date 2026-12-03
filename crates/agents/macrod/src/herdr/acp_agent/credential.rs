@@ -16,10 +16,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use agent_client_protocol::schema::v1::SessionId;
-use agent_runtime_protocol::domain::credential::{
-    PresentedCredential, RuntimeCredentialStaleNotification, SESSION_CREDENTIAL_STALE_METHOD,
-    SessionCredentialResponse,
-};
+use {agent_runtime_protocol_core::credential::PresentedCredential, agent_runtime_protocol_core::credential::RuntimeCredentialStaleNotification, agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_STALE_METHOD, agent_runtime_protocol_core::credential::SessionCredentialResponse};
 use serde_json::{Value, json};
 
 use super::{Adapter, Live, RpcError, Session, TuiAgent, agent_name, lock};

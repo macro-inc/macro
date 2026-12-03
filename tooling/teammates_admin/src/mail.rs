@@ -6,12 +6,12 @@
 //! never mail.
 
 use agent_credentials::rollout::PgAgentCreators;
-use agent_mailbox::domain::admin::{MailboxAdmin, Ownership};
-use agent_mailbox::domain::models::{AgentMailboxError, ProviderMailboxId, VendorMode};
-use agent_mailbox::domain::service::AgentMailboxService;
-use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
-use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository};
-use agent_mailbox::outbound::rollout::CreatorRollout;
+use {agent_mailbox_core::admin::MailboxAdmin, agent_mailbox_core::admin::Ownership};
+use {agent_mailbox_core::models::AgentMailboxError, agent_mailbox_core::models::ProviderMailboxId, agent_mailbox_core::models::VendorMode};
+use agent_mailbox_core::service::AgentMailboxService;
+use {agent_mailbox_outbound::deadsimple::ApiKey, agent_mailbox_outbound::deadsimple::DeadSimple, agent_mailbox_outbound::deadsimple::MailboxOwner};
+use {agent_mailbox_outbound::pg::PgAgentDirectory, agent_mailbox_outbound::pg::PgAgentMailboxRepository};
+use agent_mailbox_outbound::rollout::CreatorRollout;
 use clap::Subcommand;
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env_var::env_vars;

@@ -3,9 +3,9 @@
 
 use std::sync::Arc;
 
-use databases::domain::catalog::column_kind;
-use databases::domain::models::{DatabaseError, OpBatch, Viewer};
-use databases::domain::ports::DatabasesService;
+use databases_core::catalog::column_kind;
+use {databases_core::models::DatabaseError, databases_core::models::OpBatch, databases_core::models::Viewer};
+use databases_core::ports::DatabasesService;
 use databases_types::{
     CellWrite, DatabaseId, DatabaseOp, OpResult, RowId, RowsChange, RowsResult, TableId,
 };

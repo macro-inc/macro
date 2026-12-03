@@ -20,7 +20,7 @@ fn coding_preferences_router() -> Router {
     agent_coding_preferences_router(AgentSessionRouterState::new(
         AgentSessionServiceImpl::new(
             repo.clone(),
-            agent_fold::domain::service::FoldedMessageService::new(repo),
+            agent_fold_core::service::FoldedMessageService::new(repo),
             NoOpRealtime,
             NoOpAgentSessionNameGenerator,
             Arc::new(NoOpTurnObserver),

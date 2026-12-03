@@ -1115,7 +1115,7 @@ async fn a_review_ties_only_the_staged_plan_and_runs_move_only_from_the_given_st
             &actor,
             ImportSource::Notion,
             review,
-            agent_session::domain::model::AgentSessionId::new_from_uuid(session),
+            agent_session_core::model::AgentSessionId::new_from_uuid(session),
         )
         .await
         .unwrap(),
@@ -1238,7 +1238,7 @@ async fn a_review_is_refused_for_a_failed_or_missing_run_and_ties_nothing(pool: 
     .execute(&pool)
     .await
     .unwrap();
-    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+    let session = agent_session_core::model::AgentSessionId::new_from_uuid(session);
 
     let missing = repo
         .attach_review(&actor, ImportSource::Notion, Uuid::now_v7(), session)
@@ -1324,7 +1324,7 @@ async fn only_the_ready_plan_a_review_holds_can_start_writing(pool: PgPool) {
         .await
         .unwrap();
     }
-    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+    let session = agent_session_core::model::AgentSessionId::new_from_uuid(session);
 
     // No run at all.
     let missing = repo
@@ -1502,7 +1502,7 @@ async fn only_the_review_admitted_to_write_can_retry_its_failed_write(pool: PgPo
         .await
         .unwrap();
     }
-    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+    let session = agent_session_core::model::AgentSessionId::new_from_uuid(session);
     let to = |from: RunStatus, to: RunStatus| {
         let repo = repo.clone();
         let actor = actor.clone();
@@ -1772,7 +1772,7 @@ async fn the_first_review_holds_a_plan_whatever_rows_an_older_review_left(pool: 
         .await
         .unwrap();
     }
-    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+    let session = agent_session_core::model::AgentSessionId::new_from_uuid(session);
     assert!(
         repo.start_run(&actor, ImportSource::Notion, &[])
             .await
@@ -1877,7 +1877,7 @@ async fn a_second_review_while_planning_is_refused(pool: PgPool) {
         .await
         .unwrap();
     }
-    let session = agent_session::domain::model::AgentSessionId::new_from_uuid(session);
+    let session = agent_session_core::model::AgentSessionId::new_from_uuid(session);
     assert!(
         repo.start_run(&actor, ImportSource::Notion, &[])
             .await

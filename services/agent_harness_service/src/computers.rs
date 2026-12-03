@@ -4,8 +4,8 @@
 //! Purchases and the team routes live in authentication_service; both share
 //! the `hosted_runtime*` tables.
 
-use hosted_runtimes::domain::ids::{ComputerId, PairingId};
-use hosted_runtimes::domain::image::GuestImages;
+use {hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::PairingId};
+use hosted_runtimes_core::image::GuestImages;
 
 use std::future::Future;
 use std::pin::Pin;
@@ -18,17 +18,17 @@ use harness_id::HarnessId;
 use harnesses_core::models::CreateHostedPairing;
 use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
 use harnesses_core::service::HarnessServiceImpl;
-use hosted_runtimes::domain::enrollment::{Deployment, DeploymentSource, DeploymentUnavailable};
-use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
-use hosted_runtimes::domain::operator::ComputerOperator;
-use hosted_runtimes::domain::operator::MacrodConnected;
-use hosted_runtimes::domain::ports::{DefaultAgent, Harnesses, HostedPairing};
-use hosted_runtimes::domain::service::SystemClock;
-use hosted_runtimes::outbound::configured_fleet::ConfiguredFleet;
-use hosted_runtimes::outbound::docker_fleet::{DockerFleet, DockerFleetConfig};
-use hosted_runtimes::outbound::firecracker_fleet;
-use hosted_runtimes::outbound::host_fleets::{FirecrackerSettings, HostFleets};
-use hosted_runtimes::outbound::pg::{PgComputerAgents, PgComputerRepo, PgEffectSignals};
+use {hosted_runtimes_core::enrollment::Deployment, hosted_runtimes_core::enrollment::DeploymentSource, hosted_runtimes_core::enrollment::DeploymentUnavailable};
+use {hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ControlPlaneId};
+use hosted_runtimes_core::operator::ComputerOperator;
+use hosted_runtimes_core::operator::MacrodConnected;
+use {hosted_runtimes_core::ports::DefaultAgent, hosted_runtimes_core::ports::Harnesses, hosted_runtimes_core::ports::HostedPairing};
+use hosted_runtimes_core::service::SystemClock;
+use hosted_runtimes_outbound::configured_fleet::ConfiguredFleet;
+use {hosted_runtimes_outbound::docker_fleet::DockerFleet, hosted_runtimes_outbound::docker_fleet::DockerFleetConfig};
+use hosted_runtimes_outbound::firecracker_fleet;
+use {hosted_runtimes_outbound::host_fleets::FirecrackerSettings, hosted_runtimes_outbound::host_fleets::HostFleets};
+use {hosted_runtimes_outbound::pg::PgComputerAgents, hosted_runtimes_outbound::pg::PgComputerRepo, hosted_runtimes_outbound::pg::PgEffectSignals};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo;
@@ -119,7 +119,7 @@ impl screen::tunnel::ScreenWaker for Operator {
                 + '_,
         >,
     > {
-        use hosted_runtimes::domain::operator::DispatchWake;
+        use hosted_runtimes_core::operator::DispatchWake;
         use screen::tunnel::{TunnelError, Woken};
         Box::pin(async move {
             match self.wake_for_dispatch(harness, SCREEN_WAKE_TIMEOUT).await {
@@ -196,7 +196,7 @@ impl screen::tunnel::GuestExec for Operator {
                 + 'a,
         >,
     > {
-        use hosted_runtimes::domain::ports::{Fleet as _, FleetError as _};
+        use {hosted_runtimes_core::ports::Fleet as _, hosted_runtimes_core::ports::FleetError as _};
         use screen::tunnel::{GuestProgram, TunnelError};
         Box::pin(async move {
             let (fleet, image) = self
@@ -242,8 +242,8 @@ pub(crate) async fn operator(
     // goldens pass keeps ready; Docker containers have none.
     let golden_images = match &fleet_config {
         ComputerFleetConfig::Firecracker(settings) => vec![
-            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_image)?,
-            hosted_runtimes::domain::image::GuestImage::try_new(&settings.computers_agent_image)?,
+            hosted_runtimes_core::image::GuestImage::try_new(&settings.computers_image)?,
+            hosted_runtimes_core::image::GuestImage::try_new(&settings.computers_agent_image)?,
         ],
         ComputerFleetConfig::Docker(_) => Vec::new(),
     };
@@ -262,7 +262,7 @@ pub(crate) async fn operator(
                     regular: settings.computers_image.as_str(),
                     agent: settings.computers_agent_image.as_str(),
                 }
-                .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
+                .try_map(hosted_runtimes_core::image::GuestImage::try_new)?,
             }),
         ),
         ComputerFleetConfig::Docker(settings) => HostFleets::new(
@@ -276,10 +276,10 @@ pub(crate) async fn operator(
                             regular: settings.computers_image.as_str(),
                             agent: settings.computers_agent_image.as_str(),
                         }
-                        .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
+                        .try_map(hosted_runtimes_core::image::GuestImage::try_new)?,
                         network: settings.computers_docker_network.clone(),
                         enrollment_dir: settings.computers_docker_enrollment_dir.clone().into(),
-                        host_name: hosted_runtimes::domain::models::HostName::try_new(
+                        host_name: hosted_runtimes_core::models::HostName::try_new(
                             &settings.computers_host_name,
                         )?,
                         memory_gb: settings.computers_docker_memory_gb,
@@ -428,7 +428,7 @@ impl Pass {
 /// The Claude sign-in watch's ports.
 pub struct ClaudeSignInWatch<Ingress> {
     /// Computers signed in to Claude through Macro.
-    pub sign_ins: hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns,
+    pub sign_ins: hosted_runtimes_outbound::pg_sign_ins::PgClaudeSignIns,
     /// Their notices.
     pub notices: claude_expiry::IngressClaudeSignInNotices<Ingress>,
     /// harnessd on every computer, whose status the watch refreshes.
@@ -573,7 +573,7 @@ async fn run_pass<Ingress: notification_core::service::NotificationIngress>(
                     .run_until_cancelled(async {
                         let computers = operator.awake_computers().await?;
                         claude_sign_ins.harnessd.refresh_each(&computers).await;
-                        Ok::<_, hosted_runtimes::domain::service::ComputerError>(())
+                        Ok::<_, hosted_runtimes_core::service::ComputerError>(())
                     })
                     .await
                     .transpose()
@@ -608,8 +608,8 @@ async fn run_pass<Ingress: notification_core::service::NotificationIngress>(
 
 fn storage_unavailable(error: &anyhow::Error) -> bool {
     error
-        .downcast_ref::<hosted_runtimes::domain::service::ComputerError>()
-        .is_some_and(hosted_runtimes::domain::service::ComputerError::is_storage_unavailable)
+        .downcast_ref::<hosted_runtimes_core::service::ComputerError>()
+        .is_some_and(hosted_runtimes_core::service::ComputerError::is_storage_unavailable)
 }
 
 /// The slice of [`HarnessService`] the control plane uses; object-safe so
@@ -725,7 +725,7 @@ impl Harnesses for HostedHarnesses {
             .await?;
         Ok(HostedPairing {
             pairing_id: pairing.pairing_id,
-            device_secret: hosted_runtimes::domain::enrollment::DeviceSecret::new(
+            device_secret: hosted_runtimes_core::enrollment::DeviceSecret::new(
                 pairing.device_secret.expose().to_owned(),
             ),
         })
@@ -760,7 +760,7 @@ impl Harnesses for HostedHarnesses {
         &self,
         harness_id: HarnessId,
         computer_id: ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
     ) -> Result<(), Self::Err> {
         crate::runtime_commands::publish_deliver_agent(
             &self.runtime_bus,
@@ -933,7 +933,7 @@ impl harnessd::HarnessdTransport for FleetTransport {
         >,
     > {
         Box::pin(async move {
-            use hosted_runtimes::domain::ports::Fleet as _;
+            use hosted_runtimes_core::ports::Fleet as _;
 
             let deadline = harnessd::answer_timeout(&request);
             let exchange = async {
@@ -960,7 +960,7 @@ impl next_wake::NextWakes for Operator {
         &self,
         agent: &macro_user_id::user_id::MacroUserIdStr<'static>,
         at: Option<chrono::DateTime<chrono::Utc>>,
-    ) -> impl Future<Output = Result<bool, hosted_runtimes::domain::service::ComputerError>> + Send
+    ) -> impl Future<Output = Result<bool, hosted_runtimes_core::service::ComputerError>> + Send
     {
         Operator::set_agent_next_wake(self, agent, at)
     }

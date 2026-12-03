@@ -15,12 +15,9 @@
 //! digest also keeps the comparison in the index rather than in a Rust `==`
 //! over secret-derived bytes.
 
-use agent_session::domain::model::AgentSession;
-use agent_session::domain::ports::AgentSessionRepo;
-use agent_session::domain::{
-    credentials::{authenticate_session, open_session},
-    error::AgentSessionError,
-};
+use agent_session_core::model::AgentSession;
+use agent_session_core::ports::AgentSessionRepo;
+use {agent_session_core::credentials::authenticate_session, agent_session_core::credentials::open_session, agent_session_core::error::AgentSessionError};
 use model_owner::Owner;
 use tracing::Level;
 

@@ -547,7 +547,7 @@ async fn a_dial_initializes_and_reports_the_sessions_its_runtime_lists() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_redial_closes_the_displaced_socket_while_a_session_still_holds_it() {
-    use agent_runtime_protocol::outbound::websocket::ServerTransport;
+    use agent_runtime_protocol_outbound::websocket::ServerTransport;
     use agent_runtime_protocol_core::channel::Channel;
     use futures::StreamExt;
     use tokio_tungstenite::tungstenite::Message;

@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use agent_session::domain::connection::RuntimeConnectionId;
+use agent_session_core::connection::RuntimeConnectionId;
 
 use axum::extract::{FromRef, Path, Query, State, WebSocketUpgrade};
 use axum::http::{HeaderMap, StatusCode};
@@ -51,10 +51,10 @@ pub(crate) async fn test_screens(pool: sqlx::PgPool) -> Arc<Screens> {
         access::HarnessScreenAccess::new(
             Arc::new(harnesses_core::service::HarnessServiceImpl::new(
                 harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
-                hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+                hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
             )),
-            hosted_runtimes::domain::rollout::ComputerRollout::default(),
-            hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+            hosted_runtimes_core::rollout::ComputerRollout::default(),
+            hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
         ),
         access::MacroPeople::new(pool),
     ))
@@ -284,7 +284,7 @@ where
             surface: body.surface,
             mode: body.mode,
         };
-        let traceparent = hosted_runtimes::domain::telemetry::traceparent();
+        let traceparent = hosted_runtimes_core::telemetry::traceparent();
         let issued = state
             .screens
             .issue_ticket(request, traceparent.as_deref())

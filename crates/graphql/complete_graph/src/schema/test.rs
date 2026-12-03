@@ -1961,10 +1961,8 @@ async fn soup_entity_is_null_when_the_viewer_cannot_see_it() {
 
 #[tokio::test]
 async fn agent_session_log_appended_streams_runs_for_an_accessible_session() {
-    use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToServerMessage};
-    use agent_session::domain::model::{
-        AgentSessionId, AgentSessionLog, Message, StoredAgentSessionLog,
-    };
+    use {agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+    use {agent_session_core::model::AgentSessionId, agent_session_core::model::AgentSessionLog, agent_session_core::model::Message, agent_session_core::model::StoredAgentSessionLog};
     use agent_session_realtime_core::ports::AgentSessionLogSubscriptionService;
     use async_graphql::futures_util::{StreamExt as _, pin_mut};
 

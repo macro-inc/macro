@@ -585,7 +585,7 @@ async fn active_leases_reconcile_lost_completion_callbacks_and_late_noop_stays_s
     let push_count = turns.notifier.notified().len();
     // Persist the terminal evidence without calling the observer, as when a
     // replica commits the response just before another replica takes over.
-    repo.extend_log(agent_fold::testing::parse_log_as(id, &format!(r#"
+    repo.extend_log(agent_fold_core::testing::parse_log_as(id, &format!(r#"
 {{"direction":"to_server","content":{{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{{"sessionId":"acp-test","update":{{"sessionUpdate":"agent_message_chunk","content":{{"type":"text","text":"<noop/>"}}}}}}}}}}
 {{"direction":"to_server","content":{{"type":"acp","jsonrpc":"2.0","id":"{action}","result":{{"stopReason":"end_turn"}}}}}}
 "#)));
@@ -639,7 +639,7 @@ async fn recovering_a_real_prompt_completion_resolves_its_reply_and_deduplicates
     let turn = service.inner.busy.turn(id).unwrap().turn;
     let lifecycle_count = turns.lifecycle().len();
     let reply_count = announcer.resolved().len();
-    repo.extend_log(agent_fold::testing::parse_log_as(id, &format!(r#"
+    repo.extend_log(agent_fold_core::testing::parse_log_as(id, &format!(r#"
 {{"direction":"to_server","content":{{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{{"sessionId":"acp-test","update":{{"sessionUpdate":"agent_message_chunk","content":{{"type":"text","text":"All done."}}}}}}}}}}
 {{"direction":"to_server","content":{{"type":"acp","jsonrpc":"2.0","id":"{action}","result":{{"stopReason":"end_turn"}}}}}}
 "#)));
@@ -686,7 +686,7 @@ async fn recovering_an_interrupted_real_prompt_cleans_up_its_pending_reply() {
         .unwrap();
     container.agent().wait_for_requests(4).await;
     let reply_count = announcer.resolved().len();
-    repo.extend_log(agent_fold::testing::parse_log_as(
+    repo.extend_log(agent_fold_core::testing::parse_log_as(
         id,
         r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#,
     ));
@@ -954,7 +954,7 @@ async fn an_interrupted_continuation_resent_still_acts_for_the_owner() {
     app_connected(&outbox, id).await;
     let first = woken_prompter(&service, &repo, &container, id, 4).await;
     assert_eq!(first.kind, agent_session_core::model::PrompterKind::Program);
-    repo.extend_log(agent_fold::testing::parse_log_as(
+    repo.extend_log(agent_fold_core::testing::parse_log_as(
         id,
         r#"{"direction":"to_server","content":{"type":"event","event":"disconnected"}}"#,
     ));

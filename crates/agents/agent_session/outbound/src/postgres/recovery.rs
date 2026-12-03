@@ -1,5 +1,5 @@
 use super::*;
-use agent_fold::domain::model::TurnState;
+use agent_fold_core::model::TurnState;
 use agent_session_core::recovery::StaleSessionRepo;
 
 impl<B: BotFacts + 'static> StaleSessionRepo for PgAgentSessionRepo<B> {

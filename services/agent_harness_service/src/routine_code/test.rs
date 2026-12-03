@@ -1152,11 +1152,11 @@ export async function main({ macro, trigger, steps, run }: StepContext) {
         assert_eq!(problems, Vec::new(), "the CreateRoutine example");
         // The Compose Routines skill's example step, as code mode carries it
         // after the routines guide.
-        let routines = agent_code_mode::domain::sdk_documentation()
+        let routines = agent_code_mode_core::sdk_documentation()
             .iter()
             .find(|doc| doc.name == "routines")
             .unwrap();
-        let guide = agent_code_mode::domain::with_attached_skill(routines)
+        let guide = agent_code_mode_core::with_attached_skill(routines)
             .guide
             .unwrap();
         let (_, rest) = guide.split_once("        source: `").unwrap();

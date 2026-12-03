@@ -6,12 +6,12 @@
 //! machinery lives in the `activity` crate. These arms are pure wiring.
 
 use activity_core::Ingest;
-use agent_session::domain::events::AgentSessionLifecycleMacroEvent;
+use agent_session_core::events::AgentSessionLifecycleMacroEvent;
 use ai_chat_core::events::ChatMacroEvent;
 use call_core::events::CallMacroEvent;
 use channels_core::broker_events::ChannelMacroEvent;
-use databases::domain::events::DatabaseMacroEvent;
-use documents_hex::domain::events::DocumentMacroEvent;
+use databases_core::events::DatabaseMacroEvent;
+use documents_core::events::DocumentMacroEvent;
 use email_core::events::EmailMacroEvent;
 use forms_core::events::FormMacroEvent;
 use macro_event_broker_core::MacroEvent as _;
@@ -52,7 +52,7 @@ pub(crate) use timeline::TimelinePublisher;
 /// in the documents domain.
 pub(crate) async fn ingest(
     event: ActivitySourceEvent,
-    editing_activity: &impl documents_hex::domain::ports::EditingActivityStore,
+    editing_activity: &impl documents_core::ports::EditingActivityStore,
 ) -> Ingest {
     fn arm<E: activity_core::ActivitySource>(envelope: &macro_event_broker_core::Event<E>) -> Ingest {
         envelope.event.ingest(envelope.event_id)
@@ -63,7 +63,7 @@ pub(crate) async fn ingest(
         match event {
             ActivitySourceEvent::DocumentMacroEvent(e) => {
                 let envelope = e.event();
-                documents_hex::domain::activity::ingest_with_editing_sessions(
+                documents_core::activity::ingest_with_editing_sessions(
                     &envelope.event,
                     envelope.event_id,
                     editing_activity,

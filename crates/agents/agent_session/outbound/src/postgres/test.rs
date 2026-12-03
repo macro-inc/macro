@@ -11,7 +11,7 @@ mod work_registration;
 mod working_branch;
 use agent_client_protocol::RawJsonRpcMessage;
 use agent_client_protocol::schema::v1::RequestId;
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, SystemEvent};
+use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::SystemEvent};
 use agent_session_core::model::{
     AgentMcpServer, DEFAULT_AGENT_SESSION_NAME, SessionSource, SessionVisibility,
 };
@@ -3068,7 +3068,7 @@ async fn create_batch_fenced_refuses_stale_claims_and_foreign_frames(pool: PgPoo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn turn_projection_is_atomic_fenced_and_backfill_cannot_overwrite_live_state(pool: PgPool) {
-    use agent_fold::domain::model::TurnState;
+    use agent_fold_core::model::TurnState;
     use agent_session_core::turn_state::SessionTurnProjectionRepo;
 
     let repo = test_repo(&pool);
@@ -3142,7 +3142,7 @@ async fn turn_projection_is_atomic_fenced_and_backfill_cannot_overwrite_live_sta
 /// whole log: a frame the live writer stored since leaves both unwritten.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_checked_projection_is_refused_once_the_log_has_moved(pool: PgPool) {
-    use agent_fold::domain::model::TurnState;
+    use agent_fold_core::model::TurnState;
 
     let repo = test_repo(&pool);
     let bot_id = create_test_bot(&pool).await;
@@ -3582,7 +3582,7 @@ async fn active_execution_turn_excludes_stopped_archived_and_deleted_sessions(po
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_turn_keeps_its_prompters_tab_and_only_theirs(pool: PgPool) {
-    use agent_runtime_protocol::domain::action::AgentActionId;
+    use agent_runtime_protocol_core::action::AgentActionId;
     use agent_session_core::model::{PrompterKind, TurnPrompter, UiClientId};
     sqlx::raw_sql("INSERT INTO agent_session (id, owner_id, bot_id, model, harness, workspace) VALUES ('00000000-0000-0000-0000-000000000001','macro|owner@example.com','00000000-0000-0000-0000-00000000a9e7','test','macrod','/workspace')").execute(&pool).await.unwrap();
     let session = AgentSessionId::new_from_uuid(Uuid::from_u128(1));
@@ -3624,10 +3624,7 @@ async fn a_turn_keeps_its_prompters_tab_and_only_theirs(pool: PgPool) {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn system_action_history_and_loads_retain_trusted_provenance(pool: PgPool) {
     use agent_client_protocol::schema::v1::SessionId;
-    use agent_runtime_protocol::domain::{
-        action::{AgentAction, AgentActionId},
-        notification::{Notification, NotificationEvent},
-    };
+    use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId, agent_runtime_protocol_core::notification::Notification, agent_runtime_protocol_core::notification::NotificationEvent};
     use agent_session_core::{
         model::{AgentSessionLog, Message},
         ports::AgentSessionLogRepo,
@@ -3682,8 +3679,8 @@ async fn system_action_history_and_loads_retain_trusted_provenance(pool: PgPool)
             agent_session_id: session,
             user_id: None,
             content: Message::ToServer(
-                agent_runtime_protocol::domain::schema::v0::ToServerMessage::Event {
-                    event: agent_runtime_protocol::domain::schema::v0::SystemEvent::AcpReady,
+                agent_runtime_protocol_core::schema::v0::ToServerMessage::Event {
+                    event: agent_runtime_protocol_core::schema::v0::SystemEvent::AcpReady,
                 },
             ),
             logged_at: None,
@@ -3720,10 +3717,7 @@ async fn system_action_history_and_loads_retain_trusted_provenance(pool: PgPool)
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_notification_after_a_load_reads_across_the_boundary(pool: PgPool) {
     use agent_client_protocol::schema::v1::SessionId;
-    use agent_runtime_protocol::domain::{
-        action::{AgentAction, AgentActionId},
-        notification::{Notification, NotificationEvent},
-    };
+    use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId, agent_runtime_protocol_core::notification::Notification, agent_runtime_protocol_core::notification::NotificationEvent};
     let repo = test_repo(&pool);
     let bot = create_test_bot(&pool).await;
     let session = create_session(&repo, new_session(bot, None, None)).await;

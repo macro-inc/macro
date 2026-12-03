@@ -12,18 +12,16 @@
 //! sessions have no provider here: preflight succeeds, teardown is a no-op,
 //! and operations requiring a managed runtime refuse.
 
-use agent_runtime_protocol::domain::ports::{
-    Transport, TransportError, TransportReceiver, TransportSender,
-};
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::ports::AgentSessionRepo;
+use {agent_runtime_protocol_core::ports::Transport, agent_runtime_protocol_core::ports::TransportError, agent_runtime_protocol_core::ports::TransportReceiver, agent_runtime_protocol_core::ports::TransportSender};
+use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::ports::AgentSessionRepo;
 
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::{AgentKind, SessionBlocker, SpawnContainer};
 use agent_harness_core::ports::ContainerManager;
 use agent_harness_core::sandbox::SandboxResizeEffect;
-use agent_session::domain::model::SandboxSize;
+use agent_session_core::model::SandboxSize;
 use macro_user_id::user_id::MacroUserIdStr;
 
 #[cfg(test)]
@@ -79,7 +77,7 @@ where
     async fn spawn(
         &self,
         command: SpawnContainer,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         match command.kind {
             AgentKind::CodexCloud => Ok(self
                 .codex
@@ -103,7 +101,7 @@ where
     async fn resume(
         &self,
         session: AgentSessionId,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         let row = self.sessions.get(session).await?;
         match AgentKind::for_session(row.bot_id, &row.harness) {
             AgentKind::CodexCloud => Ok(self

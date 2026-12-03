@@ -26,14 +26,7 @@ use shared_types::{
 };
 use sqlx::postgres::PgPoolOptions;
 use sync_service_client::SyncServiceClient;
-use task_dedup::{
-    JudgeResult, PgTaskDedupService,
-    domain::ports::{TaskDedupNotifier, TaskDuplicateJudge},
-    outbound::{
-        cohere::CohereReranker,
-        postgres::{PgTaskMatchRepo, PgTaskVectorDb},
-    },
-};
+use {task_dedup_core::models::JudgeResult, task_dedup_outbound::PgTaskDedupService, task_dedup_core::ports::TaskDedupNotifier, task_dedup_core::ports::TaskDuplicateJudge, task_dedup_outbound::cohere::CohereReranker, task_dedup_outbound::postgres::PgTaskMatchRepo, task_dedup_outbound::postgres::PgTaskVectorDb};
 use tower::ServiceExt;
 use uuid::Uuid;
 

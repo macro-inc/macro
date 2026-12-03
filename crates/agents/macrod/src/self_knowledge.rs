@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use agent_session::domain::model::MACRO_PERMISSION_POLICY_META_KEY;
+use agent_session_core::model::MACRO_PERMISSION_POLICY_META_KEY;
 use serde_json::Value;
 
 #[cfg(test)]

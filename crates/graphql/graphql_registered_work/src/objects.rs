@@ -1,4 +1,4 @@
-use agent_session::domain::work_registration::{WorkRegistration, WorkRegistrationId};
+use {agent_session_core::work_registration::WorkRegistration, agent_session_core::work_registration::WorkRegistrationId};
 use async_graphql::{ID, SimpleObject, Union};
 use graphql_soup::{GraphqlSoupAgentSession, SoupEntityEdges};
 

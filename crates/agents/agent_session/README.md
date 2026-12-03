@@ -8,7 +8,7 @@ Apply migrations before deploying the writer. For sessions created before the
 projection existed, run the bounded backfill against the intended MacroDB:
 
 ```bash
-cargo build -p agent_session --features cli --bin backfill_turn_states
+cargo build -p agent_session_cli --bin backfill_turn_states
 target/debug/backfill_turn_states --database-url "$DATABASE_URL" --limit 100
 ```
 

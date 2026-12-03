@@ -6,16 +6,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::RawJsonRpcMessage;
-use agent_fold::domain::log::Message;
-use agent_fold::domain::service::FoldedMessageService;
+use agent_fold_core::log::Message;
+use agent_fold_core::service::FoldedMessageService;
 use agent_loop::StreamPart;
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::connection::RuntimeAttachment;
-use agent_session::domain::model::{AgentSessionId, CreateAgentSessionParams};
-use agent_session::domain::ports::{AgentSessionLogRepo as _, NoOpRealtime};
-use agent_session::domain::service::{AgentSessionService, AgentSessionServiceImpl};
-use agent_session::testing::InMemoryAgentSessionRepo;
+use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId};
+use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use agent_session_core::connection::RuntimeAttachment;
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::CreateAgentSessionParams};
+use {agent_session_core::ports::AgentSessionLogRepo as _, agent_session_core::ports::NoOpRealtime};
+use {agent_session_core::service::AgentSessionService, agent_session_core::service::AgentSessionServiceImpl};
+use agent_session_core::testing::InMemoryAgentSessionRepo;
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::Owner;
@@ -24,10 +24,8 @@ use super::*;
 use crate::log_frames::LogFrameSource;
 use agent_inmem_core::engine::AgentIdentity;
 use agent_inmem_core::testing::{ScriptedEngine, TestAdmission, disabled_admission};
-use agent_session::domain::model::ReplicaId;
-use agent_session::domain::ports::{
-    NoOpAgentSessionNameGenerator, NoOpTurnObserver, NoopLifecyclePublisher,
-};
+use agent_session_core::model::ReplicaId;
+use {agent_session_core::ports::NoOpAgentSessionNameGenerator, agent_session_core::ports::NoOpTurnObserver, agent_session_core::ports::NoopLifecyclePublisher};
 
 mod summary;
 
@@ -45,11 +43,11 @@ async fn a_failed_history_read_never_creates_an_empty_conversation() {
             _: AgentSessionId,
         ) -> futures::future::BoxFuture<
             '_,
-            agent_session::domain::error::Result<Vec<agent_session::domain::model::Message>>,
+            agent_session_core::error::Result<Vec<agent_session_core::model::Message>>,
         > {
             Box::pin(async move {
                 if self.0.load(Ordering::SeqCst) {
-                    Err(agent_session::domain::error::AgentSessionError::Unknown(
+                    Err(agent_session_core::error::AgentSessionError::Unknown(
                         anyhow::anyhow!("history unavailable"),
                     ))
                 } else {
@@ -106,7 +104,7 @@ async fn attach_retrying(
             .await
         {
             Ok(()) => return,
-            Err(agent_session::domain::error::AgentSessionError::AlreadyConnected(_)) => {
+            Err(agent_session_core::error::AgentSessionError::AlreadyConnected(_)) => {
                 assert!(
                     tokio::time::Instant::now() < deadline,
                     "the replaced agent never disconnected"
@@ -272,11 +270,11 @@ async fn logged_frames(repo: &InMemoryAgentSessionRepo, id: AgentSessionId) -> V
         .map(|stored| {
             let frame: &RawJsonRpcMessage = match &stored.entry.content {
                 Message::ToServer(message) => match message {
-                    agent_runtime_protocol::domain::schema::v0::ToServerMessage::Acp(acp) => &acp.0,
+                    agent_runtime_protocol_core::schema::v0::ToServerMessage::Acp(acp) => &acp.0,
                     _ => return "system-event".to_owned(),
                 },
                 Message::ToRuntime(message) | Message::Notification(message) => match message {
-                    agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage::Acp(acp) => {
+                    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage::Acp(acp) => {
                         &acp.0
                     }
                     _ => return "to-runtime".to_owned(),
@@ -305,7 +303,7 @@ async fn a_prompt_runs_end_to_end_through_the_real_session_machine() {
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -316,7 +314,7 @@ async fn a_prompt_runs_end_to_end_through_the_real_session_machine() {
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -403,7 +401,7 @@ async fn a_prompt_runs_end_to_end_through_the_real_session_machine() {
             .await
         {
             Ok(()) => break,
-            Err(agent_session::domain::error::AgentSessionError::AlreadyConnected(_)) => {
+            Err(agent_session_core::error::AgentSessionError::AlreadyConnected(_)) => {
                 assert!(
                     tokio::time::Instant::now() < deadline,
                     "the replaced agent never disconnected"
@@ -456,7 +454,7 @@ async fn manager_admission_rejects_turns_without_wedging_the_session() {
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -467,7 +465,7 @@ async fn manager_admission_rejects_turns_without_wedging_the_session() {
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -563,7 +561,7 @@ async fn a_restarted_manager_rebuilds_the_conversation_from_the_log() {
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -574,7 +572,7 @@ async fn a_restarted_manager_rebuilds_the_conversation_from_the_log() {
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -648,7 +646,7 @@ async fn a_restarted_manager_rebuilds_the_conversation_from_the_log() {
             .await
         {
             Ok(()) => break,
-            Err(agent_session::domain::error::AgentSessionError::AlreadyConnected(_)) => {
+            Err(agent_session_core::error::AgentSessionError::AlreadyConnected(_)) => {
                 assert!(
                     tokio::time::Instant::now() < deadline,
                     "the dropped agent never disconnected"
@@ -722,7 +720,7 @@ async fn instructions_reach_every_turn_including_after_a_reattach() {
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -733,7 +731,7 @@ async fn instructions_reach_every_turn_including_after_a_reattach() {
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: Some(INSTRUCTIONS.to_owned()),
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -800,7 +798,7 @@ async fn a_session_without_instructions_hands_the_engine_none() {
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -811,7 +809,7 @@ async fn a_session_without_instructions_hands_the_engine_none() {
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -866,7 +864,7 @@ async fn identity_reaches_every_turn_including_after_a_reattach() {
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -877,7 +875,7 @@ async fn identity_reaches_every_turn_including_after_a_reattach() {
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -1040,7 +1038,7 @@ impl agent_inmem_core::mcp::McpToolConnector for RecordingRelease {
 /// Run one prompt through a session attached with `billing`, and return
 /// what its turn was admitted as and what its engine was asked to meter.
 async fn turn_features(
-    billing: agent_session::domain::model::SessionBilling,
+    billing: agent_session_core::model::SessionBilling,
 ) -> (Vec<(String, ai_usage_core::AiFeature)>, Vec<ai_usage_core::AiFeature>) {
     let repo = InMemoryAgentSessionRepo::new();
     let sessions = AgentSessionServiceImpl::new(
@@ -1057,7 +1055,7 @@ async fn turn_features(
         .create_session(CreateAgentSessionParams {
             billing,
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -1068,7 +1066,7 @@ async fn turn_features(
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -1123,7 +1121,7 @@ async fn turn_features(
 #[tokio::test]
 async fn a_non_billable_session_admits_and_meters_its_turns_as_non_billable() {
     let (admitted, metered) =
-        turn_features(agent_session::domain::model::SessionBilling::NonBillable).await;
+        turn_features(agent_session_core::model::SessionBilling::NonBillable).await;
     assert_eq!(
         admitted,
         vec![(
@@ -1147,11 +1145,11 @@ async fn a_default_session_still_admits_and_meters_its_turns_as_agent_session() 
 /// Reports each ended turn, so a test waits for one instead of polling.
 struct TurnEnds(tokio::sync::mpsc::UnboundedSender<AgentSessionId>);
 
-impl agent_session::domain::ports::SessionTurnObserver for TurnEnds {
-    fn signal(&self, id: AgentSessionId, signal: agent_fold::domain::model::TurnSignal) {
+impl agent_session_core::ports::SessionTurnObserver for TurnEnds {
+    fn signal(&self, id: AgentSessionId, signal: agent_fold_core::model::TurnSignal) {
         if matches!(
             signal,
-            agent_fold::domain::model::TurnSignal::TurnEnded { .. }
+            agent_fold_core::model::TurnSignal::TurnEnded { .. }
         ) {
             let _ = self.0.send(id);
         }
@@ -1160,7 +1158,7 @@ impl agent_session::domain::ports::SessionTurnObserver for TurnEnds {
     fn session_stopped(
         &self,
         _id: AgentSessionId,
-        _reason: agent_session::domain::session::StopReason,
+        _reason: agent_session_core::session::StopReason,
     ) {
     }
 
@@ -1190,7 +1188,7 @@ async fn an_idle_release_rebuilds_the_conversation_without_losing_or_repeating_i
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -1201,7 +1199,7 @@ async fn an_idle_release_rebuilds_the_conversation_without_losing_or_repeating_i
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -1254,7 +1252,7 @@ async fn an_idle_release_rebuilds_the_conversation_without_losing_or_repeating_i
             .release_session(id)
             .await
             .expect("the actor releases"),
-        agent_session::domain::model::SessionRelease::Released
+        agent_session_core::model::SessionRelease::Released
     );
     manager.teardown(id);
     assert_eq!(
@@ -1295,9 +1293,9 @@ async fn an_idle_release_rebuilds_the_conversation_without_losing_or_repeating_i
             .any(|stored| matches!(
                 &stored.entry.content,
                 Message::ToServer(
-                    agent_runtime_protocol::domain::schema::v0::ToServerMessage::Event {
+                    agent_runtime_protocol_core::schema::v0::ToServerMessage::Event {
                         event:
-                            agent_runtime_protocol::domain::schema::v0::SystemEvent::Disconnected
+                            agent_runtime_protocol_core::schema::v0::SystemEvent::Disconnected
                     }
                 )
             )),
@@ -1315,7 +1313,7 @@ async fn an_idle_release_rebuilds_the_conversation_without_losing_or_repeating_i
                 .parts
                 .iter()
                 .filter_map(|part| match part {
-                    agent_fold::domain::model::MessagePart::Text { text } => {
+                    agent_fold_core::model::MessagePart::Text { text } => {
                         Some(without_invocation_context(text).to_owned())
                     }
                     _ => None,
@@ -1324,7 +1322,7 @@ async fn an_idle_release_rebuilds_the_conversation_without_losing_or_repeating_i
             (message.author.kind(), text)
         })
         .collect::<Vec<_>>();
-    use agent_fold::domain::model::AuthorKind::{Agent, User};
+    use {agent_fold_core::model::AuthorKind::Agent, agent_fold_core::model::AuthorKind::User};
     assert_eq!(
         transcript,
         vec![
@@ -1479,7 +1477,7 @@ async fn mcp_tool_calls_rebuild_identically_and_the_session_releases() {
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -1490,7 +1488,7 @@ async fn mcp_tool_calls_rebuild_identically_and_the_session_releases() {
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -1586,7 +1584,7 @@ async fn mcp_tool_calls_rebuild_identically_and_the_session_releases() {
             .release_session(id)
             .await
             .expect("the actor releases"),
-        agent_session::domain::model::SessionRelease::Released
+        agent_session_core::model::SessionRelease::Released
     );
     manager.teardown(id);
 
@@ -1700,7 +1698,7 @@ async fn failed_turn_rebuilds_identically(engine: Arc<dyn TurnEngine>) {
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -1711,7 +1709,7 @@ async fn failed_turn_rebuilds_identically(engine: Arc<dyn TurnEngine>) {
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -1838,7 +1836,7 @@ async fn a_view_presented_mid_turn_rebuilds_identically() {
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -1849,7 +1847,7 @@ async fn a_view_presented_mid_turn_rebuilds_identically() {
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,
@@ -1890,7 +1888,7 @@ async fn a_view_presented_mid_turn_rebuilds_identically() {
         .present_tool(
             id,
             owner(),
-            agent_session::domain::model::SessionToolPresentation {
+            agent_session_core::model::SessionToolPresentation {
                 tool_call_id: "view_01".to_owned(),
                 title: "mcp__macro_internal__PresentView".to_owned(),
                 raw_input: serde_json::json!({"view": {"widgets": [{"type": "cards"}]}}),

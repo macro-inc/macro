@@ -1,7 +1,7 @@
 //! `macrod enroll`: join a Macro computer (hosted VM) to Macro at first boot.
 //!
 //! The control plane hands the computer one
-//! [`Enrollment`](hosted_runtimes::domain::enrollment::Enrollment) in a file.
+//! [`Enrollment`](hosted_runtimes_core::enrollment::Enrollment) in a file.
 //! Enrolling writes `macrod.toml` for the deployment it names and claims the
 //! pre-approved harness pairing. Every step is safe to re-run until the
 //! enrolled marker exists.
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
-use hosted_runtimes::domain::enrollment::{Enrollment, EnrollmentGeneration};
+use {hosted_runtimes_core::enrollment::Enrollment, hosted_runtimes_core::enrollment::EnrollmentGeneration};
 use rootcause::prelude::ResultExt as _;
 
 use crate::computer::ENROLLED_MARKER;
@@ -178,7 +178,7 @@ async fn run_enroll_with_host<Guard>(
         generation = i64::from(enrollment.generation.get()),
         otel.status_code = tracing::field::Empty
     );
-    hosted_runtimes::domain::telemetry::attach(&span, enrollment.traceparent.as_deref());
+    hosted_runtimes_core::telemetry::attach(&span, enrollment.traceparent.as_deref());
     async {
         // Before the marker: once it is written a retry stops at "already
         // enrolled", so failed settings would never be written.
@@ -374,7 +374,7 @@ struct DeploymentUrls {
 }
 
 impl DeploymentUrls {
-    fn from_deployment(deployment: &hosted_runtimes::domain::enrollment::Deployment) -> Self {
+    fn from_deployment(deployment: &hosted_runtimes_core::enrollment::Deployment) -> Self {
         let trim = |url: &service_url::Url| url.as_str().trim_end_matches('/').to_owned();
         Self {
             egress_url: trim(&deployment.egress_url),

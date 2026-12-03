@@ -8,7 +8,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use documents_hex::domain::permission_token::encode_permission_token;
+use documents_core::permission_token::encode_permission_token;
 use entity_access_core::models::EntityPermission;
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 use {macro_authorization_inbound::AnyPrincipal, macro_authorization_core::models::MacroAuthorization, macro_authorization_inbound::OptionalMacroAuthorizationExtractor};

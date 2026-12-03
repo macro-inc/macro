@@ -62,10 +62,9 @@ to the browser via `inbound/src/wasm.rs`.
 
 - Add a new message/event kind: `core/src/log.rs` (raw shape) →
   `core/src/fold.rs` (fold logic) → `core/src/model.rs` (renderable type)
-  → `inbound/src/wire.rs` if the browser needs it → `cargo run -p agent_fold
+  → `inbound/src/wire.rs` if the browser needs it → `cargo run -p agent_fold_inbound
   --bin agent_fold_types` to regenerate the TypeScript contract.
-- Debug a fold against a recorded session: `cargo run -p agent_fold --bin
-  fold_jsonl -- <path>.jsonl`.
+- Debug a fold against a recorded session: `cargo run -p agent_fold_cli --bin fold_jsonl -- <path>.jsonl`.
 
 `FoldedMessage::readable_text` flattens everything a reader can open, for
 session reads (`ReadAgentSession`); `searchable_text` keeps only what the
@@ -125,7 +124,7 @@ session projection carries that state to list rows without loading transcripts.
 - `cargo test -p agent_fold_core --lib` and `cargo test -p agent_fold_inbound --lib`.
 - `cargo check -p agent_fold --all-features --bins` for the facade and native CLI entry points.
 - After changing `inbound/src/wire.rs` or exported `core/src/model.rs` types:
-  `cargo run -p agent_fold --bin agent_fold_types` and commit the regenerated
+  `cargo run -p agent_fold_inbound --bin agent_fold_types` and commit the regenerated
   TypeScript: the web client's copy and the SDK's
   `packages/sdk/generated/agent-fold/`, which types
   `AgentSession.foldedLog()`.

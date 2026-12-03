@@ -147,7 +147,7 @@ read it before changing behaviour.
 ## Checks
 
 - `cargo test -p hosted_runtimes` (`SQLX_OFFLINE` unset for DB tests).
-- `cargo run -p hosted_runtimes --example firecracker_fleet_smoke -- …` drives
+- `cargo run -p hosted_runtimes_cli --example firecracker_fleet_smoke -- …` drives
   create → exec → power → destroy against a Firecracker host agent.
 - With `macro-box:latest` loaded, run the Docker isolation regression with
   `cargo test -p hosted_runtimes listing_cannot_expose_another_fleets_containers_to_reconciliation -- --ignored`.

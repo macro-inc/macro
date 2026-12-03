@@ -1,6 +1,6 @@
 //! Compose trigger context for every harness.
 
-use agent_session::domain::model::SessionBot;
+use agent_session_core::model::SessionBot;
 use channel_sender::ChannelSender;
 use chrono::{DateTime, Utc};
 use lexical_client::LexicalClient;

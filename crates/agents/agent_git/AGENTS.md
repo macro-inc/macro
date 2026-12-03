@@ -39,7 +39,7 @@ every accepted push, `IndexAfterPush` re-reads the records whose blob changed
 into `teammate_repo_migration` (an index of the repos). Internal, read-only
 routes: `/internal/repos/{id}/migrations` and
 `/internal/brain-migrations/{n}/unanswered`; the operator CLI is
-`cargo run -p agent_git --features cli --bin brain-migrations`.
+`cargo run -p agent_git_cli --bin brain-migrations`.
 
 ## Start here
 

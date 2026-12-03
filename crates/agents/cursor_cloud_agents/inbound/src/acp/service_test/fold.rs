@@ -2,9 +2,9 @@
 use super::*;
 use crate::acp::{AcpNotifier, serve_transport};
 use agent_client_protocol::{Channel, RawJsonRpcMessage, TransportFrame};
-use agent_fold::domain::log::{AgentSessionId, AgentSessionLog, Message};
-use agent_fold::domain::model::FoldedMessage;
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
+use {agent_fold_core::log::AgentSessionId, agent_fold_core::log::AgentSessionLog, agent_fold_core::log::Message};
+use agent_fold_core::model::FoldedMessage;
+use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use futures::StreamExt as _;
 
 pub(super) async fn replay(journal: Arc<dyn CursorJournal>, id: SessionId) -> Vec<FoldedMessage> {
@@ -47,7 +47,7 @@ pub(super) async fn replay_with_runs(
     for request_id in [91, 92] {
         load(&mut client, &mut log, &id, request_id).await;
         assert_incremental_matches_batch(&log);
-        let messages = agent_fold::domain::fold::fold(log.clone());
+        let messages = agent_fold_core::fold::fold(log.clone());
         if let Some(previous) = &previous {
             assert_eq!(
                 previous,
@@ -80,18 +80,18 @@ pub(super) async fn replay_with_runs(
         assert!(reload_rx.try_recv().is_err());
         drain_live_frames(&mut client, &mut log).await;
         assert_incremental_matches_batch(&log);
-        let live = serde_json::to_value(agent_fold::domain::fold::fold(log.clone())).unwrap();
+        let live = serde_json::to_value(agent_fold_core::fold::fold(log.clone())).unwrap();
         // A later load replaces that with the same conversation.
         load(&mut client, &mut log, &id, 93).await;
         assert_eq!(
             live,
-            serde_json::to_value(agent_fold::domain::fold::fold(log.clone())).unwrap(),
+            serde_json::to_value(agent_fold_core::fold::fold(log.clone())).unwrap(),
             "the live mirror and a load show one conversation"
         );
     }
     task.abort();
     assert_incremental_matches_batch(&log);
-    agent_fold::domain::fold::fold(log)
+    agent_fold_core::fold::fold(log)
 }
 
 /// One standard `session/load` on the served transport, recording every frame
@@ -199,9 +199,9 @@ fn entry(content: Message) -> AgentSessionLog {
 }
 
 fn assert_incremental_matches_batch(log: &[AgentSessionLog]) {
-    use agent_fold::domain::model::FoldEvent;
-    use agent_fold::domain::ports::FoldMachine;
-    let mut machine = agent_fold::domain::fold::FoldMachineImpl::new();
+    use agent_fold_core::model::FoldEvent;
+    use agent_fold_core::ports::FoldMachine;
+    let mut machine = agent_fold_core::fold::FoldMachineImpl::new();
     let mut visible: Vec<FoldedMessage> = Vec::new();
     for (i, entry) in log.iter().enumerate() {
         for event in machine.push(entry.clone()) {
@@ -220,7 +220,7 @@ fn assert_incremental_matches_batch(log: &[AgentSessionLog]) {
         }
         assert_eq!(
             visible,
-            agent_fold::domain::fold::fold(log[..=i].iter().cloned()),
+            agent_fold_core::fold::fold(log[..=i].iter().cloned()),
             "actual Cursor wire prefix {i}"
         );
     }
@@ -351,7 +351,7 @@ async fn actual_live_backfill_keeps_older_answer_out_of_pending_or_cancelled_pro
         // The older run was recovered while R2 was pending, but only into the
         // journal: the live view holds nothing but the prompt's own turn.
         assert_eq!(
-            conversation_texts(&agent_fold::domain::fold::fold(log.clone())),
+            conversation_texts(&agent_fold_core::fold::fold(log.clone())),
             if cancel {
                 vec!["R2", ""]
             } else {
@@ -371,13 +371,13 @@ async fn actual_live_backfill_keeps_older_answer_out_of_pending_or_cancelled_pro
         // recovered older turn before the one it was pending behind.
         load(&mut client, &mut log, &id, 42).await;
         assert_incremental_matches_batch(&log);
-        let messages = agent_fold::domain::fold::fold(log);
+        let messages = agent_fold_core::fold::fold(log);
         let conversation: Vec<_> = messages
             .iter()
             .filter(|m| {
                 m.parts
                     .iter()
-                    .any(|p| matches!(p, agent_fold::domain::model::MessagePart::Text { .. }))
+                    .any(|p| matches!(p, agent_fold_core::model::MessagePart::Text { .. }))
             })
             .collect();
         assert_eq!(
@@ -393,14 +393,14 @@ async fn actual_live_backfill_keeps_older_answer_out_of_pending_or_cancelled_pro
         assert_ne!(conversation[0].id, conversation[2].id);
         assert_eq!(
             conversation[1].stop,
-            Some(agent_fold::domain::model::StopReason::EndTurn)
+            Some(agent_fold_core::model::StopReason::EndTurn)
         );
         assert_eq!(
             conversation[3].stop,
             Some(if cancel {
-                agent_fold::domain::model::StopReason::Cancelled
+                agent_fold_core::model::StopReason::Cancelled
             } else {
-                agent_fold::domain::model::StopReason::EndTurn
+                agent_fold_core::model::StopReason::EndTurn
             })
         );
         if cancel {
@@ -420,13 +420,13 @@ fn conversation_texts(messages: &[FoldedMessage]) -> Vec<String> {
         .filter(|m| {
             m.parts
                 .iter()
-                .any(|p| matches!(p, agent_fold::domain::model::MessagePart::Text { .. }))
+                .any(|p| matches!(p, agent_fold_core::model::MessagePart::Text { .. }))
         })
         .map(|m| {
             m.parts
                 .iter()
                 .filter_map(|p| match p {
-                    agent_fold::domain::model::MessagePart::Text { text } => Some(text.as_str()),
+                    agent_fold_core::model::MessagePart::Text { text } => Some(text.as_str()),
                     _ => None,
                 })
                 .collect::<String>()
@@ -483,7 +483,7 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
     );
     assert_eq!(
         loaded[0].parts.first(),
-        Some(&agent_fold::domain::model::MessagePart::Text { text: "R1".into() })
+        Some(&agent_fold_core::model::MessagePart::Text { text: "R1".into() })
     );
     assert!(
         loaded[1].stop.is_none(),
@@ -525,7 +525,7 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
             m.parts
                 .iter()
                 .filter_map(|p| match p {
-                    agent_fold::domain::model::MessagePart::Text { text } => Some(text.as_str()),
+                    agent_fold_core::model::MessagePart::Text { text } => Some(text.as_str()),
                     _ => None,
                 })
                 .collect::<String>()
@@ -537,11 +537,11 @@ async fn accepted_newer_run_survives_partial_crash_load_then_actual_sync_without
     assert_ne!(messages[0].id, messages[2].id);
     assert_eq!(
         messages[1].stop,
-        Some(agent_fold::domain::model::StopReason::EndTurn)
+        Some(agent_fold_core::model::StopReason::EndTurn)
     );
     assert_eq!(
         messages[3].stop,
-        Some(agent_fold::domain::model::StopReason::EndTurn)
+        Some(agent_fold_core::model::StopReason::EndTurn)
     );
 }
 
@@ -628,7 +628,7 @@ async fn load_waiting_for_an_active_backfill_replays_one_copy_through_fold() {
     assert_no_frame(&mut client).await;
     task.abort();
     assert_incremental_matches_batch(&log);
-    let messages = agent_fold::domain::fold::fold(log);
+    let messages = agent_fold_core::fold::fold(log);
     assert_eq!(
         messages.len(),
         2,
@@ -636,18 +636,18 @@ async fn load_waiting_for_an_active_backfill_replays_one_copy_through_fold() {
     );
     assert_eq!(
         messages[0].parts.iter().cloned().collect::<Vec<_>>(),
-        vec![agent_fold::domain::model::MessagePart::Text {
+        vec![agent_fold_core::model::MessagePart::Text {
             text: "question".into()
         }]
     );
     assert_eq!(
         messages[1].parts.iter().cloned().collect::<Vec<_>>(),
-        vec![agent_fold::domain::model::MessagePart::Text {
+        vec![agent_fold_core::model::MessagePart::Text {
             text: "answer".into()
         }]
     );
     assert_eq!(
         messages[1].stop,
-        Some(agent_fold::domain::model::StopReason::EndTurn)
+        Some(agent_fold_core::model::StopReason::EndTurn)
     );
 }

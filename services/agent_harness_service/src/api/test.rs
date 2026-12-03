@@ -3,16 +3,9 @@ use agent_egress_core::error::EgressError;
 use {agent_egress_core::model::EgressTarget, agent_egress_core::model::GitEndpoint, agent_egress_core::model::GitService, agent_egress_core::model::McpDestination, agent_egress_core::model::McpServerSlug, agent_egress_core::model::ProxyRequest, agent_egress_core::model::ProxyResponse, agent_egress_core::model::SessionToken};
 use agent_egress_core::service::EgressService;
 use agent_egress_inbound::axum_router::EgressRouterState;
-use agent_session::domain::coding_agents::{
-    CodingAgent, CodingAgentError, CodingAgentService, DispatchCodingAgentRequest,
-    DispatchedCodingAgent,
-};
-use agent_session::domain::routines::{
-    PrepareRoutineSession, PreparedRoutineSession, PromptRoutineSession, RoutineActionStatus,
-    RoutinePromptAccepted, RoutineSessionAction, RoutineSessionError, RoutineSessions,
-    ValidateRoutineSession, ValidatedRoutineSession,
-};
-use agent_session::inbound::routine_sessions::{RoutineSessionsState, routine_sessions_router};
+use {agent_session_core::coding_agents::CodingAgent, agent_session_core::coding_agents::CodingAgentError, agent_session_core::coding_agents::CodingAgentService, agent_session_core::coding_agents::DispatchCodingAgentRequest, agent_session_core::coding_agents::DispatchedCodingAgent};
+use {agent_session_core::routines::PrepareRoutineSession, agent_session_core::routines::PreparedRoutineSession, agent_session_core::routines::PromptRoutineSession, agent_session_core::routines::RoutineActionStatus, agent_session_core::routines::RoutinePromptAccepted, agent_session_core::routines::RoutineSessionAction, agent_session_core::routines::RoutineSessionError, agent_session_core::routines::RoutineSessions, agent_session_core::routines::ValidateRoutineSession, agent_session_core::routines::ValidatedRoutineSession};
+use {agent_session_inbound::routine_sessions::RoutineSessionsState, agent_session_inbound::routine_sessions::routine_sessions_router};
 use axum::{
     body::Body,
     http::{Request, StatusCode},
@@ -330,7 +323,7 @@ impl CodingAgentService for RoutineSessionsSpy {
     ) -> Pin<
         Box<
             dyn Future<
-                    Output = Result<agent_session::domain::updates::AgentUpdates, CodingAgentError>,
+                    Output = Result<agent_session_core::updates::AgentUpdates, CodingAgentError>,
                 > + Send
                 + '_,
         >,
@@ -372,7 +365,7 @@ impl CodingAgentService for RoutineSessionsSpy {
 
 #[tokio::test]
 async fn coding_agent_commands_keep_internal_auth_and_user_at_both_mounts() {
-    use agent_session::inbound::coding_agents::{CodingAgentsState, coding_agents_router};
+    use {agent_session_inbound::coding_agents::CodingAgentsState, agent_session_inbound::coding_agents::coding_agents_router};
 
     let service = Arc::new(RoutineSessionsSpy::default());
     let auth = MacroAuthorizationServiceImpl::new(

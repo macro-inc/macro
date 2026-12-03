@@ -1,5 +1,5 @@
 use super::*;
-use agent_runtime_protocol::domain::schema::v0::ToRuntimeMessage;
+use agent_runtime_protocol_core::schema::v0::ToRuntimeMessage;
 
 const CREDENTIAL: &str = "Bearer placeholder-session-credential";
 

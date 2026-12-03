@@ -33,7 +33,6 @@ anyhow = { workspace = true }
 async-trait = { workspace = true }
 chrono = { workspace = true }
 crm_core = { workspace = true, default-features = false, features = ["ports"] }
-databases = { workspace = true, features = ["ports"] }
 databases_types = { workspace = true }
 entity_access_db_utils = { workspace = true, optional = true }
 entity_kind = { workspace = true, optional = true }
@@ -74,13 +73,14 @@ saved_views_outbound = {workspace = true, default-features = false, optional = t
 system_properties_core = {workspace = true, default-features = false}
 system_properties_outbound = {workspace = true, default-features = false}
 unfurl_core = {workspace = true, features = ["ports"], default-features = false, optional = true}
+databases_core = {workspace = true, features = ["ports"], default-features = false}
+databases_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 ai_toolset = { workspace = true }
 axum = { workspace = true }
 bot_id = { workspace = true }
 crm_inbound = { workspace = true, default-features = false }
-databases = { workspace = true, features = ["postgres", "gateway"] }
 entity_access_outbound = { workspace = true, default-features = true }
 harness_id = { workspace = true }
 macro_db_migrator = { workspace = true }

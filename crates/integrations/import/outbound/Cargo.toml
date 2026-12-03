@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_session = { workspace = true }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -32,9 +31,9 @@ import_attio_core = {workspace = true, default-features = false}
 import_attio_outbound = {workspace = true, default-features = false}
 import_notion_core = {workspace = true, default-features = false}
 properties_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-agent_runtime_protocol = { workspace = true }
 agent_session_core = { workspace = true, default-features = false }
 ai_usage_core = { workspace = true, default-features = false }
 futures = { workspace = true }
@@ -46,3 +45,4 @@ tokio-util = { workspace = true, features = ["rt"] }
 macro_db_migrator = { workspace = true }
 strum = { workspace = true }
 tokio = { workspace = true }
+agent_runtime_protocol_core = {workspace = true, default-features = false}

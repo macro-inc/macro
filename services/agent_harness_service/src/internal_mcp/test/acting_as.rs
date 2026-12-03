@@ -1,8 +1,6 @@
 use super::*;
-use agent_code_mode::domain::{
-    CodeModeError, ExecutionId, ExecutionReceipt, ExecutionRecord, SessionCodeMode,
-};
-use agent_session::domain::model::AgentSession;
+use {agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionId, agent_code_mode_core::ExecutionReceipt, agent_code_mode_core::ExecutionRecord, agent_code_mode_core::SessionCodeMode};
+use agent_session_core::model::AgentSession;
 use ai_toolset::actor::ToolActor;
 use async_trait::async_trait;
 use code_execution_core::ExecuteRequest;

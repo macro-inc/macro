@@ -8,7 +8,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use documents_hex::domain::docx_export::{DocxExport, export_docx};
+use {documents_core::docx_export::DocxExport, documents_core::docx_export::export_docx};
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use model_owner::Owner;

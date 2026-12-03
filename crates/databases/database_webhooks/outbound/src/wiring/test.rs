@@ -1,8 +1,8 @@
 //! The service as hosts build it, over the real databases service and entity
 //! access in Postgres: a webhook's call becomes a row a reader sees.
 
-use databases::domain::models::{CreateDatabase, TableId};
-use databases::domain::ports::{DatabaseRowReads, DatabasesService};
+use {databases_core::models::CreateDatabase, databases_core::models::TableId};
+use {databases_core::ports::DatabaseRowReads, databases_core::ports::DatabasesService};
 use databases_types::{CellValue, CellWrite, DatabaseId, RowId};
 use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::service::EntityAccessServiceImpl;
@@ -19,7 +19,7 @@ use database_webhooks_core::ports::DatabaseWebhooksService;
 /// Table events no one listens to.
 struct Unheard;
 
-impl databases::domain::ports::TableEventPublisher for Unheard {
+impl databases_core::ports::TableEventPublisher for Unheard {
     type Error = std::convert::Infallible;
 
     async fn database_changed(&self, _: DatabaseId) -> Result<(), Self::Error> {
@@ -30,7 +30,7 @@ impl databases::domain::ports::TableEventPublisher for Unheard {
         &self,
         _: DatabaseId,
         _: TableId,
-        _: databases::domain::models::TableVersion,
+        _: databases_core::models::TableVersion,
     ) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -40,7 +40,7 @@ impl databases::domain::ports::TableEventPublisher for Unheard {
         _: DatabaseId,
         _: &MacroUserIdStr<'_>,
         _: bool,
-        _: &databases::domain::models::Awareness,
+        _: &databases_core::models::Awareness,
     ) -> Result<(), Self::Error> {
         Ok(())
     }
@@ -79,7 +79,7 @@ async fn a_webhook_call_inserts_a_row_the_owner_reads(pool: PgPool) {
     let entity_access = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
         pool.clone(),
     )));
-    let databases = Arc::new(databases::wiring::build_service(
+    let databases = Arc::new(databases_outbound::wiring::build_service(
         pool.clone(),
         entity_access.clone(),
         Unheard,

@@ -17,7 +17,7 @@ mod test;
 
 fn discovery_tools() -> ai_toolset::AsyncToolCollection<agent_tools::ToolServiceContext> {
     ai_toolset::AsyncToolCollection::new().add_subtoolset::<agent_tools::ToolDatabasesToolContext>(
-        databases::inbound::toolset::databases_read_only_toolset(),
+        databases_inbound::toolset::databases_read_only_toolset(),
     )
 }
 

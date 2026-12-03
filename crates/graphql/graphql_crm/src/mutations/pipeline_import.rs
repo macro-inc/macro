@@ -3,10 +3,7 @@ use std::{collections::HashSet, sync::Arc};
 use async_graphql::{ID, InputObject, OneofObject, SimpleObject};
 use chrono::{DateTime, Utc};
 use {crm_core::pipelines::PipelineError, crm_core::pipelines::PipelineService};
-use databases::domain::{
-    models::{DatabaseError, OpBatch},
-    storage::StorageRow,
-};
+use {databases_core::models::DatabaseError, databases_core::models::OpBatch, databases_core::storage::StorageRow};
 use databases_types::{
     CellValue, CellWrite, ColumnChange, ColumnId, DatabaseOp, DateRange, EntityKind, EntityRef,
     NewOption, OpResult, OptionId, OptionRef, RowId, RowsChange, RowsResult, TableId,

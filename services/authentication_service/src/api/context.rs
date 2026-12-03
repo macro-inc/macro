@@ -162,11 +162,11 @@ pub(crate) type GithubLinkServiceType = GithubLinkServiceImpl<
 pub(crate) type EntityAccessServiceType = EntityAccessServiceImpl<PgAccessRepository>;
 
 /// Gives paying teams Macro computers and manages them.
-pub(crate) type ComputerServiceType = hosted_runtimes::domain::service::ComputerService<
-    hosted_runtimes::outbound::pg::PgComputerRepo,
+pub(crate) type ComputerServiceType = hosted_runtimes_core::service::ComputerService<
+    hosted_runtimes_outbound::pg::PgComputerRepo,
     crate::outbound::paid_plan::TeamPaidPlan<TeamsServiceType>,
-    hosted_runtimes::domain::service::SystemClock,
-    hosted_runtimes::outbound::pg::PgComputerRepo,
+    hosted_runtimes_core::service::SystemClock,
+    hosted_runtimes_outbound::pg::PgComputerRepo,
 >;
 
 /// The authentication service's Stripe inbox consumers.
@@ -197,11 +197,11 @@ pub(crate) type TeamAgentsServiceType = team_agents_core::service::TeamAgentServ
     >,
     team_agents_outbound::agent_git_repos::AgentGitRepos,
     team_agents_outbound::hosted_runtimes_computers::HostedRuntimesComputers<
-        hosted_runtimes::outbound::pg::PgComputerRepo,
+        hosted_runtimes_outbound::pg::PgComputerRepo,
         crate::outbound::paid_plan::TeamPaidPlan<TeamsServiceType>,
-        hosted_runtimes::domain::service::SystemClock,
-        hosted_runtimes::outbound::pg::PgComputerRepo,
-        hosted_runtimes::outbound::pg::PgComputerRepo,
+        hosted_runtimes_core::service::SystemClock,
+        hosted_runtimes_outbound::pg::PgComputerRepo,
+        hosted_runtimes_outbound::pg::PgComputerRepo,
     >,
     agent_credentials::rollout::PgAgentCreators,
     feature_flags_outbound::posthog::PostHogFeatureFlags,
@@ -243,7 +243,7 @@ pub(crate) type BotsServiceType = bots_core::service::BotServiceImpl<
     AuthenticationEventBroker,
     harnesses_core::service::HarnessServiceImpl<
         harnesses_outbound::pg_harness_repo::PgHarnessRepo,
-        hosted_runtimes::outbound::pg::PgComputerAgents,
+        hosted_runtimes_outbound::pg::PgComputerAgents,
     >,
 >;
 

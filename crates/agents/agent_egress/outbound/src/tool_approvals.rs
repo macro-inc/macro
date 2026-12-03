@@ -5,8 +5,8 @@
 //! any replica hears about a resolution made on any other, and re-reads the
 //! row to learn what it was.
 
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use sqlx::PgPool;

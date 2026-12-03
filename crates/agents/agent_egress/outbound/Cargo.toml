@@ -7,8 +7,6 @@ version = "0.1.0"
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_egress_core = { workspace = true, default-features = false }
-agent_runtime_protocol = { workspace = true, default-features = true }
-agent_session = { workspace = true, default-features = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 bot_id = { workspace = true }
@@ -42,6 +40,8 @@ agent_attribution = {workspace = true}
 connectors_core = {workspace = true, default-features = false}
 connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
 github_core = {workspace = true, features = ["ports", "sync"], default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
 
 [dev-dependencies]
 axum = { workspace = true }

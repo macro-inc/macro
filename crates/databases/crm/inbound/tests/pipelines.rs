@@ -10,11 +10,9 @@ mod references;
 
 use {crm_core::auth::CrmTeamReceipt, crm_core::model::CrmError, crm_core::pipelines::*, crm_core::stages::*};
 use crm_outbound::pipelines::PgPipelineRepo;
-use databases::domain::models::DatabaseError;
-use databases::outbound::{
-    gateway_event_publisher::NoOpTableEventPublisher, pg_cell_store::PgCellStore,
-};
-use databases::wiring::{PgDatabasesService, build_service};
+use databases_core::models::DatabaseError;
+use {databases_outbound::gateway_event_publisher::NoOpTableEventPublisher, databases_outbound::pg_cell_store::PgCellStore};
+use {databases_outbound::wiring::PgDatabasesService, databases_outbound::wiring::build_service};
 use databases_types::*;
 use {entity_access_core::models::*, entity_access_core::ports::AccessibleDatabases, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
@@ -1021,7 +1019,7 @@ async fn http_creation_listing_schema_and_records_use_pipeline_access(pool: PgPo
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn queried_rows_filter_and_sort_before_paging_and_retain_hidden_records(pool: PgPool) {
-    use databases::domain::storage::StorageRowsQuery;
+    use databases_core::storage::StorageRowsQuery;
     use properties_types::service::property_value::PropertyValue;
     let (service, _, access_service, team, company) = fixture(&pool).await;
     let pipeline = create(&service, team, PipelineRecordType::Company).await;
@@ -1363,7 +1361,7 @@ mod requirements;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn board_positions_survive_reads_and_stay_with_the_authorized_pipeline(pool: PgPool) {
-    use databases::domain::storage::DatabaseStorageService;
+    use databases_core::storage::DatabaseStorageService;
 
     let (s, db, a, team, company) = fixture(&pool).await;
     let p = create(&s, team, PipelineRecordType::Company).await;

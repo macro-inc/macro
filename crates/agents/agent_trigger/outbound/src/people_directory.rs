@@ -5,7 +5,7 @@ mod test;
 
 use std::collections::HashMap;
 
-use agent_session::domain::error::{AgentSessionError, Result};
+use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
 use bot_id::BotId;
 use bots_core::ports::BotRepo;
 use channel_sender::ChannelSender;

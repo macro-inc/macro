@@ -11,7 +11,6 @@ default = ["skills_core/ai_tools", "skills_core/default"]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 cowlike = { workspace = true }
 document_sub_type = { workspace = true, default-features = true }
-documents = { workspace = true, features = ["ports"] }
 filter_ast = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 lexical_client = { workspace = true }
@@ -26,3 +25,4 @@ uuid = { workspace = true }
 email_core = {workspace = true, default-features = false}
 entity_access_core = {workspace = true, features = ["ports"], default-features = false}
 soup_core = {workspace = true, features = ["ports"], default-features = false}
+documents_core = {workspace = true, features = ["ports"], default-features = false}

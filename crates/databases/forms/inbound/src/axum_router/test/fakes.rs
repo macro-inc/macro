@@ -303,7 +303,7 @@ impl FormsService for RecordingForms {
 
     async fn create_form(
         &self,
-        creator: databases::domain::models::Viewer,
+        creator: databases_core::models::Viewer,
         command: CreateFormCommand,
     ) -> Result<FormDetail, FormError> {
         self.creating_bots.lock().unwrap().push(creator.acting_bot);
@@ -325,7 +325,7 @@ impl FormsService for RecordingForms {
 
     async fn accessible_forms(
         &self,
-        viewer: databases::domain::models::Viewer,
+        viewer: databases_core::models::Viewer,
     ) -> Result<Vec<ListedForm>, FormError> {
         self.answer(
             Handed {

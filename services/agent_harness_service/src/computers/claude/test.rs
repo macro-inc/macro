@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use hosted_runtimes::domain::models::FleetAttachment;
+use hosted_runtimes_core::models::FleetAttachment;
 
 #[derive(Clone)]
 struct TestIdentity;
@@ -205,7 +205,7 @@ fn claude_routes(
         harnessd,
         harnesses,
         MacroAuthorizationState::new(Arc::new(authorization)),
-        hosted_runtimes::domain::rollout::ComputerRollout::new(flags),
+        hosted_runtimes_core::rollout::ComputerRollout::new(flags),
         fleet_attachment,
         &tasks,
     );
@@ -547,7 +547,7 @@ async fn a_completion_whose_caller_left_still_records_its_signer() {
     let state = super::ClaudeAccessState {
         harnesses,
         harnessd: harnessd.clone(),
-        rollout: hosted_runtimes::domain::rollout::ComputerRollout::new(
+        rollout: hosted_runtimes_core::rollout::ComputerRollout::new(
             feature_flags_outbound::fake::FakeFeatureFlags::default(),
         ),
         fleet_attachment: FleetAttachment::Attached,
@@ -716,7 +716,7 @@ async fn claude_sign_in_follows_the_computer_teams_admins_not_its_buyer() {
         harnessd,
         harnesses,
         MacroAuthorizationState::new(Arc::new(authorization)),
-        hosted_runtimes::domain::rollout::ComputerRollout::new(flags),
+        hosted_runtimes_core::rollout::ComputerRollout::new(flags),
         FleetAttachment::Attached,
         &tasks,
     );

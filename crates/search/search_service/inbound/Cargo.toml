@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_session = { workspace = true }
 anyhow = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
@@ -35,7 +34,7 @@ sqlx = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-utoipa = { workspace = true }
+utoipa = {workspace = true, features = ["axum_extras", "chrono", "repr", "uuid"]}
 uuid = { workspace = true }
 calendar_events_core = {workspace = true, default-features = false}
 channels_core = {workspace = true, default-features = false}
@@ -47,14 +46,22 @@ macro_authorization_inbound = {workspace = true, default-features = false}
 macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"], default-features = true}
 properties_outbound = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 search_service_core = { workspace = true, default-features = false, features = ["test-utils"] }
-search_service_outbound = { workspace = true, default-features = false }
-async-trait = { workspace = true }
+search_service_outbound = {workspace = true, default-features = false}
+async-trait = {workspace = true}
 bot_id = { workspace = true }
-macro_auth = { workspace = true, features = ["testing"] }
-rootcause = { workspace = true }
-serde_json = { workspace = true }
+macro_auth = {workspace = true, features = ["testing"]}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+serde_json = {workspace = true}
 tracing-subscriber = { workspace = true }
 rate_limit_core = {workspace = true, default-features = false}
+channels_outbound = {workspace = true}
+entity_access_outbound = {workspace = true}
+macro_db_migrator = {workspace = true}
+tower = {workspace = true, features = ["util"]}
+[[bin]]
+name = "search_service_openapi"
+path = "src/bin/openapi.rs"

@@ -1,0 +1,35 @@
+[package]
+name = "hosted_runtimes_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+[[bin]]
+name = "agent-runtime-update"
+path = "src/bin/agent_runtime_update.rs"
+
+[[bin]]
+name = "image-upgrade"
+path = "src/bin/image_upgrade.rs"
+
+[[bin]]
+name = "release-channel"
+path = "src/bin/release_channel.rs"
+
+[dependencies]
+chrono = {workspace = true, features = ["serde"]}
+clap = {workspace = true, features = ["derive"]}
+hosted_runtimes_core = {workspace = true, features = ["image-upgrade-cli", "inbound", "outbound", "ports", "release-channel-cli", "runtime-update-cli", "schema"]}
+hosted_runtimes_outbound = {workspace = true, features = ["image-upgrade-cli", "inbound", "outbound", "release-channel-cli", "runtime-update-cli"]}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+semver = {workspace = true, features = ["serde"]}
+serde = {workspace = true, features = ["derive"]}
+serde_json = {workspace = true}
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+tokio = {workspace = true, features = ["fs", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "sync", "time"]}
+url = {workspace = true}
+uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}
+
+[dev-dependencies]
+firecracker_host_api = {workspace = true, features = ["client"]}
+macro_user_id = {workspace = true}
+zeroize = {workspace = true}

@@ -5,9 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use chrono::{DateTime, TimeZone, Utc};
 
-use agent_runtime_protocol::domain::notification::{
-    ImportOutcome, ImportWorkspace, NotificationEvent, ReviewSettlement,
-};
+use {agent_runtime_protocol_core::notification::ImportOutcome, agent_runtime_protocol_core::notification::ImportWorkspace, agent_runtime_protocol_core::notification::NotificationEvent, agent_runtime_protocol_core::notification::ReviewSettlement};
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::notifications::{
     NotificationFuture, NotificationWriter, PendingNotification,

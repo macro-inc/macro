@@ -1,9 +1,6 @@
 use std::{collections::HashMap, future::Future, marker::PhantomData, pin::Pin, sync::Arc};
 
-use agent_session::domain::{
-    model::{AgentSessionId, SessionBot, StoredAgentSessionLog},
-    ports::{AgentSessionLogRepo, AgentSessionRepo},
-};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::SessionBot, agent_session_core::model::StoredAgentSessionLog, agent_session_core::ports::AgentSessionLogRepo, agent_session_core::ports::AgentSessionRepo};
 use async_graphql::{Context, ID, Json, Object, SimpleObject, dataloader::DataLoader};
 use {bots_core::models::BotId, bots_core::models::BotProfile, bots_core::ports::BotRepo};
 use graphql_activity::{

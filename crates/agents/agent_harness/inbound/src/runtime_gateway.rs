@@ -27,11 +27,8 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use agent_runtime_protocol::domain::schema::v0::{
-    ACCEPTS_AGENTS_CHANGED, ACCEPTS_APPLY_AGENT, ACCEPTS_BROWSER_NETWORK_KEY,
-    RUNTIME_ACCEPTS_HEADER, ToRuntimeMessage, ToServerMessage,
-};
-use agent_runtime_protocol::outbound::websocket::connect_socket;
+use {agent_runtime_protocol_core::schema::v0::ACCEPTS_AGENTS_CHANGED, agent_runtime_protocol_core::schema::v0::ACCEPTS_APPLY_AGENT, agent_runtime_protocol_core::schema::v0::ACCEPTS_BROWSER_NETWORK_KEY, agent_runtime_protocol_core::schema::v0::RUNTIME_ACCEPTS_HEADER, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use agent_runtime_protocol_outbound::websocket::connect_socket;
 use axum::Router;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{FromRef, State};

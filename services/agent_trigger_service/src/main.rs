@@ -6,8 +6,8 @@
 
 mod config;
 
-use agent_session::domain::lineage::SessionLineageRepo;
-use agent_session::outbound::postgres::PgAgentSessionRepo;
+use agent_session_core::lineage::SessionLineageRepo;
+use agent_session_outbound::postgres::PgAgentSessionRepo;
 use {agent_trigger_core::context::DiscussionReader, agent_trigger_core::context::PeopleDirectory};
 use {agent_trigger_core::fanout::FanoutGuard, agent_trigger_core::fanout::MAX_FANOUT_DEPTH};
 use agent_trigger_core::processing::process_message_event;

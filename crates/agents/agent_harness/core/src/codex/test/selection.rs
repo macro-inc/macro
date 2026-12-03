@@ -57,7 +57,7 @@ fn text() -> Vec<agent_client_protocol::schema::v1::ContentBlock> {
     )]
 }
 fn configured_runtime() -> (
-    Arc<CodexRuntime<Provider, Sessions, agent_session::testing::InMemoryAgentSessionRepo>>,
+    Arc<CodexRuntime<Provider, Sessions, agent_session_core::testing::InMemoryAgentSessionRepo>>,
     Arc<Connections>,
     Arc<Provider>,
 ) {
@@ -78,7 +78,7 @@ fn configured_runtime() -> (
         connections.clone(),
         provider.clone(),
     );
-    let mut current = agent_session::testing::test_agent_session(runtime.session);
+    let mut current = agent_session_core::testing::test_agent_session(runtime.session);
     current.owner_id = model_owner::Owner::User(runtime.owner.clone());
     runtime.session_repository.insert_session(current);
     (Arc::new(runtime), connections, provider)

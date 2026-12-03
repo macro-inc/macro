@@ -12,9 +12,9 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use entity_kind::EntityType;
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::lifecycle::SetupOutcome;
-use hosted_runtimes::domain::ports::{SetupNotice, SetupNotices};
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::lifecycle::SetupOutcome;
+use {hosted_runtimes_core::ports::SetupNotice, hosted_runtimes_core::ports::SetupNotices};
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::{ComputerSetupAgent, ComputerSetupMetadata, ComputerSetupOutcome};
 use notification_core::models::SendNotificationRequestBuilder;

@@ -1,5 +1,5 @@
 use super::*;
-use agent_fold::domain::service::FoldedMessageService;
+use agent_fold_core::service::FoldedMessageService;
 use agent_session_core::ports::{
     NoOpAgentSessionNameGenerator, NoOpRealtime, NoOpTurnObserver, NoopLifecyclePublisher,
 };

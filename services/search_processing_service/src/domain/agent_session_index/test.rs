@@ -1,5 +1,5 @@
 use super::*;
-use agent_session::domain::search::{AgentSessionSearchMetadata, indexing::GrantedLease};
+use {agent_session_core::search::AgentSessionSearchMetadata, agent_session_core::search::indexing::GrantedLease};
 use std::sync::{
     Mutex,
     atomic::{AtomicBool, Ordering},

@@ -14,11 +14,9 @@ import_jira = { workspace = true }
 macro_entrypoint = { workspace = true }
 clap = { workspace = true, features = ["derive"] }
 macro_auth = { workspace = true }
-agent_code_mode = { workspace = true }
 dynamic_ui = { workspace = true }
 initiative_description = { workspace = true }
 agent_loop = { workspace = true }
-agent_session = { workspace = true, default-features = true, features = ["ai_tools"] }
 anthropic = { workspace = true }
 ai_toolset = { workspace = true }
 anyhow.workspace = true
@@ -26,14 +24,11 @@ bot_id = { workspace = true }
 async-trait.workspace = true
 axum = { workspace = true, features = ["macros"] }
 aws-sdk-sqs.workspace = true
-hosted_runtimes = { workspace = true, features = ["outbound"] }
 channels_inbound = { workspace = true, features = ["ai_tools"] }
 channels_outbound = { workspace = true, default-features = true }
 chrono.workspace = true
 dateparser.workspace = true
 connection_gateway_client = { workspace = true }
-databases = { workspace = true, features = ["ai_tools", "entity_mutation", "gateway", "postgres"] }
-documents = { workspace = true, default-features = true, features = ["ai_tools", "attachment", "purge"] }
 email_service_client = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 entity_registry_db_utils = { workspace = true }
@@ -206,6 +201,18 @@ system_properties_outbound = {workspace = true, default-features = false}
 web_search_core = {workspace = true, default-features = false}
 web_search_inbound = {workspace = true, default-features = false}
 web_search_outbound = {workspace = true, default-features = false}
+agent_code_mode_core = {workspace = true, default-features = false}
+agent_code_mode_inbound = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, features = ["admission", "ai_tools", "inbound", "outbound", "schema"], default-features = true}
+agent_session_inbound = {workspace = true, features = ["ai_tools", "inbound", "outbound", "schema"], default-features = true}
+agent_session_outbound = {workspace = true, features = ["ai_tools", "inbound", "outbound", "schema"], default-features = true}
+hosted_runtimes_outbound = {workspace = true, features = ["outbound"], default-features = false}
+databases_core = {workspace = true, features = ["ai_tools", "entity_mutation", "gateway", "outbound", "ports", "postgres"], default-features = false}
+databases_inbound = {workspace = true, features = ["ai_tools", "entity_mutation", "gateway", "outbound", "postgres"], default-features = false}
+databases_outbound = {workspace = true, features = ["ai_tools", "entity_mutation", "gateway", "outbound", "postgres"], default-features = false}
+documents_core = {workspace = true, features = ["ai_tools", "attachment", "axum", "document_create", "document_create_adapters", "inbound", "outbound", "ports", "purge", "schema", "service"], default-features = true}
+documents_inbound = {workspace = true, features = ["ai_tools", "attachment", "axum", "document_create", "document_create_adapters", "inbound", "outbound", "purge", "schema", "service"], default-features = true}
+documents_outbound = {workspace = true, features = ["ai_tools", "attachment", "axum", "document_create", "document_create_adapters", "inbound", "markdown_init", "outbound", "ports", "purge", "schema", "service"], default-features = true}
 
 [dev-dependencies]
 wiremock = { workspace = true }

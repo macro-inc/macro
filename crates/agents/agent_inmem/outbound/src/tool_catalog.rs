@@ -18,7 +18,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use agent_client_protocol::schema::v1::McpServer;
-use agent_session::domain::ports::{SessionToolCatalog, SessionToolDefinition};
+use {agent_session_core::ports::SessionToolCatalog, agent_session_core::ports::SessionToolDefinition};
 
 use agent_inmem_core::mcp::McpToolConnector;
 

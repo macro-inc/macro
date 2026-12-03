@@ -44,11 +44,11 @@ use collab_surface_inbound::axum_router::CollabSurfaceRouterState;
 use {connection_core::service::ConnectionServiceImpl, connection_outbound::connection_gateway_client::ConnectionGatewayImpl};
 use connection_gateway_client::client::ConnectionGatewayClient;
 use connection_gateway_url::ConnectionGatewayUrl;
-use documents_hex::domain::models::CloudFrontConfig;
-use documents_hex::domain::service::DocumentServiceImpl;
-use documents_hex::inbound::axum_router::DocumentRouterState;
-use documents_hex::outbound::pg_document_repo::PgDocumentRepo;
-use documents_hex::outbound::s3_upload_url::S3UploadUrlAdapter;
+use documents_core::models::CloudFrontConfig;
+use documents_core::service::DocumentServiceImpl;
+use documents_inbound::axum_router::DocumentRouterState;
+use documents_outbound::pg_document_repo::PgDocumentRepo;
+use documents_outbound::s3_upload_url::S3UploadUrlAdapter;
 use dynamodb_client::DynamodbClient;
 use {email_core::ports::ReadonlyEmailPreviewAdapter, email_core::service::EmailServiceImpl, email_outbound::EmailPgRepo};
 use embedding::embedding_provider::openai::TextEmbedding3Small;
@@ -98,15 +98,7 @@ use std::{sync::Arc, time::Duration};
 use sync_service_client::SyncServiceClient;
 use sync_service_url::SyncServiceUrl;
 use {system_properties_outbound::pgpool::PgSystemPropertiesRepository, system_properties_core::service::SystemPropertiesServiceImpl};
-use task_dedup::{
-    TaskDedupService,
-    outbound::{
-        cohere::CohereReranker,
-        connection_gateway::ConnectionGatewayTaskDedupNotifier,
-        judge::AgentDuplicateJudge,
-        postgres::{PgTaskMatchRepo, PgTaskVectorDb},
-    },
-};
+use {task_dedup_core::service::TaskDedupService, task_dedup_outbound::cohere::CohereReranker, task_dedup_outbound::connection_gateway::ConnectionGatewayTaskDedupNotifier, task_dedup_outbound::judge::AgentDuplicateJudge, task_dedup_outbound::postgres::PgTaskMatchRepo, task_dedup_outbound::postgres::PgTaskVectorDb};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use {user_api_key_core::service::UserApiKeyServiceImpl, user_api_key_inbound::axum_router::UserApiKeyRouterState, user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo};
 
@@ -338,7 +330,7 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker.clone(),
         harnesses_core::service::HarnessServiceImpl::new(
             PgHarnessRepo::new(db.clone()),
-            hosted_runtimes::outbound::pg::PgComputerAgents::new(db.clone()),
+            hosted_runtimes_outbound::pg::PgComputerAgents::new(db.clone()),
         ),
     )
     .with_mcp_apps(agent_tools::ConnectorsAppCatalog::new(
@@ -362,7 +354,7 @@ async fn run_server() -> anyhow::Result<()> {
     let authorization_state = MacroAuthorizationState::new(Arc::new(authorization_service));
     let harnesses_service = harnesses_core::service::HarnessServiceImpl::new(
         PgHarnessRepo::new(db.clone()),
-        hosted_runtimes::outbound::pg::PgComputerAgents::new(db.clone()),
+        hosted_runtimes_outbound::pg::PgComputerAgents::new(db.clone()),
     );
 
     // Initialize OpenSearch client
@@ -561,7 +553,7 @@ async fn run_server() -> anyhow::Result<()> {
     let document_repo = PgDocumentRepo::new(db.clone(), owned_entity_registrar.clone());
     let cloudfront_config = CloudFrontConfig {
         signing_mode: std::sync::Arc::new(
-            documents_hex::outbound::signing_mode::CloudFrontSigningMode,
+            documents_outbound::signing_mode::CloudFrontSigningMode,
         ),
         distribution_url: config
             .document_storage_service_cloudfront_distribution_url
@@ -585,11 +577,11 @@ async fn run_server() -> anyhow::Result<()> {
         config.docx_document_upload_bucket.as_ref(),
     );
     let markdown_initializer =
-        documents_hex::outbound::markdown_init::LexicalSyncMarkdownInitializer::detached(
-            documents_hex::outbound::clients::LexicalDocuments::new(
+        documents_outbound::markdown_init::LexicalSyncMarkdownInitializer::detached(
+            documents_outbound::clients::LexicalDocuments::new(
                 lexical_client.as_ref().clone(),
             ),
-            documents_hex::outbound::clients::SyncServiceDocuments::new(
+            documents_outbound::clients::SyncServiceDocuments::new(
                 sync_service_client.as_ref().clone(),
             ),
         );
@@ -660,7 +652,7 @@ async fn run_server() -> anyhow::Result<()> {
         DocumentServiceImpl::new(
             document_repo,
             cloudfront_config,
-            documents_hex::outbound::clients::SyncServiceDocuments::new(
+            documents_outbound::clients::SyncServiceDocuments::new(
                 sync_service_client.as_ref().clone(),
             ),
             s3_upload_adapter,
@@ -1079,7 +1071,7 @@ async fn run_server() -> anyhow::Result<()> {
                         team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(
                             db.clone(),
                         ),
-                        hosted_runtimes::outbound::pg::PgComputerAgents::new(db.clone()),
+                        hosted_runtimes_outbound::pg::PgComputerAgents::new(db.clone()),
                         agent_credentials::rollout::PgAgentCreators::new(db.clone()),
                     ),
                 ),
@@ -1103,8 +1095,8 @@ async fn run_server() -> anyhow::Result<()> {
         consumer_cancellation_token.clone(),
     ));
     consumer_tracker.spawn(crate::released_attachments::run(
-        documents_hex::domain::released_attachments::ReleasedAttachmentService::new(
-            documents_hex::outbound::pg_released_attachments::PgReleasedAttachmentRepo::new(
+        documents_core::released_attachments::ReleasedAttachmentService::new(
+            documents_outbound::pg_released_attachments::PgReleasedAttachmentRepo::new(
                 db.clone(),
             ),
             macro_event_broker.clone(),
@@ -1115,10 +1107,10 @@ async fn run_server() -> anyhow::Result<()> {
     let call_service_builder = call_service_builder.with_channel_threads(Arc::new(
         call_outbound::channel_threads::MessageChannelThreads::new(call_root_poster.clone()),
     ));
-    let search_term_matching: Arc<dyn search_service::TermMatchingRollout> =
+    let search_term_matching: Arc<dyn search_service_core::term_matching::TermMatchingRollout> =
         match config.environment {
-            Environment::Local => Arc::new(search_service::LocalTermMatching),
-            _ => Arc::new(search_service::FlaggedTermMatching::new(flags.clone())),
+            Environment::Local => Arc::new(search_service_outbound::term_matching::LocalTermMatching),
+            _ => Arc::new(search_service_outbound::term_matching::FlaggedTermMatching::new(flags.clone())),
         };
     let call_service_builder = call_service_builder.with_programmatic_call_gate(
         call_outbound::programmatic_calls::FlaggedProgrammaticCalls(flags.clone()),
@@ -1339,7 +1331,7 @@ async fn run_server() -> anyhow::Result<()> {
     });
     let activity_consumer_brokers = config.kafka_brokers.as_ref().to_string();
     let editing_activity = Arc::new(
-        documents_hex::outbound::editing_activity::RedisEditingActivityStore::new(
+        documents_outbound::editing_activity::RedisEditingActivityStore::new(
             redis_client.clone(),
         ),
     );
@@ -1844,7 +1836,7 @@ async fn run_server() -> anyhow::Result<()> {
         .service
         .clone();
     let editing_worker = Arc::new(
-        documents_hex::outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
+        documents_outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
             AiEditingWorkerUrl::new()?.to_string(),
         ),
     );
@@ -1853,12 +1845,12 @@ async fn run_server() -> anyhow::Result<()> {
         config.enable_ai_usage_enforcement,
     );
     // Document and canvas AI edits over HTTP share the channel agent's admission.
-    let document_ai_editing = Arc::new(documents_hex::domain::ai_editing::AiEditingService::new(
+    let document_ai_editing = Arc::new(documents_core::ai_editing::AiEditingService::new(
         editing_worker.clone(),
         admission.clone(),
         document_ai_usage.clone(),
     ));
-    let canvas_routes = documents_hex::inbound::axum_router::CanvasRouteDeps {
+    let canvas_routes = documents_inbound::axum_router::CanvasRouteDeps {
         worker: editing_worker.clone(),
         admission: admission.clone(),
         recorder: document_ai_usage.clone(),
@@ -1871,13 +1863,13 @@ async fn run_server() -> anyhow::Result<()> {
     };
     // The spreadsheet tools' engine, for SDK spreadsheet reads and edits.
     let document_spreadsheet =
-        Arc::new(documents_hex::domain::spreadsheet::SpreadsheetService::new(
+        Arc::new(documents_core::spreadsheet::SpreadsheetService::new(
             document_service.clone(),
             editing_worker.clone(),
             config.document_permission_jwt.as_ref().to_string(),
         ));
     let document_spreadsheet_ai_edit = Arc::new(
-        documents_hex::domain::spreadsheet::SpreadsheetAiEditService::new(
+        documents_core::spreadsheet::SpreadsheetAiEditService::new(
             document_service.clone(),
             editing_worker.clone(),
             config.document_permission_jwt.as_ref().to_string(),
@@ -1887,17 +1879,17 @@ async fn run_server() -> anyhow::Result<()> {
     );
     // The file-document routes read and write what the matching AI tools do.
     let document_files = Arc::new(
-        documents_hex::outbound::s3_document_files::S3DocumentFiles::new(
+        documents_outbound::s3_document_files::S3DocumentFiles::new(
             db.clone(),
             macro_aws_config::s3_client().await,
             config.document_storage_bucket.to_string(),
         ),
     );
     let word_documents = Arc::new(
-        documents_hex::domain::word_document::WordDocumentService::new(
+        documents_core::word_document::WordDocumentService::new(
             document_service.clone(),
             editing_worker.clone(),
-            std::sync::Arc::new(documents_hex::outbound::clients::SyncServiceDocuments::new(
+            std::sync::Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
                 sync_service_client.clone(),
             )),
             document_files.clone(),
@@ -2009,11 +2001,11 @@ async fn run_server() -> anyhow::Result<()> {
         )
         .with_entity_access((*entity_access_service).clone());
 
-    let document_creator = documents_hex::domain::create::DocumentCreator::new(
+    let document_creator = documents_core::create::DocumentCreator::new(
         document_service.clone(),
         markdown_initializer,
-        documents_hex::outbound::document_bytes_upload::ReqwestDocumentBytesUploader::default(),
-        documents_hex::outbound::mention_tracker::LexicalCommsMentionTracker::new(
+        documents_outbound::document_bytes_upload::ReqwestDocumentBytesUploader::default(),
+        documents_outbound::mention_tracker::LexicalCommsMentionTracker::new(
             db.clone(),
             lexical_client.clone(),
         ),
@@ -2054,10 +2046,10 @@ async fn run_server() -> anyhow::Result<()> {
     );
 
     // Shared by the databases router and the unified entity-mutation router.
-    let databases_service = Arc::new(databases::wiring::build_service(
+    let databases_service = Arc::new(databases_outbound::wiring::build_service(
         db.clone(),
         entity_access_service.clone(),
-        databases::outbound::gateway_event_publisher::GatewayTableEventPublisher::new(
+        databases_outbound::gateway_event_publisher::GatewayTableEventPublisher::new(
             conn_gateway_client.as_ref().clone(),
         ),
         macro_event_broker.clone(),
@@ -2065,7 +2057,7 @@ async fn run_server() -> anyhow::Result<()> {
     let pipeline_service = Arc::new(crm_core::pipelines::PipelineServiceImpl::new(
         crm_outbound::pipelines::PgPipelineRepo::new(
             db.clone(),
-            databases::outbound::pg_cell_store::PgCellStore::new(
+            databases_outbound::pg_cell_store::PgCellStore::new(
                 db.clone(),
                 properties_outbound::properties_pg_repo::PropertiesPgRepo::new(db.clone()),
             ),
@@ -2184,8 +2176,8 @@ async fn run_server() -> anyhow::Result<()> {
 
     // A name typed after a search operator names the people `contactsNamedBy`
     // would, by the same per-viewer reads, run on the replica search reads.
-    let search_people_names: Arc<dyn search_service::SearchPeopleNames> =
-        Arc::new(search_service::ContactsPeopleNames(Arc::new(
+    let search_people_names: Arc<dyn search_service_core::operator_names::SearchPeopleNames> =
+        Arc::new(search_service_outbound::people_names::ContactsPeopleNames(Arc::new(
             contacts_core::list_reads::FlaggedContactReads::new(
                 Arc::new(contacts_core::service::ContactsDomainService {
                     repository: contacts_outbound::repository::DbContactsRepository::new(
@@ -2451,7 +2443,7 @@ async fn run_server() -> anyhow::Result<()> {
     });
 
     consumer_tracker.spawn({
-        let session_repo = agent_session::outbound::postgres::PgAgentSessionRepo::new(
+        let session_repo = agent_session_outbound::postgres::PgAgentSessionRepo::new(
             db.clone(),
             owned_entity_registrar.clone(),
         );
@@ -2677,7 +2669,7 @@ async fn run_server() -> anyhow::Result<()> {
         }
     });
 
-    let api_key_search_buckets: Arc<dyn search_service::SearchTokenBuckets> =
+    let api_key_search_buckets: Arc<dyn search_service_core::search_allowance::SearchTokenBuckets> =
         Arc::new(RedisRateLimitAdapter {
             redis: redis_client
                 .get_connection_manager_lazy(redis::aio::ConnectionManagerConfig::new())
@@ -2685,10 +2677,10 @@ async fn run_server() -> anyhow::Result<()> {
         });
     let redis_sha_client = Arc::new(Redis::new(redis_client));
 
-    let document_purger = Arc::new(documents_hex::domain::purge::DocumentPurger::new(
-        documents_hex::outbound::document_purge::LegacyDocumentPurgeRepository::new(db.clone()),
-        documents_hex::outbound::document_purge::SqsDocumentPurgeQueue::new(sqs_client.clone()),
-        documents_hex::outbound::document_purge::RedisDocxPartReferences::new(
+    let document_purger = Arc::new(documents_core::purge::DocumentPurger::new(
+        documents_outbound::document_purge::LegacyDocumentPurgeRepository::new(db.clone()),
+        documents_outbound::document_purge::SqsDocumentPurgeQueue::new(sqs_client.clone()),
+        documents_outbound::document_purge::RedisDocxPartReferences::new(
             redis_sha_client.clone(),
         ),
         macro_event_broker.clone(),
@@ -2762,17 +2754,17 @@ async fn run_server() -> anyhow::Result<()> {
     );
     // Reads the primary: a client refetches right after the change it heard about.
     let graphql_registered_work_context = complete_graph::RegisteredWorkGraphqlContext::new(
-        agent_session::domain::work_registration::WorkRegistrationService::new(
-            agent_session::outbound::postgres::PgAgentSessionRepo::new(
+        agent_session_core::work_registration::WorkRegistrationService::new(
+            agent_session_outbound::postgres::PgAgentSessionRepo::new(
                 db.clone(),
                 owned_entity_registrar.clone(),
             ),
             Arc::new(
-                agent_session::domain::audience::EntityAccessSessionView::new(
+                agent_session_core::audience::EntityAccessSessionView::new(
                     entity_access_service.as_ref().clone(),
                 ),
             ),
-            agent_session::domain::work_registration::NoWorkRegistrationSignal,
+            agent_session_core::work_registration::NoWorkRegistrationSignal,
         ),
         soup_realtime_service.clone(),
     );
@@ -2840,8 +2832,8 @@ async fn run_server() -> anyhow::Result<()> {
     ));
     let api_context = ApiContext {
         search_term_matching,
-        search_lanes: Arc::new(search_service::SearchLanes::new(
-            search_service::LanePolicy::DEFAULT,
+        search_lanes: Arc::new(search_service_core::search_lanes::SearchLanes::new(
+            search_service_core::search_lanes::LanePolicy::DEFAULT,
         )),
         api_key_search_buckets,
         search_people_names,
@@ -2918,7 +2910,7 @@ async fn run_server() -> anyhow::Result<()> {
         graphql_database_rows_context: graphql_databases::DatabaseRowsGraphqlContext::new(
             database_sql_runner_core::view_rows::DatabaseViewRows::new(
                 databases_service.clone(),
-                databases::outbound::pg_view_rows::PgViewRows::new(db.clone()),
+                databases_outbound::pg_view_rows::PgViewRows::new(db.clone()),
             ),
             entity_access_service.clone(),
             graphql_soup::soup_item_loader(
@@ -2995,7 +2987,7 @@ async fn run_server() -> anyhow::Result<()> {
             sql_service,
             authorization_state.clone(),
         ),
-        databases_state: databases::inbound::axum_router::DatabasesRouterState::new(
+        databases_state: databases_inbound::axum_router::DatabasesRouterState::new(
             databases_service,
             entity_access_service.clone(),
             authorization_state.clone(),
@@ -3011,9 +3003,9 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_service.clone(),
             authorization_state.clone(),
         ),
-        database_starter_state: databases::inbound::starter_router::DatabaseStarterRouterState::new(
-            Arc::new(databases::domain::starter::DatabaseStarterServiceImpl::new(
-                databases::outbound::pg_starter::PgDatabaseStarterRepo::new(
+        database_starter_state: databases_inbound::starter_router::DatabaseStarterRouterState::new(
+            Arc::new(databases_core::starter::DatabaseStarterServiceImpl::new(
+                databases_outbound::pg_starter::PgDatabaseStarterRepo::new(
                     db.clone(),
                     properties_outbound::properties_pg_repo::PropertiesPgRepo::new(db.clone()),
                 ),
@@ -3113,23 +3105,23 @@ async fn run_server() -> anyhow::Result<()> {
             spreadsheet: document_spreadsheet,
             spreadsheet_ai_edit: document_spreadsheet_ai_edit,
             presentations: Arc::new(
-                documents_hex::domain::presentation::PresentationService::new(
+                documents_core::presentation::PresentationService::new(
                     document_files.clone(),
                 ),
             ),
             word_documents,
-            designs: Arc::new(documents_hex::domain::design::DesignService::new(
+            designs: Arc::new(documents_core::design::DesignService::new(
                 document_files.clone(),
             )),
-            photoshop_documents: Arc::new(documents_hex::domain::photoshop::PhotoshopService::new(
+            photoshop_documents: Arc::new(documents_core::photoshop::PhotoshopService::new(
                 document_files.clone(),
             )),
             illustrator_documents: Arc::new(
-                documents_hex::domain::illustrator::IllustratorService::new(document_files),
+                documents_core::illustrator::IllustratorService::new(document_files),
             ),
             document_permission_jwt_secret: config.document_permission_jwt.as_ref().to_string(),
             non_user_owners,
-            adapters: documents_hex::outbound::adapters::ClientDocumentAdapters::new(
+            adapters: documents_outbound::adapters::ClientDocumentAdapters::new(
                 lexical_client.clone(),
                 sync_service_client.clone(),
             ),
@@ -3201,7 +3193,7 @@ async fn run_server() -> anyhow::Result<()> {
     #[cfg(feature = "delete_document_worker")]
     {
         let editing_worker_client = Arc::new(
-            documents_hex::outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
+            documents_outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
                 AiEditingWorkerUrl::new()?.to_string(),
             )
             .with_internal_auth_key(Some(api_context.config.internal_api_key.to_string())),

@@ -12,9 +12,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_egress_core::model::SessionToken;
-use agent_session::domain::{
-    credentials::authenticate_session, model::AgentSession, ports::AgentSessionRepo,
-};
+use {agent_session_core::credentials::authenticate_session, agent_session_core::model::AgentSession, agent_session_core::ports::AgentSessionRepo};
 use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService};
 use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use axum::{

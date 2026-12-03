@@ -5,7 +5,7 @@ mod test;
 
 use std::sync::Arc;
 
-use agent_session::domain::error::Result;
+use agent_session_core::error::Result;
 use {ai_usage_core::AiFeature, ai_usage_core::UsageContext};
 use {jev_classifier_core::YesNoClassifier, jev_classifier_core::YesNoQuestion};
 use messages_core::events::MessagePostedMetadata;

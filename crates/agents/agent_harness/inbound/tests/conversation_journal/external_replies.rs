@@ -128,9 +128,9 @@ async fn creation_retries_repair_reservation_for_both_primary_key_and_thread_con
     assert_eq!(service.announcer_for_test().announced_messages().len(), 1);
     // The runtime commits its answer and later reconnects with session/load,
     // but the observer callback never reached this harness.
-    for entry in agent_fold::testing::parse_log_as(
+    for entry in agent_fold_core::testing::parse_log_as(
         id,
-        &agent_fold::testing::TURN.replace("prompt-1", &source.to_string()),
+        &agent_fold_core::testing::TURN.replace("prompt-1", &source.to_string()),
     ) {
         agent_session_core::ports::AgentSessionLogRepo::create(&repo, entry)
             .await
@@ -143,7 +143,7 @@ async fn creation_retries_repair_reservation_for_both_primary_key_and_thread_con
         .unwrap();
     let reloaded = include_str!("external_replies/load.jsonl");
     let mut boundary = None;
-    for entry in agent_fold::testing::parse_log_as(id, reloaded) {
+    for entry in agent_fold_core::testing::parse_log_as(id, reloaded) {
         let stored = agent_session_core::ports::AgentSessionLogRepo::create(&repo, entry)
             .await
             .unwrap();

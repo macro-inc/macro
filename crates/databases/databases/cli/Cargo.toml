@@ -1,0 +1,15 @@
+[package]
+name = "databases_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+anyhow = {workspace = true}
+clap = {workspace = true, features = ["derive"]}
+databases_outbound = {workspace = true, features = ["backfill_binary", "outbound", "postgres"]}
+datastore_env_vars = {workspace = true}
+macro_entrypoint = {workspace = true}
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+tokio = {workspace = true, features = ["macros", "rt", "rt-multi-thread"]}
+tracing = {workspace = true}

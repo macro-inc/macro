@@ -1,6 +1,6 @@
 //! Durable execution records scoped by session; deleting the session cascades.
 use agent_code_mode_core::{CodeModeError, ExecutionId, ExecutionRecord, ExecutionStore};
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use async_trait::async_trait;
 use serde_json::Value;
 use sqlx::{PgPool, types::Json};

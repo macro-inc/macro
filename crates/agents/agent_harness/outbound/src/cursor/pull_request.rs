@@ -3,9 +3,9 @@
 use std::pin::Pin;
 use std::sync::Arc;
 
-use agent_session::domain::model::AgentSessionId;
-use agent_session::domain::pull_request::SessionPullRequests;
-use cursor_cloud_agents::inbound::acp::PullRequestReporter;
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::pull_request::SessionPullRequests;
+use cursor_cloud_agents_inbound::acp::PullRequestReporter;
 use macro_user_id::user_id::MacroUserIdStr;
 
 pub(super) struct CursorPullRequestReporter {

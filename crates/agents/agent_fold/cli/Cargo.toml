@@ -1,0 +1,15 @@
+[package]
+name = "agent_fold_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+agent_fold_core = {workspace = true}
+agent_runtime_protocol_core = {workspace = true}
+clap = {workspace = true, features = ["derive"]}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+serde = {workspace = true, features = ["derive"]}
+serde_json = {workspace = true}
+thiserror = {workspace = true}
+tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}

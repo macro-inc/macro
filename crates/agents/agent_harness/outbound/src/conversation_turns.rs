@@ -1,7 +1,7 @@
 //! PostgreSQL mechanics for the harness-owned conversation turn journal.
 
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::{error::Result, model::AgentSessionId};
+use agent_runtime_protocol_core::action::AgentActionId;
+use {agent_session_core::error::Result, agent_session_core::model::AgentSessionId};
 use bot_id::BotId;
 use macro_uuid::Uuid;
 use sqlx::PgPool;
@@ -256,7 +256,7 @@ impl ConversationTurnStore for PgConversationTurnStore {
     async fn save_reply(
         &self,
         action: AgentActionId,
-        segments: &[agent_fold::domain::model::ProjectedSegment],
+        segments: &[agent_fold_core::model::ProjectedSegment],
     ) -> Result<()> {
         let segments = serde_json::to_value(segments).map_err(anyhow::Error::from)?;
         sqlx::query!(

@@ -310,7 +310,7 @@ impl IntoResponse for DatabaseWebhookApiError {
                     .into_response();
             }
             DatabaseWebhookError::Database(error) => {
-                return databases::inbound::axum_router::DatabaseApiError::from(error)
+                return databases_inbound::axum_router::DatabaseApiError::from(error)
                     .into_response();
             }
             DatabaseWebhookError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),

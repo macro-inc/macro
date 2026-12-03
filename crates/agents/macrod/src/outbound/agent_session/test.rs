@@ -1,5 +1,5 @@
 use super::*;
-use agent_session::inbound::axum_router::CreateSessionThread;
+use agent_session_inbound::axum_router::CreateSessionThread;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 #[tokio::test]

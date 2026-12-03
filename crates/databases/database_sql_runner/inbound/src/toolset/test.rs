@@ -3,9 +3,7 @@
 use std::collections::HashMap;
 
 use chrono::{TimeZone, Utc};
-use databases::domain::models::{
-    Column, ColumnDetail, Database, DatabaseDetail, Table, TableDetail, TableVersion,
-};
+use {databases_core::models::Column, databases_core::models::ColumnDetail, databases_core::models::Database, databases_core::models::DatabaseDetail, databases_core::models::Table, databases_core::models::TableDetail, databases_core::models::TableVersion};
 use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
@@ -498,8 +496,8 @@ fn query_display_is_optional_and_only_accepts_supported_views() {
 async fn a_refused_write_says_what_was_refused_without_name_advice() {
     let world = world();
     world.lock().unwrap().op_answers.extend([
-        Err(databases::domain::models::DatabaseError::InvalidOp(
-            databases::domain::models::OpRefusal {
+        Err(databases_core::models::DatabaseError::InvalidOp(
+            databases_core::models::OpRefusal {
                 op: 0,
                 row: None,
                 column: Some(STATUS_COLUMN),
@@ -507,7 +505,7 @@ async fn a_refused_write_says_what_was_refused_without_name_advice() {
                 reason: "\"Status\" holds one value; 2 were given".into(),
             },
         )),
-        Err(databases::domain::models::DatabaseError::VersionConflict),
+        Err(databases_core::models::DatabaseError::VersionConflict),
     ]);
     let update = || QueryDatabase {
         sql: "UPDATE \"Guests\" SET \"Status\" = 'Going' WHERE \"Name\" = 'Maria'".into(),

@@ -20,7 +20,7 @@ use std::sync::Arc;
 use axum::Router;
 use axum::extract::FromRef;
 use axum::routing::{get, post, put};
-use databases::domain::models::Viewer;
+use databases_core::models::Viewer;
 use entity_access_core::ports::EntityAccessService;
 use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use utoipa::OpenApi;

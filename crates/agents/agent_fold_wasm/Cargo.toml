@@ -10,4 +10,4 @@ version = "0.1.0"
 crate-type = ["cdylib"]
 
 [dependencies]
-agent_fold = { workspace = true, default-features = false }
+agent_fold_core = {workspace = true, default-features = false}

@@ -54,11 +54,11 @@ pub(super) async fn host(pool: &PgPool) -> Host {
             "test", "test", None, None, "test",
         ))
         .build();
-    let document_service = documents::domain::service::DocumentServiceImpl::new(
-        documents::outbound::pg_document_repo::PgDocumentRepo::new(pool.clone(), registrar.clone()),
-        documents::domain::models::CloudFrontConfig {
+    let document_service = documents_core::service::DocumentServiceImpl::new(
+        documents_outbound::pg_document_repo::PgDocumentRepo::new(pool.clone(), registrar.clone()),
+        documents_core::models::CloudFrontConfig {
             signing_mode: std::sync::Arc::new(
-                documents::outbound::signing_mode::CloudFrontSigningMode,
+                documents_outbound::signing_mode::CloudFrontSigningMode,
             ),
             distribution_url: http.uri(),
             signer_public_key_id: "test".into(),
@@ -66,8 +66,8 @@ pub(super) async fn host(pool: &PgPool) -> Host {
             presigned_url_expiry_seconds: 60,
             browser_cache_expiry_seconds: 60,
         },
-        documents::outbound::clients::SyncServiceDocuments::new(sync.clone()),
-        documents::outbound::s3_upload_url::S3UploadUrlAdapter::new(
+        documents_outbound::clients::SyncServiceDocuments::new(sync.clone()),
+        documents_outbound::s3_upload_url::S3UploadUrlAdapter::new(
             aws_sdk_s3::Client::from_conf(s3_config),
             "test",
             "test",
@@ -84,26 +84,26 @@ pub(super) async fn host(pool: &PgPool) -> Host {
         ),
         broker.clone(),
     );
-    let mut documents = documents::inbound::toolset::DocumentToolContext::new(
+    let mut documents = documents_inbound::toolset::DocumentToolContext::new(
         document_service,
         (*access).clone(),
         lexical.clone(),
         sync.clone(),
-        documents::outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
+        documents_outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
             http.uri(),
         ),
         "test".into(),
         build_message_service_without_side_effects(pool.clone(), Arc::new(lexical.clone())),
-        documents::outbound::adapters::ClientDocumentAdapters::new(lexical.clone(), sync.clone()),
+        documents_outbound::adapters::ClientDocumentAdapters::new(lexical.clone(), sync.clone()),
     );
-    documents.creator = documents::domain::create::DocumentCreator::new(
+    documents.creator = documents_core::create::DocumentCreator::new(
         documents.service.clone(),
-        documents::outbound::markdown_init::LexicalSyncMarkdownInitializer::new(
-            documents::outbound::clients::LexicalDocuments::new(lexical.clone()),
-            documents::outbound::clients::SyncServiceDocuments::new(sync),
+        documents_outbound::markdown_init::LexicalSyncMarkdownInitializer::new(
+            documents_outbound::clients::LexicalDocuments::new(lexical.clone()),
+            documents_outbound::clients::SyncServiceDocuments::new(sync),
         ),
-        documents::outbound::document_bytes_upload::ReqwestDocumentBytesUploader::default(),
-        documents::domain::ports::mentions::NoOpDocumentMentionTracker,
+        documents_outbound::document_bytes_upload::ReqwestDocumentBytesUploader::default(),
+        documents_core::ports::mentions::NoOpDocumentMentionTracker,
     );
     let initiatives = build_initiative_tool_context(
         pool.clone(),

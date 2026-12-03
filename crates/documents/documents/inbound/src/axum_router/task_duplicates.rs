@@ -17,10 +17,7 @@ use permissions_types::share_permission::access_level::{OwnerAccessLevel, ViewAc
 use serde::{Deserialize, Serialize};
 use shared_types::document::DocumentBasic;
 use shared_types::response::GenericSuccessResponse;
-use task_dedup::{
-    EmbeddingMarkdown, NewTask, PgTaskDedupService, TaskDedupError, TaskDuplicate,
-    TaskSimilarityResult,
-};
+use {lexical_client::parse_markdown::EmbeddingMarkdown, task_dedup_core::models::NewTask, task_dedup_outbound::PgTaskDedupService, task_dedup_core::models::TaskDedupError, task_dedup_core::models::TaskDuplicate, task_dedup_core::models::TaskSimilarityResult};
 use uuid::Uuid;
 
 use super::{DocumentRouterState, Params};

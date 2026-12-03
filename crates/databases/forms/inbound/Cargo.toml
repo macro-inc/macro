@@ -14,15 +14,10 @@ ai_tools = [
   "forms_core/ai_tools",
 ]
 entity_mutation = ["ports", "forms_core/entity_mutation"]
-inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:utoipa", "databases/ports", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "forms_core/inbound"]
+inbound = ["dep:axum", "dep:macro_authorization_core", "dep:macro_authorization_inbound", "dep:utoipa", "databases_core/ports", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "forms_core/inbound"]
 gateway = ["dep:anyhow", "outbound", "forms_core/gateway"]
 outbound = ["ports", "forms_core/outbound"]
-ports = [
-  "forms_types/schema",
-  "databases_types/schema",
-  "databases/ports",
-  "forms_core/ports",
-]
+ports = ["forms_types/schema", "databases_types/schema", "databases_core/ports", "forms_core/ports"]
 static_files = ["dep:anyhow", "outbound", "forms_core/static_files"]
 postgres = ["outbound", "forms_core/postgres"]
 
@@ -33,7 +28,6 @@ anyhow = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bot_id = { workspace = true }
-databases = { workspace = true, features = ["ports"] }
 databases_types = { workspace = true, features = ["schema"] }
 entity_kind = { workspace = true }
 forms_core = { workspace = true, default-features = false, features = ["ports"] }
@@ -49,6 +43,7 @@ entity_access_core = {workspace = true, features = ["ports"], default-features =
 entity_access_inbound = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false, optional = true}
 macro_authorization_inbound = {workspace = true, default-features = false, optional = true}
+databases_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }

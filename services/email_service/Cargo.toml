@@ -98,7 +98,6 @@ sfs_delete = []
 [dependencies]
 agent_credentials = { workspace = true, features = ["postgres"] }
 agent_harness_service_url = { workspace = true }
-agent_mailbox = { workspace = true, features = ["inbound", "outbound"] }
 anyhow = { workspace = true }
 authentication_service_client = { workspace = true }
 computer_wake_client = { workspace = true }
@@ -236,6 +235,9 @@ contacts_core = {workspace = true}
 contacts_outbound = {workspace = true}
 system_properties_core = {workspace = true, default-features = false}
 system_properties_outbound = {workspace = true, default-features = false}
+agent_mailbox_core = {workspace = true, features = ["wire"], default-features = false}
+agent_mailbox_inbound = {workspace = true, default-features = false}
+agent_mailbox_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 opentelemetry = { workspace = true, features = ["trace"] }

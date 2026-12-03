@@ -14,8 +14,8 @@ use axum::{
     routing::{delete, get, post},
 };
 use {entity_access_core::models::AdminTeamRole, entity_access_core::models::MemberTeamRole, entity_access_core::ports::EntityAccessService, entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2};
-use hosted_runtimes::domain::models::PurchaseRefusalCode;
-use hosted_runtimes::domain::{agent::AgentEnrollmentError, enrollment::EnrollmentGeneration};
+use hosted_runtimes_core::models::PurchaseRefusalCode;
+use {hosted_runtimes_core::agent::AgentEnrollmentError, hosted_runtimes_core::enrollment::EnrollmentGeneration};
 use {macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;

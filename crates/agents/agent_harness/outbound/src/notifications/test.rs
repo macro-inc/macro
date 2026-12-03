@@ -1,10 +1,8 @@
 use std::sync::{Arc, Mutex};
 
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::events::{
-    AgentSessionLifecycleEvent, SessionIdentity, SessionSettledMetadata, TurnSummary,
-};
-use agent_session::domain::model::{AgentSessionId, TurnId};
+use agent_runtime_protocol_core::action::AgentActionId;
+use {agent_session_core::events::AgentSessionLifecycleEvent, agent_session_core::events::SessionIdentity, agent_session_core::events::SessionSettledMetadata, agent_session_core::events::TurnSummary};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::TurnId};
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -58,7 +56,7 @@ fn settled() -> AgentSessionLifecycleEvent {
             owner_id: owner(),
             origin: None,
             audience: vec![owner()],
-            source: agent_session::domain::model::SessionSource::User,
+            source: agent_session_core::model::SessionSource::User,
         },
         last_turn: Some(TurnSummary {
             turn: TurnId(0),

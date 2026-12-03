@@ -5,13 +5,12 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["hosted_runtimes/schema", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "team_agents_core/inbound"]
+inbound = ["hosted_runtimes_core/schema", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "team_agents_core/inbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 axum = { workspace = true }
 chrono = { workspace = true }
-hosted_runtimes = { workspace = true, features = ["ports", "schema"] }
 macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
 serde = { workspace = true }
@@ -24,6 +23,7 @@ entity_access_core = {workspace = true, features = ["inbound", "ports"], default
 entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
+hosted_runtimes_core = {workspace = true, features = ["ports", "schema"], default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }

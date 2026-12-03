@@ -7,11 +7,9 @@
 
 use std::time::Duration;
 
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::model::{AgentSession, SessionSource};
-use agent_session::domain::ports::{
-    AgentSessionRepo, ExternalSessionRequester, RequestedExternalSession,
-};
+use agent_session_core::error::AgentSessionError;
+use {agent_session_core::model::AgentSession, agent_session_core::model::SessionSource};
+use {agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::ExternalSessionRequester, agent_session_core::ports::RequestedExternalSession};
 use {agent_trigger_core::broker_events::AgentSessionMacroEvent, agent_trigger_core::broker_events::AgentSessionRequestedEvent};
 use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use macro_event_broker_core::MacroEventBroker;
@@ -50,7 +48,7 @@ where
     async fn request(
         &self,
         request: RequestedExternalSession,
-    ) -> agent_session::domain::error::Result<AgentSession> {
+    ) -> agent_session_core::error::Result<AgentSession> {
         let session_id = request.session_id;
         // A caller-named id that already holds a session is taken, whoever's
         // it is: answering with it would hand a retry or a racing create a

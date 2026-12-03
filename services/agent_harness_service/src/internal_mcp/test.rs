@@ -124,18 +124,7 @@ fn tool_schema_accepts_only_a_url() {
     );
 }
 
-use agent_session::{
-    domain::{
-        model::{AgentSessionId, SessionStatus},
-        ports::{AgentSessionLogRepo, AgentSessionRepo},
-        pull_request::SessionPullRequestService,
-        session_task::{
-            LinkedTask, PullRequestState, SessionTaskError, SessionTasks, TaskPullRequest,
-            TaskPullRequests,
-        },
-    },
-    testing::{InMemoryAgentSessionRepo, RecordingRealtime, test_agent_session},
-};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::SessionStatus, agent_session_core::ports::AgentSessionLogRepo, agent_session_core::ports::AgentSessionRepo, agent_session_core::pull_request::SessionPullRequestService, agent_session_core::session_task::LinkedTask, agent_session_core::session_task::PullRequestState, agent_session_core::session_task::SessionTaskError, agent_session_core::session_task::SessionTasks, agent_session_core::session_task::TaskPullRequest, agent_session_core::session_task::TaskPullRequests, agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::RecordingRealtime, agent_session_core::testing::test_agent_session};
 use axum::{
     body::{Body, to_bytes},
     http::Request,

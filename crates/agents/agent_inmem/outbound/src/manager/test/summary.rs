@@ -113,7 +113,7 @@ async fn a_restarted_manager_reads_a_summary_in_place_of_the_turns_it_covered() 
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
             origin: trigger_context::TriggerOrigin::Unknown,
-            purpose: agent_session::domain::model::SessionPurpose::Standalone,
+            purpose: agent_session_core::model::SessionPurpose::Standalone,
             repo_branch: None,
             id,
             owner_id: Owner::User(owner()),
@@ -124,7 +124,7 @@ async fn a_restarted_manager_reads_a_summary_in_place_of_the_turns_it_covered() 
             harness: "macro-inmem".to_owned(),
             repo_url: None,
             workspace: "/workspace".to_owned(),
-            sandbox_size: agent_session::domain::model::SandboxSize::Default,
+            sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: None,
             mcp_servers: Default::default(),
             egress_token_hash: None,

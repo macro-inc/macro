@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use activity_core::ActivityRecord;
 use {agent_correlation_core::CorrelationRepository as _, agent_correlation_outbound::PgCorrelationRepository};
-use agent_session::domain::model::{AgentSessionId, StoredAgentSessionLog};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::StoredAgentSessionLog};
 use agent_session_realtime_core::ports::AgentSessionLogSubscriptionService;
 use uuid::Uuid;
 

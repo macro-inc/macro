@@ -6,7 +6,7 @@ use std::sync::{
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use opentelemetry::trace::{TraceContextExt as _, TraceId};
 use serde::Serialize;
 use tokio::sync::{mpsc, oneshot};

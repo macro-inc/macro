@@ -19,7 +19,7 @@ use {agent_harness_core::testing::helpers::containers::ContainerMock, agent_harn
 use agent_harness_core::testing::helpers::egress::EgressProvisionerMock;
 use agent_harness_core::testing::helpers::notifier::NotifierMock;
 use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
-use agent_session::testing::RecordingLifecyclePublisher;
+use agent_session_core::testing::RecordingLifecyclePublisher;
 use agent_session_core::error::AgentSessionError;
 use agent_session_core::events::AgentSessionLifecycleEvent;
 use agent_session_core::model::{AgentSessionId, ReplicaId};

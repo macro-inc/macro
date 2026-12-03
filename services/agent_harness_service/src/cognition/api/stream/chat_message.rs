@@ -41,7 +41,7 @@ use permissions_types::share_permission::access_level::AccessLevel;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::sync::Arc;
-use stream::domain::{StreamId, StreamRepoExt};
+use {stream_core::StreamId, stream_core::StreamRepoExt};
 use utoipa::ToSchema;
 
 /// Raw Bearer token extracted from the Authorization header.

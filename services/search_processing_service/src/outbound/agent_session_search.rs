@@ -1,7 +1,7 @@
 //! OpenSearch adapter for the agent-session indexing domain port.
 
-use agent_fold::domain::model::Author;
-use agent_session::domain::{model::AgentSessionId, search::indexing::SearchSnapshot};
+use agent_fold_core::model::Author;
+use {agent_session_core::model::AgentSessionId, agent_session_core::search::indexing::SearchSnapshot};
 use mention_utils::parse::{ParsedXmlText, PlainTextFormatter, XmlFormatter};
 use opensearch_client::{
     OpensearchClient,

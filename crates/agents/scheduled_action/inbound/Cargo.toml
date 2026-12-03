@@ -9,11 +9,9 @@ local_auth = []
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_session = { workspace = true, features = ["admission"] }
 anyhow = { workspace = true }
 axum = { workspace = true }
 chrono-tz = { workspace = true }
-documents = { workspace = true, features = ["outbound", "ports"] }
 entity_kind = { workspace = true }
 kafka_util = { workspace = true }
 macro_user_id = { workspace = true }
@@ -49,6 +47,8 @@ macro_event_broker_outbound = {workspace = true, features = ["outbound"], defaul
 messages_outbound = {workspace = true, features = ["broker", "outbound", "ports"], default-features = false}
 properties_core = {workspace = true, default-features = false}
 suggestions_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, features = ["admission"], default-features = false}
+documents_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
 
 [dev-dependencies]
 scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }

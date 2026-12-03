@@ -3,7 +3,7 @@ use crm_core::import_requests::{ImportMark, ImportRecordKind, ImportRequest};
 use crm_core::pipelines::{
     CreatePipeline, ImportRefusal, PipelineCreated, PipelineRepo, import_blueprint,
 };
-use databases::outbound::pg_cell_store::PgCellStore;
+use databases_outbound::pg_cell_store::PgCellStore;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use properties_outbound::properties_pg_repo::PropertiesPgRepo;

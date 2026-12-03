@@ -1,5 +1,5 @@
 //! The operator's entrypoint for moving a Macro computer to another host
-//! (`hosted_runtimes::domain::moves`) and retrying one that gave up:
+//! (`hosted_runtimes_core::moves`) and retrying one that gave up:
 //! internal callers only (the internal API key), for an on-call operator or
 //! a host-draining script.
 //!
@@ -19,10 +19,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{DateTime, Utc};
-use hosted_runtimes::domain::ids::{ComputerId, HostId};
-use hosted_runtimes::domain::models::ComputerStatus;
-use hosted_runtimes::domain::moves::{ComputerMove, MoveStage};
-use hosted_runtimes::domain::service::ComputerError;
+use {hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::HostId};
+use hosted_runtimes_core::models::ComputerStatus;
+use {hosted_runtimes_core::moves::ComputerMove, hosted_runtimes_core::moves::MoveStage};
+use hosted_runtimes_core::service::ComputerError;
 use {macro_authorization_inbound::InternalOnly, macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use serde::{Deserialize, Serialize};
 

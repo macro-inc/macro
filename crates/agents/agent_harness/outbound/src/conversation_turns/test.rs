@@ -1,12 +1,12 @@
 use super::*;
-use agent_fold::domain::model::TurnId;
+use agent_fold_core::model::TurnId;
 use agent_harness_core::conversations::{
     AgentConversations, AgentConversationsService, ConversationError,
 };
 use agent_harness_core::model::{
     AgentKind, AgentRuntimeConfig, AnnounceOrigin, MentionOrigin, ReplyPlacement,
 };
-use agent_session::domain::agent_conversation::{AgentConversation, AgentConversationRepo};
+use {agent_session_core::agent_conversation::AgentConversation, agent_session_core::agent_conversation::AgentConversationRepo};
 use {bots_core::ports::AgentDmEligibility, bots_core::ports::BotError, bots_core::ports::MockBotRepo};
 use channels_core::agent_dm::AgentDmRepo;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
@@ -70,7 +70,7 @@ async fn setup(pool: PgPool) -> (PgConversationTurnStore, AgentSessionId, Uuid, 
             model: "test".to_owned(),
             harness: "macro-inmem".to_owned(),
             instructions: "Keep decisions".to_owned(),
-            mcp_servers: agent_session::domain::model::AgentMcpServers::OwnerConnections,
+            mcp_servers: agent_session_core::model::AgentMcpServers::OwnerConnections,
         },
         origin: agent_harness_core::model::SessionOrigin::Mention(MentionOrigin {
             trigger_origin: trigger_context::TriggerOrigin::Unknown,

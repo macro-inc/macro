@@ -3,7 +3,7 @@
 use {ai_billing_core::EntitlementSource, ai_billing_core::SubscriptionScope};
 use billing::BillingInterval;
 use chrono::{DateTime, Utc};
-use hosted_runtimes::domain::rollout::ComputerRollout;
+use hosted_runtimes_core::rollout::ComputerRollout;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use teams_core::model::ScheduledSeatPlan;
 

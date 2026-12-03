@@ -7,7 +7,7 @@ mod test;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use agent_session::domain::error::{AgentSessionError, Result};
+use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
 use {call_core::models::CallRecordPreview, call_core::ports::CallRepository};
 use {channels_core::models::ChannelType as StoredChannelType, channels_core::ports::ChannelRepo};
 use document_storage_service_client::DocumentStorageServiceClient;

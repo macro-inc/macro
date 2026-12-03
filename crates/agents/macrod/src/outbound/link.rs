@@ -1,11 +1,8 @@
 //! The dial-out link to the harness service's runtime gateway.
 
-use agent_runtime_protocol::domain::connection::RuntimeChannel;
-use agent_runtime_protocol::domain::schema::v0::{
-    ACCEPTS_AGENTS_CHANGED, ACCEPTS_APPLY_AGENT, ACCEPTS_BROWSER_NETWORK_KEY,
-    RUNTIME_ACCEPTS_HEADER,
-};
-use agent_runtime_protocol::outbound::websocket::connect_runtime;
+use agent_runtime_protocol_core::connection::RuntimeChannel;
+use {agent_runtime_protocol_core::schema::v0::ACCEPTS_AGENTS_CHANGED, agent_runtime_protocol_core::schema::v0::ACCEPTS_APPLY_AGENT, agent_runtime_protocol_core::schema::v0::ACCEPTS_BROWSER_NETWORK_KEY, agent_runtime_protocol_core::schema::v0::RUNTIME_ACCEPTS_HEADER};
+use agent_runtime_protocol_outbound::websocket::connect_runtime;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 /// Present on an image that installs the browser network's key apart from

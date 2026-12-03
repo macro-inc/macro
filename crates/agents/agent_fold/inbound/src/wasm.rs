@@ -22,7 +22,7 @@ use agent_fold_core::ingestion::LogCursor;
 use agent_fold_core::log::{AgentSessionId, AgentSessionLog, Message};
 use agent_fold_core::model::{FoldEvent, SessionMetadata, coalesce};
 use agent_fold_core::speculation::{FoldInput, Speculation, SpeculativeFold};
-use agent_runtime_protocol::domain::action::{AgentAction, AgentActionId};
+use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;

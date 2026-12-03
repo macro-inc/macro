@@ -7,9 +7,9 @@
 
 use std::sync::Arc;
 
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::model::AgentSessionId;
-use agent_session::inbound::axum_router::AgentSessionApiError;
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_session_core::model::AgentSessionId;
+use agent_session_inbound::axum_router::AgentSessionApiError;
 use axum::Router;
 use axum::extract::{FromRef, Json, Path, State};
 use axum::http::StatusCode;

@@ -10,10 +10,10 @@ use std::sync::atomic::AtomicBool;
 
 use agent_api_keys_core::SessionFunding;
 use agent_client_protocol::schema::v1::SessionId;
-use agent_runtime_protocol::domain::channel::Channel;
-use agent_runtime_protocol::domain::connection::{RuntimeConnection, ServerChannel};
-use agent_runtime_protocol::domain::schema::v0::SystemEvent;
-use agent_session::domain::model::AgentSessionId;
+use agent_runtime_protocol_core::channel::Channel;
+use {agent_runtime_protocol_core::connection::RuntimeConnection, agent_runtime_protocol_core::connection::ServerChannel};
+use agent_runtime_protocol_core::schema::v0::SystemEvent;
+use agent_session_core::model::AgentSessionId;
 use ai_chat_core::models::current_model;
 use dashmap::DashMap;
 use model_owner::Owner;
@@ -40,7 +40,7 @@ pub struct SessionFacts {
     pub owner: Owner,
     /// Whether the session's turns are billed to its owner, stamped on the
     /// session row by whoever opened it.
-    pub billing: agent_session::domain::model::SessionBilling,
+    pub billing: agent_session_core::model::SessionBilling,
     /// How the session's replies reach their reader.
     pub delivery: ReplyDelivery,
     /// Model id stamped on the session row.
@@ -136,7 +136,7 @@ impl InMemAgentManager {
     async fn rebuild(
         &self,
         facts: &SessionFacts,
-    ) -> agent_session::domain::error::Result<SessionState> {
+    ) -> agent_session_core::error::Result<SessionState> {
         let frames = self.frames.frames(facts.id).await?;
         // Any model may have been Gemini for some turn: Auto picks per turn.
         let replays = if let Some(store) = self.gemini_replays.as_ref() {
@@ -206,7 +206,7 @@ impl InMemAgentManager {
         &self,
         facts: SessionFacts,
         session_token: Option<String>,
-    ) -> agent_session::domain::error::Result<ServerChannel> {
+    ) -> agent_session_core::error::Result<ServerChannel> {
         if !self.store.contains_key(&facts.id) {
             // Loaded before taking the entry so the read never blocks the
             // map; `or_insert_with` still wins any race to create it.
@@ -278,7 +278,7 @@ impl InMemAgentManager {
     pub async fn rebuilds_identically(
         &self,
         facts: &SessionFacts,
-    ) -> agent_session::domain::error::Result<bool> {
+    ) -> agent_session_core::error::Result<bool> {
         match self.store.get(&facts.id) {
             None => return Ok(true),
             Some(live) => {
@@ -321,7 +321,7 @@ impl InMemAgentManager {
 /// The state a cold attach builds for `facts` from its logged `frames`.
 fn rebuilt_state(
     facts: &SessionFacts,
-    frames: Vec<agent_session::domain::model::Message>,
+    frames: Vec<agent_session_core::model::Message>,
     replays: std::collections::HashMap<
         agent_client_protocol::schema::v1::RequestId,
         agent_loop::GeminiReplay,

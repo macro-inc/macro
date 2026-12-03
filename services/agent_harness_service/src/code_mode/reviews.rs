@@ -1,11 +1,7 @@
 //! Compose persistent reviews with existing tool actions and the session queue.
-use agent_code_mode::domain::{CodeModeError, reviews::*};
-use agent_runtime_protocol::domain::review::ReviewUpdatedNotification;
-use agent_session::domain::{
-    model::AgentSessionId,
-    ports::{AgentSessionNotificationRecipient, AgentSessionRepo},
-    service::AgentSessionService,
-};
+use {agent_code_mode_core::CodeModeError, agent_code_mode_core::reviews::*};
+use agent_runtime_protocol_core::review::ReviewUpdatedNotification;
+use {agent_session_core::model::AgentSessionId, agent_session_core::ports::AgentSessionNotificationRecipient, agent_session_core::ports::AgentSessionRepo, agent_session_core::service::AgentSessionService};
 use ai_toolset::RequestContext;
 use async_trait::async_trait;
 use {import_core::models::NotionImportReport, import_core::models::NotionWriteChoices, import_core::models::RunStatus};
@@ -290,9 +286,9 @@ where
         self.harness.present_tool(
             record.session_id,
             owner.clone(),
-            agent_session::domain::model::SessionToolPresentation {
+            agent_session_core::model::SessionToolPresentation {
                 tool_call_id: format!("review_{}", record.id.0),
-                title: agent_session::domain::model::PRESENT_REVIEW_TITLE.into(),
+                title: agent_session_core::model::PRESENT_REVIEW_TITLE.into(),
                 raw_input: serde_json::json!({"reviewId": record.id, "kind": record.kind(), "title": record.title}),
                 raw_output: serde_json::json!({"reviewId": record.id, "message": "Presented to the user"}),
             },
@@ -324,16 +320,16 @@ where
     async fn present_view(
         &self,
         owner: &MacroUserIdStr<'static>,
-        session: agent_session::domain::model::AgentSessionId,
+        session: agent_session_core::model::AgentSessionId,
         view: &PresentedView,
     ) -> Result<(), CodeModeError> {
         self.harness
             .present_tool(
                 session,
                 owner.clone(),
-                agent_session::domain::model::SessionToolPresentation {
+                agent_session_core::model::SessionToolPresentation {
                     tool_call_id: format!("view_{}", view.id),
-                    title: agent_session::domain::model::PRESENT_VIEW_TITLE.into(),
+                    title: agent_session_core::model::PRESENT_VIEW_TITLE.into(),
                     raw_input: serde_json::json!({"view": view.view}),
                     // Readers render the decoded view from the result, as
                     // they do a DisplayResults result.

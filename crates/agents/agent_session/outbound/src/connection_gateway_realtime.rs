@@ -92,7 +92,7 @@ pub const AGENT_SESSION_CHANGES: &str = "agent_session_changes";
 pub struct AgentSessionLogEvent {
     /// The authoritative activity projection after the flushed frames.
     #[serde(rename = "turnState")]
-    pub turn_state: Option<agent_fold::domain::model::TurnState>,
+    pub turn_state: Option<agent_fold_core::model::TurnState>,
     /// The session the frames belong to, and half of the composite id their
     /// folded messages are keyed by.
     #[serde(rename = "agentSessionId")]

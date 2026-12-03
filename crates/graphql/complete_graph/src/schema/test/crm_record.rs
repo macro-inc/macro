@@ -1,8 +1,5 @@
 use {::crm_core::auth::CrmTeamReceipt, ::crm_core::pipelines::*};
-use databases::domain::{
-    models::{AppliedOps, OpBatch, RowId, TableDetail},
-    storage::{StorageRow, StorageRows, StorageRowsQuery},
-};
+use {databases_core::models::AppliedOps, databases_core::models::OpBatch, databases_core::models::RowId, databases_core::models::TableDetail, databases_core::storage::StorageRow, databases_core::storage::StorageRows, databases_core::storage::StorageRowsQuery};
 use {entity_access_core::models::EditAccessLevel, entity_access_core::models::MemberTeamRole, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
 use permissions_types::share_permission::{SharePermissionV2, UpdateSharePermissionRequestV2};
 use soup_types::crm_company::SoupCrmCompany;
@@ -83,8 +80,8 @@ impl PipelineService for RecordingPipelines {
     async fn view_positions(
         &self,
         _: EntityAccessReceipt<ViewAccessLevel>,
-        _: databases::domain::models::ViewId,
-    ) -> Result<Vec<databases::domain::models::CardPosition>, PipelineError> {
+        _: databases_core::models::ViewId,
+    ) -> Result<Vec<databases_core::models::CardPosition>, PipelineError> {
         unimplemented!()
     }
     async fn create(

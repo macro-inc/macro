@@ -3,9 +3,7 @@
 //! cancelled, whatever the write's job does or whether it ever started.
 
 use super::*;
-use agent_session::domain::notifications::{
-    NotificationFuture, NotificationWriter, PendingNotification,
-};
+use {agent_session_core::notifications::NotificationFuture, agent_session_core::notifications::NotificationWriter, agent_session_core::notifications::PendingNotification};
 
 /// Every notification the ledger produces, in order.
 #[derive(Default)]

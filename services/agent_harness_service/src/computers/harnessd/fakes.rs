@@ -10,7 +10,7 @@ use harnessd_protocol::{Request, Response};
 use harnesses_core::account_logins::AccountLoginChange;
 use {harnesses_core::ports::MockComputerTeamAgents, harnesses_core::ports::MockHarnessRepo};
 use harnesses_core::service::HarnessServiceImpl;
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 
 use super::{ComputerLock, ComputerLocks, HarnessdError, HarnessdTransport};
 

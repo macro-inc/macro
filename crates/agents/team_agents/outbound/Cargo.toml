@@ -5,13 +5,12 @@ publish = false
 version = "0.1.0"
 
 [features]
-inbound = ["hosted_runtimes/schema", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "team_agents_core/inbound"]
-outbound = ["agent_git/client", "team_agents_core/outbound"]
+inbound = ["hosted_runtimes_core/schema", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "team_agents_core/inbound"]
+outbound = ["agent_git_core/client", "agent_git_outbound/client", "team_agents_core/outbound"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_credentials = { workspace = true }
-agent_git = { workspace = true, features = ["client"] }
 agent_git_service_url = { workspace = true }
 agent_harness_egress_url = { workspace = true }
 agent_harness_service_url = { workspace = true }
@@ -24,7 +23,6 @@ connection_gateway_websocket_url = { workspace = true }
 document_cognition_service_url = { workspace = true }
 document_storage_service_url = { workspace = true }
 entity_kind = { workspace = true }
-hosted_runtimes = { workspace = true, features = ["ports"] }
 macro_env = { workspace = true }
 macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
@@ -54,6 +52,9 @@ stripe_sdk_types = {workspace = true}
 teams_core = {workspace = true, features = ["ports"], default-features = false}
 user_api_key_core = {workspace = true, features = ["ports"], default-features = false}
 user_api_key_outbound = {workspace = true, default-features = false}
+agent_git_core = {workspace = true, features = ["client"], default-features = false}
+agent_git_outbound = {workspace = true, features = ["client"], default-features = false}
+hosted_runtimes_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 axum = { workspace = true }

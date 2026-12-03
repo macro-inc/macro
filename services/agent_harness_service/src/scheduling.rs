@@ -222,11 +222,11 @@ struct StoredAgentSessions<Stored>(Stored);
 #[async_trait::async_trait]
 impl<Stored> suggestion_generation_core::ports::StoredSessions for StoredAgentSessions<Stored>
 where
-    Stored: agent_session::domain::ports::AgentSessionRepo,
+    Stored: agent_session_core::ports::AgentSessionRepo,
 {
     async fn exists(
         &self,
-        session: agent_session::domain::model::AgentSessionId,
+        session: agent_session_core::model::AgentSessionId,
     ) -> Result<bool, rootcause::Report> {
         self.0
             .find(session)
@@ -250,12 +250,12 @@ struct SuggestionRunSessions<Stored> {
 impl<Stored> SuggestionRunSessions<Stored> {
     fn action(
         run: &suggestions_core::model::StoredRun,
-    ) -> agent_session::domain::routines::RoutineSessionAction {
-        agent_session::domain::routines::RoutineSessionAction {
+    ) -> agent_session_core::routines::RoutineSessionAction {
+        agent_session_core::routines::RoutineSessionAction {
             owner: run.user.clone(),
             bot_id: bot_id::BotId::new_from_uuid(run.agent),
-            session_id: agent_session::domain::model::AgentSessionId::new_from_uuid(run.session),
-            action_id: agent_runtime_protocol::domain::action::AgentActionId::from_uuid(run.action),
+            session_id: agent_session_core::model::AgentSessionId::new_from_uuid(run.session),
+            action_id: agent_runtime_protocol_core::action::AgentActionId::from_uuid(run.action),
         }
     }
 }
@@ -263,17 +263,14 @@ impl<Stored> SuggestionRunSessions<Stored> {
 #[async_trait::async_trait]
 impl<Stored> suggestions_core::ports::RunSessions for SuggestionRunSessions<Stored>
 where
-    Stored: agent_session::domain::ports::AgentSessionRepo,
+    Stored: agent_session_core::ports::AgentSessionRepo,
 {
     async fn start(
         &self,
         run: &suggestions_core::model::StoredRun,
         prompt: &str,
     ) -> Result<(), suggestions_core::model::RunStartError> {
-        use agent_session::domain::routines::{
-            PrepareRoutineSession, PromptRoutineSession, RoutineSessionError, RoutineSessions as _,
-            ValidateRoutineSession,
-        };
+        use {agent_session_core::routines::PrepareRoutineSession, agent_session_core::routines::PromptRoutineSession, agent_session_core::routines::RoutineSessionError, agent_session_core::routines::RoutineSessions as _, agent_session_core::routines::ValidateRoutineSession};
         use suggestions_core::model::RunStartError;
         let action = Self::action(run);
         self.sessions
@@ -286,12 +283,12 @@ where
                 },
                 session_id: action.session_id,
                 // The person's own session, hidden: the suggestion's card shows it.
-                source: agent_session::domain::model::SessionSource::User,
-                visibility: agent_session::domain::model::SessionVisibility::Hidden,
+                source: agent_session_core::model::SessionSource::User,
+                visibility: agent_session_core::model::SessionVisibility::Hidden,
                 origin: trigger_context::TriggerOrigin::Requested {
                     by: action.owner.clone(),
                 },
-                billing: agent_session::domain::model::SessionBilling::Billable,
+                billing: agent_session_core::model::SessionBilling::Billable,
                 instructions: None,
             })
             .await
@@ -328,16 +325,14 @@ where
         suggestions_core::model::SessionState,
         suggestions_core::model::SessionReadError,
     > {
-        use agent_session::domain::routines::{
-            RoutineActionStatus, RoutinePendingReason, RoutineSessions as _,
-        };
+        use {agent_session_core::routines::RoutineActionStatus, agent_session_core::routines::RoutinePendingReason, agent_session_core::routines::RoutineSessions as _};
         use {suggestions_core::model::SessionReadError, suggestions_core::model::SessionState};
         let status = match self.sessions.status(Self::action(run)).await {
             Ok(status) => status,
             // A failed read says nothing about whether the session exists:
             // only the stored sessions do.
             Err(error) => {
-                let id = agent_session::domain::model::AgentSessionId::new_from_uuid(run.session);
+                let id = agent_session_core::model::AgentSessionId::new_from_uuid(run.session);
                 return Err(match self.stored.find(id).await {
                     Ok(None) => SessionReadError::Missing,
                     Ok(Some(_)) => SessionReadError::Unreadable(rootcause::report!("{error:?}")),
@@ -370,7 +365,7 @@ where
         &self,
         run: &suggestions_core::model::StoredRun,
     ) -> Result<(), rootcause::Report> {
-        use agent_session::domain::routines::RoutineSessions as _;
+        use agent_session_core::routines::RoutineSessions as _;
         self.sessions
             .cancel(Self::action(run))
             .await
@@ -381,7 +376,7 @@ where
         &self,
         run: &suggestions_core::model::StoredRun,
     ) -> Result<(), rootcause::Report> {
-        use agent_session::domain::routines::RoutineSessions as _;
+        use agent_session_core::routines::RoutineSessions as _;
         self.sessions
             .delete(Self::action(run))
             .await
@@ -463,7 +458,7 @@ impl KnownPeople for RoutinePeople {
 /// Whether an item an entity knob names is out of the trash, and a task
 /// still a task, from the domains that own each kind.
 struct RoutineLiveItems {
-    documents: documents::outbound::pg_document_repo::PgDocumentRepo<PgBotsRepo>,
+    documents: documents_outbound::pg_document_repo::PgDocumentRepo<PgBotsRepo>,
     projects: folder_outbound::pg_project_repo::PgProjectRepo<PgBotsRepo>,
     chats: ai_chat_outbound::postgres::PgChatRepo<PgBotsRepo>,
 }
@@ -471,7 +466,7 @@ struct RoutineLiveItems {
 impl LiveItems for RoutineLiveItems {
     async fn live(&self, item: &routine_program::EntityValue) -> Result<bool, rootcause::Report> {
         use ai_chat_core::ports::ChatRepo as _;
-        use documents::domain::ports::DocumentRepo as _;
+        use documents_core::ports::DocumentRepo as _;
         use folder_core::ports::ProjectRepo as _;
         use routine_program::EntityKind;
         let id = item.id.as_str();
@@ -594,7 +589,7 @@ where
             notification_outbound::user_existence_checker::DbUserExistenceChecker::new(db.clone()),
         ),
         RoutineLiveItems {
-            documents: documents::outbound::pg_document_repo::PgDocumentRepo::new(
+            documents: documents_outbound::pg_document_repo::PgDocumentRepo::new(
                 db.clone(),
                 registrar.clone(),
             ),
@@ -908,7 +903,7 @@ where
             DraftAgent {
                 bot: bot_id::MACRO_NEW_BOT_ID,
                 // Generated from the SDK at build time, so it is always there.
-                guide: agent_code_mode::domain::entity_guide("routines").unwrap_or_default(),
+                guide: agent_code_mode_core::entity_guide("routines").unwrap_or_default(),
             },
         )
         .with_session_creations(Arc::new(ActivityCreations(
@@ -999,7 +994,7 @@ where
             generations.clone(),
             routine_flags.clone(),
             RoutineBriefing {
-                guide: agent_code_mode::domain::entity_guide("routines").unwrap_or_default(),
+                guide: agent_code_mode_core::entity_guide("routines").unwrap_or_default(),
                 agent_model: ai_chat_core::models::FREE_MODEL.to_owned(),
                 conditions: conditions_enabled,
             },
@@ -1044,14 +1039,14 @@ where
                 creations: ActivityCreations(
                     activity_outbound::pg_activity_repo::PgActivityRepo::new(db.clone()),
                 ),
-                stored: agent_session::outbound::postgres::PgAgentSessionRepo::new(
+                stored: agent_session_outbound::postgres::PgAgentSessionRepo::new(
                     db.clone(),
                     registrar.clone(),
                 ),
             }),
             bot_id::MACRO_NEW_BOT_ID.as_uuid(),
         )
-        .with_sdk_reference(agent_code_mode::domain::index_digest(
+        .with_sdk_reference(agent_code_mode_core::index_digest(
             suggestions_core::prompt::SYMBOLS,
             suggestions_core::prompt::FIELDS_OF,
         ))
@@ -1085,7 +1080,7 @@ where
         .with_plans(plans)
         // A generation session that couldn't be deleted may be gone already.
         .with_stored_sessions(Arc::new(StoredAgentSessions(
-            agent_session::outbound::postgres::PgAgentSessionRepo::new(
+            agent_session_outbound::postgres::PgAgentSessionRepo::new(
                 db.clone(),
                 registrar.clone(),
             ),
@@ -1295,7 +1290,7 @@ fn event_content(
         channels_core::service::ChannelServiceImpl::new(
             channels_outbound::pg_channels_repo::PgChannelsRepo::new(db.clone()),
         ),
-        documents::outbound::pg_document_repo::PgDocumentRepo::new(db.clone(), registrar.clone()),
+        documents_outbound::pg_document_repo::PgDocumentRepo::new(db.clone(), registrar.clone()),
         properties_core::PropertiesServiceImpl::new(
             properties_outbound::properties_pg_repo::PropertiesPgRepo::new(db.clone()),
             Some(properties_outbound::permission_service::PermissionServiceImpl::new(db.clone(), access)),
@@ -1441,7 +1436,7 @@ fn start_task_dates<A: EventIngestion>(
     let sweep = FiringSweep::new(
         PgFiringRepo::new(timer.db.clone()),
         task_dates::PgCurrentTasks::new(
-            documents::outbound::pg_document_repo::PgDocumentRepo::new(
+            documents_outbound::pg_document_repo::PgDocumentRepo::new(
                 timer.db.clone(),
                 timer.registrar,
             ),

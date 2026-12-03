@@ -1,4 +1,4 @@
-use databases::domain::models::QueryDefinition;
+use databases_core::models::QueryDefinition;
 
 use super::*;
 

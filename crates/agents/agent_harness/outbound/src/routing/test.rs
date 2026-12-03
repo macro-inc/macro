@@ -1,13 +1,10 @@
 use super::*;
 use agent_harness_core::sandbox::SandboxResizeEffect;
 use agent_harness_core::testing::helpers::egress::test_egress;
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::coding_preferences::CodingPreferences;
-use agent_session::domain::error::Result as SessionResult;
-use agent_session::domain::model::{
-    AgentSession, CreateAgentSessionParams, DEFAULT_AGENT_SESSION_NAME, SandboxSize, SessionBot,
-    SessionStatus, ThreadSession,
-};
+use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use agent_session_core::coding_preferences::CodingPreferences;
+use agent_session_core::error::Result as SessionResult;
+use {agent_session_core::model::AgentSession, agent_session_core::model::CreateAgentSessionParams, agent_session_core::model::DEFAULT_AGENT_SESSION_NAME, agent_session_core::model::SandboxSize, agent_session_core::model::SessionBot, agent_session_core::model::SessionStatus, agent_session_core::model::ThreadSession};
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::{Arc, Mutex};
@@ -69,9 +66,9 @@ impl ContainerManager for TaggedManager {
     async fn spawn(
         &self,
         _command: SpawnContainer,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<TaggedTransport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<TaggedTransport>> {
         self.record("spawn");
-        Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+        Ok(agent_session_core::connection::RuntimeAttachment::solo(
             TaggedTransport,
         ))
     }
@@ -79,9 +76,9 @@ impl ContainerManager for TaggedManager {
     async fn resume(
         &self,
         _session: AgentSessionId,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<TaggedTransport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<TaggedTransport>> {
         self.record("resume");
-        Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+        Ok(agent_session_core::connection::RuntimeAttachment::solo(
             TaggedTransport,
         ))
     }
@@ -139,7 +136,7 @@ impl AgentSessionRepo for FixedBotSessions {
         &self,
         _viewer: &MacroUserIdStr<'static>,
         _ids: &[AgentSessionId],
-    ) -> SessionResult<Vec<agent_session::domain::model::SessionPreviewCandidate>> {
+    ) -> SessionResult<Vec<agent_session_core::model::SessionPreviewCandidate>> {
         unimplemented!("the router never previews sessions")
     }
 
@@ -150,8 +147,8 @@ impl AgentSessionRepo for FixedBotSessions {
     async fn billing(
         &self,
         _id: AgentSessionId,
-    ) -> SessionResult<agent_session::domain::model::SessionBilling> {
-        Ok(agent_session::domain::model::SessionBilling::default())
+    ) -> SessionResult<agent_session_core::model::SessionBilling> {
+        Ok(agent_session_core::model::SessionBilling::default())
     }
 
     async fn get(&self, id: AgentSessionId) -> SessionResult<AgentSession> {
@@ -184,8 +181,8 @@ impl AgentSessionRepo for FixedBotSessions {
             runtime_credential_stale: false,
             created_at: chrono::Utc::now(),
             modified_at: chrono::Utc::now(),
-            source: agent_session::domain::model::SessionSource::User,
-            visibility: agent_session::domain::model::SessionVisibility::Listed,
+            source: agent_session_core::model::SessionSource::User,
+            visibility: agent_session_core::model::SessionVisibility::Listed,
         })
     }
 
@@ -201,7 +198,7 @@ impl AgentSessionRepo for FixedBotSessions {
         &self,
         _owner: &MacroUserIdStr<'_>,
         _limit: std::num::NonZeroUsize,
-    ) -> SessionResult<Vec<agent_session::domain::model::AgentSession>> {
+    ) -> SessionResult<Vec<agent_session_core::model::AgentSession>> {
         unimplemented!("the router never summarizes an owner's recent sessions")
     }
 
@@ -231,8 +228,8 @@ impl AgentSessionRepo for FixedBotSessions {
     async fn set_origin(
         &self,
         _id: AgentSessionId,
-        _source: agent_session::domain::model::SessionSource,
-        _visibility: agent_session::domain::model::SessionVisibility,
+        _source: agent_session_core::model::SessionSource,
+        _visibility: agent_session_core::model::SessionVisibility,
     ) -> SessionResult<()> {
         unimplemented!("the router never records origins")
     }
@@ -256,7 +253,7 @@ impl AgentSessionRepo for FixedBotSessions {
     async fn set_turn_prompter(
         &self,
         _id: AgentSessionId,
-        _prompter: &agent_session::domain::model::TurnPrompter,
+        _prompter: &agent_session_core::model::TurnPrompter,
     ) -> SessionResult<()> {
         unimplemented!("this adapter does not dispatch turns")
     }
@@ -272,7 +269,7 @@ impl AgentSessionRepo for FixedBotSessions {
     async fn turn_prompter(
         &self,
         _id: AgentSessionId,
-    ) -> SessionResult<Option<agent_session::domain::model::TurnPrompter>> {
+    ) -> SessionResult<Option<agent_session_core::model::TurnPrompter>> {
         unimplemented!("this adapter does not dispatch turns")
     }
 
@@ -354,14 +351,14 @@ impl AgentSessionRepo for FixedBotSessions {
     async fn list_queued_actions(
         &self,
         _id: AgentSessionId,
-    ) -> SessionResult<Vec<agent_session::domain::model::StoredQueuedAction>> {
+    ) -> SessionResult<Vec<agent_session_core::model::StoredQueuedAction>> {
         unimplemented!("the router never reads the queue")
     }
 
     async fn replace_queued_actions(
         &self,
         _id: AgentSessionId,
-        _entries: &[agent_session::domain::model::StoredQueuedAction],
+        _entries: &[agent_session_core::model::StoredQueuedAction],
     ) -> SessionResult<()> {
         unimplemented!("the router never writes the queue")
     }

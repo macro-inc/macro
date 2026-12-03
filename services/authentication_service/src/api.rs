@@ -121,15 +121,15 @@ fn swagger_ui() -> Router {
 
 fn computer_router_state(
     state: &ApiContext,
-) -> hosted_runtimes::inbound::axum_router::ComputerRouterState<
-    hosted_runtimes::outbound::pg::PgComputerRepo,
+) -> hosted_runtimes_inbound::axum_router::ComputerRouterState<
+    hosted_runtimes_outbound::pg::PgComputerRepo,
     crate::outbound::paid_plan::TeamPaidPlan<crate::api::context::TeamsServiceType>,
-    hosted_runtimes::domain::service::SystemClock,
+    hosted_runtimes_core::service::SystemClock,
     crate::api::context::EntityAccessServiceType,
     crate::api::context::AuthorizationService,
-    hosted_runtimes::outbound::pg::PgComputerRepo,
+    hosted_runtimes_outbound::pg::PgComputerRepo,
 > {
-    hosted_runtimes::inbound::axum_router::ComputerRouterState {
+    hosted_runtimes_inbound::axum_router::ComputerRouterState {
         service: state.computer_service.clone(),
         entity_access_service: state.entity_access_service.clone(),
         authorization_state: state.authorization_state.clone(),
@@ -183,7 +183,7 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
                 },
             ),
         )
-        .merge(hosted_runtimes::inbound::axum_router::team_router(
+        .merge(hosted_runtimes_inbound::axum_router::team_router(
             computer_router_state(&state),
         ))
         .nest(

@@ -68,7 +68,6 @@ serde_dynamo = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
 strum = { workspace = true, features = ["derive"] }
-stream = { workspace = true }
 tokio = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }
 tower = { workspace = true }
@@ -94,6 +93,8 @@ last_online_tracker_outbound = {workspace = true, default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
 macro_authorization_outbound = {workspace = true, features = ["axum", "outbound", "postgres"], default-features = true}
+stream_core = {workspace = true, default-features = false}
+stream_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

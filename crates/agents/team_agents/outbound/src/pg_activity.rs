@@ -9,7 +9,7 @@ use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use hosted_runtimes::domain::telemetry;
+use hosted_runtimes_core::telemetry;
 use tracing::field::Empty;
 
 use team_agents_core::activity::{

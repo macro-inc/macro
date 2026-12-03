@@ -23,7 +23,7 @@ backfill_markdown_content_location_dev *FLAGS:
     eval "$(aws configure export-credentials --format env)"
     DOCUMENT_STORAGE_BUCKET="doc-storage-dev"
     RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="dev" DATABASE_URL="$DATABASE_URL" SYNC_SERVICE_AUTH_KEY="$SYNC_SERVICE_AUTH_KEY" INTERNAL_API_SECRET_KEY="$INTERNAL_API_SECRET_KEY" DOCUMENT_STORAGE_BUCKET="$DOCUMENT_STORAGE_BUCKET" \
-        cargo run -p documents --features backfill_binary --bin backfill_markdown_content_location -- {{ FLAGS }}
+        cargo run -p documents_cli --bin backfill_markdown_content_location -- {{ FLAGS }}
 
 # Apply markdown lifecycle backfill against dev DB/sync-service.
 # Extra script flags can be passed directly after the recipe name, for example:
@@ -44,7 +44,7 @@ backfill_markdown_content_location_dev_apply *FLAGS:
     eval "$(aws configure export-credentials --format env)"
     DOCUMENT_STORAGE_BUCKET="doc-storage-dev"
     RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="dev" DATABASE_URL="$DATABASE_URL" SYNC_SERVICE_AUTH_KEY="$SYNC_SERVICE_AUTH_KEY" INTERNAL_API_SECRET_KEY="$INTERNAL_API_SECRET_KEY" DOCUMENT_STORAGE_BUCKET="$DOCUMENT_STORAGE_BUCKET" \
-        cargo run -p documents --features backfill_binary --bin backfill_markdown_content_location -- --apply {{ FLAGS }}
+        cargo run -p documents_cli --bin backfill_markdown_content_location -- --apply {{ FLAGS }}
 
 # Dry-run markdown lifecycle backfill against prod DB/sync-service.
 # Extra script flags can be passed directly after the recipe name, for example:
@@ -58,7 +58,7 @@ backfill_markdown_content_location_prod *FLAGS:
     eval "$(aws configure export-credentials --format env)"
     DOCUMENT_STORAGE_BUCKET="macro-document-storage-prod"
     RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="prod" DATABASE_URL="$DATABASE_URL" SYNC_SERVICE_AUTH_KEY="$SYNC_SERVICE_AUTH_KEY" INTERNAL_API_SECRET_KEY="$INTERNAL_API_SECRET_KEY" DOCUMENT_STORAGE_BUCKET="$DOCUMENT_STORAGE_BUCKET" \
-        cargo run -p documents --features backfill_binary --bin backfill_markdown_content_location -- {{ FLAGS }}
+        cargo run -p documents_cli --bin backfill_markdown_content_location -- {{ FLAGS }}
 
 # Apply markdown lifecycle backfill against prod DB/sync-service.
 # Extra script flags can be passed directly after the recipe name, for example:
@@ -80,7 +80,7 @@ backfill_markdown_content_location_prod_apply *FLAGS:
     eval "$(aws configure export-credentials --format env)"
     DOCUMENT_STORAGE_BUCKET="macro-document-storage-prod"
     RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="prod" DATABASE_URL="$DATABASE_URL" SYNC_SERVICE_AUTH_KEY="$SYNC_SERVICE_AUTH_KEY" INTERNAL_API_SECRET_KEY="$INTERNAL_API_SECRET_KEY" DOCUMENT_STORAGE_BUCKET="$DOCUMENT_STORAGE_BUCKET" \
-        cargo run -p documents --features backfill_binary --bin backfill_markdown_content_location -- --apply {{ FLAGS }}
+        cargo run -p documents_cli --bin backfill_markdown_content_location -- --apply {{ FLAGS }}
 
 # Dry-run the orphaned email attachment scan against the dev DB: counts only,
 # writes nothing but the state file. Pass an absolute --state-file, for example:
@@ -94,7 +94,7 @@ enqueue_orphaned_email_attachments_dev *FLAGS:
     fi
     DATABASE_URL="$(../../../tooling/scripts/rds_database_url.sh macro-db-dev macrodb-password-dev macrodb)"
     RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="dev" DATABASE_URL="$DATABASE_URL" \
-        cargo run -p documents --features backfill_binary --bin enqueue_orphaned_email_attachments -- {{ FLAGS }}
+        cargo run -p documents_cli --bin enqueue_orphaned_email_attachments -- {{ FLAGS }}
 
 # Queue dev's orphaned email attachments for the released-attachment drain,
 # which trashes the ones their owners did not adopt. For example:
@@ -111,7 +111,7 @@ enqueue_orphaned_email_attachments_dev_apply *FLAGS:
     fi
     DATABASE_URL="$(../../../tooling/scripts/rds_database_url.sh macro-db-dev macrodb-password-dev macrodb)"
     RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="dev" DATABASE_URL="$DATABASE_URL" \
-        cargo run -p documents --features backfill_binary --bin enqueue_orphaned_email_attachments -- --apply {{ FLAGS }}
+        cargo run -p documents_cli --bin enqueue_orphaned_email_attachments -- --apply {{ FLAGS }}
 
 # Dry-run the orphaned email attachment scan against the PRODUCTION primary.
 # Read-only, but it reads every property row; see AGENTS.md first. For example:
@@ -132,7 +132,7 @@ enqueue_orphaned_email_attachments_prod *FLAGS:
     fi
     DATABASE_URL="$(../../../tooling/scripts/rds_database_url.sh macro-db-prod macrodb-password-prod macrodb)"
     RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="prod" DATABASE_URL="$DATABASE_URL" \
-        cargo run -p documents --features backfill_binary --bin enqueue_orphaned_email_attachments -- {{ FLAGS }}
+        cargo run -p documents_cli --bin enqueue_orphaned_email_attachments -- {{ FLAGS }}
 
 # Queue PRODUCTION's orphaned email attachments for the drain, which moves
 # unadopted ones to the Trash. See AGENTS.md first. For example:
@@ -149,4 +149,4 @@ enqueue_orphaned_email_attachments_prod_apply *FLAGS:
     fi
     DATABASE_URL="$(../../../tooling/scripts/rds_database_url.sh macro-db-prod macrodb-password-prod macrodb)"
     RUST_LOG="${RUST_LOG:-info}" ENVIRONMENT="prod" DATABASE_URL="$DATABASE_URL" \
-        cargo run -p documents --features backfill_binary --bin enqueue_orphaned_email_attachments -- --apply {{ FLAGS }}
+        cargo run -p documents_cli --bin enqueue_orphaned_email_attachments -- --apply {{ FLAGS }}

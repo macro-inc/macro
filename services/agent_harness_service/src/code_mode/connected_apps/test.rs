@@ -24,7 +24,7 @@ fn an_upstream_rate_limit_is_a_rate_limited_connected_app() {
 }
 
 use agent_egress_core::model::McpServerListing;
-use agent_session::testing::{InMemoryAgentSessionRepo, test_agent_session};
+use {agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::test_agent_session};
 use {bots_core::models::AgentMcpServer, bots_core::models::AgentMcpServers};
 use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 

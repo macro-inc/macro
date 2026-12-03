@@ -6,7 +6,7 @@ use crate::model_providers::{MacrodModels, ModelProbeEvent};
 
 use agent_harness_core::service::ForwardedCommands;
 use {agent_harness_outbound::forward::COMMAND_CHANNEL, agent_harness_outbound::forward::RuntimeCommandRequest, agent_harness_outbound::forward::RuntimeCommandTarget};
-use agent_session::domain::model::ReplicaId;
+use agent_session_core::model::ReplicaId;
 use futures::StreamExt as _;
 use harness_id::HarnessId;
 use redis::AsyncCommands as _;
@@ -24,8 +24,8 @@ mod test;
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct DeliverAgent {
     pub(crate) deliver_agent_harness: HarnessId,
-    pub(crate) computer_id: hosted_runtimes::domain::ids::ComputerId,
-    pub(crate) generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+    pub(crate) computer_id: hosted_runtimes_core::ids::ComputerId,
+    pub(crate) generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
     /// W3C context of the operator's hand-off, so the delivery joins its trace.
     pub(crate) trace_context: std::collections::HashMap<String, String>,
 }
@@ -34,8 +34,8 @@ impl DeliverAgent {
     /// A hand-off under the current span.
     pub(crate) fn new(
         harness: HarnessId,
-        computer_id: hosted_runtimes::domain::ids::ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+        computer_id: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
     ) -> Self {
         Self {
             deliver_agent_harness: harness,
@@ -88,7 +88,7 @@ pub(crate) async fn publish_deliver_agent(
 pub(crate) type SendAgent = Arc<
     dyn Fn(
             HarnessId,
-            agent_runtime_protocol::domain::schema::v0::AgentEnvironment,
+            agent_runtime_protocol_core::schema::v0::AgentEnvironment,
             Option<String>,
         ) -> futures::future::BoxFuture<'static, bool>
         + Send
@@ -100,7 +100,7 @@ pub(crate) type SendAgent = Arc<
 /// macrod's socket.
 pub(crate) async fn deliver_agent_to_runtime(
     request: DeliverAgent,
-    agents: Arc<dyn hosted_runtimes::domain::agent::AgentEnrollmentSource>,
+    agents: Arc<dyn hosted_runtimes_core::agent::AgentEnrollmentSource>,
     issued: Arc<IssuedAgents>,
     connection_of: Arc<
         dyn Fn(HarnessId) -> Option<agent_harness_core::ports::RuntimeConnectionId>
@@ -128,7 +128,7 @@ pub(crate) async fn deliver_agent_to_runtime(
         let delivered = send(
             request.deliver_agent_harness,
             environment,
-            hosted_runtimes::domain::telemetry::traceparent(),
+            hosted_runtimes_core::telemetry::traceparent(),
         )
         .await;
         tracing::Span::current().record("delivered", delivered);
@@ -150,15 +150,15 @@ pub(crate) struct IssuedAgents(tokio::sync::Mutex<std::collections::HashMap<Enro
 
 /// One creation of a computer's guest.
 type Enrollment = (
-    hosted_runtimes::domain::ids::ComputerId,
-    hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+    hosted_runtimes_core::ids::ComputerId,
+    hosted_runtimes_core::enrollment::EnrollmentGeneration,
 );
 
 /// When and on which dial an environment was issued, and the environment.
 type Issued = (
     std::time::Instant,
     agent_harness_core::ports::RuntimeConnectionId,
-    agent_runtime_protocol::domain::schema::v0::AgentEnvironment,
+    agent_runtime_protocol_core::schema::v0::AgentEnvironment,
 );
 
 impl IssuedAgents {
@@ -168,11 +168,11 @@ impl IssuedAgents {
     /// `issue`, so hand-offs racing for one enrollment issue once.
     async fn get_or_issue(
         &self,
-        computer_id: hosted_runtimes::domain::ids::ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+        computer_id: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
         connection: agent_harness_core::ports::RuntimeConnectionId,
-        agents: &dyn hosted_runtimes::domain::agent::AgentEnrollmentSource,
-    ) -> Option<agent_runtime_protocol::domain::schema::v0::AgentEnvironment> {
+        agents: &dyn hosted_runtimes_core::agent::AgentEnrollmentSource,
+    ) -> Option<agent_runtime_protocol_core::schema::v0::AgentEnvironment> {
         let mut issued = self.0.lock().await;
         issued.retain(|_, (at, _, _)| at.elapsed() < ISSUED_AGENT_KEPT_FOR);
         if let Some((_, kept_on, environment)) = issued.get(&(computer_id, generation))
@@ -191,7 +191,7 @@ impl IssuedAgents {
                 return None;
             }
         };
-        let mut environment = agent_runtime_protocol::domain::schema::v0::AgentEnvironment(
+        let mut environment = agent_runtime_protocol_core::schema::v0::AgentEnvironment(
             enrollment
                 .env
                 .expose()
@@ -204,7 +204,7 @@ impl IssuedAgents {
         // the agent (`RuntimeRegistry::apply_agent`).
         if let Some(key) = &enrollment.browser_network_key {
             environment.0.insert(
-                agent_runtime_protocol::domain::schema::v0::BROWSER_NETWORK_KEY_VARIABLE.to_owned(),
+                agent_runtime_protocol_core::schema::v0::BROWSER_NETWORK_KEY_VARIABLE.to_owned(),
                 key.expose().to_owned(),
             );
         }

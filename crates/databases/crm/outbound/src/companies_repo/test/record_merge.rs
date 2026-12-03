@@ -5,11 +5,9 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use databases::domain::models::Viewer;
-use databases::outbound::{
-    gateway_event_publisher::NoOpTableEventPublisher, pg_cell_store::PgCellStore,
-};
-use databases::wiring::{PgDatabasesService, build_service};
+use databases_core::models::Viewer;
+use {databases_outbound::gateway_event_publisher::NoOpTableEventPublisher, databases_outbound::pg_cell_store::PgCellStore};
+use {databases_outbound::wiring::PgDatabasesService, databases_outbound::wiring::build_service};
 use {entity_access_core::models::MemberTeamRole, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;
 use entity_kind::EntityType;

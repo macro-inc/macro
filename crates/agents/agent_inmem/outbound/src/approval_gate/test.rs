@@ -2,10 +2,10 @@ use std::sync::Mutex;
 
 use {agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApproval, agent_egress_core::approval::ToolApprovalAnswers};
 use {agent_egress_outbound::tool_approvals::InMemoryToolApprovalStore, agent_egress_outbound::tool_approvals::InProcessToolApprovalSignals};
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
-use agent_session::domain::model::TurnPrompter;
-use agent_session::testing::{InMemoryAgentSessionRepo, test_agent_session};
+use agent_runtime_protocol_core::action::AgentActionId;
+use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
+use agent_session_core::model::TurnPrompter;
+use {agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::test_agent_session};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
@@ -76,7 +76,7 @@ async fn prompted_by(rig: &Rig, user: Option<MacroUserIdStr<'static>>) {
         .set_turn_prompter(
             rig.session,
             &TurnPrompter {
-                kind: agent_session::domain::model::PrompterKind::User,
+                kind: agent_session_core::model::PrompterKind::User,
                 action_id: AgentActionId::mint(),
                 user,
                 client: None,
@@ -198,7 +198,7 @@ async fn missing_actor_and_system_requester_are_refused_without_using_owner_acce
         .set_turn_prompter(
             rig.session,
             &TurnPrompter {
-                kind: agent_session::domain::model::PrompterKind::System,
+                kind: agent_session_core::model::PrompterKind::System,
                 action_id: AgentActionId::mint(),
                 user: Some(owner()),
                 client: None,

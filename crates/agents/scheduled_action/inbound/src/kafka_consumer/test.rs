@@ -388,7 +388,7 @@ fn document_conversion_preserves_the_envelope() {
     let EventPayload::Document(payload) = event.payload else {
         panic!("expected document payload");
     };
-    let original: Event<documents::domain::events::DocumentTopicEvent> =
+    let original: Event<documents_core::events::DocumentTopicEvent> =
         serde_json::from_value(envelope("document.created")).unwrap();
     assert_eq!(event.event_id, original.event_id);
     assert_eq!(event.schema_version, original.schema_version);

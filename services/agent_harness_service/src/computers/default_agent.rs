@@ -9,7 +9,7 @@ use std::pin::Pin;
 use {bots_core::models::AgentChannelScope, bots_core::models::AgentMcpServers, bots_core::models::CreateAgentRequest};
 use {bots_core::ports::BotError, bots_core::ports::BotService, bots_core::ports::HarnessAgentDeletion, bots_core::ports::HarnessAssignments};
 use harness_id::HarnessId;
-use hosted_runtimes::domain::ports::DefaultAgent;
+use hosted_runtimes_core::ports::DefaultAgent;
 use macro_db_client::user::get_user_name::get_user_names;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;

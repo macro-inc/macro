@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use async_graphql::{Context, EmptyMutation, EmptySubscription, ID, Object, Request, Schema};
 use chrono::Utc;
 use {crm_core::pipelines::AccessiblePipeline, crm_core::pipelines::Pipeline, crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineSharing};
-use databases::domain::models::{Column, ColumnDetail, ColumnId, DatabaseId, RowId, TableId};
+use {databases_core::models::Column, databases_core::models::ColumnDetail, databases_core::models::ColumnId, databases_core::models::DatabaseId, databases_core::models::RowId, databases_core::models::TableId};
 use databases_types::position::key_between;
 use entity_access_core::models::AccessLevel;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};

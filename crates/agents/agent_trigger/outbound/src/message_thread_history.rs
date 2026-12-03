@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use agent_session::domain::error::{AgentSessionError, Result};
+use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
 use agent_trigger_core::{
     context::PeopleDirectory,
     service::{AuthorizedInvocation, ThreadHistory},

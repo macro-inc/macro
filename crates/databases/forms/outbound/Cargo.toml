@@ -8,7 +8,7 @@ version = "0.1.0"
 scheduling = ["dep:calendar_scheduling_core", "outbound", "forms_core/scheduling"]
 ai_tools = ["dep:anyhow", "ports", "forms_core/ai_tools"]
 entity_mutation = ["ports", "forms_core/entity_mutation"]
-inbound = ["databases/ports", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "forms_core/inbound"]
+inbound = ["databases_core/ports", "entity_access_core/inbound", "entity_access_core/ports", "entity_access_inbound/axum", "entity_access_inbound/inbound", "ports", "forms_core/inbound"]
 gateway = [
   "dep:anyhow",
   "dep:connection_gateway_client",
@@ -16,12 +16,7 @@ gateway = [
   "forms_core/gateway",
 ]
 outbound = ["ports", "forms_core/outbound"]
-ports = [
-  "forms_types/schema",
-  "databases_types/schema",
-  "databases/ports",
-  "forms_core/ports",
-]
+ports = ["forms_types/schema", "databases_types/schema", "databases_core/ports", "forms_core/ports"]
 static_files = [
   "dep:anyhow",
   "dep:static_file_service_client",
@@ -37,7 +32,6 @@ base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 collab_surface_core = { workspace = true, default-features = false, features = ["ports"] }
 connection_gateway_client = { workspace = true, optional = true }
-databases = { workspace = true, features = ["ports"] }
 databases_types = { workspace = true, features = ["schema"] }
 entity_access_db_utils = { workspace = true, optional = true }
 entity_kind = { workspace = true }
@@ -61,6 +55,7 @@ calendar_scheduling_core = {workspace = true, default-features = false, optional
 entity_access_core = {workspace = true, features = ["ports"], default-features = false}
 entity_access_inbound = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
+databases_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

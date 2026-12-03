@@ -11,7 +11,6 @@ chrono = { workspace = true }
 anyhow = { workspace = true }
 async-graphql = { workspace = true, features = ["dataloader"] }
 axum = { workspace = true }
-agent_session = { workspace = true }
 async-stream = { workspace = true }
 entity_mutation_core = { workspace = true }
 graphql_activity = { workspace = true }
@@ -61,6 +60,7 @@ macro_authorization_outbound = {workspace = true, features = ["axum", "outbound"
 notification_core = {workspace = true, default-features = false}
 soup_core = {workspace = true, features = ["ports"], default-features = false}
 saved_views_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 async-trait = { workspace = true }
@@ -69,12 +69,10 @@ filter_ast = { workspace = true }
 calendar_event_id = { workspace = true }
 contacts_core = { workspace = true }
 bot_id = { workspace = true }
-databases = { workspace = true, features = ["ports"] }
 macro_db_migrator = { workspace = true }
 databases_types = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-util = { workspace = true, features = ["rt"] }
-agent_runtime_protocol = { workspace = true, default-features = true }
 apollo-compiler = { workspace = true }
 chrono = { workspace = true }
 model_owner = { workspace = true }
@@ -95,3 +93,5 @@ notification_inbox_core = {workspace = true, default-features = false}
 work_feed_core = {workspace = true, default-features = false}
 calendar_events_core = {workspace = true, default-features = false}
 scheduled_action_core = {workspace = true, default-features = false}
+databases_core = {workspace = true, features = ["ports"], default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}

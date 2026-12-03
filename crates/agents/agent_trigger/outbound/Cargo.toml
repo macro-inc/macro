@@ -10,7 +10,6 @@ outbound = ["agent_trigger_core/admission", "channels_core/ports", "agent_trigge
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_loop = { workspace = true }
-agent_session = { workspace = true }
 agent_trigger_core = { workspace = true, default-features = false, features = ["admission", "outbound"] }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -39,9 +38,9 @@ project_core = {workspace = true, features = ["ports"], default-features = false
 properties_core = {workspace = true, default-features = false}
 static_file_core = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 mime = { workspace = true }

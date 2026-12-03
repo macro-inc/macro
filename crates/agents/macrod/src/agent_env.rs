@@ -51,7 +51,7 @@ pub fn stage_agent_env(
     installed: &Path,
     environment: &BTreeMap<String, String>,
 ) -> rootcause::Result<Staged> {
-    use hosted_runtimes::domain::agent::{AgentEnv, AgentEnvKey, InvalidAgentEnvKey};
+    use {hosted_runtimes_core::agent::AgentEnv, hosted_runtimes_core::agent::AgentEnvKey, hosted_runtimes_core::agent::InvalidAgentEnvKey};
 
     let inbox = path
         .parent()
@@ -89,7 +89,7 @@ pub fn stage_agent_env(
 /// stages nothing rather than failing the hand-off. Not a secret.
 pub fn stage_setup_traceparent(path: &Path, traceparent: Option<&str>) -> rootcause::Result<()> {
     let Some(traceparent) = traceparent.filter(|traceparent| {
-        hosted_runtimes::domain::telemetry::is_valid_traceparent(traceparent)
+        hosted_runtimes_core::telemetry::is_valid_traceparent(traceparent)
     }) else {
         return Ok(());
     };
@@ -106,8 +106,8 @@ pub fn stage_setup_traceparent(path: &Path, traceparent: Option<&str>) -> rootca
 /// `KEY="value"` lines, with `\` and `"` escaped as systemd expects. Names
 /// and single-line values are validated by [`AgentEnv`].
 ///
-/// [`AgentEnv`]: hosted_runtimes::domain::agent::AgentEnv
-fn env_file(env: &hosted_runtimes::domain::agent::AgentEnv) -> zeroize::Zeroizing<String> {
+/// [`AgentEnv`]: hosted_runtimes_core::agent::AgentEnv
+fn env_file(env: &hosted_runtimes_core::agent::AgentEnv) -> zeroize::Zeroizing<String> {
     let mut contents = zeroize::Zeroizing::new(String::new());
     for (key, value) in env.expose() {
         let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");

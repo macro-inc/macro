@@ -1,7 +1,7 @@
 use super::*;
-use agent_fold::domain::fold::FoldMachineImpl;
-use agent_fold::domain::log::{AgentSessionId, AgentSessionLog};
-use agent_fold::domain::ports::FoldMachine as _;
+use agent_fold_core::fold::FoldMachineImpl;
+use {agent_fold_core::log::AgentSessionId, agent_fold_core::log::AgentSessionLog};
+use agent_fold_core::ports::FoldMachine as _;
 
 #[test]
 fn advertised_commands_reach_macro_metadata_for_each_provider() {

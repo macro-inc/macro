@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use agent_runtime_protocol::domain::ports::Transport;
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::model::{AgentSessionId, SandboxSize};
+use agent_runtime_protocol_core::ports::Transport;
+use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize};
 use tracing::Instrument as _;
 
 use super::client::NamespaceClient;
@@ -103,7 +103,7 @@ impl ContainerManager for NamespaceContainerManager {
     async fn spawn(
         &self,
         command: SpawnContainer,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         let mut env = Vec::new();
         env.extend(command.egress.environment());
         let container = ContainerSpec {
@@ -120,7 +120,7 @@ impl ContainerManager for NamespaceContainerManager {
         let instance_id = instance.id.clone();
 
         match self.bring_up(instance).await {
-            Ok(container) => Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+            Ok(container) => Ok(agent_session_core::connection::RuntimeAttachment::solo(
                 container,
             )),
             Err(error) => {
@@ -149,7 +149,7 @@ impl ContainerManager for NamespaceContainerManager {
     async fn resume(
         &self,
         _session: AgentSessionId,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         todo!("resuming Namespace instances is not implemented yet")
     }
 

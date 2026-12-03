@@ -1,5 +1,5 @@
 use super::*;
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use harnesses_core::ports::HarnessRepo as _;
 use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;

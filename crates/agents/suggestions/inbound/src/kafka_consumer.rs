@@ -15,7 +15,7 @@ use std::str::FromStr as _;
 use std::time::Duration;
 
 use {channels_core::broker_events::ChannelMacroEvent, channels_core::broker_events::ChannelTopicEvent};
-use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent};
+use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent};
 use {email_core::events::EmailMacroEvent, email_core::events::EmailTopicEvent};
 use entity_kind::EntityType;
 use {folder_core::events::ProjectMacroEvent, folder_core::events::ProjectTopicEvent};

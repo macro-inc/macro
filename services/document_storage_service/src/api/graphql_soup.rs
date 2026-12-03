@@ -2,7 +2,7 @@ mod telemetry;
 
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::api::folders_query::DssFoldersQueryReader;
-use agent_session::outbound::postgres::PgAgentSessionRepo;
+use agent_session_outbound::postgres::PgAgentSessionRepo;
 use async_graphql::{Data, http::GraphiQLSource};
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::{

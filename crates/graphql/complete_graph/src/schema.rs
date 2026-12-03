@@ -7,7 +7,7 @@ use std::{collections::HashMap, marker::PhantomData, sync::Arc};
 use crate::edges::GraphqlAgentSessionLogEntry;
 use crate::realtime::{AgentSessionActivitySubscriptions, AgentSessionLogSubscriptions};
 use crate::saved_view::{GraphqlSavedView, GraphqlSavedViewPage, SavedViewMutationRoot};
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use async_graphql::{Context, ID, MergedObject, MergedSubscription, Object, Schema, Subscription};
 use axum::extract::FromRef;
 use email_core::send_attempt::EmailSendService;

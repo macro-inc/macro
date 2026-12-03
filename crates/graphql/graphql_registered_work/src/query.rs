@@ -1,4 +1,4 @@
-use agent_session::domain::work_registration::WorkRegistration;
+use agent_session_core::work_registration::WorkRegistration;
 use async_graphql::{Context, ID};
 use futures::future::join_all;
 use graphql_soup::{AgentSessionEntityLoader, SoupEntityEdges, load_soup_agent_session};

@@ -9,7 +9,6 @@ name = "agent_trigger_service"
 path = "src/main.rs"
 
 [dependencies]
-agent_session = { workspace = true, default-features = true }
 anyhow = { workspace = true }
 channels_outbound = { workspace = true, default-features = true }
 connection_gateway_client = { workspace = true }
@@ -58,3 +57,5 @@ system_properties_core = {workspace = true, default-features = false}
 system_properties_outbound = {workspace = true, default-features = false}
 static_file_outbound = {workspace = true, default-features = false}
 teams_outbound = {workspace = true, features = ["ai_billing", "outbound"], default-features = false}
+agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
+agent_session_outbound = {workspace = true, features = ["inbound", "outbound", "schema"], default-features = true}

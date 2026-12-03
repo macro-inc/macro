@@ -2,9 +2,9 @@
 
 use std::sync::{Arc, OnceLock};
 
-use agent_session::domain::model::{AgentSessionId, SessionClaim};
-use agent_session::domain::working_branch::SessionWorkingBranches;
-use cursor_cloud_agents::domain::ports::WorkingBranchReporter;
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::SessionClaim};
+use agent_session_core::working_branch::SessionWorkingBranches;
+use cursor_cloud_agents_core::ports::WorkingBranchReporter;
 use macro_user_id::user_id::MacroUserIdStr;
 
 #[cfg(test)]

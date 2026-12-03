@@ -10,7 +10,6 @@ aws-sdk-sqs = { workspace = true }
 macro_aws_config = { workspace = true }
 aws_lambda_events = { workspace = true, features = ["eventbridge"] }
 chrono = { workspace = true }
-documents = { workspace = true }
 futures = { workspace = true }
 lambda_runtime = { workspace = true }
 macro_db_client = { workspace = true, default-features = true }
@@ -33,6 +32,7 @@ crm_outbound = {workspace = true, features = ["trash_purge"], default-features =
 macro_event_broker_core = {workspace = true, default-features = false}
 macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
 folder_core = {workspace = true, default-features = false}
+documents_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

@@ -7,17 +7,8 @@ use agent_harness_core::{
     ports::ContainerManager,
     sandbox::SandboxResizeEffect,
 };
-use agent_session::domain::{
-    connection::{AttachmentActivation, RuntimeAttachment},
-    model::{AgentSessionId, SandboxSize},
-    ports::{AgentSessionRepo, ExternalSessionRepo},
-};
-use codex_cloud_agents::domain::{
-    OAuth,
-    acp_session::{SessionService, SessionStore},
-    cloud::CloudConversation,
-    runtime::RuntimeIdentity,
-};
+use {agent_session_core::connection::AttachmentActivation, agent_session_core::connection::RuntimeAttachment, agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize, agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::ExternalSessionRepo};
+use {codex_cloud_agents_core::OAuth, codex_cloud_agents_core::acp_session::SessionService, codex_cloud_agents_core::acp_session::SessionStore, codex_cloud_agents_core::cloud::CloudConversation, codex_cloud_agents_core::runtime::RuntimeIdentity};
 use codex_connection_core::ConnectionService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
@@ -27,7 +18,7 @@ pub struct CodexContainerManager<P, S, J> {
     provider: Arc<P>,
     connections: Option<Arc<dyn ConnectionService>>,
     sessions: S,
-    pull_requests: Option<Arc<dyn agent_session::domain::pull_request::SessionPullRequests>>,
+    pull_requests: Option<Arc<dyn agent_session_core::pull_request::SessionPullRequests>>,
     journal: Arc<dyn Fn(AgentSessionId) -> (J, AttachmentActivation) + Send + Sync>,
 }
 impl<P, S: Clone, J> Clone for CodexContainerManager<P, S, J> {
@@ -65,7 +56,7 @@ impl<
     /// Publish verified Codex PRs through the same session operation as other runtimes.
     pub fn with_pull_requests(
         mut self,
-        service: Arc<dyn agent_session::domain::pull_request::SessionPullRequests>,
+        service: Arc<dyn agent_session_core::pull_request::SessionPullRequests>,
     ) -> Self {
         self.pull_requests = Some(service);
         self
@@ -103,7 +94,7 @@ impl<
         let activate: AttachmentActivation = Box::new(move |ownership| {
             activate(ownership)?;
             claim.set(ownership).map_err(|_| {
-                agent_runtime_protocol::domain::ports::TransportError::Client(
+                agent_runtime_protocol_core::ports::TransportError::Client(
                     "Codex attachment already activated".into(),
                 )
                 .into()
@@ -119,7 +110,7 @@ impl<
         let (reload_tx, reload_rx) = tokio::sync::mpsc::unbounded_channel();
         tokio::spawn(async move {
             if let Err(error) =
-                codex_cloud_agents::inbound::acp::serve(service, reader, writer, Some(reload_tx))
+                codex_cloud_agents_inbound::acp::serve(service, reader, writer, Some(reload_tx))
                     .await
             {
                 tracing::warn!(%id,error=%error,"Codex ACP transport closed");

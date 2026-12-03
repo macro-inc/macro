@@ -10,20 +10,18 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 
-use agent_git::domain::migrations::service::BrainMigrationService;
-use agent_git::domain::models::{GitProcessLimits, RepoLimits};
-use agent_git::domain::service::{AgentGitAdapters, AgentGitServiceImpl};
-use agent_git::domain::template::WORKSPACE_TEMPLATE;
-use agent_git::inbound::http::migrations::{
-    BrainMigrationsRouterState, IndexAfterPush, brain_migrations_router,
-};
-use agent_git::inbound::http::{AgentGitRouterState, agent_git_router, clone_token_router};
-use agent_git::outbound::bare_repo_store::BareRepoStore;
-use agent_git::outbound::git_http_backend::{GIT_REQUEST_DEADLINE, GitHttpBackend};
-use agent_git::outbound::pg_repo_repository::PgRepoRepository;
-use agent_git::outbound::push_rate_limiter::PgPushRateLimiter;
-use agent_git::outbound::repo_directories::RepoDirectories;
-use agent_git::outbound::team_admins::TeamRepositoryAdmins;
+use agent_git_core::migrations::service::BrainMigrationService;
+use {agent_git_core::models::GitProcessLimits, agent_git_core::models::RepoLimits};
+use {agent_git_core::service::AgentGitAdapters, agent_git_core::service::AgentGitServiceImpl};
+use agent_git_core::template::WORKSPACE_TEMPLATE;
+use {agent_git_inbound::http::migrations::BrainMigrationsRouterState, agent_git_inbound::http::migrations::IndexAfterPush, agent_git_inbound::http::migrations::brain_migrations_router};
+use {agent_git_inbound::http::AgentGitRouterState, agent_git_inbound::http::agent_git_router, agent_git_inbound::http::clone_token_router};
+use agent_git_outbound::bare_repo_store::BareRepoStore;
+use {agent_git_outbound::git_http_backend::GIT_REQUEST_DEADLINE, agent_git_outbound::git_http_backend::GitHttpBackend};
+use agent_git_outbound::pg_repo_repository::PgRepoRepository;
+use agent_git_outbound::push_rate_limiter::PgPushRateLimiter;
+use agent_git_outbound::repo_directories::RepoDirectories;
+use agent_git_outbound::team_admins::TeamRepositoryAdmins;
 use agent_git_service_url::AgentGitServiceUrl;
 use axum::Router;
 use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};

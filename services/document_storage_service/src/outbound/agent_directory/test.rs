@@ -1,6 +1,6 @@
 use super::*;
 use agent_credentials::FakeAgentCreators;
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use macro_user_id::cowlike::CowLike;
 use team_agents_core::admission::AgentAccountFacts;
 use uuid::Uuid;

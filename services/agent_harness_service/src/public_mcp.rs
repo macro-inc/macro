@@ -37,7 +37,7 @@ use tool_service::{AuthenticatedToolService, CodeModeSurface};
 
 /// User-scoped code execution.
 pub struct PublicCodeMode {
-    pub service: Arc<dyn agent_code_mode::domain::UserCodeMode>,
+    pub service: Arc<dyn agent_code_mode_core::UserCodeMode>,
 }
 
 /// Browser-based MCP clients Macro has vetted, whose users skip the consent
@@ -103,7 +103,7 @@ pub async fn router(
     let tools = agent_tools::tools_for(agent_tools::AiHost::Mcp).toolset;
     let code_mode = code_mode.map(|code_mode| {
         Arc::new(CodeModeSurface {
-            tools: Arc::new(agent_code_mode::inbound::toolset::user_toolset()),
+            tools: Arc::new(agent_code_mode_inbound::toolset::user_toolset()),
             service: code_mode.service,
             cognition: tool_context.cognition_tool_context.service.clone(),
         })

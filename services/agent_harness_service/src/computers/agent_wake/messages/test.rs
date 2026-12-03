@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
-use hosted_runtimes::domain::operator::AgentWake;
-use hosted_runtimes::domain::service::ComputerError;
+use hosted_runtimes_core::operator::AgentWake;
+use hosted_runtimes_core::service::ComputerError;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;

@@ -1,7 +1,7 @@
 //! Who may get a Macro computer: computers are free, but only for teams on a
 //! paid plan. The plan is the team subscription's, read through `teams`.
 
-use hosted_runtimes::domain::ports::{PaidPlan, PaidPlanError};
+use {hosted_runtimes_core::ports::PaidPlan, hosted_runtimes_core::ports::PaidPlanError};
 use {teams_core::model::CustomerError, teams_core::subscription_terms::TeamSubscriptionError, teams_core::subscription_terms::TeamSubscriptionTerms};
 use uuid::Uuid;
 

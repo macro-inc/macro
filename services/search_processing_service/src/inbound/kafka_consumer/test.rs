@@ -6,12 +6,7 @@ use {::email_core::events::EmailEventOrigin, ::email_core::events::EmailMacroEve
 use {calendar_events_core::events::CalendarEventMetadata, calendar_events_core::events::CalendarMacroEvent, calendar_events_core::events::CalendarTopicEvent};
 use {channels_core::broker_events::ChannelCreatedMetadata, channels_core::broker_events::ChannelDeletedMetadata, channels_core::broker_events::ChannelParticipantAddedMetadata, channels_core::broker_events::ChannelParticipantRemovedMetadata, channels_core::broker_events::ChannelTopicEvent, channels_core::broker_events::ChannelUpdatedMetadata, channels_core::models::ChannelSender, channels_core::models::ChannelType};
 use chrono::Utc;
-use documents::domain::events::{
-    DocumentContentUploadedMetadata, DocumentCopiedMetadata, DocumentCreatedMetadata,
-    DocumentDeletedMetadata, DocumentInteractionMetadata, DocumentPurgedMetadata,
-    DocumentSyncContentUpdatedMetadata, DocumentTopicEvent, DocumentUpdatedMetadata,
-    EmailAttachmentsReleasedMetadata, InteractionReason,
-};
+use {documents_core::events::DocumentContentUploadedMetadata, documents_core::events::DocumentCopiedMetadata, documents_core::events::DocumentCreatedMetadata, documents_core::events::DocumentDeletedMetadata, documents_core::events::DocumentInteractionMetadata, documents_core::events::DocumentPurgedMetadata, documents_core::events::DocumentSyncContentUpdatedMetadata, documents_core::events::DocumentTopicEvent, documents_core::events::DocumentUpdatedMetadata, documents_core::events::EmailAttachmentsReleasedMetadata, documents_core::events::InteractionReason};
 use {folder_core::events::ProjectCreatedMetadata, folder_core::events::ProjectDeletedMetadata, folder_core::events::ProjectPermanentlyDeletedMetadata, folder_core::events::ProjectRestoredMetadata, folder_core::events::ProjectTopicEvent, folder_core::events::ProjectUpdatedMetadata, folder_core::events::ProjectUploadedMetadata};
 use {macro_event_broker_core::Event, macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MessageParts};
 use macro_event_topics::{
@@ -144,7 +139,7 @@ fn received_thread_reindex_event(thread_ids: Vec<Uuid>, offset: i64) -> Received
 }
 
 fn received_agent_session_event(session: Uuid, offset: i64) -> ReceivedEvent {
-    use ::agent_session::domain::events::{AgentSessionLifecycleEvent, SessionRenamedMetadata};
+    use {::agent_session_core::events::AgentSessionLifecycleEvent, ::agent_session_core::events::SessionRenamedMetadata};
 
     received_lifecycle_event(session, offset, |identity| {
         AgentSessionLifecycleEvent::Renamed(SessionRenamedMetadata { identity })
@@ -155,8 +150,8 @@ fn received_lifecycle_event(
     session: Uuid,
     offset: i64,
     event: impl FnOnce(
-        ::agent_session::domain::events::SessionIdentity,
-    ) -> ::agent_session::domain::events::AgentSessionLifecycleEvent,
+        ::agent_session_core::events::SessionIdentity,
+    ) -> ::agent_session_core::events::AgentSessionLifecycleEvent,
 ) -> ReceivedEvent {
     attach_event_coordinates(
         DeclaredMacroEvent::decode(&lifecycle_message(session, event)),
@@ -170,13 +165,10 @@ fn received_lifecycle_event(
 fn lifecycle_message(
     session: Uuid,
     event: impl FnOnce(
-        ::agent_session::domain::events::SessionIdentity,
-    ) -> ::agent_session::domain::events::AgentSessionLifecycleEvent,
+        ::agent_session_core::events::SessionIdentity,
+    ) -> ::agent_session_core::events::AgentSessionLifecycleEvent,
 ) -> TestMessage {
-    use ::agent_session::domain::{
-        events::SessionIdentity,
-        model::{AgentSessionId, SessionSource},
-    };
+    use {::agent_session_core::events::SessionIdentity, ::agent_session_core::model::AgentSessionId, ::agent_session_core::model::SessionSource};
     use macro_event_topics::MacroAgentSessionLifecycleTopic;
 
     let id = AgentSessionId::new_from_uuid(session);
@@ -1488,7 +1480,7 @@ async fn a_lane_waits_no_longer_than_the_deadline_for_a_lane_that_is_not_running
 
 #[test]
 fn a_lane_decodes_its_records_as_the_declared_topics_do() {
-    use ::agent_session::domain::events::{AgentSessionLifecycleEvent, SessionRenamedMetadata};
+    use {::agent_session_core::events::AgentSessionLifecycleEvent, ::agent_session_core::events::SessionRenamedMetadata};
 
     let email = encoded_message(
         MacroEmailTopic::TOPIC_STR,
@@ -1837,10 +1829,7 @@ fn email_envelope_decodes_round_trip() {
 
 #[test]
 fn agent_session_lifecycle_decodes_and_routes_by_session() {
-    use ::agent_session::domain::{
-        events::*,
-        model::{AgentSessionId, SessionSource},
-    };
+    use {::agent_session_core::events::*, ::agent_session_core::model::AgentSessionId, ::agent_session_core::model::SessionSource};
     use macro_event_topics::MacroAgentSessionLifecycleTopic;
 
     let id = AgentSessionId::new_from_uuid(Uuid::from_u128(10));
@@ -2894,10 +2883,7 @@ async fn distinct_sessions_and_non_reread_events_each_hand_off() {
 
 #[tokio::test]
 async fn a_settled_session_never_holds_the_reread_its_next_turn_needs() {
-    use ::agent_session::domain::{
-        events::{AgentSessionLifecycleEvent, SessionSettledMetadata, TurnEndedMetadata},
-        model::TurnId,
-    };
+    use {::agent_session_core::events::AgentSessionLifecycleEvent, ::agent_session_core::events::SessionSettledMetadata, ::agent_session_core::events::TurnEndedMetadata, ::agent_session_core::model::TurnId};
 
     let (pool, mut receivers) = test_pool(1, 4);
 

@@ -9,8 +9,8 @@ use ai_toolset::{
 };
 use async_trait::async_trait;
 use contacts_core::ports::ContactsService;
-use databases::domain::models::TableVersion;
-use databases::domain::ports::DatabasesService;
+use databases_core::models::TableVersion;
+use databases_core::ports::DatabasesService;
 use entity_access_core::ports::EntityAccessService;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};

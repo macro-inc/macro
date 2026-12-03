@@ -8,22 +8,16 @@ version = "0.1.0"
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 rustls = { workspace = true }
 agent-client-protocol = { workspace = true }
-agent_fold = { workspace = true, default-features = true }
 agent_harness_core = { workspace = true, default-features = false }
 agent_loop = { workspace = true }
-agent_runtime_protocol = { workspace = true, default-features = true }
-agent_session = { workspace = true, default-features = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 base64 = { workspace = true }
 bot_id = { workspace = true }
 channel_sender = { workspace = true }
 chrono = { workspace = true }
-codex_cloud_agents = { workspace = true, features = ["postgres"] }
 cursor_api_key = { workspace = true }
-cursor_cloud_agents = { workspace = true }
 dashmap = { workspace = true }
-documents = { workspace = true, features = ["ports"] }
 futures = { workspace = true }
 harness_id = { workspace = true }
 lexical_client = { workspace = true }
@@ -58,11 +52,19 @@ github_core = {workspace = true, features = ["ports", "sync"], default-features 
 github_pull_requests_core = {workspace = true, features = ["ports"], default-features = false}
 messages_core = {workspace = true, features = ["broker", "ports"], default-features = false}
 notification_core = {workspace = true, default-features = false}
+agent_fold_core = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
+agent_session_outbound = {workspace = true, features = ["inbound", "outbound", "schema"], default-features = true}
+codex_cloud_agents_core = {workspace = true, default-features = false}
+codex_cloud_agents_inbound = {workspace = true, default-features = false}
+cursor_cloud_agents_core = {workspace = true, features = ["postgres"], default-features = true}
+cursor_cloud_agents_inbound = {workspace = true, features = ["postgres"], default-features = true}
+cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], default-features = true}
+documents_core = {workspace = true, features = ["ports"], default-features = false}
 
 [dev-dependencies]
 entity_registry_db_utils = { workspace = true }
-agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
-agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 axum = { workspace = true, features = ["ws"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 channels_outbound = { workspace = true, default-features = true }

@@ -19,7 +19,7 @@ impl DatabaseLifecycleReads for UnrelatedFacts {
     async fn database_is_live(
         &self,
         _: DatabaseId,
-    ) -> Result<bool, databases::domain::models::DatabaseError> {
+    ) -> Result<bool, databases_core::models::DatabaseError> {
         Ok(false)
     }
 }
@@ -44,7 +44,7 @@ async fn host_lifecycle_reads_ignore_permissions_and_follow_trash_restore_and_ha
     sqlx::query!(r#"INSERT INTO "Document" (id,name,owner,"fileType") VALUES ($1,'Live copy','macro|adapter-lifecycle@example.com','md')"#, document.to_string()).execute(&pool).await.unwrap();
     sqlx::query!(r#"INSERT INTO "Project" (id,name,"userId") VALUES ($1,'Live folder','macro|adapter-lifecycle@example.com')"#, folder.to_string()).execute(&pool).await.unwrap();
     assert!(!sqlx::query_scalar!(r#"SELECT EXISTS(SELECT 1 FROM entity_access WHERE entity_id = ANY($1::uuid[])) AS "granted!""#, &[document, folder]).fetch_one(&pool).await.unwrap());
-    let documents = documents::outbound::pg_document_repo::PgDocumentRepo::new(
+    let documents = documents_outbound::pg_document_repo::PgDocumentRepo::new(
         pool.clone(),
         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(NoBots)),
     );
@@ -185,7 +185,7 @@ async fn host_lifecycle_reads_ignore_permissions_and_follow_trash_restore_and_ha
 async fn host_lifecycle_reads_propagate_database_failures_instead_of_reporting_deletion(
     pool: PgPool,
 ) {
-    let documents = documents::outbound::pg_document_repo::PgDocumentRepo::new(
+    let documents = documents_outbound::pg_document_repo::PgDocumentRepo::new(
         pool.clone(),
         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(NoBots)),
     );

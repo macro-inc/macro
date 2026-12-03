@@ -5,7 +5,7 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_fold_core::service::FoldedMessageService;
 use agent_runtime_protocol_core::action::{AgentAction, AgentActionId};
-use agent_session::testing::InMemoryAgentSessionRepo;
+use agent_session_core::testing::InMemoryAgentSessionRepo;
 use agent_session_core::PROTOCOL_VERSION;
 use agent_session_core::connection::RuntimeAttachment;
 use agent_session_core::error::AgentSessionError;

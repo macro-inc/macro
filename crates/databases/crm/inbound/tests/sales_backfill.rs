@@ -1,10 +1,7 @@
 //! Migration coverage with real source properties, database constraints and access.
 #![cfg(feature = "outbound")]
 
-use databases::{
-    domain::storage::DatabaseStorageService,
-    outbound::gateway_event_publisher::NoOpTableEventPublisher, wiring::build_service,
-};
+use {databases_core::storage::DatabaseStorageService, databases_outbound::gateway_event_publisher::NoOpTableEventPublisher, databases_outbound::wiring::build_service};
 use databases_types::{DatabaseId, TableId};
 use {entity_access_core::models::EntityType as AccessEntityType, entity_access_core::models::ViewAccessLevel, entity_access_core::ports::EntityAccessService, entity_access_core::service::EntityAccessServiceImpl};
 use entity_access_outbound::PgAccessRepository;

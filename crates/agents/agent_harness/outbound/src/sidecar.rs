@@ -8,10 +8,8 @@
 //! originates the one [`SystemEvent`] the domain acts on.
 
 use agent_client_protocol::RawJsonRpcMessage;
-use agent_runtime_protocol::domain::ports::{Transport, TransportError, TransportSender};
-use agent_runtime_protocol::domain::schema::v0::{
-    AcpMessage, SystemEvent, ToRuntimeMessage, ToServerMessage,
-};
+use {agent_runtime_protocol_core::ports::Transport, agent_runtime_protocol_core::ports::TransportError, agent_runtime_protocol_core::ports::TransportSender};
+use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use futures::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{mpsc, oneshot};

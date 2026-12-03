@@ -276,9 +276,7 @@ fn a_call_without_a_caller_is_refused() {
 
 mod code_mode {
     use super::*;
-    use agent_code_mode::domain::{
-        CodeModeError, ExecutionStatus, UserCodeMode, UserExecutionReceipt,
-    };
+    use {agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionStatus, agent_code_mode_core::UserCodeMode, agent_code_mode_core::UserExecutionReceipt};
     use ai_toolset::{ToolAnnotated, ToolAnnotations};
     use axum::{
         body::{Body, to_bytes},
@@ -458,7 +456,7 @@ mod code_mode {
 
     fn app(runs: Arc<dyn UserCodeMode>) -> axum::Router {
         let surface = Arc::new(CodeModeSurface {
-            tools: Arc::new(agent_code_mode::inbound::toolset::user_toolset()),
+            tools: Arc::new(agent_code_mode_inbound::toolset::user_toolset()),
             service: runs,
             cognition: None,
         });
@@ -703,7 +701,7 @@ mod code_mode {
             .tools
             .keys()
             .chain(
-                agent_code_mode::inbound::toolset::user_toolset()
+                agent_code_mode_inbound::toolset::user_toolset()
                     .tools
                     .keys(),
             )
@@ -1074,7 +1072,7 @@ mod code_mode {
 
     #[test]
     fn code_mode_tools_meet_directory_requirements() {
-        for (name, tool) in agent_code_mode::inbound::toolset::user_toolset()
+        for (name, tool) in agent_code_mode_inbound::toolset::user_toolset()
             .tools
             .iter()
         {
@@ -1087,7 +1085,7 @@ mod code_mode {
 
     struct NoCredentials;
     #[async_trait::async_trait]
-    impl agent_code_mode::domain::UserExecutionCredentials for NoCredentials {
+    impl agent_code_mode_core::UserExecutionCredentials for NoCredentials {
         async fn issue(
             &self,
             _: &MacroUserIdStr<'static>,
@@ -1131,7 +1129,7 @@ mod code_mode {
             code_execution_core::Limits::default(),
         )
         .unwrap();
-        let app = app(Arc::new(agent_code_mode::domain::UserCodeModeService::new(
+        let app = app(Arc::new(agent_code_mode_core::UserCodeModeService::new(
             Arc::new(runner),
             Arc::new(NoCredentials),
         )));

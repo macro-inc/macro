@@ -10,7 +10,7 @@ use crm_core::model::CrmError;
 use crm_core::pipeline_workflows::WorkflowError;
 use crm_core::pipelines::PipelineError;
 use {crm_core::record_import::CrmRecordImports, crm_core::record_import::ImportTarget, crm_core::record_import::Imported, crm_core::record_import::ImportedDeal, crm_core::record_import::ImportedOutcome, crm_core::record_import::Requested, crm_core::record_import::Resolved};
-use databases::domain::models::Viewer;
+use databases_core::models::Viewer;
 use {import_core::ports::CrmContended, import_core::ports::CrmCreateRequest, import_core::ports::CrmCreated, import_core::ports::CrmImportWriter, import_core::ports::CrmMatch, import_core::ports::CrmMember, import_core::ports::CrmRecordKind, import_core::ports::CrmRequested, import_core::ports::CrmResolved, import_core::ports::CrmTarget, import_core::ports::CrmTeam, import_core::ports::DealOutcome, import_core::ports::NewCrmContact, import_core::ports::NewDealEntry, import_core::ports::WorkspaceWriter};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;

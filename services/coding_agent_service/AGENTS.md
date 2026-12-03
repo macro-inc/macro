@@ -37,7 +37,7 @@ chat message.
 - Add a sandbox provider: implement `CommandRunner`/`AgentSandbox` from
   `src/interfaces.ts` → wire it in `src/session.ts`.
 - Regenerate protocol types after a Rust change:
-  `just gen-protocol` (runs `cargo run -p agent_runtime_protocol --bin export_types`).
+  `just gen-protocol` (runs `cargo run -p agent_runtime_protocol_core --bin export_types`).
 - Change the container image: `container/Dockerfile` → `just build-image`.
 
 ## Checks

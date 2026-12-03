@@ -1,6 +1,6 @@
 //! Redis implementation of [`CommandForwarder`].
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use harness_id::HarnessId;
 use redis::AsyncCommands as _;
 use std::collections::HashMap;

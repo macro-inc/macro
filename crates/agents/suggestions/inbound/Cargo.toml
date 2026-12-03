@@ -6,11 +6,9 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_session = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
-documents = { workspace = true, features = ["outbound", "ports"] }
 entity_kind = { workspace = true }
 kafka_util = { workspace = true }
 macro_uuid = { workspace = true }
@@ -33,6 +31,8 @@ macro_event_broker_core = {workspace = true, default-features = false}
 macro_event_broker_outbound = {workspace = true, features = ["outbound"], default-features = true}
 messages_core = {workspace = true, features = ["broker", "outbound", "ports"], default-features = false}
 messages_outbound = {workspace = true, features = ["broker", "outbound", "ports"], default-features = false}
+agent_session_core = {workspace = true, default-features = false}
+documents_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
 
 [dev-dependencies]
 thiserror = {workspace = true}

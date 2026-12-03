@@ -1,7 +1,7 @@
 use super::*;
-use agent_fold::domain::model::TurnId;
+use agent_fold_core::model::TurnId;
 use agent_harness_core::model::{AnnounceOrigin, ReplyOutcome};
-use agent_session::domain::agent_conversation::{AgentConversation, AgentConversationRepo};
+use {agent_session_core::agent_conversation::AgentConversation, agent_session_core::agent_conversation::AgentConversationRepo};
 use channels_core::agent_dm::AgentDmRepo;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;

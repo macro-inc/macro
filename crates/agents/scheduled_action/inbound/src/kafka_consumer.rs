@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use call_core::events::CallMacroEvent;
 use channels_core::broker_events::ChannelMacroEvent;
-use documents::domain::events::DocumentMacroEvent;
+use documents_core::events::DocumentMacroEvent;
 use email_core::events::EmailMacroEvent;
 use github_core::broker::GithubWebhookMacroEvent;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};

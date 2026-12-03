@@ -189,7 +189,7 @@ impl<Repo, Sessions, Routines, SuggestionFeed, Flags> StartGeneration
     >
 where
     Repo: suggestion_generation_core::ports::GenerationRepo,
-    Sessions: agent_session::domain::routines::RoutineSessions,
+    Sessions: agent_session_core::routines::RoutineSessions,
     Routines: scheduled_action_core::suggestions::ports::RoutineSuggestionApi,
     SuggestionFeed: suggestions_core::ports::SuggestionApi,
     Flags: feature_flags_core::FeatureFlags + 'static,

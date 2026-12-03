@@ -147,7 +147,7 @@ async fn a_newly_accepted_run_waits_behind_a_failed_older_backfill() {
     );
     assert_eq!(
         pending[0].parts.first(),
-        Some(&agent_fold::domain::model::MessagePart::Text {
+        Some(&agent_fold_core::model::MessagePart::Text {
             text: "R1 prompt".into()
         })
     );
@@ -189,7 +189,7 @@ async fn a_newly_accepted_run_waits_behind_a_failed_older_backfill() {
                 .parts
                 .iter()
                 .filter_map(|part| match part {
-                    agent_fold::domain::model::MessagePart::Text { text } => Some(text.as_str()),
+                    agent_fold_core::model::MessagePart::Text { text } => Some(text.as_str()),
                     _ => None,
                 })
                 .collect::<Vec<_>>()
@@ -202,11 +202,11 @@ async fn a_newly_accepted_run_waits_behind_a_failed_older_backfill() {
     assert_ne!(messages[0].id, messages[2].id);
     assert_eq!(
         messages[1].stop,
-        Some(agent_fold::domain::model::StopReason::EndTurn)
+        Some(agent_fold_core::model::StopReason::EndTurn)
     );
     assert_eq!(
         messages[3].stop,
-        Some(agent_fold::domain::model::StopReason::EndTurn)
+        Some(agent_fold_core::model::StopReason::EndTurn)
     );
 }
 
@@ -267,7 +267,7 @@ async fn cancellation_during_pre_prompt_recovery_never_executes_the_pending_prom
                 .parts
                 .iter()
                 .filter_map(|part| match part {
-                    agent_fold::domain::model::MessagePart::Text { text } => Some(text.as_str()),
+                    agent_fold_core::model::MessagePart::Text { text } => Some(text.as_str()),
                     _ => None,
                 })
                 .collect()
@@ -281,17 +281,17 @@ async fn cancellation_during_pre_prompt_recovery_never_executes_the_pending_prom
     assert_eq!(messages[2].id, messages[3].id);
     assert_eq!(
         messages[1].stop,
-        Some(agent_fold::domain::model::StopReason::EndTurn)
+        Some(agent_fold_core::model::StopReason::EndTurn)
     );
     assert_eq!(
         messages[3].stop,
-        Some(agent_fold::domain::model::StopReason::Cancelled)
+        Some(agent_fold_core::model::StopReason::Cancelled)
     );
 }
 
 #[tokio::test]
 async fn actual_load_frames_restore_terminal_outcomes_and_leave_partial_tail_open() {
-    use agent_fold::domain::model::StopReason as FoldStop;
+    use agent_fold_core::model::StopReason as FoldStop;
     for (status, expected) in [
         (Some(RunStatus::Finished), Some(FoldStop::EndTurn)),
         (Some(RunStatus::Cancelled), Some(FoldStop::Cancelled)),
@@ -363,7 +363,7 @@ async fn actual_load_frames_restore_terminal_outcomes_and_leave_partial_tail_ope
             assert_eq!(continued[1].stop, Some(FoldStop::EndTurn));
             assert_eq!(
                 continued[1].parts.first(),
-                Some(&agent_fold::domain::model::MessagePart::Text {
+                Some(&agent_fold_core::model::MessagePart::Text {
                     text: "answer continued".into()
                 })
             );

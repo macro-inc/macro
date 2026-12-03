@@ -22,8 +22,8 @@ use {computer_screen_core::models::AgentNotPaused, computer_screen_core::models:
 use computer_screen_core::ports::DriverSignal;
 use futures::StreamExt as _;
 use harness_id::HarnessId;
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::ports::GUEST_USER;
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::ports::GUEST_USER;
 use tokio::io::AsyncReadExt as _;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;

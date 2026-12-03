@@ -18,12 +18,8 @@ use crate::outbound::acp_process::{AcpProcess, AgentEvent, AttachedAgent, Runnin
 use crate::self_knowledge::SelfKnowledge;
 use crate::turns::ActiveTurns;
 use agent_client_protocol::{LineDirection, RawJsonRpcMessage};
-use agent_runtime_protocol::domain::connection::{
-    ConnectionError, ModelProbeHandler, RuntimeChannel,
-};
-use agent_runtime_protocol::domain::schema::v0::{
-    AcpMessage, ModelProbeResult, SystemEvent, ToRuntimeMessage, ToServerMessage,
-};
+use {agent_runtime_protocol_core::connection::ConnectionError, agent_runtime_protocol_core::connection::ModelProbeHandler, agent_runtime_protocol_core::connection::RuntimeChannel};
+use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ModelProbeResult, agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use tokio::sync::{Notify, oneshot};
 use tokio::task::JoinSet;
 
@@ -288,7 +284,7 @@ async fn relay(
                         // Read by the guest's agent units; outside a Macro
                         // computer nothing installs it, so it does nothing.
                         let span = tracing::info_span!("macrod.agent.apply", otel.status_code = tracing::field::Empty);
-                        hosted_runtimes::domain::telemetry::attach(&span, traceparent.as_deref());
+                        hosted_runtimes_core::telemetry::attach(&span, traceparent.as_deref());
                         let _entered = span.enter();
                         match apply_agent(&environment.0, traceparent.as_deref()) {
                             Ok(staged) => tracing::info!(?staged, "handled the agent teammate's environment"),

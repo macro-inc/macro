@@ -24,7 +24,7 @@ mod working_branch;
 
 use crate::connection_gateway_realtime::SessionAudience;
 use agent_client_protocol::schema::v1::SessionId;
-use agent_runtime_protocol::domain::schema::v0::{SystemEvent, ToRuntimeMessage, ToServerMessage};
+use {agent_runtime_protocol_core::schema::v0::SystemEvent, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::{AgentSessionError, Result};
 use agent_session_core::model::{
@@ -1076,7 +1076,7 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                     agent_session_core::model::PrompterKind::from_stored(&row.turn_prompter_kind);
                 TurnPrompter {
                     kind,
-                    action_id: agent_runtime_protocol::domain::action::AgentActionId::from_uuid(
+                    action_id: agent_runtime_protocol_core::action::AgentActionId::from_uuid(
                         action_id,
                     ),
                     user: row.turn_prompter,
@@ -1784,7 +1784,7 @@ impl<B: BotFacts + 'static> AgentSessionLogRepo for PgAgentSessionRepo<B> {
         log: AgentSessionLog,
         claim: Option<&SessionClaim>,
         boundary: Option<agent_session_core::model::HistoryBoundary>,
-        turn_state: Option<agent_fold::domain::model::TurnState>,
+        turn_state: Option<agent_fold_core::model::TurnState>,
     ) -> Result<StoredAgentSessionLog> {
         // Only a checked append can find its projection stale.
         self.append_projected(log, claim, boundary, turn_state, ProjectionGuard::Unchecked)
@@ -1795,7 +1795,7 @@ impl<B: BotFacts + 'static> AgentSessionLogRepo for PgAgentSessionRepo<B> {
     async fn create_projected_if_current(
         &self,
         log: AgentSessionLog,
-        turn_state: agent_fold::domain::model::TurnState,
+        turn_state: agent_fold_core::model::TurnState,
         folded_through: Option<Uuid>,
     ) -> Result<Option<StoredAgentSessionLog>> {
         self.append_projected(
@@ -1851,7 +1851,7 @@ impl<B: BotFacts + 'static> AgentSessionLogRepo for PgAgentSessionRepo<B> {
     async fn list_action_history(
         &self,
         agent_session_id: AgentSessionId,
-        action: agent_runtime_protocol::domain::action::AgentActionId,
+        action: agent_runtime_protocol_core::action::AgentActionId,
     ) -> Result<Vec<StoredAgentSessionLog>> {
         let rows = sqlx::query_as!(
             AgentSessionLogRow,
@@ -1919,7 +1919,7 @@ impl<B: BotFacts + 'static> PgAgentSessionRepo<B> {
         log: AgentSessionLog,
         claim: Option<&SessionClaim>,
         boundary: Option<agent_session_core::model::HistoryBoundary>,
-        turn_state: Option<agent_fold::domain::model::TurnState>,
+        turn_state: Option<agent_fold_core::model::TurnState>,
         guard: ProjectionGuard,
     ) -> Result<Option<StoredAgentSessionLog>> {
         if claim.is_some_and(|claim| claim.session != log.agent_session_id)
@@ -2299,7 +2299,7 @@ impl<B: BotFacts + 'static> SessionOwnership for PgAgentSessionRepo<B> {
 
 /// Folding reads the log through `agent_fold`'s own port; this adapter
 /// already speaks [`AgentSessionLogRepo`], so bridging is one line.
-impl<B: BotFacts + 'static> agent_fold::domain::ports::LogRepo for PgAgentSessionRepo<B> {
+impl<B: BotFacts + 'static> agent_fold_core::ports::LogRepo for PgAgentSessionRepo<B> {
     async fn list_by_session(
         &self,
         session: AgentSessionId,

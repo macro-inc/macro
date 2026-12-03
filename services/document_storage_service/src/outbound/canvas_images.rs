@@ -1,7 +1,7 @@
 //! Keeps rendered canvas images as static files owned by the caller.
 
 use async_trait::async_trait;
-use documents_hex::domain::canvas::{CanvasImageStore, StoredCanvasImage};
+use {documents_core::canvas::CanvasImageStore, documents_core::canvas::StoredCanvasImage};
 use macro_user_id::user_id::MacroUserIdStr;
 use static_file_service_client::StaticFileServiceClient;
 

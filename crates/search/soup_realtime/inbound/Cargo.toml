@@ -5,8 +5,6 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
-agent_session = { workspace = true }
-documents = { workspace = true, features = ["service"] }
 futures = { workspace = true }
 kafka_util = { workspace = true }
 macro_user_id = { workspace = true }
@@ -34,6 +32,8 @@ folder_core = {workspace = true, features = ["ports", "service"], default-featur
 properties_core = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
 time_tracking_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
+documents_core = {workspace = true, features = ["ports", "service"], default-features = false}
 
 [dev-dependencies]
 chrono = { workspace = true }

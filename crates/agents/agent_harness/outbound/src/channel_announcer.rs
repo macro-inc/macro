@@ -18,8 +18,8 @@ mod test;
 use std::sync::Arc;
 
 use agent_egress_core::approval::MACRO_SERVER_SLUG;
-use agent_fold::domain::model::{ActivityStatus, ProjectedSegment, SegmentKind, TurnId, TurnPhase};
-use agent_session::domain::model::AgentSessionId;
+use {agent_fold_core::model::ActivityStatus, agent_fold_core::model::ProjectedSegment, agent_fold_core::model::SegmentKind, agent_fold_core::model::TurnId, agent_fold_core::model::TurnPhase};
+use agent_session_core::model::AgentSessionId;
 use bot_id::BotId;
 use {entity_access_core::models::BotAccessScope, entity_access_core::models::EntityAccessReceipt, entity_access_core::ports::EntityAccessService};
 use lexical_client::LexicalClient;

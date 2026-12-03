@@ -1,6 +1,6 @@
 //! Explicit-reply extraction backed by the lexical service.
 
-use agent_session::domain::error::Result;
+use agent_session_core::error::Result;
 use lexical_client::LexicalClient;
 
 use agent_trigger_core::service::{ExplicitReplyExtractor, ExtractedExplicitReply};

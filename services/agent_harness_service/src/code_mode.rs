@@ -1,7 +1,5 @@
 //! Composition of code execution credentials with the harness's owner approval gate.
-use agent_code_mode::domain::{
-    CodeModeError, ExecutionCredentials, ExecutionIdentity, IssuedRun, UserExecutionCredentials,
-};
+use {agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionCredentials, agent_code_mode_core::ExecutionIdentity, agent_code_mode_core::IssuedRun, agent_code_mode_core::UserExecutionCredentials};
 use {agent_correlation_core::CorrelationRepository, agent_correlation_core::SessionScope};
 use {agent_egress_outbound::macro_mcp::MacroApiTokenSigner, agent_egress_outbound::macro_mcp::SignedCorrelation};
 use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
@@ -176,7 +174,7 @@ pub struct ScopedToolGate {
 impl NativeToolGate for ScopedToolGate {
     fn check<'a>(
         &'a self,
-        session: agent_session::domain::model::AgentSessionId,
+        session: agent_session_core::model::AgentSessionId,
         tool: &'a str,
         arguments: &'a serde_json::Value,
     ) -> std::pin::Pin<Box<dyn Future<Output = NativeToolVerdict> + Send + 'a>> {
@@ -201,7 +199,7 @@ impl NativeToolGate for ScopedToolGate {
     /// refused by the scope too.
     fn refuse_remote_mcp<'a>(
         &'a self,
-        session: agent_session::domain::model::AgentSessionId,
+        session: agent_session_core::model::AgentSessionId,
         tool: &'a str,
     ) -> std::pin::Pin<Box<dyn Future<Output = Option<String>> + Send + 'a>> {
         Box::pin(async move {

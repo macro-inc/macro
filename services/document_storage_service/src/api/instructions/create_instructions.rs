@@ -4,9 +4,9 @@ use crate::{
 };
 use axum::{Json, extract::State};
 use dcs_types::constants::INSTRUCTIONS_FILE_NAME;
-use documents_hex::domain::create::{NewDocumentMetadata, NewMarkdownTextDocument};
-use documents_hex::domain::models::DocumentError;
-use documents_hex::domain::ports::create::DocumentCreationService as _;
+use {documents_core::create::NewDocumentMetadata, documents_core::create::NewMarkdownTextDocument};
+use documents_core::models::DocumentError;
+use documents_core::ports::create::DocumentCreationService as _;
 use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOrInternal};
 use macro_db_client::instructions::create::{
     CreateInstructionsError, insert_instructions_document,
@@ -32,7 +32,7 @@ pub async fn create_instructions_handler(
     user_context: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
 ) -> Result<
     Json<CreateInstructionsDocumentResponse>,
-    documents_hex::inbound::axum_router::DocumentRejection,
+    documents_inbound::axum_router::DocumentRejection,
 > {
     let result: Result<_, DocumentError> = async {
         let user_id = user_context.authorization.user.macro_user_id.clone();
@@ -71,7 +71,7 @@ pub async fn create_instructions_handler(
         }
     }
     .await;
-    result.map_err(documents_hex::inbound::axum_router::DocumentRejection)
+    result.map_err(documents_inbound::axum_router::DocumentRejection)
 }
 
 async fn insert_instructions_document_with_stale_cleanup(

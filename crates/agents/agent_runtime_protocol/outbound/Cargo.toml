@@ -20,5 +20,5 @@ tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
 [dev-dependencies]
-agent-client-protocol = { workspace = true }
+agent-client-protocol = {workspace = true, features = ["unstable_elicitation"]}
 tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt", "rt-multi-thread", "test-util", "time"] }

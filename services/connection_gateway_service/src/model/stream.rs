@@ -1,5 +1,5 @@
 use super::message::{Message, OutgoingMessage};
-use stream::domain::StreamItem;
+use stream_core::StreamItem;
 
 const STREAM_MESSAGE_TYPE: &str = "stream";
 

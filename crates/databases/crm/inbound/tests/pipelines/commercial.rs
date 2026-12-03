@@ -181,7 +181,7 @@ async fn commercial_backfill_preserves_amounts_stages_and_row_identity(pool: PgP
     .await
     .unwrap();
     assert_eq!(journaled, [stale.0 + 1, stale.0 + 2]);
-    let mut outdated: databases::domain::models::OpBatch = vec![insert(&p, company)].into();
+    let mut outdated: databases_core::models::OpBatch = vec![insert(&p, company)].into();
     outdated.base_versions.insert(p.table_id, stale);
     assert!(matches!(
         s.apply_ops(
@@ -317,7 +317,7 @@ async fn outcome_options(
     s: &Service,
     a: &Access,
     p: &Pipeline,
-) -> (Vec<String>, databases::domain::models::TableVersion) {
+) -> (Vec<String>, databases_core::models::TableVersion) {
     let table = s
         .table(access(a, p.id, EntityType::CrmPipeline, OWNER).await)
         .await

@@ -12,13 +12,13 @@ use std::time::Duration;
 use agent_client_protocol::schema::v1::SessionId;
 use {agent_harness_core::model::ListedSessions, agent_harness_core::model::RuntimeAccessFacts};
 use agent_harness_core::ports::RuntimeConnections;
-use agent_runtime_protocol::domain::credential::PresentedCredential;
-use agent_session::domain::connection::{RuntimeAttachment, RuntimeConnectionId};
-use agent_session::domain::model::AgentSessionId;
+use agent_runtime_protocol_core::credential::PresentedCredential;
+use {agent_session_core::connection::RuntimeAttachment, agent_session_core::connection::RuntimeConnectionId};
+use agent_session_core::model::AgentSessionId;
 use bot_id::BotId;
 use harness_id::HarnessId;
-use hosted_runtimes::domain::operator::DispatchWake;
-use hosted_runtimes::domain::service::ComputerError;
+use hosted_runtimes_core::operator::DispatchWake;
+use hosted_runtimes_core::service::ComputerError;
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 

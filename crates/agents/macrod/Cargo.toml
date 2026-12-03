@@ -10,15 +10,12 @@ path = "src/main.rs"
 
 [dependencies]
 pairing_id = { workspace = true }
-agent_fold = { workspace = true }
 claude_fold = { workspace = true }
 codex_fold = { workspace = true }
 # Direct crate imports are the whole typegen story: the protocol envelope,
 # the trigger event vocabulary, and the delivery signature all come from the
 # owning crates, compiler-checked.
 agent-client-protocol = { workspace = true }
-agent_runtime_protocol = { workspace = true, default-features = true }
-agent_session = { workspace = true, default-features = true }
 arboard = { workspace = true }
 base64 = { workspace = true }
 bot_id = { workspace = true }
@@ -31,7 +28,6 @@ futures = { workspace = true }
 harness_id = { workspace = true }
 hex = { workspace = true }
 firecracker_host_api = { workspace = true }
-hosted_runtimes = { workspace = true }
 lazy-regex = { workspace = true }
 macro_env_var = { workspace = true }
 service_url = { workspace = true }
@@ -75,6 +71,12 @@ agent_trigger_core = {workspace = true, default-features = false}
 harnesses_core = {workspace = true, default-features = false}
 macro_event_broker_core = {workspace = true, default-features = false}
 webhook_core = {workspace = true, default-features = false}
+agent_fold_core = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
+agent_runtime_protocol_outbound = {workspace = true, default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
+agent_session_inbound = {workspace = true, features = ["inbound", "outbound", "schema"], default-features = true}
+hosted_runtimes_core = {workspace = true, default-features = false}
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true }

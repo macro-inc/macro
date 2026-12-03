@@ -3,7 +3,7 @@
 //! Pure event vocabulary, split out so it can be tested without a live stream
 //! or harness - the same shape as the harness service's own Kafka inbound.
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use {agent_trigger_core::broker_events::AgentSessionRequestedEvent, agent_trigger_core::broker_events::AgentTriggerEventName, agent_trigger_core::broker_events::AgentTriggerTopicEvent, agent_trigger_core::broker_events::NewAgentSessionEvent, agent_trigger_core::broker_events::OpeningMention, agent_trigger_core::broker_events::SessionMessage};
 use agent_trigger_core::task_assignment::assignment_instructions;
 use bot_id::BotId;

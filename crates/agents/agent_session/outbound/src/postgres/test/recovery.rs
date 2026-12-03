@@ -1,7 +1,7 @@
 use super::*;
-use agent_fold::domain::lifecycle::LifecycleFold;
-use agent_fold::domain::model::TurnState;
-use agent_fold::testing::{TURN, parse_log_as};
+use agent_fold_core::lifecycle::LifecycleFold;
+use agent_fold_core::model::TurnState;
+use {agent_fold_core::testing::TURN, agent_fold_core::testing::parse_log_as};
 use agent_session_core::ports::AgentSessionRealtime;
 use agent_session_core::recovery::{StaleSessionRepo, recover_stale_sessions};
 use std::sync::Mutex;

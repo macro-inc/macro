@@ -9,9 +9,9 @@ use std::time::Duration;
 
 use axum::Router;
 use entity_access_core::ports::EntityAccessService;
-use hosted_runtimes::domain::ports::{PaidPlan, PaidPlanError};
-use hosted_runtimes::domain::service::{ComputerService, SystemClock};
-use hosted_runtimes::outbound::pg::PgComputerRepo;
+use {hosted_runtimes_core::ports::PaidPlan, hosted_runtimes_core::ports::PaidPlanError};
+use {hosted_runtimes_core::service::ComputerService, hosted_runtimes_core::service::SystemClock};
+use hosted_runtimes_outbound::pg::PgComputerRepo;
 use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState};
 use sqlx::PgPool;
 use {team_agents_core::browser_proxies::BrowserProxyService, team_agents_core::browser_proxies::BrowserProxyServiceImpl};

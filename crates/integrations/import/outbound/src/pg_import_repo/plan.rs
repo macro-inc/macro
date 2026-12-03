@@ -4,7 +4,7 @@
 use crate::pg_import_repo::map_sqlx_error;
 use std::collections::HashMap;
 
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

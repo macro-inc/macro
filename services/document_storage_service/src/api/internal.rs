@@ -54,11 +54,11 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents/{document_id}",
             get(
-                documents_hex::inbound::axum_router::get_document::get_document_handler::<
+                documents_inbound::axum_router::get_document::get_document_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
-                    documents_hex::outbound::adapters::ClientDocumentAdapters,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -70,22 +70,22 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents/{document_id}/content-uploaded",
             post(
-                documents_hex::inbound::axum_router::content_uploaded::content_uploaded_handler::<
+                documents_inbound::axum_router::content_uploaded::content_uploaded_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
-                    documents_hex::outbound::adapters::ClientDocumentAdapters,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
         .route(
             "/documents/{document_id}/upload-ready",
             post(
-                documents_hex::inbound::axum_router::upload_ready::upload_ready_handler::<
+                documents_inbound::axum_router::upload_ready::upload_ready_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
-                    documents_hex::outbound::adapters::ClientDocumentAdapters,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -109,11 +109,11 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents/{document_id}/location_v3",
             get(
-                documents_hex::inbound::axum_router::get_location::get_location_v3_handler::<
+                documents_inbound::axum_router::get_location::get_location_v3_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
-                    documents_hex::outbound::adapters::ClientDocumentAdapters,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -129,11 +129,11 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents",
             post(
-                documents_hex::inbound::axum_router::create_document::create_document_internal_handler::<
+                documents_inbound::axum_router::create_document::create_document_internal_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
-                    documents_hex::outbound::adapters::ClientDocumentAdapters,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
@@ -162,33 +162,33 @@ pub fn router(state: ApiContext) -> Router<ApiContext> {
         .route(
             "/documents/{document_id}/snapshot",
             put(
-                documents_hex::inbound::axum_router::put_snapshot::put_snapshot_handler::<
+                documents_inbound::axum_router::put_snapshot::put_snapshot_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
-                    documents_hex::outbound::adapters::ClientDocumentAdapters,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
         .route(
             "/documents/{document_id}/sync-content-updated",
             post(
-                documents_hex::inbound::axum_router::sync_content_updated::sync_content_updated_handler::<
+                documents_inbound::axum_router::sync_content_updated::sync_content_updated_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
-                    documents_hex::outbound::adapters::ClientDocumentAdapters,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )
         .route(
             "/documents/{document_id}/interaction",
             put(
-                documents_hex::inbound::axum_router::put_interaction::put_interaction_handler::<
+                documents_inbound::axum_router::put_interaction::put_interaction_handler::<
                     DocumentService,
                     EntityAccessService,
                     AuthorizationService,
-                    documents_hex::outbound::adapters::ClientDocumentAdapters,
+                    documents_outbound::adapters::ClientDocumentAdapters,
                 >,
             ),
         )

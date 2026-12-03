@@ -9,7 +9,7 @@ use crm_core::pipelines::{
     PipelineBlueprint, PipelineCreated, PipelineRecordType, PipelineReference, PipelineRepo,
     PipelineRowMatch, PipelineSharing, Reservation, records::PipelineRecord,
 };
-use databases::domain::provisioning::DatabaseStorageProvisioner;
+use databases_core::provisioning::DatabaseStorageProvisioner;
 use databases_types::OptionId;
 use databases_types::{ColumnId, DatabaseId, RowId, TableId};
 use entity_access_core::telemetry::span_count;

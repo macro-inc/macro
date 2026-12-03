@@ -51,7 +51,7 @@ async fn successful_response_serializes_available_catalog() {
         Json(LoadAgentModelsResponse::from(AgentModels {
             status: AgentModelsStatus::Available,
             current_model: Some("fast".to_owned()),
-            models: vec![agent_fold::domain::model::ModelOption {
+            models: vec![agent_fold_core::model::ModelOption {
                 id: "fast".to_owned(),
                 name: "Fast".to_owned(),
                 supports_images: None,

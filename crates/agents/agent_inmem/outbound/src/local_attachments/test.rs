@@ -149,7 +149,7 @@ fn request(messages: Vec<ChatMessage>) -> TurnRequest {
         feature: ai_usage_core::AiFeature::AgentSession,
         delivery: agent_inmem_core::engine::ReplyDelivery::Streamed,
         purpose: agent_inmem_core::engine::TurnPurpose::Conversation,
-        session_id: agent_session::domain::model::AgentSessionId::new(),
+        session_id: agent_session_core::model::AgentSessionId::new(),
         awaiting: std::sync::Arc::default(),
         owner: Owner::from_principal_str("macro|test@macro.com").expect("user"),
         model: "test-model".to_owned(),

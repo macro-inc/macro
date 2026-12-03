@@ -18,10 +18,7 @@
 
 use std::sync::Arc;
 
-use agent_runtime_protocol::domain::{
-    action::{AgentAction, AgentActionId, PromptAttachment},
-    schema::v0::SystemEvent,
-};
+use {agent_runtime_protocol_core::action::AgentAction, agent_runtime_protocol_core::action::AgentActionId, agent_runtime_protocol_core::action::PromptAttachment, agent_runtime_protocol_core::schema::v0::SystemEvent};
 use ai_billing_inbound::admission::AiAdmissionErrorBody;
 use axum::{
     Json, Router,
@@ -1758,7 +1755,7 @@ pub struct AgentSessionFoldedLogResponse {
     /// which the SDK exports; the schema is opaque here because those types
     /// are described with specta rather than utoipa.
     #[schema(value_type = Vec<Object>)]
-    pub messages: Vec<agent_fold::inbound::wire::FoldedMessage>,
+    pub messages: Vec<agent_fold_inbound::wire::FoldedMessage>,
 }
 
 #[utoipa::path(
@@ -1805,7 +1802,7 @@ pub async fn get_agent_session_folded_log_handler<
         messages: log
             .messages
             .into_iter()
-            .map(|message| agent_fold::inbound::wire::FoldedMessage::new(session, message))
+            .map(|message| agent_fold_inbound::wire::FoldedMessage::new(session, message))
             .collect(),
     }))
 }

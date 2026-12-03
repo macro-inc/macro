@@ -159,7 +159,7 @@ fn api_messages_snapshot() {
         wire.push_str(&json!({"direction":"to_server", "content":{"type":"acp", "jsonrpc":"2.0", "method":method, "params":params}}).to_string());
         wire.push('\n');
     }
-    let messages = agent_fold::domain::fold::fold(agent_fold::testing::parse_log(&wire));
+    let messages = agent_fold_core::fold::fold(agent_fold_core::testing::parse_log(&wire));
     assert!(messages.len() >= 3, "native turns must reach API messages");
     insta::assert_json_snapshot!(messages);
 }

@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use async_graphql::{Enum, ID, Object};
 use {crm_core::pipelines::AccessiblePipeline, crm_core::pipelines::PipelineEntry, crm_core::pipelines::PipelineRecordType, crm_core::pipelines::PipelineRowReference, crm_core::pipelines::PipelineSharing};
-use databases::domain::models::ColumnDetail;
+use databases_core::models::ColumnDetail;
 use entity_access_core::models::AccessLevel;
 use graphql_common::GraphqlPropertyEntityType;
 use graphql_properties::{GraphqlPropertyDataType, GraphqlPropertyOption, GraphqlPropertyValue};
@@ -178,7 +178,7 @@ impl GraphqlCrmPipelineCell {
 pub struct GraphqlCrmPipelineColumn {
     columns: Arc<[ColumnDetail]>,
     index: usize,
-    currency_column: Option<databases::domain::models::ColumnId>,
+    currency_column: Option<databases_core::models::ColumnId>,
     system_default: Option<&'static str>,
 }
 

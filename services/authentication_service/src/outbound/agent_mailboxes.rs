@@ -4,10 +4,8 @@
 
 use std::time::Duration;
 
-use agent_mailbox::domain::models::MessageList;
-use agent_mailbox::wire::{
-    AgentMailboxErrorBody, AgentMailboxErrorCode, ExistingAgentMailboxResponse,
-};
+use agent_mailbox_core::models::MessageList;
+use {agent_mailbox_core::wire::AgentMailboxErrorBody, agent_mailbox_core::wire::AgentMailboxErrorCode, agent_mailbox_core::wire::ExistingAgentMailboxResponse};
 use email_service_url::EmailServiceUrl;
 use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -132,8 +130,8 @@ impl EmailServiceAgentMailboxes {
     }
 }
 
-fn setup(setup: agent_mailbox::domain::models::MailboxSetup) -> TeamAgentMailboxSetup {
-    use agent_mailbox::domain::models::{MailboxSetup, ProvisionFailure};
+fn setup(setup: agent_mailbox_core::models::MailboxSetup) -> TeamAgentMailboxSetup {
+    use {agent_mailbox_core::models::MailboxSetup, agent_mailbox_core::models::ProvisionFailure};
     match setup {
         MailboxSetup::Ready { .. } => TeamAgentMailboxSetup::Ready,
         MailboxSetup::Pending => TeamAgentMailboxSetup::Pending,
@@ -158,8 +156,8 @@ fn setup(setup: agent_mailbox::domain::models::MailboxSetup) -> TeamAgentMailbox
     }
 }
 
-fn mail(message: agent_mailbox::domain::models::MailMessage) -> TeamAgentMail {
-    use agent_mailbox::domain::models::MessageDirection;
+fn mail(message: agent_mailbox_core::models::MailMessage) -> TeamAgentMail {
+    use agent_mailbox_core::models::MessageDirection;
     TeamAgentMail {
         id: message.id.0,
         thread_id: message.thread_id,

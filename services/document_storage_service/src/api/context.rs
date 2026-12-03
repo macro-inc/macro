@@ -23,17 +23,13 @@ use channels_outbound::{
 };
 use {connection_core::service::ConnectionServiceImpl, connection_outbound::connection_gateway_client::ConnectionGatewayImpl};
 use connection_gateway_client::client::ConnectionGatewayClient;
-use documents_hex::domain::ports::{
-    TaskPropertiesPort, credited_task_edit_receipt, task_property_edit_receipt,
-};
-use documents_hex::domain::purge::DocumentPurger;
-use documents_hex::domain::service::DocumentServiceImpl;
-use documents_hex::inbound::axum_router::DocumentRouterState;
-use documents_hex::outbound::document_purge::{
-    LegacyDocumentPurgeRepository, RedisDocxPartReferences, SqsDocumentPurgeQueue,
-};
-use documents_hex::outbound::pg_document_repo::PgDocumentRepo;
-use documents_hex::outbound::s3_upload_url::S3UploadUrlAdapter;
+use {documents_core::ports::TaskPropertiesPort, documents_core::ports::credited_task_edit_receipt, documents_core::ports::task_property_edit_receipt};
+use documents_core::purge::DocumentPurger;
+use documents_core::service::DocumentServiceImpl;
+use documents_inbound::axum_router::DocumentRouterState;
+use {documents_outbound::document_purge::LegacyDocumentPurgeRepository, documents_outbound::document_purge::RedisDocxPartReferences, documents_outbound::document_purge::SqsDocumentPurgeQueue};
+use documents_outbound::pg_document_repo::PgDocumentRepo;
+use documents_outbound::s3_upload_url::S3UploadUrlAdapter;
 use dynamodb_client::DynamodbClient;
 use {email_core::ports::ReadonlyEmailPreviewAdapter, email_core::service::EmailServiceImpl, email_outbound::EmailPgRepo};
 use {entity_access_core::models::EditAccessLevel, entity_access_core::models::EntityAccessAuth, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::ViewAccessLevel, entity_access_core::service::EntityAccessServiceImpl};
@@ -42,17 +38,11 @@ use {favorites_core::mutation_service::FavoritesMutationServiceImpl, favorites_c
 use {macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher, macro_event_broker_core::MacroEventBrokerService};
 use {user_api_key_core::service::UserApiKeyServiceImpl, user_api_key_inbound::axum_router::UserApiKeyRouterState, user_api_key_outbound::pg_user_api_keys_repo::PgUserApiKeysRepo};
 
-use agent_session::{
-    domain::search::{AgentSessionSearchMetadataService, AgentSessionSearchMetadataServiceImpl},
-    outbound::postgres::PgAgentSessionRepo,
-};
+use {agent_session_core::search::AgentSessionSearchMetadataService, agent_session_core::search::AgentSessionSearchMetadataServiceImpl, agent_session_outbound::postgres::PgAgentSessionRepo};
 use channels_core::channel_names::ChannelNames;
 use channels_outbound::channel_name::PgChannelNames;
 use collab_surface_inbound::axum_router::CollabSurfaceRouterState;
-use databases::{
-    inbound::axum_router::DatabasesRouterState,
-    outbound::gateway_event_publisher::GatewayTableEventPublisher, wiring::PgDatabasesService,
-};
+use {databases_inbound::axum_router::DatabasesRouterState, databases_outbound::gateway_event_publisher::GatewayTableEventPublisher, databases_outbound::wiring::PgDatabasesService};
 use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use {foreign_entity_core::service::ForeignEntityServiceImpl, foreign_entity_inbound::axum_router::ForeignEntityRouterState, foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo};
@@ -79,8 +69,8 @@ use properties_types::service::property_change_source::PropertyChangeSource;
 use properties_types::service::property_value::PropertyValue;
 use readonly_pool::ReadOnlyPool;
 use {reminders_inbound::axum_router::RemindersRouterState, reminders_outbound::pg_reminders_repo::PgRemindersRepo};
-use search_service::SearchHandlerState;
-use search_service::outbound::adapters::PgSearchAdapters;
+use search_service_inbound::api::context::SearchHandlerState;
+use search_service_outbound::adapters::PgSearchAdapters;
 use {soup_core::service::SoupImpl, soup_inbound::axum_router::SoupRouterState, soup_outbound::pg_soup_repo::PgSoupRepo};
 use soup_realtime_core::service::SoupRealtimeConsumerService;
 use soup_realtime_outbound::soup_consumer::SoupTopicConsumer;
@@ -131,7 +121,7 @@ pub(crate) type DssCrmStageService = crm_core::stages::CrmStageServiceImpl<
 
 pub(crate) type DssPipelineService = crm_core::pipelines::PipelineServiceImpl<
     crm_outbound::pipelines::PgPipelineRepo<
-        databases::outbound::pg_cell_store::PgCellStore<PropertiesPgRepo>,
+        databases_outbound::pg_cell_store::PgCellStore<PropertiesPgRepo>,
     >,
     DatabasesServiceType,
     EntityAccessService,
@@ -398,7 +388,7 @@ pub(crate) type DocumentService = DocumentServiceImpl<
     EntityAccessManagementService,
     ForeignEntityServiceImpl<PgForeignEntityRepo>,
     DssEventBroker,
-    documents_hex::outbound::clients::SyncServiceDocuments,
+    documents_outbound::clients::SyncServiceDocuments,
 >;
 
 /// Permanent document purge wired into DSS.
@@ -425,7 +415,7 @@ pub(crate) type DocumentsState = DocumentRouterState<
     DocumentService,
     EntityAccessService,
     AuthorizationService,
-    documents_hex::outbound::adapters::ClientDocumentAdapters,
+    documents_outbound::adapters::ClientDocumentAdapters,
 >;
 
 /// Concrete project service wired into DSS.
@@ -495,7 +485,7 @@ pub(crate) type DssBotsState =
 /// Type alias for the harnesses service wired into DSS.
 pub(crate) type DssHarnessService = harnesses_core::service::HarnessServiceImpl<
     harnesses_outbound::pg_harness_repo::PgHarnessRepo,
-    hosted_runtimes::outbound::pg::PgComputerAgents,
+    hosted_runtimes_outbound::pg::PgComputerAgents,
 >;
 
 /// Type alias for the harnesses router state.
@@ -729,9 +719,9 @@ pub(crate) type DssFormsState = forms_inbound::axum_router::FormsRouterState<
 
 /// Database onboarding composes transaction-capable owning domain adapters.
 pub(crate) type DssDatabaseStarterState =
-    databases::inbound::starter_router::DatabaseStarterRouterState<
-        databases::domain::starter::DatabaseStarterServiceImpl<
-            databases::outbound::pg_starter::PgDatabaseStarterRepo<
+    databases_inbound::starter_router::DatabaseStarterRouterState<
+        databases_core::starter::DatabaseStarterServiceImpl<
+            databases_outbound::pg_starter::PgDatabaseStarterRepo<
                 properties_outbound::properties_pg_repo::PropertiesPgRepo,
             >,
             DssEventBroker,
@@ -951,14 +941,14 @@ pub(crate) type DssDictationState = dictation_inbound::axum_router::DictationRou
 
 #[derive(Clone, FromRef)]
 pub(crate) struct ApiContext {
-    pub search_term_matching: Arc<dyn search_service::TermMatchingRollout>,
+    pub search_term_matching: Arc<dyn search_service_core::term_matching::TermMatchingRollout>,
     /// Each caller's unified search lane, shared by both search mounts.
-    pub search_lanes: Arc<search_service::SearchLanes>,
+    pub search_lanes: Arc<search_service_core::search_lanes::SearchLanes>,
     /// The search allowance each account's user API keys share, in Redis.
-    pub api_key_search_buckets: Arc<dyn search_service::SearchTokenBuckets>,
+    pub api_key_search_buckets: Arc<dyn search_service_core::search_allowance::SearchTokenBuckets>,
     /// The people a name typed after a search operator names, by the same
     /// per-viewer directory reads as `contactsNamedBy`.
-    pub search_people_names: Arc<dyn search_service::SearchPeopleNames>,
+    pub search_people_names: Arc<dyn search_service_core::operator_names::SearchPeopleNames>,
     pub passwords_state: passwords_inbound::router::PasswordRouterState<AuthorizationService>,
     pub passwords_agent_state:
         passwords_inbound::agent_router::AgentRouterState<AuthorizationService>,

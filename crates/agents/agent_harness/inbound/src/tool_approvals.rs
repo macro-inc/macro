@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use {agent_egress_core::approval::ApprovalAnswer, agent_egress_core::approval::ToolApprovalAnswers, agent_egress_core::approval::ToolApprovalError, agent_egress_core::approval::ToolApprovalId};
 use agent_egress_core::model::AgentSessionId;
-use agent_runtime_protocol::domain::tool_approval::ToolApprovalStatus;
+use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
 use axum::Router;
 use axum::extract::{FromRef, Json, Path, State};
 use axum::http::{HeaderMap, StatusCode};

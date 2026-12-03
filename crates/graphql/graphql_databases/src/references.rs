@@ -7,8 +7,8 @@ use async_graphql::{
     Context, ErrorExtensions, ID, Object,
     dataloader::{DataLoader, Loader},
 };
-use databases::domain::models::{DatabaseError, ReferencingRow, Viewer};
-use databases::domain::ports::DatabaseReferenceReads;
+use {databases_core::models::DatabaseError, databases_core::models::ReferencingRow, databases_core::models::Viewer};
+use databases_core::ports::DatabaseReferenceReads;
 use databases_types::EntityKind;
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;

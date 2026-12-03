@@ -9,8 +9,8 @@ use axum::response::IntoResponse as _;
 use github_inbound::github_sync_router::GithubSyncRouterState;
 use macro_axum_utils::compose_layers;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
-use search_service::SearchHandlerState;
-use search_service::outbound::adapters::PgSearchAdapters;
+use search_service_inbound::api::context::SearchHandlerState;
+use search_service_outbound::adapters::PgSearchAdapters;
 use shared_types::version::{ServiceNameState, VersionedApiServiceName, validate_api_version};
 use std::time::Duration;
 use tower::ServiceBuilder;
@@ -225,7 +225,7 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/documents",
             documents::router(state.clone())
-                .merge(documents_hex::inbound::axum_router::documents_router(
+                .merge(documents_inbound::axum_router::documents_router(
                     state.documents_state.clone(),
                 ))
                 .layer(ServiceBuilder::new().layer(axum::middleware::from_fn(
@@ -298,7 +298,7 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/search",
             hide_sign_in_emails_from_programs(
-                search_service::search_router()
+                search_service_inbound::api::router()
                     .with_state(SearchHandlerState::<PgSearchAdapters>::from_ref(&state)),
                 &state,
             ),
@@ -430,11 +430,11 @@ fn api_router(state: ApiContext) -> Router {
         )
         .nest(
             "/databases",
-            databases::inbound::axum_router::databases_router(state.databases_state.clone())
+            databases_inbound::axum_router::databases_router(state.databases_state.clone())
                 .merge(database_sql_runner_inbound::axum_router::sql_router(
                     state.sql_state.clone(),
                 ))
-                .merge(databases::inbound::starter_router::starter_router(
+                .merge(databases_inbound::starter_router::starter_router(
                     state.database_starter_state.clone(),
                 ))
                 .merge(
@@ -517,7 +517,7 @@ fn api_router(state: ApiContext) -> Router {
                 .nest(
                     "/search",
                     hide_sign_in_emails_from_programs(
-                        search_service::search_router().with_state(SearchHandlerState::<
+                        search_service_inbound::api::router().with_state(SearchHandlerState::<
                             PgSearchAdapters,
                         >::from_ref(
                             &state

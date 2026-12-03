@@ -98,33 +98,33 @@ async fn dropped_transaction_does_not_publish_state(pool: PgPool) {
 }
 
 struct RotatingProvider(Arc<std::sync::atomic::AtomicUsize>);
-impl codex_cloud_agents::domain::OAuth for RotatingProvider {
-    async fn begin(&self) -> Result<codex_cloud_agents::domain::DeviceLogin, rootcause::Report> {
+impl codex_cloud_agents_core::OAuth for RotatingProvider {
+    async fn begin(&self) -> Result<codex_cloud_agents_core::DeviceLogin, rootcause::Report> {
         unreachable!()
     }
     async fn poll(
         &self,
-        _: &codex_cloud_agents::domain::DeviceLogin,
-    ) -> Result<codex_cloud_agents::domain::LoginPoll, rootcause::Report> {
+        _: &codex_cloud_agents_core::DeviceLogin,
+    ) -> Result<codex_cloud_agents_core::LoginPoll, rootcause::Report> {
         unreachable!()
     }
     async fn refresh(
         &self,
-        _: &codex_cloud_agents::domain::Credentials,
-    ) -> Result<codex_cloud_agents::domain::Credentials, rootcause::Report> {
+        _: &codex_cloud_agents_core::Credentials,
+    ) -> Result<codex_cloud_agents_core::Credentials, rootcause::Report> {
         self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         tokio::task::yield_now().await;
         Ok(credentials(u64::MAX))
     }
     async fn environments(
         &self,
-        _: &codex_cloud_agents::domain::Credentials,
-    ) -> Result<Vec<codex_cloud_agents::domain::Environment>, rootcause::Report> {
+        _: &codex_cloud_agents_core::Credentials,
+    ) -> Result<Vec<codex_cloud_agents_core::Environment>, rootcause::Report> {
         unreachable!()
     }
 }
-fn credentials(expires_at: u64) -> codex_cloud_agents::domain::Credentials {
-    use codex_cloud_agents::domain::{Credentials, Secret};
+fn credentials(expires_at: u64) -> codex_cloud_agents_core::Credentials {
+    use {codex_cloud_agents_core::Credentials, codex_cloud_agents_core::Secret};
     Credentials {
         version: 1,
         access_token: Secret::new("test-access".into()).unwrap(),

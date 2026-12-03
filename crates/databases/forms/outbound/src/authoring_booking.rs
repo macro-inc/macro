@@ -1,6 +1,6 @@
 //! Scheduling owns authorization and readiness of every attached destination.
 use {calendar_scheduling_core::ports::AttachmentReadiness, calendar_scheduling_core::ports::Directory, calendar_scheduling_core::ports::Repository, calendar_scheduling_core::service::Service};
-use databases::domain::models::Viewer;
+use databases_core::models::Viewer;
 use forms_core::authoring::{AuthoringError, Code, ports::AuthoringBooking};
 use std::sync::Arc;
 

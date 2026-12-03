@@ -15,7 +15,7 @@ macro_env_var::env_var! {
 /// Reference photos resolved by their owning domains.
 pub type ToolImageReferenceReader =
     image_generation_outbound::references::AttachmentImageReferenceReader<
-        documents::inbound::attachment::DocumentAttachmentService<
+        documents_inbound::attachment::DocumentAttachmentService<
             ToolDocumentService,
             ToolEntityAccessService,
         >,
@@ -68,7 +68,7 @@ fn build_with_cdn(
     storage: static_file_service_client::StaticFileServiceClient,
 ) -> ToolImageGenerationToolContext {
     let references = image_generation_outbound::references::AttachmentImageReferenceReader::new(
-        documents::inbound::attachment::DocumentAttachmentService::new(
+        documents_inbound::attachment::DocumentAttachmentService::new(
             documents.service.clone(),
             documents.entity_access_service.clone(),
             documents.lexical_client.clone(),

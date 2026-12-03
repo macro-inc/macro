@@ -1,9 +1,6 @@
 use std::sync::Mutex;
 
-use agent_session::{
-    domain::{model::AgentSessionId, ports::AgentSessionRepo},
-    testing::{InMemoryAgentSessionRepo, test_agent_session},
-};
+use {agent_session_core::model::AgentSessionId, agent_session_core::ports::AgentSessionRepo, agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::test_agent_session};
 use ai_billing_core::DisabledAiAdmissionService;
 use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent};
 use axum::{body::to_bytes, http::Request as HttpRequest};

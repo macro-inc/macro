@@ -15,7 +15,7 @@ use channels_inbound::attachment::ChannelAttachmentService;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use connection_gateway::service::connection::ConnectionRepo;
 use document_storage_service_client::DocumentStorageServiceClient;
-use documents::inbound::attachment::DocumentAttachmentService;
+use documents_inbound::attachment::DocumentAttachmentService;
 use email_inbound::attachment::EmailAttachmentService;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
@@ -30,7 +30,7 @@ use sqlx::PgPool;
 use static_file_inbound::attachment::StaticFileAttachmentService;
 use static_file_outbound::CdnStaticFileRepo;
 use std::sync::{Arc, OnceLock};
-use stream::domain::StreamRepo;
+use stream_core::StreamRepo;
 
 /// Type alias for the entity access service.
 pub type DcsEntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;

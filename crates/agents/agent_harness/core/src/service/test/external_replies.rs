@@ -190,9 +190,9 @@ async fn recovery_rebuilds_a_missed_completion_from_the_durable_protocol_log() {
     let original = service.inner.announcer.announced_messages()[0].message_id;
     // The actor committed the answer, but the process died before TurnEnded
     // reached the harness. A new harness has only the log and reply journal.
-    repo.extend_log(agent_fold::testing::parse_log_as(
+    repo.extend_log(agent_fold_core::testing::parse_log_as(
         session.id,
-        &agent_fold::testing::TURN.replace("prompt-1", &source.to_string()),
+        &agent_fold_core::testing::TURN.replace("prompt-1", &source.to_string()),
     ));
     store
         .rows
@@ -366,13 +366,13 @@ async fn recovery_finishes_a_turn_interrupted_before_an_acp_response() {
         )
         .await
         .unwrap();
-    let interrupted = agent_fold::testing::TURN
+    let interrupted = agent_fold_core::testing::TURN
         .lines()
         .take(6)
         .collect::<Vec<_>>()
         .join("\n")
         .replace("prompt-1", &source.to_string());
-    repo.extend_log(agent_fold::testing::parse_log_as(session.id, &interrupted));
+    repo.extend_log(agent_fold_core::testing::parse_log_as(session.id, &interrupted));
     store
         .rows
         .lock()

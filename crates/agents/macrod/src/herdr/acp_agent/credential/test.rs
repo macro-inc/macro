@@ -177,7 +177,7 @@ impl Fixture {
 }
 
 const SESSION_CREDENTIAL_METHOD_FOR_TEST: &str =
-    agent_runtime_protocol::domain::credential::SESSION_CREDENTIAL_METHOD;
+    agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_METHOD;
 
 #[tokio::test]
 async fn initialize_advertises_the_credential_request() {

@@ -17,7 +17,7 @@ use documents_core::models::{CreateTaskRequest, CreateTaskResponse, DocumentErro
 use documents_core::permission_token::encode_principal_permission_token;
 use documents_core::ports::DocumentService;
 use documents_core::ports::create::DocumentCreationService;
-use task_dedup::{EmbeddingMarkdown, NewTask};
+use {lexical_client::parse_markdown::EmbeddingMarkdown, task_dedup_core::models::NewTask};
 
 use super::task_duplicates::spawn_task_duplicate_detection;
 

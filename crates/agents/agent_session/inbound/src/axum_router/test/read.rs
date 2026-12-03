@@ -45,7 +45,7 @@ async fn view_router_with_log(log: Vec<agent_session_core::model::AgentSessionLo
     agent_session_read_router(AgentSessionRouterState::new(
         AgentSessionServiceImpl::new(
             repo.clone(),
-            agent_fold::domain::service::FoldedMessageService::new(repo),
+            agent_fold_core::service::FoldedMessageService::new(repo),
             NoOpRealtime,
             NoOpAgentSessionNameGenerator,
             Arc::new(NoOpTurnObserver),
@@ -98,8 +98,8 @@ async fn detached_session_returns_saved_metadata() {
 #[tokio::test]
 async fn folded_log_serves_the_folded_conversation() {
     let recorded =
-        agent_fold::testing::parse_log_as(AgentSessionId::TEST_A, agent_fold::testing::TURN);
-    let expected = agent_fold::domain::fold::fold(recorded.clone());
+        agent_fold_core::testing::parse_log_as(AgentSessionId::TEST_A, agent_fold_core::testing::TURN);
+    let expected = agent_fold_core::fold::fold(recorded.clone());
     let response = view_router_with_log(recorded)
         .await
         .oneshot(
@@ -123,7 +123,7 @@ async fn folded_log_serves_the_folded_conversation() {
         expected
             .into_iter()
             .map(|message| {
-                agent_fold::inbound::wire::FoldedMessage::new(AgentSessionId::TEST_A, message)
+                agent_fold_inbound::wire::FoldedMessage::new(AgentSessionId::TEST_A, message)
             })
             .collect::<Vec<_>>(),
     )

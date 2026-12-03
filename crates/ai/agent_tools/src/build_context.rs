@@ -18,11 +18,11 @@ use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use connection_gateway_client::ConnectionGatewayClient;
 use connection_gateway_url::ConnectionGatewayUrl;
 use document_storage_service_url::DocumentStorageServiceUrl;
-use documents::domain::models::CloudFrontConfig;
-use documents::inbound::toolset::DocumentToolContext;
-use documents::outbound::editing_worker_client::ReqwestEditingWorkerClient;
-use documents::outbound::pg_document_repo::PgDocumentRepo;
-use documents::outbound::s3_upload_url::S3UploadUrlAdapter;
+use documents_core::models::CloudFrontConfig;
+use documents_inbound::toolset::DocumentToolContext;
+use documents_outbound::editing_worker_client::ReqwestEditingWorkerClient;
+use documents_outbound::pg_document_repo::PgDocumentRepo;
+use documents_outbound::s3_upload_url::S3UploadUrlAdapter;
 use email_core::ports::ReadonlyEmailPreviewAdapter;
 use email_core::service::EmailServiceImpl;
 use email_outbound::EmailPgRepo;
@@ -367,7 +367,7 @@ pub async fn build_tool_service_context_from_env(
     );
 
     let s3_client = macro_aws_config::s3_client().await;
-    let document_files = documents::outbound::s3_document_files::S3DocumentFiles::new(
+    let document_files = documents_outbound::s3_document_files::S3DocumentFiles::new(
         pool.clone(),
         s3_client.clone(),
         env.document_storage_bucket.to_string(),
@@ -381,7 +381,7 @@ pub async fn build_tool_service_context_from_env(
         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool.clone())));
     let document_repo = PgDocumentRepo::new(pool.clone(), owned_entity_registrar.clone());
     let cloudfront_config = CloudFrontConfig {
-        signing_mode: std::sync::Arc::new(documents::outbound::signing_mode::CloudFrontSigningMode),
+        signing_mode: std::sync::Arc::new(documents_outbound::signing_mode::CloudFrontSigningMode),
         distribution_url: env
             .document_storage_service_cloudfront_distribution_url
             .to_string(),
@@ -447,10 +447,10 @@ pub async fn build_tool_service_context_from_env(
         Arc::new(lexical_client.clone()),
         &side_effect_clients,
     );
-    let document_service = documents::domain::service::DocumentServiceImpl {
+    let document_service = documents_core::service::DocumentServiceImpl {
         repo: document_repo,
         cloudfront_config,
-        sync_service_client: documents::outbound::clients::SyncServiceDocuments::new(
+        sync_service_client: documents_outbound::clients::SyncServiceDocuments::new(
             sync_client.as_ref().clone(),
         ),
         upload_url_service: s3_upload_adapter,
@@ -483,7 +483,7 @@ pub async fn build_tool_service_context_from_env(
             Arc::new(lexical_client.clone()),
             &side_effect_clients,
         ),
-        documents::outbound::adapters::ClientDocumentAdapters::new(
+        documents_outbound::adapters::ClientDocumentAdapters::new(
             lexical_client.clone(),
             sync_client.clone(),
         ),
@@ -634,7 +634,7 @@ pub async fn build_tool_service_context_from_env(
         pool.clone(),
         entity_access_service.clone(),
         crate::tool_context::ToolTableEventPublisher::Gateway(
-            databases::outbound::gateway_event_publisher::GatewayTableEventPublisher::new(
+            databases_outbound::gateway_event_publisher::GatewayTableEventPublisher::new(
                 databases_gateway,
             ),
         ),

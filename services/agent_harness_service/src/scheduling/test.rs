@@ -232,10 +232,10 @@ async fn health_is_served_at_gateway_prefix() {
 fn the_suggestions_brief_names_only_real_sdk_symbols() {
     let missing: Vec<_> = suggestions_core::prompt::SYMBOLS
         .iter()
-        .filter(|symbol| agent_code_mode::domain::symbol_reference(symbol).is_none())
+        .filter(|symbol| agent_code_mode_core::symbol_reference(symbol).is_none())
         .collect();
     assert!(missing.is_empty(), "unknown SDK symbols: {missing:?}");
-    let reference = agent_code_mode::domain::index_digest(
+    let reference = agent_code_mode_core::index_digest(
         suggestions_core::prompt::SYMBOLS,
         suggestions_core::prompt::FIELDS_OF,
     );

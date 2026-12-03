@@ -4,7 +4,7 @@ use agent_code_mode_core::reviews::{
     CalendarDraft, CreateReview, EmailDraft, ImportDraft, ReviewDecision, ReviewId, ReviewKind,
     ReviewService, ReviewTitle,
 };
-use agent_session::domain::model::AgentSession;
+use agent_session_core::model::AgentSession;
 use ai_toolset::{
     AsyncTool, AsyncToolCollection, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations,
     ToolCallError, ToolResult,

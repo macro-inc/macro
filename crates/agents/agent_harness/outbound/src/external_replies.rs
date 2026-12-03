@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::{error::Result, model::AgentSessionId};
+use agent_runtime_protocol_core::action::AgentActionId;
+use {agent_session_core::error::Result, agent_session_core::model::AgentSessionId};
 use sqlx::PgPool;
 
 use agent_harness_core::external_replies::{

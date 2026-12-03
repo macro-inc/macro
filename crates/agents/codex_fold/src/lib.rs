@@ -10,7 +10,7 @@
 
 #![deny(missing_docs)]
 
-use agent_fold::domain::transcript::{Fold, LogEvent, truncate};
+use {agent_fold_core::transcript::Fold, agent_fold_core::transcript::LogEvent, agent_fold_core::transcript::truncate};
 use std::collections::HashSet;
 
 use serde_json::{Value, json};

@@ -48,7 +48,6 @@ password_events = { workspace = true }
 async-trait = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
 initiative_description = { workspace = true }
-agent_session = { workspace = true, default-features = true, features = ["outbound"] }
 agent_tools = { workspace = true }
 analytics_client = { workspace = true }
 anyhow = { workspace = true }
@@ -77,14 +76,7 @@ cloudfront_sign = { workspace = true }
 comms_db_client = { workspace = true }
 complete_graph = { workspace = true }
 connection_gateway_client = { workspace = true }
-databases = { workspace = true, features = [
-  "entity_mutation",
-  "gateway",
-  "inbound",
-  "postgres",
-] }
 document_sub_type = { workspace = true, default-features = true }
-documents_hex = { workspace = true, features = ["purge"] }
 doppler-config = { workspace = true }
 dynamodb_client = { workspace = true }
 gmail_client = { workspace = true }
@@ -103,7 +95,6 @@ graphql_time_tracking = { workspace = true }
 graphql_calendar = { workspace = true }
 graphql_contacts = { workspace = true }
 graphql_scheduled_action = { workspace = true }
-hosted_runtimes = { workspace = true, features = ["outbound"] }
 hex = { workspace = true }
 http-body-util = { workspace = true }
 hyper = { workspace = true }
@@ -161,7 +152,6 @@ rootcause = { workspace = true }
 sha2 = { workspace = true }
 s3_key = { workspace = true }
 schemars = { workspace = true }
-search_service = { workspace = true }
 secretsmanager_client = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -179,7 +169,6 @@ sqs_worker = { workspace = true }
 static_file_service_client = { workspace = true }
 sync_service_client = { workspace = true }
 entity_templates = { workspace = true }
-task_dedup = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["rt"] }
@@ -365,6 +354,21 @@ webhook_core = {workspace = true, features = ["ingestion", "ports", "schema", "s
 webhook_inbound = {workspace = true, features = ["consumer", "inbound", "ingestion", "stream", "worker"], default-features = false}
 webhook_outbound = {workspace = true, features = ["outbound"], default-features = false}
 work_feed_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
+agent_session_outbound = {workspace = true, features = ["inbound", "outbound", "schema"], default-features = true}
+databases_core = {workspace = true, features = ["entity_mutation", "gateway", "inbound", "outbound", "ports", "postgres"], default-features = false}
+databases_inbound = {workspace = true, features = ["entity_mutation", "gateway", "inbound", "outbound", "postgres"], default-features = false}
+databases_outbound = {workspace = true, features = ["entity_mutation", "gateway", "inbound", "outbound", "postgres"], default-features = false}
+documents_core = {workspace = true, features = ["ai_tools", "axum", "document_create", "document_create_adapters", "inbound", "outbound", "ports", "purge", "schema", "service"], default-features = true}
+documents_inbound = {workspace = true, features = ["ai_tools", "axum", "document_create", "document_create_adapters", "inbound", "outbound", "purge", "schema", "service"], default-features = true}
+documents_outbound = {workspace = true, features = ["ai_tools", "axum", "document_create", "document_create_adapters", "inbound", "markdown_init", "outbound", "ports", "purge", "schema", "service"], default-features = true}
+hosted_runtimes_core = {workspace = true, features = ["outbound", "ports"], default-features = false}
+hosted_runtimes_outbound = {workspace = true, features = ["outbound"], default-features = false}
+search_service_core = {workspace = true, default-features = false}
+search_service_inbound = {workspace = true, default-features = false}
+search_service_outbound = {workspace = true, default-features = false}
+task_dedup_core = {workspace = true, default-features = false}
+task_dedup_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

@@ -467,38 +467,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent_code_mode"
-version = "0.1.0"
-dependencies = [
- "agent_code_mode_core",
- "agent_code_mode_inbound",
- "agent_code_mode_outbound",
- "async-trait",
- "code_execution_core",
- "code_execution_outbound",
- "cognition_core",
- "jev_classifier_core",
- "jev_classifier_outbound",
- "macro_user_id",
- "rootcause",
- "serde_json",
- "specta",
- "specta-serde",
- "specta-typescript",
- "system_skills",
- "tempfile",
- "tokio",
- "tokio-util",
- "uuid",
- "workspace-hack",
-]
-
-[[package]]
 name = "agent_code_mode_core"
 version = "0.1.0"
 dependencies = [
  "agent_runtime_protocol_core",
- "agent_session",
  "agent_session_core",
  "ai_toolset",
  "anyhow",
@@ -527,6 +499,8 @@ dependencies = [
  "serde_json",
  "serde_path_to_error",
  "specta",
+ "specta-serde",
+ "specta-typescript",
  "system_skills",
  "thiserror 2.0.18",
  "tokio",
@@ -543,25 +517,31 @@ name = "agent_code_mode_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_code_mode_core",
- "agent_session",
+ "agent_session_core",
  "ai_toolset",
  "anyhow",
  "async-trait",
  "axum",
  "code_execution_core",
+ "code_execution_outbound",
  "cognition_core",
  "connectors_inbound",
  "dynamic_ui",
  "entity_access_core",
  "entity_access_inbound",
+ "jev_classifier_core",
+ "jev_classifier_outbound",
  "macro_authorization_core",
  "macro_authorization_inbound",
  "macro_user_id",
  "macro_uuid",
  "model_error_response",
+ "rootcause",
  "schemars 1.2.1",
  "serde",
  "serde_json",
+ "system_skills",
+ "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
@@ -575,8 +555,9 @@ name = "agent_code_mode_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_code_mode_core",
- "agent_runtime_protocol",
- "agent_session",
+ "agent_runtime_protocol_core",
+ "agent_session_core",
+ "agent_session_outbound",
  "async-trait",
  "macro_db_migrator",
  "macro_uuid",
@@ -715,8 +696,8 @@ version = "0.1.0"
 dependencies = [
  "agent_attribution",
  "agent_egress_core",
- "agent_runtime_protocol",
- "agent_session",
+ "agent_runtime_protocol_core",
+ "agent_session_core",
  "async-trait",
  "axum",
  "base64 0.22.1",
@@ -755,19 +736,15 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent_fold"
+name = "agent_fold_cli"
 version = "0.1.0"
 dependencies = [
  "agent_fold_core",
- "agent_fold_inbound",
- "agent_runtime_protocol",
+ "agent_runtime_protocol_core",
  "clap",
  "rootcause",
  "serde",
  "serde_json",
- "specta",
- "specta-serde",
- "specta-typescript",
  "thiserror 2.0.18",
  "tokio",
 ]
@@ -792,7 +769,6 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
- "specta-typescript",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -805,7 +781,7 @@ name = "agent_fold_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_fold_core",
- "agent_runtime_protocol",
+ "agent_runtime_protocol_core",
  "macro_user_id",
  "macro_uuid",
  "non_empty",
@@ -813,6 +789,8 @@ dependencies = [
  "serde-wasm-bindgen",
  "serde_json",
  "specta",
+ "specta-serde",
+ "specta-typescript",
  "wasm-bindgen",
 ]
 
@@ -820,11 +798,11 @@ dependencies = [
 name = "agent_fold_wasm"
 version = "0.1.0"
 dependencies = [
- "agent_fold",
+ "agent_fold_core",
 ]
 
 [[package]]
-name = "agent_git"
+name = "agent_git_cli"
 version = "0.1.0"
 dependencies = [
  "agent_credentials",
@@ -857,7 +835,6 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -953,11 +930,9 @@ dependencies = [
  "agent-client-protocol",
  "agent_api_keys_core",
  "agent_egress_core",
- "agent_fold",
  "agent_fold_core",
- "agent_runtime_protocol",
  "agent_runtime_protocol_core",
- "agent_session",
+ "agent_runtime_protocol_outbound",
  "agent_session_core",
  "agent_trigger_core",
  "ai_billing_core",
@@ -1025,14 +1000,14 @@ name = "agent_harness_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_egress_core",
- "agent_fold",
  "agent_fold_core",
  "agent_harness_core",
  "agent_harness_outbound",
- "agent_runtime_protocol",
  "agent_runtime_protocol_core",
- "agent_session",
+ "agent_runtime_protocol_outbound",
  "agent_session_core",
+ "agent_session_inbound",
+ "agent_session_outbound",
  "agent_trigger_core",
  "ai_billing_core",
  "anyhow",
@@ -1079,11 +1054,12 @@ version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
  "agent_egress_core",
- "agent_fold",
+ "agent_fold_core",
  "agent_harness_core",
  "agent_loop",
- "agent_runtime_protocol",
- "agent_session",
+ "agent_runtime_protocol_core",
+ "agent_session_core",
+ "agent_session_outbound",
  "ai_billing_core",
  "ai_usage_core",
  "anyhow",
@@ -1098,14 +1074,17 @@ dependencies = [
  "channels_core",
  "channels_outbound",
  "chrono",
- "codex_cloud_agents",
+ "codex_cloud_agents_core",
+ "codex_cloud_agents_inbound",
  "codex_connection_core",
  "connectors_core",
  "connectors_outbound",
  "cursor_api_key",
- "cursor_cloud_agents",
+ "cursor_cloud_agents_core",
+ "cursor_cloud_agents_inbound",
+ "cursor_cloud_agents_outbound",
  "dashmap",
- "documents",
+ "documents_core",
  "dynamic_ui",
  "entity_access_core",
  "entity_registry_core",
@@ -1159,7 +1138,9 @@ dependencies = [
  "agent_changes_core",
  "agent_changes_inbound",
  "agent_changes_outbound",
- "agent_code_mode",
+ "agent_code_mode_core",
+ "agent_code_mode_inbound",
+ "agent_code_mode_outbound",
  "agent_correlation_core",
  "agent_correlation_inbound",
  "agent_correlation_outbound",
@@ -1167,8 +1148,10 @@ dependencies = [
  "agent_egress_core",
  "agent_egress_inbound",
  "agent_egress_outbound",
- "agent_fold",
- "agent_git",
+ "agent_fold_core",
+ "agent_git_core",
+ "agent_git_inbound",
+ "agent_git_outbound",
  "agent_git_service_url",
  "agent_harness_core",
  "agent_harness_egress_url",
@@ -1183,8 +1166,10 @@ dependencies = [
  "agent_preview_inbound",
  "agent_preview_outbound",
  "agent_prompts",
- "agent_runtime_protocol",
- "agent_session",
+ "agent_runtime_protocol_core",
+ "agent_session_core",
+ "agent_session_inbound",
+ "agent_session_outbound",
  "agent_session_realtime_outbound",
  "agent_tools",
  "agent_trigger_core",
@@ -1241,7 +1226,7 @@ dependencies = [
  "code_execution_core",
  "code_execution_outbound",
  "code_mode_assets",
- "codex_cloud_agents",
+ "codex_cloud_agents_outbound",
  "codex_connection_core",
  "codex_connection_outbound",
  "cognition_core",
@@ -1262,17 +1247,22 @@ dependencies = [
  "crm_core",
  "crm_outbound",
  "cursor_api_key",
- "cursor_cloud_agents",
+ "cursor_cloud_agents_core",
+ "cursor_cloud_agents_outbound",
  "database_sql_runner_core",
  "database_sql_runner_inbound",
- "databases",
+ "databases_core",
+ "databases_inbound",
+ "databases_outbound",
  "datastore_env_vars",
  "dcs_types",
  "document_cognition_service_url",
  "document_storage_service_client",
  "document_storage_service_url",
  "document_sub_type",
- "documents",
+ "documents_core",
+ "documents_inbound",
+ "documents_outbound",
  "doppler-config",
  "email_core",
  "email_inbound",
@@ -1311,7 +1301,8 @@ dependencies = [
  "harnessd_protocol",
  "harnesses_core",
  "harnesses_outbound",
- "hosted_runtimes",
+ "hosted_runtimes_core",
+ "hosted_runtimes_outbound",
  "http 1.4.0",
  "http-body-util",
  "image_generation_core",
@@ -1425,7 +1416,8 @@ dependencies = [
  "static_file_public_url",
  "static_file_service_client",
  "static_file_service_url",
- "stream",
+ "stream_core",
+ "stream_outbound",
  "strum 0.27.2",
  "suggestion_generation_core",
  "suggestion_generation_inbound",
@@ -1550,12 +1542,13 @@ dependencies = [
 name = "agent_inmem_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_code_mode",
+ "agent_code_mode_core",
+ "agent_code_mode_inbound",
  "agent_egress_core",
  "agent_inmem_core",
  "agent_loop",
  "agent_prompts",
- "agent_session",
+ "agent_session_core",
  "agent_tools",
  "ai_toolset",
  "ai_usage_core",
@@ -1592,11 +1585,11 @@ dependencies = [
  "agent_api_keys_core",
  "agent_egress_core",
  "agent_egress_outbound",
- "agent_fold",
+ "agent_fold_core",
  "agent_inmem_core",
  "agent_loop",
- "agent_runtime_protocol",
- "agent_session",
+ "agent_runtime_protocol_core",
+ "agent_session_core",
  "ai_billing_core",
  "ai_chat_core",
  "ai_toolset",
@@ -1688,10 +1681,9 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent_mailbox"
+name = "agent_mailbox_cli"
 version = "0.1.0"
 dependencies = [
- "agent_mailbox",
  "agent_mailbox_core",
  "agent_mailbox_fake_vendor",
  "agent_mailbox_inbound",
@@ -1714,7 +1706,6 @@ dependencies = [
  "tower 0.5.3",
  "urlencoding",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -1744,7 +1735,8 @@ dependencies = [
 name = "agent_mailbox_fake_vendor"
 version = "0.1.0"
 dependencies = [
- "agent_mailbox",
+ "agent_mailbox_core",
+ "agent_mailbox_outbound",
  "axum",
  "chrono",
  "clap",
@@ -1918,21 +1910,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent_runtime_protocol"
-version = "0.1.0"
-dependencies = [
- "agent-client-protocol",
- "agent_runtime_protocol_core",
- "agent_runtime_protocol_outbound",
- "axum",
- "specta",
- "specta-serde",
- "specta-typescript",
- "tokio",
- "tokio-tungstenite 0.28.0",
-]
-
-[[package]]
 name = "agent_runtime_protocol_core"
 version = "0.1.0"
 dependencies = [
@@ -1943,6 +1920,7 @@ dependencies = [
  "serde",
  "serde_json",
  "specta",
+ "specta-serde",
  "specta-typescript",
  "strum 0.27.2",
  "thiserror 2.0.18",
@@ -1969,14 +1947,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "agent_session"
+name = "agent_session_cli"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_fold",
- "agent_runtime_protocol",
+ "agent_runtime_protocol_core",
+ "agent_runtime_protocol_outbound",
  "agent_session_core",
- "agent_session_inbound",
  "agent_session_outbound",
  "anyhow",
  "axum",
@@ -1996,7 +1973,6 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.28.0",
  "trigger_context",
- "workspace-hack",
 ]
 
 [[package]]
@@ -2067,8 +2043,9 @@ name = "agent_session_inbound"
 version = "0.1.0"
 dependencies = [
  "activity_core",
- "agent_fold",
- "agent_runtime_protocol",
+ "agent_fold_core",
+ "agent_fold_inbound",
+ "agent_runtime_protocol_core",
  "agent_session_core",
  "agent_session_outbound",
  "ai_billing_core",
@@ -2113,9 +2090,9 @@ name = "agent_session_outbound"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_fold",
+ "agent_fold_core",
  "agent_loop",
- "agent_runtime_protocol",
+ "agent_runtime_protocol_core",
  "agent_session_core",
  "agent_session_inbound",
  "ai_usage_core",
@@ -2176,7 +2153,7 @@ name = "agent_session_realtime_outbound"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_runtime_protocol",
+ "agent_runtime_protocol_core",
  "agent_session_core",
  "agent_session_realtime_core",
  "chrono",
@@ -2196,11 +2173,14 @@ version = "0.1.0"
 dependencies = [
  "activity_core",
  "activity_outbound",
- "agent_code_mode",
+ "agent_code_mode_core",
+ "agent_code_mode_inbound",
  "agent_harness_service_url",
  "agent_loop",
  "agent_prompts",
- "agent_session",
+ "agent_session_core",
+ "agent_session_inbound",
+ "agent_session_outbound",
  "ai_billing_core",
  "ai_billing_outbound",
  "ai_chat_core",
@@ -2255,12 +2235,16 @@ dependencies = [
  "crm_outbound",
  "database_sql_runner_core",
  "database_sql_runner_inbound",
- "databases",
+ "databases_core",
+ "databases_inbound",
+ "databases_outbound",
  "databases_types",
  "dateparser",
  "document_cognition_service_url",
  "document_storage_service_url",
- "documents",
+ "documents_core",
+ "documents_inbound",
+ "documents_outbound",
  "dynamic_ui",
  "email_core",
  "email_inbound",
@@ -2292,7 +2276,7 @@ dependencies = [
  "github_pull_requests_outbound",
  "harnesses_core",
  "harnesses_outbound",
- "hosted_runtimes",
+ "hosted_runtimes_outbound",
  "image_generation_core",
  "image_generation_inbound",
  "image_generation_outbound",
@@ -2444,7 +2428,7 @@ name = "agent_trigger_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_loop",
- "agent_session",
+ "agent_session_core",
  "agent_trigger_core",
  "ai_usage_core",
  "anyhow",
@@ -2484,7 +2468,8 @@ name = "agent_trigger_service"
 version = "0.1.0"
 dependencies = [
  "agent_correlation_outbound",
- "agent_session",
+ "agent_session_core",
+ "agent_session_outbound",
  "agent_trigger_core",
  "agent_trigger_outbound",
  "ai_billing_core",
@@ -3821,10 +3806,10 @@ dependencies = [
  "agent_correlation_inbound",
  "agent_correlation_outbound",
  "agent_credentials",
- "agent_git",
+ "agent_git_outbound",
  "agent_git_service_url",
  "agent_harness_service_url",
- "agent_mailbox",
+ "agent_mailbox_core",
  "ai_billing_core",
  "ai_billing_inbound",
  "ai_billing_outbound",
@@ -3849,7 +3834,7 @@ dependencies = [
  "channels_core",
  "channels_outbound",
  "chrono",
- "codex_cloud_agents",
+ "codex_cloud_agents_outbound",
  "codex_connection_core",
  "codex_connection_outbound",
  "comms_db_client",
@@ -3861,7 +3846,8 @@ dependencies = [
  "cool_asserts",
  "crm_outbound",
  "cursor_api_key",
- "cursor_cloud_agents",
+ "cursor_cloud_agents_core",
+ "cursor_cloud_agents_outbound",
  "datastore_env_vars",
  "decode_jwt",
  "document_cognition_service_url",
@@ -3901,7 +3887,9 @@ dependencies = [
  "harnesses_core",
  "harnesses_outbound",
  "hmac 0.12.1",
- "hosted_runtimes",
+ "hosted_runtimes_core",
+ "hosted_runtimes_inbound",
+ "hosted_runtimes_outbound",
  "http-body-util",
  "jsonwebtoken 10.3.0",
  "lazy-regex",
@@ -6786,7 +6774,7 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 name = "claude_fold"
 version = "0.1.0"
 dependencies = [
- "agent_fold",
+ "agent_fold_core",
  "insta",
  "serde_json",
  "workspace-hack",
@@ -6891,12 +6879,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "codex_cloud_agents"
+name = "codex_cloud_agents_cli"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_fold",
- "agent_runtime_protocol",
+ "agent_fold_core",
+ "agent_runtime_protocol_core",
  "clap",
  "codex_cloud_agents_core",
  "codex_cloud_agents_inbound",
@@ -6909,7 +6897,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
- "workspace-hack",
  "zeroize",
 ]
 
@@ -6933,7 +6920,7 @@ name = "codex_cloud_agents_inbound"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_runtime_protocol",
+ "agent_runtime_protocol_core",
  "codex_cloud_agents_core",
  "insta",
  "lazy-regex",
@@ -6990,7 +6977,7 @@ dependencies = [
  "async-trait",
  "aws-sdk-kms",
  "chrono",
- "codex_cloud_agents",
+ "codex_cloud_agents_core",
  "codex_connection_core",
  "macro_db_migrator",
  "rootcause",
@@ -7006,7 +6993,7 @@ dependencies = [
 name = "codex_fold"
 version = "0.1.0"
 dependencies = [
- "agent_fold",
+ "agent_fold_core",
  "insta",
  "serde_json",
  "workspace-hack",
@@ -7209,8 +7196,8 @@ dependencies = [
  "activity_core",
  "agent_correlation_core",
  "agent_correlation_outbound",
- "agent_runtime_protocol",
- "agent_session",
+ "agent_runtime_protocol_core",
+ "agent_session_core",
  "agent_session_realtime_core",
  "anyhow",
  "apollo-compiler",
@@ -7228,7 +7215,7 @@ dependencies = [
  "contacts_core",
  "crm_core",
  "database_sql_runner_core",
- "databases",
+ "databases_core",
  "databases_types",
  "email_core",
  "email_inbound",
@@ -7520,7 +7507,8 @@ dependencies = [
  "serde_json",
  "shared_types",
  "sqlx",
- "stream",
+ "stream_core",
+ "stream_outbound",
  "strum 0.27.2",
  "tokio",
  "tokio-util",
@@ -8202,7 +8190,8 @@ dependencies = [
  "chrono",
  "crm_core",
  "crm_outbound",
- "databases",
+ "databases_core",
+ "databases_outbound",
  "databases_types",
  "entity_access_core",
  "entity_access_inbound",
@@ -8254,7 +8243,8 @@ dependencies = [
  "chrono",
  "crm_core",
  "crm_inbound",
- "databases",
+ "databases_core",
+ "databases_outbound",
  "databases_types",
  "entity_access_core",
  "entity_access_db_utils",
@@ -8570,7 +8560,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cursor_cloud_agents"
+name = "cursor_cloud_agents_cli"
 version = "0.1.0"
 dependencies = [
  "cursor_cloud_agents_core",
@@ -8580,7 +8570,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "workspace-hack",
 ]
 
 [[package]]
@@ -8610,9 +8599,9 @@ name = "cursor_cloud_agents_inbound"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_fold",
- "agent_runtime_protocol",
- "agent_session",
+ "agent_fold_core",
+ "agent_runtime_protocol_core",
+ "agent_session_core",
  "cursor_cloud_agents_core",
  "futures",
  "insta",
@@ -8629,7 +8618,7 @@ name = "cursor_cloud_agents_outbound"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_session",
+ "agent_session_core",
  "base64 0.22.1",
  "bytes",
  "cursor_cloud_agents_core",
@@ -8947,7 +8936,7 @@ dependencies = [
  "contacts_core",
  "database_sql_engine",
  "database_sql_runner_core",
- "databases",
+ "databases_core",
  "databases_types",
  "entity_access_core",
  "macro_authorization_core",
@@ -9006,7 +8995,7 @@ dependencies = [
  "bot_id",
  "chrono",
  "database_webhooks_core",
- "databases",
+ "databases_inbound",
  "databases_types",
  "entity_access_core",
  "entity_access_inbound",
@@ -9032,7 +9021,8 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "database_webhooks_core",
- "databases",
+ "databases_core",
+ "databases_outbound",
  "databases_types",
  "entity_access_core",
  "entity_access_inbound",
@@ -9050,20 +9040,17 @@ dependencies = [
 ]
 
 [[package]]
-name = "databases"
+name = "databases_cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
- "databases_core",
- "databases_inbound",
  "databases_outbound",
  "datastore_env_vars",
  "macro_entrypoint",
  "sqlx",
  "tokio",
  "tracing",
- "workspace-hack",
 ]
 
 [[package]]
@@ -9342,7 +9329,7 @@ dependencies = [
  "aws_lambda_events",
  "chrono",
  "crm_outbound",
- "documents",
+ "documents_core",
  "folder_core",
  "futures",
  "lambda_runtime",
@@ -9741,7 +9728,8 @@ dependencies = [
  "agent_correlation_inbound",
  "agent_correlation_outbound",
  "agent_credentials",
- "agent_session",
+ "agent_session_core",
+ "agent_session_outbound",
  "agent_session_realtime_core",
  "agent_session_realtime_outbound",
  "agent_tools",
@@ -9817,7 +9805,9 @@ dependencies = [
  "database_sql_runner_inbound",
  "database_webhooks_inbound",
  "database_webhooks_outbound",
- "databases",
+ "databases_core",
+ "databases_inbound",
+ "databases_outbound",
  "databases_types",
  "dcs_types",
  "dictation_core",
@@ -9829,7 +9819,9 @@ dependencies = [
  "document_sync_router_core",
  "document_sync_router_inbound",
  "document_sync_router_outbound",
- "documents",
+ "documents_core",
+ "documents_inbound",
+ "documents_outbound",
  "doppler-config",
  "dynamodb_client",
  "email_core",
@@ -9888,7 +9880,8 @@ dependencies = [
  "harnesses_inbound",
  "harnesses_outbound",
  "hex",
- "hosted_runtimes",
+ "hosted_runtimes_core",
+ "hosted_runtimes_outbound",
  "http-body-util",
  "hyper 1.9.0",
  "hyper-util",
@@ -9964,7 +9957,9 @@ dependencies = [
  "scheduled_action_core",
  "scheduled_action_outbound",
  "schemars 1.2.1",
- "search_service",
+ "search_service_core",
+ "search_service_inbound",
+ "search_service_outbound",
  "secretsmanager_client",
  "serde",
  "serde_json",
@@ -9991,7 +9986,8 @@ dependencies = [
  "sync_service_url",
  "system_properties_core",
  "system_properties_outbound",
- "task_dedup",
+ "task_dedup_core",
+ "task_dedup_outbound",
  "task_templates_core",
  "task_templates_outbound",
  "team_agents_core",
@@ -10185,7 +10181,8 @@ dependencies = [
  "aws-sdk-sqs",
  "aws_lambda_events",
  "bots_outbound",
- "documents",
+ "documents_core",
+ "documents_outbound",
  "entity_registry_core",
  "entity_registry_db_utils",
  "lambda_runtime",
@@ -10213,13 +10210,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "documents"
+name = "documents_cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
  "documents_core",
- "documents_inbound",
  "documents_outbound",
  "kafka_util",
  "lexical_client",
@@ -10238,7 +10234,6 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
- "workspace-hack",
 ]
 
 [[package]]
@@ -10358,7 +10353,8 @@ dependencies = [
  "sqlx",
  "sync_service_client",
  "system_skills",
- "task_dedup",
+ "task_dedup_core",
+ "task_dedup_outbound",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
@@ -11201,7 +11197,9 @@ dependencies = [
  "agent_correlation_outbound",
  "agent_credentials",
  "agent_harness_service_url",
- "agent_mailbox",
+ "agent_mailbox_core",
+ "agent_mailbox_inbound",
+ "agent_mailbox_outbound",
  "anyhow",
  "auth_service_url",
  "authentication_service_client",
@@ -12486,7 +12484,7 @@ dependencies = [
  "bulk_upload_types",
  "chrono",
  "document_sub_type",
- "documents",
+ "documents_core",
  "dynamodb_client",
  "entity_access_core",
  "entity_access_db_utils",
@@ -12685,7 +12683,7 @@ dependencies = [
  "axum",
  "bot_id",
  "chrono",
- "databases",
+ "databases_core",
  "databases_types",
  "entity_access_core",
  "entity_access_inbound",
@@ -12721,7 +12719,7 @@ dependencies = [
  "chrono",
  "collab_surface_core",
  "connection_gateway_client",
- "databases",
+ "databases_core",
  "databases_types",
  "entity_access_core",
  "entity_access_db_utils",
@@ -13816,7 +13814,7 @@ dependencies = [
  "async-graphql",
  "chrono",
  "crm_core",
- "databases",
+ "databases_core",
  "databases_types",
  "entity_access_core",
  "entity_kind",
@@ -13840,7 +13838,7 @@ dependencies = [
  "async-graphql",
  "chrono",
  "database_sql_runner_core",
- "databases",
+ "databases_core",
  "databases_types",
  "entity_access_core",
  "entity_kind",
@@ -14034,7 +14032,7 @@ dependencies = [
 name = "graphql_registered_work"
 version = "0.1.0"
 dependencies = [
- "agent_session",
+ "agent_session_core",
  "async-graphql",
  "async-stream",
  "attention_feed_core",
@@ -14825,14 +14823,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "hosted_runtimes"
+name = "hosted_runtimes_cli"
 version = "0.1.0"
 dependencies = [
  "chrono",
  "clap",
  "firecracker_host_api",
  "hosted_runtimes_core",
- "hosted_runtimes_inbound",
  "hosted_runtimes_outbound",
  "macro_user_id",
  "rootcause",
@@ -14843,7 +14840,6 @@ dependencies = [
  "tokio",
  "url",
  "uuid",
- "workspace-hack",
  "zeroize",
 ]
 
@@ -15878,7 +15874,7 @@ dependencies = [
 name = "import_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_session",
+ "agent_session_core",
  "ai_admission",
  "ai_billing_core",
  "anyhow",
@@ -15994,8 +15990,7 @@ dependencies = [
 name = "import_outbound"
 version = "0.1.0"
 dependencies = [
- "agent_runtime_protocol",
- "agent_session",
+ "agent_runtime_protocol_core",
  "agent_session_core",
  "ai_toolset",
  "ai_usage_core",
@@ -16913,7 +16908,7 @@ dependencies = [
 name = "lexical_client"
 version = "0.1.0"
 dependencies = [
- "agent_fold",
+ "agent_fold_core",
  "anyhow",
  "base64 0.22.1",
  "macro_tower_layers",
@@ -17949,9 +17944,11 @@ name = "macrod"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
- "agent_fold",
- "agent_runtime_protocol",
- "agent_session",
+ "agent_fold_core",
+ "agent_runtime_protocol_core",
+ "agent_runtime_protocol_outbound",
+ "agent_session_core",
+ "agent_session_inbound",
  "agent_trigger_core",
  "arboard",
  "base64 0.22.1",
@@ -17970,7 +17967,7 @@ dependencies = [
  "harness_id",
  "harnesses_core",
  "hex",
- "hosted_runtimes",
+ "hosted_runtimes_core",
  "lazy-regex",
  "macro_env_var",
  "macro_event_broker_core",
@@ -23697,7 +23694,7 @@ name = "scheduled_action_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_attribution",
- "agent_session",
+ "agent_session_core",
  "ai_billing_core",
  "ai_billing_inbound",
  "anyhow",
@@ -23709,7 +23706,7 @@ dependencies = [
  "channels_core",
  "chrono",
  "chrono-tz",
- "documents",
+ "documents_core",
  "email_core",
  "email_outbound",
  "entity_access_core",
@@ -23756,8 +23753,8 @@ version = "0.1.0"
 dependencies = [
  "activity_core",
  "activity_outbound",
- "agent_runtime_protocol",
- "agent_session",
+ "agent_runtime_protocol_core",
+ "agent_session_core",
  "ai_billing_core",
  "anyhow",
  "async-trait",
@@ -23771,7 +23768,7 @@ dependencies = [
  "chrono-tz",
  "connection_gateway_client",
  "document_sub_type",
- "documents",
+ "documents_core",
  "email_core",
  "email_outbound",
  "entity_access_core",
@@ -23972,8 +23969,9 @@ dependencies = [
 name = "search_processing_service"
 version = "0.1.0"
 dependencies = [
- "agent_fold",
- "agent_session",
+ "agent_fold_core",
+ "agent_session_core",
+ "agent_session_outbound",
  "ai_chat_core",
  "anyhow",
  "aws-sdk-cloudwatch",
@@ -23988,7 +23986,7 @@ dependencies = [
  "chrono",
  "comms_db_client",
  "document_sub_type",
- "documents",
+ "documents_core",
  "doppler-config",
  "email_core",
  "email_db_client",
@@ -24074,41 +24072,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "search_service"
-version = "0.1.0"
-dependencies = [
- "agent_session",
- "anyhow",
- "async-trait",
- "axum",
- "calendar_events_core",
- "channels_outbound",
- "chrono",
- "entity_access_core",
- "entity_access_outbound",
- "item_filters",
- "macro_auth",
- "macro_authorization_core",
- "macro_authorization_inbound",
- "macro_authorization_outbound",
- "macro_db_migrator",
- "macro_user_id",
- "opensearch_client",
- "rate_limit_core",
- "readonly_pool",
- "rootcause",
- "search_service_core",
- "search_service_inbound",
- "search_service_outbound",
- "search_types",
- "serde_json",
- "sqlx",
- "tower 0.5.3",
- "utoipa",
- "workspace-hack",
-]
-
-[[package]]
 name = "search_service_client"
 version = "0.1.0"
 dependencies = [
@@ -24146,13 +24109,14 @@ dependencies = [
 name = "search_service_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_session",
+ "agent_session_core",
  "anyhow",
  "async-trait",
  "axum",
  "bot_id",
  "calendar_events_core",
  "channels_core",
+ "channels_outbound",
  "chrono",
  "chrono-tz",
  "comms_db_client",
@@ -24162,6 +24126,7 @@ dependencies = [
  "email_db_client",
  "email_types",
  "entity_access_core",
+ "entity_access_outbound",
  "indexmap 2.14.0",
  "item_filters",
  "macro_auth",
@@ -24169,6 +24134,7 @@ dependencies = [
  "macro_authorization_inbound",
  "macro_authorization_outbound",
  "macro_db_client",
+ "macro_db_migrator",
  "macro_user_id",
  "name_search",
  "nom 8.0.0",
@@ -24191,6 +24157,7 @@ dependencies = [
  "system_properties_core",
  "thiserror 2.0.18",
  "tokio",
+ "tower 0.5.3",
  "tracing",
  "tracing-subscriber",
  "utoipa",
@@ -24202,7 +24169,7 @@ dependencies = [
 name = "search_service_outbound"
 version = "0.1.0"
 dependencies = [
- "agent_session",
+ "agent_session_core",
  "async-trait",
  "calendar_events_core",
  "channels_core",
@@ -25202,7 +25169,7 @@ version = "0.1.0"
 dependencies = [
  "cowlike",
  "document_sub_type",
- "documents",
+ "documents_core",
  "email_core",
  "entity_access_core",
  "filter_ast",
@@ -25634,12 +25601,12 @@ dependencies = [
 name = "soup_realtime_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_session",
+ "agent_session_core",
  "ai_chat_core",
  "call_core",
  "channels_core",
  "chrono",
- "documents",
+ "documents_core",
  "email_core",
  "entity_access_core",
  "entity_kind",
@@ -25674,7 +25641,7 @@ dependencies = [
 name = "soup_realtime_outbound"
 version = "0.1.0"
 dependencies = [
- "agent_session",
+ "agent_session_core",
  "entity_access_core",
  "entity_kind",
  "kafka_util",
@@ -26284,7 +26251,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "stream"
+name = "stream_cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
@@ -26295,7 +26262,6 @@ dependencies = [
  "stream_core",
  "stream_outbound",
  "tokio",
- "workspace-hack",
 ]
 
 [[package]]
@@ -26604,7 +26570,7 @@ dependencies = [
 name = "suggestion_generation_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_session",
+ "agent_session_core",
  "axum",
  "chrono",
  "chrono-tz",
@@ -26691,14 +26657,14 @@ name = "suggestions_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_attribution",
- "agent_session",
+ "agent_session_core",
  "async-trait",
  "axum",
  "bot_id",
  "channels_core",
  "chrono",
  "chrono-tz",
- "documents",
+ "documents_core",
  "email_core",
  "entity_kind",
  "entity_registry_core",
@@ -27213,7 +27179,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "task_dedup"
+name = "task_dedup_cli"
 version = "0.1.0"
 dependencies = [
  "agent_loop",
@@ -27238,9 +27204,7 @@ dependencies = [
  "task_dedup_core",
  "task_dedup_outbound",
  "tokio",
- "tracing",
  "uuid",
- "workspace-hack",
 ]
 
 [[package]]
@@ -27360,7 +27324,7 @@ dependencies = [
  "chrono",
  "entity_access_core",
  "entity_access_inbound",
- "hosted_runtimes",
+ "hosted_runtimes_core",
  "macro_authorization_core",
  "macro_authorization_inbound",
  "macro_user_id",
@@ -27384,7 +27348,8 @@ name = "team_agents_outbound"
 version = "0.1.0"
 dependencies = [
  "agent_credentials",
- "agent_git",
+ "agent_git_core",
+ "agent_git_outbound",
  "agent_git_service_url",
  "agent_harness_egress_url",
  "agent_harness_service_url",
@@ -27401,7 +27366,7 @@ dependencies = [
  "entity_access_inbound",
  "entity_kind",
  "harness_id",
- "hosted_runtimes",
+ "hosted_runtimes_core",
  "macro_db_migrator",
  "macro_env",
  "macro_tower_layers",
@@ -27553,7 +27518,8 @@ name = "teammates_admin"
 version = "0.1.0"
 dependencies = [
  "agent_credentials",
- "agent_mailbox",
+ "agent_mailbox_core",
+ "agent_mailbox_outbound",
  "chrono",
  "clap",
  "feature_flags_outbound",
@@ -29930,7 +29896,7 @@ name = "webhook_inbound"
 version = "0.1.0"
 dependencies = [
  "agent_mail_events",
- "agent_session",
+ "agent_session_core",
  "agent_trigger_core",
  "anyhow",
  "axum",
@@ -29940,7 +29906,7 @@ dependencies = [
  "channel_sender",
  "channels_core",
  "chrono",
- "documents",
+ "documents_core",
  "futures",
  "kafka_util",
  "macro_authorization_core",

@@ -6,11 +6,11 @@
 //! different topic sets.
 
 use agent_mail_events::AgentMailMacroEvent;
-use agent_session::domain::events::AgentSessionLifecycleMacroEvent;
+use agent_session_core::events::AgentSessionLifecycleMacroEvent;
 use agent_trigger_core::broker_events::AgentSessionMacroEvent;
 use call_core::notification_events::CallNotificationMacroEvent;
 use channels_core::broker_events::ChannelMacroEvent;
-use documents::domain::events::DocumentMacroEvent;
+use documents_core::events::DocumentMacroEvent;
 use messages_outbound::broker::MessageMacroEvent;
 use password_events::PasswordMacroEvent;
 use user_events::UserMacroEvent;

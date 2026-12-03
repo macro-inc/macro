@@ -7,7 +7,6 @@ publish = false
 [dependencies]
 async-graphql = { workspace = true, features = ["dataloader", "chrono"] }
 chrono = { workspace = true }
-databases = { workspace = true, features = ["ports", "view_rows"] }
 futures = { workspace = true }
 graphql_common = { workspace = true }
 graphql_soup = { workspace = true }
@@ -20,6 +19,7 @@ tokio = { workspace = true }
 uuid = { workspace = true }
 database_sql_runner_core = {workspace = true, default-features = false}
 entity_access_core = {workspace = true, features = ["ports"], default-features = false}
+databases_core = {workspace = true, features = ["ports", "view_rows"], default-features = false}
 
 [dev-dependencies]
 rootcause = { workspace = true }

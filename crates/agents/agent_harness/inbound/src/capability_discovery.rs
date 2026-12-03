@@ -139,7 +139,7 @@ impl From<AgentCapabilities> for DiscoverAgentCapabilitiesResponse {
                     description: option.description,
                     category: option.category,
                     kind: match option.kind {
-                        agent_fold::domain::session_config::SessionConfigKind::Select {
+                        agent_fold_core::session_config::SessionConfigKind::Select {
                             current_value,
                             options,
                         } => AgentConfigKindDto::Select {
@@ -154,7 +154,7 @@ impl From<AgentCapabilities> for DiscoverAgentCapabilitiesResponse {
                                 })
                                 .collect(),
                         },
-                        agent_fold::domain::session_config::SessionConfigKind::Boolean {
+                        agent_fold_core::session_config::SessionConfigKind::Boolean {
                             current_value,
                         } => AgentConfigKindDto::Boolean { current_value },
                     },

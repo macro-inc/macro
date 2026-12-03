@@ -1,4 +1,4 @@
-use agent_session::domain::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleMacroEvent};
+use {agent_session_core::events::AgentSessionLifecycleEvent, agent_session_core::events::AgentSessionLifecycleMacroEvent};
 use entity_kind::Entity;
 
 use super::*;

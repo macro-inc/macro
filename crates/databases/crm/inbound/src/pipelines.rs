@@ -157,12 +157,12 @@ pub async fn read<P: PipelineService, E: EntityAccessService, A: MacroAuthorizat
 
 /// Read the host-owned table schema.
 #[utoipa::path(get, path = "/crm/pipelines/{id}/table", operation_id = "get_crm_pipeline_table",
-    params(("id" = Uuid, Path)), responses((status = 200, body = databases::domain::models::TableDetail)))]
+    params(("id" = Uuid, Path)), responses((status = 200, body = databases_core::models::TableDetail)))]
 pub async fn table<P: PipelineService, E: EntityAccessService, A: MacroAuthorizationService>(
     auth: MacroAuthorizationExtractor<A, UserOrInternal>,
     State(state): State<PipelineRouterState<P, E, A>>,
     Path(id): Path<Uuid>,
-) -> Result<Json<databases::domain::models::TableDetail>, PipelineHttpError> {
+) -> Result<Json<databases_core::models::TableDetail>, PipelineHttpError> {
     Ok(Json(
         state
             .service
@@ -173,7 +173,7 @@ pub async fn table<P: PipelineService, E: EntityAccessService, A: MacroAuthoriza
 
 /// Read saved board positions through pipeline access.
 #[utoipa::path(get, path = "/crm/pipelines/{id}/views/{view}/positions", operation_id = "get_crm_pipeline_view_positions",
-    params(("id" = Uuid, Path), ("view" = Uuid, Path)), responses((status = 200, body = Vec<databases::domain::models::CardPosition>)))]
+    params(("id" = Uuid, Path), ("view" = Uuid, Path)), responses((status = 200, body = Vec<databases_core::models::CardPosition>)))]
 pub async fn view_positions<
     P: PipelineService,
     E: EntityAccessService,
@@ -182,7 +182,7 @@ pub async fn view_positions<
     auth: MacroAuthorizationExtractor<A, UserOrInternal>,
     State(state): State<PipelineRouterState<P, E, A>>,
     Path((id, view)): Path<(Uuid, Uuid)>,
-) -> Result<Json<Vec<databases::domain::models::CardPosition>>, PipelineHttpError> {
+) -> Result<Json<Vec<databases_core::models::CardPosition>>, PipelineHttpError> {
     Ok(Json(
         state
             .service
@@ -203,13 +203,13 @@ pub struct RowsQuery {
 
 /// Read pipeline records through pipeline access.
 #[utoipa::path(get, path = "/crm/pipelines/{id}/rows", operation_id = "get_crm_pipeline_rows",
-    params(("id" = Uuid, Path), RowsQuery), responses((status = 200, body = databases::domain::storage::StorageRows)))]
+    params(("id" = Uuid, Path), RowsQuery), responses((status = 200, body = databases_core::storage::StorageRows)))]
 pub async fn rows<P: PipelineService, E: EntityAccessService, A: MacroAuthorizationService>(
     auth: MacroAuthorizationExtractor<A, UserOrInternal>,
     State(state): State<PipelineRouterState<P, E, A>>,
     Path(id): Path<Uuid>,
     Query(query): Query<RowsQuery>,
-) -> Result<Json<databases::domain::storage::StorageRows>, PipelineHttpError> {
+) -> Result<Json<databases_core::storage::StorageRows>, PipelineHttpError> {
     Ok(Json(
         state
             .service
@@ -223,7 +223,7 @@ pub async fn rows<P: PipelineService, E: EntityAccessService, A: MacroAuthorizat
 
 /// Query rows through pipeline access using the shared view protocol.
 #[utoipa::path(post, path = "/crm/pipelines/{id}/rows", operation_id = "query_crm_pipeline_rows",
-    request_body = databases::domain::storage::StorageRowsQuery, params(("id" = Uuid, Path)), responses((status = 200, body = databases::domain::storage::StorageRows)))]
+    request_body = databases_core::storage::StorageRowsQuery, params(("id" = Uuid, Path)), responses((status = 200, body = databases_core::storage::StorageRows)))]
 pub async fn query_rows<
     P: PipelineService,
     E: EntityAccessService,
@@ -232,8 +232,8 @@ pub async fn query_rows<
     auth: MacroAuthorizationExtractor<A, UserOrInternal>,
     State(state): State<PipelineRouterState<P, E, A>>,
     Path(id): Path<Uuid>,
-    Json(query): Json<databases::domain::storage::StorageRowsQuery>,
-) -> Result<Json<databases::domain::storage::StorageRows>, PipelineHttpError> {
+    Json(query): Json<databases_core::storage::StorageRowsQuery>,
+) -> Result<Json<databases_core::storage::StorageRows>, PipelineHttpError> {
     Ok(Json(
         state
             .service
@@ -295,13 +295,13 @@ pub async fn record_previews<
 
 /// Edit pipeline schema or records with the common typed operations.
 #[utoipa::path(post, path = "/crm/pipelines/{id}/ops", operation_id = "apply_crm_pipeline_ops",
-    request_body = databases::domain::models::OpBatch, params(("id" = Uuid, Path)), responses((status = 200, body = databases::domain::models::AppliedOps)))]
+    request_body = databases_core::models::OpBatch, params(("id" = Uuid, Path)), responses((status = 200, body = databases_core::models::AppliedOps)))]
 pub async fn apply_ops<P: PipelineService, E: EntityAccessService, A: MacroAuthorizationService>(
     auth: MacroAuthorizationExtractor<A, UserOrInternal>,
     State(state): State<PipelineRouterState<P, E, A>>,
     Path(id): Path<Uuid>,
-    Json(batch): Json<databases::domain::models::OpBatch>,
-) -> Result<Json<databases::domain::models::AppliedOps>, PipelineHttpError> {
+    Json(batch): Json<databases_core::models::OpBatch>,
+) -> Result<Json<databases_core::models::AppliedOps>, PipelineHttpError> {
     Ok(Json(
         state
             .service
@@ -505,7 +505,7 @@ impl IntoResponse for PipelineHttpError {
                 crate::axum_router::CrmHttpError::from(error).into_response()
             }
             PipelineError::Database(error) => {
-                use databases::domain::models::DatabaseError;
+                use databases_core::models::DatabaseError;
                 let status = match error {
                     DatabaseError::InvalidOp(refusal) => {
                         return (

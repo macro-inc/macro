@@ -451,10 +451,10 @@ mod over_the_wire {
             HarnessScreenAccess::new(
                 Arc::new(harnesses_core::service::HarnessServiceImpl::new(
                     harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
-                    hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+                    hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
                 )),
-                hosted_runtimes::domain::rollout::ComputerRollout::default(),
-                hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+                hosted_runtimes_core::rollout::ComputerRollout::default(),
+                hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
             ),
             MacroPeople::new(pool),
         ));

@@ -242,7 +242,7 @@ candidates to targets and rolls them out in batches comes next.
 Channels are written with the `release-channel` CLI against one
 environment's database, and only with explicit approval for a hosted
 environment. Build it with
-`cargo build -p hosted_runtimes --features release-channel-cli --bin release-channel`
+`cargo build -p hosted_runtimes_cli --bin release-channel`
 and pass a file holding the database URL. Every write first prints the
 database host and name and the change; it writes only with `--yes`, and
 otherwise exits non-zero having written nothing. A bare boolean flag means

@@ -23,7 +23,7 @@
 //! `ws_stream_tungstenite` is a better answer than a hand-rolled buffer.
 
 use agent_client_protocol::RawJsonRpcMessage;
-use agent_runtime_protocol::domain::channel::Channel;
+use agent_runtime_protocol_core::channel::Channel;
 use futures::{SinkExt, StreamExt};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_tungstenite::WebSocketStream;

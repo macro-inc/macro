@@ -11,7 +11,7 @@ use axum::{
 };
 use harness_id::HarnessId;
 use harnesses_core::ports::HarnessRepo;
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use {macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::axum::HarnessOnly, macro_authorization_inbound::axum::MacroAuthorizationExtractor, macro_authorization_inbound::axum::MacroAuthorizationState};
 use serde::Serialize;

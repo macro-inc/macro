@@ -12,7 +12,7 @@ async fn a_running_quiet_batch_leaves_the_next_conversation_message_queued(pool:
     let journal = Arc::new(
         agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
     );
-    let outbox = Arc::new(agent_session::outbound::notifications::PgNotificationStore(
+    let outbox = Arc::new(agent_session_outbound::notifications::PgNotificationStore(
         pool.clone(),
     ));
     let ((service, _, containers, _, _), mut signals) = harness_with_journal_and_policy(

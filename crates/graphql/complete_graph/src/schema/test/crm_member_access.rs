@@ -231,12 +231,12 @@ async fn session_activity_requires_current_crm_access_but_keeps_an_individual_pi
     let cursor_id = Uuid::from_u128(200);
     for enabled in [true, false, true] {
         set_access(&access, enabled, true);
-        let page = agent_session::domain::activity::read(
+        let page = agent_session_core::activity::read(
             &SessionActivity,
             &access,
             &receipt,
             None,
-            Some(agent_session::domain::activity::AgentActivityCursor {
+            Some(agent_session_core::activity::AgentActivityCursor {
                 occurred_at: chrono::Utc::now(),
                 id: cursor_id,
             }),

@@ -12,10 +12,10 @@ use harnesses_core::models::HarnessPermission;
 use {harnesses_core::ports::HarnessError, harnesses_core::ports::HarnessService};
 use harnesses_core::service::HarnessServiceImpl;
 use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
-use hosted_runtimes::domain::agent::ComputerAgents as _;
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::rollout::ComputerRollout;
-use hosted_runtimes::outbound::pg::PgComputerAgents;
+use hosted_runtimes_core::agent::ComputerAgents as _;
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_core::rollout::ComputerRollout;
+use hosted_runtimes_outbound::pg::PgComputerAgents;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 

@@ -182,21 +182,21 @@ fn macrod_wire(rollout: &str) -> Vec<String> {
 #[test]
 fn api_messages_snapshot() {
     let wire = macrod_wire(include_str!("../fixtures/conversation.jsonl")).join("\n");
-    let messages = agent_fold::domain::fold::fold(agent_fold::testing::parse_log(&wire));
+    let messages = agent_fold_core::fold::fold(agent_fold_core::testing::parse_log(&wire));
     assert!(messages.len() >= 3, "native turns must reach API messages");
     insta::assert_json_snapshot!(messages);
 }
 
 #[test]
 fn a_background_command_finishing_after_its_turn_leaves_the_session_idle() {
-    use agent_fold::domain::lifecycle::LifecycleFold;
-    use agent_fold::domain::model::TurnState;
+    use agent_fold_core::lifecycle::LifecycleFold;
+    use agent_fold_core::model::TurnState;
 
     // Recorded: Codex logs a background command's completion after the
     // `task_complete` of the turn that started it.
     let wire = macrod_wire(include_str!("../fixtures/background_command.jsonl"));
     let mut observed = LifecycleFold::new();
-    for entry in agent_fold::testing::parse_log(&wire.join("\n")) {
+    for entry in agent_fold_core::testing::parse_log(&wire.join("\n")) {
         let _ = observed.push(entry);
     }
     assert_eq!(observed.inner().metadata().turn, TurnState::Idle);
@@ -213,7 +213,7 @@ fn a_background_command_finishing_after_its_turn_leaves_the_session_idle() {
     );
     prompted.extend_from_slice(late);
     let mut fold = LifecycleFold::new();
-    for entry in agent_fold::testing::parse_log(&prompted.join("\n")) {
+    for entry in agent_fold_core::testing::parse_log(&prompted.join("\n")) {
         let _ = fold.push(entry);
     }
     assert_eq!(fold.inner().metadata().turn, TurnState::Idle);

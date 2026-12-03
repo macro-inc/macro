@@ -61,13 +61,13 @@ use std::{
     time::Duration,
 };
 
-use ::agent_session::domain::events::AgentSessionLifecycleMacroEvent;
+use ::agent_session_core::events::AgentSessionLifecycleMacroEvent;
 use ::ai_chat_core::events::ChatMacroEvent;
 use ::call_core::events::CallMacroEvent;
 use ::email_core::events::EmailMacroEvent;
 use calendar_events_core::events::CalendarMacroEvent;
 use channels_core::broker_events::ChannelMacroEvent;
-use documents::domain::events::DocumentMacroEvent;
+use documents_core::events::DocumentMacroEvent;
 use folder_core::events::ProjectMacroEvent;
 use kafka_util::{
     GroupName, InitialOffset, KafkaEventConsumer, Prefetch, consumer_span, record_span_error,

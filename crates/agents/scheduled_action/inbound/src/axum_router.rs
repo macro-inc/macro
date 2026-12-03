@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use agent_session::domain::routines::RoutineSessionError;
+use agent_session_core::routines::RoutineSessionError;
 use {ai_billing_core::AiAdmissionError, ai_billing_core::PlanTier, ai_billing_inbound::admission::AiAdmissionErrorBody};
 use axum::extract::{FromRef, Path, Query, State, rejection::JsonRejection};
 use axum::http::StatusCode;

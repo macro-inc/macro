@@ -2,9 +2,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use agent_runtime_protocol::domain::ports::Transport;
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::model::AgentSessionId;
+use agent_runtime_protocol_core::ports::Transport;
+use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use agent_session_core::model::AgentSessionId;
 use futures::{StreamExt as _, stream};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
@@ -258,7 +258,7 @@ impl DaytonaContainerManager {
     async fn align_size_then_bring_up(
         &self,
         id: &DaytonaSandboxId,
-        size: agent_session::domain::model::SandboxSize,
+        size: agent_session_core::model::SandboxSize,
     ) -> Result<DaytonaContainer> {
         self.client
             .wait_for_started(id.as_str(), provision::ENSURE_TIMEOUT)
@@ -271,7 +271,7 @@ impl DaytonaContainerManager {
     async fn align_size(
         &self,
         id: &DaytonaSandboxId,
-        size: agent_session::domain::model::SandboxSize,
+        size: agent_session_core::model::SandboxSize,
     ) -> Result<()> {
         let (cpu, memory, disk) = self
             .client
@@ -363,7 +363,7 @@ impl ContainerManager for DaytonaContainerManager {
     async fn spawn(
         &self,
         command: SpawnContainer,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<DaytonaContainer>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<DaytonaContainer>> {
         let SpawnContainer {
             session_id,
             size,
@@ -404,7 +404,7 @@ impl ContainerManager for DaytonaContainerManager {
         }
 
         match self.align_size_then_bring_up(&id, size).await {
-            Ok(container) => Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+            Ok(container) => Ok(agent_session_core::connection::RuntimeAttachment::solo(
                 container,
             )),
             Err(error) => {
@@ -421,8 +421,8 @@ impl ContainerManager for DaytonaContainerManager {
 
     fn resize_effect(
         &self,
-        from: agent_session::domain::model::SandboxSize,
-        to: agent_session::domain::model::SandboxSize,
+        from: agent_session_core::model::SandboxSize,
+        to: agent_session_core::model::SandboxSize,
     ) -> SandboxResizeEffect {
         agent_harness_core::sandbox::resize_effect(from, to)
     }
@@ -431,7 +431,7 @@ impl ContainerManager for DaytonaContainerManager {
     async fn resize(
         &self,
         session: AgentSessionId,
-        size: agent_session::domain::model::SandboxSize,
+        size: agent_session_core::model::SandboxSize,
     ) -> Result<()> {
         let Some(id) = self
             .client
@@ -469,7 +469,7 @@ impl ContainerManager for DaytonaContainerManager {
     async fn resume(
         &self,
         session: AgentSessionId,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<DaytonaContainer>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<DaytonaContainer>> {
         let id = DaytonaSandboxId::new(
             self.client
                 .find_by_label(SESSION_LABEL, &session.to_string())
@@ -494,7 +494,7 @@ impl ContainerManager for DaytonaContainerManager {
             return Err(unavailable(error));
         }
         match self.bring_up(&id).await {
-            Ok(container) => Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+            Ok(container) => Ok(agent_session_core::connection::RuntimeAttachment::solo(
                 container,
             )),
             Err(error) => {

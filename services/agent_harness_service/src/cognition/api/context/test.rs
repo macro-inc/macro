@@ -3,9 +3,7 @@ use connection_gateway::model::connection::StoredConnectionEntity;
 use connection_gateway::model::tracking::{EntityConnection, UserEntityConnection};
 use connection_gateway::service::connection::ConnectionRepo;
 use std::sync::Arc;
-use stream::domain::{
-    ItemId, ItemStream, Result as StreamResult, StreamEvent, StreamId, StreamRepo,
-};
+use {stream_core::ItemId, stream_core::ItemStream, stream_core::Result as StreamResult, stream_core::StreamEvent, stream_core::StreamId, stream_core::StreamRepo};
 use tokio::sync::broadcast::{self, Receiver};
 use tokio_util::task::TaskTracker;
 
@@ -314,7 +312,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         .behavior_version(aws_sdk_s3::config::BehaviorVersion::latest())
         .build();
     let s3_client = aws_sdk_s3::Client::from_conf(s3_config);
-    let s3_upload_adapter = documents::outbound::s3_upload_url::S3UploadUrlAdapter::new(
+    let s3_upload_adapter = documents_outbound::s3_upload_url::S3UploadUrlAdapter::new(
         s3_client,
         "test-bucket",
         "test-docx-bucket",
@@ -324,12 +322,12 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             pool.clone(),
         )),
     );
-    let document_repo = documents::outbound::pg_document_repo::PgDocumentRepo::new(
+    let document_repo = documents_outbound::pg_document_repo::PgDocumentRepo::new(
         pool.clone(),
         owned_entity_registrar.clone(),
     );
-    let cloudfront_config = documents::domain::models::CloudFrontConfig {
-        signing_mode: std::sync::Arc::new(documents::outbound::signing_mode::CloudFrontSigningMode),
+    let cloudfront_config = documents_core::models::CloudFrontConfig {
+        signing_mode: std::sync::Arc::new(documents_outbound::signing_mode::CloudFrontSigningMode),
         distribution_url: "https://test.cloudfront.net".to_string(),
         signer_public_key_id: "test-key-id".to_string(),
         signer_private_key: "test-private-key".to_string(),
@@ -359,10 +357,10 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         entity_access_service.clone(),
     );
 
-    let document_service = documents::domain::service::DocumentServiceImpl::new(
+    let document_service = documents_core::service::DocumentServiceImpl::new(
         document_repo,
         cloudfront_config,
-        documents::outbound::clients::SyncServiceDocuments::new(
+        documents_outbound::clients::SyncServiceDocuments::new(
             sync_service_client.as_ref().clone(),
         ),
         s3_upload_adapter,
@@ -376,10 +374,10 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     );
     let test_lexical_client = LexicalClient::new("test".into(), "http://nofileshere".into());
     let test_editing_client =
-        documents::outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
+        documents_outbound::editing_worker_client::ReqwestEditingWorkerClient::from_url(
             "http://nofileshere".into(),
         );
-    let document_tool_context = documents::inbound::toolset::DocumentToolContext::new(
+    let document_tool_context = documents_inbound::toolset::DocumentToolContext::new(
         document_service,
         (*entity_access_service).clone(),
         test_lexical_client.clone(),
@@ -390,7 +388,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             pool.clone(),
             std::sync::Arc::new(test_lexical_client.clone()),
         ),
-        documents::outbound::adapters::ClientDocumentAdapters::new(
+        documents_outbound::adapters::ClientDocumentAdapters::new(
             test_lexical_client.clone(),
             sync_service_client.clone(),
         ),
@@ -798,7 +796,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
                     owned_entity_registrar.clone(),
                 ),
                 attachment::provider::AttachmentProvider {
-                    document: documents::inbound::attachment::DocumentAttachmentService::new(
+                    document: documents_inbound::attachment::DocumentAttachmentService::new(
                         document_tool_context.service.clone(),
                         document_tool_context.entity_access_service.clone(),
                         document_tool_context.lexical_client.clone(),

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use database_sql_runner_core::test_support::world::{GUESTS, OFFSITE, SECRET, world};
 use database_sql_runner_core::test_support::{OWNER, Shared, VIEWER, sql};
-use databases::domain::models::TableVersion;
+use databases_core::models::TableVersion;
 use databases_types::{OpResult, RowsResult};
 
 use super::{SqlRouterState, sql_router};

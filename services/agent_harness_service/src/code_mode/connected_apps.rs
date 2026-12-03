@@ -7,18 +7,15 @@
 //! execution was approved for when its credential was minted, which
 //! `ConnectedAppService` settles before calling here.
 
-use agent_code_mode::domain::CodeModeError;
-use agent_code_mode::domain::connected_apps::{
-    CallConnectedTool, ConnectedApp, ConnectedAppKind, ConnectedAppRef, ConnectedAppTools,
-    ConnectedAppUse, ConnectedTool, ConnectedToolResult, SessionAccounts,
-};
+use agent_code_mode_core::CodeModeError;
+use {agent_code_mode_core::connected_apps::CallConnectedTool, agent_code_mode_core::connected_apps::ConnectedApp, agent_code_mode_core::connected_apps::ConnectedAppKind, agent_code_mode_core::connected_apps::ConnectedAppRef, agent_code_mode_core::connected_apps::ConnectedAppTools, agent_code_mode_core::connected_apps::ConnectedAppUse, agent_code_mode_core::connected_apps::ConnectedTool, agent_code_mode_core::connected_apps::ConnectedToolResult, agent_code_mode_core::connected_apps::SessionAccounts};
 use agent_egress_core::error::EgressError;
 use {agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination, agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionGrant};
 use agent_egress_core::service::SessionMcpExchange;
 use agent_harness_outbound::egress::EgressProvisioner;
 use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
-use agent_session::domain::model::{AgentSessionId, TurnPrompter};
-use agent_session::domain::ports::AgentSessionRepo;
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::TurnPrompter};
+use agent_session_core::ports::AgentSessionRepo;
 
 use async_trait::async_trait;
 use connectors_core::service::McpConnectionsService;

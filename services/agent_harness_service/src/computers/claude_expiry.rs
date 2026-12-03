@@ -1,5 +1,5 @@
 //! The ports of the control plane's Claude sign-in watch
-//! (`hosted_runtimes::domain::claude_sign_in`): computers signed in to Claude
+//! (`hosted_runtimes_core::claude_sign_in`): computers signed in to Claude
 //! through Macro, read from their active Claude login, harness and computer
 //! rows; the team's
 //! admins; and the `agent_sign_in_expiry` notification.
@@ -11,9 +11,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use entity_kind::EntityType;
-use hosted_runtimes::domain::claude_sign_in::{
-    ClaudeSignInNotices, ClaudeSignInStage, SignInExpiry,
-};
+use {hosted_runtimes_core::claude_sign_in::ClaudeSignInNotices, hosted_runtimes_core::claude_sign_in::ClaudeSignInStage, hosted_runtimes_core::claude_sign_in::SignInExpiry};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_notifications::{AgentProvider, AgentSignInExpiryMetadata, AgentSignInExpiryStage};

@@ -3,15 +3,13 @@
 
 use crate::ToolEntityCreator;
 use crate::tool_context::ImportedContent;
-use databases::domain::models::{
-    CreateDatabase, DatabaseDetail, DatabaseError, DatabaseId, OpBatch, Viewer,
-};
-use databases::domain::ports::{DatabasesProjectService as _, DatabasesService as _};
-use databases::domain::receipt::database_receipt;
-use databases::domain::sharing::DatabaseSharingService as _;
-use documents::domain::models::DocumentError;
-use documents::domain::notion_markdown::{NotionMarkdown, NotionPageLink, NotionUserLink};
-use documents::domain::ports::DocumentService as _;
+use {databases_core::models::CreateDatabase, databases_core::models::DatabaseDetail, databases_core::models::DatabaseError, databases_core::models::DatabaseId, databases_core::models::OpBatch, databases_core::models::Viewer};
+use {databases_core::ports::DatabasesProjectService as _, databases_core::ports::DatabasesService as _};
+use databases_core::receipt::database_receipt;
+use databases_core::sharing::DatabaseSharingService as _;
+use documents_core::models::DocumentError;
+use {documents_core::notion_markdown::NotionMarkdown, documents_core::notion_markdown::NotionPageLink, documents_core::notion_markdown::NotionUserLink};
+use documents_core::ports::DocumentService as _;
 use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService as _;
 use folder_core::ports::ProjectService as _;
@@ -83,7 +81,7 @@ impl NotionLinkEditor {
             )
             .await?;
         Ok(
-            documents::domain::permission_token::encode_receipt_permission_token(
+            documents_core::permission_token::encode_receipt_permission_token(
                 &receipt,
                 AccessLevel::Owner,
                 &self.jwt_secret,
@@ -121,10 +119,7 @@ pub(crate) fn notion_markdown(markdown: &str, links: &NotionLinks) -> NotionMark
             .databases
             .iter()
             .map(|occurrence| {
-                use documents::domain::notion_markdown::{
-                    NotionDatabaseFallback as Fallback, NotionDatabaseOccurrence,
-                    NotionDatabaseTarget as Target,
-                };
+                use {documents_core::notion_markdown::NotionDatabaseFallback as Fallback, documents_core::notion_markdown::NotionDatabaseOccurrence, documents_core::notion_markdown::NotionDatabaseTarget as Target};
                 use {import_core::ports::NotionDatabaseFallback as Reason, import_core::ports::NotionDatabaseTarget as Source};
                 let target = match &occurrence.target {
                     Source::Resolved {
@@ -199,7 +194,7 @@ pub(crate) fn already_created(created: anyhow::Result<String>, id: Uuid) -> anyh
 /// only column that table starts with.
 fn new_database(detail: &DatabaseDetail) -> anyhow::Result<NewDatabase> {
     let database_id = *detail.database.id.as_uuid();
-    let ids = databases::domain::models::FirstTableIds::for_database(detail.database.id);
+    let ids = databases_core::models::FirstTableIds::for_database(detail.database.id);
     let Some(table) = detail
         .tables
         .iter()

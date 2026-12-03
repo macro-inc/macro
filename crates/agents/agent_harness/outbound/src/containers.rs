@@ -9,9 +9,9 @@
 //! sidecar over a websocket — so the transport needs no enum of its own, and
 //! only the manager does.
 
-use agent_runtime_protocol::domain::ports::Transport;
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::model::{AgentSessionId, SandboxSize};
+use agent_runtime_protocol_core::ports::Transport;
+use {agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize};
 
 use crate::daytona::{DaytonaContainer, DaytonaContainerManager};
 use crate::local::LocalContainerManager;
@@ -55,7 +55,7 @@ impl ContainerManager for HarnessContainers {
     async fn spawn(
         &self,
         command: SpawnContainer,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         match self {
             Self::Daytona(manager) => manager
                 .spawn(command)
@@ -85,7 +85,7 @@ impl ContainerManager for HarnessContainers {
     async fn resume(
         &self,
         session: AgentSessionId,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         match self {
             Self::Daytona(manager) => manager
                 .resume(session)

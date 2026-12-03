@@ -85,7 +85,7 @@ fn admission(result: Result<(), AiAdmissionError>) -> Arc<Admission> {
 fn sessions() -> MockAgentSessionRepo {
     let mut sessions = MockAgentSessionRepo::new();
     sessions.expect_get().returning(|id| {
-        Box::pin(async move { Ok(agent_session::testing::test_agent_session(id)) })
+        Box::pin(async move { Ok(agent_session_core::testing::test_agent_session(id)) })
     });
     sessions
 }
@@ -142,7 +142,7 @@ async fn explicit_repository_bypasses_automatic_selection() {
     let mut sessions = MockAgentSessionRepo::new();
     sessions.expect_get().returning(|id| {
         Box::pin(async move {
-            let mut session = agent_session::testing::test_agent_session(id);
+            let mut session = agent_session_core::testing::test_agent_session(id);
             session.repo_url = Some(OTHER.into());
             session.repo_branch = Some(
                 agent_session_core::repository_branch::RepositoryBranch::parse(
@@ -231,7 +231,7 @@ async fn history_excludes_current_session_and_searches_past_chat_only_sessions()
                         } else {
                             AgentSessionId::new()
                         };
-                        agent_session::testing::test_agent_session(id)
+                        agent_session_core::testing::test_agent_session(id)
                     })
                     .collect())
             })
@@ -242,10 +242,10 @@ async fn history_excludes_current_session_and_searches_past_chat_only_sessions()
         .withf(|_, limit| limit.get() == 12)
         .return_once(move |_, _| {
             Box::pin(async move {
-                let mut session = agent_session::testing::test_agent_session(prior);
+                let mut session = agent_session_core::testing::test_agent_session(prior);
                 session.repo_url = Some(OTHER.into());
                 Ok(vec![
-                    agent_session::testing::test_agent_session(current),
+                    agent_session_core::testing::test_agent_session(current),
                     session,
                 ])
             })

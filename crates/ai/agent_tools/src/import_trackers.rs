@@ -2,8 +2,8 @@
 //! services. Authorization stays in those services and typed access receipts.
 
 use crate::{ToolEntityCreator, tool_context::ImportedContent};
-use documents::domain::ports::DocumentService;
-use documents::domain::ports::TaskPropertiesPort;
+use documents_core::ports::DocumentService;
+use documents_core::ports::TaskPropertiesPort;
 use {entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 use {import_core::ports::ImportedDocumentProperties, import_core::ports::ImportedTaskProperties, import_core::ports::TrackerTaskRelations};
 use macro_user_id::user_id::MacroUserIdStr;

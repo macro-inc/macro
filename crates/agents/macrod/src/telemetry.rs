@@ -1,7 +1,7 @@
 //! Opt-in service/enrollment tracing; stdout remains the daemon protocol.
 pub(crate) mod operational;
 
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use opentelemetry::trace::TracerProvider;
 use opentelemetry_otlp::{WithExportConfig, WithHttpConfig};
 use opentelemetry_sdk::trace::SdkTracerProvider;
@@ -88,7 +88,7 @@ pub(crate) fn trace_headers(parent: Option<&str>) -> reqwest::header::HeaderMap 
     macro_tower_layers::inject_trace_headers(&mut headers);
     if !headers.contains_key("traceparent")
         && let Some(parent) =
-            parent.filter(|parent| hosted_runtimes::domain::telemetry::is_valid_traceparent(parent))
+            parent.filter(|parent| hosted_runtimes_core::telemetry::is_valid_traceparent(parent))
         && let Ok(value) = reqwest::header::HeaderValue::from_str(parent)
     {
         headers.insert("traceparent", value);

@@ -290,7 +290,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
     Ok(ApiContext {
         agent_mailboxes,
         agent_mail_arrivals,
-        deadsimple_webhook_secret: agent_mailbox::inbound::webhook::WebhookSecret::new(
+        deadsimple_webhook_secret: agent_mailbox_inbound::webhook::WebhookSecret::new(
             config.deadsimple_webhook_secret.as_ref().to_owned(),
         ),
         gmail_push: Arc::new(email_core::mailbox::gmail_push::GmailPushService {

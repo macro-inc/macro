@@ -18,7 +18,7 @@ use std::sync::Arc;
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::{ProvisionedEgress, SandboxEgress};
 use agent_harness_core::ports::SandboxEgressProvisioner;
-use agent_session::domain::model::{AgentMcpServers, AgentSessionId};
+use {agent_session_core::model::AgentMcpServers, agent_session_core::model::AgentSessionId};
 
 #[cfg(test)]
 mod test;

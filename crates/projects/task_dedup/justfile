@@ -10,7 +10,7 @@ import '../../../tooling/just/database.just'
 # parallel test threads, for the fastest wall-clock; pass a name to run just
 # one (e.g. `just eval judge_accuracy`).
 eval filter="":
-    DATABASE_URL={{ DATABASE_URL }} cargo test -p task_dedup --test eval {{ filter }} -- --ignored --nocapture
+    DATABASE_URL={{ DATABASE_URL }} cargo test -p task_dedup_cli --test eval {{ filter }} -- --ignored --nocapture
 
 test:
   DATABASE_URL={{ DATABASE_URL }} cargo test

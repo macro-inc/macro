@@ -16,7 +16,7 @@
 //! through unchanged, and nothing is remembered between answers, so a policy
 //! that changes takes effect on the next prompt.
 
-use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
+use {agent_runtime_protocol_core::turn::FailureNotice, agent_runtime_protocol_core::turn::FailureNoticeKind};
 use serde_json::Value;
 
 #[cfg(test)]

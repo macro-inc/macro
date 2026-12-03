@@ -15,7 +15,7 @@ mod test;
 use std::future::Future;
 use std::time::Duration;
 
-use agent_session::domain::events::{AgentSessionLifecycleEvent, AgentSessionLifecycleMacroEvent};
+use {agent_session_core::events::AgentSessionLifecycleEvent, agent_session_core::events::AgentSessionLifecycleMacroEvent};
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use {macro_event_broker_core::EventConsumer, macro_event_broker_outbound::kafka_event_consumer::KafkaConsumerAdapter, macro_event_broker_core::MacroEvent as _, macro_event_broker_core::MacroEventCollection as _, macro_event_broker_core::MacroEventConsumerService, macro_event_broker_core::MessageWrapper};
 use rdkafka::consumer::CommitMode;

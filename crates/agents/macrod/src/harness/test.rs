@@ -1,7 +1,7 @@
 use super::*;
-use agent_runtime_protocol::domain::channel::Channel;
-use agent_runtime_protocol::domain::connection::ServerChannel;
-use agent_runtime_protocol::domain::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
+use agent_runtime_protocol_core::channel::Channel;
+use agent_runtime_protocol_core::connection::ServerChannel;
+use {agent_runtime_protocol_core::schema::v0::AcpMessage, agent_runtime_protocol_core::schema::v0::ToRuntimeMessage, agent_runtime_protocol_core::schema::v0::ToServerMessage};
 
 fn harness(command: &str) -> Harness {
     Harness {

@@ -2,7 +2,7 @@
 
 use std::io::{Cursor, Write};
 
-use documents_hex::domain::docx_export::DocxExportStore;
+use documents_core::docx_export::DocxExportStore;
 use s3_key::document_key_url_path;
 use sha2::{Digest, Sha256};
 use shared_types::document::BomPart;

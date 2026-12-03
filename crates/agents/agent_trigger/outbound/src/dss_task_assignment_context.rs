@@ -1,6 +1,6 @@
 //! Task briefs from the document service and its live Markdown renderer.
 
-use agent_session::domain::error::{AgentSessionError, Result};
+use {agent_session_core::error::AgentSessionError, agent_session_core::error::Result};
 use chrono::{DateTime, Utc};
 use document_storage_service_client::DocumentStorageServiceClient;
 use document_sub_type::DocumentSubType;

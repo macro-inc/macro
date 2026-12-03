@@ -1,6 +1,6 @@
 use axum::{Json, extract::State};
-use cursor_cloud_agents::api::{ApiKey, CursorClient, CursorConfig};
-use cursor_cloud_agents::domain::ports::CursorAgents;
+use {cursor_cloud_agents_outbound::api::ApiKey, cursor_cloud_agents_outbound::api::CursorClient, cursor_cloud_agents_outbound::api::CursorConfig};
+use cursor_cloud_agents_core::ports::CursorAgents;
 use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_inbound::UserOnly};
 use utoipa::ToSchema;
 
@@ -81,7 +81,7 @@ pub async fn handler(
 
     let client = CursorClient::new(CursorConfig {
         api_key: ApiKey::new(key.expose()),
-        base_url: cursor_cloud_agents::api::cursor_api_base_url(),
+        base_url: cursor_cloud_agents_outbound::api::cursor_api_base_url(),
         model: None,
         starting_ref: "main".to_owned(),
         record_dir: None,

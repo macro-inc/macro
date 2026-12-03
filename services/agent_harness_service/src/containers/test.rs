@@ -1,5 +1,5 @@
 use super::*;
-use agent_fold::domain::service::FoldedMessageService;
+use agent_fold_core::service::FoldedMessageService;
 use agent_harness_core::model::SandboxEgress;
 use agent_harness_outbound::daytona::AnthropicApiKey;
 use {agent_harness_outbound::local::LocalContainerManager, agent_harness_outbound::local::LocalSettings};
@@ -8,13 +8,11 @@ use {agent_inmem_core::engine::TurnEngine, agent_inmem_core::engine::TurnRequest
 use agent_inmem_core::mcp::NoMcpServers;
 use {agent_inmem_core::model_access::InMemModelAccess, agent_inmem_core::model_access::ModelAccess, agent_inmem_core::model_access::ModelAccessError};
 use agent_inmem_outbound::log_frames::LogFrameSource;
-use agent_session::domain::model::{ClaimOutcome, ReplicaId};
-use agent_session::domain::ports::{AgentSessionRepo, NoOpRealtime, SessionOwnership};
-use agent_session::domain::ports::{
-    NoOpAgentSessionNameGenerator, NoOpTurnObserver, NoopLifecyclePublisher,
-};
-use agent_session::domain::service::AgentSessionServiceImpl;
-use agent_session::testing::{InMemoryAgentSessionRepo, test_agent_session};
+use {agent_session_core::model::ClaimOutcome, agent_session_core::model::ReplicaId};
+use {agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::NoOpRealtime, agent_session_core::ports::SessionOwnership};
+use {agent_session_core::ports::NoOpAgentSessionNameGenerator, agent_session_core::ports::NoOpTurnObserver, agent_session_core::ports::NoopLifecyclePublisher};
+use agent_session_core::service::AgentSessionServiceImpl;
+use {agent_session_core::testing::InMemoryAgentSessionRepo, agent_session_core::testing::test_agent_session};
 use bot_id::BotId;
 use std::sync::Arc;
 
@@ -330,13 +328,13 @@ async fn an_in_process_session_releases_only_while_its_log_rebuilds_it() {
             },
         }))
         .expect("a prompt frame");
-    agent_session::domain::ports::AgentSessionLogRepo::create(
+    agent_session_core::ports::AgentSessionLogRepo::create(
         &repo,
-        agent_session::domain::model::AgentSessionLog {
+        agent_session_core::model::AgentSessionLog {
             agent_session_id: id,
             user_id: None,
-            content: agent_session::domain::model::Message::ToRuntime(ToRuntimeMessage::Acp(
-                agent_runtime_protocol::domain::schema::v0::AcpMessage(prompt),
+            content: agent_session_core::model::Message::ToRuntime(ToRuntimeMessage::Acp(
+                agent_runtime_protocol_core::schema::v0::AcpMessage(prompt),
             )),
             logged_at: None,
         },
@@ -370,7 +368,7 @@ async fn an_in_process_session_whose_row_is_gone_releases() {
     let containers = in_process_containers(&repo);
     let _attachment = containers.resume(id).await.expect("resumes");
 
-    agent_session::domain::ports::AgentSessionRepo::delete(&repo, id)
+    agent_session_core::ports::AgentSessionRepo::delete(&repo, id)
         .await
         .expect("the row is deleted");
 
@@ -392,8 +390,8 @@ fn only_a_background_session_with_instructions_goes_unread() {
         .expect("a user id");
     let mut session = test_agent_session(AgentSessionId::new());
     session.owner_id = model_owner::Owner::User(owner.clone());
-    session.source = agent_session::domain::model::SessionSource::User;
-    session.visibility = agent_session::domain::model::SessionVisibility::Hidden;
+    session.source = agent_session_core::model::SessionSource::User;
+    session.visibility = agent_session_core::model::SessionVisibility::Hidden;
     session.origin = trigger_context::TriggerOrigin::Requested { by: owner };
     assert!(session.is_background());
     assert_eq!(reply_delivery(&session), ReplyDelivery::Streamed);
@@ -401,6 +399,6 @@ fn only_a_background_session_with_instructions_goes_unread() {
     session.instructions = Some("Draft a routine".to_owned());
     assert_eq!(reply_delivery(&session), ReplyDelivery::Unseen);
 
-    session.visibility = agent_session::domain::model::SessionVisibility::Listed;
+    session.visibility = agent_session_core::model::SessionVisibility::Listed;
     assert_eq!(reply_delivery(&session), ReplyDelivery::Streamed);
 }

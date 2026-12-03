@@ -1,4 +1,4 @@
-use hosted_runtimes::domain::models::ComputerStatusKind;
+use hosted_runtimes_core::models::ComputerStatusKind;
 
 use super::*;
 
@@ -95,7 +95,7 @@ fn no_room_is_its_own_refusal() {
 fn a_team_on_a_trial_is_told_why() {
     assert!(matches!(
         purchase_error(ComputerError::PaidPlan(
-            hosted_runtimes::domain::ports::PaidPlanError::TeamOnTrial
+            hosted_runtimes_core::ports::PaidPlanError::TeamOnTrial
         )),
         TeamAgentError::ComputerUnavailable(message) if message.contains("trial")
     ));

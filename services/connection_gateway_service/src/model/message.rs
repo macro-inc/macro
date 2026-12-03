@@ -2,7 +2,7 @@ use anyhow::Result;
 use opentelemetry::trace::TraceContextExt as _;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use stream::domain::StreamEvent;
+use stream_core::StreamEvent;
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

@@ -1,5 +1,5 @@
 use anyhow::Context;
-use documents_hex::domain::ports::editing::EditingWorkerService;
+use documents_core::ports::editing::EditingWorkerService;
 use entity_access_core::models::EntityType;
 use model_owner::Owner;
 use {properties_core::EditReceipt, properties_core::PropertiesService as _};

@@ -2,13 +2,10 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use agent_session::domain::coding_agents::{
-    CodingAgent, CodingAgentCandidate, CodingAgentDirectory, CodingAgentError,
-    CodingAgentServiceImpl,
-};
-use agent_session::domain::routines::RoutineSessions;
-use agent_session::domain::updates::CodingAgentUpdatesRepo;
-use agent_session::inbound::coding_agents::{CodingAgentsState, coding_agents_router};
+use {agent_session_core::coding_agents::CodingAgent, agent_session_core::coding_agents::CodingAgentCandidate, agent_session_core::coding_agents::CodingAgentDirectory, agent_session_core::coding_agents::CodingAgentError, agent_session_core::coding_agents::CodingAgentServiceImpl};
+use agent_session_core::routines::RoutineSessions;
+use agent_session_core::updates::CodingAgentUpdatesRepo;
+use {agent_session_inbound::coding_agents::CodingAgentsState, agent_session_inbound::coding_agents::coding_agents_router};
 use axum::Router;
 use bots_core::ports::BotService;
 use codex_connection_core::ConnectionService;

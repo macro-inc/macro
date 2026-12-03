@@ -9,7 +9,7 @@ fn candidates() -> Vec<String> {
 }
 
 fn session(url: Option<&str>) -> AgentSession {
-    let mut session = agent_session::testing::test_agent_session(AgentSessionId::new());
+    let mut session = agent_session_core::testing::test_agent_session(AgentSessionId::new());
     session.repo_url = url.map(str::to_owned);
     session
 }

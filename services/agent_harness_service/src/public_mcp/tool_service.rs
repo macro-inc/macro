@@ -3,7 +3,7 @@ use crate::public_mcp::analytics::{
 };
 use crate::public_mcp::markdown_images::MarkdownImageResolver;
 use crate::public_mcp::tool_response::tool_result_with_media;
-use agent_code_mode::{domain::UserCodeMode, inbound::toolset::UserCodeModeToolContext};
+use {agent_code_mode_core::UserCodeMode, agent_code_mode_inbound::toolset::UserCodeModeToolContext};
 use agent_inmem_core::tool_mode::ToolMode;
 use ai_toolset::ToolCaller;
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolSet};
@@ -258,7 +258,7 @@ fn mcp_instructions(base_url: &str) -> String {
     format!(
         "{}{}",
         agent_prompts::mcp_instructions(base_url),
-        agent_code_mode::domain::mcp_guides()
+        agent_code_mode_core::mcp_guides()
     )
 }
 

@@ -455,7 +455,7 @@ pairing_id = "00000000-0000-0000-0000-00000000000a"
 }
 
 /// The computer `ENROLLMENT_JSON` enrolls.
-fn computer() -> hosted_runtimes::domain::ids::ComputerId {
+fn computer() -> hosted_runtimes_core::ids::ComputerId {
     "00000000-0000-0000-0000-00000000000c".parse().unwrap()
 }
 

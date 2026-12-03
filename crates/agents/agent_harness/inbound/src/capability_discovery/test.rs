@@ -60,15 +60,15 @@ async fn successful_response_serializes_config_options() {
     let response = (
         StatusCode::OK,
         Json(DiscoverAgentCapabilitiesResponse::from(AgentCapabilities {
-            config_options: vec![agent_fold::domain::session_config::SessionConfigOption {
+            config_options: vec![agent_fold_core::session_config::SessionConfigOption {
                 id: "reasoning_effort".to_owned(),
                 name: "Fast".to_owned(),
                 description: None,
                 category: Some("thought_level".to_owned()),
-                kind: agent_fold::domain::session_config::SessionConfigKind::Select {
+                kind: agent_fold_core::session_config::SessionConfigKind::Select {
                     current_value: "high".to_owned(),
                     options: vec![
-                        agent_fold::domain::session_config::SessionConfigSelectOption {
+                        agent_fold_core::session_config::SessionConfigSelectOption {
                             value: "high".to_owned(),
                             name: "High".to_owned(),
                             description: None,

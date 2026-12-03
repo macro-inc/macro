@@ -3,7 +3,7 @@
 use agent_harness_core::conversations::{
     AgentConversations, ConversationError, ConversationOverview,
 };
-use agent_session::domain::agent_conversation::AgentConversation;
+use agent_session_core::agent_conversation::AgentConversation;
 use axum::{
     Json, Router,
     extract::{FromRef, Path, State},
@@ -199,7 +199,7 @@ pub async fn start_fresh_agent_conversation<S: AgentConversations, A: MacroAutho
                 channel_id,
                 bot_id: BotId::new_from_uuid(bot_id),
             },
-            agent_session::domain::model::AgentSessionId::new_from_uuid(request.session_id),
+            agent_session_core::model::AgentSessionId::new_from_uuid(request.session_id),
         )
         .await
     {
@@ -248,7 +248,7 @@ pub async fn retry_agent_conversation_turn<S: AgentConversations, A: MacroAuthor
                 bot_id: BotId::new_from_uuid(bot_id),
             },
             source,
-            agent_runtime_protocol::domain::action::AgentActionId::from_uuid(request.action_id),
+            agent_runtime_protocol_core::action::AgentActionId::from_uuid(request.action_id),
         )
         .await
     {

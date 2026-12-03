@@ -189,7 +189,7 @@ fn runtime(
     owner: &str,
     connections: Arc<Connections>,
     provider: Arc<Provider>,
-) -> CodexRuntime<Provider, Sessions, agent_session::testing::InMemoryAgentSessionRepo> {
+) -> CodexRuntime<Provider, Sessions, agent_session_core::testing::InMemoryAgentSessionRepo> {
     let connection = uuid::Uuid::now_v7().to_string();
     connections
         .0
@@ -206,7 +206,7 @@ fn runtime(
         },
         session: AgentSessionId::new(),
         sessions: Sessions::default(),
-        session_repository: agent_session::testing::InMemoryAgentSessionRepo::default(),
+        session_repository: agent_session_core::testing::InMemoryAgentSessionRepo::default(),
         pull_requests: None,
         claim: Arc::new(std::sync::OnceLock::new()),
     }

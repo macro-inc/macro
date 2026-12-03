@@ -58,13 +58,10 @@ utoipa = { workspace = true }
 [dev-dependencies]
 bots_core = { workspace = true, features = ["test-utils"] }
 entity_access_core = { workspace = true }
-agent_session_core = { workspace = true, features = ["test-utils"] }
+agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema", "test-utils"]}
 axum = { workspace = true, features = ["ws"] }
 tokio = { workspace = true, features = ["net", "test-util"] }
 tokio-tungstenite = { workspace = true }
-agent_runtime_protocol = { workspace = true, default-features = true }
-agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
-agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 harness_id = { workspace = true, features = ["test-utils"] }
 macro_env = { workspace = true }
@@ -75,3 +72,5 @@ tracing-subscriber = { workspace = true }
 uuid = { workspace = true }
 wiremock = { workspace = true }
 feature_flags_outbound = {workspace = true, default-features = false}
+agent_runtime_protocol_outbound = {workspace = true, default-features = true}
+agent_fold_core = {workspace = true, features = ["test-utils"], default-features = false}

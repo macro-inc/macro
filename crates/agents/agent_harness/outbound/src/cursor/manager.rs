@@ -22,19 +22,15 @@
 use std::sync::{Arc, OnceLock};
 
 use agent_client_protocol::schema::v1::SessionId;
-use agent_session::domain::model::{AgentSession, AgentSessionId, ExternalSession, ReplicaId};
-use agent_session::domain::ports::{AgentSessionRepo, ExternalSessionRepo};
-use cursor_cloud_agents::api::{ApiKey, CursorClient, CursorConfig};
-use cursor_cloud_agents::domain::artifact::{ArtifactListing, FetchedArtifact};
-use cursor_cloud_agents::domain::model::RepoUrl as CursorRepoUrl;
-use cursor_cloud_agents::domain::model::{
-    CursorAgentId, CursorModel, CursorRunId, McpServer, ModelChoice,
-};
-use cursor_cloud_agents::domain::ports::{
-    ArtifactStore, CursorAgents, CursorArtifacts, NoArtifactStore, RunStream,
-};
-use cursor_cloud_agents::domain::service::CursorSessionService;
-use cursor_cloud_agents::inbound::acp::{AcpNotifier, serve};
+use {agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId, agent_session_core::model::ExternalSession, agent_session_core::model::ReplicaId};
+use {agent_session_core::ports::AgentSessionRepo, agent_session_core::ports::ExternalSessionRepo};
+use {cursor_cloud_agents_outbound::api::ApiKey, cursor_cloud_agents_outbound::api::CursorClient, cursor_cloud_agents_outbound::api::CursorConfig};
+use {cursor_cloud_agents_core::artifact::ArtifactListing, cursor_cloud_agents_core::artifact::FetchedArtifact};
+use cursor_cloud_agents_core::model::RepoUrl as CursorRepoUrl;
+use {cursor_cloud_agents_core::model::CursorAgentId, cursor_cloud_agents_core::model::CursorModel, cursor_cloud_agents_core::model::CursorRunId, cursor_cloud_agents_core::model::McpServer, cursor_cloud_agents_core::model::ModelChoice};
+use {cursor_cloud_agents_core::ports::ArtifactStore, cursor_cloud_agents_core::ports::CursorAgents, cursor_cloud_agents_core::ports::CursorArtifacts, cursor_cloud_agents_core::ports::NoArtifactStore, cursor_cloud_agents_core::ports::RunStream};
+use cursor_cloud_agents_core::service::CursorSessionService;
+use {cursor_cloud_agents_inbound::acp::AcpNotifier, cursor_cloud_agents_inbound::acp::serve};
 use futures::Stream;
 use tracing::Instrument as _;
 
@@ -46,7 +42,7 @@ use agent_harness_core::model::{AgentKind, SessionBlocker, SpawnContainer};
 use agent_harness_core::pending::PendingCommands;
 use agent_harness_core::ports::{ContainerManager, ReachableRepositories};
 use agent_harness_core::sandbox::SandboxResizeEffect;
-use agent_session::domain::model::SandboxSize;
+use agent_session_core::model::SandboxSize;
 use macro_user_id::user_id::MacroUserIdStr;
 
 #[cfg(test)]
@@ -162,9 +158,9 @@ pub struct CursorContainerManager<Sessions, Keys, Repositories, Store> {
     repositories: Arc<Repositories>,
     usage: Arc<dyn ai_usage_core::UsageRecorder>,
     admission: Arc<dyn ai_billing_core::AiAdmissionService>,
-    pull_requests: Option<Arc<dyn agent_session::domain::pull_request::SessionPullRequests>>,
+    pull_requests: Option<Arc<dyn agent_session_core::pull_request::SessionPullRequests>>,
     working_branches:
-        Option<Arc<dyn agent_session::domain::working_branch::SessionWorkingBranches>>,
+        Option<Arc<dyn agent_session_core::working_branch::SessionWorkingBranches>>,
     journal_storage: JournalStorage,
     /// Sessions the harness has a command in flight for right now, shared
     /// with `AgentHarnessService` so the idle reaper below never closes a
@@ -320,7 +316,7 @@ where
     /// Persist Cursor's returned PR using the shared session operation.
     pub fn with_pull_requests(
         mut self,
-        service: Arc<dyn agent_session::domain::pull_request::SessionPullRequests>,
+        service: Arc<dyn agent_session_core::pull_request::SessionPullRequests>,
     ) -> Self {
         self.pull_requests = Some(service);
         self
@@ -329,7 +325,7 @@ where
     /// Persist Cursor's repository branch facts through the owning session service.
     pub fn with_working_branches(
         mut self,
-        service: Arc<dyn agent_session::domain::working_branch::SessionWorkingBranches>,
+        service: Arc<dyn agent_session_core::working_branch::SessionWorkingBranches>,
     ) -> Self {
         self.working_branches = Some(service);
         self
@@ -392,15 +388,15 @@ where
         defaults: SessionDefaults,
         session: &AgentSession,
         restore: Option<RestoredCursorSession>,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<PipeTransport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<PipeTransport>> {
         let session_id = session.id;
         let owner = session.owner_user()?.clone();
-        let owner_binding: Option<agent_session::domain::connection::AttachmentActivation>;
-        let journal: Arc<dyn cursor_cloud_agents::domain::journal::CursorJournal> =
+        let owner_binding: Option<agent_session_core::connection::AttachmentActivation>;
+        let journal: Arc<dyn cursor_cloud_agents_core::journal::CursorJournal> =
             match &self.journal_storage {
                 JournalStorage::Postgres { pool, replica } => {
                     let journal = Arc::new(
-                        cursor_cloud_agents::outbound::postgres_journal::PgCursorJournal::new(
+                        cursor_cloud_agents_outbound::postgres_journal::PgCursorJournal::new(
                             pool.clone(),
                             session_id,
                             *replica,
@@ -411,7 +407,7 @@ where
                         activated
                             .activate(claim.session, claim.replica, claim.fence)
                             .map_err(|e| {
-                                agent_runtime_protocol::domain::ports::TransportError::Client(
+                                agent_runtime_protocol_core::ports::TransportError::Client(
                                     e.to_string(),
                                 )
                                 .into()
@@ -422,18 +418,18 @@ where
                 #[cfg(test)]
                 JournalStorage::Memory => {
                     owner_binding = None;
-                    Arc::new(cursor_cloud_agents::domain::memory_journal::MemoryJournal::default())
+                    Arc::new(cursor_cloud_agents_core::memory_journal::MemoryJournal::default())
                 }
             };
         let claim = Arc::new(OnceLock::new());
         let activated_claim = claim.clone();
-        let owner_binding: agent_session::domain::connection::AttachmentActivation =
+        let owner_binding: agent_session_core::connection::AttachmentActivation =
             Box::new(move |ownership| {
                 if let Some(activate) = owner_binding {
                     activate(ownership)?;
                 }
                 activated_claim.set(ownership).map_err(|_| {
-                    agent_runtime_protocol::domain::ports::TransportError::Client(
+                    agent_runtime_protocol_core::ports::TransportError::Client(
                         "Cursor attachment already activated".into(),
                     )
                     .into()
@@ -491,7 +487,7 @@ where
             // harness seeded the record with, which resolves to no opinion.
             .with_host_model(Some(session.model.clone()))
             .with_image_fetcher(Arc::new(
-                cursor_cloud_agents::outbound::http_prompt_images::HttpPromptImageFetcher::new(),
+                cursor_cloud_agents_outbound::http_prompt_images::HttpPromptImageFetcher::new(),
             )),
         );
         if let Some(restored) = restore {
@@ -636,7 +632,7 @@ where
             Some(reload_rx),
         );
         Ok(
-            agent_session::domain::connection::RuntimeAttachment::solo(transport)
+            agent_session_core::connection::RuntimeAttachment::solo(transport)
                 .with_closed(attachment_closed)
                 .on_activate(owner_binding),
         )
@@ -671,7 +667,7 @@ where
     async fn spawn(
         &self,
         command: SpawnContainer,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<PipeTransport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<PipeTransport>> {
         // The session row is read for its owner alone. The mention path has
         // already asked [`Self::preflight`] about the owner's key; sessions
         // opened from the create menu and older rows still reach the refusal
@@ -688,7 +684,7 @@ where
     async fn resume(
         &self,
         session: AgentSessionId,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<PipeTransport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<PipeTransport>> {
         // The identity lives in Postgres in two halves that appear at
         // different moments: the ACP session id lands when `session/new`
         // answers, the Cursor agent only when the first prompt mints it. A
@@ -819,7 +815,7 @@ where
         open_pull_request: bool,
         mcp_servers: &[McpServer],
         model: Option<&ModelChoice>,
-        images: &[cursor_cloud_agents::domain::prompt_image::CursorPromptImage],
+        images: &[cursor_cloud_agents_core::prompt_image::CursorPromptImage],
     ) -> std::result::Result<(CursorAgentId, CursorRunId), rootcause::Report> {
         let (agent, run) = self
             .client
@@ -863,7 +859,7 @@ where
         agent: &CursorAgentId,
         prompt: &str,
         model: Option<&ModelChoice>,
-        images: &[cursor_cloud_agents::domain::prompt_image::CursorPromptImage],
+        images: &[cursor_cloud_agents_core::prompt_image::CursorPromptImage],
     ) -> std::result::Result<CursorRunId, rootcause::Report> {
         self.client.create_run(agent, prompt, model, images).await
     }
@@ -884,7 +880,7 @@ where
         &self,
         agent: &CursorAgentId,
         through: Option<&CursorRunId>,
-    ) -> std::result::Result<Vec<cursor_cloud_agents::domain::model::RunListing>, rootcause::Report>
+    ) -> std::result::Result<Vec<cursor_cloud_agents_core::model::RunListing>, rootcause::Report>
     {
         self.client.list_runs(agent, through).await
     }
@@ -893,7 +889,7 @@ where
         &self,
         agent: &CursorAgentId,
     ) -> std::result::Result<
-        Vec<cursor_cloud_agents::domain::model::ConversationLine>,
+        Vec<cursor_cloud_agents_core::model::ConversationLine>,
         rootcause::Report,
     > {
         self.client.conversation(agent).await
@@ -930,15 +926,15 @@ where
         run: &CursorRunId,
         resume_from: Option<&str>,
     ) -> std::result::Result<
-        cursor_cloud_agents::domain::ports::ConnectedStream<
+        cursor_cloud_agents_core::ports::ConnectedStream<
             impl Stream<
                 Item = std::result::Result<
-                    cursor_cloud_agents::domain::journal::NativeRecord,
+                    cursor_cloud_agents_core::journal::NativeRecord,
                     rootcause::Report,
                 >,
             > + Send,
         >,
-        cursor_cloud_agents::domain::ports::StreamConnectError,
+        cursor_cloud_agents_core::ports::StreamConnectError,
     > {
         self.client.raw_stream(agent, run, resume_from).await
     }

@@ -3,8 +3,8 @@
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
-use databases::domain::models::Viewer;
-use databases::domain::receipt::database_receipt;
+use databases_core::models::Viewer;
+use databases_core::receipt::database_receipt;
 use databases_types::DatabaseId;
 use {entity_access_core::models::EditAccessLevel, entity_access_core::models::OwnerAccessLevel, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;

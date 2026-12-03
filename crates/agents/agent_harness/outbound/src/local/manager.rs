@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use agent_session::domain::model::{AgentSessionId, SandboxSize};
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::SandboxSize};
 
 use super::docker::{ContainerRef, Docker, RunSpec};
 use super::errors::LocalError;
@@ -197,7 +197,7 @@ impl ContainerManager for LocalContainerManager {
     async fn spawn(
         &self,
         command: SpawnContainer,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         let SpawnContainer {
             session_id,
             // Routing already consumed the kind; every spawn that reaches
@@ -242,7 +242,7 @@ impl ContainerManager for LocalContainerManager {
         tracing::info!(container = %container.name, session = %session_id, "container created");
 
         match self.bring_up(&container).await {
-            Ok(transport) => Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+            Ok(transport) => Ok(agent_session_core::connection::RuntimeAttachment::solo(
                 transport,
             )),
             Err(error) => {
@@ -266,7 +266,7 @@ impl ContainerManager for LocalContainerManager {
     async fn resume(
         &self,
         session: AgentSessionId,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         let container = self.find(session).await?.ok_or_else(|| {
             HarnessError::Container(format!("session {session} has no container to resume"))
         })?;
@@ -276,7 +276,7 @@ impl ContainerManager for LocalContainerManager {
         self.docker.start(&container).await.map_err(unavailable)?;
         self.bring_up(&container)
             .await
-            .map(agent_session::domain::connection::RuntimeAttachment::solo)
+            .map(agent_session_core::connection::RuntimeAttachment::solo)
     }
 
     #[tracing::instrument(err, skip(self))]

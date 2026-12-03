@@ -37,11 +37,9 @@ use super::tail::Cursor;
 use agent_client_protocol::schema::v1::{
     ListSessionsRequest, ListSessionsResponse, SessionId, SessionInfo,
 };
-use agent_fold::domain::transcript::{Fold, LogEvent};
-use agent_runtime_protocol::domain::credential::{
-    SESSION_CREDENTIAL_CAPABILITY, SESSION_CREDENTIAL_METHOD,
-};
-use agent_runtime_protocol::domain::turn::{FailureNotice, FailureNoticeKind};
+use {agent_fold_core::transcript::Fold, agent_fold_core::transcript::LogEvent};
+use {agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_CAPABILITY, agent_runtime_protocol_core::credential::SESSION_CREDENTIAL_METHOD};
+use {agent_runtime_protocol_core::turn::FailureNotice, agent_runtime_protocol_core::turn::FailureNoticeKind};
 use claude_fold::ClaudeLog;
 use codex_fold::CodexLog;
 

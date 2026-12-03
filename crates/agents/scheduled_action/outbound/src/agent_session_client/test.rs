@@ -1,6 +1,6 @@
 use super::*;
-use agent_runtime_protocol::domain::action::AgentActionId;
-use agent_session::domain::model::{AgentSessionId, SessionSource, SessionVisibility};
+use agent_runtime_protocol_core::action::AgentActionId;
+use {agent_session_core::model::AgentSessionId, agent_session_core::model::SessionSource, agent_session_core::model::SessionVisibility};
 use bot_id::BotId;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::{Uuid, generate_uuid_v7};
@@ -413,7 +413,7 @@ fn configuration_is_validated_and_secret_header_is_sensitive() {
 
 #[test]
 fn prepare_carries_a_non_billable_sessions_billing_and_older_bodies_default_it() {
-    use agent_session::domain::model::SessionBilling;
+    use agent_session_core::model::SessionBilling;
 
     let identity = identity();
     let prepare = |billing| PrepareRoutineSession {

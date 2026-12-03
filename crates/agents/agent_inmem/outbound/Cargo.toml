@@ -9,8 +9,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent-client-protocol = { workspace = true }
 agent_inmem_core = { workspace = true, default-features = false }
 agent_loop = { workspace = true }
-agent_runtime_protocol = { workspace = true, default-features = true }
-agent_session = { workspace = true, default-features = true }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -40,11 +38,11 @@ agent_egress_outbound = {workspace = true, default-features = false}
 ai_billing_core = {workspace = true, default-features = false}
 ai_chat_core = {workspace = true, default-features = false}
 ai_usage_core = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "inbound", "outbound", "schema"], default-features = true}
 
 [dev-dependencies]
 agent_inmem_core = { workspace = true, features = ["test-utils"] }
-agent_fold = { workspace = true, default-features = true }
-agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 futures = { workspace = true }
 macro_db_migrator = { workspace = true }
@@ -53,3 +51,4 @@ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "te
 tokio-util = { workspace = true }
 trigger_context = { workspace = true }
 uuid = { workspace = true }
+agent_fold_core = {workspace = true, default-features = false}

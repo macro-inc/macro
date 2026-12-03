@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_session = { workspace = true }
 async-trait = { workspace = true }
 calendar_events_core = { workspace = true, default-features = false }
 contacts_core = { workspace = true }
@@ -33,6 +32,7 @@ favorites_core = {workspace = true, features = ["outbound", "ports", "postgres"]
 favorites_outbound = {workspace = true, features = ["outbound", "postgres"], default-features = false}
 feature_flags_core = {workspace = true, default-features = false}
 properties_outbound = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
 futures = { workspace = true }

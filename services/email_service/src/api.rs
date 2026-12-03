@@ -142,7 +142,7 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
             "/internal",
             internal::router().nest(
                 "/agent-mailboxes",
-                agent_mailbox::inbound::axum_router::internal_agent_mailbox_router(agent_mailboxes),
+                agent_mailbox_inbound::axum_router::internal_agent_mailbox_router(agent_mailboxes),
             ),
         )
 }

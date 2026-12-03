@@ -47,7 +47,7 @@ have, and many it would not.
 ## Recording a new one
 
 ```bash
-cargo build -p cursor_cloud_agents --bin cursor_cloud_agents
+cargo build -p cursor_cloud_agents_cli --bin cursor_cloud_agents
 CURSOR_API_KEY=... CURSOR_ACP_RECORD_DIR=recordings/<label> target/debug/cursor_cloud_agents
 ```
 

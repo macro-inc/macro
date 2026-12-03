@@ -6,13 +6,13 @@ use bots_core::service::BotServiceImpl;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use harnesses_core::models::CreateHostedPairing;
 use harnesses_core::ports::HarnessService;
-use hosted_runtimes::domain::ids::{ComputerId, HostId};
-use hosted_runtimes::domain::lifecycle::ComputerState;
-use hosted_runtimes::domain::models::{Computer, ComputerName};
-use hosted_runtimes::domain::ports::ComputerRepo;
-use hosted_runtimes::domain::ports::Harnesses;
-use hosted_runtimes::domain::spec::{CatalogEntryId, ComputerResources, DiskGib, MemoryGib, Vcpus};
-use hosted_runtimes::outbound::pg::PgComputerRepo;
+use {hosted_runtimes_core::ids::ComputerId, hosted_runtimes_core::ids::HostId};
+use hosted_runtimes_core::lifecycle::ComputerState;
+use {hosted_runtimes_core::models::Computer, hosted_runtimes_core::models::ComputerName};
+use hosted_runtimes_core::ports::ComputerRepo;
+use hosted_runtimes_core::ports::Harnesses;
+use {hosted_runtimes_core::spec::CatalogEntryId, hosted_runtimes_core::spec::ComputerResources, hosted_runtimes_core::spec::DiskGib, hosted_runtimes_core::spec::MemoryGib, hosted_runtimes_core::spec::Vcpus};
+use hosted_runtimes_outbound::pg::PgComputerRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::NoopMacroEventBroker;
 use sqlx::PgPool;
@@ -278,8 +278,8 @@ async fn revoking_a_computer_deletes_its_agents(pool: PgPool) {
         state: ComputerState {
             provision_traceparent: None,
             setup: None,
-            phase: hosted_runtimes::domain::lifecycle::Phase::Running,
-            power: hosted_runtimes::domain::lifecycle::Power::On,
+            phase: hosted_runtimes_core::lifecycle::Phase::Running,
+            power: hosted_runtimes_core::lifecycle::Power::On,
             macrod_connected: true,
             macrod_misses: 0,
             recent_crashes: vec![],

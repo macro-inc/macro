@@ -1,5 +1,5 @@
 //! PostgreSQL outbox. Only this adapter touches agent_session_notification.
-use agent_runtime_protocol::domain::{action::AgentActionId, notification::Notification};
+use {agent_runtime_protocol_core::action::AgentActionId, agent_runtime_protocol_core::notification::Notification};
 use agent_session_core::{error::AgentSessionError, model::AgentSessionId, notifications::*};
 use macro_uuid::Uuid;
 use sqlx::{PgConnection, PgPool, types::Json};
@@ -138,7 +138,7 @@ impl NotificationStore for PgNotificationStore {
                 })
                 .collect::<Vec<
                     std::result::Result<
-                        agent_runtime_protocol::domain::notification::NotificationEvent,
+                        agent_runtime_protocol_core::notification::NotificationEvent,
                         _,
                     >,
                 >>();

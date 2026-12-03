@@ -2,4 +2,4 @@
 //! crate (`--out-name agent_fold`); the wasm-bindgen exports live in `agent_fold`
 //! and are linked in through this re-export.
 
-pub use agent_fold::*;
+pub use agent_fold_core::*;

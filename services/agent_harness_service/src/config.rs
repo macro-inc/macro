@@ -538,8 +538,8 @@ impl Config {
     /// The computers rollout allowlist; refused in production.
     pub fn computer_rollout_allowlist(
         &self,
-    ) -> macro_config::MacroConfigResult<hosted_runtimes::domain::rollout::RolloutAllowlist> {
-        hosted_runtimes::outbound::rollout_allowlist::configured(
+    ) -> macro_config::MacroConfigResult<hosted_runtimes_core::rollout::RolloutAllowlist> {
+        hosted_runtimes_outbound::rollout_allowlist::configured(
             self.computers_rollout_allowlist.as_deref(),
             self.environment,
         )

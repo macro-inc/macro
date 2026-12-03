@@ -162,7 +162,7 @@ const UNGATED_NATIVE_TOOLS: [&str; 4] = ["AskUser", "SearchTools", "LoadTools", 
 struct GatedToolSet<Context> {
     tools: Arc<dyn AiToolSet<Context> + Send + Sync>,
     gate: Arc<dyn NativeToolGate>,
-    session: agent_session::domain::model::AgentSessionId,
+    session: agent_session_core::model::AgentSessionId,
     awaiting: Arc<agent_inmem_core::engine::AwaitingUser>,
     reviewed_tools: Vec<String>,
     /// The turn's remote MCP tools, to tell which server a call reaches.
@@ -308,7 +308,7 @@ fn cancelled_call(tool_name: &str) -> ai_toolset::ToolCallError {
 async fn check_unless_cancelled(
     gate: &dyn NativeToolGate,
     cancel: &CancellationToken,
-    session: agent_session::domain::model::AgentSessionId,
+    session: agent_session_core::model::AgentSessionId,
     tool: &str,
     arguments: &serde_json::Value,
 ) -> NativeToolVerdict {
@@ -761,16 +761,16 @@ async fn drive_turn(
         let picks = routes_documentation(delivery, instructions.as_deref());
         let docs = async {
             if !picks {
-                return agent_code_mode::domain::SelectedDocumentation::default();
+                return agent_code_mode_core::SelectedDocumentation::default();
             }
-            agent_code_mode::domain::select_documentation(
+            agent_code_mode_core::select_documentation(
                 &owner,
                 request,
                 base_context.cognition_tool_context.service.as_ref(),
                 if routed || unseen {
-                    agent_code_mode::domain::Guidance::Selected
+                    agent_code_mode_core::Guidance::Selected
                 } else {
-                    agent_code_mode::domain::Guidance::Inline
+                    agent_code_mode_core::Guidance::Inline
                 },
                 &cancel,
             )
@@ -1159,7 +1159,7 @@ fn elapsed_ms(since: tokio::time::Instant) -> u64 {
 /// draft's), so they are read back from the cache across those sessions.
 fn system_prompt(
     tools_prompt: &impl std::fmt::Display,
-    session_id: agent_session::domain::model::AgentSessionId,
+    session_id: agent_session_core::model::AgentSessionId,
     delivery: ReplyDelivery,
     identity: Option<&AgentIdentity>,
     instructions: Option<&str>,

@@ -7,7 +7,6 @@ publish = false
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent_code_mode_core = { workspace = true, default-features = false }
-agent_session = { workspace = true }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -30,7 +29,13 @@ entity_access_core = {workspace = true, features = ["inbound", "ports"], default
 entity_access_inbound = {workspace = true, features = ["axum", "inbound"], default-features = false}
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-agent_session = { workspace = true, features = ["test-utils", "outbound"] }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tokio = {workspace = true, features = ["macros", "rt-multi-thread", "test-util"]}
+code_execution_outbound = {workspace = true}
+jev_classifier_core = {workspace = true, features = ["outbound"]}
+jev_classifier_outbound = {workspace = true}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+system_skills = {workspace = true}
+tempfile = {workspace = true}

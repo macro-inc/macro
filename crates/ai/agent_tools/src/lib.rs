@@ -1,6 +1,6 @@
 #![recursion_limit = "256"]
 
-use agent_session::inbound::toolset::{ReadAgentSession, coding_agent_toolset};
+use {agent_session_inbound::toolset::ReadAgentSession, agent_session_inbound::toolset::coding_agent_toolset};
 use ai_toolset::AsyncToolCollection;
 mod frontend_compat;
 
@@ -40,9 +40,9 @@ use channels_inbound::toolset::channel_toolset;
 use cognition_inbound::toolset::cognition_toolset;
 use {crm_inbound::toolset::crm_toolset, crm_inbound::toolset::pipelines::pipeline_toolset};
 use {database_sql_runner_inbound::toolset::QueryDatabase, database_sql_runner_inbound::toolset::databases_sql_toolset};
-use databases::inbound::toolset::{databases_read_only_toolset, databases_toolset};
+use {databases_inbound::toolset::databases_read_only_toolset, databases_inbound::toolset::databases_toolset};
 use display_results::DisplayResults;
-use documents::inbound::toolset::document_toolset;
+use documents_inbound::toolset::document_toolset;
 use {email_inbound::toolset::email_toolset, email_inbound::toolset::mcp_toolset as email_mcp_toolset};
 use favorites_inbound::toolset::favorites_toolset;
 use folder_inbound::toolset::project_toolset;
@@ -180,8 +180,8 @@ pub(crate) fn base_toolset() -> AiToolSet {
         .add_subtoolset::<ToolPropertiesToolContext>(properties_toolset())
         .add_subtoolset::<ToolCallToolContext>(call_toolset())
         .add_tool::<ReadAgentSession, ToolReadAgentSessionContext>()
-        .add_tool::<agent_session::inbound::toolset::ReadAgentSessionSharing, ToolReadAgentSessionContext>()
-        .add_tool::<agent_session::inbound::toolset::UpdateAgentSessionSharing, ToolReadAgentSessionContext>()
+        .add_tool::<agent_session_inbound::toolset::ReadAgentSessionSharing, ToolReadAgentSessionContext>()
+        .add_tool::<agent_session_inbound::toolset::UpdateAgentSessionSharing, ToolReadAgentSessionContext>()
         .add_subtoolset::<ToolChannelToolContext>(channel_toolset())
         .add_subtoolset::<ToolBotToolContext>(bot_toolset())
         .add_subtoolset::<ToolTeamToolContext>(team_toolset())
@@ -349,7 +349,7 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
         // but advertising their blocking agent calls would reintroduce elicitation.
         toolset.tools.retain(|name, _| {
             !matches!(name.as_str(), "SendEmail" | "CreateCalendarEvent")
-                && !agent_code_mode::domain::covered_by_code_sdk(
+                && !agent_code_mode_core::covered_by_code_sdk(
                     name,
                     toolset.user_tools.contains_key(name),
                 )
@@ -362,7 +362,7 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
         }
         AiHost::Mcp => Arc::from([]),
     };
-    use agent_code_mode::domain::{GuideHost, inline_guides};
+    use {agent_code_mode_core::GuideHost, agent_code_mode_core::inline_guides};
     // Code mode starts agent sessions through the SDK, whose guidance says
     // how; direct hosts keep the dispatch tools' own guidance.
     let (tools_prompt, guides): (String, &str) = match host {
@@ -416,7 +416,7 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
 pub fn all_tool_frontend_schemas() -> FrontendSchemas {
     frontend_schemas_builder()
         .merge(&tools_for(AiHost::AgentSession))
-        .merge(&agent_code_mode::inbound::toolset::toolset())
+        .merge(&agent_code_mode_inbound::toolset::toolset())
         // Persisted legacy calls still render, but are never executable or advertised.
         .merge(&ai_chat_inbound::toolset::chat_toolset::<
             ToolChatService,

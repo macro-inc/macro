@@ -43,7 +43,7 @@ async fn presentation_forward_ack_waits_for_the_remote_durable_pair() {
     use agent_session_core::ports::AgentSessionLogWriter;
     use agent_session_core::service::LiveSessionLogWriter;
     let repo = InMemoryAgentSessionRepo::new();
-    let session = agent_session::testing::test_agent_session(AgentSessionId::new());
+    let session = agent_session_core::testing::test_agent_session(AgentSessionId::new());
     let id = session.id;
     let owner = session.owner_user().unwrap().to_owned();
     repo.insert_session(session);

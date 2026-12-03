@@ -67,10 +67,10 @@ mod continuation {
         AppConnectedContinuation, AppConnectedError, SessionNotifications, SessionStanding,
         SessionStandings,
     };
-    use agent_runtime_protocol::domain::notification::NotificationEvent;
-    use agent_session::domain::error::AgentSessionError;
-    use agent_session::domain::model::AgentSessionId;
-    use agent_session::domain::notifications::ProduceNotification;
+    use agent_runtime_protocol_core::notification::NotificationEvent;
+    use agent_session_core::error::AgentSessionError;
+    use agent_session_core::model::AgentSessionId;
+    use agent_session_core::notifications::ProduceNotification;
     use std::sync::Mutex;
 
     struct OwnedBy(MacroUserIdStr<'static>);

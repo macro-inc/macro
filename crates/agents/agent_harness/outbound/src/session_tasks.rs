@@ -7,8 +7,8 @@
 
 use std::sync::Arc;
 
-use documents::domain::models::{DocumentError, GithubPullRequest};
-use documents::domain::ports::DocumentService;
+use {documents_core::models::DocumentError, documents_core::models::GithubPullRequest};
+use documents_core::ports::DocumentService;
 use {entity_access_core::models::AccessError, entity_access_core::models::EntityType, entity_access_core::models::ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use {github_core::models::GithubPullRequestNumber, github_core::models::MacroTaskId, github_core::models::TeamTaskReference, github_core::models::pull_request_task_reference};
@@ -17,10 +17,7 @@ use github_core::service::PullRequestTaskLinkService;
 use github_pull_requests_core::ports::GithubPullRequestService;
 use macro_user_id::user_id::MacroUserIdStr;
 
-use agent_session::domain::session_task::{
-    PullRequestState, SessionTaskError, TaskDirectory, TaskDocumentId, TaskFacts, TaskPullRequest,
-    TaskPullRequestLinker,
-};
+use {agent_session_core::session_task::PullRequestState, agent_session_core::session_task::SessionTaskError, agent_session_core::session_task::TaskDirectory, agent_session_core::session_task::TaskDocumentId, agent_session_core::session_task::TaskFacts, agent_session_core::session_task::TaskPullRequest, agent_session_core::session_task::TaskPullRequestLinker};
 
 #[cfg(test)]
 mod test;

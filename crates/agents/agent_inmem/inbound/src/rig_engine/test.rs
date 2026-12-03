@@ -1,6 +1,6 @@
 use super::*;
 use agent_inmem_core::engine::AgentIdentity;
-use agent_session::domain::model::AgentSessionId;
+use agent_session_core::model::AgentSessionId;
 use ai_toolset::{
     AsyncTool, RequestContext, ServiceContext, ToolAnnotated, ToolAnnotations, ToolResult,
 };

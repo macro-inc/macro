@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use agent_client_protocol::LineDirection;
-use agent_runtime_protocol::domain::action::AgentAction;
-use agent_session::domain::model::AgentSessionId;
+use agent_runtime_protocol_core::action::AgentAction;
+use agent_session_core::model::AgentSessionId;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};

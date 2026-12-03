@@ -183,7 +183,7 @@ impl SessionNotifier for AcpNotifier {
     async fn turn_complete(
         &self,
         session: &SessionId,
-        outcome: agent_runtime_protocol::domain::turn::TurnOutcome,
+        outcome: agent_runtime_protocol_core::turn::TurnOutcome,
     ) -> Result<(), rootcause::Report> {
         let connection = self
             .connection
@@ -191,7 +191,7 @@ impl SessionNotifier for AcpNotifier {
             .ok_or_else(|| rootcause::report!("ACP connection is not bound"))?;
         connection
             .send_notification(
-                agent_runtime_protocol::domain::turn::TurnCompleteNotification {
+                agent_runtime_protocol_core::turn::TurnCompleteNotification {
                     session_id: session.clone(),
                     outcome,
                 },

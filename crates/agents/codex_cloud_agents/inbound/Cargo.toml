@@ -7,13 +7,13 @@ publish = false
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 agent-client-protocol = { workspace = true }
-agent_runtime_protocol = { workspace = true, default-features = true }
 codex_cloud_agents_core = { workspace = true, default-features = false }
 lazy-regex = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["signal", "time", "io-std", "io-util", "sync"] }
 tokio-util = { workspace = true, features = ["compat"] }
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
 
 [dev-dependencies]
 insta = { workspace = true }

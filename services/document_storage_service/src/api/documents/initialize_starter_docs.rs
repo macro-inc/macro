@@ -4,11 +4,7 @@ use axum::{
     response::{IntoResponse, Json, Response},
 };
 use {channels_core::models::CreateEntityMentionOptions, channels_core::ports::ChannelService};
-use documents_hex::domain::{
-    create::{MarkdownSubtype, NewDocumentMetadata, NewMarkdownTextDocument},
-    models::{DocumentError, PropertyInput},
-    starter::seed_starter_documents,
-};
+use {documents_core::create::MarkdownSubtype, documents_core::create::NewDocumentMetadata, documents_core::create::NewMarkdownTextDocument, documents_core::models::DocumentError, documents_core::models::PropertyInput, documents_core::starter::seed_starter_documents};
 use {entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel, entity_access_core::ports::EntityAccessService};
 use entity_kind::EntityType;
 use {favorites_core::ports::FavoriteView, favorites_core::ports::FavoritesService};

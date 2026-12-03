@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use agent_session::domain::search::AgentSessionSearchMetadataService;
+use agent_session_core::search::AgentSessionSearchMetadataService;
 use calendar_events_core::ports::CalendarEventLabelReader;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
