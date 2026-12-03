@@ -5,6 +5,7 @@ import type {
   OutgoingEmail,
 } from '../../email-compose/context/compose-capabilities';
 import type { EmailMessage } from '../../email-message/core/email-message';
+import { operationDescription } from '../../email-message/core/message-operation';
 import type { EmailThreadSource } from '../context/email-thread-context';
 import type { EmailThread } from '../core/email-thread';
 import { messageTime } from '../core/thread-messages';
@@ -17,12 +18,16 @@ type PendingSend = {
 };
 type SentMessage = { sendAttemptId: string; messageIds: readonly string[] };
 
-/** The server accepted it and holds it until its undo window ends. */
+/**
+ * The server accepted it and holds it until its undo window ends, with no
+ * problem to report about the send.
+ */
 const heldForDelivery = (message: EmailMessage) =>
   !message.is_draft &&
   !message.internal_date_ts &&
   (message.scheduled_send_time != null ||
-    message.scheduled_send_status != null);
+    message.scheduled_send_status != null) &&
+  !(message.operation && operationDescription(message.operation));
 
 /**
  * Gives each send one of its candidate copies and each copy to one send, so
@@ -87,7 +92,8 @@ export function createOptimisticThreadSend(
           ),
       ]) {
         if (confirmed.has(send.sendAttemptId)) continue;
-        // Until delivery the server's copy has no date: this one stands in.
+        // Until delivery the server's copy has no date: this one stands in,
+        // unless that copy reports a problem with the send.
         if (
           messages.some(
             (message) =>

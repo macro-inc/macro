@@ -1573,7 +1573,8 @@ restored, the thread returns to Inbox; verify this for Gmail and Outlook.
 Sending a message shows it in the open thread immediately, while delivery is
 still pending. It stays visible, with its sent time, until a thread read shows
 the server's copy delivered: the copy the server holds through the undo window
-has no date, so it never replaces the one shown. A read can show that held copy
+has no date, so it replaces the one shown only once it reports a problem with
+the send (Delivery could not be confirmed, a rejected send). A read can show that held copy
 before the send's answer names its id; the thread then keeps one card, taking
 the held copy that is new since Send, from the send's inbox and replying to the
 same message, as the send's own until the answer arrives, when the card moves to

@@ -453,6 +453,42 @@ it('keeps one card each for two replies whose server copies a read lists before 
   }
 });
 
+it("shows the server's copy of a held reply once it reports a problem with the send", () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  const state = setup();
+  try {
+    const received = message('received');
+    const accepted = {
+      ...outgoing,
+      messageIds: ['draft', 'reply'],
+      sendTime: at(10.3),
+    };
+    const held = inUndoWindow('reply', 0.3, 10.3);
+
+    vi.setSystemTime(SEND);
+    state.setSends([accepted]);
+    state.setSnapshot(thread([received, held]));
+    expect(state.source.thread()).not.toBe(state.snapshot());
+
+    state.setSnapshot(
+      thread([
+        received,
+        {
+          ...held,
+          operation: {
+            state: 'UNCERTAIN',
+            issue: 'SEND_UNKNOWN',
+            revision: '1',
+          },
+        },
+      ])
+    );
+    expect(state.source.thread()).toBe(state.snapshot());
+  } finally {
+    state.dispose();
+  }
+});
+
 it('keeps the time a reply was sent until the read shows it delivered', () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   const state = setup();
