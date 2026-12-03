@@ -702,14 +702,20 @@ which CRM answers only while that team is still the user's, else
 build staged names no team and is refused before anything is claimed
 (`ImportError::CrmPlannedBeforeUpgrade`, through `fail_held` like the team
 change), while the rows that name their team are written.
-A run a build from before CRM create receipts may have held is guarded on
-adoption and on retry. Taking or adopting a run records that lease in the
-same UPDATE as the receipts marker (`import_run.crm_receipts_owner`,
-`crm_receipts_epoch`; `crm_receipts_released_at` once released, equal to the
-released lease's expiry) when every earlier holder since a fresh start wrote
-with receipts, and every statement that resets adoptions or clears the lease
-clears it. A write that fails under the lease the marker names
-(`transition_reviewed_run` with that lease) keeps the marker and stamps
+A run an older build may have held is guarded on adoption and on retry.
+Two kinds of older writer exist: builds from before CRM create receipts
+(#12740) pass no request, so a keyless record they made before journaling
+it is lost; builds since #12740 but before the run marker pass the request,
+so CRM could replay it, but they leave no trace on the run. Adoption cannot
+tell them apart and conservatively refuses keyless rows from both. Taking or
+adopting a run records that lease in the same UPDATE as the receipts marker
+(`import_run.crm_receipts_owner`, `crm_receipts_epoch`;
+`crm_receipts_released_at` once released, equal to the released lease's
+expiry) when every earlier holder since a fresh start wrote with receipts.
+A fresh start, a cancel, a retry's fence and every other run transition
+clear it, except two that keep its data: an explicit release, which stamps
+the release time, and a write that fails under the lease the marker names
+(`transition_reviewed_run` with that lease), which keeps the marker and stamps
 `crm_receipts_failed_at` with the `updated_at` it writes. Retrying the
 failed write (`fence_reviewed_write`) reads the run `FOR UPDATE` in the
 statement that moves it to `importing` and trusts it only when that stamp is
