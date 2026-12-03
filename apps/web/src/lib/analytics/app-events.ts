@@ -299,6 +299,18 @@ export type AppEvents = {
   };
 
   channel_message_sent: Record<string, unknown>;
+  /**
+   * The iOS app asked StoreKit for the App Store rating prompt. Apple decides
+   * whether it shows and never says, so this counts asks, not prompts seen.
+   * The counts describe this install when it asked.
+   */
+  app_review_requested: {
+    trigger: 'task_completed' | 'channel_message_sent' | 'email_sent';
+    daysSinceFirstSeen: number;
+    activeDays: number;
+    successCount: number;
+    priorRequests: number;
+  };
   channel_messages_load: {
     channelId: string;
     path: 'full';

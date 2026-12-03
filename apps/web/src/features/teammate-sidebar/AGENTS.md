@@ -36,6 +36,10 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 
 - Hosts (`ChannelDetail`, the channel block) mount the provider and frame
   around the whole conversation so opening the sidebar never remounts it.
+- The agent creator's draft DM mounts `TeammateSidebarProvider` with a
+  `draft` (no `teammate`): `teammateSubject` is then the draft, and
+  `TeammateSidebarBody` shows its face, role and "Not added yet", with no
+  panes until the agent exists.
 - In a teammate DM the floating Work panel (`DmWorkProvider disabled`) is off;
   the sidebar replaces it.
 - Mail and Costs are owner/admin reads through `/team_agents/{agent}/…`;

@@ -30,6 +30,7 @@ import { showImage } from '../../content.ts';
 import type { Guard } from '../../guard.ts';
 import { passthrough, type Trace } from '../../trace.ts';
 import { spannedWakes } from '../../wake.ts';
+import { currentWake } from '../../wakes.ts';
 import { agentPi, wakeEntry } from '../index.ts';
 
 const wakeId = '0190e3b0-0000-7000-8000-0000000000c1';
@@ -136,6 +137,7 @@ const rig = async ({
     skills,
   });
   const sentHeaders: Record<string, string | null>[] = [];
+  const told: string[] = [];
   const finished: string[] = [];
   const agent = agentPi({
     roles: {
@@ -202,9 +204,21 @@ const rig = async ({
       },
     },
     trace,
+    status: {
+      started: (id, event) => {
+        told.push(`started ${event.name} ${id}`);
+      },
+      tool: (id, tool, input) => {
+        told.push(`tool ${id} ${tool} ${JSON.stringify(input)}`);
+      },
+      ended: (id) => {
+        told.push(`ended ${id}`);
+      },
+    },
   });
   return {
     agent,
+    told,
     faux,
     finished,
     recorded,
@@ -415,7 +429,7 @@ test('a wake fails loudly when a skill directory it is given is missing', async 
 
 test('a script runs in the parent with the wake id', async () => {
   const { agent, faux } = await rig();
-  const ran: (string | undefined)[] = [];
+  const ran: { id: string | undefined; active: string | undefined }[] = [];
   faux.setResponses([
     fauxAssistantMessage(
       fauxToolCall('RunCapabilityScript', {
@@ -428,11 +442,12 @@ test('a script runs in the parent with the wake id', async () => {
   ]);
   const woke = await agent.wake(
     wake(async (_source, id) => {
-      ran.push(id);
+      ran.push({ id, active: currentWake() });
       return 42;
     })
   );
-  expect(ran).toEqual([wakeId]);
+  expect(ran).toEqual([{ id: wakeId, active: wakeId }]);
+  expect(currentWake()).toBeUndefined();
   expect(woke).toEqual({
     kind: 'done',
     reply: 'got {"kind":"succeeded","output":42,"logs":""}',
@@ -488,6 +503,32 @@ test('bash runs in the tool host, in the wake directory', async () => {
     'gen_ai.tool.name': 'bash',
     'agent.tool.outcome': 'ok',
   });
+});
+
+test('the status line is told when a wake starts and ends, and each call the guards let through, by the name the model called it', async () => {
+  const { agent, faux, told } = await rig({
+    guards: [
+      {
+        name: 'no-reading',
+        check: ({ tool }) => (tool === 'read' ? 'no reading' : undefined),
+      },
+    ],
+  });
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall('bash', { command: 'echo one' }), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage(fauxToolCall('read', { path: 'notes.txt' }), {
+      stopReason: 'toolUse',
+    }),
+    fauxAssistantMessage('done'),
+  ]);
+  await agent.wake(wake());
+  expect(told).toEqual([
+    `started conversations ${wakeId}`,
+    `tool ${wakeId} bash {"command":"echo one"}`,
+    `ended ${wakeId}`,
+  ]);
 });
 
 test("a secret a shell prints reaches the model masked, a file's content doesn't, and the wake's span counts them", async () => {

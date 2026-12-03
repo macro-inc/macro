@@ -1,4 +1,8 @@
 import {
+  agentDraft,
+  isAgentDraftId,
+} from '@app/features/agent-creator/primitives/agent-drafts';
+import {
   DmScreenButton,
   useDmScreenHarnessId,
 } from '@app/features/agent-screen/dm-screen-button';
@@ -111,6 +115,7 @@ import { createMethodRegistration } from '@core/orchestrator';
 import { blockHotkeyScopeSignal } from '@core/signal/blockElement';
 import { blockHandleSignal } from '@core/signal/load';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazy } from '@core/util/lazy';
 import { buildEntityData, canEditChannelIdentity } from '@entity';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import PictureIcon from '@icon/system/regular/image.svg';
@@ -415,8 +420,47 @@ function PendingDirectMessageBlock(props: { pendingId: string }) {
   );
 }
 
+// Loaded once an agent is invited, not with every channel.
+const AgentCreatorView = lazy(async () => ({
+  default: (await import('@app/features/agent-creator/agent-creator-view'))
+    .AgentCreatorView,
+}));
+
+/** An agent being invited, opened as a block: the agent creator as its DM. */
+function AgentDraftBlock(props: { draftId: string }) {
+  const panel = useSplitPanelOrThrow();
+  // A temporary id this tab didn't open (a reload, a restored layout) has no
+  // creator behind it.
+  if (!agentDraft(props.draftId)) {
+    onMount(() => panel.handle.close());
+    return null;
+  }
+
+  return (
+    <AgentCreatorView
+      draftId={props.draftId}
+      host={(parts) => (
+        <>
+          <SplitHeaderLeft>
+            <HeaderIsland class="shrink">{parts.title}</HeaderIsland>
+          </SplitHeaderLeft>
+          <Show when={parts.actions}>
+            <SplitHeaderRight>
+              <HeaderIsland class="px-1">{parts.actions}</HeaderIsland>
+            </SplitHeaderRight>
+          </Show>
+          {parts.body}
+        </>
+      )}
+    />
+  );
+}
+
 export function NewChannelBlockAdapter(props: BlockChannelProps) {
   const blockId = useBlockId();
+  if (isAgentDraftId(blockId)) {
+    return <AgentDraftBlock draftId={blockId} />;
+  }
   if (isPendingDirectMessageId(blockId)) {
     return <PendingDirectMessageBlock pendingId={blockId} />;
   }

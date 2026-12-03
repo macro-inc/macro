@@ -5,6 +5,10 @@ export default {
   hide: 'Hide teammate details',
   panes: 'Teammate details',
   statusOnline: 'Online',
+  statusNotAdded: 'Not added yet',
+  draftTitle: 'Nothing here yet',
+  draftDescription:
+    'Its tasks, computer, mail, access and costs show here once it is added.',
   loading: 'Loading',
   retry: 'Try again',
   adminsOnly: 'Only team owners and admins can see this.',

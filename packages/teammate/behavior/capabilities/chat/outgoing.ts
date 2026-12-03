@@ -42,6 +42,20 @@ const namesTool = (text: string, names: Iterable<string>): boolean => {
   return false;
 };
 
+/** Why `text` reads as the agent's internals (an SDK call, a tool's name, a raw error), by category; none for plain prose. */
+export const internalWordingIn = (
+  text: string,
+  /** The agent's own function names, from its capability catalog. */
+  toolNames: Iterable<string>
+): readonly string[] => {
+  const found = internalWording
+    .filter(({ pattern }) => pattern.test(text))
+    .map(({ reason }) => reason);
+  return !found.includes('tool-name') && namesTool(text, toolNames)
+    ? [...found, 'tool-name']
+    : found;
+};
+
 /** Observe internal wording without making delivery depend on the warning. */
 export const observeOutgoing = (
   chat: Outgoing,
@@ -50,13 +64,7 @@ export const observeOutgoing = (
   toolNames: () => Iterable<string>
 ): Outgoing => {
   const warn = async (text: string) => {
-    const found = internalWording
-      .filter(({ pattern }) => pattern.test(text))
-      .map(({ reason }) => reason);
-    const reasons =
-      !found.includes('tool-name') && namesTool(text, toolNames())
-        ? [...found, 'tool-name']
-        : found;
+    const reasons = internalWordingIn(text, toolNames());
     if (reasons.length === 0) return;
     // Keep only categories: messages can contain private information. This
     // is advisory because a heuristic must not suppress someone's reply.

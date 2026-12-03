@@ -130,6 +130,11 @@ test('a wake on the shipped brain role runs on GPT-6.2 Sol at low effort through
     const agent = agentPi({
       roles: shipped,
       screenDriver: async () => 'agent',
+      status: {
+        started: () => undefined,
+        tool: () => undefined,
+        ended: () => undefined,
+      },
       openSession: piSessions({
         runtime: () => runtime,
         agentDirectory: join(root, 'pi'),

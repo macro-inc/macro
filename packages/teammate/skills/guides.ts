@@ -30,6 +30,15 @@ export const guides: readonly Guide[] = [
     origin: 'vendored',
     license: 'MIT',
   },
+  {
+    name: 'write-brain-tests',
+    useWhen:
+      'Use when you add or change a capability, skill or migration in your own brain, or a script you wrote has worked twice and should become a tested capability.',
+    never:
+      'Never to test other people’s code, or to skip a test: a new capability without one is refused by land.',
+    origin: 'macro',
+    license: 'AGPL-3.0',
+  },
 ];
 
 /** The file a guide's instructions are in. */

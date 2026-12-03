@@ -11002,10 +11002,42 @@ The records merged away are deleted; their ids keep opening the record
 that stays. Refused with `merge_preview_stale` when anything the review
 showed has changed.
  */
+export const commitCrmMergeBodyPeopleItemSourceIdsMax = 10;
+
+export const commitCrmMergeBodyPeopleMax = 50;
+
 export const commitCrmMergeBodySourceIdsMax = 10;
 
 export const commitCrmMergeBody = zod
   .object({
+    people: zod
+      .array(
+        zod
+          .object({
+            sharingRules: zod
+              .enum(['keep', 'stop'])
+              .optional()
+              .describe(
+                "What happens to a teammate's email-sharing rule that names a record merged\naway. A rule is never pointed at the record that stays, which would share\nmore than its owner chose."
+              ),
+            sourceIds: zod
+              .array(zod.uuid())
+              .min(1)
+              .max(commitCrmMergeBodyPeopleItemSourceIdsMax)
+              .describe('Everyone else in the group.'),
+            survivorId: zod
+              .uuid()
+              .describe("The person kept: the group's `keep` in the review."),
+          })
+          .describe(
+            "One group of the review's `peopleMerges`, whole, merged with the\ncompanies. Its people are linked by addresses they share; two of them need\nnot share one."
+          )
+      )
+      .max(commitCrmMergeBodyPeopleMax)
+      .optional()
+      .describe(
+        "For a company merge whose review lists `peopleMerges`: one entry per\ngroup, its `keep` as `survivorId` and its other people as\n`sourceIds`, merging them in the same commit. This is how the\nreview's `same_address_people` block is resolved; without it the\nmerge is refused with `merge_conflict`. It resolves only a review\nwith no `tooManyGroups` and no group `blocked`: until an archived\nperson is restored, or the merge takes fewer companies, the merge\nstays refused."
+      ),
     recordType: zod
       .enum(['company', 'contact'])
       .describe('The kind of record a merge combines.'),
@@ -11041,6 +11073,26 @@ export const commitCrmMergeResponse = zod
       .describe(
         'The records merged into it; their ids now open the record that stays.'
       ),
+    peopleMerges: zod
+      .array(
+        zod
+          .object({
+            mergeId: zod
+              .uuid()
+              .describe("The people merge's id in the merge log."),
+            mergedIds: zod
+              .array(zod.uuid())
+              .describe(
+                'The people merged into them; their ids now open the person kept.'
+              ),
+            survivorId: zod.uuid().describe('The person kept.'),
+          })
+          .describe(
+            'A people merge committed with a company merge; it has its own entry in\nthe merge log.'
+          )
+      )
+      .optional()
+      .describe('The people merges a company merge ran in the same commit.'),
     recordType: zod
       .enum(['company', 'contact'])
       .describe('The kind of record a merge combines.'),
@@ -11058,6 +11110,12 @@ export const previewCrmMergeBodySourceIdsMax = 10;
 
 export const previewCrmMergeBody = zod
   .object({
+    keepPeople: zod
+      .array(zod.uuid())
+      .optional()
+      .describe(
+        'For a company merge whose review lists `peopleMerges`: whom each\ngroup keeps, one contact from each group (of several, the lowest id).\nA group left out keeps its default `keep`: someone not archived,\nunder the company that stays when the group has someone there, else\nunder the first merged company, in the order named, that has someone\nin the group.'
+      ),
     recordType: zod
       .enum(['company', 'contact'])
       .describe('The kind of record a merge combines.'),
@@ -11077,6 +11135,26 @@ export const previewCrmMergeResponseMovesDiscussionMessagesMin = 0;
 export const previewCrmMergeResponseMovesPipelineEntriesMin = 0;
 
 export const previewCrmMergeResponseMovesReferencesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemBlockedMaxMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemBlockedPeopleMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesContactsMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesDiscussionMessagesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesPipelineEntriesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesReferencesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewSharedPipelinesItemEntriesAfterMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesGroupsItemReviewSharingRulesTeammatesMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesMaxGroupsMin = 0;
+
+export const previewCrmMergeResponsePeopleMergesTooManyGroupsMin = 0;
 
 export const previewCrmMergeResponseSharedPipelinesItemEntriesAfterMin = 0;
 
@@ -11220,6 +11298,281 @@ export const previewCrmMergeResponse = zod
           ),
       })
       .describe('What moves to the record that stays.'),
+    peopleMerges: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            groups: zod
+              .array(
+                zod
+                  .object({
+                    addresses: zod
+                      .array(zod.string())
+                      .describe(
+                        'The addresses held by people under more than one of the companies.'
+                      ),
+                    blocked: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .union([
+                            zod
+                              .object({
+                                contactIds: zod
+                                  .array(zod.uuid())
+                                  .describe(
+                                    'The archived people in the group.'
+                                  ),
+                                kind: zod.enum(['archived_people']),
+                              })
+                              .describe(
+                                'A people merge refuses archived people: restore them first.'
+                              ),
+                            zod
+                              .object({
+                                kind: zod.enum(['too_many_people']),
+                                max: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemBlockedMaxMin
+                                  )
+                                  .describe(
+                                    'The most one merge takes: the one kept and ten more.'
+                                  ),
+                                people: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemBlockedPeopleMin
+                                  )
+                                  .describe('People in the group.'),
+                              })
+                              .describe(
+                                'More people than one people merge takes.'
+                              ),
+                          ])
+                          .describe(
+                            "Why a group of people can't be merged with their companies."
+                          ),
+                      ])
+                      .optional(),
+                    keep: zod
+                      .uuid()
+                      .describe(
+                        'The person kept: as chosen with `keepPeople`; else someone not\narchived, under the company that stays when the group has someone\nthere, else under the first merged company, in the order named, that\nhas someone in the group; the lowest id among equals.'
+                      ),
+                    people: zod
+                      .array(
+                        zod
+                          .object({
+                            addresses: zod
+                              .array(zod.string())
+                              .describe('Every address it holds, lowercased.'),
+                            archived: zod
+                              .boolean()
+                              .describe('Whether the contact is archived.'),
+                            companyId: zod
+                              .uuid()
+                              .describe(
+                                'The merged company it is filed under.'
+                              ),
+                            contactId: zod.uuid().describe('Contact id.'),
+                            name: zod
+                              .string()
+                              .nullish()
+                              .describe('Contact name, when it has one.'),
+                          })
+                          .describe(
+                            'A person in a group of people who share an address across the merged\ncompanies.'
+                          )
+                      )
+                      .describe('Everyone in the group, in id order.'),
+                    review: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            conflicts: zod
+                              .array(
+                                zod
+                                  .object({
+                                    dropped: zod
+                                      .array(
+                                        zod
+                                          .object({
+                                            recordId: zod
+                                              .uuid()
+                                              .describe(
+                                                'The record merged away that held it.'
+                                              ),
+                                            value: zod
+                                              .object({})
+                                              .describe('The value.'),
+                                          })
+                                          .describe('One value a merge drops.')
+                                      )
+                                      .describe(
+                                        'The values dropped, with the record each came from.'
+                                      ),
+                                    kept: zod
+                                      .object({})
+                                      .describe('The value kept.'),
+                                    propertyId: zod
+                                      .uuid()
+                                      .describe('The property definition.'),
+                                    propertyName: zod
+                                      .string()
+                                      .describe("The property's name."),
+                                  })
+                                  .describe(
+                                    'A team-visible field whose values differ. The value of the record that\nstays is kept; the others are dropped and kept in the merge log.'
+                                  )
+                              )
+                              .describe('Team-visible values that differ.'),
+                            identifiers: zod
+                              .array(zod.string())
+                              .describe(
+                                'The addresses the person kept has afterwards, its own first.'
+                              ),
+                            moves: zod
+                              .object({
+                                contacts: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesContactsMin
+                                  )
+                                  .describe(
+                                    'People filed under the records merged away.'
+                                  ),
+                                discussionMessages: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesDiscussionMessagesMin
+                                  )
+                                  .describe('Discussion messages on them.'),
+                                pipelineEntries: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesPipelineEntriesMin
+                                  )
+                                  .describe(
+                                    'Pipeline entries tracking the records merged away.'
+                                  ),
+                                references: zod
+                                  .number()
+                                  .min(
+                                    previewCrmMergeResponsePeopleMergesGroupsItemReviewMovesReferencesMin
+                                  )
+                                  .describe(
+                                    'Tasks, notes, emails, calls, events and rows that reference them.'
+                                  ),
+                              })
+                              .describe('What moves to the record that stays.'),
+                            sharedPipelines: zod
+                              .array(
+                                zod
+                                  .object({
+                                    entriesAfter: zod
+                                      .number()
+                                      .min(
+                                        previewCrmMergeResponsePeopleMergesGroupsItemReviewSharedPipelinesItemEntriesAfterMin
+                                      )
+                                      .describe(
+                                        'Entries the record that stays has in it after the merge.'
+                                      ),
+                                    name: zod
+                                      .string()
+                                      .describe('Pipeline name.'),
+                                    pipelineId: zod
+                                      .uuid()
+                                      .describe('Pipeline id.'),
+                                  })
+                                  .describe(
+                                    'A pipeline in which the record that stays will have more than one entry.\nEntries are distinct deals, so they stay separate.'
+                                  )
+                              )
+                              .describe(
+                                'Pipelines where the person kept will have several entries.'
+                              ),
+                            sharingRules: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .object({
+                                    keepFits: zod
+                                      .boolean()
+                                      .describe(
+                                        'Whether every changed rule set still fits the rule limits when kept.'
+                                      ),
+                                    teammates: zod
+                                      .number()
+                                      .min(
+                                        previewCrmMergeResponsePeopleMergesGroupsItemReviewSharingRulesTeammatesMin
+                                      )
+                                      .describe(
+                                        "How many teammates' rules change."
+                                      ),
+                                  })
+                                  .describe(
+                                    'Teammates whose email-sharing rules name a record merged away. Whose rules\nthey are is not shown.'
+                                  ),
+                              ])
+                              .optional(),
+                            sources: zod
+                              .array(
+                                zod
+                                  .object({
+                                    id: zod.uuid().describe('Record id.'),
+                                    name: zod
+                                      .string()
+                                      .describe(
+                                        'Display name, as listings show it.'
+                                      ),
+                                  })
+                                  .describe('A record as the review names it.')
+                              )
+                              .describe('The people merged into them.'),
+                            survivor: zod
+                              .object({
+                                id: zod.uuid().describe('Record id.'),
+                                name: zod
+                                  .string()
+                                  .describe(
+                                    'Display name, as listings show it.'
+                                  ),
+                              })
+                              .describe('A record as the review names it.'),
+                          })
+                          .describe(
+                            "What the people merge of one group would do, as a people merge's own\nreview shows it."
+                          ),
+                      ])
+                      .optional(),
+                  })
+                  .describe(
+                    'People filed under different companies of the merge, linked by addresses\nthey share. Merging the companies files them under one company, so the\ngroup is merged into one person in the same commit.'
+                  )
+              )
+              .describe(
+                "One per group, ordered by the first person's id; empty when there are\nmore groups than one merge takes."
+              ),
+            maxGroups: zod
+              .number()
+              .min(previewCrmMergeResponsePeopleMergesMaxGroupsMin)
+              .describe('The most groups one merge takes.'),
+            tooManyGroups: zod
+              .number()
+              .min(previewCrmMergeResponsePeopleMergesTooManyGroupsMin)
+              .nullish()
+              .describe(
+                'Set when there are more groups than one merge takes: how many there\nare.'
+              ),
+          })
+          .describe(
+            'The people merges a company merge can run in the same commit.'
+          ),
+      ])
+      .optional(),
     recordType: zod
       .enum(['company', 'contact'])
       .describe('The kind of record a merge combines.'),

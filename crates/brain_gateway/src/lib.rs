@@ -11,7 +11,7 @@
 //! ([`domain::notices`]), forwards the request with Macro's key
 //! ([`domain::ports::ProviderWire`]), and streams the answer back unchanged
 //! while its usage is read with `crates/agent`'s metering parser and
-//! recorded against the agent ([`domain::metering`]). A caller that hangs
+//! billed to the agent's creator, kept per agent ([`domain::metering`]). A caller that hangs
 //! up mid-stream does not stop the read: the rest is drained so its usage
 //! is still recorded.
 //!

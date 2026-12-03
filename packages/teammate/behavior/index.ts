@@ -36,7 +36,9 @@ import {
   nextWakeReporter,
   type ReportNextWake,
 } from './capabilities/heartbeat/next-wake.ts';
+import { tick } from './capabilities/heartbeat/schedules.ts';
 import { identityCapabilities } from './capabilities/identity/index.ts';
+import { ownedByJobs } from './capabilities/jobs/names.ts';
 import {
   wakes as wakeDigest,
   wakesDirectory,
@@ -55,6 +57,7 @@ import {
 } from './capabilities/people/context.ts';
 import { peopleCapabilities } from './capabilities/people/index.ts';
 import { screenContext } from './capabilities/screen/context.ts';
+import { pollSchedule } from './capabilities/secrets/config.ts';
 import { secretsContext } from './capabilities/secrets/context.ts';
 import {
   type Needs as SecretsNeeds,
@@ -62,7 +65,10 @@ import {
   storeSecret,
 } from './capabilities/secrets/index.ts';
 import { selfContext } from './capabilities/self/context.ts';
-import { selfCapabilities } from './capabilities/self/index.ts';
+import {
+  developCharacter,
+  selfCapabilities,
+} from './capabilities/self/index.ts';
 import { skillsContext } from './capabilities/skills/context.ts';
 import {
   type SkillsContext,
@@ -70,6 +76,7 @@ import {
   skillsCapabilities,
 } from './capabilities/skills/index.ts';
 import { catalogEntries } from './capabilities/skills/library.ts';
+import { statusContext } from './capabilities/status/context.ts';
 import { telemetryContext } from './capabilities/telemetry/context.ts';
 import {
   failuresAt,
@@ -90,19 +97,22 @@ import { credentialsHandlers } from './events/handlers/credentials.ts';
 import { diagnosisHandlers } from './events/handlers/diagnose.ts';
 import { failureHandlers } from './events/handlers/failures.ts';
 import { heartbeatHandlers } from './events/handlers/heartbeat.ts';
-import { showIdentity } from './events/handlers/identity.ts';
+import { introduction, showIdentity } from './events/handlers/identity.ts';
 import { laterHandlers, showTasks } from './events/handlers/later.ts';
 import { lifecycleHandlers } from './events/handlers/lifecycle.ts';
+import { mailboxHandlers } from './events/handlers/mailbox.ts';
 import { migrationsHandlers } from './events/handlers/migrations.ts';
 import { peopleHandlers, showPeople } from './events/handlers/people.ts';
 import { sectionsInOrder } from './events/handlers/prompt.ts';
 import { screenHandlers } from './events/handlers/screen.ts';
 import { noteAccess, secretsHandlers } from './events/handlers/secrets.ts';
 import { selfHandlers } from './events/handlers/self.ts';
+import { statusHandlers } from './events/handlers/status.ts';
 import { telemetryHandlers } from './events/handlers/telemetry.ts';
 import { callsSources } from './events/sources/calls.ts';
 import { chatSources } from './events/sources/chat.ts';
 import { credentialsSources } from './events/sources/credentials.ts';
+import { mailboxSources } from './events/sources/mailbox.ts';
 import { screenSources } from './events/sources/screen.ts';
 
 /** The owner of the schedules' state. */
@@ -112,6 +122,13 @@ const schedulesFile = 'schedules.json';
 const bootOwner = 'boot';
 const bootRecordFile = 'record.json';
 const cleanStopFile = 'clean-stop.json';
+
+/** The agent's own schedules, which the status line never shows as what is next. */
+const internalSchedule = (name: string): boolean =>
+  name === tick ||
+  name === pollSchedule ||
+  name === introduction ||
+  ownedByJobs(name);
 
 export const assistant = (
   base: Base,
@@ -196,6 +213,15 @@ export const assistant = (
     heartbeat.decorations.heartbeat.lock,
     bootRecord
   );
+  // What the agent is doing, as a line in Macro: its wakes tell it through
+  // the agent (`index.ts`), its scripts and areas through `context.status`.
+  const status = statusContext(base, {
+    schedules: scheduled.decorations.schedules,
+    jobs: later.decorations.jobs,
+    catalog: () => functionNames,
+    internal: internalSchedule,
+    side,
+  });
   const people = peopleContext(base, chat.decorations, side);
   const calls = callsContext(base, {
     chat: chat.decorations.chat,
@@ -225,13 +251,19 @@ export const assistant = (
   const workLog = workLogContext(base);
   // A skill's steps go through the areas above: the browser, the vault,
   // the mailbox, and the human-check solver.
+  const self = selfContext(base);
   const skills = skillsContext(base, {
     browser: browser.decorations.browser,
     secrets: { ...base, ...secrets.decorations },
     mailbox: mailbox.decorations.mailbox,
     captcha: async (reason) => {
       const answer = await solveCaptcha(
-        { ...base, ...captcha.decorations, ...later.decorations },
+        {
+          ...base,
+          ...captcha.decorations,
+          ...later.decorations,
+          ...status.decorations,
+        },
         { reason }
       );
       return answer.outcome === 'solved' || answer.outcome === 'noChallenge';
@@ -239,8 +271,27 @@ export const assistant = (
     side,
     decide: chat.decorations.chat.decide,
     schedules: scheduled.decorations.schedules,
+    // A self skill proposes; the self area's gates decide and land.
+    develop: async (change) => {
+      const landed = await developCharacter(
+        {
+          ...base,
+          ...heartbeat.decorations,
+          schedules: scheduled.decorations.schedules,
+          chat: chat.decorations.chat,
+          jobs: later.decorations.jobs,
+          commits,
+          ...self.decorations,
+        },
+        change
+      );
+      return landed.status === 'landed'
+        ? { kind: 'landed', sha: landed.sha }
+        : { kind: 'refused', reason: landed.reason };
+    },
   });
   const telemetry = telemetryContext(base);
+  const mailboxEvents = mailboxSources(mailbox.decorations);
   const built = behavior()
     .decorate(base)
     .decorate({ agent, wakes })
@@ -259,6 +310,8 @@ export const assistant = (
       }),
     })
     .use(scheduled)
+    .use(status)
+    .use(statusHandlers(booted))
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -274,7 +327,7 @@ export const assistant = (
     .use(heartbeat)
     .use(heartbeatCapabilities)
     .use(gitCapabilities)
-    .use(selfContext(base))
+    .use(self)
     .use(selfCapabilities)
     .use(selfHandlers(scheduled))
     .use(heartbeatHandlers(scheduled, heartbeat))
@@ -299,6 +352,7 @@ export const assistant = (
     .use(credentialsCapabilities)
     .use(credentialsHandlers(credentialsEvents))
     .use(mailbox)
+    .use(mailboxEvents)
     .use(mailboxCapabilities)
     .use(migrations)
     .use(migrationsCapabilities)
@@ -317,6 +371,7 @@ export const assistant = (
     .use(telemetryCapabilities)
     .use(telemetryHandlers(telemetry))
     .use(diagnosisHandlers(telemetry))
+    .use(mailboxHandlers(mailboxEvents))
     // What every wake's system prompt ends with, after the charter, always in this order.
     .use(
       sectionsInOrder<

@@ -181,7 +181,10 @@ const mergeRecordsHandler = createToolRenderer({
   handleResponse: (ctx) =>
     refreshAfterMerge(queryClient, {
       companies: ctx.tool.data.mergedIds,
-      contacts: [],
+      // People merged with the companies, when they shared an address.
+      contacts: (ctx.tool.data.peopleMerges ?? []).flatMap(
+        (merge) => merge.mergedIds
+      ),
     }),
   render: (ctx) => (
     <BaseTool icon={GitMergeIcon} renderContext={ctx.renderContext} type="call">

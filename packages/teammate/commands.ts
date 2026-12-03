@@ -160,9 +160,12 @@ const run = async (): Promise<void> => {
           process.on('SIGTERM', () => {
             // An orderly stop is on record first, so the next boot is a
             // restart, not a crash, and work it cuts off is told apart.
-            void assistant.decorations.boot
-              .stopping()
-              .catch(() => undefined)
+            // The status line says idle too, a few seconds at most, so a
+            // "working" line doesn't outlive the process.
+            void Promise.all([
+              assistant.decorations.boot.stopping().catch(() => undefined),
+              assistant.decorations.status.stopping().catch(() => undefined),
+            ])
               .then(() => Telemetry.flush())
               .finally(() => process.exit(exitCodes.stopped));
           });
