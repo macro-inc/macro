@@ -48,3 +48,34 @@ it('waits for sender discovery even when the thread inbox ID is already known', 
     composer.dispose();
   }
 });
+
+it('refuses Send without recipients and says so under To until someone is added', async () => {
+  const context = createComposeContext();
+  const parent = message('parent', {
+    link_id: 'inbox',
+    from: { email: 'customer@example.com' },
+    to: [{ email: 'me@example.com' }],
+  });
+  const composer = mountReplyComposer(context, () => parent);
+  try {
+    const sender = composer.form.recipients().to;
+    composer.form.setRecipients('to', []);
+
+    expect(composer.recipientError()).toBeUndefined();
+    await composer.sendEmail();
+    expect(context.delivery.sendMessage).not.toHaveBeenCalled();
+    expect(composer.recipientsRefused()).toBe(true);
+    expect(composer.recipientError()).toBe(
+      'Please select at least one recipient'
+    );
+    expect(composer.sendActionDisabled()).toBe(false);
+
+    composer.form.setRecipients('to', sender);
+    expect(composer.recipientError()).toBeUndefined();
+    await composer.sendEmail();
+    expect(context.delivery.sendMessage).toHaveBeenCalledOnce();
+    expect(composer.recipientsRefused()).toBe(false);
+  } finally {
+    composer.dispose();
+  }
+});

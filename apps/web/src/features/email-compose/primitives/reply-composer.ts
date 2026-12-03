@@ -646,6 +646,17 @@ export function createReplyComposer(
   const submitting = () => sendPhase() !== 'idle';
   let sendOperationVersion = 0;
   const [pendingDeletion, setPendingDeletion] = createSignal(false);
+  // Send refused for want of a recipient. The reply keeps its recipients open
+  // and says so under To, as the new-email composer does.
+  const [recipientsRefused, setRecipientsRefused] = createSignal(false);
+  const hasRecipients = () => {
+    const { to, cc, bcc } = form.recipients();
+    return to.length + cc.length + bcc.length > 0;
+  };
+  const recipientError = () =>
+    recipientsRefused() && !hasRecipients()
+      ? 'Please select at least one recipient'
+      : undefined;
 
   // A reloaded draft keeps its quoted thread as plain blocks (the server
   // strips the editor's markers), so only the saved body knows it is there.
@@ -1116,16 +1127,12 @@ export function createReplyComposer(
       return;
     }
 
+    setRecipientsRefused(!hasRecipients());
+    if (recipientsRefused()) return;
+
     const to = form.recipients().to.map(convertEmailRecipientToContactInfo);
     const cc = form.recipients().cc.map(convertEmailRecipientToContactInfo);
     const bcc = form.recipients().bcc.map(convertEmailRecipientToContactInfo);
-
-    if ((to?.length ?? 0) + (cc?.length ?? 0) + (bcc?.length ?? 0) === 0) {
-      props.notices.feedback.failure(
-        'Email failed to send. No recipients provided'
-      );
-      return;
-    }
 
     const currentThread = thread();
     if (!currentThread) {
@@ -1517,6 +1524,7 @@ export function createReplyComposer(
     form.reset();
     schedule.reset();
     setTerminalState(undefined);
+    setRecipientsRefused(false);
     hasLocalChanges = false;
   };
 
@@ -1993,6 +2001,8 @@ export function createReplyComposer(
       scheduleBlocked() || schedule.pickerDisabled(),
     editingDisabled,
     sendUnavailableReason,
+    recipientsRefused,
+    recipientError,
     hasBodyText,
     sendActionDisabled,
     toggleQuotedText,

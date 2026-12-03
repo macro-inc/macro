@@ -1207,7 +1207,10 @@ someone Reply doesn't: a To or Cc recipient other than the sender and the
 inbox the reply sends from (with its aliases). A reply to a message that inbox
 sent already goes to everyone it went to, so it has no Reply all; one the
 inbox sent only to itself goes back to it, as in other mail apps, rather than
-opening with no recipients. A message from another
+opening with no recipients. Send on a reply whose recipients were all removed
+sends nothing and shows "Please select at least one recipient" under To,
+opening the desktop reply's recipients, as the new-email composer does, until
+someone is added. A message from another
 of the viewer's inboxes counts as someone else's, as it does in the composer.
 Replies appear inline on desktop and in a full-screen composer on touch devices,
 including tablets. Reply, Reply all, and Forward use the same grouped header
