@@ -1213,6 +1213,26 @@ const leavesOut = (term: string) =>
   term.startsWith('-') && !term.startsWith('--') && hasWord(term.slice(1));
 
 /**
+ * The words and phrases `text`, a query as the search service is sent it,
+ * looks for: its operators, Mail's among them, an `OR` beside one, and the
+ * words a minus leaves out are not.
+ */
+export function searchedWords(text: string): string[] {
+  const terms = readSearchOperators(splitSearchTerms(text)).terms;
+  const isOperator = (term: string | undefined) =>
+    term !== undefined && readsAsEmailSearchOperator(term);
+  return terms.filter(
+    (term, index) =>
+      !isOperator(term) &&
+      !leavesOut(term) &&
+      !(
+        isOr(term) &&
+        (isOperator(terms[index - 1]) || isOperator(terms[index + 1]))
+      )
+  );
+}
+
+/**
  * Whether `name` holds one of `leftOutWords`, ignoring case, as the
  * service's name searches match a word a minus leaves out.
  */
