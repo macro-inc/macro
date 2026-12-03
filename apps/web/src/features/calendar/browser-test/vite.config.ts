@@ -111,6 +111,7 @@ export default defineConfig({
       'tool-preview.html',
       'colors.html',
       'menus.html',
+      'sessions.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },
