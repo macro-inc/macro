@@ -401,7 +401,9 @@ async fn gmail_a_delegate_changes_labels_on_single_messages() -> Result<(), Repo
 /// identity, with access for themselves.
 ///
 /// When it fails: the inbox is recorded under the delegate's identity, so
-/// its owner cannot act on their own mail later.
+/// its owner cannot act on their own mail later; or the delegate's inbox
+/// listing calls it their own, so a suggestions session writes reply drafts
+/// there that it can't attach.
 #[tokio::test(flavor = "multi_thread")]
 async fn gmail_linking_a_colleagues_mailbox_first_creates_it_as_theirs() -> Result<(), Report> {
     let stack = Stack::start().await?;

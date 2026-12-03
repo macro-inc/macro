@@ -394,7 +394,7 @@ and how long it has waited. A reply stays open until the person replies on
 its thread, however often it is opened, and has no **Mark done**. **Open
 draft** opens the thread with the draft in its reply composer and a footer
 under it whose **Drafted by Macro** opens For you with that suggestion shown
-first (tooltip "Open in For you"), links what else the suggestion
+first, on Done once it is done (tooltip "Open in For you"), links what else the suggestion
 cites, and offers **Rewrite**, which opens the agent composer with the thread
 mentioned and the request typed, unsent. **Mark done** strikes the row
 through, "Done just now · Stays here until you leave this page" (the Done

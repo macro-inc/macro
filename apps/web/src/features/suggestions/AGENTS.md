@@ -39,7 +39,8 @@ none of it: its idle pane is the composer alone.
   `core/suggestion.ts` finds the feed's suggestion, open or done, whose draft
   is that message; `queries/draft-origin.ts` reads the feed's own entry and
   never polls. Its **Drafted by Macro** opens For you with that suggestion
-  shown first (`openSuggestion`, the `forYou.suggestion` search), the bar
+  shown first, on Done once it is done (`openSuggestion`, the
+  `forYou.suggestion` search), the bar
   links the suggestion's other `about` items, and
   Rewrite opens the agent composer with the thread mentioned and the request
   typed, unsent. A send time takes the card's footer instead, and a draft

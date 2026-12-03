@@ -4,6 +4,7 @@ import { openCalendarView } from '@app/features/calendar-view/calendar-navigatio
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { URL_PARAMS as EMAIL_URL_PARAMS } from '@app/features/email-thread/core/location';
 import { projectHostedContent } from '@app/features/projects/project-content';
+import type { SerializedSearchParams } from '@app/lib/split-router';
 import type {
   SplitContent,
   SplitManager,
@@ -13,7 +14,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { getItemPreview } from '@queries/preview/preview';
 import { isAccessiblePreviewItem } from '@queries/preview/types';
 import type { SuggestionActions } from './context/suggestions-source';
-import type { SuggestionTarget } from './core/suggestion';
+import type { Suggestion, SuggestionTarget } from './core/suggestion';
 import { forYouSearch } from './for-you-search';
 
 /** The split an suggestion's item opens in, or undefined for items with no view. */
@@ -97,17 +98,25 @@ export function createItemOpener(
   return openItem;
 }
 
-/** Opens For you with suggestion `id` shown first, whatever list or topic it showed. */
+/**
+ * Opens For you with `suggestion` shown first, on Today or, once it is done,
+ * on Done: Today lists only what still waits or runs.
+ */
 export function openSuggestion(
   layout: Pick<SplitManager, 'openWithSplit'>,
-  id: string
+  suggestion: Pick<Suggestion, 'id' | 'status'>
 ) {
+  const search: SerializedSearchParams =
+    suggestion.status === 'done'
+      ? { view: ['done'], suggestion: [suggestion.id] }
+      : { suggestion: [suggestion.id] };
+
   layout.openWithSplit(
     { type: 'component', id: 'for-you' },
     {
       activate: true,
       preferNewSplit: true,
-      search: { [forYouSearch.namespace]: { suggestion: [id] } },
+      search: { [forYouSearch.namespace]: search },
     }
   );
 }
