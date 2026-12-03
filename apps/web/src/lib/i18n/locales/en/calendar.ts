@@ -83,6 +83,12 @@ export default {
   sharingBusy: 'Busy blocks',
   sharingDetails: 'Event details',
   sharingNothing: 'Nothing',
+  sharingBusyDescription:
+    "Teammates see when you're busy, and your time off without a title.",
+  sharingDetailsDescription:
+    'Teammates see your time off titles, and their agents can read your events, except private ones.',
+  sharingNothingDescription:
+    "Teammates don't see your availability or time off.",
   searchPageTitle: 'Calendar search',
   backToSearch: 'Back to search',
   searchOutsideRange: "Outside the calendar's navigable range",

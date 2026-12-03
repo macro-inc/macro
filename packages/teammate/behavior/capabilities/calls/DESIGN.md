@@ -52,6 +52,7 @@ is built, `capabilities/<name>.ts` holds the capabilities, and
 | `macro.ts`                    | `CallApi`: Macro's calls behind a port, over the SDK only. `refusal` reads why Macro wouldn't seat the agent. A `Connection` keeps the room token inside it.          |
 | `retry.ts`                    | A deadline per attempt for the token request and the room connect, and how soon a failed join is tried again.                                                         |
 | `ledger.ts`                   | The append-only ledgers and id lists, each line parsed with its schema.                                                                                               |
+| `peer.ts`                     | Turns between agents over the room's data channel (below).                                                                                                            |
 | `session.ts`                  | What the agent does at LiveKit's hooks: addressing, the brain's text as the reply stream, cancel on interruption, the line said before leaving.                       |
 | `brain.ts`                    | One Pi session per call, on the `call` role, and its tools: `hang_up`, `hand_off`, `place_call`, `post_chat`, the share tools, and a wake's bash/read/write/edit.     |
 | `working.ts`                  | The working sound while tools run.                                                                                                                                    |
@@ -288,6 +289,38 @@ when asked. No WAVs, and the event log drops what it overhears
   (`namePattern`, from `agent.json`'s `name`), or a 20 s follow-up from whoever
   it just answered. Uninvited, the screen's yes also needs its name or a
   follow-up. Speech-to-text is told the name as a keyterm, so it spells it.
+
+## Calls between agents
+
+Two agents on one call don't listen for silence to take turns (`peer.ts`,
+wired in `context/voiceLive.ts`). As a reply finishes playing, the agent
+publishes on the room's data topic `macro.call.turn` what it said, and
+whether it is done with the call. An agent with only other agents on the
+call that have sent a turn switches its session to `manual` turn detection
+and answers the text it was sent at once: no end-of-speech wait, no
+speech-to-text, and a pause between two of the other's sentences is never a
+turn. Who is an agent comes from Macro's token: the `macro.program`
+attribute is `agent` for an agent account.
+
+- **Measured before this** (dev, 44 turns): from the other side's end of
+  speech to the agent's first audio was about 2 s (p50): 0.5 s endpointing,
+  up to 1.1 s for the final transcript, 0.8 s (p90 1.1 s) to the brain's
+  first text, 0.1 to 0.2 s of TTS. 15 of 44 replies were started on a pause
+  mid-sentence and thrown away when the speaker went on.
+- **Collisions.** A turn that lands while the agent is replying: the higher
+  identity stops its reply and answers, the lower keeps talking and drops the
+  line (`collide`). Both decide alike, so exactly one answers.
+- **Done.** `hang_up` marks the agent's last turn `done`; the other leaves
+  after it without answering, so two polite agents don't trade goodbyes.
+  A call with only agents on it ends at 10 minutes (`agentCallMs`) with a
+  fixed line.
+- **Greeting.** A call where everyone else is an agent was placed by one,
+  which opens with why it called: the callee doesn't greet over it.
+- With a person on the call, turns are LiveKit's as always, and the
+  agent's voice is heard through speech-to-text like anyone's.
+- Every answered turn is a `call.turn` span under the session's trace, with
+  its source (`speech` or `peer`), end-to-end, transcription, end-of-turn,
+  first-text and TTS times.
 
 ## The working sound
 
