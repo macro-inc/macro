@@ -218,7 +218,11 @@ export type {
   CreatedEntity,
   SpawnOptions,
 } from './entities/routines/namespace';
-export type { RoutineRun, RoutineTemplate } from './entities/routines/routine';
+export type {
+  RoutineRun,
+  RoutineTemplate,
+  RoutineTemplateUpdate,
+} from './entities/routines/routine';
 export type { Task } from './entities/tasks/task';
 export type { Team } from './entities/teams/team';
 export {

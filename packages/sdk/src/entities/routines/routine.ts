@@ -505,6 +505,72 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
     );
   }
 
+  /**
+   * A newer version of the template this routine was activated from, unless
+   * the owner already accepted or ignored it. `undefined` when there is none,
+   * the routine wasn't activated from a template, or the template is no
+   * longer shared.
+   *
+   * @readonly
+   */
+  async templateUpdate(): Promise<RoutineTemplateUpdate | undefined> {
+    const { update } = unwrap(
+      await this.client.scheduledAction.getScheduledActionTemplateUpdate({
+        path: { id: this.id },
+      }),
+    );
+    if (!update) return undefined;
+    // The template is keyed by the routine it was shared from.
+    const source = Routine.byId(this.client, update.template.id);
+    const author = User.byId(this.client, update.template.author);
+    return new RoutineTemplateUpdate(
+      this,
+      new RoutineTemplate(source, author, update.template),
+      update.previous
+        ? new RoutineTemplate(source, author, update.previous)
+        : undefined,
+      update.accepted_version ?? undefined,
+      update.ignored_version ?? undefined,
+    );
+  }
+
+  /**
+   * Stop offering a template update until the template's next version.
+   * `version` is the update's, from {@link Routine.templateUpdate}.
+   *
+   * @write
+   * @idempotent
+   */
+  async ignoreTemplateUpdate(version: number): Promise<void> {
+    unwrap(
+      await this.client.scheduledAction.ignoreScheduledActionTemplateUpdate({
+        path: { id: this.id },
+        body: { version },
+      }),
+    );
+  }
+
+  /**
+   * Accept a template update: save this routine with `options`, as an
+   * ordinary edit (usually the new template's version with the routine's own
+   * references filled in), and record `version`, the update's from
+   * {@link Routine.templateUpdate}, as taken.
+   *
+   * @write
+   * @idempotent
+   */
+  async acceptTemplateUpdate(
+    version: number,
+    options: RoutineOptions,
+  ): Promise<void> {
+    await this.mutate((c) =>
+      c.scheduledAction.acceptScheduledActionTemplateUpdate({
+        path: { id: this.id },
+        body: { version, routine: routineBody(options) },
+      }),
+    );
+  }
+
   private toTemplate(record: RoutineTemplateRecord): RoutineTemplate {
     return new RoutineTemplate(
       this,
@@ -675,6 +741,41 @@ export class RoutineTemplate {
   /** Serialize without the authenticated client. */
   toJSON() {
     return this.record;
+  }
+}
+
+/** A newer version of the template a routine was activated from. */
+export class RoutineTemplateUpdate {
+  constructor(
+    /** The routine that can take the update. */
+    readonly routine: Routine,
+    /** The template as it is now; its version is the update's. */
+    readonly template: RoutineTemplate,
+    /**
+     * The template at the version the routine last took, to compare with;
+     * `undefined` when that version wasn't kept.
+     */
+    readonly previous: RoutineTemplate | undefined,
+    /** The version the routine last took; `undefined` means 1. */
+    readonly acceptedVersion: number | undefined,
+    /** The latest version its owner ignored. */
+    readonly ignoredVersion: number | undefined,
+  ) {}
+
+  /** The update's version, to accept or ignore. */
+  get version(): number {
+    return this.template.record.version;
+  }
+
+  /** Serialize without the authenticated client. */
+  toJSON() {
+    return {
+      routine: this.routine.id,
+      template: this.template.record,
+      previous: this.previous?.record,
+      acceptedVersion: this.acceptedVersion,
+      ignoredVersion: this.ignoredVersion,
+    };
   }
 }
 
