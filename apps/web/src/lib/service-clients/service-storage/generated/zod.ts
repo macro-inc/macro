@@ -27138,6 +27138,20 @@ export const createDocumentResponse = zod.object({
           zod.object({
             content: zod
               .object({
+                failure: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .enum([
+                        'password_protected',
+                        'damaged',
+                        'not_word_document',
+                      ])
+                      .describe(
+                        "Why a document's content can't be prepared from its stored file."
+                      ),
+                  ])
+                  .optional(),
                 location: zod
                   .union([
                     zod.null(),
@@ -27155,7 +27169,7 @@ export const createDocumentResponse = zod.object({
                   ])
                   .optional(),
                 state: zod
-                  .enum(['unknown', 'pending', 'ready'])
+                  .enum(['unknown', 'pending', 'ready', 'failed'])
                   .describe(
                     'API-visible content lifecycle state derived from current document metadata.'
                   ),
@@ -28765,6 +28779,20 @@ export const getDocumentResponse = zod.object({
           zod.object({
             content: zod
               .object({
+                failure: zod
+                  .union([
+                    zod.null(),
+                    zod
+                      .enum([
+                        'password_protected',
+                        'damaged',
+                        'not_word_document',
+                      ])
+                      .describe(
+                        "Why a document's content can't be prepared from its stored file."
+                      ),
+                  ])
+                  .optional(),
                 location: zod
                   .union([
                     zod.null(),
@@ -28782,7 +28810,7 @@ export const getDocumentResponse = zod.object({
                   ])
                   .optional(),
                 state: zod
-                  .enum(['unknown', 'pending', 'ready'])
+                  .enum(['unknown', 'pending', 'ready', 'failed'])
                   .describe(
                     'API-visible content lifecycle state derived from current document metadata.'
                   ),
@@ -30400,6 +30428,20 @@ export const copyDocumentResponse = zod
             zod.object({
               content: zod
                 .object({
+                  failure: zod
+                    .union([
+                      zod.null(),
+                      zod
+                        .enum([
+                          'password_protected',
+                          'damaged',
+                          'not_word_document',
+                        ])
+                        .describe(
+                          "Why a document's content can't be prepared from its stored file."
+                        ),
+                    ])
+                    .optional(),
                   location: zod
                     .union([
                       zod.null(),
@@ -30417,7 +30459,7 @@ export const copyDocumentResponse = zod
                     ])
                     .optional(),
                   state: zod
-                    .enum(['unknown', 'pending', 'ready'])
+                    .enum(['unknown', 'pending', 'ready', 'failed'])
                     .describe(
                       'API-visible content lifecycle state derived from current document metadata.'
                     ),
@@ -30837,6 +30879,16 @@ export const getDocumentLocationV3Response = zod
       .object({
         content: zod
           .object({
+            failure: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum(['password_protected', 'damaged', 'not_word_document'])
+                  .describe(
+                    "Why a document's content can't be prepared from its stored file."
+                  ),
+              ])
+              .optional(),
             location: zod
               .union([
                 zod.null(),
@@ -30854,7 +30906,7 @@ export const getDocumentLocationV3Response = zod
               ])
               .optional(),
             state: zod
-              .enum(['unknown', 'pending', 'ready'])
+              .enum(['unknown', 'pending', 'ready', 'failed'])
               .describe(
                 'API-visible content lifecycle state derived from current document metadata.'
               ),
@@ -30893,6 +30945,16 @@ export const getDocumentLocationV3Response = zod
       .object({
         content: zod
           .object({
+            failure: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum(['password_protected', 'damaged', 'not_word_document'])
+                  .describe(
+                    "Why a document's content can't be prepared from its stored file."
+                  ),
+              ])
+              .optional(),
             location: zod
               .union([
                 zod.null(),
@@ -30910,7 +30972,7 @@ export const getDocumentLocationV3Response = zod
               ])
               .optional(),
             state: zod
-              .enum(['unknown', 'pending', 'ready'])
+              .enum(['unknown', 'pending', 'ready', 'failed'])
               .describe(
                 'API-visible content lifecycle state derived from current document metadata.'
               ),
@@ -30960,6 +31022,16 @@ export const getDocumentLocationV3Response = zod
       .object({
         content: zod
           .object({
+            failure: zod
+              .union([
+                zod.null(),
+                zod
+                  .enum(['password_protected', 'damaged', 'not_word_document'])
+                  .describe(
+                    "Why a document's content can't be prepared from its stored file."
+                  ),
+              ])
+              .optional(),
             location: zod
               .union([
                 zod.null(),
@@ -30977,7 +31049,7 @@ export const getDocumentLocationV3Response = zod
               ])
               .optional(),
             state: zod
-              .enum(['unknown', 'pending', 'ready'])
+              .enum(['unknown', 'pending', 'ready', 'failed'])
               .describe(
                 'API-visible content lifecycle state derived from current document metadata.'
               ),
