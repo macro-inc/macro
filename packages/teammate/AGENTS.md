@@ -121,6 +121,15 @@ in `packages/sdk`:
   place, the run isn't one of its attempts, and nothing is said for it; if
   credits came back while it was being refused, it goes straight back in
   line.
+- Job time: a run of a job with a Macro task (`macroTaskId`) is timed on
+  that task as the teammate's own timer (`events/handlers/later.ts`
+  `startTiming`/`stopTiming`, `JobTasks.startTimer`/`stopTimer`): started as
+  the run starts, stopped and saved as it ends however it ends (done,
+  failed, paused for credits, waiting on a person). The teammate has one
+  timer, so of runs at once the newest is timed and the next one resumes
+  when it ends. A boot stops a timer a cut-off run left running (one past
+  Macro's 8-hour limit is discarded). Never the model's to start or stop;
+  outcomes on the run span (`agent.job.timer`, `agent.job.timer_stop`).
 - Credits back (`agent/restored.ts`, `events/handlers/restored.ts`): the
   harness closes the pause when the payer can spend again and wakes the
   computer; the agent reads `usage.restored {reason, remaining}` from
