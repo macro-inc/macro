@@ -149,9 +149,10 @@ function ThreadReplyInputSession(props: ThreadReplyInputProps) {
     }
     if (!newMessageId) return;
 
+    const typing = typingElsewhere();
+    if (!typing) focusMessage(newMessageId);
     const replying =
-      !!sent?.replyNext && replyToSent(newMessageId, sent.replyNext);
-    if (!replying && !typingElsewhere()) focusMessage(newMessageId);
+      !typing && !!sent?.replyNext && replyToSent(newMessageId, sent.replyNext);
     await ctx.query.refetch();
     if (replying || typingElsewhere()) return;
     revealMessageAfterLayout(

@@ -1260,11 +1260,12 @@ export function createReplyComposer(
     // replying from search or the sent view) would be unarchived.
     const willMarkDone = markDone || currentThread.inbox_visible;
 
+    // Before Send is disabled, which drops the keyboard it holds.
+    const handedKeyboard = handKeyboardToThread();
     setSendPhase('preparing');
     const sendOperation = ++sendOperationVersion;
     const sendGeneration = identityVersion;
     replyNext = undefined;
-    const handedKeyboard = handKeyboardToThread();
     let accepted = false;
     try {
       // A reply with nothing written has nothing to send, even if an earlier
@@ -1521,7 +1522,7 @@ export function createReplyComposer(
           props.sideEffectOnSend?.(draftId ?? null, {
             // Send and mark done already leaves the thread.
             queuedOffline: offline && !markDone,
-            replyNext,
+            replyNext: markDone ? undefined : replyNext,
           })
         ).catch(props.notices.reportError);
       } catch (error) {

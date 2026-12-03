@@ -125,12 +125,17 @@ for (const sent of [
     if (sent === 'by the Send button') await send.click();
     else await send.evaluate((button: HTMLButtonElement) => button.click());
     await expect.poll(() => page.evaluate(() => window.sendCount())).toBe(1);
+    // The box can't be typed in while it sends: the message it answers has
+    // the keyboard.
+    expect((await cards(page)).focused).toBe('message-6');
 
     // Before the outbox shows the send, and again before it is accepted.
     await page.keyboard.press('r');
     await page.evaluate(() => window.writeOutbox());
+    await expect
+      .poll(async () => (await cards(page)).newest)
+      .not.toBe('message-6');
     const { newest: sentReply } = await cards(page);
-    expect(sentReply).not.toBe('message-6');
     await page.keyboard.press('r');
     await page.evaluate(() => window.acceptSend());
 
@@ -147,6 +152,37 @@ for (const sent of [
     await expect.poll(() => page.evaluate(() => window.sendCount())).toBe(2);
     expect(await page.evaluate(() => window.lastReplyingTo())).toBe(sentReply);
   });
+
+test('R pressed while a reply sends leaves the keyboard in a reply opened on another message since', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    window.holdOutbox = true;
+  });
+  await sendFirstReply(page);
+  await page.keyboard.press('r');
+  await page.getByText('Message 5 of the thread.').click();
+  await expect.poll(async () => (await cards(page)).focused).toBe('message-5');
+  await page.keyboard.press('r');
+  const elsewhere = page.locator(
+    '[data-message-body-id="message-5"] [role="textbox"]'
+  );
+  await expect(elsewhere).toBeFocused();
+  await page.keyboard.type('Hold');
+
+  await page.evaluate(() => window.writeOutbox());
+  await expect
+    .poll(async () => (await cards(page)).newest)
+    .not.toBe('message-6');
+  // The accepted send's composer finishes, then reveals after a frame.
+  for (let frame = 0; frame < 3; frame++)
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+
+  await expect(elsewhere).toBeFocused();
+  await page.keyboard.type(' on');
+  await expect(elsewhere).toHaveText('Hold on');
+  await expect(replyBox(page)).toHaveCount(1);
+});
 
 test("a sent reply keeps one card and its date when a read shows the server's copy before the outbox names it", async ({
   page,
