@@ -432,20 +432,30 @@ export function Channel(props: ChannelProps) {
     return root < 0 ? [] : messageIndex.entryKeys.slice(0, root + 1);
   });
 
-  // A long-running call's row can be further back than the newest page.
+  // The call's row reaches a timeline read before the call started only by its
+  // live event, and another view of the channel keeps that timeline from being
+  // read again as the panel opens. Without the row the panel shows nothing of
+  // the call, so read the newest page once; a long-running call's row can
+  // instead be further back, which only older pages reach.
+  const panelOpenedAt = Date.now();
+  const [newestReread, setNewestReread] = createSignal(false);
+  const callRootSearch = (): 'newest' | 'older' | undefined => {
+    if (!callPanel || !messagesQuery.isSuccess || messagesQuery.isFetching)
+      return;
+    if (messageById().has(callPanel.rootId)) return;
+    if (!newestReread() && messagesQuery.dataUpdatedAt < panelOpenedAt)
+      return 'newest';
+    return messagesQuery.hasNextPage ? 'older' : undefined;
+  };
   createEffect(
-    on(
-      () =>
-        !!callPanel &&
-        !messageById().has(callPanel.rootId) &&
-        messagesQuery.hasNextPage &&
-        !messagesQuery.isFetchingNextPage,
-      (shouldLoadOlder) => {
-        if (shouldLoadOlder) {
-          fireAndForget(messagesQuery.fetchNextPage(), 'channel-call');
-        }
+    on(callRootSearch, (search) => {
+      if (search === 'newest') {
+        setNewestReread(true);
+        fireAndForget(messagesQuery.refetch(), 'channel-call');
+      } else if (search === 'older') {
+        fireAndForget(messagesQuery.fetchNextPage(), 'channel-call');
       }
-    )
+    })
   );
 
   const [outsideSince, setOutsideSince] = createSignal(

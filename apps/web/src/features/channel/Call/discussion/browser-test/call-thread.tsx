@@ -52,6 +52,10 @@ function Fixture() {
   useHotKeyRoot();
   const initial = new URLSearchParams(location.search).get('view');
   const shell = new URLSearchParams(location.search).get('shell');
+  // Joining from the channel while another view of it stays open, so nothing
+  // reads its messages again as the call's panel opens.
+  const openCall =
+    new URLSearchParams(location.search).get('openCall') === 'true';
   const [panelOpen, setPanelOpen] = createSignal(true);
   const [panelTab, setPanelTab] = createSignal<CallPanelTab>('chat');
   const [sidebar, setSidebar] = createSignal<HTMLDivElement>();
@@ -100,99 +104,132 @@ function Fixture() {
                           >
                             <main class="flex h-screen min-h-0 flex-col bg-page text-ink">
                               <Suspense>
-                                <Show
-                                  when={tab() === 'call'}
-                                  fallback={
+                                <Show when={openCall}>
+                                  <div
+                                    class="flex min-h-0 flex-1 flex-col"
+                                    style={{
+                                      display:
+                                        tab() === 'call' ? 'none' : undefined,
+                                    }}
+                                    data-testid="messages-tab"
+                                  >
+                                    <button onClick={() => setTab('call')}>
+                                      Open the call
+                                    </button>
+                                    <Channel
+                                      channelId={CHANNEL_ID}
+                                      autofocus={false}
+                                    />
+                                  </div>
+                                  <Show when={tab() === 'call'}>
                                     <div
-                                      class="flex min-h-0 flex-1 flex-col"
-                                      data-testid="messages-tab"
+                                      class="mx-auto flex min-h-0 w-full max-w-[372px] flex-1 flex-col bg-surface-2"
+                                      data-testid="call-panel"
                                     >
-                                      <Channel
-                                        channelId={CHANNEL_ID}
-                                        autofocus={false}
-                                      />
+                                      <Discussion />
                                     </div>
-                                  }
-                                >
+                                  </Show>
+                                </Show>
+                                <Show when={!openCall}>
                                   <Show
-                                    when={shell}
+                                    when={tab() === 'call'}
                                     fallback={
                                       <div
-                                        class="mx-auto flex min-h-0 w-full max-w-[372px] flex-1 flex-col bg-surface-2"
-                                        data-testid="call-panel"
+                                        class="flex min-h-0 flex-1 flex-col"
+                                        data-testid="messages-tab"
                                       >
-                                        <Discussion />
+                                        <Channel
+                                          channelId={CHANNEL_ID}
+                                          autofocus={false}
+                                        />
                                       </div>
                                     }
                                   >
-                                    <button
-                                      onClick={() => setPanelOpen(!panelOpen())}
-                                    >
-                                      {panelOpen()
-                                        ? 'Leave call view'
-                                        : 'Return to call view'}
-                                    </button>
-                                    <button
-                                      onClick={() =>
-                                        queryClient.refetchQueries({
-                                          type: 'all',
-                                        })
+                                    <Show
+                                      when={shell}
+                                      fallback={
+                                        <div
+                                          class="mx-auto flex min-h-0 w-full max-w-[372px] flex-1 flex-col bg-surface-2"
+                                          data-testid="call-panel"
+                                        >
+                                          <Discussion />
+                                        </div>
                                       }
                                     >
-                                      Refresh discussion
-                                    </button>
-                                    <div
-                                      ref={setOverlay}
-                                      class="@container/call relative mx-auto min-h-0 w-full flex-1"
-                                      style={{
-                                        'max-width':
-                                          shell === 'overlay'
-                                            ? '640px'
-                                            : undefined,
-                                      }}
-                                    >
-                                      <Resize.Zone
-                                        direction="horizontal"
-                                        gutter={12}
-                                        showDividers={false}
-                                      >
-                                        <Resize.Panel id="stage" minSize={200}>
-                                          <div class="h-full" />
-                                        </Resize.Panel>
-                                        <Resize.Panel
-                                          id="sidebar"
-                                          minSize={280}
-                                          target={{ kind: 'px', px: 380 }}
-                                          hidden={() =>
-                                            shell !== 'docked' || !panelOpen()
-                                          }
-                                          persistent
-                                        >
-                                          <div
-                                            ref={setSidebar}
-                                            class="h-full py-2"
-                                          />
-                                        </Resize.Panel>
-                                      </Resize.Zone>
-                                      <CallChatPanel
-                                        id="fixture-call-panel"
-                                        open={panelOpen()}
-                                        onClose={() => setPanelOpen(false)}
-                                        activeTab={panelTab()}
-                                        onTabChange={setPanelTab}
-                                        chatAvailable
-                                        participantCount={2}
-                                        participants={<p>Call participant</p>}
-                                        sidebarMount={
-                                          shell === 'docked'
-                                            ? sidebar()
-                                            : undefined
+                                      <button
+                                        onClick={() =>
+                                          setPanelOpen(!panelOpen())
                                         }
-                                        overlayMount={overlay()}
                                       >
-                                        <Discussion />
-                                      </CallChatPanel>
-                                    </div>
+                                        {panelOpen()
+                                          ? 'Leave call view'
+                                          : 'Return to call view'}
+                                      </button>
+                                      <button
+                                        onClick={() =>
+                                          queryClient.refetchQueries({
+                                            type: 'all',
+                                          })
+                                        }
+                                      >
+                                        Refresh discussion
+                                      </button>
+                                      <div
+                                        ref={setOverlay}
+                                        class="@container/call relative mx-auto min-h-0 w-full flex-1"
+                                        style={{
+                                          'max-width':
+                                            shell === 'overlay'
+                                              ? '640px'
+                                              : undefined,
+                                        }}
+                                      >
+                                        <Resize.Zone
+                                          direction="horizontal"
+                                          gutter={12}
+                                          showDividers={false}
+                                        >
+                                          <Resize.Panel
+                                            id="stage"
+                                            minSize={200}
+                                          >
+                                            <div class="h-full" />
+                                          </Resize.Panel>
+                                          <Resize.Panel
+                                            id="sidebar"
+                                            minSize={280}
+                                            target={{ kind: 'px', px: 380 }}
+                                            hidden={() =>
+                                              shell !== 'docked' || !panelOpen()
+                                            }
+                                            persistent
+                                          >
+                                            <div
+                                              ref={setSidebar}
+                                              class="h-full py-2"
+                                            />
+                                          </Resize.Panel>
+                                        </Resize.Zone>
+                                        <CallChatPanel
+                                          id="fixture-call-panel"
+                                          open={panelOpen()}
+                                          onClose={() => setPanelOpen(false)}
+                                          activeTab={panelTab()}
+                                          onTabChange={setPanelTab}
+                                          chatAvailable
+                                          participantCount={2}
+                                          participants={<p>Call participant</p>}
+                                          sidebarMount={
+                                            shell === 'docked'
+                                              ? sidebar()
+                                              : undefined
+                                          }
+                                          overlayMount={overlay()}
+                                        >
+                                          <Discussion />
+                                        </CallChatPanel>
+                                      </div>
+                                    </Show>
                                   </Show>
                                 </Show>
                               </Suspense>

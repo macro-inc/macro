@@ -79,6 +79,8 @@ type Scenario = {
   unread?: boolean;
   theme?: string;
   headerWidth?: number;
+  /** The channel loads before the call starts: its row is not there yet. */
+  startsLater?: boolean;
 };
 
 async function open(
@@ -93,15 +95,20 @@ async function open(
   }
   const replies = scenario.replies ?? [];
   const posted: unknown[] = [];
-  const entries = [
+  let started = !scenario.startsLater;
+  const entries = () => [
     ...(scenario.outside
       ? [{ type: 'message', message: listItem(after(), []) }]
       : []),
-    {
-      type: 'call',
-      message: listItem(root, replies),
-      status: scenario.status,
-    },
+    ...(started
+      ? [
+          {
+            type: 'call',
+            message: listItem(root, replies),
+            status: scenario.status,
+          },
+        ]
+      : []),
     ...Array.from({ length: scenario.historyCount ?? 1 }, (_, index) => ({
       type: 'message',
       message: listItem(
@@ -125,7 +132,7 @@ async function open(
     const url = new URL(request.url());
     if (url.pathname.endsWith('/timeline')) {
       await route.fulfill({
-        json: { entries, next_cursor: null, previous_cursor: null },
+        json: { entries: entries(), next_cursor: null, previous_cursor: null },
       });
     } else if (url.pathname.includes(`/threads/${CALL_ID}`)) {
       await route.fulfill({
@@ -173,11 +180,17 @@ async function open(
     ? PATH.replace('call-thread.html', 'call-overlay.html')
     : PATH;
   await page.goto(
-    `${path}?view=${view}&shell=${scenario.shell ?? ''}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
+    `${path}?view=${view}&openCall=${scenario.startsLater ?? false}&shell=${scenario.shell ?? ''}&chat=${scenario.chat ?? 'on'}&baseline=${scenario.baseline ? 'main' : 'branch'}&unread=${scenario.unread ?? false}&theme=${scenario.theme ?? 'dark'}${scenario.headerWidth ? `&headerWidth=${scenario.headerWidth}` : ''}`
   );
   // Let the cold entry-module graph mount before timing an interaction.
   await page.getByRole('main').waitFor({ state: 'attached', timeout: 60_000 });
-  return { posted, replies };
+  return {
+    posted,
+    replies,
+    startCall: () => {
+      started = true;
+    },
+  };
 }
 
 /**
@@ -286,6 +299,42 @@ test('sending from the panel replies in the call thread, never to the channel', 
   // The composer stays on the call thread, empty and ready for the next one.
   await expect(page.getByText('Replying in the call thread')).toHaveCount(0);
   await expect(composer).toHaveText('');
+});
+
+test('a call started after the channel loaded shows its thread without its live event', async ({
+  page,
+}, testInfo) => {
+  // The fixture's sockets are closed, so the call's live event never comes.
+  const { posted, startCall } = await open(page, 'messages', {
+    status: { state: 'live' },
+    startsLater: true,
+  });
+  await expect(page.getByText('Earlier in the channel')).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(callRow(page)).toHaveCount(0);
+
+  startCall();
+  await page.getByRole('button', { name: 'Open the call' }).click();
+
+  await expect(callRow(page)).toContainText('started a call', {
+    timeout: 30_000,
+  });
+  await expect(
+    page.getByText('Start the conversation.', { exact: true })
+  ).toBeVisible();
+
+  // The touch composer starts collapsed; its own suite covers opening it.
+  if (testInfo.project.name === 'phone') return;
+  const panel = page.getByTestId('call-panel');
+  await panel.locator('[data-markdown-editable]').click();
+  await page.keyboard.type('Said while alone');
+  await panel.getByRole('button', { name: /send/i }).click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({ thread_id: CALL_ID });
+  await expect(
+    panel.getByText('Said while alone', { exact: true })
+  ).toBeVisible();
 });
 
 test('a thread with messages opens at the newest, and a reply quotes in place', async ({
