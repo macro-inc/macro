@@ -1111,8 +1111,9 @@ open, then replaces its history entry with the pipeline the member opened last
 loading skeleton instead of the access-denied screen while the list or the signed-in
 person loads. When access is revoked with Customers open, the list loaded while it was
 allowed still names team pipelines, so it is read again first: nothing lands or is
-remembered until that read settles, and a remembered pipeline the denied list lacks is
-forgotten. A URL that
+remembered until a list read after the revoke arrives (a refresh settling is not enough,
+since the access change cancels queries and restores their old data), and a remembered
+pipeline that a read list lacks is forgotten. A URL that
 names People, a list, an activity feed or a record keeps the access-denied state,
 and a default saved view waits for the access proof and does not apply while access
 is denied. A linked pipeline the
