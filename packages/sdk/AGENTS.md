@@ -375,9 +375,12 @@ the existing gateway prefixes.
 - `crm.sharedMailboxes` and `crm.trash` (`src/entities/crm-mailbox-removal/`,
   its own code-mode entity) remove what one mailbox added to CRM and restore
   it from the 30-day Trash. A removal sends the `revision` its preview
-  returned and a request key: reuse a key only to retry the same removal, so
-  a second removal of the same preview is refused as stale rather than
-  repeated. Mailboxes are `Link` handles, the people `User` handles, and
+  returned and a request key: a caller that may retry passes its own key on
+  the first call and keeps it, since a call without one makes a new key that
+  can't find the first removal. Reuse a key only to retry the same removal,
+  so a second removal of the same preview is refused as stale rather than
+  repeated. Only an admin's removal stops a still-sharing mailbox; a member's
+  is refused with `mailbox_still_sharing`. Mailboxes are `Link` handles, the people `User` handles, and
   restored records `Company` and `Contact` handles.
 - CRM records and initiatives share `messages/discussion.ts`: their comments are
   messages under a `crm_company`, `crm_contact` or `initiative` parent.

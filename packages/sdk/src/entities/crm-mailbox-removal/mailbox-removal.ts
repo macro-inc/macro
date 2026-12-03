@@ -256,7 +256,7 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
  * @agent
  * ## Removing what a mailbox added
  *
- * Every company and person CRM found in a mailbox's email remembers that mailbox. `previewRemoval` counts what only that mailbox added: people every source of whom is that mailbox, and companies all of whose people are such, leaving anything someone edited, commented on, put in a pipeline or created by hand. Show the user the counts, then call `removeAddedRecords` with the preview's `revision` once they confirm. Removing from a mailbox that still shares stops it sharing first. Removed records go to the Trash (`crm.trash`) for 30 days and can be restored until then. A person may remove what their own mailbox added; team admins and owners may do it for any mailbox listed by `list`. A refusal's `code` says why: `removal_preview_stale` means the records changed since the preview, so preview again and ask again; `mailbox_unavailable` means the mailbox is gone; `removal_permission_required` means the caller can't remove for that mailbox.
+ * Every company and person CRM found in a mailbox's email remembers that mailbox. `previewRemoval` counts what only that mailbox added: people every source of whom is that mailbox, and companies all of whose people are such, leaving anything someone edited, commented on, put in a pipeline or created by hand, and companies someone turned email sync off for. Show the user the counts, then call `removeAddedRecords` with the preview's `revision` once they confirm. A team admin or owner removing for a mailbox that still shares stops its sharing first; a member must stop their own mailbox sharing before removing, or the removal is refused with `mailbox_still_sharing`. Removed records go to the Trash (`crm.trash`) for 30 days and can be restored until then. A person may remove what their own mailbox added; team admins and owners may do it for any mailbox listed by `list`. A refusal's `code` says why: `removal_preview_stale` means the records changed since the preview, so preview again and ask again; `mailbox_unavailable` means the mailbox is gone; `removal_permission_required` means the caller can't remove for that mailbox.
  *
  * ## The CRM Trash
  *
@@ -300,8 +300,13 @@ export class CrmSharedMailboxNamespace {
 
   /**
    * After the user confirms the `previewRemoval` counts, move exactly those
-   * companies and people to the Trash, stopping the mailbox sharing if it
-   * still does. They can be restored for 30 days.
+   * companies and people to the Trash, where they can be restored for 30
+   * days. An admin's or owner's removal stops a still-sharing mailbox first;
+   * a member's own mailbox must already have stopped sharing.
+   *
+   * To be able to retry after a lost response, pass a `requestKey` on the
+   * first call and keep it: a call without one makes a new key, which can't
+   * find the first removal.
    *
    * @destructive
    * @idempotent
