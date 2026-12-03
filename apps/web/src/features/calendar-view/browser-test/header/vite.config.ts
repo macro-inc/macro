@@ -4,6 +4,7 @@ import { defineConfig, type Plugin } from 'vite';
 import solidPlugin from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { sandboxedFrameBundle } from '../../../../../scripts/sandboxed-frame-bundle.ts';
 import { CALENDAR_HEADER_BROWSER_PORT } from './port.ts';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
@@ -24,9 +25,6 @@ const STUBS: Record<string, string> = {
   'features/calendar/components/CalendarViewContext.tsx':
     'calendar-view-context.ts',
   'features/calendar-view/components/CalendarSearch.tsx': 'calendar-search.tsx',
-  'features/scheduling/queries/source.ts': 'booking-profile.ts',
-  'lib/core/context/user.ts': 'user.ts',
-  'lib/core/email-link/index.ts': 'email-link.ts',
 };
 const stubFor = new Map(
   Object.entries(STUBS).map(([real, stub]) => [
@@ -63,6 +61,7 @@ export default defineConfig({
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}/tsconfig.json`] }),
     tailwind(),
+    sandboxedFrameBundle({ root: webDirectory, minify: false }),
   ],
   resolve: { dedupe: ['solid-js'] },
   server: {

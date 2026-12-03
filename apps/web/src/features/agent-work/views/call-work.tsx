@@ -81,6 +81,7 @@ function CallWorkSection(props: {
           <WorkIdentity
             name={getDisplayName(tryMacroId(props.accountId))}
             isAgent={isAgentAccount(tryMacroId(props.accountId))}
+            accountId={props.accountId}
             avatar={
               <span
                 class="rounded-full"

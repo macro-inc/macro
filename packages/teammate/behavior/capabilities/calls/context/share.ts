@@ -10,6 +10,7 @@ import {
 } from '../../../context/desktop-ready.ts';
 import type { Base } from '../../../context/index.ts';
 import { browserPorts } from '../../browser/context.ts';
+import { refusal } from '../../browser/driver.ts';
 import { makeShare, type SharePorts } from '../share.ts';
 import type { MakeShare } from '../types.ts';
 import { desktop } from './desktop.ts';
@@ -22,11 +23,16 @@ export const sharePorts = (base: Base): SharePorts => {
   const display = process.env[displayVariable] ?? '';
   const browser = browserPorts(base);
   return {
-    show: (url) =>
-      browser.withTab(async (tab) => {
+    // Opening a page drives the browser: not while a person has the screen.
+    // Sharing the desktop as it is (frames, sound) only reads it.
+    show: async (url) => {
+      const refused = refusal(await browser.driving.driver());
+      if (refused !== undefined) throw new Error(refused);
+      await browser.withTab(async (tab) => {
         await tab.goto(url);
         await tab.fullscreen();
-      }),
+      });
+    },
     // The image may still be starting the desktop (see desktop-ready.ts).
     ready: () => waitForDisplay(display),
     frames: () => {

@@ -77,6 +77,7 @@
     "plugin:android-push|request_permissions",
     "plugin:android-push|unwatch",
     "plugin:android-push|watch",
+    "plugin:app-review|requestReview",
     "plugin:auth|authenticate",
     "plugin:call-kit|abort_join",
     "plugin:call-kit|can_use_full_screen_intent",

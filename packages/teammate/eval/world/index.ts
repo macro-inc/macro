@@ -23,8 +23,10 @@ import type { Trace } from '../../behavior/agent/trace.ts';
 import {
   bridgeClient,
   bridgeHandler,
+  saveClient,
 } from '../../behavior/capabilities/browser/bridge.ts';
 import { step } from '../../behavior/capabilities/browser/browse.ts';
+import { unmarked } from '../../behavior/capabilities/browser/busy.ts';
 import type { BrowserConfig } from '../../behavior/capabilities/browser/config.ts';
 import { connectTo } from '../../behavior/capabilities/browser/context.ts';
 import {
@@ -156,6 +158,7 @@ const browserConfigOf = (
   snapshots: join(runDirectory, 'snapshots'),
   screenDriver: join(runDirectory, 'screen-driver'),
   solverLease: join(runDirectory, 'solver-lease.json'),
+  busy: undefined,
 });
 
 const drivingOf = (config: BrowserConfig) =>
@@ -249,6 +252,11 @@ export const worldContext = (
     keyHeader,
     send: (request) => fetch(request),
   });
+  const save = saveClient({
+    relay: async () => bridge,
+    keyHeader,
+    send: (request) => fetch(request),
+  });
   return {
     world,
     browser: {
@@ -261,6 +269,8 @@ export const worldContext = (
       },
       withTab: (use) => withTab(endpoint, use),
       driving,
+      save: (input) => save(input),
+      busy: unmarked,
     },
     trace: noTrace,
     join: (...parts) => join(...parts),

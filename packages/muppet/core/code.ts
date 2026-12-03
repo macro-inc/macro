@@ -69,6 +69,8 @@ export type Executed =
 export type ExecuteOptions = {
   /** The wake's id, which the script's calls carry for attribution. */
   readonly wakeId?: string;
+  /** The tool call that runs it, which its side effects are keyed by, so a run cut off and resumed doesn't repeat them. */
+  readonly invocationId?: string;
 };
 
 export type Execute = (

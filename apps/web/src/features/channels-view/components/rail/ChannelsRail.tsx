@@ -35,7 +35,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { enableChannelTags } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
-
 import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
 import { isModality } from '@core/mobile/inputModality';
 import { thrownResultErrorHasCode } from '@core/util/result';
@@ -155,6 +154,11 @@ export type ChannelsRailProps = {
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
   onSearchOpenChange: (open: boolean) => void;
+  /**
+   * Whether the rail lists a conversation the unread projection brings in;
+   * `sources` already leave out the ones it doesn't.
+   */
+  listedInChat?: (channel: ChannelEntity) => boolean;
 };
 
 export function ChannelsRail(props: ChannelsRailProps) {
@@ -871,7 +875,9 @@ export function ChannelsRail(props: ChannelsRailProps) {
       direct_messages: deduplicateChannels([
         props.sources.direct_messages.items(),
         unreadForCollapsedGroup('direct_messages').filter(
-          (channel) => channel.channelType === 'direct_message'
+          (channel) =>
+            channel.channelType === 'direct_message' &&
+            (props.listedInChat?.(channel) ?? true)
         ),
       ]),
       recents: props.sources.recents.items(),
@@ -1174,6 +1180,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
       scopeId: panel.splitHotkeyScope,
       scrollHandle: () => scrollHandle,
       enabled: panel.isPanelActive,
+      element: listRoot,
       conditions: {
         open: () =>
           !document.activeElement?.closest('[data-live-calls-sidebar]'),
@@ -1661,6 +1668,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
   const rail: ChannelsRailContext = {
     railId: listDomId,
     list,
+    focusList: () => listRoot()?.focus({ preventScroll: true }),
     sectionsEnabled,
     tab,
     selectTab,

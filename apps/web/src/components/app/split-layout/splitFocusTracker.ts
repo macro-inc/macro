@@ -38,6 +38,8 @@ export function createSplitFocusTracker(props: {
   const DEBOUNCE = 40;
   // How long after an activation a focus change is taken as part of it.
   const ACTIVATION_SETTLE_MS = DEBOUNCE + 50;
+  // How soon after a press focus falling to nothing still answers it.
+  const PRESS_FOCUS_LOSS_MS = 1000;
   const activeSplitId = () => props.splitManager.activeSplitId();
 
   const currentSplitsIds = () => new Set(props.splits().map((s) => s.id));
@@ -114,6 +116,81 @@ export function createSplitFocusTracker(props: {
       props.splitManager.activateSplit(splitWithFocus);
     }
   };
+
+  const visibleSplitContaining = (element: Element) =>
+    props.splitManager
+      .getVisibleSplits()
+      .find((split) => isElementInPanel(split.id, element))?.id;
+
+  // The split the latest press landed in, and the split focus last entered,
+  // each recorded as it happens. A press on a row whose open replaces that
+  // row (a Tasks or Mail list opening in place) focuses it only until the
+  // open removes it, often before the tracker acts on that focus, and focus
+  // falls to nothing; the press still says which split the person chose.
+  let lastPress: { splitId: SplitId; at: number } | undefined;
+  let lastFocusIn: { splitId: SplitId; at: number } | undefined;
+  // When the person last pressed or typed anywhere.
+  let lastInputAt = 0;
+  const recordKey = () => {
+    lastInputAt = performance.now();
+  };
+  const splitOfEvent = (event: Event) =>
+    event.target instanceof Element
+      ? visibleSplitContaining(event.target)
+      : undefined;
+  const recordPress = (event: PointerEvent) => {
+    lastInputAt = performance.now();
+    if (event.button !== 0 || event.isPrimary === false) return;
+    const splitId = splitOfEvent(event);
+    lastPress = splitId ? { splitId, at: performance.now() } : undefined;
+  };
+  const recordFocusIn = (event: FocusEvent) => {
+    const splitId = splitOfEvent(event);
+    lastFocusIn = splitId ? { splitId, at: performance.now() } : undefined;
+  };
+  document.addEventListener('pointerdown', recordPress, { capture: true });
+  document.addEventListener('focusin', recordFocusIn, { capture: true });
+  document.addEventListener('keydown', recordKey, { capture: true });
+  onCleanup(() => {
+    document.removeEventListener('keydown', recordKey, { capture: true });
+    document.removeEventListener('pointerdown', recordPress, {
+      capture: true,
+    });
+    document.removeEventListener('focusin', recordFocusIn, { capture: true });
+  });
+
+  const activatePressedSplit = () => {
+    const press = lastPress;
+    if (!press || press.splitId === activeSplitId()) return;
+    // Only when the press moved focus into its split, so focus lost elsewhere
+    // (a press that kept focus in another split, on a header button or a
+    // scrollbar) never activates it. The press, its focus and the loss can
+    // share one timestamp, so equal times count as in order.
+    const focused = lastFocusIn;
+    if (focused?.splitId !== press.splitId || focused.at < press.at) return;
+    // An activation since the press answered it, such as the new split a
+    // Shift-click opened or another split brought forward.
+    if (press.at <= props.splitManager.lastActivatedAt()) return;
+    const sincePress = lastFocusChangeAt() - press.at;
+    if (sincePress < 0 || sincePress > PRESS_FOCUS_LOSS_MS) return;
+    if (
+      !props.splitManager
+        .getVisibleSplits()
+        .some((split) => split.id === press.splitId)
+    )
+      return;
+    props.splitManager.activateSplit(press.splitId);
+  };
+
+  // Whether the person moved focus: a press or key came after the latest
+  // activation. A list putting focus back on its row as it re-renders, or a
+  // menu returning focus, doesn't choose a split. A click into an iframe
+  // reaches only the iframe's document, and once the active split has closed
+  // the next focus picks its successor.
+  const personMovedFocus = (element: Element) =>
+    lastInputAt > props.splitManager.lastActivatedAt() ||
+    element instanceof HTMLIFrameElement ||
+    !props.splits().some((split) => split.id === activeSplitId());
 
   const findNextSplitToActivate = (splitIndex: number): SplitId | undefined => {
     const nextSplitId =
@@ -213,7 +290,10 @@ export function createSplitFocusTracker(props: {
       if (activateTimeout) {
         clearTimeout(activateTimeout);
       }
-      if (!element) return;
+      if (!element || element === document.body) {
+        activateTimeout = setTimeout(activatePressedSplit, DEBOUNCE);
+        return;
+      }
 
       const parentId = getParentSplitId(element);
       if (
@@ -234,6 +314,7 @@ export function createSplitFocusTracker(props: {
         const sinceActivation =
           lastFocusChangeAt() - props.splitManager.lastActivatedAt();
         if (sinceActivation < ACTIVATION_SETTLE_MS) return;
+        if (!personMovedFocus(element)) return;
 
         activateFocusedSplit(element);
       }, DEBOUNCE);

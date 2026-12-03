@@ -48,6 +48,11 @@ export interface CalendarSource {
    * account default or the provider's.
    */
   hasCustomColor?: boolean;
+  /**
+   * Whether `color` is one the person picked, for this calendar or as its
+   * account's default, rather than the provider's. Events show it as picked.
+   */
+  hasPickedColor?: boolean;
   /** Connected inbox address, when the source came from a visible calendar. */
   emailAddress?: string;
   /** Connected inbox link that syncs this calendar, for grouping by account. */

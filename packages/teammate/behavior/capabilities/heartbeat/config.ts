@@ -65,6 +65,7 @@ const conflictFile = 'conflict';
 const mergesFile = 'merges.md';
 const notesFile = 'notes.md';
 const watchesFile = 'watches.json';
+const checksFile = 'checks.json';
 
 /** Every file the heartbeat reads or writes, or names in a prompt. */
 export const paths = ({
@@ -82,6 +83,8 @@ export const paths = ({
   gitLock: join(state.run(owner), gitLockFile),
   /** When the heartbeat first saw each watch (a wait for a file), by schedule name. */
   watches: join(state.run(owner), watchesFile),
+  /** When each stuck check was decided, for its limits: the last two days. */
+  checks: join(state.run(owner), checksFile),
   /** Holds the remote SHA a pull conflicted on, once the owner was told. */
   conflict: join(state.run(owner), conflictFile),
   /** The merge log: one row per merged PR or landing. */

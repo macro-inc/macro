@@ -35,6 +35,7 @@ export const INBOX_ANNOUNCEMENTS = {
                   label: t('notificationsInbox.undo'),
                   icon: ArrowCounterClockwise,
                   onClick: () => fireAndForget(undo(), 'notifications-inbox'),
+                  keepFocus: true,
                 },
               ],
               duration: 8_000,

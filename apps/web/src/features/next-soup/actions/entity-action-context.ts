@@ -62,8 +62,8 @@ export type EntityActionListState = {
   openEntity?: () => OpenEntity | undefined;
   /**
    * Gives the list the keyboard back once something an action opened over it
-   * (an editor, a dialog) has closed. Lists without it are Soup views, which
-   * `restoreSoupFocus` finds by their split.
+   * (an editor, a dialog) has closed. Without it `restoreSoupFocus` looks for
+   * a Soup view in the active split, so every other list passes its own.
    */
   restoreFocus?: (entityId?: string) => MaybePromise<void>;
 };

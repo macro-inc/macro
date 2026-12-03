@@ -12,7 +12,7 @@ use axum::{
     extract::{FromRef, Path, Query, State},
     http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
-    routing::{any, delete, get, post},
+    routing::{any, delete, get, post, put},
 };
 use futures::TryStreamExt;
 use futures::future::BoxFuture;
@@ -26,7 +26,7 @@ use tracing::Instrument as _;
 
 use crate::api::{
     CloneTokenResponse, CreateCloneTokenRequest, CreateRepoRequest, CreatedRepoResponse,
-    EnsureRepoRequest, SetVoiceRequest, VoiceQuery,
+    EnsureRepoRequest, SetProfileRequest, SetVoiceRequest, VoiceQuery,
 };
 use crate::domain::models::{AgentGitError, GitEndpoint, GitRequest, GitService};
 use crate::domain::ports::AgentGitService;
@@ -98,6 +98,9 @@ impl<Service, Auth> FromRef<AgentGitRouterState<Service, Auth>> for MacroAuthori
 /// - `DELETE /internal/repos/{agent_user_id}`: delete it (internal key).
 /// - `GET`/`PUT /internal/repos/{agent_user_id}/voice`: read or commit
 ///   `config/voice.json` for an already authorized team (internal key).
+/// - `PUT /internal/repos/{agent_user_id}/profile`: commit a rename
+///   (`agent.json`) or job description (`config/persona.json`) for an
+///   already authorized team (internal key).
 /// - `GET /{agent_user_id}.git/info/refs?service=…`
 /// - `POST /{agent_user_id}.git/git-upload-pack`
 /// - `POST /{agent_user_id}.git/git-receive-pack`
@@ -120,6 +123,10 @@ where
         .route(
             "/internal/repos/{agent_user_id}/voice",
             get(read_voice::<Service, Auth>).put(set_voice::<Service, Auth>),
+        )
+        .route(
+            "/internal/repos/{agent_user_id}/profile",
+            put(set_profile::<Service, Auth>),
         )
         .route("/{repository}/info/refs", get(info_refs::<Service, Auth>))
         .route(
@@ -301,7 +308,7 @@ async fn serve<Service: AgentGitService>(
     };
 
     // Once git is done with a push, the dashboard's job index catches up with
-    // the digests it brought. The push's answer never waits on it, and a
+    // the job files it brought. The push's answer never waits on it, and a
     // failed pass is healed by the next push.
     if let Some(pushed) = response.pushed.take() {
         let service = Arc::clone(service);
@@ -552,6 +559,25 @@ async fn set_voice<Service: AgentGitService, Auth: MacroAuthorizationService>(
     state
         .service
         .set_voice(&agent_user_id, request.team_id, &request.voice)
+        .await?;
+
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref())), err)]
+async fn set_profile<Service: AgentGitService, Auth: MacroAuthorizationService>(
+    State(state): State<AgentGitRouterState<Service, Auth>>,
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    Path(agent_user_id): Path<String>,
+    Json(request): Json<SetProfileRequest>,
+) -> Result<StatusCode, AgentGitHttpError> {
+    let Ok(agent_user_id) = MacroUserIdStr::try_from(agent_user_id) else {
+        return Err(AgentGitHttpError(AgentGitError::NotFound));
+    };
+
+    state
+        .service
+        .set_profile(&agent_user_id, request.team_id, &request.change)
         .await?;
 
     Ok(StatusCode::NO_CONTENT)

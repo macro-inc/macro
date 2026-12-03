@@ -11,7 +11,19 @@ jump-to-entity; `/` opens workspace search when no editor is focused.
 Typed search is behind the `enable-search-operators` flag: on in dev and local
 builds, the Experimental Features cohort in production. With it off, the Search
 view shows its facet filter row under the header instead (`Type`, then the
-picked type's facets, and `Tags`; `F` opens `Type`); on touch the header holds
+picked type's facets, and `Tags`; `F` opens `Type`). Every chip is in the Tab
+order and opens from `Enter` or `Space`, and from a click with no pointer press
+before it (as assistive tech sends): Type's menu at its first item, the others'
+pickers with their search field focused. Focus comes back to the chip
+when it closes, and after a keyboard clear empties it. Its buttons carry
+`data-owns-enter`, so `Enter` there never opens the highlighted result, and
+take their hover tint on keyboard focus (as Button's row variant does), since
+`ButtonGroup.Button` hides its outline. `chip-focus.browser.e2e.ts` in
+`filters-bar/search/browser-test` Tabs through the chips and compares their
+computed backgrounds in both themes (`bunx playwright test --config
+src/features/next-soup/soup-view/filters-bar/search/browser-test/playwright.config.ts`
+from `apps/web`). `ArrowDown` on a chip
+moves the list, as from anywhere in the pane. On touch the header holds
 an **Open search filters** button whose drawer has the same facets. The app
 doesn't read operators in the field then: it draws, suggests and tips none and
 sends the text as typed, which the search service still parses. A tag or a
@@ -47,8 +59,16 @@ which wait while a name's answer is coming. In the universal input a name
 typed into **Search for** searches the same way, while a person the extraction
 names that the directory matches to no one or to several holds the search.
 `from:` names who sent it on every kind with a sender (channel messages, call
-segments, and mail from that address, or from a sender of that name;
-`from:me` is mail from any of the person's own inboxes), and `in:<name>`
+segments, the organizer of a calendar event, and mail from that address, or
+from a sender of that name; `from:me` is mail from any of the person's own
+inboxes, and events organized from any of them or that the person made on a
+Google group calendar (a team or other secondary calendar,
+`…@group.calendar.google.com`) one of them can edit; never an event a
+colleague made there, nor a colleague's own calendar shared with edit
+rights). Beside a calendar type
+(`type:meeting from:me`, `author:me type:event`) `author:` means the
+organizer too, so the field draws both as operators there; with no type
+`author:` still means a task's creator. `in:<name>`
 without a `#` the channel called that and the Mail label, each kind by its
 own filter; `-from:`, Mail's views and the Mail field's own search keep
 Mail's meaning. Find in a channel reads people by
@@ -142,8 +162,9 @@ list doesn't have yet reads every joined channel's name from the server
 (`channelKeys.joinedNames`, which login resets) and per stretch of loading,
 and once that answers a name it lacks is missing. An `in:` name alone
 goes to the service, which searches the mail it reaches (`in:travel`), and
-so does a sender alone, which also lists their channel messages and the
-call segments they spoke, newest first (`from:me`, `type:channel from:me`,
+so does a sender alone, which also lists their channel messages, the
+call segments they spoke and the events they organized, newest first
+(`from:me`, `type:channel from:me`, `type:calendar from:me`,
 `in:#launch from:me`, with minus words or not); an `in:` name alone that is one of the person's
 channels lists through the feed as `in:#` alone does, without its Mail label
 (`searchServiceText`). A name that is one of Mail's views is that view first:
@@ -264,9 +285,13 @@ changes; other name matches start `More Results`. A search narrowed to one type
 by `type:` lists every match without folding. They match the query's words
 only and follow `type:`; they are not listed while another operator narrows the
 search (a status, a tag, a channel, a sender), which name matches cannot be
-checked against. Featured documents and tasks show the same properties as the
-rows below them. Other list views (Home, Chat, Drive) still feature every
-name match under `Featured Results`.
+checked against. Featured documents, tasks, channels, chats and folders show
+the same properties as the rows below them: local name matches carry none, so
+`useFeaturedRows` (`next-soup/queries/featured-rows.ts`) reads the ones the
+list shows as Soup rows by id, cache first (a folder by `projectIdSelf`, since
+`folderId` names its subfolders). The chats folded behind `N more chats` are
+read on their own once that row lists them, so the rows already read stay. Other list views (Home, Chat, Drive) still feature every name
+match under `Featured Results`, and read only their documents back.
 
 Routines are found by name in a typed `Ctrl+K` **All** query, in touch Search's
 **All** name results, and in the desktop Search page's `Best Matches`. They
@@ -304,6 +329,10 @@ word to the search service and lists operators alone through the feed. Typed
 operators don't count toward the length that turns a search into a composer
 draft. Commands and creation shortcuts are excluded. Empty queries show recent
 entities.
+A channel opened from a name or full-text result, a message match included,
+keeps the result's channel name until the channel list loads
+(`channelFallbackName`, as inbox rows pass it), so a slow cache shows the
+channel's name, not **New Channel**.
 Typed name searches also find known teammates and projects before their first
 DM, with or without CRM. Existing one-to-one DMs replace person rows while
 preserving name/email matches; selecting a person opens their DM, which the
@@ -382,9 +411,12 @@ them.
 
 Contacts, agent sessions and commands list before the local cache answers a
 typed query. While it has not, Command-K and phone name search show
-**Searching…** under the listed rows, once the wait passes 300 ms. It is most
-visible right after returning to the tab, when the cache engine restarts; a
-search refused during that restart is repeated as soon as the engine is back.
+**Searching…** under the listed rows, once the wait passes 300 ms. The line
+fades in over 150 ms. A search that answers before it has faded in fades it
+back out from there; once it has faded in, it stays at least 500 ms from when
+it appeared. An answer that lands while the tab is hidden removes it at once.
+If the cache engine restarts after a return to the tab, a search
+refused during that restart is repeated as soon as the engine is back.
 
 Email Quick Access searches cached thread subjects, sender display names, and
 sender addresses, including the thread's earlier senders after someone else

@@ -10,6 +10,7 @@ import type { MergedRecord } from './mergedRecord';
 import type { MergeEmailSync } from './mergeEmailSync';
 import type { MergeMoves } from './mergeMoves';
 import type { MergePreviewBlocked } from './mergePreviewBlocked';
+import type { MergePreviewPeopleMerges } from './mergePreviewPeopleMerges';
 import type { MergePreviewSharingRules } from './mergePreviewSharingRules';
 import type { MergeRecordType } from './mergeRecordType';
 import type { SharedPipeline } from './sharedPipeline';
@@ -28,6 +29,7 @@ its own first. */
   identifiers: string[];
   /** What moves. */
   moves: MergeMoves;
+  peopleMerges?: MergePreviewPeopleMerges;
   /** The kind of record merged. */
   recordType: MergeRecordType;
   /** Changes whenever anything shown here changes; the commit must name it. */

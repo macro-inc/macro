@@ -10,7 +10,8 @@ use uuid::Uuid;
 use super::*;
 use crate::domain::models::{CrmLoss, CrmLossCount, ImportKind, ImportStatus, NotionDecision};
 use crate::domain::ports::{
-    CrmImportWriter, CrmMember, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry, PlanRow,
+    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested, CrmTeam,
+    DealOutcome, NewCrmContact, NewDealEntry, PlanRow,
 };
 use crate::domain::service::crm_workspace::{CrmMeta, CrmObject};
 
@@ -34,8 +35,9 @@ impl CrmImportWriter for Rules {
     async fn company_by_domain(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         _: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<crate::domain::ports::CrmMatch> {
         unimplemented!()
     }
     async fn create_company(
@@ -43,21 +45,24 @@ impl CrmImportWriter for Rules {
         _: &MacroUserIdStr<'static>,
         _: &str,
         _: Option<&str>,
-    ) -> anyhow::Result<Uuid> {
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
         unimplemented!()
     }
     async fn contact_by_email(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         _: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<crate::domain::ports::CrmMatch> {
         unimplemented!()
     }
     async fn create_contact(
         &self,
         _: &MacroUserIdStr<'static>,
         _: &NewCrmContact,
-    ) -> anyhow::Result<Uuid> {
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
         unimplemented!()
     }
     async fn create_deal_pipeline(
@@ -65,7 +70,8 @@ impl CrmImportWriter for Rules {
         _: &MacroUserIdStr<'static>,
         _: &str,
         _: &[String],
-    ) -> anyhow::Result<Uuid> {
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
         unimplemented!()
     }
     async fn deal_entries(
@@ -81,7 +87,25 @@ impl CrmImportWriter for Rules {
         _: &MacroUserIdStr<'static>,
         _: Uuid,
         _: &NewDealEntry,
-    ) -> anyhow::Result<Uuid> {
+        _: CrmCreateRequest,
+    ) -> anyhow::Result<CrmCreated> {
+        unimplemented!()
+    }
+    async fn requested(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: CrmRecordKind,
+        _: CrmCreateRequest,
+        _: Option<Uuid>,
+    ) -> anyhow::Result<CrmRequested> {
+        unimplemented!()
+    }
+    async fn resolve(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        _: crate::domain::ports::CrmTarget,
+    ) -> anyhow::Result<crate::domain::ports::CrmResolved> {
         unimplemented!()
     }
 }

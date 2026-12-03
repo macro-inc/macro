@@ -13,6 +13,27 @@ import { ScreenShareError } from './screen-share-error';
 
 export type ScreenShareStart = 'shared' | 'cancelled';
 
+/**
+ * Tells the encoder a share is mostly fine detail (text, UI), so it keeps
+ * resolution sharp and gives up frames first under pressure.
+ */
+const SCREEN_SHARE_CONTENT_HINT = 'detail';
+
+/** Records the size and rate a share captured at, to judge its quality. */
+function recordCaptureSettings(
+  span: Span,
+  track: MediaStreamTrack | undefined
+) {
+  const settings = track?.getSettings();
+  if (!settings) return;
+  if (settings.width)
+    span.setAttr('call.media.screen_share.width', settings.width);
+  if (settings.height)
+    span.setAttr('call.media.screen_share.height', settings.height);
+  if (settings.frameRate)
+    span.setAttr('call.media.screen_share.frame_rate', settings.frameRate);
+}
+
 /** Keeps the cause's type on the span, which records only the wrapper. */
 function shareFailed(span: Span, message: string, cause: unknown) {
   span.setAttr('call.media.screen_share.error_type', callMediaErrorType(cause));
@@ -35,7 +56,11 @@ export async function startScreenShare(
       throw shareFailed(span, t('calls.shareFailed'), listed.error.error);
     }
     span.setAttr('call.media.screen_share.picker', 'browser');
-    await room.localParticipant.setScreenShareEnabled(true, browserOptions);
+    const publication = await room.localParticipant.setScreenShareEnabled(
+      true,
+      { ...browserOptions, contentHint: SCREEN_SHARE_CONTENT_HINT }
+    );
+    recordCaptureSettings(span, publication?.track?.mediaStreamTrack);
     return 'shared';
   }
 
@@ -67,6 +92,8 @@ export async function startScreenShare(
         : t('calls.shareFailed');
     throw shareFailed(span, message, error);
   }
+  track.contentHint = SCREEN_SHARE_CONTENT_HINT;
+  recordCaptureSettings(span, track);
   try {
     await room.localParticipant.publishTrack(track, {
       source: LK_TRACK_SOURCE.ScreenShare,

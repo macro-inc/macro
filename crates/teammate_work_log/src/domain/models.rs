@@ -40,13 +40,26 @@ pub enum WorkLogKind {
     /// The teammate signed in to a site with a vault credential; its runtime
     /// wrote this.
     SignIn,
+    /// The teammate changed its own layer (principles, persona); its runtime
+    /// wrote this.
+    SelfChange,
+    /// Someone on the teammate's team asked to revert one of its self
+    /// changes; Macro wrote this, and the teammate acts on it.
+    RevertRequested,
+    /// A landing's tests: how many passed and failed, or why it was
+    /// untested; its runtime wrote this.
+    Tests,
 }
 
 impl WorkLogKind {
     /// Whether the teammate's runtime may write rows of this kind: its notes,
-    /// and the CAPTCHAs and sign-ins its code saw. The rest are Macro's.
+    /// the CAPTCHAs and sign-ins its code saw, its self changes and its
+    /// landings' tests. The rest are Macro's.
     pub fn runtime_writes(self) -> bool {
-        matches!(self, Self::Note | Self::Captcha | Self::SignIn)
+        matches!(
+            self,
+            Self::Note | Self::Captcha | Self::SignIn | Self::SelfChange | Self::Tests
+        )
     }
 }
 
@@ -66,6 +79,82 @@ pub enum WorkLogEvent {
     /// The teammate signed in to a site with a vault credential; its runtime
     /// wrote this.
     SignIn(SignedIn),
+    /// The teammate changed its own layer; its runtime wrote this.
+    SelfChange(SelfChange),
+    /// A person on the team asked the teammate to revert a self change.
+    RevertRequested(RevertRequest),
+    /// A landing's tests; its runtime wrote this.
+    Tests(TestsRun),
+}
+
+/// A change the teammate made to its own layer: what caused it and each
+/// file, by its git blob before and after (`null`: it didn't exist). Its
+/// summary says why. The teammate runtime writes it when it changes its
+/// own layer.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SelfChange {
+    /// What led to it, in the teammate's words.
+    pub cause: String,
+    /// The files it touched.
+    pub files: Vec<ChangedFile>,
+}
+
+/// One file a self change touched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangedFile {
+    /// Its path in the teammate's repository.
+    pub path: String,
+    /// Its blob before, when it existed.
+    pub before: Option<String>,
+    /// Its blob after, when it still exists.
+    pub after: Option<String>,
+}
+
+/// A request to revert one of the teammate's self changes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct RevertRequest {
+    /// The `self_change` row to revert.
+    pub self_change: Uuid,
+    /// The person who asked.
+    pub by: MacroUserIdStr<'static>,
+}
+
+/// A landing's tests: `bun test`'s counts, or why it ran none. The land's
+/// tests record in `packages/teammate/behavior/capabilities/heartbeat/land.ts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TestsRun {
+    /// The commit tested.
+    pub sha: String,
+    /// How it came out.
+    pub outcome: TestsOutcome,
+    /// Tests that passed.
+    pub pass: u32,
+    /// Tests that failed.
+    pub fail: u32,
+    /// Tests skipped.
+    pub skip: u32,
+    /// The names of failed tests, the first few (the detail stays under
+    /// `MAX_DETAIL_BYTES`).
+    pub failing: Vec<String>,
+    /// Why there are no counts: untested, or no summary in the output.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+}
+
+/// How a landing's tests came out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TestsOutcome {
+    /// The check passed.
+    Passed,
+    /// The check failed.
+    Failed,
+    /// The change needed tests it didn't have, so none ran.
+    Untested,
 }
 
 /// A note's own facts, as the teammate names them.
@@ -188,6 +277,9 @@ impl WorkLogEvent {
             Self::HandBack(_) => WorkLogKind::HandBack,
             Self::Captcha(_) => WorkLogKind::Captcha,
             Self::SignIn(_) => WorkLogKind::SignIn,
+            Self::SelfChange(_) => WorkLogKind::SelfChange,
+            Self::RevertRequested(_) => WorkLogKind::RevertRequested,
+            Self::Tests(_) => WorkLogKind::Tests,
         }
     }
 
@@ -356,6 +448,10 @@ pub enum WorkLogError {
     /// The id belongs to another teammate's row.
     #[error("that id belongs to another row")]
     Conflict,
+    /// The caller may not do this, whatever it names: a teammate asking for
+    /// a revert, which only people do.
+    #[error("{0}")]
+    Forbidden(&'static str),
     /// Storage or another dependency failed.
     #[error("internal work log error")]
     Internal(rootcause::Report),

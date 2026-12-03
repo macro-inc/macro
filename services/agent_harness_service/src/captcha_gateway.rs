@@ -37,6 +37,7 @@ use crate::solver_runs::{
     self, BudgetLimit, Observed, RecognitionLedger, RunLimits, RunStart, SolveLedger, SolverRunId,
     SolverRuns, UnknownKind,
 };
+use brain_gateway::domain::rejection::RefusalCode;
 use recognitions::{Recognition, RecognitionTask, Recognitions, RecognizeRefused};
 use solves::{CaptchaSolver, CaptchaTask, Challenge, KeyBlock, SolveRefused, Solves};
 
@@ -381,14 +382,24 @@ async fn recognize<Solver: CaptchaSolver>(
 /// The brain check's refusal; a held agent (a person drives its computer)
 /// is told when to retry.
 fn brain_refused(span: &tracing::Span, refused: BrainRefusal) -> Response {
-    let (outcome, message) = match refused {
+    let (outcome, code, message): (_, _, std::borrow::Cow<'static, str>) = match refused {
         BrainRefusal::Held { .. } => (
             "agent_held",
-            "a person is driving the agent's computer; retry after they hand it back",
+            None,
+            "a person is driving the agent's computer; retry after they hand it back".into(),
         ),
-        _ => ("unauthorized", "the agent may not solve CAPTCHAs"),
+        BrainRefusal::OutOfAiCredits(reason) => (
+            RefusalCode::OutOfAiCredits.as_str(),
+            Some(RefusalCode::OutOfAiCredits.as_str()),
+            BrainRefusal::out_of_credits_message(reason).into(),
+        ),
+        BrainRefusal::Unauthenticated | BrainRefusal::Forbidden | BrainRefusal::Unavailable => (
+            "unauthorized",
+            None,
+            "the agent may not solve CAPTCHAs".into(),
+        ),
     };
-    refused.with_retry_after(refusal(span, refused.status(), outcome, None, message))
+    refused.with_headers(refusal(span, refused.status(), outcome, code, &message))
 }
 
 /// A refusal as `{"error": message, "code"?: code}`, recorded on `span`.

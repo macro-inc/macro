@@ -95,7 +95,7 @@ if (root)
           class="flex flex-col rounded-xl bg-surface"
           style={{ width: `${width()}px` }}
         >
-          <CalendarHeaderSkeleton month={date()} period={view()} />
+          <CalendarHeaderSkeleton date={date()} period={view()} />
         </div>
       </div>
     ),

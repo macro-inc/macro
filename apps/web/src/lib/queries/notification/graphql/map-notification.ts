@@ -450,6 +450,7 @@ function mapGraphqlNotificationMetadata(
             reason: match(metadata.crmEmailSharingChangedReason)
               .with('COMPANIES_MERGED', () => 'companies_merged' as const)
               .with('CONTACTS_MERGED', () => 'contacts_merged' as const)
+              .with('STOPPED_BY_ADMIN', () => 'stopped_by_admin' as const)
               .exhaustive(() => 'companies_merged' as const),
           },
         }) satisfies NotifEventMember<'crm_email_sharing_changed'>

@@ -42,25 +42,16 @@ export function spansMultipleInboxes(
   return new Set(calendars.map((calendar) => calendar.emailAddress)).size > 1;
 }
 
+/** How much of the month and year a heading has room for. */
+export type CalendarMonthLabelFormat = 'full' | 'short' | 'month';
+
 /** Localized month/year heading shared by calendar navigation controls. */
-export function calendarMonthLabel(date: Date): string {
-  return new Intl.DateTimeFormat(formatLocale(), {
-    month: 'long',
-    year: 'numeric',
-  }).format(date);
-}
-
-/** How much of the month and year a calendar header's title has room for. */
-export type CalendarTitleSize = 'full' | 'short' | 'month';
-
-/** The desktop header's title: "September 2026", "Sep 2026" or "Sep". */
-export function calendarTitleLabel(
+export function calendarMonthLabel(
   date: Date,
-  size: CalendarTitleSize
+  format: CalendarMonthLabelFormat = 'full'
 ): string {
-  if (size === 'full') return calendarMonthLabel(date);
   return new Intl.DateTimeFormat(formatLocale(), {
-    month: 'short',
-    ...(size === 'short' ? { year: 'numeric' as const } : {}),
+    month: format === 'full' ? 'long' : 'short',
+    ...(format !== 'month' ? { year: 'numeric' as const } : {}),
   }).format(date);
 }

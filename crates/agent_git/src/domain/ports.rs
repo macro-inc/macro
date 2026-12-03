@@ -3,7 +3,7 @@
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
-use crate::domain::jobs::{DigestListing, IndexOutcome, IndexedJob};
+use crate::domain::jobs::{IndexOutcome, IndexedJob, JobListing};
 use crate::domain::migrations::service::BrainMigrationError;
 use crate::domain::migrations::{
     IndexedMigration, ManifestListing, MigrationIndexOutcome, MigrationNumber,
@@ -12,6 +12,7 @@ use crate::domain::models::{
     AgentGitError, AgentRepo, AuthorizedRepo, CreatedRepo, GitCredential, GitHold, GitRequest,
     GitResponse, MintedCloneToken, RepoToken, RepoTokenHash, StoredCloneToken,
 };
+use crate::domain::profile::ProfileChange;
 use crate::domain::template::{PersonaSeed, RenderedFile};
 use crate::domain::voice::VoiceConfig;
 
@@ -97,7 +98,7 @@ pub trait RepoRepository: Send + Sync + 'static {
         token_hash: &RepoTokenHash,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
-    /// The repo's indexed jobs: each job id with the digest blob it was read from.
+    /// The repo's indexed jobs: each job id with the job file's blob it was read from.
     fn indexed_jobs(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
@@ -145,12 +146,12 @@ pub trait RepoStore: Send + Sync + 'static {
         path: &str,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, Self::Err>> + Send;
 
-    /// The job digests on `main` (`state/jobs/*.json`) and the commit read;
+    /// The job files on `main` (`.jobs/*.md`) and the commit read;
     /// `None` when there is no `main` yet.
-    fn job_digests(
+    fn job_files(
         &self,
         agent_user_id: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<Option<DigestListing>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<JobListing>, Self::Err>> + Send;
 
     /// A blob's contents, by its id.
     fn read_blob(
@@ -256,7 +257,18 @@ pub trait AgentGitService: Send + Sync + 'static {
         voice: &VoiceConfig,
     ) -> impl Future<Output = Result<(), AgentGitError>> + Send;
 
-    /// Bring the repo's job index level with the digests on its `main`.
+    /// Commit a team admin's rename or job description change to `main`
+    /// (`agent.json`'s `name`, `config/persona.json`'s `jobDescription`),
+    /// keeping every other key, for a caller that already authorized
+    /// `team_id`. Saving the current values again commits nothing.
+    fn set_profile(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: &ProfileChange,
+    ) -> impl Future<Output = Result<(), AgentGitError>> + Send;
+
+    /// Bring the repo's job index level with the job files on its `main`.
     /// Run after each push; any pass heals what an earlier one missed.
     fn index_jobs(
         &self,

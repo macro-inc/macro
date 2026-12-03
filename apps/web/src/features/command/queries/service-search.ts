@@ -5,6 +5,7 @@ import { ENABLE_SEARCH_SERVICE } from '@core/constant/featureFlags';
 import { filterQuickAccessItems } from '@core/context/quickAccess/entity-search';
 import type { EntityBucket, EntityItem } from '@core/context/quickAccess/types';
 import type { EntityData } from '@entity';
+import { isSearchEntity } from '@entity/types/search';
 import { queryReadyGate } from '@queries/gate';
 import {
   useSearchSoupQuery,
@@ -47,7 +48,16 @@ export function serviceResultBucket(
   }
 }
 
-/** A search result as the row Quick Access lists for the same item. */
+/** The entity alone, as the cache lists it: rows show a search result's
+ * highlighted name and hits, which the cache's own rows never carry. */
+function withoutSearch(entity: EntityData): EntityData {
+  if (!isSearchEntity(entity)) return entity;
+  const { search: _search, ...plain } = entity;
+  return plain;
+}
+
+/** A search result as the row Quick Access lists for the same item, and
+ * looking the same, whichever source listed it. */
 export function serviceResultItem(entity: EntityData): EntityItem | undefined {
   const bucket = serviceResultBucket(entity);
   if (!bucket) return undefined;
@@ -63,7 +73,7 @@ export function serviceResultItem(entity: EntityData): EntityItem | undefined {
       updatedAt: entity.updatedAt,
       createdAt: entity.createdAt,
     },
-    data: entity,
+    data: withoutSearch(entity),
   };
 }
 

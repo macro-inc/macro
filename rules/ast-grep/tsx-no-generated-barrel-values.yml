@@ -1,0 +1,16 @@
+id: tsx-no-generated-barrel-values
+language: tsx
+severity: error
+message: Import a generated value from its own schema file. A value import from a generated barrel evaluates every schema in it, in the app and in each test that reaches it.
+files:
+  - apps/web/src/**
+# A test may enumerate a barrel on purpose; it slows only itself.
+ignores:
+  - apps/web/src/**/*.test.*
+rule:
+  kind: import_statement
+  not:
+    regex: "^import\\s+type\\s"
+  has:
+    field: source
+    regex: "generated/(schemas|models)(/index)?['\"]$"

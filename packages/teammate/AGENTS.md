@@ -14,6 +14,8 @@ version it was made for. The repository's `cli.ts` imports this package's.
 
 - `ARCHITECTURE.md`: layout and the rules the code keeps (no casts, IO only in
   `behavior/context`, paths only through config).
+- `TESTING.md`: how to write capabilities and their tests (the `testing/` kit,
+  conventions, what land checks).
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
   `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
@@ -21,9 +23,10 @@ version it was made for. The repository's `cli.ts` imports this package's.
   woken through each arm's real brain, charter, requests and guards, in a world
   of stand-in Macro capabilities. Each stand-in is checked against the real
   function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
-  the typecheck: change the stand-in with it. Runs need no teammate
-  environment; arm A uses the machine's Claude Code login, browser tasks need
-  `EVAL_CHROMIUM` or `chromium` on PATH. Results land in `results.md`.
+  the typecheck: change the stand-in with it. Pi runs on the configured arm's
+  model roles, using an existing teammate relay or `MUPPET_CREDENTIALS_FILE`.
+  Browser tasks need `EVAL_CHROMIUM` or `chromium` on PATH. Results land in
+  `results.md`.
 
 ## Prompts
 
@@ -52,6 +55,8 @@ Run from this directory, after `bun install` at the root and `bun run build`
 in `packages/sdk`:
 
 - `bun run check` (typecheck and tests); `just check` for Biome.
+- `bun run scenarios`: only `scenarios/` (full-wake scenarios built with the
+  `testing/` kit), with a longer timeout; `bun run test` already includes them.
 - `../starter-agent`: `bun run check` runs the repository against this package.
 
 ## Gotchas
@@ -75,9 +80,57 @@ in `packages/sdk`:
   `behavior/context/pi.ts` (runtime and sessions; nothing discovered, only the packaged skills, `behavior/agent/skills.ts`),
   `behavior/context/tool-host/` (`bash`/`read`/`write`/`edit` in a sandboxed
   child) and `behavior/context/sessions.ts` (the live session files, one
-  writer each). `agent.json`'s `model` is `<provider>/<model>`, and its
-  `thinking` (Pi's reasoning level for a wake) is `low` unless set. A call's
-  brain and the side questions still run Claude Code. `offline.test.ts` needs
+  writer each). Code asks for a model role, never a model
+  (`behavior/agent/roles.ts`). See `ARCHITECTURE.md` for overrides, escalation,
+  and eval arms. Voice calls have their own Pi session on the `call` role,
+  copied scrubbed to `state/private/sessions/call/<month>/` at the end.
+  Side questions use single model calls through `behavior/context/side.ts`.
+  `offline.test.ts` needs
   `unshare` and `strace` and is skipped without them.
+- The harness knows each wake, never from the model: every wake's model
+  calls carry its wake id (Pi's request headers, `wakeHeader` in
+  `context/wake-header.ts`), and every wake, however it ends, finishes
+  (`spannedWakes` in `agent/wake.ts`, `finishWake` in `agent/billing.ts`)
+  through `/brain/teammate/*` on the relay
+  (`behavior/context/harness.ts`: one POST, answers read against the Rust
+  route's type, every failure a value, every call given up after
+  `harnessTimeoutMs` so a hung harness never holds a wake or a script). What the agent costs is its model
+  calls at API prices, metered by the harness. The work
+  log (`capabilities/work-log`) is for people; a failed write is logged in
+  the `work-log` stream, a failed finish in `wakes`. The local budget
+  ledger (`budget.ts`) stays a safety cap on model spend.
+- Out of AI credits: the brain gateway refuses a model call with a 403 whose
+  message starts with the code `out_of_ai_credits:`. `budget.ts`
+  `budgeted` matches the code in the wake's error (`billing.ts`
+  `outOfCredits`), never the prose, and ends the wake with its own prefix
+  (`creditsRefused`, outcome category `credits`), keeping the provider's
+  error for logs and spans. The owner hears "I'm out of AI credits …" in
+  their DM once a day (`state/run/budget/told-credits`, the instant they
+  were told); a line that timed out counts as told, so a late send is never
+  said twice.
+- Paused (`agent/paused.ts`): a reply run that ended out of credits with
+  nothing posted, whose conversation has a DM or mention from someone
+  other than the owner, posts one fixed line ("I'm paused: my owner is out
+  of AI credits. I'll pick this up once they add credits."), no model call
+  (`events/handlers/paused.ts`), once per conversation each owner's day
+  (`state/run/budget/paused-replies`, kept with its thread until credits
+  are back). A job whose run ends out of credits pauses (digest status
+  `paused`, `capabilities/jobs/digest.ts`, `later.ts` `hold`): it keeps its
+  place, the run isn't one of its attempts, and nothing is said for it; if
+  credits came back while it was being refused, it goes straight back in
+  line.
+- Credits back (`agent/restored.ts`, `events/handlers/restored.ts`): the
+  harness closes the pause when the payer can spend again and wakes the
+  computer; the agent reads `usage.restored {reason, remaining}` from
+  `POST /brain/teammate/usage-restored` after its cursor
+  (`state/run/budget/restored-cursor`), at boot, at once after a full page
+  (100), and each minute while the owner's told marker, a paused job, a
+  told conversation or an unfinished event is held (a replayable source).
+  Its handler requeues every paused job, says "I'm back …" once per
+  conversation per pause (in its thread), tells the owner why if they were
+  told credits ran out before it came back, and only then moves the
+  cursor. Delivery is at least once: whatever failed is tried at the next
+  read, and a retry may repeat a line that already went out. A reason it
+  doesn't know is malformed and logged, never guessed.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

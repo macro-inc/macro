@@ -46,9 +46,9 @@ test.afterAll(async () => {
 });
 
 // Lays the page out for each setup in turn, in place, and measures the header
-// and its skeleton two frames later: the header picks its labels from the
-// pane width a resize observer reports in the first. Rows are counted from where the
-// wrapping row's items sit, leaving out the hidden widest-month copy.
+// and its skeleton two frames later: each collapses its labels when a resize
+// observer reports the new width, in the first. Rows are counted from where
+// the wrapping row's items sit, leaving out the hidden widest-month copy.
 function measure(setups: Setup[]): Promise<Measured[]> {
   return page.evaluate(async (setups) => {
     const settle = () =>
@@ -126,14 +126,13 @@ const widths = (from: number, to: number, step: number) =>
   );
 
 // 1100-1920px windows: the sidebar takes 256px, and the app around the pane
-// 65px. The labels change at 860, 1040 and 1180px panes, so each band's
-// narrowest pane is checked too.
+// 65px.
 const WINDOW_PANES: Setup[] = [
-  ...[...widths(779, 1599, 8), 860, 1040, 1180].map((width) => ({
+  ...[...widths(779, 1599, 4), 1599].map((width) => ({
     width,
     sidebar: 'open' as const,
   })),
-  ...[...widths(1035, 1855, 8), 1040, 1180].map((width) => ({
+  ...[...widths(1035, 1855, 4), 1855].map((width) => ({
     width,
     sidebar: 'closed' as const,
   })),
@@ -191,21 +190,21 @@ test('pages from January into the next year without moving the grid', async () =
   }
 });
 
-// The skeleton shows the header's title at every width: the full month and
-// year, then from 420px down "Sep 2026", and from 340px down "Sep". Within 8px
-// of where the header wraps, subpixel rounding decides the rows, so the row
-// count is skipped there. Below 760px the view menu shows the current view's
-// name, so each view is checked there.
+// The skeleton drops its labels where the header does, so it shows the
+// header's title, "September 2026", "Sep 2026" or "Sep", and takes its rows.
+// Within 8px of where the header changes either, subpixel rounding decides,
+// so that check is skipped there. Once the view tabs collapse, the view menu
+// shows the current view's name, so each view is checked there.
 const SKELETON_PANES = CALENDAR_PERIODS.flatMap((view) =>
   (view === 'dayGridMonth'
-    ? [...widths(300, 1300, 4), 339, 419, 1599, 1855]
-    : widths(380, 860, 4)
+    ? [...widths(260, 1300, 4), 1599, 1855]
+    : widths(260, 900, 4)
   ).map((width) => ({ width, view }))
 );
 
-test('the loading skeleton takes as many rows as the header', async () => {
-  for (const search of [true, false]) {
-    for (const sidebar of ['open', 'closed'] as const) {
+for (const search of [true, false]) {
+  for (const sidebar of ['open', 'closed'] as const) {
+    test(`the loading skeleton takes the header's title and rows, sidebar ${sidebar}, search ${search ? 'on' : 'off'}`, async () => {
       const measured = await measure(
         SKELETON_PANES.map((pane) => ({ ...pane, sidebar, search }))
       );
@@ -213,16 +212,12 @@ test('the loading skeleton takes as many rows as the header', async () => {
         const near = measured
           .slice(Math.max(0, index - 2), index + 3)
           .filter((other) => other.view === view);
-        expect(
-          skeleton.title,
-          `${view} at ${width}px, sidebar ${sidebar}, search ${search}`
-        ).toBe(header.title);
-        if (near.some((other) => other.header.rows !== header.rows)) return;
-        expect(
-          skeleton.rows,
-          `${view} at ${width}px, sidebar ${sidebar}, search ${search}`
-        ).toBe(header.rows);
+        const label = `${view} at ${width}px`;
+        if (near.every((other) => other.header.title === header.title))
+          expect(skeleton.title, label).toBe(header.title);
+        if (near.every((other) => other.header.rows === header.rows))
+          expect(skeleton.rows, label).toBe(header.rows);
       });
-    }
+    });
   }
-});
+}

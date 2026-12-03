@@ -42,7 +42,7 @@ export function CalendarViewSkeleton(props: { period?: CalendarPeriodView }) {
       <Show
         when={isTouchDevice()}
         fallback={
-          <CalendarMainSkeleton month={new Date()} period={period()}>
+          <CalendarMainSkeleton date={new Date()} period={period()}>
             {content()}
           </CalendarMainSkeleton>
         }
