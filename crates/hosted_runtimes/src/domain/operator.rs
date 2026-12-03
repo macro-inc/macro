@@ -83,6 +83,10 @@ pub struct ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier> {
     staging_requested: std::sync::Mutex<
         std::collections::HashSet<(crate::domain::image_upgrade::UpgradeId, HostId)>,
     >,
+    /// Hosts this replica asked to build each upgrade's goldens.
+    goldens_requested: std::sync::Mutex<
+        std::collections::HashSet<(crate::domain::image_upgrade::UpgradeId, HostId)>,
+    >,
 }
 
 #[derive(Default)]
@@ -125,6 +129,7 @@ where
             relief: relief::Relief::default(),
             upgrade_holder: uuid::Uuid::now_v7(),
             staging_requested: std::sync::Mutex::default(),
+            goldens_requested: std::sync::Mutex::default(),
         };
         // Fleet connectivity is independent of the harness's other routes.
         // Keep the operator so its periodic passes can recover registration.

@@ -15,9 +15,9 @@ use crate::domain::agent::ComputerAgents;
 use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::image::GuestImage;
 use crate::domain::image_upgrade::{
-    ComputerUpgrade, ComputerUpgradeState, HostImageError, HostImages, ImageUpgrade, ImageUpgrades,
-    NewImageUpgrade, StagedImage, StartUpgradeError, SystemDiskState, UPGRADE_LEASE, UpgradeState,
-    is_finished, next_batch, settled_state,
+    ComputerUpgrade, ComputerUpgradeState, GoldenState, HostImageError, HostImages, ImageUpgrade,
+    ImageUpgrades, NewImageUpgrade, StagedImage, StartUpgradeError, SystemDiskState, UPGRADE_LEASE,
+    UpgradeState, is_finished, new_computer_shapes, next_batch, settled_state,
 };
 use crate::domain::lifecycle::Phase;
 use crate::domain::models::Computer;
@@ -48,6 +48,16 @@ enum Send {
     First,
     /// Again, from a later pass.
     Repeat,
+}
+
+/// Where an image's goldens stand on one host while it is staged.
+enum StagedGoldens {
+    /// Every one is ready.
+    Ready,
+    /// Some are being built.
+    Building,
+    /// One failed to build, for this reason.
+    Failed(String),
 }
 
 /// Another replica holds the upgrade now; this pass stops.
@@ -154,7 +164,9 @@ where
         match upgrade.state {
             UpgradeState::Staging => {
                 upgrade.state = UpgradeState::Failed;
-                upgrade.error = Some("the image was not staged on every host in time".to_owned());
+                upgrade.error = Some(
+                    "the image and its goldens were not ready on every host in time".to_owned(),
+                );
                 upgrade.sources = None;
             }
             UpgradeState::Rolling | UpgradeState::Paused => {
@@ -189,8 +201,11 @@ where
         Ok(())
     }
 
-    /// Put the image on every host of the upgrade's computers; once each
-    /// holds exactly its files, start rolling.
+    /// Put the image on every host of the upgrade's computers and every
+    /// admitting Firecracker host, and have each build the image's goldens;
+    /// once each holds exactly its files and the goldens are ready, start
+    /// rolling. Staging on every admitting host prepares hosts new computers
+    /// land on even when none of the upgrade's computers is there.
     async fn stage(
         &self,
         upgrade: &mut ImageUpgrade,
@@ -210,6 +225,12 @@ where
                 None => {}
             }
         }
+        hosts.extend(
+            self.admitting_firecracker_hosts()
+                .await?
+                .into_iter()
+                .map(|record| record.id.into_inner()),
+        );
         let Some(sources) = upgrade.sources.clone() else {
             upgrade.state = UpgradeState::Failed;
             upgrade.error = Some("the upgrade has no image sources left to stage".to_owned());
@@ -243,7 +264,21 @@ where
                 staged
             };
             match staged {
-                StagedImage::Ready(Some(files)) if upgrade.files.held_by(&files) => {}
+                StagedImage::Ready(Some(files)) if upgrade.files.held_by(&files) => {
+                    match self.stage_goldens(upgrade, host, &fleet).await? {
+                        StagedGoldens::Ready => {}
+                        StagedGoldens::Building => all_ready = false,
+                        StagedGoldens::Failed(reason) => {
+                            upgrade.state = UpgradeState::Failed;
+                            upgrade.error = Some(format!(
+                                "the golden of {} on host {host} failed to build: {reason}",
+                                upgrade.image
+                            ));
+                            upgrade.sources = None;
+                            return Ok(());
+                        }
+                    }
+                }
                 StagedImage::Ready(Some(_)) | StagedImage::Conflict(_) => {
                     upgrade.state = UpgradeState::Failed;
                     upgrade.error = Some(format!(
@@ -270,12 +305,61 @@ where
             }
         }
         if all_ready {
-            tracing::info!(upgrade_id = %upgrade.id, image = %upgrade.image, "image staged on every host");
+            tracing::info!(upgrade_id = %upgrade.id, image = %upgrade.image, "image and its goldens ready on every host");
             upgrade.state = UpgradeState::Rolling;
             // Presigned: no use once staged, and a credential until expiry.
             upgrade.sources = None;
         }
         Ok(())
+    }
+
+    /// Have `host`, which holds the upgrade's image, build its golden of
+    /// every shape new computers are created in. The first time this
+    /// replica asks, each is built unless ready or building (a golden that
+    /// failed before this upgrade is built again); later passes read where
+    /// each stands, so a build that failed since fails the upgrade. A golden
+    /// the host lost is built again.
+    async fn stage_goldens(
+        &self,
+        upgrade: &ImageUpgrade,
+        host: HostId,
+        fleet: &Machines::Fleet,
+    ) -> Result<StagedGoldens, ComputerError> {
+        let image = upgrade.image.image();
+        let asked = self
+            .goldens_requested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(&(upgrade.id, host));
+        let mut building = false;
+        for shape in new_computer_shapes() {
+            self.renew_lease().await?;
+            let state = if asked {
+                fleet.golden(image, shape).await.map_err(internal)?
+            } else {
+                fleet.build_golden(image, shape).await.map_err(internal)?
+            };
+            let state = match state {
+                GoldenState::Absent => fleet.build_golden(image, shape).await.map_err(internal)?,
+                state => state,
+            };
+            match state {
+                GoldenState::Ready => {}
+                GoldenState::Absent | GoldenState::Building => building = true,
+                GoldenState::Failed(reason) => return Ok(StagedGoldens::Failed(reason)),
+            }
+        }
+        // Noted only once the host took every build: one that never
+        // arrived is asked again.
+        self.goldens_requested
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert((upgrade.id, host));
+        Ok(if building {
+            StagedGoldens::Building
+        } else {
+            StagedGoldens::Ready
+        })
     }
 
     /// Settle the computers under way, then start the next one.

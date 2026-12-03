@@ -141,8 +141,13 @@ not shared across `zfs send`.
   the CLI's checksum and uses it to record the upgrade.
   Subsequent rollouts of the same version and source commit reuse its
   published manifest. The harness's upgrade pass stages the image on each
-  host (checked by hash),
-  then gives each idle computer (no agent turn under way or queued, no screen
+  host of the named computers and on every admitting Firecracker host
+  (checked by hash), has each build the image's golden for every shape new
+  computers are created in (`new_computer_shapes`), and rolls only once all
+  of them are ready; a golden that fails to build fails the upgrade before
+  any computer is touched, as a failed staging does. So a rollout prepares
+  every host new computers land on even when none of its computers is there,
+  and no create waits on a golden build. It then gives each idle computer (no agent turn under way or queued, no screen
   open; terminal shells are not seen) a fresh
   system disk of it with its own `/home` and identity, a batch at a time. A
   failed boot, or no macrod within the timeout, rolls that computer back to

@@ -3,8 +3,12 @@
 //! digests and where the hosts fetch them, and the exact computers to move.
 //! The operator's upgrade pass (`operator::image_upgrade`) then:
 //!
-//! 1. stages the image on every host of those computers and waits until each
-//!    host holds exactly these files ([`UpgradeState::Staging`]);
+//! 1. stages the image on every host of those computers and on every
+//!    admitting Firecracker host, has each build the image's golden of every
+//!    shape new computers are created in ([`new_computer_shapes`]), and waits
+//!    until each host holds exactly these files and those goldens are ready
+//!    ([`UpgradeState::Staging`]), so no create or replacement waits on a
+//!    golden build;
 //! 2. moves computers [`ImageUpgrade::batch_size`] at a time
 //!    ([`UpgradeState::Rolling`]): each waits until no one uses it (no agent
 //!    turn under way or queued, no screen open; terminal shells are not seen),
@@ -36,6 +40,7 @@ use uuid::Uuid;
 
 use crate::domain::ids::ComputerId;
 use crate::domain::image::GuestImage;
+use crate::domain::spec::{COMPUTER_SPEC, ComputerResources};
 
 #[cfg(test)]
 mod test;
@@ -749,6 +754,44 @@ pub trait HostImages: Send + Sync + 'static {
         &self,
         computer_id: ComputerId,
     ) -> impl Future<Output = Result<SystemDiskState, Self::Err>> + Send;
+
+    /// Where the golden of a staged `image` for computers of `shape` stands.
+    fn golden(
+        &self,
+        image: &GuestImage,
+        shape: ComputerResources,
+    ) -> impl Future<Output = Result<GoldenState, Self::Err>> + Send;
+
+    /// Build the golden of a staged `image` for computers of `shape` unless
+    /// it is ready or building (a failed one is built again); where it
+    /// stands. A host without the image refuses
+    /// ([`HostImageError::is_refused`]).
+    fn build_golden(
+        &self,
+        image: &GuestImage,
+        shape: ComputerResources,
+    ) -> impl Future<Output = Result<GoldenState, Self::Err>> + Send;
+}
+
+/// The shapes new computers are created in: a host restores each from the
+/// golden of its image and shape, so these are the goldens a host builds
+/// before it counts an image as ready.
+pub fn new_computer_shapes() -> [ComputerResources; 1] {
+    [COMPUTER_SPEC.resources()]
+}
+
+/// Where a golden (an image booted once and snapshotted, per shape) stands
+/// on a host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GoldenState {
+    /// Never built, or lost.
+    Absent,
+    /// Being built.
+    Building,
+    /// Restorable.
+    Ready,
+    /// The last build failed; building again retries.
+    Failed(String),
 }
 
 /// A computer's system disk as its host holds it.

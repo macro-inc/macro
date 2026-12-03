@@ -1,16 +1,17 @@
 //! A whole image upgrade through the operator's upgrade pass, with a fake
 //! host whose system disk replacement answers at once.
 
-use super::host_scope::{TwoHosts, two_host_operator};
+use super::host_scope::{MICROVM, TwoHosts, two_host_operator};
 use super::*;
 use crate::domain::image_upgrade::{
-    ComputerUpgradeState, HostImageError, HostImages, ImageFile, ImageFileName, ImageSource,
-    ImageVersion, NewImageUpgrade, Sha256, SourceUrl, StagedImage, StartUpgradeError,
+    ComputerUpgradeState, GoldenState, HostImageError, HostImages, ImageFile, ImageFileName,
+    ImageSource, ImageVersion, NewImageUpgrade, Sha256, SourceUrl, StagedImage, StartUpgradeError,
     SystemDiskState, UpgradeState,
 };
 use crate::domain::lifecycle::Phase;
 use crate::domain::moves::ComputerMoves;
 use crate::domain::ports::ComputersInUseFuture;
+use crate::domain::spec::ComputerResources;
 
 const NEW_IMAGE: &str = "macro-box/2026-11-24a";
 
@@ -40,6 +41,15 @@ impl FakeFleet {
             image: GuestImage::try_new(&image).unwrap(),
             previous_image: previous.map(|image| GuestImage::try_new(&image).unwrap()),
             running,
+        }
+    }
+
+    fn next_golden(&self) -> GoldenState {
+        let mut goldens = self.goldens.lock().unwrap();
+        if goldens.len() > 1 {
+            goldens.remove(0)
+        } else {
+            goldens.first().cloned().unwrap_or(GoldenState::Ready)
         }
     }
 
@@ -125,6 +135,32 @@ impl HostImages for FakeFleet {
         computer_id: ComputerId,
     ) -> Result<SystemDiskState, FakeFleetError> {
         Ok(self.state_of_disk(computer_id))
+    }
+
+    async fn golden(
+        &self,
+        image: &GuestImage,
+        shape: ComputerResources,
+    ) -> Result<GoldenState, FakeFleetError> {
+        assert_eq!(shape, crate::domain::spec::COMPUTER_SPEC.resources());
+        self.calls.lock().unwrap().push(format!("golden {image}"));
+        Ok(self.next_golden())
+    }
+
+    async fn build_golden(
+        &self,
+        image: &GuestImage,
+        shape: ComputerResources,
+    ) -> Result<GoldenState, FakeFleetError> {
+        assert_eq!(shape, crate::domain::spec::COMPUTER_SPEC.resources());
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("build golden {image}"));
+        if self.listed(&self.missing_images, image) {
+            return Err(FakeFleetError::Rejected);
+        }
+        Ok(self.next_golden())
     }
 }
 
@@ -846,4 +882,117 @@ async fn a_staging_request_the_host_never_took_is_sent_again() {
     operator.advance_image_upgrade().await.unwrap();
     assert_eq!(operator.fleet.home.logged(&format!("stage {NEW_IMAGE}")), 2);
     assert_eq!(upgrade_state(&operator).0, UpgradeState::Staging);
+}
+
+#[tokio::test]
+async fn staging_counts_a_host_once_the_images_goldens_are_ready() {
+    let operator = upgrade_operator(vec![]).await;
+    let id = running(&operator, 1).await;
+    operator
+        .start_image_upgrade(&request(vec![id], 1))
+        .await
+        .unwrap()
+        .unwrap();
+    staged_everywhere(&operator);
+    *operator.fleet.home.goldens.lock().unwrap() = vec![
+        GoldenState::Building,
+        GoldenState::Building,
+        GoldenState::Ready,
+    ];
+
+    // The first pass asks for the files; the second sees them and asks for
+    // the golden, which is building.
+    operator.advance_image_upgrade().await.unwrap();
+    operator.advance_image_upgrade().await.unwrap();
+    assert_eq!(
+        operator
+            .fleet
+            .home
+            .logged(&format!("build golden {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(upgrade_state(&operator).0, UpgradeState::Staging);
+
+    // Later passes read where it stands instead of asking again.
+    operator.advance_image_upgrade().await.unwrap();
+    assert_eq!(
+        operator.fleet.home.logged(&format!("golden {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(upgrade_state(&operator).0, UpgradeState::Staging);
+
+    operator.advance_image_upgrade().await.unwrap();
+    assert_eq!(upgrade_state(&operator).0, UpgradeState::Rolling);
+    assert_eq!(
+        operator
+            .fleet
+            .home
+            .logged(&format!("build golden {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(operator.fleet.home.logged("replace"), 0);
+}
+
+#[tokio::test]
+async fn a_golden_that_fails_to_build_fails_the_upgrade_before_any_computer() {
+    let operator = upgrade_operator(vec![]).await;
+    let id = running(&operator, 1).await;
+    operator
+        .start_image_upgrade(&request(vec![id], 1))
+        .await
+        .unwrap()
+        .unwrap();
+    staged_everywhere(&operator);
+    *operator.fleet.home.goldens.lock().unwrap() = vec![
+        GoldenState::Building,
+        GoldenState::Failed("the guest never settled".to_owned()),
+    ];
+
+    for _ in 0..3 {
+        operator.advance_image_upgrade().await.unwrap();
+    }
+
+    assert_eq!(upgrade_state(&operator), (UpgradeState::Failed, true));
+    assert_eq!(
+        operator.repo.image_upgrades.lock().unwrap()[0]
+            .upgrade
+            .error
+            .as_deref(),
+        Some(
+            "the golden of macro-box/2026-11-24a on host 00000000-0000-4000-8000-000000000001 failed to build: the guest never settled"
+        )
+    );
+    assert_eq!(operator.fleet.home.logged("replace"), 0);
+}
+
+#[tokio::test]
+async fn an_upgrade_whose_computers_are_gone_still_prepares_every_admitting_host() {
+    let operator = upgrade_operator(vec![]).await;
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    let id = running(&operator, 1).await;
+    operator
+        .start_image_upgrade(&request(vec![id], 1))
+        .await
+        .unwrap()
+        .unwrap();
+    operator.repo.computers.lock().unwrap().remove(&id);
+    *operator.fleet.microvm.staged.lock().unwrap() = vec![StagedImage::Ready(Some(files()))];
+
+    operator.advance_image_upgrade().await.unwrap();
+    operator.advance_image_upgrade().await.unwrap();
+
+    assert_eq!(state_of(&operator, id), ComputerUpgradeState::Skipped);
+    assert_eq!(
+        operator.fleet.microvm.logged(&format!("stage {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(
+        operator
+            .fleet
+            .microvm
+            .logged(&format!("build golden {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(operator.fleet.home.logged("stage"), 0);
+    assert_eq!(upgrade_state(&operator), (UpgradeState::Done, true));
 }
