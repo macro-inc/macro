@@ -820,12 +820,17 @@ pkgs.testers.runNixOSTest {
 
       with subtest("the browser network dying stops gost and leaves the browser direct until it is back"):
           before = agent.succeed(invocation).strip()
+          # Macro stays unreachable while it is down, so its restart (5 s
+          # later) comes back direct rather than racing the browser's
+          # restart back onto the same lease.
+          agent.succeed("touch /run/test-browser-network-down")
           # Its process dies, as in a crash: only the main process, so the
           # unit's ExecStopPost (which unpublishes the network) still runs.
           agent.succeed("systemctl kill --kill-whom=main --signal=KILL macro-agent-browser-net.service")
           agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
           agent.wait_until_succeeds(f"{current_browser} | grep -Fx 'browser network: browsing directly (unreachable)'")
           browsing_directly("Macro unreachable")
+          agent.succeed("rm /run/test-browser-network-down")
           browsing_residential(3130)
 
       with subtest("a browser network that can't start, and an apply that fails, still leave the browser up"):
