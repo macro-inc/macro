@@ -321,7 +321,8 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
   }
 
   /**
-   * The messages in this thread, pre-seeded from the list endpoint.
+   * The messages in this thread, newest first: the newest 5 unless `limit`
+   * (at most 100) says otherwise.
    *
    * @readonly
    */
