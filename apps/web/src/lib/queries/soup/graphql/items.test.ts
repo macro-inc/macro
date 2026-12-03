@@ -2,6 +2,7 @@ import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-excha
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { NetworkRevalidation } from '@graphql-cache/exchange/network-revalidation-exchange';
 import { Telemetry } from '@macro-inc/observability';
+import type { CodeReviewStack } from '@service-storage/generated/schemas';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import type {
   Client,
@@ -607,6 +608,28 @@ describe('createGraphqlSoupItemsQuery', () => {
       getGraphqlSoupClientMock.mockReturnValue(fake.client);
       const callbacks = new Set<(revision: string) => void>();
       let revision = REVISION_0;
+      const stack: CodeReviewStack = {
+        id: 'stack-1',
+        source: 'provider_native',
+        position: 1,
+        items: [
+          {
+            providerId: 'provider-1',
+            macroPrId: 'pr-0',
+            number: 1,
+            title: 'First change',
+            status: 'open',
+            url: 'https://github.com/owner/repo/pull/1',
+          },
+          {
+            providerId: 'provider-2',
+            number: 2,
+            title: 'Second change',
+            status: 'draft',
+            url: 'https://github.com/owner/repo/pull/2',
+          },
+        ],
+      };
       const records = new Map(
         Array.from({ length: size }, (_, index) => [
           `pr-${index}`,
@@ -615,7 +638,10 @@ describe('createGraphqlSoupItemsQuery', () => {
             id: `pr-${index}`,
             createdAt: '2026-01-01T00:00:00Z',
             updatedAt: '2026-01-01T00:00:00Z',
-            sourceMetadata: { status: 'open' },
+            sourceMetadata: {
+              status: 'open',
+              stack: index === 0 ? stack : null,
+            },
           },
         ])
       );
@@ -683,27 +709,54 @@ describe('createGraphqlSoupItemsQuery', () => {
         await vi.waitFor(() => expect(detail.data()).toHaveLength(1));
         await vi.waitFor(() => expect(list.data()).toHaveLength(2));
         expect(fake.executions).toHaveLength(0);
+        expect(detail.data()?.[0]).toMatchObject({ sourceMetadata: { stack } });
+        const updatedStack: CodeReviewStack = {
+          ...stack,
+          items: stack.items.map((item, index) =>
+            index === 0
+              ? { ...item, status: 'merged', title: 'Merged change' }
+              : item
+          ),
+        };
         const unrelated = list.data()?.[1];
         records.set('pr-0', {
           ...records.get('pr-0')!,
-          sourceMetadata: { status: 'closed' },
+          sourceMetadata: { status: 'closed', stack: updatedStack },
         });
         revision = REVISION_1;
         for (const callback of callbacks) callback(revision);
         await vi.waitFor(() =>
           expect(detail.data()?.[0]).toMatchObject({
-            sourceMetadata: { status: 'closed' },
+            sourceMetadata: { status: 'closed', stack: updatedStack },
           })
         );
         await vi.waitFor(() =>
           expect(list.data()?.[0]).toMatchObject({
-            sourceMetadata: { status: 'closed' },
+            sourceMetadata: { status: 'closed', stack: updatedStack },
           })
         );
         expect(list.data()?.[1]).toEqual(unrelated);
         expect(fake.executions).toHaveLength(0);
         expect(Math.max(...requested.map((ids) => ids.length))).toBe(2);
         expect(requested.flat()).not.toContain(`pr-${size - 1}`);
+        records.set('pr-0', {
+          ...records.get('pr-0')!,
+          sourceMetadata: { status: 'closed', stack: null },
+        });
+        revision = REVISION_2;
+        for (const callback of callbacks) callback(revision);
+        await vi.waitFor(() =>
+          expect(detail.data()?.[0]).toMatchObject({
+            sourceMetadata: { stack: null },
+          })
+        );
+        await vi.waitFor(() =>
+          expect(list.data()?.[0]).toMatchObject({
+            sourceMetadata: { stack: null },
+          })
+        );
+        expect(list.data()?.[1]).toEqual(unrelated);
+        expect(fake.executions).toHaveLength(0);
       } finally {
         dispose();
       }
