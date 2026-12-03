@@ -85,6 +85,18 @@ describe('agent import handoff', () => {
     expect(instructions).not.toContain('ListImportEntities');
     expect(instructions).not.toContain('CreateDocument');
   });
+
+  it('uses the reviewed Autodesk Fusion importer', () => {
+    const files = IMPORT_CATEGORIES.files;
+    const fusion = files.providers.find((p) => p.appSlug === 'autodesk')!;
+    const handoff = agentImportHandoff(files, fusion);
+    expect(handoff.input).toBe('Import my Autodesk Fusion files into Macro.');
+    expect(handoff.instructions).toContain('ImportFromFusion');
+    expect(handoff.instructions).toContain('present the import review');
+    expect(handoff.instructions).toContain('never change anything in Autodesk');
+    expect(handoff.instructions).not.toContain('CreateDocument');
+    expect(handoff.instructions).not.toContain('CreateImportEntity');
+  });
 });
 
 describe('import catalog', () => {

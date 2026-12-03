@@ -74,4 +74,15 @@ describe('offered import providers', () => {
     expect(importSourceFor('attio', () => true)?.provider.name).toBe('Attio');
     expect(importSourceFor('hubspot', off)?.provider.name).toBe('HubSpot');
   });
+
+  it('offers Autodesk Fusion with no flag, recorded under its ledger', () => {
+    const fusion = IMPORT_CATEGORIES.files.providers.find(
+      (provider) => provider.appSlug === 'autodesk'
+    );
+    expect(fusion?.name).toBe('Autodesk Fusion');
+    expect(fusion?.ledger).toBe('fusion');
+    expect(fusion?.flag).toBeUndefined();
+    expect(fusion?.ledgerFlag).toBeUndefined();
+    expect(importSourceFor('autodesk', off)?.provider.ledger).toBe('fusion');
+  });
 });
