@@ -97,7 +97,10 @@ async fn an_unanswered_upstream_names_its_cause() {
     assert!(matches!(error, EgressError::Upstream(_)), "{error:?}");
     let message = error.to_string();
     assert!(message.contains("error sending request"), "{message}");
-    assert!(message.to_lowercase().contains("refused"), "{message}");
+    assert!(
+        message.contains("could not connect: connection refused"),
+        "{message}"
+    );
     assert!(
         !message.contains("os error"),
         "an I/O error is named by its kind, not its text: {message}"

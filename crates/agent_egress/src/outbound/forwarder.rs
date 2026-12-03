@@ -85,27 +85,27 @@ impl Forwarder for ReqwestForwarder {
     }
 }
 
-/// `error` and every cause under it. reqwest's own `Display` stops at "error
-/// sending request" and leaves out why (refused, reset, TLS, DNS), which is the
-/// part anyone debugging a failed upstream needs. Callers drop the URL first:
-/// a custom server's URL is whatever its owner typed, query credentials
-/// included, and the span already names its host. An I/O cause is named by
-/// its kind alone.
+/// Why a send failed, as fixed words: reqwest's own `Display` stops at
+/// "error sending request" and leaves out why (refused, reset, timed out),
+/// which is the part anyone debugging needs. The causes' own text is left
+/// out: it can quote what the peer sent (a TLS certificate's names, an HTTP/2
+/// GOAWAY's debug data). Callers drop the URL first: a custom server's
+/// URL is whatever its owner typed, query credentials included, and the span
+/// already names its host.
 fn with_causes(error: &reqwest::Error) -> String {
-    let mut text = error.to_string();
-    let mut cause = std::error::Error::source(error);
-    while let Some(next) = cause {
-        text.push_str(": ");
-        // An I/O error's text can quote what the upstream presented (a TLS
-        // certificate's names and addresses): name only its kind.
-        if let Some(io) = next.downcast_ref::<std::io::Error>() {
-            text.push_str(&io.kind().to_string());
-            break;
-        }
-        text.push_str(&next.to_string());
-        cause = next.source();
+    let stage = if error.is_timeout() {
+        "timed out"
+    } else if error.is_connect() {
+        "could not connect"
+    } else {
+        "failed"
+    };
+    let io = std::iter::successors(std::error::Error::source(error), |cause| cause.source())
+        .find_map(|cause| cause.downcast_ref::<std::io::Error>());
+    match io {
+        Some(io) => format!("{error}: {stage}: {}", io.kind()),
+        None => format!("{error}: {stage}"),
     }
-    text
 }
 
 #[cfg(test)]

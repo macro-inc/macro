@@ -1,7 +1,7 @@
 use super::*;
 
-/// The details carry the causes under reqwest's own message, which alone
-/// says only that the request failed.
+/// The details say why under reqwest's own message, which alone says only
+/// that the request failed.
 #[test]
 fn a_failed_request_names_its_causes() {
     let error = reqwest::Client::new()
