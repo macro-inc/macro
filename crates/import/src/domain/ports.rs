@@ -70,6 +70,10 @@ pub enum ImportError {
     /// The connected Attio workspace could not be read.
     #[error(transparent)]
     Attio(#[from] import_attio::domain::AttioError),
+    /// The connected Autodesk account could not be read, or a file of it
+    /// could not be downloaded.
+    #[error(transparent)]
+    Fusion(#[from] import_fusion::domain::FusionError),
     /// A CRM import needs a team whose CRM the user may use.
     #[error("importing into the CRM needs a team with CRM access")]
     CrmAccessRequired,
@@ -1038,6 +1042,26 @@ pub trait WorkspaceWriter: ImportedTargetReader {
         dates: Option<SourceDates>,
         visibility: ImportVisibility,
     ) -> impl Future<Output = anyhow::Result<CreatedImportDocument>> + Send;
+
+    /// Create file document `id` (a non-markdown file, such as a Fusion
+    /// design) from its `bytes` inside `folder` when given, with the
+    /// approved visibility. Returns the document id. Safe to repeat: when
+    /// document `id` exists already (an interrupted earlier attempt), it is
+    /// left as it is and its id returned.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "a file carries its id, name, type, bytes, folder and visibility"
+    )]
+    fn create_file(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        id: Uuid,
+        name: &str,
+        file_type: model_file_type::FileType,
+        bytes: Vec<u8>,
+        folder: Option<Uuid>,
+        visibility: ImportVisibility,
+    ) -> impl Future<Output = anyhow::Result<String>> + Send;
 
     /// Verify the actual owner of a personal link destination. An owned
     /// ledger row can point at a teammate's copy the user adopted earlier.

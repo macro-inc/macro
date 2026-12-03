@@ -26,10 +26,12 @@ macro_authorization = { path = "../macro_authorization", default-features = fals
 macro_user_id = { path = "../macro_user_id" }
 connectors = { path = "../connectors" }
 model-entity = { path = "../model-entity" }
+model_file_type = { path = "../model_file_type" }
 import_notion = { path = "../import_notion" }
 import_tracker = { path = "../import_tracker" }
 import_hubspot = { path = "../import_hubspot" }
 import_attio = { path = "../import_attio" }
+import_fusion = { path = "../import_fusion" }
 lazy-regex = { workspace = true }
 models_databases = { path = "../models_databases" }
 models_properties = { path = "../models_properties" }

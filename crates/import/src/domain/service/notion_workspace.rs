@@ -204,6 +204,9 @@ where
             NotionSharing::Team
         } else {
             self.check_rolled_out(user).await?;
+            if self.workspace_source == ImportSource::Fusion {
+                self.check_fusion_connected(user).await?;
+            }
             match (sharing, self.repo.user_team_id(user).await?) {
                 (Some(sharing), _) => sharing,
                 (None, None) => NotionSharing::Personal,
@@ -995,6 +998,7 @@ pub fn failure_kind(error: &ImportError) -> RunErrorKind {
         ImportError::Tracker(error) => tracker_failure_kind(error),
         ImportError::Hubspot(error) => hubspot_failure_kind(error),
         ImportError::Attio(error) => attio_failure_kind(error),
+        ImportError::Fusion(error) => fusion_failure_kind(error),
         ImportError::NotionNotConnected => RunErrorKind::NotConnected,
         ImportError::Admission(_) => RunErrorKind::UsageRefused,
         ImportError::UnsupportedDiscovery(_)
@@ -1067,6 +1071,25 @@ fn attio_failure_kind(error: &import_attio::domain::AttioError) -> RunErrorKind 
             RunErrorKind::Unreachable
         }
         AttioError::Decode(_) | AttioError::TooManyAtOneMoment { .. } => RunErrorKind::Internal,
+    }
+}
+
+/// The kind of an Autodesk Fusion failure.
+fn fusion_failure_kind(error: &import_fusion::domain::FusionError) -> RunErrorKind {
+    use import_fusion::domain::FusionError;
+    match error {
+        FusionError::NotConnected => RunErrorKind::NotConnected,
+        FusionError::NeedsReauth => RunErrorKind::AccessLost,
+        FusionError::Forbidden => RunErrorKind::Forbidden,
+        FusionError::NotFound => RunErrorKind::NotFound,
+        FusionError::RateLimited => RunErrorKind::RateLimited,
+        FusionError::Unavailable { .. } | FusionError::Upstream { .. } | FusionError::Transport => {
+            RunErrorKind::Unreachable
+        }
+        // A file's own failures; the write reports them on its row.
+        FusionError::NoStorage | FusionError::TooLarge | FusionError::Decode(_) => {
+            RunErrorKind::Internal
+        }
     }
 }
 

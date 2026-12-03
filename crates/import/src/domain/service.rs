@@ -33,6 +33,7 @@ use uuid::Uuid;
 
 mod admission;
 mod attio_workspace;
+mod fusion_workspace;
 mod crm_workspace;
 mod hubspot_workspace;
 pub(crate) mod lifecycle;
@@ -323,6 +324,7 @@ pub struct ImportServiceImpl<R, S, C, W = NoSlackSource, N = NoNotionConnections
     >,
     hubspot: Option<Arc<dyn import_hubspot::domain::HubspotConnections>>,
     attio: Option<Arc<dyn import_attio::domain::AttioConnections>>,
+    fusion: Option<Arc<dyn import_fusion::domain::FusionConnections>>,
     crm_writer: Option<Arc<dyn crate::domain::ports::CrmImportWriter>>,
     rollout: Arc<dyn crate::domain::ports::ImportRollout>,
     slack_source: Arc<W>,
@@ -373,6 +375,7 @@ impl<R: Clone, S, C, W: SlackWorkspaceSource, N> Clone for ImportServiceImpl<R, 
             trackers: self.trackers.clone(),
             hubspot: self.hubspot.clone(),
             attio: self.attio.clone(),
+            fusion: self.fusion.clone(),
             crm_writer: self.crm_writer.clone(),
             rollout: self.rollout.clone(),
             slack_source: self.slack_source.clone(),
@@ -403,6 +406,7 @@ impl<R, S, C> ImportServiceImpl<R, S, C> {
             trackers: Default::default(),
             hubspot: None,
             attio: None,
+            fusion: None,
             crm_writer: None,
             rollout: Arc::new(crate::domain::ports::ImportsOff),
             slack_source: Arc::new(NoSlackSource),
@@ -431,6 +435,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             trackers: self.trackers,
             hubspot: self.hubspot,
             attio: self.attio,
+            fusion: self.fusion,
             crm_writer: self.crm_writer,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,
@@ -483,6 +488,16 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
     /// Attio as unavailable; its rollout is the host's `ImportRollout`.
     pub fn with_attio(mut self, reader: Arc<dyn import_attio::domain::AttioConnections>) -> Self {
         self.attio = Some(reader);
+        self
+    }
+
+    /// Read Autodesk Fusion accounts through `reader`. Hosts without it
+    /// report Fusion as unavailable.
+    pub fn with_fusion(
+        mut self,
+        reader: Arc<dyn import_fusion::domain::FusionConnections>,
+    ) -> Self {
+        self.fusion = Some(reader);
         self
     }
 
@@ -539,6 +554,7 @@ impl<R, S, C, W: SlackWorkspaceSource, N: Send + Sync + 'static> ImportServiceIm
             trackers: self.trackers,
             hubspot: self.hubspot,
             attio: self.attio,
+            fusion: self.fusion,
             crm_writer: self.crm_writer,
             rollout: self.rollout,
             mcp_tools: self.mcp_tools,
@@ -805,13 +821,14 @@ where
                 .await
             }
             // Notion rows go through the agent session, never here; Jira,
-            // HubSpot, Attio, Asana and ClickUp rows only through their
-            // reviewed workspace writes.
+            // HubSpot, Attio, Asana, ClickUp and Fusion rows only through
+            // their reviewed workspace writes.
             ImportSource::Notion
             | ImportSource::Jira
             | ImportSource::Asana
             | ImportSource::Hubspot
             | ImportSource::Attio
+            | ImportSource::Fusion
             | ImportSource::Clickup => return,
         };
 
@@ -1473,6 +1490,11 @@ where
             ImportSource::Clickup => {
                 return Err(ImportError::NotReady(
                     "ClickUp imports require an approved workspace review.",
+                ));
+            }
+            ImportSource::Fusion => {
+                return Err(ImportError::NotReady(
+                    "Autodesk Fusion imports require an approved workspace review.",
                 ));
             }
             ImportSource::Slack => {
