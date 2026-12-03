@@ -34,9 +34,18 @@ async function open(page: Page) {
     spreadsheets: entry(drive, /Macro Spreadsheets/),
     row: entry(tasks, /Macro Tasks/),
     dialog,
-    // The dialog has opened once it has taken the keyboard.
-    opened: () =>
-      expect(dialog.getByRole('button', { name: 'Close video' })).toBeFocused(),
+    // The dialog has opened once it has taken the keyboard and finished
+    // animating in.
+    opened: async () => {
+      await expect(
+        dialog.getByRole('button', { name: 'Close video' })
+      ).toBeFocused();
+      await dialog.evaluate((element) =>
+        Promise.all(
+          element.getAnimations({ subtree: true }).map((animation) => animation.finished)
+        )
+      );
+    },
   };
 }
 
