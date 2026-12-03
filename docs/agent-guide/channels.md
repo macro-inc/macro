@@ -519,6 +519,30 @@ button that copies the whole section; a call that failed shows its plain row,
 with no failure label or fade. Rows for a call still running
 show whatever has arrived so far.
 
+## Entity cards in messages
+
+An agent posts an item into a channel or DM as an `<m-document-card>`; a sent
+message draws it by `blockName` (`features/agent-cards/core/message-card-route.ts`),
+always as a card, whatever `enable-static-document-cards` says:
+
+| `blockName` | Card |
+| --- | --- |
+| `calendar` | The event card: day tile, title, time and place; opens the viewer's copy. |
+| `routine` | The routine card: state, schedule, next run, Pause, Run now, Open. |
+| `agent` | The agent session card (Magic Chip) with its live status and response. |
+| `pr` | The pull request row (status, title, line counts, Merge when ready); the URL is `blockParams.url` or the id. |
+| `email` | An email thread: subject, people, last message time and a two-line excerpt, with Open. Without access it says only `Email thread`. |
+| `agent-mail` | An email from the DM teammate's own mailbox, read from `GET /agent_mailbox/snapshots/{blockParams.snapshotId}`: `<agent>'s mailbox`, sender and recipients, time, excerpt and attachment count. `Ask <agent> to reply` puts `Reply to "<subject>": ` in the DM's composer; team owners and admins also get `Open in Mail pane`. A snapshot that is gone, malformed or not the viewer's shows only `Email from <agent>'s mailbox`; a failed read offers `Try again`. |
+
+`task` and every other block keep today's rendering (a mention while static
+document cards are off). In a composer or a document every card stays the
+document card. Posting an email card never shares the thread with the channel,
+and links in messages still unfurl only on hover. On a phone the cards are
+full width with one main action and a `More actions` sheet for the rest.
+
+To exercise them without a backend: `bunx playwright test --config
+src/features/agent-cards/browser-test/playwright.config.ts` from `apps/web`.
+
 ## Inline image actions
 
 An image attached to a channel message renders inline. So does a document
