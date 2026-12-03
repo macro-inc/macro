@@ -1073,6 +1073,11 @@ fn leading_reply_targets_leave_the_rest_as_written() {
         without_leading_reply_targets(&format!("First {quote}")),
         format!("First {quote}")
     );
+    // Any whitespace between quotes, as the web app reads it.
+    assert_eq!(
+        without_leading_reply_targets(&format!("\u{a0}{quote}\u{a0}{quote} On it")),
+        " On it"
+    );
     let unclosed = "<m-reply-target>{\"displayText\":\"cut\"}";
     assert_eq!(without_leading_reply_targets(unclosed), unclosed);
 }

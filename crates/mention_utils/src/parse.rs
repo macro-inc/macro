@@ -3,8 +3,8 @@ use channel_sender::ChannelSender;
 use nom::{
     Finish, IResult, Parser,
     branch::alt,
-    bytes::complete::{tag, tag_no_case, take_till1, take_until, take_while1},
-    character::complete::{anychar, multispace0},
+    bytes::complete::{tag, tag_no_case, take_till1, take_until, take_while, take_while1},
+    character::complete::anychar,
     combinator::{eof, not, peek, recognize, verify},
     multi::{many_till, many0},
     sequence::{delimited, preceded, terminated},
@@ -28,7 +28,8 @@ pub fn without_leading_reply_targets(content: &str) -> &str {
         take_until(REPLY_TARGET_CLOSE),
         tag(REPLY_TARGET_CLOSE),
     );
-    let quotes: IResult<&str, Vec<&str>> = many0(preceded(multispace0, quote)).parse(content);
+    let space = take_while(char::is_whitespace);
+    let quotes: IResult<&str, Vec<&str>> = many0(preceded(space, quote)).parse(content);
     match quotes {
         Ok((rest, _)) => rest,
         Err(_) => content,

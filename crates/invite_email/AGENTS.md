@@ -32,7 +32,7 @@ invites, and the colleague-joined email.
 ## Boundaries
 
 - Depends on: `notification` (for `Notification`, `NotificationExtEmail`
-  types), `macro_env`, `macro_user_id`, `model-entity`.
+  types), `macro_env`, `macro_user_id`, `mention_utils`, `model-entity`.
 - Used by: `model_notifications`, `call`, `referral`.
 
 ## Recipes
@@ -50,6 +50,10 @@ invites, and the colleague-joined email.
 - `cargo test -p invite_email`.
 
 ## Gotchas
+
+- A channel invite's `message_content` is message markup. The email shows it
+  through `message_text` (lenient parse, `PlainTextFormatter`), as pushes and
+  the digest do, so mention and link tags and reply quotes never print raw.
 
 - The team invite email promises what joining gives (`InviteePlan`). The
   sender, `teams`' `invite_users_to_team`, derives it the way `join_team`

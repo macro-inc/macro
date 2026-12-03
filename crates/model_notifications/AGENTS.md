@@ -51,7 +51,7 @@ types.
   it is empty and has attachments; the web inbox mirrors it.
   `channel_message_without_reply_quotes` keeps a message as written but for
   the quotes it opens with; `channels` stores an invite's `messageContent`
-  through it, so the invite email never prints the quote.
+  through it, and the invite email writes it as plain words.
 - `external_chat_message` carries the provider, chat name and message id for external chat navigation; its body names the provider.
 
 ## Related
