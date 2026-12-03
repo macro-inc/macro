@@ -15,8 +15,10 @@ use super::solves::{AgentExits, ExitUnknown};
 pub(crate) mod test;
 
 /// No pool (the brain bench): every agent reaches the web directly.
+#[cfg(any(test, feature = "brain-bench"))]
 pub(crate) struct NoPool;
 
+#[cfg(any(test, feature = "brain-bench"))]
 #[async_trait::async_trait]
 impl AgentExits for NoPool {
     async fn upstream_of(

@@ -52,7 +52,9 @@ mod capsolver;
 mod recognitions;
 mod solves;
 
-pub(crate) use agent_exits::{NoPool, PoolExits};
+#[cfg(any(test, feature = "brain-bench"))]
+pub(crate) use agent_exits::NoPool;
+pub(crate) use agent_exits::PoolExits;
 pub(crate) use capsolver::Capsolver;
 pub(crate) use recognitions::{RecognitionKind, RecognizeOutcome};
 pub(crate) use solves::{KeptOutcome, SolveLimits, SolveOutcome, VendorErrorKind};
