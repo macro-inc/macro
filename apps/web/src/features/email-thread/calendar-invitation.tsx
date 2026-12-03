@@ -1,5 +1,4 @@
 import { toast } from '@core/component/Toast/Toast';
-import { useAddInboxFlow } from '@core/email-link';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import { useCalendarFirstSync } from '@queries/calendar/first-sync';
@@ -14,6 +13,7 @@ import { CalendarFirstSyncNotice } from '../calendar/components/CalendarFirstSyn
 import { EventRsvpScopeDialog } from '../calendar/components/EventRsvpScopeDialog';
 import { createCalendarRsvpController } from '../calendar/hooks/create-calendar-rsvp-controller';
 import { useCalendarAddSharedEventFlag } from '../calendar/hooks/use-calendar-ui-flag';
+import { useConnectCalendar } from '../calendar/hooks/use-connect-calendar';
 import {
   AddToCalendarButton,
   toastAddToCalendarFailure,
@@ -63,7 +63,7 @@ export function EmailCalendarInvitation(props: {
 function ConnectedInvitation(
   props: Parameters<typeof EmailCalendarInvitation>[0]
 ) {
-  const startAddInbox = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const query = useCalendarInvitationsQuery(() => props.threadId);
   const [showDay, setShowDay] = createSignal(false);
   let dayTrigger: HTMLElement | undefined;
@@ -177,13 +177,7 @@ function ConnectedInvitation(
             fireAndForget(query.refetch(), 'email-thread');
           },
           connectCalendar: () => {
-            fireAndForget(
-              startAddInbox({
-                scopes: 'gmail_and_calendar',
-                purpose: 'calendar',
-              }),
-              'add-inbox'
-            );
+            fireAndForget(connectCalendar(), 'add-inbox');
           },
           openExternal: (url) => {
             openExternalUrl(url);

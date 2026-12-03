@@ -56,12 +56,13 @@ export function Homepage(props: { embedded?: boolean } = {}) {
             aria-labelledby="macro-home-title"
           >
             <h1 id="macro-home-title" data-welcome-heading>
-              The best software and agents
-              <br /> at the lowest possible price.
+              The ultimate software suite.
             </h1>
             <h2 class="macro-home-tagline">
-              Macro replaces 27+ apps with one unified, fast,&nbsp;open source
-              workspace for your whole&nbsp;company.
+              Macro replaces 27+{' '}
+              <span class="macro-home-mobile-word">SaaS </span>apps with a
+              cohesive, fast,&nbsp;open source workspace for your
+              whole&nbsp;company.
             </h2>
             <div class="macro-home-actions">
               <a

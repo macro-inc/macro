@@ -1,5 +1,4 @@
 export default {
-  title: 'Work',
   agents: 'Agents',
   routines: 'Routines',
   searchRoutines: 'Search routines',
@@ -63,11 +62,6 @@ export default {
   merged: 'Merged',
   closed: 'Closed',
   noPullRequest: 'No pull request',
-  needsInput: 'Needs input',
-  failed: 'Failed',
-  startedWorking: '{{name}} started working',
-  viewActiveWork: 'View active work',
-  dismissActiveWork: 'Dismiss',
   agentActivity: 'Agent Activity',
   newActivity: { one: '{{count}} new', other: '{{count}} new' },
   loadMoreActivity: 'Load more',

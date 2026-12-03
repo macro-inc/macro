@@ -13,6 +13,7 @@ futures = { workspace = true }
 axum = { workspace = true }
 axum-extra = { workspace = true }
 chrono = { workspace = true }
+chrono-tz = { workspace = true }
 email = { path = "../email", default-features = false, features = [
   "axum",
   "inbound",

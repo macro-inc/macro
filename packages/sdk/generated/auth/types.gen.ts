@@ -48,9 +48,10 @@ export type AgentPortrait = {
  */
 export type AgentSetupResponse = {
     /**
-     * The agent's API key. Shown only here; repeating setup revokes it.
+     * The agent's new API key, shown only here. Absent when setup already
+     * issued one and `rotate` was not asked: that key stays live.
      */
-    api_key: string;
+    api_key?: string | null;
     /**
      * Whether joining the inviting team failed. The invite stays pending:
      * repeating setup tries again, and the invite link works after confirming.
@@ -4668,6 +4669,13 @@ export type LogoutData = {
     url: '/logout';
 };
 
+export type LogoutErrors = {
+    /**
+     * A browser request from an origin outside Macro's
+     */
+    403: unknown;
+};
+
 export type LogoutResponses = {
     200: EmptyResponse;
 };
@@ -6076,7 +6084,13 @@ export type SetTeamAgentVoiceResponse = SetTeamAgentVoiceResponses[keyof SetTeam
 export type AgentSetupData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * Replace the agent's setup token with a new one, revoking the old. Without
+         * it, a repeat keeps the token already issued.
+         */
+        rotate?: boolean;
+    };
     url: '/user/agent_setup';
 };
 

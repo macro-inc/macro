@@ -1,5 +1,5 @@
 import { createScreenUserCardAction } from '@app/features/agent-screen/screen-user-action';
-import { createCrmUserCardAction } from '@app/features/crm/crm-user-action';
+import { createCrmUserCardActions } from '@app/features/crm/crm-user-action';
 import { createBotSettingsUserCardAction } from '@app/features/settings/bot-settings-user-action';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
@@ -30,6 +30,7 @@ type UserCardActionId =
   | 'copy-email'
   | 'copy-name'
   | 'open-contact'
+  | 'open-linkedin'
   | 'open-settings'
   | 'dm'
   | 'view-screen'
@@ -87,7 +88,7 @@ export function useUserCardActions(
   const canDirectMessage = () =>
     canTreatAsUser() && !isBotPrincipalId(userId());
 
-  const contactAction = createCrmUserCardAction(() => target().email);
+  const contactActions = createCrmUserCardActions(() => target().email);
   const settingsAction = createBotSettingsUserCardAction(userId);
   const screenAction = createScreenUserCardAction(userId);
 
@@ -144,8 +145,7 @@ export function useUserCardActions(
       actions.push(copyAction('copy-name', 'Copy name', name));
     }
 
-    const contact = contactAction();
-    if (contact) actions.push(contact);
+    actions.push(...contactActions());
 
     const settings = settingsAction();
     if (settings) actions.push(settings);

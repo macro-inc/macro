@@ -348,6 +348,7 @@ async fn counted_grants_list_the_same_pages_as_estimated_ones(pool: PgPool) -> a
         DynamicSort::Property {
             property_definition_id: SystemPropertyKey::STATUS_UUID,
             direction: SoupSortDirection::Asc,
+            whole_days_in: None,
         },
     ];
     let filters = [
