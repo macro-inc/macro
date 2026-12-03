@@ -106,6 +106,7 @@ it('shares unread lookups across mounted messages without rescanning history per
       onDestinationsChanged: () => {},
       container: () => undefined,
       insets: () => ({ start: 0, end: 0 }),
+      hasNewer: () => false,
     });
     return (
       <MessageNotificationIndexContext.Provider value={unread.unreadByMessage}>
@@ -187,6 +188,7 @@ it('updates one chip live without suspending the channel or loading the global f
       onDestinationsChanged: () => {},
       container: () => undefined,
       insets: () => ({ start: 0, end: 0 }),
+      hasNewer: () => false,
     });
     return (
       <>
@@ -233,6 +235,7 @@ it('hands off to the inline unread indicator, keeps other offscreen threads reac
   const [expanded, setExpanded] = createSignal(false);
   const [scrollTick, setScrollTick] = createSignal(0);
   let disclosureTop = 350;
+  let atBottom = true;
   const bulkMarkAsRead = vi.fn(async (seen: UnifiedNotification[]) => {
     const ids = new Set(seen.map((n) => n.id));
     setRecords((current) =>
@@ -265,12 +268,13 @@ it('hands off to the inline unread indicator, keeps other offscreen threads reac
       onDestinationsChanged: () =>
         queueMicrotask(() => setScrollTick((tick) => tick + 1)),
       insets: () => ({ start: 20, end: 80 }),
+      hasNewer: () => false,
       scrollState: () => ({
         didInitialScroll: true,
         visibleRange: { first: 'root-2', last: 'root-3' },
-        isNearBottom: true,
+        isNearBottom: atBottom,
         isScrollingDown: false,
-        distanceFromBottom: 0,
+        distanceFromBottom: atBottom ? 0 : 120,
         distanceFromTop: scrollTick(),
         viewportSize: 400,
       }),
@@ -347,6 +351,12 @@ it('hands off to the inline unread indicator, keeps other offscreen threads reac
   expect(bulkMarkAsRead).not.toHaveBeenCalled();
 
   disclosureTop = 450; // Hidden behind the composer inset.
+  setScrollTick((tick) => tick + 1);
+  // Scrolled to the latest nothing is below: no pill over the last lines.
+  expect(
+    view.queryByRole('button', { name: /unread notification stacks? below/ })
+  ).toBeNull();
+  atBottom = false;
   setScrollTick((tick) => tick + 1);
   expect(
     view.getByRole('button', {
@@ -434,6 +444,7 @@ it('places the chip when an activity row is the first visible row', () => {
       }),
       container: () => undefined,
       insets: () => ({ start: 0, end: 0 }),
+      hasNewer: () => false,
       onDestinationsChanged: () => {},
     });
     return (
