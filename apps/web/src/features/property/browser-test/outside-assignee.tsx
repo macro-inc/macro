@@ -14,6 +14,7 @@ import type {
 } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
 import { createBlockOrchestrator } from '@core/orchestrator';
+import { useListKeyBindings } from '@core/util/useListKeyBindings';
 import { Property } from '@property';
 import { authKeys } from '@queries/auth/keys';
 import { staticChannelDirectory } from '@queries/channel/directory';
@@ -82,20 +83,23 @@ function AssigneesPill(props: { label: string }) {
 }
 
 /**
- * The bulk property editor over one task, searched from its own field, with
- * the assignees it last saved written out.
+ * The bulk property editor over one task, searched and steered from its own
+ * field as the property modal does, with the assignees it last saved written
+ * out.
  */
 function BulkEditor(props: { name: string; property: EntityProperty }) {
+  const [section, setSection] = createSignal<HTMLElement>();
+  const keybindings = useListKeyBindings(section);
   const [search, setSearch] = createSignal('');
   const [selectedIndex, setSelectedIndex] = createSignal(0);
   const [, setPlaceholder] = createSignal('');
-  const [saved, setSaved] = createSignal<string[]>([]);
+  const [saved, setSaved] = createSignal<string[]>();
   const save = (values: PropertyApiValues) => {
     if (values.valueType !== 'ENTITY') return;
     setSaved((values.refs ?? []).map((reference) => reference.entity_id));
   };
   return (
-    <section aria-label={props.name} class="w-80 border">
+    <section ref={setSection} aria-label={props.name} class="w-80 border">
       <input
         aria-label="Search assignees"
         value={search()}
@@ -108,12 +112,14 @@ function BulkEditor(props: { name: string; property: EntityProperty }) {
         setSelectedIndex={setSelectedIndex}
         onSubmit={() => {}}
         onSave={save}
-        setKeybindings={() => {}}
+        setKeybindings={keybindings}
         setPlaceholder={setPlaceholder}
         selectedEntityCount={1}
         savedValueState="known"
       />
-      <p data-testid="saved-assignees">{saved().join(', ')}</p>
+      <p data-testid="saved-assignees">
+        {saved()?.join(', ') ?? 'Nothing saved'}
+      </p>
     </section>
   );
 }

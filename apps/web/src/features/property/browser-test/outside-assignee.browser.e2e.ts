@@ -1,8 +1,11 @@
-import { expect, type Page, test } from '@playwright/test';
+import { expect, type Page, type Route, test } from '@playwright/test';
 
 const TASK_ID = '0198a1b2-c3d4-7e5f-8061-728394a5b6c7';
 const ADDRESS = 'new@example.com';
 const OUTSIDER = 'macro|freelancer@example.com';
+const NO_ACCOUNT = `${ADDRESS} isn’t on Macro yet. Share with them to invite them.`;
+const isTaskDetails = (url: URL) =>
+  url.pathname.endsWith(`/documents/${TASK_ID}`);
 
 /**
  * Answers the services the picker and Share read: only the freelancer has an
@@ -35,7 +38,7 @@ async function scriptServices(page: Page) {
     }
     if (url.pathname.endsWith('/auth/team'))
       return route.fulfill({ status: 204, body: '' });
-    if (url.pathname.endsWith(`/documents/${TASK_ID}`))
+    if (isTaskDetails(url))
       return json({
         data: {
           documentMetadata: {
@@ -60,38 +63,81 @@ test.beforeEach(async ({ page }) => {
   ).toBeVisible({ timeout: 60_000 });
 });
 
-async function inviteTypedAddress(page: Page) {
+async function inviteTypedAddress(page: Page, choose: 'click' | 'Enter') {
   await expect(page.getByLabel('Add assignees...')).toBeFocused();
   await page.keyboard.type(ADDRESS);
-  await page.getByText(`Invite ${ADDRESS}`).click();
+  const invite = page.getByText(`Invite ${ADDRESS}`, { exact: true });
+  if (choose === 'click') return invite.click();
+  await expect(invite).toBeVisible();
+  await page.keyboard.press('Enter');
+}
+
+async function openCardPicker(page: Page) {
+  await page.getByText('Task preview').hover();
+  await page.getByRole('button', { name: 'Card assignees' }).click();
 }
 
 test('an address with no account opens Share with it, and closing Share returns to the pill', async ({
   page,
 }) => {
   const pill = page.getByRole('button', { name: 'Assignees', exact: true });
-  await pill.click();
-  await inviteTypedAddress(page);
-
   const share = page.getByRole('dialog', { name: 'Share: [fixture] Task' });
-  await expect(share.getByRole('link', { name: ADDRESS })).toBeVisible();
+  // The second invite finds Share and the task's details loaded, so Share
+  // opens before the picker has handed focus back to the pill.
+  for (const invite of ['first invite', 'second invite']) {
+    await test.step(invite, async () => {
+      await pill.click();
+      await inviteTypedAddress(page, 'click');
+      await expect(share.getByRole('link', { name: ADDRESS })).toBeVisible();
 
-  await share.getByRole('button', { name: 'Cancel' }).click();
-  await expect(share).toBeHidden();
-  await expect(pill).toBeFocused();
+      await share.getByRole('button', { name: 'Cancel' }).click();
+      await expect(share).toBeHidden();
+      await expect(pill).toBeFocused();
+    });
+  }
+});
+
+test('a task whose details can’t load ends the invite with a toast, and a later invite opens Share', async ({
+  page,
+}) => {
+  // Not a server error: the storage client retries those for half a minute.
+  const fail = (route: Route) => route.fulfill({ status: 404, body: '' });
+  await page.route(isTaskDetails, fail);
+  await openCardPicker(page);
+  await inviteTypedAddress(page, 'click');
+
+  await expect(
+    page.getByText(`Couldn’t open Share to invite ${ADDRESS}`)
+  ).toBeVisible({ timeout: 10_000 });
+  // The card stays open while an invite runs; once it is over, moving away
+  // closes the card.
+  await page.mouse.move(0, 0);
+  await expect(page.getByText('Card assignees')).toBeHidden();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.unroute(isTaskDetails, fail);
+  await openCardPicker(page);
+  await inviteTypedAddress(page, 'click');
+  await expect(
+    page
+      .getByRole('dialog', { name: 'Share: [fixture] Task' })
+      .getByRole('link', { name: ADDRESS })
+  ).toBeVisible();
 });
 
 test('inside a hover card the invite opens Share on its own, which stays as the card closes', async ({
   page,
 }) => {
-  await page.getByText('Task preview').hover();
-  const pill = page.getByRole('button', { name: 'Card assignees' });
-  await pill.click();
-  await inviteTypedAddress(page);
+  // Choosing Invite from the keyboard leaves the pointer on the card, so
+  // only the invite can close it.
+  await openCardPicker(page);
+  await inviteTypedAddress(page, 'Enter');
 
   const share = page.getByRole('dialog', { name: 'Share: [fixture] Task' });
   await expect(share.getByRole('link', { name: ADDRESS })).toBeVisible();
-  await expect(pill).toBeHidden();
+  // Share hides the rest of the page from role queries, so look for the
+  // card's text itself.
+  await expect(page.getByText('Card assignees')).toBeHidden();
   await expect(share).toBeVisible();
 
   await share.getByRole('button', { name: 'Cancel' }).click();
@@ -118,27 +164,29 @@ test('the bulk editor says the typed address has no account, offering nothing to
   const editor = page.getByRole('region', { name: 'Unassigned task' });
   await editor.getByLabel('Search assignees').fill(ADDRESS);
 
-  await expect(
-    editor.getByText(
-      `${ADDRESS} isn’t on Macro yet. Share with them to invite them.`
-    )
-  ).toBeVisible();
+  await expect(editor.getByText(NO_ACCOUNT)).toBeVisible();
   await expect(editor.getByRole('option')).toHaveCount(0);
-  await expect(editor.getByTestId('saved-assignees')).toHaveText('');
 });
 
-test('the bulk editor says the typed address has no account above Clear all', async ({
+test('the bulk editor says the typed address has no account above Clear all, which Enter leaves alone until chosen', async ({
   page,
 }) => {
   const editor = page.getByRole('region', {
     name: 'Assigned task',
     exact: true,
   });
-  await editor.getByLabel('Search assignees').fill(ADDRESS);
+  const search = editor.getByLabel('Search assignees');
+  const saved = editor.getByTestId('saved-assignees');
+  await search.fill(ADDRESS);
 
-  await expect(editor.getByRole('status')).toHaveText(
-    `${ADDRESS} isn’t on Macro yet. Share with them to invite them.`
-  );
-  await expect(editor.getByText('Clear all assignees')).toBeVisible();
-  await expect(editor.getByTestId('saved-assignees')).toHaveText('');
+  await expect(editor.locator('[role="status"], [role="option"]')).toHaveText([
+    NO_ACCOUNT,
+    'Clear all assignees',
+  ]);
+  await search.press('Enter');
+  await expect(saved).toHaveText('Nothing saved');
+
+  await search.press('ArrowDown');
+  await search.press('Enter');
+  await expect(saved).toHaveText('');
 });
