@@ -16,21 +16,20 @@
 //! AppUserModelID notifications use ([`APP_ID`]) and a toast activator
 //! ([`TOAST_ACTIVATOR_CLSID`]), launches it, checks that
 //! Macro and WebView2 start and stay up, and uninstalls, and only then uploads
-//! it for the release. `Desktop Windows smoke` does the same, unsigned, for pull
-//! requests that touch the app; its build alone opens WebView2's DevTools port
-//! ([`DEVTOOLS_PORT`]), so its launch job also checks the page loaded and that a
-//! notification's launch URI opens that notification, both when it starts
-//! Macro and when Macro is running. `PR CI` calls it outside `CI gate`.
+//! it for the release. `Desktop Windows smoke` does the same, unsigned, on a
+//! branch someone dispatches it on (`PR CI` builds no desktop app, as for
+//! macOS); its build alone opens WebView2's DevTools port ([`DEVTOOLS_PORT`]),
+//! so its launch job also checks the page loaded and that a notification's
+//! launch URI opens that notification, both when it starts Macro and when
+//! Macro is running.
 //! Generated into `desktop_windows.yml`.
 
 use gh_workflow::expr::typed::{
     Expr, Flag, JobHandle, JobOutput, StepHandle, StepOutput, Str, github,
 };
 use gh_workflow::{
-    Environment, Event, Job, Level, Permissions, Run, Step, Use, Workflow, WorkflowCall,
-    WorkflowDispatch,
+    Environment, Event, Job, Level, Permissions, Run, Step, Use, Workflow, WorkflowDispatch,
 };
-use xtask_paths::RepoGlob;
 
 use crate::workflows::actions::ActionsDownloadArtifact;
 use crate::workflows::{build_appimage_on_tag, runners, steps, vars};
@@ -41,7 +40,7 @@ mod test;
 /// The tauri-cli release nixpkgs bundles the AppImage with.
 const TAURI_CLI_VERSION: &str = "2.11.4";
 
-/// WebView2's DevTools port in the pull request smoke build, which is never
+/// WebView2's DevTools port in the smoke build, which is never
 /// signed or published. Tauri's WebView2 switches make WebView2 ignore
 /// `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` and its per-app policy, so the
 /// build sets the window's `additionalBrowserArgs` instead.
@@ -58,26 +57,6 @@ const TOAST_ACTIVATOR_CLSID: &str = "{C7ABC977-B71E-4CDD-A731-C11732A64F4C}";
 /// The GitHub environment whose OIDC subject the signing identity trusts:
 /// `repo:macro-inc/macro:environment:desktop-windows-signing`.
 const SIGNING_ENVIRONMENT: &str = "desktop-windows-signing";
-
-/// Files whose change makes `PR CI` call the smoke workflow: the app, the
-/// Tauri crates it links on Windows, and this build.
-pub const PATHS: &[RepoGlob<'static>] = &[
-    xtask_paths::repo_glob!("apps/web/tauri/src-tauri/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/Cargo.toml"),
-    xtask_paths::repo_glob!("apps/web/tauri/Cargo.lock"),
-    xtask_paths::repo_glob!("apps/web/tauri/graphql_cache_plugin/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/logger/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/macro_bundle_updater_plugin/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/navigation_plugin/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/ios_push_plugin/**"),
-    xtask_paths::repo_glob!("apps/web/tauri/staged_upload_constants/**"),
-    xtask_paths::repo_glob!("apps/web/scripts/desktop-release.mjs"),
-    xtask_paths::repo_glob!(
-        "tooling/xtask/crates/xtask_workflows/src/workflows/desktop_windows.rs"
-    ),
-    xtask_paths::repo_glob!("tooling/xtask/crates/xtask_workflows/src/workflows/scripts/*windows*"),
-    xtask_paths::repo_glob!(".github/workflows/desktop_windows.yml"),
-];
 
 /// Builds the frontend the Windows job bundles.
 pub(crate) const WINDOWS_FRONTEND: JobHandle<()> = JobHandle::new("build-windows-frontend", ());
@@ -124,7 +103,7 @@ const SIGNING: StepHandle<SigningOutputs> = StepHandle::new(
 pub(crate) enum Purpose {
     /// A desktop tag: signed and published when configured to be.
     Release,
-    /// A pull request: unsigned, never published, no PostHog key, with
+    /// The dispatched smoke build: unsigned, never published, no PostHog key, with
     /// WebView2's DevTools port open.
     Smoke,
 }
@@ -136,9 +115,7 @@ pub fn desktop_windows_smoke() -> Workflow {
             contents: Some(Level::Read),
             ..Default::default()
         })
-        .on(Event::default()
-            .workflow_call(WorkflowCall::default())
-            .workflow_dispatch(WorkflowDispatch::default()))
+        .on(Event::default().workflow_dispatch(WorkflowDispatch::default()))
         .add_job(
             WINDOWS_FRONTEND,
             frontend_job(github().git_ref(), Purpose::Smoke),

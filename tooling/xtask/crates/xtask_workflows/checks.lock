@@ -208,9 +208,6 @@ check	pr-ci.yml	observability-cluster/check-manifests	Observability cluster / Ch
 check	pr-ci.yml	macrod-update/linux	macrod update / macrod update (linux)
 check	pr-ci.yml	macrod-update/macos	macrod update / macrod update (macos)
 check	pr-ci.yml	macrod-update/windows	macrod update / macrod update (windows)
-check	pr-ci.yml	desktop-windows/build-windows-frontend	Desktop Windows / Build Windows frontend
-check	pr-ci.yml	desktop-windows/build-windows	Desktop Windows / Build Windows installer
-check	pr-ci.yml	desktop-windows/launch-windows	Desktop Windows / Launch Windows installer
 check	pr-ci.yml	gate	CI gate
 check	pr-privacy-check.yml	check	PR text has no personal or support-channel details
 check	publish-android-play.yml	publish	Upload to internal testing
