@@ -150,3 +150,46 @@ test('mail that is unread when the thread opens is not marked as new mail, mail 
   await settleFrames(page);
   expect(await arrivalsSeen(page)).toBe(1);
 });
+
+const selectedText = (page: Page) =>
+  page.evaluate(() => getSelection()?.toString() ?? '');
+
+// When this fails, a thread refresh (new mail arriving, or another message
+// marked unread) rebuilds a message body and clears the text the reader
+// selected in it.
+test('a thread refresh keeps text selected in a plain-text or HTML body', async ({
+  page,
+}) => {
+  await page.evaluate(() => window.deliverNewMail());
+  await expect(page.getByText('Message 7 of the thread.')).toBeVisible();
+
+  for (const [text, markUnread] of [
+    ['Message 6 of the thread.', undefined],
+    ['Message 6 of the thread.', 'message-3'],
+    ['Message 7 of the thread.', undefined],
+    ['Message 7 of the thread.', 'message-4'],
+  ] as const) {
+    await page.getByText(text).evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      getSelection()?.removeAllRanges();
+      getSelection()?.addRange(range);
+      element.dataset.keptAcrossRefresh = 'true';
+    });
+    expect(await selectedText(page)).toBe(text);
+
+    await page.evaluate((id) => window.refreshThread(id), markUnread);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve))
+        )
+    );
+
+    await expect(page.locator('[data-kept-across-refresh]')).toHaveText(text);
+    expect(await selectedText(page)).toBe(text);
+    await page
+      .locator('[data-kept-across-refresh]')
+      .evaluate((element) => delete element.dataset.keptAcrossRefresh);
+  }
+});
