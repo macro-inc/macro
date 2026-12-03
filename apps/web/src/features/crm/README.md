@@ -5,14 +5,27 @@ export, and company actions belong here. The dependency rules are enforced by
 `architecture.test.ts` and the feature rules in `rules/ast-grep`.
 
 Read `crmAccessAllowed` for navigation and create entry points: pending or failed
-proofs keep them visible, while proven denial hides them. Pass
+proofs keep them visible, while proven denial hides them. Fields that link a
+task to CRM records read `useCanUseCrm` (`can-use-crm.ts`) instead: a signed-in
+member of a team with CRM whose access is proven, so they appear once the first
+proof arrives, never for a pending or failed one, and stay through a later
+re-check until it proves a denial (`crmAccessAuthority.provenAllowed`). Pass
 `crmAccessAuthority.allowed` through `CrmContext.canAccess` for record data and
 CRM-owned views; the workspace retains its loading, retry, and denied states, and
 keeps its sidebar tools (import, export, new list) disabled until access is proven.
 Settings is the exception: its Stages and Email sync sections read `accessState`
 and stay until access is proven denied, with a retry row after a failed check.
-Keep individually shared pipeline navigation available after CRM denial, but
-do not open a referenced company or contact. The workspace owns the record
+Keep individually shared pipeline navigation available after CRM denial: the
+app's Customers entry (`useCustomersEntry` over `primitives/customers-entry.ts`)
+stays while the member's pipeline list is not empty, and the workspace's default tab opens the pipeline they
+opened last, else the first (`primitives/shared-pipelines.ts`). A
+row's company or contact whose own preview is refused is named through the
+pipeline (`pipeline-record-mention.tsx` over
+`queries/pipeline-record-previews.ts`, one batched request per pipeline, keyed
+by pipeline so the name never reaches other surfaces), and opening it shows the
+record's denied state. Add deal, Add contact and the board's add-to-column
+action follow `crmAccessAllowed`, as does the CRM import under Integrations.
+The workspace owns the record
 detail gate and unmounts its content on denial; standalone record views retain
 their own gate. Close global company/contact creation dialogs and the merge dialog on proven
 denial, and do not navigate to a late successful creation after access has been lost.
@@ -94,6 +107,17 @@ an empty blocklist; failed refreshes retain cached lists with a retry action.
 Browser regression coverage
 is in `browser-test/privacy/selective.browser.e2e.ts`.
 
+Mailbox removal follows the feature layers: `core/mailbox-removal.ts` (types
+and counts), `queries/mailbox-removal.ts` (REST reads, the GraphQL remove and
+restore, refusal mapping), `primitives/mailbox-removal.ts` (the prompt and one
+restore at a time) and `views/` (desktop, `views/mobile/` with a sheet for a
+mailbox's options, `views/shared/`), entered from
+`mailbox-removal-settings.tsx`. A prompt keeps one request key per counted
+preview: an unanswered removal retries with it, and stale counts ask again
+under a new one. The mutations' tombstones and restored rows update the
+normalized cache, so lists are not refetched. Coverage is in
+`browser-test/privacy/removal.browser.e2e.ts`.
+
 Successful domain block and unblock mutations refresh CRM and Soup email
 readers without archiving or restoring records. Failed mutations leave cached
 records intact. Privacy settings show the server's mailbox-domain refusal
@@ -107,7 +131,30 @@ and, on touch, from the filter drawer's Sort section (`CRM_COMPANY_SORT_OPTIONS`
 `CRM_PEOPLE_SORT_OPTIONS`). The `name` sort asks Soup for `sort_method=name` in the
 chosen direction; loaded rows reorder with the same comparator (`compareSoupNames`,
 unnamed rows last, ties newest first). Timestamp reversals still reorder only the
-loaded rows.
+loaded rows. A header button carries `data-owns-enter`, so the Soup view's Enter
+hotkey leaves it to the button; after a mouse click it focuses the list again
+(`host.focus()`), so Enter opens the highlighted row. The Soup list registers
+Enter on the whole split, so CRM's own buttons around it carry
+`data-owns-enter` too: the sidebar's views, sections, New, Import, Export and
+Settings, the header's Views, Display and Visibility menus, Edit list, Back to
+companies, Close settings, Retry, the opt-in banner and the selection
+toolbar's Merge. A new CRM button in the split needs it. A sidebar view
+picked with the mouse focuses the list again, as a header does. Controls
+from shared components still give Enter to the row until the Soup hotkey
+leaves Enter to any focused button: the sidebar toggle, the header search,
+Filter, Sort and Group, the connector import card, and the selection
+toolbar's Actions and Clear. The sidebar opens Companies,
+People and lists with `apply(config, { keepSort: true })`, so applying a saved or
+default view is the only navigation that replaces the sort.
+The Companies search box (`primitives/company-search.ts`) sets the
+`crmCompanySearch` query filter after a short pause, as People sets
+`crmContactSearch`; the workspace's `searchText` is that box, so the Soup view's
+search service never runs for companies and results keep the list's sort and
+paging. Saved views and entries with an older `searchText` restore into the restored
+tab's own search (`crmContactSearch` on People, else `crmCompanySearch`).
+A server that predates the listing's search refuses the filter (`refusesCompanySearch`);
+the box then falls back to the search service until the workspace remounts, so a
+web release that goes live before its backend still searches.
 CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.
@@ -192,7 +239,8 @@ editor stops that so Tab reaches each action. Only committed responses update co
 and company eligibility included), both company lists, address lookups and
 normalized contact fields, with session and stale-response fences. A lookup
 keeps naming the contact only while the contact holds the looked-up address.
-The Emails tab sends every address in `eca`, and Files adds one
+The Emails tab sends every address as the CRM scope (`crmScope.addresses`),
+and Files adds one
 email-attachment participant leaf per address; the server rejects the whole
 Emails request when an address is no longer the contact's, so both read the
 committed list.
@@ -229,8 +277,8 @@ on the client. The company read itself passes `includeContacts=false`. Confirmed
 pages in place and refresh the lists a contact can move between.
 
 Successful REST mutations write confirmed flags through the normalized Soup update
-path and patch paginated suggestions, company search pages, REST Soup and embedded
-detail snapshots. Confirmed detail snapshots become stale without an immediate
+path and patch paginated suggestions, company search pages and embedded detail
+snapshots. Confirmed detail snapshots become stale without an immediate
 refetch; active initial reads that were cancelled are restarted.
 Pre-write REST reads are cancelled; the normalized exchange fences older responses
 containing or declaring the affected CRM types before publication, hydration or
@@ -273,7 +321,17 @@ fetching details or capturing navigation history. Record contexts isolate drafts
 
 The workspace activity tabs are labelled Sales Tasks, Sales Email, Sales Notes and
 Sales Calls. CRM supplies its composer context, and the task composer and Universal
-Input's task mode show the Customer / Contact pill.
+Input's task mode show the Customer / Contact pill to people who can use CRM
+(`useCanUseCrm`). The same people get empty Companies and Contacts rows in every
+task's and project's Properties panel, desktop and phone
+(`block-md/component/sidepanel/markdown-panel-rows.ts`), so linking an
+existing task to a record needs no Add property, which then doesn't offer them.
+Everyone else sees neither row nor a pinned title pill for them, set or not,
+and no Add property offer, on a task, a project or a document (Markdown or a
+file): `useCrmRecordRows` (`crm-record-properties.ts`) gives the panels both the
+empty rows and the definitions to leave out, and `useCrmRecordHiddenRows` gives
+panels without rows of their own (files) the same props to spread. The values
+stay stored.
 The standard record task action still associates the task with its record.
 The registry and launcher never read this flag. With no supplied context, the
 standard composer opens immediately. Each opening snapshots its
@@ -281,8 +339,8 @@ context; later flag, focus or record changes leave the open draft unchanged.
 The Soup and email SQL optimizations are independent of this frontend gate.
 
 The workspace activity feeds are CRM-linked, not unfiltered app shortcuts.
-`queries/activity.ts` sends a constant-size `crma: 'activity'` association
-selector. CRM resolves every visible company and contact on the server before
+`queries/activity.ts` sends a constant-size `crmAssociation: { activity: true }`
+association selector. CRM resolves every visible company and contact on the server before
 Soup filters and paginates the result; the browser does not prefetch the full
 CRM or enumerate record IDs in filter trees. The scope excludes hidden records,
 including for administrators, and keeps distinct contact IDs even when their
@@ -376,6 +434,15 @@ Sales Tasks reuse the production Tasks filters, sort, grouping, and list/board/G
 layouts (subject to the normal feature flags and touch fallback). They use a separate
 CRM persistence scope, and every query, including search and grouped continuation,
 retains the mandatory CRM association. Record-detail Tasks stay unchanged.
+A record's Projects tab (`record-projects-adapter.tsx`, `CrmContext.RecordProjects`)
+mounts the production project rows from `CrmRecordProjectsList` in the projects
+feature, scoped with Soup's `crmAssociation` (Tasks' association, without custom entity
+properties), in
+`RecordSection` with search and New project. Customers nests no projects, so a row
+opens through the projects feature's `openProject`, which reuses a split already
+showing it and takes Shift as a new split. New project opens the project composer
+with the record in Companies or Contacts (a contact adds its company), from the
+same `crmRecordPropertyValues` the task preset uses.
 Sales Email reuses the shared read/done/attachment/calendar/tag facets. Sales Notes expose
 creator and tag filters; Sales Calls expose audience and tag filters. These lists have independent
 per-entry search, sort direction, and date/none grouping settings. Date headings follow

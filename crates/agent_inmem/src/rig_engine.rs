@@ -25,7 +25,7 @@ use std::sync::Arc;
 
 use agent::{
     AgentError, AgentLoop, Gemini4Client, PromptSection, ReadToolResult, StreamPart, SystemPrompt,
-    ToolResultLimit, requires_gemini_4_client,
+    ToolResultLimit, is_gemini_model, requires_gemini_4_client,
 };
 use ai_tools::user_tool_review::{ReviewError, UserToolAuthorizer, authorized_user_tool_finisher};
 use ai_tools::{DeferredToolSet, ToolServiceContext};
@@ -452,13 +452,23 @@ impl TurnEngine for RigTurnEngine {
                     return;
                 };
                 request.model = model;
-                if requires_gemini_4_client(&request.model) && request.gemini_4_replay.is_none() {
-                    let _ = parts
-                        .send(Err(AgentError::Other(anyhow::anyhow!(
-                            "Gemini 4 conversation history cannot be replayed safely"
-                        ))))
-                        .await;
-                    return;
+                // Every Gemini model replays through one path; any other
+                // model reads the plain history.
+                if is_gemini_model(&request.model) {
+                    let mut gemini = request
+                        .gemini
+                        .take()
+                        .unwrap_or_else(crate::domain::gemini_replay::GeminiTurn::empty);
+                    gemini.start(request.session_id, &request.model);
+                    if request.purpose == crate::domain::engine::TurnPurpose::Conversation {
+                        // User messages keep the images the attachment
+                        // layer already inlined.
+                        let resolved = std::mem::take(&mut request.messages);
+                        request.messages = gemini.take_messages(resolved);
+                    }
+                    request.gemini = Some(gemini);
+                } else {
+                    request.gemini = None;
                 }
                 let (routes, entities_routed) = tokio::join!(
                     routes_skills(skill_routing.as_ref(), &request),
@@ -616,7 +626,7 @@ async fn drive_turn(
     parts: &mpsc::Sender<Result<StreamPart, AgentError>>,
 ) -> Result<(), AgentError> {
     let TurnRequest {
-        gemini_4_replay,
+        gemini,
         purpose,
         delivery,
         session_id,
@@ -633,7 +643,7 @@ async fn drive_turn(
         cancel,
         user_input,
         reviewer,
-        agent_key,
+        funding,
     } = request;
     let started = tokio::time::Instant::now();
 
@@ -660,9 +670,7 @@ async fn drive_turn(
     // conversation's prompt and tools (see `unseen`).
     let unseen = delivery == ReplyDelivery::Unseen;
     let reasoning_effort = unseen_effort(unseen, &model, reasoning_effort);
-    if let Some(key) = &agent_key
-        && agent_api_keys::domain::ModelProvider::of_model(&model) != Some(key.key.provider())
-    {
+    if !funding.serves(&model) {
         return Err(AgentError::Other(anyhow::anyhow!(
             "the agent's API key does not serve {model}"
         )));
@@ -672,8 +680,10 @@ async fn drive_turn(
     // finished, which gains nothing from it.
     let frontier = requires_gemini_4_client(&model);
     // An opener's text is not part of Gemini's signed native response.
-    let opening =
-        !summarizing && !frontier && agent_key.is_none() && delivery == ReplyDelivery::Streamed;
+    let opening = !summarizing
+        && !frontier
+        && funding.agent_key().is_none()
+        && delivery == ReplyDelivery::Streamed;
 
     // Started before anything else so its line is out before the turn's
     // model has a first token.
@@ -749,7 +759,7 @@ async fn drive_turn(
         let picks = routes_documentation(delivery, instructions.as_deref());
         let docs = async {
             if !picks {
-                return String::new();
+                return agent_code_mode::domain::SelectedDocumentation::default();
             }
             agent_code_mode::domain::select_documentation(
                 &owner,
@@ -796,8 +806,15 @@ async fn drive_turn(
             instructions.as_deref(),
             user_memory.as_deref(),
         );
-        prompt.record(PromptSection::SdkDocs, &sdk_docs);
+        let latest_request = user_messages.len().checked_sub(1);
         let received_docs = routing.docs.add(session_id, &user_messages, sdk_docs);
+        // What this request carries: the parts of its selection no earlier
+        // request holds.
+        let sent = received_docs
+            .iter()
+            .find(|(request, _)| Some(*request) == latest_request)
+            .map_or("", |(_, docs)| docs.as_str());
+        prompt.record(PromptSection::SdkDocs, sent);
         if unseen {
             (
                 prompt,
@@ -854,18 +871,14 @@ async fn drive_turn(
         .with_genai_telemetry(false)
         .with_streamed_tool_calls()
         .with_tool_result_limit(tool_results.clone());
-    if requires_gemini_4_client(&model) {
-        let client = routing
-            .gemini_4_client
-            .ok_or_else(|| AgentError::UnknownModel(model.clone()))?;
-        let replay = gemini_4_replay
-            .ok_or_else(|| anyhow::anyhow!("Gemini 4 replay state is unavailable"))?;
-        agent_loop = agent_loop.with_gemini_4_client(client, replay)?;
+    let gemini_replay = gemini.map(|gemini| gemini.replay);
+    if let Some(replay) = &gemini_replay {
+        agent_loop = agent_loop.with_gemini_replay(replay.clone(), routing.gemini_4_client)?;
     }
     // Only the loop's own model calls run on the agent's key, so only they are
     // recorded against it; tools keep `usage_ctx`, since they call models on
     // Macro's keys.
-    let loop_usage = match agent_key {
+    let loop_usage = match funding.agent_key() {
         Some(key) => {
             agent_loop = agent_loop.with_provider_api_key(key.key.expose())?;
             usage_ctx.with_agent_api_key(key.bot_id)
@@ -1068,6 +1081,11 @@ async fn drive_turn(
                         return Ok(());
                     }
                     separate = line_chars > 0;
+                    // The line joins the reply's text, which Gemini's
+                    // replay state can no longer match.
+                    if separate && let Some(replay) = &gemini_replay {
+                        replay.discard();
+                    }
                 }
             }
             Race::Opening(Ok(None)) => {

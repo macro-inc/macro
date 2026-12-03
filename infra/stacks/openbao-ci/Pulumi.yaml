@@ -1,0 +1,3 @@
+name: openbao-ci
+runtime: nodejs
+description: Main-account GitHub Actions roles that preview and deploy the openbao stacks

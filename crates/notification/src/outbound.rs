@@ -27,6 +27,8 @@ pub mod kafka_notification_realtime;
 #[cfg(feature = "kafka")]
 pub mod kafka_realtime;
 pub mod last_online_checker;
+/// Notifications follow a merged entity to the one that stays.
+pub mod merge;
 pub mod message_receipt_repository;
 pub mod mobile;
 /// Independent Kafka consumer for WebSocket notification delivery requests.

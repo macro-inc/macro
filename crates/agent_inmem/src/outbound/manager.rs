@@ -8,24 +8,23 @@
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use agent_api_keys::domain::{AgentKeys, NoAgentKeys};
+use agent_api_keys::domain::SessionFunding;
 use agent_client_protocol::schema::v1::SessionId;
 use agent_runtime_protocol::domain::channel::Channel;
 use agent_runtime_protocol::domain::connection::{RuntimeConnection, ServerChannel};
 use agent_runtime_protocol::domain::schema::v0::SystemEvent;
 use agent_session::domain::model::AgentSessionId;
-use ai_billing::domain::{AiAdmissionService, DisabledAiAdmissionService};
 use chat::domain::models::current_model;
 use dashmap::DashMap;
 use model_owner::Owner;
 
 use crate::domain::agent::{AgentState, serve};
 use crate::domain::engine::{AgentIdentity, ReplyDelivery, TurnEngine};
-use crate::domain::gemini_replay::Gemini4ReplayStore;
+use crate::domain::gemini_replay::GeminiReplayStore;
 use crate::domain::mcp::DynMcpToolConnector;
 use crate::domain::replay::{
-    FrameSource, has_gemini_4_selection, replay_history_with_gemini_4, replay_reasoning_effort,
-    replay_request_ids, replay_speed,
+    FrameSource, replay_history_with_gemini, replay_reasoning_effort, replay_request_ids,
+    replay_speed,
 };
 use crate::domain::session::{HistoryEntry, SessionState, SessionStore, Summarizing};
 
@@ -79,11 +78,10 @@ impl Drop for LiveAgent {
 /// Provisions and tears down in-process agents, one per session.
 pub struct InMemAgentManager {
     engine: Arc<dyn TurnEngine>,
-    admission: Arc<dyn AiAdmissionService>,
-    agent_keys: Arc<dyn AgentKeys>,
+    funding: SessionFunding,
     model_access: Arc<dyn crate::domain::model_access::InMemModelAccess>,
     frames: Arc<dyn FrameSource>,
-    gemini_4_replays: Option<Arc<dyn Gemini4ReplayStore>>,
+    gemini_replays: Option<Arc<dyn GeminiReplayStore>>,
     mcp: Arc<dyn DynMcpToolConnector>,
     enable_dev_commands: bool,
     store: Arc<SessionStore>,
@@ -108,10 +106,9 @@ impl InMemAgentManager {
         Self {
             engine,
             model_access,
-            admission: Arc::new(DisabledAiAdmissionService),
-            agent_keys: Arc::new(NoAgentKeys),
+            funding: SessionFunding::unconfigured(),
             frames,
-            gemini_4_replays: None,
+            gemini_replays: None,
             mcp,
             enable_dev_commands: false,
             store: Arc::new(SessionStore::new()),
@@ -120,26 +117,19 @@ impl InMemAgentManager {
         }
     }
 
-    /// Inject the host's configured admission capability for every new turn.
-    /// Production hosts must set this; the constructor defaults to disabled.
+    /// Fund every new turn with the host's `funding`: an agent's own usable
+    /// key, else Macro usage admitted against the owner's allowance.
+    /// Hosts must set this; until they do, no turn is funded.
     #[must_use]
-    pub fn with_admission(mut self, admission: Arc<dyn AiAdmissionService>) -> Self {
-        self.admission = admission;
+    pub fn with_session_funding(mut self, funding: SessionFunding) -> Self {
+        self.funding = funding;
         self
     }
 
-    /// Let agents' turns run on their own API keys. Without this, every turn
-    /// runs on Macro's allowance.
+    /// Store Gemini replay state privately alongside the session log.
     #[must_use]
-    pub fn with_agent_keys(mut self, agent_keys: Arc<dyn AgentKeys>) -> Self {
-        self.agent_keys = agent_keys;
-        self
-    }
-
-    /// Store native Gemini 4 replay state privately alongside the session log.
-    #[must_use]
-    pub fn with_gemini_4_replays(mut self, replays: Arc<dyn Gemini4ReplayStore>) -> Self {
-        self.gemini_4_replays = Some(replays);
+    pub fn with_gemini_replays(mut self, replays: Arc<dyn GeminiReplayStore>) -> Self {
+        self.gemini_replays = Some(replays);
         self
     }
 
@@ -148,15 +138,19 @@ impl InMemAgentManager {
         facts: &SessionFacts,
     ) -> agent_session::domain::error::Result<SessionState> {
         let frames = self.frames.frames(facts.id).await?;
-        let replays = if let Some(store) = self.gemini_4_replays.as_ref()
-            && (agent::requires_gemini_4_client(&facts.model) || has_gemini_4_selection(&frames))
-        {
+        // Any model may have been Gemini for some turn: Auto picks per turn.
+        let replays = if let Some(store) = self.gemini_replays.as_ref() {
             let request_ids = replay_request_ids(&frames);
             store
                 .load(facts.id, &facts.owner, &request_ids)
                 .await
                 .unwrap_or_else(|_| {
-                    tracing::warn!("Could not read private Gemini 4 conversation replay state");
+                    // The history replays unsigned.
+                    tracing::warn!(
+                        agent_session_id = %facts.id,
+                        gemini.replay.fallback = "load_failed",
+                        "Could not read private Gemini replay state"
+                    );
                     Default::default()
                 })
         } else {
@@ -238,10 +232,9 @@ impl InMemAgentManager {
             feature: crate::domain::admission::session_feature(facts.billing),
             delivery: facts.delivery,
             engine: Arc::clone(&self.engine),
-            admission: Arc::clone(&self.admission),
-            agent_keys: Arc::clone(&self.agent_keys),
+            funding: self.funding.clone(),
             model_access: Arc::clone(&self.model_access),
-            gemini_4_replays: self.gemini_4_replays.clone(),
+            gemini_replays: self.gemini_replays.clone(),
             store: Arc::clone(&self.store),
             active_cancel: std::sync::Mutex::new(Vec::new()),
             turn_lock: tokio::sync::Mutex::new(()),
@@ -331,7 +324,7 @@ fn rebuilt_state(
     frames: Vec<agent_session::domain::model::Message>,
     replays: std::collections::HashMap<
         agent_client_protocol::schema::v1::RequestId,
-        agent::Gemini4Replay,
+        agent::GeminiReplay,
     >,
 ) -> SessionState {
     // The session resumes on this model, so its settings carry over to it.
@@ -355,7 +348,7 @@ fn rebuilt_state(
         speed,
         identity: facts.identity.clone(),
         instructions: facts.instructions.clone(),
-        history: replay_history_with_gemini_4(frames, replays),
+        history: replay_history_with_gemini(frames, replays),
         summarizing: Summarizing::default(),
     }
 }
@@ -379,6 +372,9 @@ fn model_history(history: &[HistoryEntry]) -> Vec<HistoryEntry> {
                 );
                 (!parts.is_empty()).then_some(HistoryEntry::Assistant(parts))
             }
+            // Replay state builds no model message, and state pruned since
+            // the turn ran only makes it replay unsigned.
+            HistoryEntry::GeminiReplay(_) => None,
             other => Some(other.clone()),
         })
         .collect()

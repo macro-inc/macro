@@ -131,6 +131,49 @@ its existing `android_mobile_plugin` export commands. Older iOS installations
 retain Web Share until the next native release; see
 [the bridge guide](../file_export_plugin/AGENTS.md).
 
+## iOS Share Extension
+
+`gen/apple/ShareExtension` puts Macro in the iOS share sheet for images,
+videos, and one web URL. It writes each item into an `incoming/` folder of the
+`group.com.macro.app.prod` App Group, then stamps its modification time and
+moves it to `share_<UUID>.<ext>` at the container's top level, so the app only
+ever sees finished files. Then it opens `macro://share?files=…`. The app
+(`src/share_target`) moves the files into its cache and the web
+`ShareTargetProvider` opens the Share to Macro sheet.
+
+- iOS has no supported API for a share extension to open its app. The
+  extension calls `UIApplication.open` reached through the responder chain
+  (`extensionContext.open` when there is none) and finishes only once iOS
+  reports the result: finishing first can tear the process down before the
+  open happens. When iOS refuses, or says nothing within 5 seconds while the
+  host app stays in front and the files stay put, the extension shows "Saved.
+  Open Macro to finish sharing." with a Done button. Items that take over 30
+  seconds to load are dropped with "Macro couldn't read this item."
+- `get_pending_share_filenames` returns the files the latest link names. When
+  none of those is left, it returns the `share_*` files saved in the last 24
+  hours instead (a share whose link never arrived) and deletes older ones; the
+  two are never mixed into one batch. A link loads exactly the files it names
+  and replaces the open share; the share sheet's pickup, on mount and on every
+  return to the foreground, asks native code and loads a waiting share only
+  when none is open. The sheet mounts only when signed in.
+  Loads run one at a time; `pop_shared_files` takes what it returns out of the
+  pending set.
+- The extension logs counts and outcomes (never content or names) under
+  subsystem `com.macro.app.prod.ShareExtension`, category `share`. Filter a
+  device's Console on that subsystem to see where a share stopped.
+- A simulator build made with `--no-sign` has no App Group entitlement: the
+  extension can't save anything and only shows "Macro couldn't read this
+  item." Re-sign the app and both extensions with an entitlements file that
+  holds just the App Group (`codesign --force --sign - --entitlements …`)
+  before testing shares on a simulator.
+
+## App Store rating prompt
+
+The optional `app_review_plugin` asks StoreKit for the App Store rating
+prompt. The web client decides when, after a successful action, and older iOS
+installations without the command never ask; see
+[the bridge guide](../app_review_plugin/AGENTS.md).
+
 ## Desktop pasted files
 
 The Tauri HTTP plugin copies an upload body into the renderer, so a large
@@ -503,8 +546,11 @@ frontend-ready buffer handles early delivery; no extra navigation path is needed
 
 Normal startup and cold/warm custom-scheme links were exercised on iOS 27;
 logs showed one event per tested link. Universal-link extraction/filtering is
-covered by simulator-executed Tao tests. Signed associated-domain delivery,
-physical devices, iOS 26, and share-sheet flows still need end-to-end testing.
+covered by simulator-executed Tao tests. The share-sheet handoff (Photos to
+the Share to Macro sheet, warm and cold) was exercised on an iOS 27.2
+simulator, and the extension's open of its app and its fallback card on iOS
+26.2. Signed associated-domain delivery, physical devices, and the rest of iOS
+26 still need end-to-end testing.
 See the fork's [FORK.md](https://github.com/macro-inc/tao/blob/6cbc7628f91db2c5ce588719bf8ba6f2dd6fc1c8/FORK.md)
 for provenance and verification. Remove the patch once a compatible Tao release
 includes both the cold-start fix and nil handling.
@@ -688,6 +734,23 @@ connection, advertises the default Open action, and forwards activation tokens t
 GTK before the existing frontend notification callback navigates. Dismissal never
 navigates. This supports the running app, not relaunch after the process exits.
 
+Windows notification activation requires `send_windows_notification`, which
+shows a toast whose launch URI is the same `macro:///notification?notificationId=`
+link macOS uses, with protocol activation. A click, from the banner or from
+Action Center after Macro quit, makes Windows open that URI through the
+`macro://` handler the installer registers: a closed Macro starts with it and the
+buffered deep-link bridge delivers it, and a running one receives it from the
+second instance through the single-instance plugin, which reveals the window.
+The second instance passes its foreground right on first
+(`AllowSetForegroundWindow`), or the window would only flash in the taskbar.
+Toasts are shown under the app identifier, the AppUserModelID the installer puts
+on the Start menu shortcut; Windows shows nothing for an id no shortcut carries.
+`windows/installer-hooks.nsh` also gives that shortcut a toast activator CLSID,
+which no COM server registers: without one, Windows drops the toasts from Action
+Center once their banner goes.
+An older native build without the command keeps the notification plugin's toast,
+which shows but opens nothing; no `MIN_NATIVE_BUILD` change is needed.
+
 Extraction writes a sibling `<directory>.complete` record only after checksum,
 extraction, manifest, and entrypoint validation succeed. Directories without a
 matching completion record cannot be reused or restored. Previously cached OTA
@@ -721,8 +784,7 @@ differs from the shared config:
   installer replaces or removes it, since Windows cannot replace a running
   executable.
 
-Not yet on Windows: notification clicks open the app but not the conversation,
-and there are no desktop tabs or app menu. The title bar is the native one.
+Not yet on Windows: desktop tabs and the app menu. The title bar is the native one.
 
 Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
 `desktop_windows.rs`). A Linux job builds the frontend in Nix
@@ -731,13 +793,20 @@ Release builds come from `Build Desktop on Tag` (`xtask_workflows`'
 and the installer with MSVC and the pinned `tauri-cli`, installs it silently and
 checks the `macro://` handler. WebView2 cannot start there (the runner runs jobs
 elevated in session 0), so a GitHub-hosted `windows-2025` job installs it again,
+checks the Start menu shortcut carries the app identifier as its AppUserModelID
+and the toast activator,
 launches it, checks that Macro and WebView2 start and stay up for 30 seconds,
 and uninstalls it; only an installer that passed reaches the release. The
 unsigned pull request build (`Desktop Windows smoke`, never published) is the
 only one that opens WebView2's DevTools port, through the window's
 `additionalBrowserArgs` (Tauri's own switches make WebView2 ignore
 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`), so its launch job also checks the page
-loaded over the DevTools protocol. A build that may be signed fails if any
+loaded over the DevTools protocol, and launches Macro the way a notification
+click does: cold, with a notification's `macro://` URI as its one argument, and
+warm, by opening another through the shell while Macro runs. Each must reach
+the page (the app logs `Opening notification` with the id), and the warm one
+must leave a single Macro running. The warm URI is read from a real toast in the
+notification history when the runner keeps it. A build that may be signed fails if any
 config it merges opens the port, and the release launch check fails if WebView2
 started with it. A Windows failure leaves
 the macOS and Linux release alone; Windows users stay on their version, and
@@ -805,10 +874,54 @@ Launching Macro while it is already running exits the new process in
 then unhides the app and shows, unminimizes and focuses its window, rebuilding
 it from the startup config if it no longer exists (`src/desktop/main_window.rs`).
 
+## Desktop web bundle checks
+
+The bundle updater checks for an OTA bundle when it starts, and after an
+applied bundle reloads the page. Mobile checks again each time the app returns
+to the foreground (the `#[cfg(mobile)]` resume handler in `src/lib.rs`).
+Desktop does it from the page (`src/lib/tauri/bundle-update-checks.ts`):
+every 30 minutes, and when the window comes to the front or the computer
+wakes 10 minutes or more after the last check, timed by the wall clock. It
+asks only while no check runs and no downloaded bundle waits, not while
+Restart to update prepares, and not at all in a build that never checks by
+itself (debug, recording) until someone checks by hand. A production app asks
+the production auth service, which offers only the production web deploy
+(`macro.com/app/bundle-manifest.json`). A downloaded bundle applies by
+itself (`src/lib/tauri/bundle-auto-apply.tsx`) when the person won't notice
+and a reload loses nothing. The window must be in the background (hidden or
+not focused) or have had no input (pointer, keys, wheel) for 60 seconds. A
+window that lost focus within 1.5 seconds of a click or key press in it
+probably opened a dialog of its own (a file chooser, a save panel), so that
+doesn't count as the background: nothing applies until focus comes back or
+the window is hidden. A withdrawn bundle (`ClearRequired`) reverts to the
+embedded one under the same rules, without the toast. No
+reload hold may be set, focus may not be in a text field with text in it, and
+Restart to update may not be preparing. It tries when the download finishes,
+when the last hold is released, when focus leaves a field or the window, when
+text in a field changes, when the window is hidden, and once input has
+stopped for 60 seconds. It first saves registered editors and local query
+persistence, as Restart to update does, giving up after 15 seconds; if the
+person came back meanwhile it waits for the next quiet moment, and after a
+click or key press during the save it saves again before applying. The document the reload opens shows a "Page reloaded to start latest
+version of Macro." toast, once the updater acknowledges it loaded the new
+bundle (`ack_bundle_update_reload`) and the page that applied it left its
+marker in session storage; an update applied at launch shows nothing. The
+rail offers no button for it. Every check the page
+sees becomes a PostHog `native_bundle_check` event and a `native.bundle.check`
+span (`src/observability/native-bundle-check.ts`) with its trigger
+(`startup`, `timer`, `wake`, `focus`, or `other` for Settings and Restart
+staging), outcome, and whether it downloaded; `partial` marks a startup check
+the page saw only after it began. A check the updater refused to start is
+reported as `failed` with the trigger the page asked for.
+
 ## Desktop native updates
 
 Release builds for macOS (Apple silicon and Intel), Linux AppImage and Windows
-check for native updates after startup and every six hours. The download streams into
+check for native updates after startup and every six hours by the wall clock:
+the wait reads the clock once a minute, because Tokio's monotonic timers stop
+while the computer sleeps, so a check that came due during sleep runs within a
+minute of waking. A window coming to the front six hours or more after the
+last check starts one too (`desktop_update::on_focus`). The download streams into
 `native-update/` under the app's local data directory (Application Support on
 macOS, never a purgeable cache): `download.partial` while it arrives,
 `download.bin` once complete, and `download.json` naming the version and
@@ -853,14 +966,14 @@ Before Restart installs, the page checks for the deployed web bundle and waits u
 span `native.update.stage_bundle` with its outcome), then restarts whatever the
 check found. A new release embeds the bundle from its release commit, which is
 usually older than the deployed one, so without this the first launch would
-download it and offer "Update ready" for a second restart. The download stays
+download it and reload a second time to apply it. The download stays
 pending (`pending_bundle_root`), and startup keeps it even when it rejects the
 saved bundle the old app ran, and prefers it over a saved bundle it is newer than;
 it is applied before the first document loads, so the new launch reports
 `native_bundle_startup_selection=completed_download`. A check that no longer
 offers a pending download (a rolled-back deploy) forgets it, so a later launch
 can't start on it. Installs on quit don't stage, since quitting starts no network
-work, and neither does a restart that a call, upload or import blocks. Mobile updates remain managed by the app stores. Debug, recording,
+work, and neither does a restart that unfinished or unsaved work blocks. Mobile updates remain managed by the app stores. Debug, recording,
 branch, and `--no-default-features` builds do not auto-install native updates.
 
 When an install fails, **Restart to update** relaunches the version still
@@ -957,20 +1070,20 @@ adds the src-tauri `cargo test`, linked with the DMG build's Apple linker
 
 Public download links never name a version. While `desktop-stable` serves a
 release's `latest.json`, the next step of the same job copies that release's
-installers onto `desktop-stable` as `Macro-macos-arm64.dmg` and
-`Macro-linux-x86_64.AppImage`, so they always match what auto-update installs. Each
+installers onto `desktop-stable` as `Macro-macos-arm64.dmg`,
+`Macro-macos-x86_64.dmg` and `Macro-linux-x86_64.AppImage`, so they always match what auto-update installs. Each
 copy is uploaded under a staging name and then renamed over the old one, so the
 link is never missing for the length of an upload; an installer whose bytes are
 already there is skipped, and reruns of an older tag change nothing. Customers
-use `https://macro.com/download/mac` and `/download/linux`, which the website's
+use `https://macro.com/download/mac`, `/download/mac-intel` and
+`/download/linux`, which the website's
 edge redirects to those assets (`apps/marketing/seo/download-redirects.json`), so
 the hosting can move without changing the links. A new platform (Windows) adds a
 fixed name in `publish_desktop_download_links.sh` and a redirect in that
-manifest. The Intel Mac installer becomes `Macro-macos-x86_64.dmg` only from a
-release that built it; one without it leaves the previous copy, which installs
-and then updates itself. Its redirect, `/download/mac-intel`, is added to the
-manifest after the first release that publishes it, and both download pages
-offer Intel only while the manifest has it.
+manifest. The Intel Mac installer is replaced only by a release that built
+it; one without it leaves the previous copy, which installs and then updates
+itself. Both download pages offer Intel only while the manifest has
+`/download/mac-intel`.
 
 Failed releases post to the Macro Alerts channel. `Alert native build failures`
 posts when any job of `Build Desktop on Tag` fails or times out, or when a tag's
@@ -996,6 +1109,8 @@ event and an OTel span, sent by the frontend because the host has no exporter.
 The coordinator queues up to 32 reports (`desktop_update/report.rs`) and emits
 `native-update-report`. The page drains them with `take_native_update_reports`
 when it mounts and after each emit, so each report goes out once. A check
+carries `check_trigger` (`launch`, `timer`, `wake`, `focus`, `retry`, or
+`bundle_required` when the web bundle updater asked; null for installs) and
 reports `up_to_date`, `needs_newer_os` (a newer release whose
 `minimumSystemVersion` this Mac is below, with that minimum; not downloaded),
 `update_found` then `downloaded` (with `resumed_bytes`, the bytes kept from an

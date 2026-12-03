@@ -5,8 +5,10 @@ resolver = "2"
 exclude = ["vendor", "crates/password_import/fuzz"]
 
 members = [
+  "crates/pg_conflict_retry",
   "crates/passwords",
   "crates/password_events",
+  "crates/agent_mail_events",
   "crates/password_import",
   "crates/password_import_wasm",
   "crates/stripe_inbox",
@@ -17,6 +19,9 @@ members = [
   "crates/agent_credentials",
   "crates/agent_git",
   "crates/team_agents",
+  "crates/agent_wake",
+  "crates/teammate_billing",
+  "crates/teammate_work_log",
   "crates/agent_mailbox",
   "crates/agent_mailbox_fake_vendor",
   "crates/routines",
@@ -41,6 +46,7 @@ members = [
   "crates/ai_usage",
   "crates/attention_feed",
   "crates/bot_id",
+  "crates/brain_gateway",
   "crates/bot_token",
   "crates/bots",
   "crates/broadcast",
@@ -70,6 +76,7 @@ members = [
   "crates/jev",
   "crates/universal_input",
   "crates/database_sql",
+  "crates/database_syncs",
   "crates/database_webhooks",
   "crates/databases",
   "crates/databases_sql",
@@ -84,6 +91,7 @@ members = [
   "crates/email_e2e",
   "crates/connectors_e2e",
   "crates/entity_mutation",
+  "crates/entity_templates",
   "crates/entity_registry/entity_registry",
   "crates/entity_registry/entity_registry_db_utils",
   "crates/entity_registry/shared_entity_registry",
@@ -121,6 +129,7 @@ members = [
   "crates/computer_id",
   "crates/computer_screen",
   "crates/pairing_id",
+  "crates/computer_wake_client",
   "crates/harness_id",
   "crates/harness_token",
   "crates/harnessd",
@@ -130,14 +139,17 @@ members = [
   "crates/firecracker_host_api",
   "crates/pinned_tls",
   "crates/computer_types",
-  "services/firecracker_guest_agent",
-  "services/firecracker_host",
+  "services/firecracker_guest_agent_service",
+  "services/firecracker_host_service",
   "crates/import",
   "crates/import_notion",
   "crates/import_tracker",
   "crates/import_linear",
   "crates/import_hubspot",
+  "crates/import_attio",
+  "crates/import_clickup",
   "crates/import_jira",
+  "crates/import_asana",
   "crates/initiative",
   "crates/initiative_description",
   "crates/item_filter_index",
@@ -184,6 +196,7 @@ members = [
   "crates/system_status",
   "crates/task_dedup",
   "crates/task_templates",
+  "crates/project_templates",
   "crates/time_tracking",
   "crates/unfurl",
   "crates/single_flight",
@@ -208,50 +221,52 @@ members = [
   "services/agent_trigger_service",
   "services/authentication_service",
   "services/calendar_service",
-  "services/call_recording_preview_handler",
-  "services/connection_gateway",
+  "services/call_recording_preview_service",
+  "services/connection_gateway_service",
   "services/contacts_service",
   "services/convert_service",
-  "services/dataloss_prevention_handler",
-  "services/delete_chat_handler",
-  "services/deleted_item_poller",
+  "services/dataloss_prevention_service",
+  "services/delete_chat_service",
+  "services/deleted_item_poller_service",
   "services/agent_harness_service/load-test",
   "services/document_storage_service",
-  "services/document_text_extractor",
-  "services/document_upload_finalizer_handler",
-  "services/docx_unzip_handler",
-  "services/email_focus_worker",
-  "services/email_refresh_handler",
-  "services/email_scheduled_handler",
+  "services/document_text_extractor_service",
+  "services/document_upload_finalizer_service",
+  "services/docx_unzip_service",
+  "services/email_focus_service",
+  "services/email_refresh_service",
+  "services/email_scheduled_service",
   "services/email_service",
-  "services/email_sfs_delete_handler",
-  "services/email_suppression_handler",
-  "services/image_optimizer",
+  "services/email_sfs_delete_service",
+  "services/email_suppression_service",
+  "services/image_optimizer_service",
   "services/image_proxy_service",
-  "services/mcp_auth_proxy",
-  "services/notification_retention_handler",
+  "services/mcp_auth_proxy_service",
+  "services/notification_retention_service",
   "services/notification_service",
-  "services/organization_retention_handler",
-  "services/organization_retention_trigger",
+  "services/organization_retention_service",
+  "services/organization_retention_trigger_service",
   "crates/scheduled_action",
-  "services/search_freshness_probe",
+  "crates/task_date_firings",
+  "services/search_freshness_probe_service",
   "services/search_processing_service",
-  "services/search_upload_handler",
-  "services/sha_cleanup_worker",
-  "services/slack_import_worker",
+  "services/search_upload_service",
+  "services/sha_cleanup_service",
+  "services/slack_import_service",
   "services/static_file_service",
   "crates/sync_router",
-  "services/sync-service",
-  "services/sync-service/bebop-schema",
+  "services/sync_service",
+  "services/sync_service/bebop-schema",
   "services/unfurl_service",
-  "services/upload_extractor_lambda_handler",
-  "services/upload_extractor_lambda_trigger",
-  "services/user_link_cleanup_handler",
+  "services/upload_extractor_service",
+  "services/upload_extractor_lambda_trigger_service",
+  "services/user_link_cleanup_service",
   "services/whatsapp_session_service",
-  "services/worker_trigger",
+  "services/worker_trigger_service",
   "tooling/native_app_server",
   "tooling/notification_sandbox",
   "tooling/ai_billing_cli",
+  "tooling/teammates_admin",
   "tooling/seed_cli",
   "tooling/xtask",
   "tooling/xtask/crates/*",
@@ -379,6 +394,7 @@ infer = "0.19.0"
 indoc = "2"
 inquire = "0.7"
 insta = { version = "1.48.0", features = ["json"] }
+isocountry = "0.3.2"
 itertools = "0.14"
 jsonschema = { version = "0.58.6", default-features = false }
 jsonwebtoken = { git = "https://github.com/whutchinson98/jsonwebtoken", features = [
@@ -403,7 +419,7 @@ livekit-protocol = "0.7.2"
 log = "0.4.26"
 logos = "0.16"
 lol_html = "2.4.0"
-loro = "=1.17.1"
+loro = "=1.19.1"
 lru = "0.16"
 md-5 = "0.10.6"
 merge = "0.2.0"
@@ -566,7 +582,7 @@ wiremock = "0.6.5"
 zeroize = "1.8.2"
 zune-core = "0.5"
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
-# worker-build (see services/sync-service/wrangler.toml) refuses to build against
+# worker-build (see services/sync_service/wrangler.toml) refuses to build against
 # anything older than 0.2.123, so keep this floor above that.
 wasm-bindgen = "0.2.123"
 wasm-bindgen-futures = "0.4"

@@ -1,9 +1,12 @@
 import type { ParamsState } from '@core/component/ParamsProvider';
+import { createMethodRegistration } from '@core/orchestrator';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import type { ParentProps } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ContactBlockAdapter } from './ContactBlockAdapter';
+
+type GoTo = (params: Record<string, string>) => void;
 
 const entry = vi.hoisted(() => ({
   blockId: 'contact-1',
@@ -152,6 +155,44 @@ it('shows the message an in-place open hands it once when its link names it too'
   // link's search.
   entry.record = { commentId: 'message-1', seek: 'seek-1' };
   render(() => <ContactBlockAdapter comment_id="message-1" />);
+  expect(entry.navigate).toHaveBeenCalledExactlyOnceWith({
+    comment_id: 'message-1',
+  });
+});
+
+it('brings Overview back for a message a link asks for once the page is open', () => {
+  const [record, setRecord] = createStore({ commentId: '', seek: '' });
+  entry.record = record;
+  render(() => <ContactBlockAdapter />);
+  fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+  expect(screen.getByText('Showing files')).toBeTruthy();
+
+  setRecord({ commentId: 'message-1', seek: 'seek-1' });
+  expect(screen.getByText('Showing overview')).toBeTruthy();
+  expect(entry.navigate).toHaveBeenLastCalledWith({ comment_id: 'message-1' });
+});
+
+it('brings Overview back for a message handed to the open page', () => {
+  render(() => <ContactBlockAdapter />);
+  fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+  const [, methods] = vi.mocked(createMethodRegistration).mock.calls.at(-1)!;
+  const goTo = (methods as { goToLocationFromParams: GoTo })
+    .goToLocationFromParams;
+
+  goTo({ other: 'value' });
+  expect(screen.getByText('Showing files')).toBeTruthy();
+  expect(entry.navigate).toHaveBeenLastCalledWith({ other: 'value' });
+
+  goTo({ comment_id: 'message-2' });
+  expect(screen.getByText('Showing overview')).toBeTruthy();
+  expect(entry.navigate).toHaveBeenLastCalledWith({ comment_id: 'message-2' });
+});
+
+it('keeps the section Back restores when its URL still names a message', () => {
+  entry.state = { 'crm.recordSection:contact:contact-1': 'files' };
+  entry.record = { commentId: 'message-1', seek: 'seek-1' };
+  render(() => <ContactBlockAdapter />);
+  expect(screen.getByText('Showing files')).toBeTruthy();
   expect(entry.navigate).toHaveBeenCalledExactlyOnceWith({
     comment_id: 'message-1',
   });

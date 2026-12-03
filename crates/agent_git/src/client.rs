@@ -7,8 +7,13 @@ use macro_user_id::user_id::MacroUserIdStr;
 use reqwest::StatusCode;
 use uuid::Uuid;
 
-use crate::api::{CreateRepoRequest, CreatedRepoResponse, EnsureRepoRequest, SetVoiceRequest};
+use crate::api::{
+    AgentsResponse, CreateRepoRequest, CreatedRepoResponse, EnsureRepoRequest, SetProfileRequest,
+    SetVoiceRequest,
+};
+use crate::domain::migrations::{IndexedMigration, MigrationNumber};
 use crate::domain::models::RepoToken;
+use crate::domain::profile::ProfileChange;
 use crate::domain::template::PersonaSeed;
 use crate::domain::voice::VoiceConfig;
 
@@ -186,6 +191,36 @@ impl AgentGitClient {
         Ok(())
     }
 
+    /// Commit a rename or job description change to the agent's repo; `false`
+    /// when the agent has no repo yet, so the seed it is created from must
+    /// carry the change. The caller authorized `team_id`.
+    #[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref()), %team_id), err)]
+    pub async fn set_profile(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+        team_id: Uuid,
+        change: ProfileChange,
+    ) -> Result<bool, AgentGitClientError> {
+        let response = self
+            .http
+            .put(format!(
+                "{}/internal/repos/{}/profile",
+                self.base_url,
+                urlencoding::encode(agent_user_id.as_ref())
+            ))
+            .headers(self.headers())
+            .header(INTERNAL_API_KEY_HEADER, &self.internal_api_key)
+            .json(&SetProfileRequest { team_id, change })
+            .send()
+            .await?;
+
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(false);
+        }
+        Self::checked(response).await?;
+        Ok(true)
+    }
+
     fn voice_url(&self, agent_user_id: &MacroUserIdStr<'_>) -> String {
         format!(
             "{}/internal/repos/{}/voice",
@@ -214,5 +249,63 @@ impl AgentGitClient {
 
         Self::checked(response).await?;
         Ok(())
+    }
+
+    /// Any non-success status as [`AgentGitClientError::Status`], with its
+    /// text (the migration routes' 409 is not a team mismatch).
+    async fn succeeded(
+        response: reqwest::Response,
+    ) -> Result<reqwest::Response, AgentGitClientError> {
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        Err(AgentGitClientError::Status {
+            status,
+            body: response.text().await?,
+        })
+    }
+
+    async fn internal_get<Answer: serde::de::DeserializeOwned>(
+        &self,
+        path: String,
+    ) -> Result<Answer, AgentGitClientError> {
+        let response = self
+            .http
+            .get(format!("{}{path}", self.base_url))
+            .headers(self.headers())
+            .header(INTERNAL_API_KEY_HEADER, &self.internal_api_key)
+            .send()
+            .await?;
+        Ok(Self::succeeded(response).await?.json().await?)
+    }
+
+    /// One brain's answers to brain migrations.
+    #[tracing::instrument(skip_all, fields(agent_user_id = %agent_credentials::telemetry_id(agent_user_id.as_ref())), err)]
+    pub async fn migrations(
+        &self,
+        agent_user_id: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<IndexedMigration>, AgentGitClientError> {
+        self.internal_get(format!(
+            "/internal/repos/{}/migrations",
+            urlencoding::encode(agent_user_id.as_ref())
+        ))
+        .await
+    }
+
+    /// Up to `limit` agents that haven't answered migration `number`.
+    #[tracing::instrument(skip_all, fields(migration = number.get()), err)]
+    pub async fn unanswered_migration(
+        &self,
+        number: MigrationNumber,
+        limit: u32,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AgentGitClientError> {
+        let answer: AgentsResponse = self
+            .internal_get(format!(
+                "/internal/brain-migrations/{}/unanswered?limit={limit}",
+                number.get()
+            ))
+            .await?;
+        Ok(answer.agents)
     }
 }

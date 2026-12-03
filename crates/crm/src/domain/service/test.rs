@@ -23,6 +23,7 @@ use std::sync::{Arc, Mutex};
 struct StubRepo {
     privacy_changes: Arc<Mutex<Vec<(uuid::Uuid, String, EmailPrivacyChange)>>>,
     contact_calls: Arc<Mutex<Vec<ContactListCall>>>,
+    company_searches: Arc<Mutex<Vec<Option<String>>>>,
     association_calls: Arc<Mutex<Vec<Option<(uuid::Uuid, bool)>>>>,
     association: Option<crate::domain::association::CrmRecordAssociation>,
     created_contact_emails: Arc<Mutex<Vec<String>>>,
@@ -195,17 +196,19 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
-    async fn create_company_for_team(
+    async fn create_company_for_team_with_id(
         &self,
         _team_id: &uuid::Uuid,
         _domain: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
+        _id: Option<uuid::Uuid>,
+        _import: Option<crate::domain::import_requests::ImportMark>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
 
-    async fn create_contact_for_company(
+    async fn create_contact_for_company_with_id(
         &self,
         _team_id: &uuid::Uuid,
         _company_id: &uuid::Uuid,
@@ -213,12 +216,47 @@ impl CompaniesRepository for StubRepo {
         _name: &str,
         _now: DateTime<Utc>,
         _include_hidden: bool,
+        _id: Option<uuid::Uuid>,
+        _import: Option<crate::domain::import_requests::ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         self.created_contact_emails
             .lock()
             .unwrap()
             .push(format!("{email:?}"));
         Err(CrmError::CompanyNotFoundForTeam)
+    }
+
+    async fn reserve_import_request(
+        &self,
+        _request: &crate::domain::import_requests::ImportRequest,
+        _kind: crate::domain::import_requests::ImportRecordKind,
+    ) -> Result<crate::domain::import_requests::ImportReceipt, CrmError> {
+        unimplemented!()
+    }
+
+    async fn read_import_request(
+        &self,
+        _request: &crate::domain::import_requests::ImportRequest,
+        _kind: crate::domain::import_requests::ImportRecordKind,
+    ) -> Result<Option<crate::domain::import_requests::ImportReceipt>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn complete_import_request(
+        &self,
+        _request: &crate::domain::import_requests::ImportRequest,
+        _member: Option<&str>,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn import_record_now(
+        &self,
+        _team_id: &uuid::Uuid,
+        _kind: crate::domain::import_requests::ImportRecordKind,
+        _record_id: &uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, CrmError> {
+        unimplemented!()
     }
 
     async fn populate_unfiled_contact(
@@ -235,22 +273,26 @@ impl CompaniesRepository for StubRepo {
         unimplemented!()
     }
 
-    async fn create_contact_for_team(
+    async fn create_contact_for_team_with_id(
         &self,
         _team_id: &uuid::Uuid,
         _email: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
+        _id: Option<uuid::Uuid>,
+        _import: Option<crate::domain::import_requests::ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
 
-    async fn create_contact_for_email_domain(
+    async fn create_contact_for_email_domain_with_id(
         &self,
         _team_id: &uuid::Uuid,
         _email: &str,
         _name: &str,
         _now: DateTime<Utc>,
+        _id: Option<uuid::Uuid>,
+        _import: Option<crate::domain::import_requests::ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -419,11 +461,16 @@ impl CompaniesRepository for StubRepo {
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
         _hidden: Option<bool>,
+        search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,
         _limit: i64,
     ) -> Result<Vec<CrmCompanyForSoup>, CrmError> {
-        unimplemented!()
+        self.company_searches
+            .lock()
+            .unwrap()
+            .push(search.map(str::to_owned));
+        Ok(vec![])
     }
 
     async fn list_contacts_for_company(
@@ -1375,5 +1422,54 @@ async fn contact_detail_reads_with_the_receipts_team_and_hidden_scope() {
             .lock()
             .unwrap(),
         vec![(team_id, contact_id, false), (team_id, contact_id, true)]
+    );
+}
+
+#[tokio::test]
+async fn company_search_matches_a_website_address_by_its_host() {
+    let service = service();
+    let team_id = uuid::Uuid::from_u128(42);
+    let access = bot_receipt(team_id, BotReceiptScope::Team { team_id }, TeamRole::Member);
+    let cases = [
+        (
+            Some("HTTPS://www.Acme.example/pricing?ref=ad#plans"),
+            Some("Acme.example"),
+        ),
+        (Some("http://acme.example"), Some("acme.example")),
+        (Some(" WWW.acme.example "), Some("acme.example")),
+        (Some("acme.example/about"), Some("acme.example")),
+        (Some("acme.example?ref=ad"), Some("acme.example")),
+        (Some("Acme / Partners"), Some("Acme / Partners")),
+        (Some("Who?"), Some("Who?")),
+        (Some("  acme  "), Some("acme")),
+        (Some("https://"), None),
+        (Some("   "), None),
+        (None, None),
+    ];
+    for (typed, _) in cases {
+        service
+            .list_companies_for_soup(
+                &access,
+                "bot-viewer",
+                &[],
+                None,
+                typed,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                20,
+            )
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        *service
+            .companies_repository
+            .company_searches
+            .lock()
+            .unwrap(),
+        cases
+            .iter()
+            .map(|(_, matched)| matched.map(str::to_owned))
+            .collect::<Vec<_>>()
     );
 }

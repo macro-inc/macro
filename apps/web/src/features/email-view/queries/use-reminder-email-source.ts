@@ -14,7 +14,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { type EmailEntity, isEmailEntity } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useEmailReminderCollection } from '@queries/reminders/email-collection';
-import { useSoupAstItemsQuery } from '@queries/soup/items';
+import { useSoupItemsQuery } from '@queries/soup/items';
 import type { ListEmailRemindersParams } from '@service-storage/generated/schemas/listEmailRemindersParams';
 import {
   createComputed,
@@ -31,7 +31,7 @@ import {
   advanceEmptyPages,
   EMPTY_PAGES_LOAD_MORE_LABEL,
 } from './advance-empty-pages';
-import { buildEmailQuery } from './email-query';
+import { buildEmailSoupInput } from './email-query';
 import type {
   EmailDataSource,
   EmailDataSourceInput,
@@ -83,9 +83,9 @@ export function useReminderEmailSource(
   );
   const hydration = indexArray(pages, (page) => {
     const ids = () => page().items.map((item) => item.threadId);
-    return useSoupAstItemsQuery(
+    return useSoupItemsQuery(
       () =>
-        buildEmailQuery(
+        buildEmailSoupInput(
           {
             tab: 'reminders',
             inboxIds: state.inboxIds,
@@ -103,7 +103,7 @@ export function useReminderEmailSource(
   );
   const [disposed, setDisposed] = createSignal(false);
   onCleanup(() => setDisposed(true));
-  const usable = (query: ReturnType<typeof useSoupAstItemsQuery>) =>
+  const usable = (query: ReturnType<typeof useSoupItemsQuery>) =>
     queryReadyGate(query) && !query.isPlaceholderData;
   const pending = () =>
     hydration().some(

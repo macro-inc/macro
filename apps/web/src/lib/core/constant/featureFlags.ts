@@ -531,10 +531,29 @@ export const enableTimeTracking = defineFlag({
   default: onInDev,
 });
 
+/**
+ * The Attio CRM import: its row in the CRM import dialog and its import
+ * action. Off everywhere, dev included, until the REST reader is proved
+ * against a real Attio workspace; PostHog decides. The rollout gates the
+ * catalog row here and the importer, which refuses `ImportFromAttio` under the
+ * same key; the connectors endpoint's `importAvailable` reports only whether
+ * the user's connection can be imported from, whatever the flag.
+ */
+export const enableAttioImport = defineFlag({
+  key: 'enable-attio-import',
+  env: 'ENABLE_ATTIO_IMPORT',
+});
+
 /** Task-composer template selection, authoring, and saved-draft recovery. */
 export const enableTaskTemplates = defineFlag({
   key: 'enable-task-templates',
   env: 'ENABLE_TASK_TEMPLATES',
+  default: onInDev,
+});
+
+export const enableProjectTemplates = defineFlag({
+  key: 'enable-project-templates',
+  env: 'ENABLE_PROJECT_TEMPLATES',
   default: onInDev,
 });
 
@@ -572,6 +591,17 @@ export const enableMicrosoftSignup = defineFlag({
 
 export const enableSoupGroupBy = defineFlag({
   key: 'enable-soup-group-by',
+  default: onInDev,
+});
+
+/**
+ * Typed search in the Search view: operators in its field with their
+ * suggestions and tips, and the phone's operator pills. Off, the Search view
+ * filters from its filter row and phone Search by its category pills.
+ */
+export const enableSearchOperators = defineFlag({
+  key: 'enable-search-operators',
+  env: 'ENABLE_SEARCH_OPERATORS',
   default: onInDev,
 });
 
@@ -694,6 +724,18 @@ export const enableCalendarInvitationForward = defineFlag({
 export const enableCalendarAddSharedEvent = defineFlag({
   key: 'enable-calendar-add-shared-event',
   env: 'ENABLE_CALENDAR_ADD_SHARED_EVENT',
+  default: onInDev,
+});
+
+// A person's default time zone: the Time zone row in Settings › Calendar,
+// the prompt when the device's zone differs, filling an unknown zone from the
+// device once, and new events, routines and reminders defaulting to it. Off
+// keeps every zone on the device's, as before; the server reads a stored zone
+// either way, and nothing stores one while this is off. PostHog-gated with a
+// dev-mode default; override with VITE_ENABLE_CALENDAR_TIME_ZONE_SETTING.
+export const enableCalendarTimeZoneSetting = defineFlag({
+  key: 'enable-calendar-time-zone-setting',
+  env: 'ENABLE_CALENDAR_TIME_ZONE_SETTING',
   default: onInDev,
 });
 
@@ -938,6 +980,15 @@ export const enableEmailLabeledTrigger = defineFlag({
   default: onInDev,
 });
 
+// The "Task is due" and "Task starts" routine triggers. The server checks the
+// same key per routine owner, on save and before each run, and turns it on in
+// development while PostHog has no such flag; so does this default.
+export const enableTaskDateTriggers = defineFlag({
+  key: 'enable-task-date-triggers',
+  env: 'ENABLE_TASK_DATE_TRIGGERS',
+  default: onInDev,
+});
+
 // The Recent view: the touched-by-me feed (everything the viewer mutated,
 // newest own-touch first). Gates the view (the route redirects to the inbox
 // when off) and its sidebar entry. PostHog-gated with a dev-mode default;
@@ -1014,6 +1065,18 @@ export const enableWhatsappLinked = defineFlag({
 });
 
 /**
+ * Asks iOS app users for an App Store rating after a successful action
+ * (`lib/core/mobile/appReview.ts`). Off in dev too, until PostHog turns it
+ * on: Apple shows the prompt at most three times a year, so an ask spent on
+ * a development build is one a real moment can't use. Override locally with
+ * VITE_ENABLE_IOS_APP_REVIEW_PROMPT=true.
+ */
+export const enableIosAppReviewPrompt = defineFlag({
+  key: 'enable-ios-app-review-prompt',
+  env: 'ENABLE_IOS_APP_REVIEW_PROMPT',
+});
+
+/**
  * Passwords v1: the `/passwords` route and its rail and dock entries (which
  * also need a team). The backend evaluates the same key. On only for local
  * stacks; hosted dev and production follow the remote PostHog flag. Override
@@ -1023,4 +1086,26 @@ export const enablePasswords = defineFlag({
   key: 'enable-passwords-v1',
   env: 'ENABLE_PASSWORDS',
   default: LOCAL_ONLY || undefined,
+});
+
+/**
+ * The reviewed Asana import (`ImportFromAsana`), still being rolled out. Off
+ * everywhere, dev included, until PostHog turns it on: the backend gates the
+ * same key (`ImportSource::rollout_flag`). While it is off the Tasks import
+ * card keeps handing Asana to the agent.
+ */
+export const enableAsanaImport = defineFlag({
+  key: 'enable-asana-import',
+  env: 'ENABLE_ASANA_IMPORT',
+});
+
+/**
+ * The ClickUp import: its row in the tasks import dialog. The backend refuses
+ * ImportFromClickup with the same key off. Off everywhere, dev included,
+ * until a real ClickUp workspace has been imported; follows PostHog. Override
+ * locally with VITE_ENABLE_CLICKUP_IMPORT=true.
+ */
+export const enableClickupImport = defineFlag({
+  key: 'enable-clickup-import',
+  env: 'ENABLE_CLICKUP_IMPORT',
 });

@@ -45,6 +45,7 @@ mod linux_notification;
 mod logging;
 #[cfg(target_os = "macos")]
 mod macos_notification_permission;
+mod notification_activation;
 #[cfg(feature = "cef")]
 pub mod screen_capture;
 mod share_target;
@@ -55,6 +56,8 @@ mod test;
 mod whatsapp_passkey;
 #[cfg(desktop)]
 mod window_state;
+#[cfg(target_os = "windows")]
+mod windows_notification;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AppEnvironment {
@@ -218,6 +221,10 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
 
     registry.init();
 
+    // Before the single-instance plugin hands this launch to a running Macro.
+    #[cfg(target_os = "windows")]
+    windows_notification::allow_activated_instance_to_take_foreground();
+
     // UIKit must be queried on the main thread, and `run()` is called straight
     // from `main()` (`ffi::start_app()` on iOS), so this is it. The idiom never
     // changes at runtime, so a one-shot snapshot is enough.
@@ -298,6 +305,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
     #[cfg(target_os = "ios")]
     {
         builder = builder
+            .plugin(tauri_plugin_app_review::init())
             .plugin(tauri_plugin_auth::init())
             .plugin(tauri_plugin_virtual_keyboard::init())
             .plugin(tauri_plugin_edit_menu::init())
@@ -438,6 +446,8 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             macos_notification_permission::request_macos_notification_permission,
             #[cfg(target_os = "macos")]
             macos_notification_permission::send_macos_notification,
+            #[cfg(target_os = "windows")]
+            windows_notification::send_windows_notification,
             #[cfg(feature = "cef")]
             screen_capture::list_screen_capture_sources,
             #[cfg(feature = "cef")]
@@ -463,6 +473,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             graphql_cache_plugin::commands::graphql_cache_contact_snapshot,
             graphql_cache_plugin::commands::graphql_cache_contact_reconcile,
             graphql_cache_plugin::commands::graphql_cache_entity_filter,
+            graphql_cache_plugin::commands::graphql_cache_entity_filter_rows,
             graphql_cache_plugin::commands::graphql_cache_entity_filter_resume,
             graphql_cache_plugin::commands::graphql_cache_calendar_range,
             graphql_cache_plugin::commands::graphql_cache_calendar_commit,
@@ -484,6 +495,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             graphql_cache_plugin::commands::graphql_cache_sync_start,
             graphql_cache_plugin::commands::graphql_cache_sync_stop,
             graphql_cache_plugin::commands::graphql_cache_sync_fence,
+            graphql_cache_plugin::commands::graphql_cache_sync_lanes,
             macro_bundle_updater_plugin::inbound::plugin::grant_bundle_update,
             macro_bundle_updater_plugin::inbound::plugin::perform_update,
             macro_bundle_updater_plugin::inbound::plugin::ack_bundle_update_reload,
@@ -636,6 +648,13 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
                 state.stop_sync();
             }
         }
+        // A window coming to the front checks for a native update the
+        // six-hourly timer may have missed while the computer slept.
+        #[cfg(desktop)]
+        RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(true),
+            ..
+        } => desktop_update::on_focus(app_handle),
         #[cfg(desktop)]
         RunEvent::ExitRequested { api, .. } => {
             window_state::save(app_handle);
@@ -789,8 +808,13 @@ fn emit_navigate_for_deep_link(url: Url, handle: &AppHandle) -> Result<(), Repor
     };
     // we send a navigate event instead of calling navigate directly
     // because navigate performs a full browser navigation
+    handle.emit("navigate", payload)?;
 
-    Ok(handle.emit("navigate", payload)?)
+    // A clicked desktop notification, which the Windows smoke check looks for.
+    if let Some(notification_id) = notification_activation::notification_id(&macro_scheme.0) {
+        tracing::info!(%notification_id, "Opening notification");
+    }
+    Ok(())
 }
 
 fn deliver_deep_link(url: Url, handle: &AppHandle) {

@@ -24,6 +24,7 @@ use connectors::inbound::dto::{
     AddServerRequest, CatalogAppResponse, CatalogPageResponse, ConnectStepResponse, ConnectorKind,
     ConnectorResponse, ConnectorStatus, ConnectorTarget, UpdateConnectorRequest,
 };
+use database_syncs::inbound::axum_router::{self as database_syncs_api, ListDatabaseSyncsResponse};
 use image_generation::inbound::axum_router::{self as image_generation_api};
 use import::inbound::axum_router::{self as import_api, RunImportRequest};
 use memory::inbound::axum_router::{
@@ -89,6 +90,7 @@ use utoipa::OpenApi;
             stream_stop::stop_chat_stream,
             structured_completion::structured_completion,
             decisions::decide,
+            decisions::decide_in_batches,
             confirmed_actions::send_confirmed_email,
             confirmed_actions::create_confirmed_calendar_event,
             image_generation_api::generate_image_handler,
@@ -109,6 +111,11 @@ use utoipa::OpenApi;
             import_api::workspace_report_handler,
             import_api::cancel_workspace_handler,
             import_api::cancel_notion_handler,
+            database_syncs_api::sources_handler,
+            database_syncs_api::create_sync_handler,
+            database_syncs_api::list_syncs_handler,
+            database_syncs_api::sync_now_handler,
+            database_syncs_api::delete_sync_handler,
             import_api::ledger::list_entities_handler,
             import_api::ledger::track_entity_handler,
             import_api::ledger::decline_entity_handler,
@@ -126,6 +133,12 @@ use utoipa::OpenApi;
             connectors_api::complete_connect,
             connectors_api::update_connector,
             connectors_api::remove_connector,
+            connectors::inbound::managed::list_managed_connectors,
+            connectors::inbound::managed::add_managed_server,
+            connectors::inbound::managed::start_managed_connect,
+            connectors::inbound::managed::complete_managed_connect,
+            connectors::inbound::managed::update_managed_connector,
+            connectors::inbound::managed::remove_managed_connector,
             connectors_callbacks::oauth_callback,
             connectors_callbacks::client_metadata
         ),
@@ -205,6 +218,8 @@ use utoipa::OpenApi;
                 StructuredCompletionError,
                 jev::domain::DecisionRequest,
                 jev::domain::DecisionResponse,
+                jev::domain::BatchDecisionRequest,
+                jev::domain::BatchDecisionResponse,
                 decisions::DecisionErrorBody,
                 image_generation_api::GenerateImageRequest,
                 image_generation_api::GenerateImageResponse,
@@ -241,6 +256,21 @@ use utoipa::OpenApi;
                 activity::inbound::axum_router::ActivityErrorBody,
 
                 // Import pipeline
+                ListDatabaseSyncsResponse,
+                database_syncs::domain::models::AvailableSources,
+                database_syncs::domain::models::DatabaseSync,
+                database_syncs::domain::models::DetachReason,
+                database_syncs::domain::models::DetachedColumn,
+                database_syncs::domain::models::GranolaAvailability,
+                database_syncs::domain::models::GranolaField,
+                database_syncs::domain::models::NewSync,
+                database_syncs::domain::models::NotionAvailability,
+                database_syncs::domain::models::NotionDataSourceSummary,
+                database_syncs::domain::models::SyncFailure,
+                database_syncs::domain::models::SyncField,
+                database_syncs::domain::models::SyncSource,
+                database_syncs::domain::models::SyncStatus,
+                database_syncs::domain::models::SyncedColumn,
                 import::domain::models::ImportState,
                 import::domain::models::ImportEntity,
                 import::domain::models::ImportRun,

@@ -28,6 +28,9 @@ export const binaryDocumentKeys = createQueryKeys('binaryDocument', {
   document: (documentId: string) => ({
     queryKey: [documentId],
   }),
+  prefetchedFile: (documentId: string) => ({
+    queryKey: [documentId],
+  }),
 });
 
 export const snippetRawKeys = createQueryKeys('snippetRaw', {

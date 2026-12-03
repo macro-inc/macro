@@ -18,6 +18,17 @@
   text-wrap: wrap;
 }
 
+.homepage-founder-letter-body a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.homepage-founder-letter-body a:hover {
+  color: var(--color-ink);
+}
+
 .homepage-founder-letter-signature {
   display: flex;
   align-items: center;

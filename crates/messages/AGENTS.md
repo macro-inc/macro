@@ -87,6 +87,10 @@ channel message tools change a message as their bot only when
 
 ## Gotchas
 
+- A new `ThreadAnchor` kind also needs a migration that admits its `type` in
+  `comms_message_threads_anchor_check` (a `NOT VALID` add, then a `VALIDATE`),
+  and a round-trip test in `outbound/pg_message_repo/test.rs`: the service
+  tests run on an in-memory repository and never meet the constraint.
 - `outbound/record_merge::merge_discussions_in` moves a merged CRM record's
   messages and thread rows in one statement: the thread's key to its root
   is not deferrable and is checked at the statement's end.

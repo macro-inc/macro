@@ -398,6 +398,45 @@ export function buildStartDateDefaultProperty(): Property {
   });
 }
 
+/** Definition stubs for the CRM records a task or project links to. */
+const CRM_RECORD_DEFAULT_PROPERTY_DEFS = [
+  {
+    id: SYSTEM_PROPERTY_IDS.COMPANIES,
+    displayName: 'Companies',
+    specificEntityType: 'COMPANY',
+  },
+  {
+    id: SYSTEM_PROPERTY_IDS.CONTACTS,
+    displayName: 'Contacts',
+    specificEntityType: 'CONTACT',
+  },
+] as const;
+
+/**
+ * Placeholders for the Companies and Contacts of a task or project, which it
+ * only carries once it is linked to a CRM record. Lets the standard rows and
+ * pickers show and set them; setting a value upserts the real row.
+ */
+export function buildCrmRecordDefaultProperties(): Property[] {
+  return CRM_RECORD_DEFAULT_PROPERTY_DEFS.map((def) =>
+    soupPropertyToProperty({
+      id: `pending:${def.id}`,
+      definition: {
+        id: def.id,
+        display_name: def.displayName,
+        data_type: 'ENTITY',
+        is_metadata: false,
+        is_multi_select: true,
+        is_system: true,
+        owner: { scope: 'system' },
+        specific_entity_type: def.specificEntityType,
+        created_at: EPOCH_ZERO.toISOString(),
+        updated_at: EPOCH_ZERO.toISOString(),
+      },
+    })
+  );
+}
+
 /**
  * A task's key properties with Project before Assignees, using the Project
  * placeholder when the task isn't in a project.

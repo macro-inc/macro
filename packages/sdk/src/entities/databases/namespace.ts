@@ -1,3 +1,4 @@
+import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { type CreateDatabaseOptions, Database } from './database';
 import {
@@ -6,6 +7,12 @@ import {
   queryDatabases,
 } from './query';
 import { SavedQuery, type SaveQueryOptions } from './saved-query';
+import {
+  type DatabaseSync,
+  type DatabaseSyncSource,
+  type DatabaseSyncSources,
+  NotionDataSource,
+} from './sync';
 
 /**
  * Macro databases: named collections of tables, owned and shared as one
@@ -46,7 +53,7 @@ import { SavedQuery, type SaveQueryOptions } from './saved-query';
  * | Values | Column type |
  * | --- | --- |
  * | a person: host, owner, assignee, attendee, author | person column, `entity(USER)` |
- * | a Macro document, task, company, call, channel or project | `entity(DOCUMENT)`, `entity(TASK)`, `entity(COMPANY)`, `entity(CALL_RECORD)`, `entity(CHANNEL)`, `entity(PROJECT)` |
+ * | a Macro document, task, project, company, call, channel or folder | `entity(DOCUMENT)`, `entity(TASK)`, `entity(INITIATIVE)`, `entity(COMPANY)`, `entity(CALL_RECORD)`, `entity(CHANNEL)`, `entity(PROJECT)` |
  * | a row of another table in the database | relation |
  * | a status, stage or category | select; `select[]` or tag for several |
  * | money, counts, scores | number |
@@ -129,5 +136,50 @@ export class DatabaseNamespace {
    */
   list(): Promise<Database[]> {
     return Database.list(this.client);
+  }
+
+  /**
+   * Sources the caller can sync from. They are Granola, and the Notion data
+   * sources the caller's connection can read.
+   *
+   * Granola counts only when connected. Pass one to
+   * {@link createSynced} or {@link Database.addSync}.
+   *
+   * @readonly
+   * @openworld
+   */
+  async syncSources(): Promise<DatabaseSyncSources> {
+    const { granola, notion } = unwrap(
+      await this.client.cognition.listDatabaseSyncSources(),
+    );
+    return {
+      granola,
+      notion: {
+        connected: notion.connected,
+        dataSources: notion.dataSources.map((dataSource) =>
+          NotionDataSource.from(dataSource),
+        ),
+      },
+    };
+  }
+
+  /**
+   * Create a database synced with `source`. The new database keeps its
+   * starter table, and the synced table is added beside it; the first sync
+   * runs at once.
+   *
+   * The database is named after the source, and rows are upserted from it on
+   * a schedule, acting as the caller. The sync's `database` is the new
+   * database.
+   *
+   * Failed requests repeat with the same ids, so no duplicate is made. If it
+   * still fails, the database stays: check its `syncs()`, then `addSync`.
+   *
+   * @write
+   * @openworld
+   * @mcp-exclude Takes a source handle built from a listing record, which an MCP call can't reference.
+   */
+  createSynced(source: DatabaseSyncSource): Promise<DatabaseSync> {
+    return Database.createSynced(this.client, source);
   }
 }

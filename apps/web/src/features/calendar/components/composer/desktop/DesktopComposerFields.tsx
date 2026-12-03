@@ -14,7 +14,11 @@ import { match } from 'ts-pattern';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { composerGuestName } from '../../../core/composer-guests';
 import { whenSummary } from '../../../core/when-summary';
-import { withComposerTimeZone } from '../../../primitives/composer-time-zone';
+import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
+import {
+  namedTimeZoneLabel,
+  withComposerTimeZone,
+} from '../../../primitives/composer-time-zone';
 import { DEFAULT_CALENDAR_SOURCE } from '../../../types';
 import { formatReminderOffset } from '../../../utils/event-reminders';
 import { CalendarSwatch } from '../../CalendarSwatch';
@@ -74,6 +78,7 @@ export function DesktopComposerFields(props: {
   children?: JSX.Element;
 }) {
   const model = useCalendarComposer();
+  const namesPlace = useCalendarTimeZoneSettingFlag();
   const controller = model.controller;
   const [openGroups, setOpenGroups] = createStore<
     Record<ComposerGroup, boolean>
@@ -96,15 +101,16 @@ export function DesktopComposerFields(props: {
         : undefined;
     const instant =
       zonedTime?.kind === 'timed' ? new Date(zonedTime.startsAt) : undefined;
+    const short = instant
+      ? new Intl.DateTimeFormat(formatLocale(), {
+          timeZone: model.timeZone(),
+          timeZoneName: 'short',
+        })
+          .formatToParts(instant)
+          .find((part) => part.type === 'timeZoneName')?.value
+      : undefined;
     return desktopSummaryDetails(
-      instant
-        ? new Intl.DateTimeFormat(formatLocale(), {
-            timeZone: model.timeZone(),
-            timeZoneName: 'short',
-          })
-            .formatToParts(instant)
-            .find((part) => part.type === 'timeZoneName')?.value
-        : undefined,
+      short && namedTimeZoneLabel(short, model.timeZone(), namesPlace()),
       controller.selectedRecurrenceOption().label.toLowerCase()
     );
   };

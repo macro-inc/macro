@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_run SET review_id = $3\n            WHERE user_id = $1 AND source = $2 AND review_id IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ff93fb466dadd735abd05975941c7ec4ceb89d082ecdc352f1bb0b9f935b854"
+}

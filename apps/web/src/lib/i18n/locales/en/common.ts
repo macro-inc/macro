@@ -42,6 +42,9 @@ export default {
   notNow: 'Not now',
   maybeLater: 'Maybe later',
   retry: 'Retry',
+  loadErrorTitle: 'Unable to load this view',
+  loadErrorOffline: 'Check your internet connection and try again.',
+  loadErrorFailed: 'Something went wrong while loading. Try again.',
   pleaseTryAgain: 'Please try again',
   loading: 'Loading…',
   loadingConversation: 'Loading conversation',
@@ -68,4 +71,6 @@ export default {
   endDate: 'End date',
   editStartDate: 'Edit {{subject}} start date',
   editEndDate: 'Edit {{subject}} end date',
+  previewNotReady: 'The preview isn’t ready yet',
+  tryAgain: 'Try again',
 };

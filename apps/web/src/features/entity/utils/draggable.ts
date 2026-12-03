@@ -67,7 +67,7 @@ export function createEntityDraggable(options: {
     element.addEventListener('pointerdown', onPress, true);
     element.addEventListener('mousedown', onPress, true);
     createEffect(() => {
-      // A live transport fallback must restore eager legacy behavior.
+      // A list that stops deferring (a search) registers at once.
       if (!options.deferUntilInteraction?.()) untrack(initialize);
     });
     onCleanup(() => {

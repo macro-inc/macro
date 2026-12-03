@@ -27,7 +27,7 @@ use cache_core::link_patch::{OptimisticLinkPatch, QueryRevalidation};
 use cache_core::meta::Schema;
 use cache_core::query_inspection::{CachedQueryInstance, CachedQueryVariant};
 use cache_core::search::{SearchPage, SearchRequest};
-use cache_core::sync::SyncStartArgs;
+use cache_core::sync::{SyncLaneState, SyncStartArgs};
 use cache_core::{
     engine::HydrationScope,
     people::{
@@ -688,6 +688,28 @@ pub async fn graphql_cache_entity_filter(
     request_id: Option<String>,
 ) -> Result<EntityFilterResult, String> {
     // Releasing a live view frees its slot, so it is never abandoned.
+    let releases = request.live_query.as_ref().is_some_and(|live| live.release);
+    reading_handle(&state, request_id.filter(|_| !releases))?
+        .entity_filter(request)
+        .await
+}
+
+/// [`graphql_cache_entity_filter`] for pages that may name a live-view row
+/// shape (`liveQuery.row`). A separate command, so a page on a binary
+/// without row shapes finds it missing and asks for selected records.
+#[tauri::command]
+#[tracing::instrument(
+    name = "graphql_cache.native.entity_filter",
+    skip_all,
+    fields(graphql_cache.ipc.command = "entity_filter_rows", graphql_cache.live_query.row = request.live_query.as_ref().and_then(|live| live.row).map(soup_filter_cache_adapter::live_query::LiveRowName::as_str), upstream.trace_id = upstream_trace_id(traceparent.as_deref())),
+    err
+)]
+pub async fn graphql_cache_entity_filter_rows(
+    state: State<'_, CacheState>,
+    request: EntityFilterRequest,
+    traceparent: Option<String>,
+    request_id: Option<String>,
+) -> Result<EntityFilterResult, String> {
     let releases = request.live_query.as_ref().is_some_and(|live| live.release);
     reading_handle(&state, request_id.filter(|_| !releases))?
         .entity_filter(request)
@@ -1439,4 +1461,14 @@ pub async fn graphql_cache_sync_fence(
 ) -> Result<(), String> {
     engine_handle(&state)?.sync_fence(keys).await;
     Ok(())
+}
+
+/// Saved state of every streamed sync lane that has run against this
+/// database, for the app's sync debug view. Only reads, between a run's
+/// frames (`EngineHandle::sync_lane_states`).
+#[tauri::command]
+pub async fn graphql_cache_sync_lanes(
+    state: State<'_, CacheState>,
+) -> Result<Vec<SyncLaneState>, String> {
+    engine_handle(&state)?.sync_lane_states().await
 }

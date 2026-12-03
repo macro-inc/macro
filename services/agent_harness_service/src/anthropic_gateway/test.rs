@@ -442,6 +442,47 @@ async fn count_tokens_is_forwarded_without_recording_usage() {
     assert!(usage.0.lock().unwrap().is_empty());
 }
 
+/// A wake sends its trace context with each model request, so the
+/// gateway's span joins the wake's trace; the header goes no further.
+#[tokio::test]
+async fn a_request_with_trace_context_is_spanned_in_that_trace_and_not_forwarded() {
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let crate::test_spans::ExportedSpans { exporter, provider } =
+        crate::test_spans::exported_spans();
+    let (upstream_url, seen) = fake_anthropic().await;
+    let (app, _session, _usage) = gateway(&upstream_url).await;
+
+    let response = app
+        .oneshot(
+            HttpRequest::post("/anthropic/v1/messages/count_tokens")
+                .header("authorization", "Bearer session-secret")
+                .header(
+                    "traceparent",
+                    "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+                )
+                .body(Body::from(r#"{"model":"claude-opus-5-5","messages":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(seen.lock().unwrap()[0].headers.get("traceparent").is_none());
+    provider.force_flush().unwrap();
+    // Other tests' spans land in this exporter too: this one is found by its trace.
+    let spans = exporter.get_finished_spans().unwrap();
+    let span = spans
+        .iter()
+        .find(|span| {
+            span.name == "anthropic_gateway.count_tokens"
+                && span.span_context.trace_id().to_string() == "4bf92f3577b34da6a3ce929d0e0e4736"
+        })
+        .expect("the gateway's span is in the caller's trace");
+    assert_eq!(span.parent_span_id.to_string(), "00f067aa0ba902b7");
+}
+
 #[tokio::test]
 async fn a_model_off_the_allowlist_is_refused_before_anthropic_is_called() {
     let (upstream_url, seen) = fake_anthropic().await;
@@ -546,9 +587,109 @@ mod brain_route {
                 Ok((key == "mak_agent").then(|| BrainCaller {
                     user_id: MacroUserIdStr::parse_from_str(AGENT).unwrap().into_owned(),
                     team_id: TEAM,
+                    payer: MacroUserIdStr::parse_from_str(CREATOR)
+                        .unwrap()
+                        .into_owned(),
                 }))
             })
         }
+    }
+
+    /// Every stamp the gateway made.
+    #[derive(Default)]
+    struct Stamps(Mutex<Vec<teammate_billing::domain::models::WakeStamp>>);
+
+    impl crate::teammates::WakeStamper for Stamps {
+        fn stamp(
+            &self,
+            stamp: teammate_billing::domain::models::WakeStamp,
+        ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+            self.0.lock().unwrap().push(stamp);
+            Box::pin(async {})
+        }
+    }
+
+    /// The brain route on `authenticator`, stamping on `wakes`.
+    fn brains_with(
+        authenticator: Arc<dyn BrainAuthenticator>,
+        rollout: BrainRollout,
+        wakes: Arc<Stamps>,
+        tasks: &tokio_util::task::TaskTracker,
+    ) -> AnthropicBrains {
+        AnthropicBrains {
+            authenticator,
+            rollout,
+            wakes,
+            tasks: tasks.clone(),
+            credit_pauses: Arc::new(crate::teammates::RecordedPauses::default()),
+        }
+    }
+
+    /// Refuses every payer: out of AI credits.
+    struct OutOfCredits;
+
+    impl AiAdmissionService for OutOfCredits {
+        fn admit<'a>(
+            &'a self,
+            _user: &'a MacroUserIdStr<'_>,
+            _feature: AiFeature,
+        ) -> ai_billing::AdmissionFuture<'a> {
+            Box::pin(async {
+                Err(AiAdmissionError::Denied(
+                    ai_billing::DenyReason::AllowanceExhausted,
+                ))
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn a_teammate_whose_payer_is_out_of_credits_is_paused_and_told_by_code() {
+        let (upstream_url, seen) = fake_anthropic().await;
+        let pauses = Arc::new(crate::teammates::RecordedPauses::default());
+        let state = GatewayState::new(
+            Arc::new(InMemoryAgentSessionRepo::new()),
+            FixedComputer(None),
+            Arc::new(OutOfCredits),
+            Arc::new(RecordingUsage::default()),
+            &upstream_url,
+            "upstream-key",
+        )
+        .unwrap()
+        .with_brains(AnthropicBrains {
+            credit_pauses: pauses.clone(),
+            ..brains_with(
+                Arc::new(OneAgent),
+                rollout_for_creator(true),
+                Arc::default(),
+                &tokio_util::task::TaskTracker::new(),
+            )
+        });
+        let response = router(state)
+            .oneshot(brain_request("mak_agent"))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+        let body: serde_json::Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap())
+                .unwrap();
+        assert_eq!(body["error"]["type"], "permission_error");
+        assert!(
+            body["error"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("out_of_ai_credits: ")
+        );
+        assert!(seen.lock().unwrap().is_empty());
+        assert_eq!(
+            *pauses.0.lock().unwrap(),
+            vec![(
+                AGENT.to_string(),
+                CREATOR.to_string(),
+                ai_billing::DenyReason::AllowanceExhausted
+            )]
+        );
     }
 
     /// Agent teammates on or off for [`CREATOR`], who invited [`AGENT`], and
@@ -601,7 +742,12 @@ mod brain_route {
         )
         .unwrap();
         if let Some(brains) = brains {
-            state = state.with_brains(brains, rollout);
+            state = state.with_brains(brains_with(
+                brains,
+                rollout,
+                Arc::default(),
+                &tokio_util::task::TaskTracker::new(),
+            ));
         }
         (router(state), usage)
     }
@@ -617,7 +763,7 @@ mod brain_route {
     }
 
     #[tokio::test]
-    async fn an_agents_brain_calls_with_its_key_and_its_usage_counts_against_the_agent() {
+    async fn an_agents_brain_calls_with_its_key_and_its_usage_is_its_creators_kept_per_agent() {
         let (upstream_url, seen) = fake_anthropic().await;
         let (app, usage) = brain_gateway(&upstream_url, Some(Arc::new(OneAgent))).await;
 
@@ -631,8 +777,65 @@ mod brain_route {
         assert!(seen[0].headers.get("authorization").is_none());
         let events = usage.0.lock().unwrap();
         assert_eq!(events.len(), 1);
-        assert_eq!(events[0].user.as_ref(), AGENT);
+        assert_eq!(events[0].user.as_ref(), CREATOR);
+        assert_eq!(
+            events[0].agent_user_id.as_ref().map(|agent| agent.as_ref()),
+            Some(AGENT)
+        );
         assert_eq!(events[0].entity, None);
+    }
+
+    #[tokio::test]
+    async fn a_brain_message_is_stamped_on_its_wake_at_its_start_and_its_answers_end() {
+        let (upstream_url, _) = fake_anthropic().await;
+        let stamps = Arc::new(Stamps::default());
+        let tasks = tokio_util::task::TaskTracker::new();
+        let state = GatewayState::new(
+            Arc::new(InMemoryAgentSessionRepo::new()),
+            FixedComputer(None),
+            Arc::new(DisabledAiAdmissionService),
+            Arc::new(RecordingUsage::default()),
+            &upstream_url,
+            "upstream-key",
+        )
+        .unwrap()
+        .with_brains(brains_with(
+            Arc::new(OneAgent),
+            rollout_for_creator(true),
+            Arc::clone(&stamps),
+            &tasks,
+        ));
+        let app = router(state);
+        let wake = uuid::Uuid::now_v7();
+        let mut named = brain_request("mak_agent");
+        named.headers_mut().insert(
+            agent_wake::WAKE_HEADER,
+            HeaderValue::from_str(&wake.to_string()).unwrap(),
+        );
+        let response = app.clone().oneshot(named).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        tasks.close();
+        tasks.wait().await;
+        let seen: Vec<_> = stamps.0.lock().unwrap().iter().map(|s| s.wake.0).collect();
+        assert_eq!(seen, vec![wake, wake]);
+
+        // No header: on no wake, not stamped. A header naming no wake: refused.
+        let response = app
+            .clone()
+            .oneshot(brain_request("mak_agent"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let mut bad = brain_request("mak_agent");
+        bad.headers_mut().insert(
+            agent_wake::WAKE_HEADER,
+            HeaderValue::from_static("not-a-wake"),
+        );
+        let response = app.oneshot(bad).await.unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(stamps.0.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]
@@ -822,7 +1025,12 @@ mod brain_route {
             "upstream-key",
         )
         .unwrap()
-        .with_brains(Arc::new(OneAgent), rollout_for_creator(true))
+        .with_brains(brains_with(
+            Arc::new(OneAgent),
+            rollout_for_creator(true),
+            Arc::default(),
+            &tokio_util::task::TaskTracker::new(),
+        ))
         .with_screen_notices(screens);
         router(state)
     }

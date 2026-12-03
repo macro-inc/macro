@@ -6,17 +6,19 @@ import {
   type PlanTier,
   soldAt,
 } from '@app/features/paywall/plans';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { plural } from '@core/util/string';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
-import { Button, Layer } from '@ui';
+import { Button, confirmDialog, Layer } from '@ui';
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import {
   type BillingState,
   cardInterval,
   describeSeatPlans,
 } from '../core/billing-state';
+import { planChangeEndsTrial, planRaiseTrialWarning } from '../plan-raise';
 import { SettingsCard, SettingsPage } from '../primitives';
 import { BillingPlanCard, PlanFeatures } from './billing-plan-card';
 
@@ -40,9 +42,24 @@ export function BillingSettingsView(props: {
   // Free-tier checkouts for plans with annual and monthly options confirm
   // the billing cycle in a compact dialog before launching Stripe Checkout.
   const [cyclePlan, setCyclePlan] = createSignal<PaidPlanTier | null>(null);
+  // On a Pro trial, the first seat above Pro ends the trial and charges the
+  // full price today, so that move asks first.
+  const confirmEndingTrial = async (
+    plan: PaidPlanTier,
+    interval: BillingInterval
+  ) => {
+    const confirmed = await confirmDialog(
+      planRaiseTrialWarning(props.state, plan, interval)
+    );
+    if (confirmed) props.onSelectPlan(plan, interval);
+  };
   const handleSelectPlan = (plan: PaidPlanTier, interval: BillingInterval) => {
     if (!props.state.hasPaid && PLAN_BY_TIER[plan].annualPrice !== undefined) {
       setCyclePlan(plan);
+      return;
+    }
+    if (planChangeEndsTrial(props.state, plan)) {
+      fireAndForget(confirmEndingTrial(plan, interval), 'billing-settings');
       return;
     }
     props.onSelectPlan(plan, interval);
@@ -127,6 +144,17 @@ export function BillingSettingsView(props: {
                         Team settings
                       </a>
                       .
+                    </p>
+                  </Match>
+                  <Match
+                    when={
+                      props.state.teamRole === 'member' &&
+                      props.state.tier === 'free'
+                    }
+                  >
+                    <p class="text-ink-extra-muted text-xs">
+                      Your team is on the free plan. Only the team owner can
+                      upgrade, and the upgrade covers every member.
                     </p>
                   </Match>
                   <Match
@@ -297,6 +325,7 @@ export function BillingSettingsView(props: {
                     defaultInterval(plan)
                   )}
                   state={props.state}
+                  endsTrial={planChangeEndsTrial(props.state, plan)}
                   onSelectPlan={handleSelectPlan}
                 />
               )}

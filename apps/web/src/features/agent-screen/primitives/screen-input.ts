@@ -8,7 +8,6 @@ import {
 } from 'solid-js';
 import {
   FIT_VIEWPORT,
-  fillViewport,
   frameTransform,
   keepInView,
   type Rotation,
@@ -19,6 +18,7 @@ import {
   zoomAt,
 } from '../core/geometry';
 import {
+  DOUBLE_TAP_MS,
   type GestureEffect,
   type GestureEvent,
   INITIAL_GESTURE_STATE,
@@ -57,6 +57,18 @@ export type ScreenInputOptions = {
   onPasteRefused?: () => void;
   /** A Mac's Cmd drives the guest's Ctrl (a Linux guest copies with Ctrl+C). */
   isMac?: boolean;
+  /**
+   * The driver pressed Ctrl/Cmd+C or X, in the key event: the guest's
+   * clipboard that comes back goes to this computer's (`createGuestClipboard`).
+   */
+  onCopy?: () => void;
+  /** Nobody drives and this viewer may take over (`offersTakeOver`). */
+  offersTakeOver?: Accessor<boolean>;
+  /**
+   * While taking over is on offer, a click, a tap (once it isn't a double
+   * tap) or a typed key on the picture. Nothing of it reaches the guest.
+   */
+  onWatcherInput?: () => void;
 };
 
 /**
@@ -112,6 +124,20 @@ function composingKey(event: KeyboardEvent): boolean {
   );
 }
 
+/** Keys a watcher presses that don't read as typing at the computer. */
+const NOT_TYPING_KEYS = [...MODIFIER_KEYS, 'Tab', 'Escape', 'Unidentified'];
+
+/**
+ * A key a watcher typed at the picture, not a browser shortcut or
+ * navigation. Windows reports AltGr as Ctrl+Alt: its characters are typing.
+ * A repeat is the key already asked about.
+ */
+function isTypingAtGuest(event: KeyboardEvent, altGraph: boolean): boolean {
+  if (event.repeat || composingKey(event)) return false;
+  if ((event.ctrlKey && !altGraph) || event.metaKey) return false;
+  return !NOT_TYPING_KEYS.includes(event.key);
+}
+
 /** Ctrl+Alt+Shift held together: the way out of the guest by keyboard alone. */
 function isReleaseChord(event: KeyboardEvent): boolean {
   return (
@@ -124,6 +150,14 @@ function isReleaseChord(event: KeyboardEvent): boolean {
 
 function isPasteShortcut(event: KeyboardEvent): boolean {
   return (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'v';
+}
+
+function isCopyShortcut(event: KeyboardEvent): boolean {
+  return (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    ['c', 'x'].includes(event.key.toLowerCase())
+  );
 }
 
 /**
@@ -145,6 +179,8 @@ export function createScreenInput(options: ScreenInputOptions) {
   /** The guest pointer as last sent, to let go of a held button. */
   let lastPointer: { x: number; y: number; buttons: number } | undefined;
   let pasteFallback: ReturnType<typeof setTimeout> | undefined;
+  /** A watcher's tap, held until it can't be the first of a double tap. */
+  let watcherTapTimer: ReturnType<typeof setTimeout> | undefined;
   const isMac = options.isMac ?? IS_MAC;
 
   /** The keysym a key press sends; a Mac's Cmd becomes Ctrl. */
@@ -189,10 +225,12 @@ export function createScreenInput(options: ScreenInputOptions) {
         followPointer(effect.event);
       }
       if (effect.type === 'viewport') {
-        setFillsStage(false);
+        // A double tap zooms, a drag pans: not a request to take over.
+        clearTimeout(watcherTapTimer);
         setViewport(effect.viewport);
       }
       if (effect.type === 'cancelLongPress') clearTimeout(longPressTimer);
+      if (effect.type === 'watcherTap') watcherTap(effect.pointer);
       if (effect.type === 'armLongPress') {
         clearTimeout(longPressTimer);
         const id = effect.id;
@@ -203,6 +241,16 @@ export function createScreenInput(options: ScreenInputOptions) {
       }
     }
   };
+
+  function watcherTap(pointer: PointerKind) {
+    clearTimeout(watcherTapTimer);
+    if (!options.offersTakeOver?.()) return;
+    if (pointer === 'mouse') return options.onWatcherInput?.();
+    watcherTapTimer = setTimeout(() => {
+      watcherTapTimer = undefined;
+      if (options.offersTakeOver?.()) options.onWatcherInput?.();
+    }, DOUBLE_TAP_MS);
+  }
 
   function feed(event: GestureEvent) {
     const current = geometry();
@@ -274,6 +322,7 @@ export function createScreenInput(options: ScreenInputOptions) {
   onCleanup(() => {
     clearTimeout(longPressTimer);
     clearTimeout(pasteFallback);
+    clearTimeout(watcherTapTimer);
     cancelEscapeHold();
   });
 
@@ -291,32 +340,9 @@ export function createScreenInput(options: ScreenInputOptions) {
       options.send({ kind: 'key', keysym: KEYSYM_CONTROL, down: false });
   };
 
-  // The phone view's start: a stage taller than wide is filled, a wider one
-  // fitted, checked again each time the stage (or the frame) resizes, until
-  // the person zooms, pans or picks Fit themselves.
-  const [fillsStage, setFillsStage] = createSignal(false);
-  createEffect(
-    on(
-      () => {
-        const current = geometry();
-        if (!fillsStage() || !current) return undefined;
-        const { container, frame } = current;
-        if (container.width === 0 || container.height === 0) return undefined;
-        return [container.width, container.height, frame.width, frame.height];
-      },
-      (size) => {
-        const current = geometry();
-        if (!size || !current) return;
-        const portrait = current.container.height > current.container.width;
-        setViewport(portrait ? fillViewport(current) : FIT_VIEWPORT);
-      }
-    )
-  );
-
   const zoomBy = (factor: number) => {
     const current = geometry();
     if (!current) return;
-    setFillsStage(false);
     const center = {
       x: current.container.width / 2,
       y: current.container.height / 2,
@@ -405,14 +431,8 @@ export function createScreenInput(options: ScreenInputOptions) {
     loupePoint: () => touchPoint(gestures()),
     zoomBy,
     fit: () => {
-      setFillsStage(false);
       setViewport(FIT_VIEWPORT);
     },
-    /**
-     * Fill a portrait stage (`fillViewport`) and fit a landscape one, again
-     * on every resize or rotation, until the person sets the view.
-     */
-    fillStage: () => setFillsStage(true),
 
     onPointerDown(event: PointerEvent) {
       const target = event.currentTarget;
@@ -445,12 +465,21 @@ export function createScreenInput(options: ScreenInputOptions) {
       const altGraph = event.getModifierState?.('AltGraph') ?? false;
       // The way out works even while a dropped drive reconnects.
       if (!altGraph && isReleaseChord(event)) return leaveKeyboard(event);
-      if (!options.sendsInput()) return;
+      if (!options.sendsInput()) {
+        if (!options.offersTakeOver?.() || !isTypingAtGuest(event, altGraph))
+          return;
+        event.preventDefault();
+        options.onWatcherInput?.();
+        return;
+      }
       // An IME (or a dead key) is composing in the keyboard field: let it,
       // and send what it commits (onCompositionEnd).
       if (composingKey(event)) return;
       if (event.key === 'Escape') return holdEscape(event);
       if (isPasteShortcut(event)) return armPasteFallback();
+      // Copies in the guest as typed; what it copied comes back to this
+      // computer's clipboard.
+      if (isCopyShortcut(event) && !event.repeat) options.onCopy?.();
       event.preventDefault();
 
       const keysym = keysymFor(event);
@@ -486,7 +515,12 @@ export function createScreenInput(options: ScreenInputOptions) {
     onCompositionEnd(event: CompositionEvent) {
       const field = event.currentTarget;
       if (field instanceof HTMLTextAreaElement) field.value = '';
-      if (!options.sendsInput() || !event.data) return;
+      if (!event.data) return;
+      // A watcher typing through an input method: ask, and send nothing.
+      if (!options.sendsInput()) {
+        if (options.offersTakeOver?.()) options.onWatcherInput?.();
+        return;
+      }
       options.send({ kind: 'text', text: event.data });
     },
     onBlur() {

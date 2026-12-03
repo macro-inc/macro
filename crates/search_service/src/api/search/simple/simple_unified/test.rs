@@ -1,10 +1,11 @@
 use super::*;
 use chrono::{TimeZone, Utc};
 use models_opensearch::SearchEntityType;
-use opensearch_client::search::model::Highlight;
+use opensearch_client::search::model::{Highlight, SearchGotoChannel, SearchGotoContent};
 use sqlx::types::Uuid;
 
 mod delegated_inbox;
+mod paging;
 
 /// Helper to create a TaggedSearchHit for testing
 fn make_tagged_hit(
@@ -60,6 +61,43 @@ fn test_compute_next_cursor_search_done_but_truncated_in_merge_continues() {
     }
 }
 
+/// A merge that cuts a page short after a channel message resumes after that
+/// message, not after every message of its channel in the same millisecond.
+#[test]
+fn a_cursor_from_a_cut_page_carries_its_last_message() {
+    let channel = Uuid::new_v4();
+    let message = Uuid::new_v4();
+    let mut last_hit = make_tagged_hit(channel, Some(ts(1000)), SearchSource::Content);
+    last_hit.hit.entity_type = SearchEntityType::Channels;
+    last_hit.hit.goto = Some(SearchGotoContent::Channels(SearchGotoChannel {
+        channel_message_id: message,
+        thread_id: None,
+        sender_id: "macro|sender@example.com".to_string(),
+        created_at: ts(1000),
+        updated_at: ts(1000),
+    }));
+
+    let result = compute_next_cursor(
+        &SearchCursorOption::NotDone(None),
+        3,
+        5,
+        Some(&last_hit),
+        &SearchCursorOption::NotDone(None),
+    );
+
+    let SearchCursorOption::NotDone(Some(cursor)) = result else {
+        panic!("Expected NotDone with cursor, got {result:?}");
+    };
+    assert_eq!(
+        cursor.search_after(),
+        vec![
+            serde_json::json!(ts(1000).timestamp_millis()),
+            serde_json::json!(channel.to_string()),
+            serde_json::json!(message.to_string()),
+        ]
+    );
+}
+
 #[test]
 fn test_compute_next_cursor_excluded_results_with_included_generates_cursor() {
     // When some results were excluded (included < original) and we have included results,
@@ -98,6 +136,7 @@ fn test_compute_next_cursor_search_has_more_with_included_generates_cursor() {
         &SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id: Uuid::new_v4(),
             updated_at: ts(500),
+            hit_id: None,
         })), // search has more
         5, // included_count
         5, // original_count (all included)
@@ -124,6 +163,7 @@ fn test_compute_next_cursor_excluded_results_no_included_carries_forward() {
     let original_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: original_entity_id,
         updated_at: original_timestamp,
+        hit_id: None,
     }));
 
     let result = compute_next_cursor(
@@ -190,9 +230,10 @@ fn test_compute_next_cursor_all_included_but_search_not_done_continues() {
     }
 }
 
+/// A page that ends on a hit without a time resumes after it, at the 0 its
+/// search sorts it at, rather than starting the source over from the top.
 #[test]
-fn test_compute_next_cursor_hit_without_timestamp_returns_none_cursor() {
-    // When the last included hit has no timestamp, cursor should be NotDone(None)
+fn test_compute_next_cursor_hit_without_timestamp_resumes_after_it() {
     let entity_id = Uuid::new_v4();
     let last_hit = make_tagged_hit(entity_id, None, SearchSource::Content);
 
@@ -205,20 +246,23 @@ fn test_compute_next_cursor_hit_without_timestamp_returns_none_cursor() {
     );
 
     match result {
-        SearchCursorOption::NotDone(None) => {}
-        _ => panic!("Expected NotDone(None), got {:?}", result),
+        SearchCursorOption::NotDone(Some(cursor)) => assert_eq!(
+            cursor.as_updated_at(),
+            Some((entity_id, chrono::DateTime::UNIX_EPOCH))
+        ),
+        _ => panic!("Expected a cursor at time 0, got {:?}", result),
     }
 }
 
-// ==================== Tests for take_first_n_entities ====================
+// ==================== Tests for merge_page ====================
 
 #[test]
-fn take_first_n_entities_budgets_distinct_entities_keeping_all_hits() {
-    let e1 = Uuid::new_v4();
-    let e2 = Uuid::new_v4();
-    let e3 = Uuid::new_v4();
-    // e1 contributes 3 hits (e.g. three matching content chunks), e2 and e3 one
-    // each. The budget is 2 entities.
+fn merge_page_budgets_entities_and_keeps_a_documents_chunks_together() {
+    let e1 = Uuid::from_u128(1);
+    let e2 = Uuid::from_u128(2);
+    let e3 = Uuid::from_u128(3);
+    // e1 contributes three matching chunks, which share its time; the budget
+    // is two entities.
     let combined = vec![
         make_tagged_hit(e1, Some(ts(3000)), SearchSource::Content),
         make_tagged_hit(e1, Some(ts(3000)), SearchSource::Content),
@@ -227,36 +271,87 @@ fn take_first_n_entities_budgets_distinct_entities_keeping_all_hits() {
         make_tagged_hit(e3, Some(ts(1000)), SearchSource::Content),
     ];
 
-    let result = take_first_n_entities(combined, 2);
+    let page: Vec<Uuid> = merge_page(combined, 2)
+        .iter()
+        .map(|t| t.hit.entity_id)
+        .collect();
 
-    // All three of e1's hits plus e2's single hit; e3 dropped entirely.
-    assert_eq!(result.len(), 4);
+    assert_eq!(page, vec![e1, e1, e1, e2]);
+}
+
+/// A channel's later message waits for the next page rather than jump a
+/// result that was cut: its cursor would then pass the cut result for good.
+#[test]
+fn merge_page_ends_at_the_first_entity_that_does_not_fit() {
+    let c = Uuid::from_u128(1);
+    let d = Uuid::from_u128(2);
+    let e = Uuid::from_u128(3);
+    let combined = vec![
+        make_tagged_hit(c, Some(ts(10)), SearchSource::Content),
+        make_tagged_hit(d, Some(ts(9)), SearchSource::Content),
+        make_tagged_hit(e, Some(ts(8)), SearchSource::ChatName),
+        make_tagged_hit(c, Some(ts(7)), SearchSource::Content),
+    ];
+
+    let page: Vec<Uuid> = merge_page(combined, 2)
+        .iter()
+        .map(|t| t.hit.entity_id)
+        .collect();
+
+    assert_eq!(page, vec![c, d]);
+}
+
+/// Results of one time keep the order their own search gave them, so a
+/// source's last hit on the page is the last its own order reached.
+#[test]
+fn merge_page_keeps_each_sources_order_among_ties() {
+    let low = Uuid::from_u128(1);
+    let high = Uuid::from_u128(2);
+    // Content sorts ties by entity id ascending, the name searches descending.
+    let combined = vec![
+        make_tagged_hit(high, Some(ts(5)), SearchSource::ChatName),
+        make_tagged_hit(low, Some(ts(5)), SearchSource::ChatName),
+        make_tagged_hit(low, Some(ts(5)), SearchSource::Content),
+        make_tagged_hit(high, Some(ts(5)), SearchSource::Content),
+    ];
+
+    let page: Vec<(SearchSource, Uuid)> = merge_page(combined, 10)
+        .iter()
+        .map(|t| (t.source, t.hit.entity_id))
+        .collect();
+
     assert_eq!(
-        result.iter().filter(|t| t.hit.entity_id == e1).count(),
-        3,
-        "every hit of an included entity is kept together"
-    );
-    assert!(
-        result
-            .iter()
-            .all(|t| t.hit.entity_id == e1 || t.hit.entity_id == e2),
-        "the third entity must not appear once the budget is full"
+        page,
+        vec![
+            (SearchSource::ChatName, high),
+            (SearchSource::ChatName, low),
+            (SearchSource::Content, low),
+            (SearchSource::Content, high),
+        ]
     );
 }
 
+/// A hit without a time and one at time 0 tie, as content's search sorts
+/// them, so they keep the order it gave them.
 #[test]
-fn take_first_n_entities_keeps_all_when_under_budget() {
-    let e1 = Uuid::new_v4();
-    let e2 = Uuid::new_v4();
+fn merge_page_ties_a_missing_time_with_time_zero() {
+    let untimed = Uuid::from_u128(1);
+    let at_zero = Uuid::from_u128(2);
     let combined = vec![
-        make_tagged_hit(e1, Some(ts(2000)), SearchSource::Content),
-        make_tagged_hit(e1, Some(ts(2000)), SearchSource::Content),
-        make_tagged_hit(e2, Some(ts(1000)), SearchSource::ChatName),
+        make_tagged_hit(untimed, None, SearchSource::Content),
+        make_tagged_hit(
+            at_zero,
+            Some(chrono::DateTime::UNIX_EPOCH),
+            SearchSource::Content,
+        ),
     ];
 
-    let result = take_first_n_entities(combined, 10);
+    let page: Vec<Uuid> = merge_page(combined, 10)
+        .iter()
+        .map(|t| t.hit.entity_id)
+        .collect();
 
-    assert_eq!(result.len(), 3, "nothing is dropped when under the budget");
+    assert_eq!(page, vec![untimed, at_zero]);
 }
 
 // ==================== Tests for find_last_of_source ====================
@@ -309,22 +404,23 @@ fn test_cursor_from_tagged_with_timestamp() {
     let hit = make_tagged_hit(entity_id, Some(timestamp), SearchSource::Content);
 
     let cursor = cursor_from_tagged(&hit);
-    assert!(cursor.is_some());
-    let (id, ts) = cursor
-        .unwrap()
-        .as_updated_at()
-        .expect("expected UpdatedAt cursor");
+    let (id, ts) = cursor.as_updated_at().expect("expected UpdatedAt cursor");
     assert_eq!(id, entity_id);
     assert_eq!(ts, timestamp);
 }
 
+/// A hit without a time sorts at 0 in its search, so a page that ends on it
+/// resumes there instead of starting over from the top.
 #[test]
-fn test_cursor_from_tagged_without_timestamp() {
+fn test_cursor_from_tagged_without_timestamp_resumes_at_time_zero() {
     let entity_id = Uuid::new_v4();
-    let hit = make_tagged_hit(entity_id, None, SearchSource::ChatName);
+    let hit = make_tagged_hit(entity_id, None, SearchSource::Content);
 
     let cursor = cursor_from_tagged(&hit);
-    assert!(cursor.is_none());
+    assert_eq!(
+        cursor.as_updated_at(),
+        Some((entity_id, chrono::DateTime::UNIX_EPOCH))
+    );
 }
 
 // ==================== Integration-style tests ====================
@@ -351,6 +447,7 @@ fn test_cursor_logic_pagination_scenario() {
     let content_next_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: content_ids[6],
         updated_at: timestamps[6],
+        hit_id: None,
     }));
 
     let included_content = final_tagged
@@ -422,6 +519,7 @@ fn test_cursor_logic_crm_starved_preserves_cursor() {
     let incoming_crm_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: incoming_crm_id,
         updated_at: incoming_crm_ts,
+        hit_id: None,
     }));
 
     // Final page: all non-CRM (CRM starved out by newer doc/chat hits).
@@ -434,6 +532,7 @@ fn test_cursor_logic_crm_starved_preserves_cursor() {
     let crm_next_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::new_v4(),
         updated_at: ts(100),
+        hit_id: None,
     }));
     let included_crm = final_tagged
         .iter()
@@ -476,6 +575,7 @@ fn test_cursor_logic_crm_included_advances_cursor() {
     let crm_next_cursor = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::new_v4(),
         updated_at: ts(100),
+        hit_id: None,
     }));
     let included_crm = final_tagged
         .iter()
@@ -572,6 +672,7 @@ fn channel_name_cursor_round_trips_through_the_unified_cursor() {
         channel_name_cursor: SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id,
             updated_at: ts(1000),
+            hit_id: None,
         })),
         document_term_matching: None,
         query_time_millis: None,
@@ -666,9 +767,11 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
     assert_eq!(span["search.entity_types"], "chats,crm_companies,emails");
     assert_eq!(span["search.terms"], "3");
     assert_eq!(span["search.dropped_terms"], "0");
+    assert_eq!(span["fusionauth_user_id"], "fusion-user-id");
     assert_eq!(
         span.keys().copied().collect::<Vec<_>>(),
         [
+            "fusionauth_user_id",
             "search.caller",
             "search.caller_agent",
             "search.dropped_terms",
@@ -677,12 +780,15 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
             "search.page_size",
             "search.search_on",
             "search.terms",
-            "user_id",
         ]
     );
     for value in span.values() {
         assert!(!value.contains("severance"), "the query reached the span");
         assert!(!value.contains(chat_id), "a filter value reached the span");
+        assert!(
+            !value.contains('@'),
+            "the email-form user id reached the span"
+        );
     }
 }
 
@@ -717,6 +823,143 @@ fn the_unified_search_span_defaults_the_page_size() {
     let span = fields.of("perform_unified_search");
     assert_eq!(span["search.caller"], "session");
     assert_eq!(span["search.page_size"], "10");
+}
+
+/// An internal caller without a FusionAuth id leaves the field off the span
+/// rather than recording it empty.
+#[test]
+fn the_unified_search_span_leaves_out_a_missing_fusionauth_id() {
+    use crate::api::search::span_capture::SpanFields;
+
+    let (fields, _guard) = SpanFields::install();
+    let mut user = caller(macro_authorization::CredentialOrigin::Internal);
+    user.user_context.fusion_user_id = String::new();
+    let req = UnifiedSearchRequest {
+        query: "quarterly plan".to_string(),
+        match_type: MatchType::Exact,
+        filters: Default::default(),
+        search_on: SearchOn::Content,
+        include_crm: false,
+        calendar_event_scope: Default::default(),
+        term_matching: Default::default(),
+        collapse: None,
+        time_zone: None,
+    };
+    let query_params = SearchPaginationParams {
+        page: None,
+        page_size: None,
+        cursor: None,
+    };
+
+    let _span = unified_search_span(&user, &query_params, &req);
+
+    let span = fields.of("perform_unified_search");
+    assert!(!span.contains_key("fusionauth_user_id"), "{span:?}");
+    assert!(span.values().all(|value| !value.contains('@')), "{span:?}");
+}
+
+/// Opens `future`'s span by polling it once, then drops it.
+fn open_span(future: impl std::future::Future) {
+    let mut future = std::pin::pin!(future);
+    let _ = std::future::Future::poll(
+        future.as_mut(),
+        &mut std::task::Context::from_waker(std::task::Waker::noop()),
+    );
+}
+
+/// The spans that enrich and filter a search's hits leave out the searcher's
+/// user id, an email address: the search's own span names them by their
+/// FusionAuth id, and these spans belong to its trace.
+#[tokio::test]
+async fn the_enrich_and_filter_spans_leave_out_the_user_id() {
+    use crate::api::search::simple::{
+        simple_call_record, simple_channel, simple_chat, simple_document, simple_project,
+    };
+    use crate::api::search::span_capture::SpanFields;
+    use crate::api::search::{
+        calendar_event, call_record, channel, chat, document, email, enrich, project,
+    };
+
+    let (fields, _guard) = SpanFields::install();
+    let ctx = unreachable_state(one_at_a_time());
+    let user_id = "macro|searcher@example.com";
+
+    open_span(calendar_event::enrich_calendar_events(
+        &ctx,
+        user_id,
+        vec![],
+    ));
+    open_span(call_record::enrich_call_records(&ctx, user_id, vec![]));
+    open_span(channel::enrich_channels(
+        &ctx,
+        user_id,
+        vec![],
+        Default::default(),
+    ));
+    open_span(channel::enrich_channel_messages(&ctx, user_id, vec![]));
+    open_span(channel::enrich_channel_names(&ctx, user_id, vec![]));
+    open_span(chat::enrich_chats(&ctx, user_id, vec![]));
+    open_span(document::enrich_documents(&ctx, user_id, vec![], None));
+    open_span(email::enrich_emails(&ctx, user_id, vec![]));
+    open_span(project::enrich_projects(&ctx, user_id, vec![]));
+    open_span(enrich::enrich_search_response(
+        &ctx,
+        user_id,
+        vec![],
+        SearchEntityType::Emails,
+        None,
+    ));
+    open_span(simple_call_record::filter_calls(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_channel::filter_channels(
+        &ctx,
+        user_id,
+        None,
+        &Default::default(),
+    ));
+    open_span(simple_chat::filter_chats(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_document::filter_documents(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+    open_span(simple_project::filter_projects(
+        &ctx,
+        user_id,
+        &Default::default(),
+    ));
+
+    for span in [
+        "enrich_calendar_events",
+        "enrich_call_records",
+        "enrich_channels",
+        "enrich_channel_messages",
+        "enrich_channel_names",
+        "enrich_chats",
+        "enrich_documents",
+        "enrich_emails",
+        "enrich_projects",
+        "enrich_search_response",
+        "filter_calls",
+        "filter_channels",
+        "filter_chats",
+        "filter_documents",
+        "filter_projects",
+    ] {
+        let recorded = fields.of(span);
+        assert!(!recorded.contains_key("user_id"), "{span}: {recorded:?}");
+        assert!(
+            recorded.values().all(|value| !value.contains('@')),
+            "{span}: {recorded:?}"
+        );
+    }
 }
 
 // ============ Tests for read_until_page_kept (email thread states) ============
@@ -755,6 +998,7 @@ fn page_after(
         Some(last) if more => SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
             entity_id: last.entity_id,
             updated_at: last.updated_at.unwrap(),
+            hit_id: None,
         })),
         _ => SearchCursorOption::Done,
     };
@@ -887,6 +1131,7 @@ fn a_checked_page_that_kept_nothing_still_moves_on() {
     let read_past = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::from_u128(500),
         updated_at: ts(500),
+        hit_id: None,
     }));
     let original = SearchCursorOption::NotDone(None);
 
@@ -900,6 +1145,7 @@ fn a_checked_page_resumes_after_the_last_hit_read_not_the_last_kept() {
     let read_past = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::from_u128(500),
         updated_at: ts(500),
+        hit_id: None,
     }));
     let last_kept = make_tagged_hit(Uuid::from_u128(20), Some(ts(980)), SearchSource::Content);
 
@@ -920,6 +1166,7 @@ fn a_checked_page_truncated_by_the_merge_resumes_after_the_last_hit_shown() {
     let read_past = SearchCursorOption::NotDone(Some(SearchMethodCursor::UpdatedAt {
         entity_id: Uuid::from_u128(500),
         updated_at: ts(500),
+        hit_id: None,
     }));
     let last_kept = make_tagged_hit(Uuid::from_u128(20), Some(ts(980)), SearchSource::Content);
 
@@ -1043,6 +1290,16 @@ impl calendar_events::domain::ports::CalendarEventLabelReader for NoLabels {
     > {
         Box::pin(async { Ok(std::collections::HashMap::new()) })
     }
+
+    fn own_organizers<'a>(
+        &'a self,
+        _requester_id: &'a str,
+    ) -> futures::future::BoxFuture<
+        'a,
+        Result<calendar_events::domain::models::OwnOrganizers, rootcause::Report>,
+    > {
+        Box::pin(async { Ok(calendar_events::domain::models::OwnOrganizers::default()) })
+    }
 }
 
 /// Handler state whose database and OpenSearch cannot be reached, so a
@@ -1090,6 +1347,22 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState {
         api_key_search_buckets: std::sync::Arc::new(FixedBucket::answering(Some(
             rate_limit::TokenBucketResult::Taken { remaining: 200 },
         ))),
+        people_names: std::sync::Arc::new(NoPeople),
+    }
+}
+
+/// A directory whose names name nobody.
+struct NoPeople;
+
+#[async_trait::async_trait]
+impl crate::SearchPeopleNames for NoPeople {
+    async fn people_named(
+        &self,
+        _: macro_user_id::user_id::MacroUserIdStr<'_>,
+        _: &str,
+        _: usize,
+    ) -> Result<Vec<String>, rootcause::Report> {
+        Ok(Vec::new())
     }
 }
 
@@ -1708,6 +1981,57 @@ fn operators_alone_need_a_word_unless_they_search_email_alone() {
         read_before.terms.is_empty(),
         "email operators alone still search"
     );
+}
+
+#[test]
+fn an_in_name_alone_searches_the_mail_it_reaches() {
+    let mut filters = every_kind_and_sessions();
+    let read = read(&mut filters, "in:travel").unwrap();
+    assert!(read.terms.is_empty());
+    assert!(filters.should_include_emails);
+    assert!(
+        !filters.should_include_channels && !filters.should_include_call_records,
+        "channels and calls need a word or a sender"
+    );
+}
+
+#[test]
+fn a_sender_alone_lists_what_they_sent_and_said_beside_their_mail() {
+    for query in ["from:me", "from:ana@example.com", "from:me -draft"] {
+        let mut filters = every_kind_and_sessions();
+        let read = read(&mut filters, query).unwrap();
+        assert!(read.terms.is_empty(), "{query}");
+        assert!(filters.should_include_emails, "{query}");
+        assert!(
+            filters.should_include_channels && filters.should_include_call_records,
+            "{query}: a sender lists their messages and calls"
+        );
+    }
+
+    for query in ["type:channel from:me", "from:me in:#launch"] {
+        let mut filters = every_kind_and_sessions();
+        let read = read(&mut filters, query).unwrap();
+        assert!(read.terms.is_empty(), "{query}");
+        assert!(filters.should_include_channels, "{query}");
+        assert!(!filters.should_include_emails, "{query}: no mail here");
+    }
+}
+
+#[test]
+fn from_me_read_by_either_reader_asks_for_the_callers_own_mail() {
+    for query in [
+        "from:me launch",
+        "from:me subject:launch",
+        "type:email from:me launch",
+    ] {
+        let read = read(&mut every_kind_and_sessions(), query).unwrap();
+        assert_eq!(read.from_me, Some(true), "{query}");
+    }
+
+    let mut filters = every_kind_and_sessions();
+    let read = read(&mut filters, "from:me -from:me launch").unwrap();
+    assert_eq!(read.from_me, None);
+    assert!(!filters.should_include_emails, "no mail is both");
 }
 
 #[test]

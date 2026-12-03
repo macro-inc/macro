@@ -10,8 +10,11 @@ test-support = []
 [dependencies]
 feature_flags = { path = "../feature_flags" }
 import_linear = { path = "../import_linear" }
+import_clickup = { path = "../import_clickup" }
 import_hubspot = { path = "../import_hubspot" }
+import_attio = { path = "../import_attio" }
 import_jira = { path = "../import_jira" }
+import_asana = { path = "../import_asana" }
 
 macro_entrypoint = { path = "../macro_entrypoint" }
 memory = { path = "../memory" }
@@ -137,3 +140,4 @@ macro_db_migrator = { path = "../macro_db_migrator" }
 calendar_scheduling = { path = "../calendar_scheduling", features = ["inbound"] }
 macro_authorization = { path = "../macro_authorization", features = ["axum"] }
 model_user = { path = "../model_user" }
+tracing-subscriber = { workspace = true }

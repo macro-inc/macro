@@ -1,3 +1,5 @@
+import { CacheHostDisposedError } from '@graphql-cache/host/errors';
+import { CacheNavigationError } from '@graphql-cache/host/navigation-error';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/index';
 import type { CacheRevision } from '@graphql-cache/protocol';
@@ -5,6 +7,7 @@ import {
   type GraphqlSoupInput,
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
+import { CombinedError } from '@urql/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fromValue } from 'wonka';
 import {
@@ -64,6 +67,8 @@ vi.mock('@macro-inc/observability', async (importOriginal) => {
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupCacheHost: vi.fn(),
   getGraphqlSoupClient: vi.fn(),
+}));
+vi.mock('@service-storage/graphql-soup-fetch', () => ({
   hydrateGraphqlSoup: vi.fn(),
 }));
 
@@ -451,6 +456,52 @@ describe('channel directory reconciliation', () => {
     expect(deleted(host)).toEqual(['GraphqlSoupChannel:removed']);
     expect(telemetry.error).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ['a page leaving', () => new CacheNavigationError(), 0],
+    ['a host disposed while it served', () => new CacheHostDisposedError(), 1],
+  ])(
+    'reports a failed listing unless %s cancelled it',
+    async (_, failure, reports) => {
+      const { host } = reconcileHost(['removed']);
+      host.search.mockRejectedValueOnce(failure());
+      const fetch = server([{ nextCursor: null, entityIds: [] }]);
+      const fetchPage = await fetcher(host, fetch);
+
+      await fetchPage(FIRST);
+
+      expect(telemetry.error).toHaveBeenCalledTimes(reports);
+    }
+  );
+
+  it.each([
+    ['a page leaving', () => new CacheNavigationError(), 0],
+    [
+      'a page leaving, seen through urql,',
+      () => new CombinedError({ networkError: new CacheNavigationError() }),
+      0,
+    ],
+    ['a host disposed while it served', () => new CacheHostDisposedError(), 1],
+  ])(
+    'reports a failed by-id read unless %s cancelled it',
+    async (_, failure, reports) => {
+      vi.useFakeTimers();
+      const { host } = reconcileHost(['removed']);
+      const final = { nextCursor: null, entityIds: [] };
+      const fetch = vi
+        .fn()
+        .mockResolvedValueOnce(final)
+        .mockRejectedValueOnce(failure())
+        .mockResolvedValueOnce({ nextCursor: null, entityIds: [] });
+      const fetchPage = await fetcher(host, fetch, undefined, primary());
+
+      const landed = fetchPage(FIRST);
+      await vi.advanceTimersByTimeAsync(1_000);
+
+      await expect(landed).resolves.toBe(final);
+      expect(telemetry.error).toHaveBeenCalledTimes(reports);
+    }
+  );
 
   it('stops listing the cache when the lane run is cancelled', async () => {
     const { host } = reconcileHost(['removed']);

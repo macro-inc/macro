@@ -1550,7 +1550,11 @@ export const listTypedNotificationsResponse = zod
                       content: zod
                         .object({
                           reason: zod
-                            .enum(['companies_merged', 'contacts_merged'])
+                            .enum([
+                              'companies_merged',
+                              'contacts_merged',
+                              'stopped_by_admin',
+                            ])
                             .describe(
                               "Why someone's CRM email sharing rules changed without them."
                             ),
@@ -1561,7 +1565,7 @@ export const listTypedNotificationsResponse = zod
                             ),
                         })
                         .describe(
-                          "Metadata for a notice that the recipient's CRM email sharing rules\nchanged because of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
+                          "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
                         ),
                       tag: zod.enum(['crm_email_sharing_changed']),
                     })
@@ -2932,7 +2936,7 @@ export const listTypedNotificationsResponse = zod
                                     .boolean()
                                     .optional()
                                     .describe(
-                                      'Setup gave up a second time, so the computer was released and its\npurchase refunded (and an agent teammate taken back): there is\nnothing to retry.'
+                                      'Setup gave up a second time, so the computer was released (and an\nagent teammate taken back): there is nothing to retry.'
                                     ),
                                 })
                                 .describe(
@@ -3957,7 +3961,11 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                       content: zod
                         .object({
                           reason: zod
-                            .enum(['companies_merged', 'contacts_merged'])
+                            .enum([
+                              'companies_merged',
+                              'contacts_merged',
+                              'stopped_by_admin',
+                            ])
                             .describe(
                               "Why someone's CRM email sharing rules changed without them."
                             ),
@@ -3968,7 +3976,7 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                             ),
                         })
                         .describe(
-                          "Metadata for a notice that the recipient's CRM email sharing rules\nchanged because of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
+                          "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
                         ),
                       tag: zod.enum(['crm_email_sharing_changed']),
                     })
@@ -5339,7 +5347,7 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                                     .boolean()
                                     .optional()
                                     .describe(
-                                      'Setup gave up a second time, so the computer was released and its\npurchase refunded (and an agent teammate taken back): there is\nnothing to retry.'
+                                      'Setup gave up a second time, so the computer was released (and an\nagent teammate taken back): there is nothing to retry.'
                                     ),
                                 })
                                 .describe(
@@ -6314,7 +6322,11 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                       content: zod
                         .object({
                           reason: zod
-                            .enum(['companies_merged', 'contacts_merged'])
+                            .enum([
+                              'companies_merged',
+                              'contacts_merged',
+                              'stopped_by_admin',
+                            ])
                             .describe(
                               "Why someone's CRM email sharing rules changed without them."
                             ),
@@ -6325,7 +6337,7 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                             ),
                         })
                         .describe(
-                          "Metadata for a notice that the recipient's CRM email sharing rules\nchanged because of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
+                          "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
                         ),
                       tag: zod.enum(['crm_email_sharing_changed']),
                     })
@@ -7696,7 +7708,7 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                                     .boolean()
                                     .optional()
                                     .describe(
-                                      'Setup gave up a second time, so the computer was released and its\npurchase refunded (and an agent teammate taken back): there is\nnothing to retry.'
+                                      'Setup gave up a second time, so the computer was released (and an\nagent teammate taken back): there is nothing to retry.'
                                     ),
                                 })
                                 .describe(
@@ -8695,7 +8707,11 @@ export const getTypedNotificationByIdResponse = zod
               content: zod
                 .object({
                   reason: zod
-                    .enum(['companies_merged', 'contacts_merged'])
+                    .enum([
+                      'companies_merged',
+                      'contacts_merged',
+                      'stopped_by_admin',
+                    ])
                     .describe(
                       "Why someone's CRM email sharing rules changed without them."
                     ),
@@ -8704,7 +8720,7 @@ export const getTypedNotificationByIdResponse = zod
                     .describe('The team whose CRM the rules share mail with.'),
                 })
                 .describe(
-                  "Metadata for a notice that the recipient's CRM email sharing rules\nchanged because of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
+                  "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed."
                 ),
               tag: zod.enum(['crm_email_sharing_changed']),
             })
@@ -9968,7 +9984,7 @@ export const getTypedNotificationByIdResponse = zod
                             .boolean()
                             .optional()
                             .describe(
-                              'Setup gave up a second time, so the computer was released and its\npurchase refunded (and an agent teammate taken back): there is\nnothing to retry.'
+                              'Setup gave up a second time, so the computer was released (and an\nagent teammate taken back): there is nothing to retry.'
                             ),
                         })
                         .describe(

@@ -15,6 +15,9 @@ note: |-
   `files` in each ts-/tsx-feature-* rule. Block-agent uses `ui/` for
   presentation and `component/` for composition.
 files:
+  - apps/web/src/features/agent-creator/primitives/**
+  - apps/web/src/features/agent-creator/components/**
+  - apps/web/src/features/agent-creator/views/**
   - apps/web/src/features/time-tracking/queries/**
   - apps/web/src/features/time-tracking/primitives/**
   - apps/web/src/features/time-tracking/components/**
@@ -72,19 +75,15 @@ files:
   - apps/web/src/features/agent-activity/queries/**
   - apps/web/src/features/agent-dms/queries/**
   - apps/web/src/features/agent-conversations/queries/**
-  - apps/web/src/features/local-runtime/queries/**
   - apps/web/src/features/agent-activity/primitives/**
   - apps/web/src/features/agent-dms/primitives/**
   - apps/web/src/features/agent-conversations/primitives/**
-  - apps/web/src/features/local-runtime/primitives/**
   - apps/web/src/features/agent-activity/components/**
   - apps/web/src/features/agent-dms/components/**
   - apps/web/src/features/agent-conversations/components/**
-  - apps/web/src/features/local-runtime/components/**
   - apps/web/src/features/agent-activity/views/**
   - apps/web/src/features/agent-dms/views/**
   - apps/web/src/features/agent-conversations/views/**
-  - apps/web/src/features/local-runtime/views/**
   - apps/web/src/features/agent-interactions/queries/**
   - apps/web/src/features/agent-interactions/primitives/**
   - apps/web/src/features/agent-interactions/components/**
@@ -217,6 +216,15 @@ files:
   - apps/web/src/features/block-form/primitives/**
   - apps/web/src/features/block-form/components/**
   - apps/web/src/features/block-form/views/**
+  - apps/web/src/features/block-video/context/**
+  - apps/web/src/features/block-video/queries/**
+  - apps/web/src/features/block-video/primitives/**
+  - apps/web/src/features/block-video/components/**
+  - apps/web/src/features/block-video/views/**
+  - apps/web/src/features/prompt-block/context/**
+  - apps/web/src/features/prompt-block/primitives/**
+  - apps/web/src/features/prompt-block/components/**
+  - apps/web/src/features/prompt-block/views/**
 rule:
   kind: string
   regex: ^['"](@service-storage/graphql-soup|@core/context/user|@core/user|@property/hooks|@property/editor/hooks|@core/component/LexicalMarkdown/component/core/BlockLink|@app/lib/analytics/posthog)

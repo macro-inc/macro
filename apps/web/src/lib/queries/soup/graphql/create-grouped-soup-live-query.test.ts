@@ -154,7 +154,7 @@ function setup(filters: GraphqlEntityFilterAst = {}) {
     });
     const query = createGroupedSoupLiveQuery(
       input,
-      () => ({ enabled: true, onInitialResult: () => {} }),
+      () => ({ enabled: true }),
       () => new Date('2026-10-10T12:00:00Z')
     );
     return { query, setInput, dispose };

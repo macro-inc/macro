@@ -14,6 +14,8 @@ pub(crate) mod contact_merge;
 mod contact_update;
 mod email_policy;
 mod email_privacy;
+mod import_requests;
+mod mailbox_removal;
 #[cfg(feature = "merge")]
 pub(crate) mod merge;
 #[cfg(feature = "merge")]
@@ -22,6 +24,7 @@ mod previews;
 
 use crate::domain::{
     companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
+    import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest},
     model::{
         CrmAddressStatus, CrmBlockedDomain, CrmCompany, CrmCompanyContactsPage,
         CrmCompanyContactsQuery, CrmCompanyForSoup, CrmCompanySummary, CrmCompanyWithContacts,
@@ -240,6 +243,7 @@ impl CompaniesRepositoryImpl {
                 // display name from `crm_domain_directory`.
                 let (id, created) = Self::insert_company(
                     &mut tx,
+                    uuid::Uuid::now_v7(),
                     team_id,
                     Some(&normalized_domain),
                     None,
@@ -798,6 +802,7 @@ impl CompaniesRepositoryImpl {
     }
 
     /// Hold the existing team alive through manual or consented email writes.
+    /// A create that finds it gone refuses with [`team_gone`].
     /// Record availability is independent of mailbox contribution consent.
     async fn team_exists(
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
@@ -1050,8 +1055,10 @@ impl CompaniesRepositoryImpl {
     /// if it fires we'd orphan the company we just inserted, so we
     /// recover by deleting it and returning the winner's id with
     /// `created = false`.
+    #[allow(clippy::too_many_arguments)]
     async fn insert_company(
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        company_id: uuid::Uuid,
         team_id: &uuid::Uuid,
         normalized_domain: Option<&str>,
         custom_name: Option<&str>,
@@ -1071,7 +1078,7 @@ impl CompaniesRepositoryImpl {
             manually_created,
             first_at,
             last_at,
-            uuid::Uuid::now_v7(),
+            company_id,
         )
         .fetch_one(&mut **tx)
         .await
@@ -1126,6 +1133,10 @@ impl CompaniesRepositoryImpl {
     /// Inserts a `manually_created` contact for the team. With
     /// `file_by_domain`, the contact goes under the company for its email
     /// domain when [`Self::company_for_manual_contact`] names one.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the team-contact creates' parameters plus the import mark"
+    )]
     async fn insert_manual_contact(
         &self,
         team_id: &uuid::Uuid,
@@ -1133,6 +1144,8 @@ impl CompaniesRepositoryImpl {
         name: &str,
         now: DateTime<Utc>,
         file_by_domain: bool,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         let normalized_email = email.map(str::to_ascii_lowercase);
         let domain = normalized_email
@@ -1153,7 +1166,19 @@ impl CompaniesRepositoryImpl {
         }
 
         if !Self::team_exists(&mut tx, team_id).await? {
-            return Err(CrmError::CrmDisabledForTeam);
+            return Err(team_gone(import.as_ref()));
+        }
+
+        if let Some(id) = id {
+            Self::lock_team_domain(&mut tx, team_id, &format!("create-contact:{id}")).await?;
+            Self::refuse_made_import(&mut tx, import.as_ref()).await?;
+            if let Some(contact) = Self::read_contact(&mut *tx, team_id, &id, false).await? {
+                Self::mark_import(&mut tx, import).await?;
+                tx.commit()
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                return Ok(contact);
+            }
         }
 
         let company_id = match domain.filter(|_| file_by_domain) {
@@ -1172,8 +1197,8 @@ impl CompaniesRepositoryImpl {
             Some(company_id) => sqlx::query_scalar!(
                 r#"
                 INSERT INTO crm_contacts
-                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created)
-                SELECT $1, $2, $3, $4, $5, $5, TRUE
+                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created, id)
+                SELECT $1, $2, $3, $4, $5, $5, TRUE, COALESCE($6, gen_random_uuid())
                 WHERE NOT EXISTS (
                     SELECT 1 FROM crm_contacts
                     WHERE team_id = $1 AND LOWER(email) = $3 AND company_id IS NULL
@@ -1186,14 +1211,15 @@ impl CompaniesRepositoryImpl {
                 normalized_email,
                 name,
                 now,
+                id,
             )
             .fetch_optional(&mut *tx)
             .await,
             None => sqlx::query_scalar!(
                 r#"
                 INSERT INTO crm_contacts
-                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created)
-                VALUES ($1, NULL, $2, $3, $4, $4, TRUE)
+                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created, id)
+                VALUES ($1, NULL, $2, $3, $4, $4, TRUE, COALESCE($5, gen_random_uuid()))
                 ON CONFLICT (team_id, LOWER(email)) WHERE company_id IS NULL DO NOTHING
                 RETURNING id
                 "#,
@@ -1201,6 +1227,7 @@ impl CompaniesRepositoryImpl {
                 normalized_email,
                 name,
                 now,
+                id,
             )
             .fetch_optional(&mut *tx)
             .await,
@@ -1217,6 +1244,7 @@ impl CompaniesRepositoryImpl {
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
 
+        Self::mark_import(&mut tx, import).await?;
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -1226,6 +1254,39 @@ impl CompaniesRepositoryImpl {
 }
 
 impl CompaniesRepository for CompaniesRepositoryImpl {
+    async fn reserve_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<ImportReceipt, CrmError> {
+        self.reserve_request(request, kind).await
+    }
+
+    async fn read_import_request(
+        &self,
+        request: &ImportRequest,
+        kind: ImportRecordKind,
+    ) -> Result<Option<ImportReceipt>, CrmError> {
+        self.read_request(request, kind).await
+    }
+
+    async fn complete_import_request(
+        &self,
+        request: &ImportRequest,
+        member: Option<&str>,
+    ) -> Result<(), CrmError> {
+        self.complete_request(request, member).await
+    }
+
+    async fn import_record_now(
+        &self,
+        team_id: &Uuid,
+        kind: ImportRecordKind,
+        record_id: &Uuid,
+    ) -> Result<Option<Uuid>, CrmError> {
+        self.record_now(team_id, kind, record_id).await
+    }
+
     #[tracing::instrument(skip_all, err)]
     async fn list_contacts_for_soup(
         &self,
@@ -1351,27 +1412,31 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(%team_id), err)]
-    async fn create_contact_for_team(
+    async fn create_contact_for_team_with_id(
         &self,
         team_id: &uuid::Uuid,
         email: Option<&str>,
         name: &str,
         now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> Result<CrmContact, CrmError> {
-        self.insert_manual_contact(team_id, email, name, now, false)
+        self.insert_manual_contact(team_id, email, name, now, false, id, import)
             .await
     }
 
     #[tracing::instrument(skip_all, fields(%team_id, filed = tracing::field::Empty), err)]
-    async fn create_contact_for_email_domain(
+    async fn create_contact_for_email_domain_with_id(
         &self,
         team_id: &uuid::Uuid,
         email: &str,
         name: &str,
         now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         let contact = self
-            .insert_manual_contact(team_id, Some(email), name, now, true)
+            .insert_manual_contact(team_id, Some(email), name, now, true, id, import)
             .await?;
         tracing::Span::current().record("filed", contact.company_id.is_some());
         Ok(contact)
@@ -1408,12 +1473,14 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(%team_id), err)]
-    async fn create_company_for_team(
+    async fn create_company_for_team_with_id(
         &self,
         team_id: &uuid::Uuid,
         domain: Option<&str>,
         name: &str,
         now: DateTime<Utc>,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         let normalized_domain = domain.map(str::to_ascii_lowercase);
 
@@ -1432,7 +1499,30 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
         // Record creation does not require mailbox contribution.
         if !Self::team_exists(&mut tx, team_id).await? {
-            return Err(CrmError::CrmDisabledForTeam);
+            return Err(team_gone(import.as_ref()));
+        }
+
+        if let Some(id) = id {
+            Self::lock_team_domain(&mut tx, team_id, &format!("create-company:{id}")).await?;
+            Self::refuse_made_import(&mut tx, import.as_ref()).await?;
+            let existing = sqlx::query_scalar!(
+                "SELECT id FROM crm_companies WHERE id = $1 AND team_id = $2",
+                id,
+                team_id,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            if existing.is_some() {
+                Self::mark_import(&mut tx, import).await?;
+                tx.commit()
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                return self
+                    .get_company_for_team(team_id, &id, false, false)
+                    .await?
+                    .ok_or(CrmError::CompanyNotFoundForTeam);
+            }
         }
 
         if let Some(domain) = &normalized_domain
@@ -1448,6 +1538,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // LEAST/GREATEST.
         let (company_id, created) = Self::insert_company(
             &mut tx,
+            id.unwrap_or_else(uuid::Uuid::now_v7),
             team_id,
             normalized_domain.as_deref(),
             Some(name),
@@ -1461,13 +1552,14 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             return Err(CrmError::CompanyAlreadyExistsForTeam);
         }
 
+        Self::mark_import(&mut tx, import).await?;
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         // Hydrate through the shared read path so domains + directory
         // metadata resolve identically to the GET endpoint.
-        self.get_company_for_team(team_id, &company_id, true, true)
+        self.get_company_for_team(team_id, &company_id, true, id.is_none())
             .await?
             .ok_or_else(|| {
                 CrmError::StorageLayerError(anyhow::anyhow!(
@@ -1477,7 +1569,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(%team_id, %company_id), err)]
-    async fn create_contact_for_company(
+    #[allow(clippy::too_many_arguments)]
+    async fn create_contact_for_company_with_id(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
@@ -1485,6 +1578,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         name: &str,
         now: DateTime<Utc>,
         include_hidden: bool,
+        id: Option<uuid::Uuid>,
+        import: Option<ImportMark>,
     ) -> Result<CrmContact, CrmError> {
         let normalized_email = email.map(str::to_ascii_lowercase);
 
@@ -1502,7 +1597,12 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         }
 
         if !Self::team_exists(&mut tx, team_id).await? {
-            return Err(CrmError::CrmDisabledForTeam);
+            return Err(team_gone(import.as_ref()));
+        }
+
+        if let Some(id) = id {
+            Self::lock_team_domain(&mut tx, team_id, &format!("create-contact:{id}")).await?;
+            Self::refuse_made_import(&mut tx, import.as_ref()).await?;
         }
 
         // Scope + authorize on the company row. FOR UPDATE serializes
@@ -1531,6 +1631,20 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             return Err(CrmError::CompanyNotFoundForTeam);
         };
 
+        if let Some(id) = id
+            && let Some(contact) =
+                Self::read_contact(&mut *tx, team_id, &id, include_hidden).await?
+        {
+            if contact.company_id == Some(*company_id) {
+                Self::mark_import(&mut tx, import).await?;
+                tx.commit()
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                return Ok(contact);
+            }
+            return Err(CrmError::ContactAlreadyExistsForCompany);
+        }
+
         // New contacts inherit the company's `hidden` (matches
         // populate). `manually_created = TRUE` shields the row from the
         // depopulate orphan cleanup — it has no sources by
@@ -1540,8 +1654,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         let row = sqlx::query!(
             r#"
             INSERT INTO crm_contacts
-                (company_id, email, name, first_interaction, last_interaction, hidden, manually_created, team_id)
-            VALUES ($1, $2, $3, $4, $4, $5, TRUE, $6)
+                (company_id, email, name, first_interaction, last_interaction, hidden, manually_created, team_id, id)
+            VALUES ($1, $2, $3, $4, $4, $5, TRUE, $6, COALESCE($7, gen_random_uuid()))
             ON CONFLICT (company_id, email) DO NOTHING
             RETURNING id
             "#,
@@ -1551,6 +1665,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             now,
             company.hidden,
             team_id,
+            id,
         )
         .fetch_optional(&mut *tx)
         .await
@@ -1566,6 +1681,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
 
+        Self::mark_import(&mut tx, import).await?;
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -1947,7 +2063,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    // The domain stays out of the span: it can come from an imported record.
+    #[tracing::instrument(skip_all, err)]
     async fn lookup_domain_metadata(
         &self,
         domain: &str,
@@ -2007,7 +2124,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         }))
     }
 
-    #[tracing::instrument(skip(self, metadata), err)]
+    // The domain stays out of the span: it can come from an imported record.
+    #[tracing::instrument(skip_all, err)]
     async fn upsert_domain_metadata(
         &self,
         domain: &str,
@@ -2110,7 +2228,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    // The domain stays out of the span: it can come from an imported record.
+    #[tracing::instrument(skip_all, err)]
     async fn insert_pending_domain(&self, domain: &str) -> Result<(), CrmError> {
         sqlx::query!(
             r#"
@@ -2474,7 +2593,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         let updated = sqlx::query_scalar!(
             r#"
             UPDATE crm_contacts ct
-            SET name = $3
+            SET name = $3, manually_created = TRUE
             WHERE ct.id = $1
               AND ct.team_id = $2
               AND ($4 OR (ct.hidden = FALSE AND NOT EXISTS (
@@ -2521,17 +2640,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
     }
 
-    #[tracing::instrument(name = "crm.current_member_access", skip_all, err)]
     async fn current_member_access(&self, user_id: &str) -> Result<Option<(Uuid, bool)>, CrmError> {
-        sqlx::query!(
-            r#"SELECT team_id, (crm_access OR team_role <> 'member') AS "allowed!"
-               FROM team_user WHERE user_id = $1"#,
-            user_id,
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map(|row| row.map(|row| (row.team_id, row.allowed)))
-        .map_err(|error| CrmError::StorageLayerError(error.into()))
+        super::member_access::current_member_access(&self.pool, user_id).await
     }
 
     #[tracing::instrument(skip_all, err)]
@@ -2649,7 +2759,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         })
     }
 
-    #[tracing::instrument(skip(self, user_id), err)]
+    #[tracing::instrument(skip(self, user_id, search), fields(searching = search.is_some()), err)]
     #[allow(clippy::too_many_arguments)]
     async fn list_companies_for_soup(
         &self,
@@ -2657,6 +2767,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         user_id: &str,
         company_ids: &[uuid::Uuid],
         hidden: Option<bool>,
+        search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         limit: i64,
@@ -2673,6 +2784,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                         user_id,
                         company_ids,
                         hidden,
+                        search,
                         ascending,
                         cursor,
                         limit,
@@ -2690,7 +2802,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // `$5` (`hidden`) defaults to visible-only when `NULL`; the
         // admin/owner role check for `Some(true)` is enforced upstream
         // in soup's axum router.
-        let rows = sqlx::query_file_as!(
+        let query = sqlx::query_file_as!(
             CompanySoupRow,
             "src/outbound/companies_repo/list_companies_for_soup.sql",
             team_id,
@@ -2701,10 +2813,34 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             cursor_ts,
             cursor_id,
             user_id,
-        )
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            search,
+        );
+        let rows = if search.is_some() {
+            // A rare match reads the team before the page fills, so the read
+            // grows with the team, as the name listing's does.
+            let mut tx = self
+                .pool
+                .begin()
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            sqlx::query!("SET LOCAL statement_timeout = '15s'")
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            let rows = query
+                .fetch_all(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            tx.commit()
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            rows
+        } else {
+            query
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?
+        };
 
         Ok(fold_company_soup_rows(rows))
     }
@@ -3305,5 +3441,14 @@ impl crate::domain::auth::CrmMemberAccess for CompaniesRepositoryImpl {
         user_id: &str,
     ) -> Result<bool, crate::domain::model::CrmError> {
         super::member_access::member_has_crm_access(&self.pool, team_id, user_id).await
+    }
+}
+
+/// Why a create found its team gone: an import's team was deleted since its
+/// preflight; anything else writes to a team without a CRM.
+fn team_gone<Mark>(import: Option<&Mark>) -> CrmError {
+    match import {
+        Some(_) => CrmError::ImportTeamChanged,
+        None => CrmError::CrmDisabledForTeam,
     }
 }

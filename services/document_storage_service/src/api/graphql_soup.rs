@@ -176,6 +176,9 @@ fn graphql_query_context_data(
     viewer_id: Option<Uuid>,
     stream_page: Option<PageBudget>,
 ) -> async_graphql::Request {
+    let share_provenance = macro_user_id.clone().map(|user| {
+        graphql_soup::share_provenance_loader(user, state.entity_access_service.clone())
+    });
     insert_graphql_context_data(
         &mut req.data,
         state,
@@ -184,6 +187,11 @@ fn graphql_query_context_data(
         viewer_id,
         stream_page,
     );
+    if let Some(loader) = share_provenance {
+        // A stream page is one query: see `insert_graphql_context_data`.
+        loader.enable_all_cache(stream_page.is_some());
+        req.data.insert(loader);
+    }
     req
 }
 
@@ -226,6 +234,7 @@ fn insert_graphql_context_data(
     let email_content_reader = complete_graph::EmailServiceEmailContentReader::new(
         state.soup_router_state.email_service(),
         state.entity_access_service.clone(),
+        viewer_id,
     );
     data.insert(macro_user_id.clone());
     data.insert(entity_mutation::EntityMutationActor {
@@ -252,6 +261,7 @@ fn insert_graphql_context_data(
     data.insert(state.graphql_contacts_context.clone());
     data.insert(state.graphql_calendar_context.clone());
     data.insert(state.graphql_calendar_mutation_context.clone());
+    data.insert(state.graphql_crm_mutation_context.clone());
     data.insert(state.graphql_work_feed_context.clone());
     data.insert(state.graphql_registered_work_context.clone());
     data.insert(state.graphql_notification_inbox_context.clone());
@@ -266,6 +276,14 @@ fn insert_graphql_context_data(
     ));
     data.insert(graphql_crm::pipeline_entries_loader(
         state.graphql_crm_context.clone(),
+        macro_user_id.clone(),
+    ));
+    data.insert(graphql_crm::project_pipeline_rows_loader(
+        state.graphql_crm_context.clone(),
+        macro_user_id.clone(),
+    ));
+    data.insert(graphql_databases::project_row_references_loader(
+        state.graphql_database_references_context.clone(),
         macro_user_id.clone(),
     ));
     data.insert(state.graphql_time_tracking_context.clone());
@@ -335,6 +353,12 @@ fn insert_graphql_context_data(
     data.insert(metadata);
     data.insert(projections);
     data.insert(permissions);
+    // A request gets its loader from `graphql_query_context_data`; each
+    // WebSocket operation builds its own (`ShareProvenancePerOperation`).
+    data.insert(graphql_soup::ShareProvenanceSource::new(
+        macro_user_id.clone(),
+        state.entity_access_service.clone(),
+    ));
     data.insert(properties);
     data.insert(complete_graph::EmailFocusContext(
         state.email_focus_reader.clone(),

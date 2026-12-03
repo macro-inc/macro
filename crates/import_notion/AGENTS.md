@@ -41,7 +41,7 @@ maps a data source onto Macro database columns and cells
 
 - Depends on: `connectors` (`ApiConnectionsService`; tests use its
   `FakeConnectors`), `models_databases` (the column and cell vocabulary).
-- Used by: `import`.
+- Used by: `import`, `database_syncs`.
 
 ## Checks
 
@@ -81,8 +81,17 @@ maps a data source onto Macro database columns and cells
   without that shape never came from Notion: the Pipedream proxy could not
   use the account, so it is `ConnectionUnavailable`. Both connection errors
   fail the whole plan with a "reconnect Notion" reason.
-- Decoding skips (and warns on) a single unreadable search/query item rather
-  than failing the page; fixtures in `fixtures/` cover every property type.
+- Decoding skips (and warns on, with a parsed id and closed kind only) a
+  single unreadable search/query item rather than failing the page; a query
+  counts it in `RowsPage.unread`, as it does a row without `properties` or
+  whose cut-off references 404 or are unreadable, so a drain that met one is
+  incomplete. Lists must say `object: "list"`, and a cursor on a last page is
+  an error. `query_rows` leaves cut-off references in `RowsPage.cut` for the
+  caller to read with `page_references`, one request at a time. Fixtures in
+  `fixtures/` cover every property type.
+- The pacer decides at wake-up: a request goes an interval after the last
+  one sent, past any hold. 529 backs off like 429, and every retryable status
+  honours the body's `additional_data.retry_after` when the header is missing.
 - Unknown property and value types map to `Unsupported` / `Empty`, never an
   error. Data sources may have a `data_source_id` parent with their containing
   `database_id` (externally synced sources); retain that database identity.

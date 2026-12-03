@@ -34,7 +34,9 @@ per-entity-type search plus a unified search across them — mounted into
 - Depends on: `opensearch_client`, `models_opensearch`, `macro_db_client`,
   `entity_access`, `properties`, `crm`, `item_filters`, `calendar_events`
   (domain only, no features, for its Macro call rule and label port),
-  `rate_limit` (its token bucket, for the API-key search allowance).
+  `rate_limit` (its token bucket, for the API-key search allowance),
+  `contacts` (ports only, for `PeopleNamingService`, which
+  `outbound/people_names.rs` adapts to the `SearchPeopleNames` port).
 - Used by: `document_storage_service` (mounts `search_router`); called
   through `search_service_client`.
 
@@ -111,10 +113,14 @@ per-entity-type search plus a unified search across them — mounted into
   keep trashed items until a purge (projects leave the index on trash).
   Enrichment drops a document, chat or project hit whose row has `deletedAt`,
   as it drops a hit whose row is gone, so the SDK, the API, the AI tools and
-  the web app get the same results. The web mapper still checks
-  `metadata.deleted_at`: saved AI chats render their stored search results
-  through it, and older ones hold trashed hits. `/search/simple` returns hits
-  unenriched and is not covered.
+  the web app get the same results. It drops an email thread whose latest
+  message is in the trash (`get_thread_summary_info`): a Gmail TRASH label,
+  an Outlook Deleted Items folder, or an Outlook trash Macro accepted and the
+  provider has not confirmed (`email_pending_mailbox_state`), so a thread
+  trashed in Macro leaves results before the indexer removes it. The web
+  mapper still checks `metadata.deleted_at`: saved AI chats render their
+  stored search results through it, and older ones hold trashed hits.
+  `/search/simple` returns hits unenriched and is not covered.
 - A phrase is quoted with straight or curly double quotes
   (`terms::is_phrase_quote`), since phones and Macs type `“ ”` and `„ “` for
   `"`. The web app reads a query's quotes too, to gate empty searches and pick
@@ -179,12 +185,17 @@ per-entity-type search plus a unified search across them — mounted into
 - Typed Mail search operators are read out of the query by the service, so
   Mail's search field, the API, the SDK and the AI tools search the same way
   (`api/search/email_operators.rs`, after `split_search_terms`): `subject:`,
-  `from:`, `to:` (To, Cc and Bcc), `cc:`, `bcc:`, `in:<view>` (the last one
-  wins; `in:focus` is the web app's and stays a word here), `in:<name>` and
+  `from:` (`from:me` is `EmailQuery::from_me`: mail from any address of the
+  caller's own inboxes, resolved in `simple/filter.rs` `email_search` and
+  matched as whole addresses through `EmailSenderCondition`, never the word
+  "me"), `to:` (To, Cc and Bcc), `cc:`, `bcc:`, `in:<view>` (the last one
+  wins; `in:focus` is the web app's and stays a word here; `in:trash` and
+  `in:spam` name folders the indexer keeps out of the index, so they match
+  nothing and leaving them out changes nothing), `in:<name>` and
   `label:` (a tag or inbox label of that name, matched with its phrase quotes
   left out through `as_typed`, so `label:"Q3 Plan"` finds a tag named
   Q3 "Plan"), `is:unread|read|starred|shared`,
-  `has:attachment`, `after:`/`before:` (a day, from its midnight in the
+  `has:attachment` (or `has:attachments`), `after:`/`before:` (a day, from its midnight in the
   request's `time_zone`) and `newer_than:`/`older_than:` (`3d`, `2w`, `1m`,
   `1y` back on that zone's calendar), each with a minus to leave matches out.
   Each becomes an `EmailFilters` field ANDed with the request's own, applied
@@ -207,25 +218,81 @@ per-entity-type search plus a unified search across them — mounted into
 - Typed search operators that choose kinds and narrow them are read out of
   the query before the email operators, for every caller of the unified
   search (`api/search/search_operators.rs`): `type:doc|task|email|channel|
-  call|folder|agent|calendar` names the kinds (`doc` leaves tasks out through
-  `excluded_sub_types`); `status:` (task statuses, or `missed`, `attended`,
-  `unattended` for calls), `priority:`, `assignee:` and `author:` narrow to
-  tasks (`author:` beside `type:doc` to documents); `tag:` to the tagged
+  call|folder|agent|calendar` (plurals, the Search view's names and
+  `event(s)`/`meeting(s)` for calendar too,
+  `Kinds::named`) names the kinds (`doc` leaves tasks out through
+  `excluded_sub_types`), and Drive's file types (`FileKind`: `pdf`, `md`,
+  `docx`, `canvas`, `spreadsheet`, `code`, `image`, `video`, `snippet`,
+  `skill`, `other`) narrow documents to them (`apply_file_kinds`: file types
+  through `resolve_file_types` filtered to what search indexes, snippets and
+  skills by sub type, Markdown leaving those out); a file type beside a kind
+  named by sub type is refused (`TypesDontCombine`); `status:` (task
+  statuses by id or by the shown name with a space or a hyphen, `done`,
+  `todo`, `open`, or `missed`, `attended`, `unattended` for calls; a status
+  the app shows in two words reads across them, `status:in progress`), `priority:`, `assignee:` and `author:` narrow to
+  tasks (`author:` beside `type:doc` to documents, beside a calendar type to
+  events by organizer); `tag:` to the tagged
   kinds; `inbox:<address>` to email; `in:#<channel>` (the whole name the
   caller sees, DMs left out, reading up to `MAX_CANDIDATE_PAGES` pages of
   candidates since an unnamed group matches by one member's name) to
-  channels and calls, and where the request or the other operators leave
-  neither it stays Mail's label operator; `from:` is the email
-  operator unless `type:` leaves email out and names channels or calls,
-  where it names senders and speakers, and then channel and call names no
-  longer match (a name says nothing of who posted or spoke). People are `me`
-  or an address. `OR` between two of the same operator joins their values,
-  and an `OR` beside an operator that joins nothing is dropped; repeated
-  without it, each must hold, and kinds that cannot meet them all are left
-  out. Status, priority, assignees and authors need no lookup; tag, inbox and
-  channel names resolve for the caller inside their lane turn
-  (`domain/operator_names.rs`) through the queries tag, inbox and channel
-  name search already run, and a name reaching nothing matches nothing.
+  channels and calls. Where the request reaches channels, calls or calendar
+  events and the other operators leave them, `from:` reads; `in:` reads only
+  where they leave channels or calls. There, `in:<name>` without a `#` (not one of Mail's
+  views or `focus`, `names_mail_view`) names the same channels and Mail's
+  label of that name (`EmailLabelMatch`), and `from:` with `me`, an address
+  or a name names who sent it: channel senders, call speakers, and mail
+  from that address or a sender of that name (`EmailTextPart::From`, as
+  Mail's `from:ana` matches, so external senders still match; or
+  `from_me`), and the organizer of a calendar event, as `author:` beside a
+  calendar type names it: `CalendarEventFilters::organizers`, by address
+  (`opensearch_client` indexes and matches `organizer_email` lowercased),
+  `me` being every address of the caller's own inboxes, plus the events the
+  caller made (`creator_email` one of those addresses) on a Google group
+  calendar (`…@group.calendar.google.com`) those inboxes can write, since
+  Google names that calendar as the organizer of every event made on it
+  (`OrganizerCalendars`, applied only while every organizer group names
+  `me`, `own_organizer_calendars`). A colleague's address is never the
+  caller's, even on a calendar they share with edit rights, and an access
+  role cannot tell a team calendar from the caller's own: Google makes
+  everyone who can edit one its owner. `NamedIds::own_organizers` is read
+  through `CalendarEventLabelReader::own_organizers` in the lane turn only
+  for an organizer `me` on events still searched; delegated inboxes don't
+  count. A person is their Macro address. A typed address stays that
+  address alone. Each kind keeps its own filter;
+  mail meets one sender or one label, so a group of two joined by `OR`
+  leaves email out (`Group::reaches_email`). Elsewhere (Mail's own field,
+  `type:email`, `-from:`, `-in:`) both stay Mail's, which
+  the email operators read. A sender makes channel and call names stop
+  matching (a name says nothing of who posted or spoke). Alone, with no
+  word, an `in:` name searches the mail it reaches and channels and calls
+  drop out (`read_query`), as Mail's operators alone do; a sender
+  (`SearchOperators::names_sender`) also keeps channels and calls, and an
+  organizer (`names_organizer`) calendar events, which list
+  what they sent, said or organized with a filter-only query: the channel
+  builder's `lists_senders_alone`, the calendar builder's
+  `lists_organizers_alone` and the call builder's speaker-only `has_child`
+  (their segments as inner hits, at most `INNER_HITS_PER_RESULT`), within
+  the caller's own channels and calls (`ids_only`) and calendars, newest first, their text
+  from the start of the message or segment (`no_match_size`). People
+  are `me`, an address, or a name (`Person::Named`: a letter or digit and
+  no `@`), which names any of the people in the caller's directory it names
+  by the contacts "named by" rule, up to `MAX_PEOPLE_NAMED` (20) per name:
+  `SearchPeopleNames`, which document-storage-service composes over the same
+  per-viewer reads as `contactsNamedBy` (`ContactsPeopleNames`), and the web
+  asks the same rule. A people group holding a name applies in
+  `apply_names`, assignees as a property filter it returns. `OR` (in any case) between two of the same
+  operator joins their values, and an `OR` beside an operator that joins
+  nothing is dropped; repeated without it, each must hold, and kinds that
+  cannot meet them all are left out, except `type:`, `status:` and
+  `priority:` (`takes_one_value`), which an item has one of: their repeated
+  values join the group of their name as alternatives. A value with a
+  space is quoted; the Search field quotes a known multi-word tag or
+  channel name for the caller. Status and priority need no lookup, nor
+  people by `me` or address; tag, inbox, channel and people's names
+  resolve for the caller inside their lane turn (`domain/operator_names.rs`)
+  through the queries tag, inbox and channel name search already run and
+  the directory's named-people read, and a name reaching nothing matches
+  nothing (mail keeps its own match of a sender's name).
   Tags are groups that must each hold, any one option id of a group being
   enough (`TagFilter`): each `tag:` (with the values `OR` joins, and every
   tag set a name is in) is a group, beside the request's own
@@ -233,10 +300,13 @@ per-entity-type search plus a unified search across them — mounted into
   `tag_filter_mode: all`. Every tag source applies them as groups: the
   OpenSearch builders through `build_tag_filter` (one nested clause per
   group) and the Postgres chat name search, one `?|` probe per group.
-  Refused with a 400, and not logged as errors: two `from:` on calls
-  (`SpeakersDontCombine`), operators or minus words leaving no word unless
+  Refused with a 400, and not logged as errors: two `from:` beside a
+  `type:` that names calls (`SpeakersDontCombine`; untyped, calls drop out), operators or minus words leaving no word unless
   only email is searched (`OperatorsNeedAWord`), more than
-  `MAX_CHANNEL_NAMES` channel names. An unknown name or invalid value stays
+  `MAX_CHANNEL_NAMES` channel names, more than `MAX_PERSON_NAMES` (5)
+  distinct people's names (`TooManyPersonNames`: each reads the caller's
+  whole directory, about 0.3 s on the largest dev directory, and they run
+  side by side). An unknown name or invalid value stays
   a word. A `tag:` or `in:#` value needs a letter, a digit or another
   non-ASCII character such as an emoji (`tag:🔥`); ASCII punctuation alone
   (`tag:-`) stays a word. `terms::names_something` is that rule, and Mail's
@@ -263,12 +333,25 @@ per-entity-type search plus a unified search across them — mounted into
   no operators. The web Search field waits for a word while every word is a
   minus word, and leaves local name matches that hold one out
   (`apps/web/src/features/next-soup/core/search-operators.ts`).
+- `simple_unified.rs` merges its sources (chat and channel names, content,
+  CRM) into one page with `merge_unified_page`: a stable sort by time alone,
+  so results of one time keep the order their own search gave them (content by
+  entity id then message id ascending, the name searches by id descending),
+  cut at the first hit of the first entity past the page size. Each source
+  resumes after the last of its hits on the page, or where its own search left
+  off when the page kept them all (counted in hits). Keep both: a tiebreak of
+  the merge's own reorders a source's ties, so its cursor resumes after the
+  wrong one and a result repeats or is skipped; and keeping a later hit of an
+  entity already on the page (a channel's next message) past a cut result
+  moves its source's cursor past that result for good.
+  `simple_unified/test/paging.rs` pages through simulated sources that sort as
+  their searches do.
 - Find in a channel reads `from:` in the web app and sends its people as
   `/search/channel`'s `sender_ids`. With `sender_ids` the endpoint needs no
   query (`channel_search_terms`), and its builder opts in with
   `ChannelMessageQueryBuilder::lists_senders_alone` to a filter-only query
-  over the requested channel ids (`ids_only`). Unified search does not opt
-  in: a sender there still needs a word.
+  over the requested channel ids (`ids_only`). Unified search opts in too,
+  over the caller's channels, so a sender alone lists their messages there.
 - The typed conditions that are not thread states run in OpenSearch: text
   matches, labels and tags (`labels` terms or the nested tag filter, each name
   resolved for the caller in Postgres; a required name naming nothing matches

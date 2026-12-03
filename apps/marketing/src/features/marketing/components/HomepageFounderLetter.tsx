@@ -15,8 +15,16 @@ export function HomepageFounderLetter() {
           and MCP.
         </p>
         <p>
-          We built Macro to be one open source system for the whole company, to
-          save money and keep everything in one place for teams and agents.
+          We built Macro to be one{' '}
+          <a
+            href="https://github.com/macro-inc/macro"
+            target="_blank"
+            rel="noreferrer"
+          >
+            open source
+          </a>{' '}
+          system for the whole company, to save money and keep everything in one
+          place for teams and agents.
         </p>
       </div>
       <footer class="homepage-founder-letter-signature">

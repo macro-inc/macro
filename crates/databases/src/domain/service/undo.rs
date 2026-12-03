@@ -93,7 +93,7 @@ where
             }
             let batch = OpBatch { ops, base_versions };
             match self
-                .apply_batch(&receipt, &viewer, &batch, &restoration)
+                .apply_batch(&receipt, &viewer, &batch, &restoration, None)
                 .await
             {
                 Ok(applied) => {

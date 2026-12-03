@@ -38,7 +38,7 @@ struct FixedTimeZones(Option<&'static str>);
 
 #[async_trait]
 impl UserTimeZones for FixedTimeZones {
-    async fn primary_time_zone(&self, _user_id: &str) -> Option<String> {
+    async fn time_zone(&self, _user_id: &str) -> Option<String> {
         self.0.map(str::to_string)
     }
 }
@@ -422,6 +422,42 @@ async fn a_design_discussion_names_its_page_layer_and_point() {
 }
 
 #[tokio::test]
+async fn a_video_discussion_names_its_moment_and_region() {
+    let prompt = prompt_on(ThreadAnchor::Video {
+        time_ms: 42_500,
+        region: Some(VideoRegion {
+            x: 0.1,
+            y: 0.2,
+            width: 0.3,
+            height: 0.4,
+        }),
+    })
+    .await;
+    let start = prompt
+        .find(&format!(
+            "<anchor type=\"video\">\n{VIDEO_ANCHOR_INSTRUCTION}\n{{"
+        ))
+        .unwrap();
+    let block = &prompt[start..start + prompt[start..].find("</anchor>").unwrap()];
+    for field in [
+        r#""timeMs":42500"#,
+        r#""x":0.1"#,
+        r#""y":0.2"#,
+        r#""width":0.3"#,
+        r#""height":0.4"#,
+    ] {
+        assert!(block.contains(field), "{field} in {block}");
+    }
+
+    let whole_frame = prompt_on(ThreadAnchor::Video {
+        time_ms: 0,
+        region: None,
+    })
+    .await;
+    assert!(whole_frame.contains(r#""region":null"#));
+}
+
+#[tokio::test]
 async fn revoked_parent_access_prevents_context_reads_and_agent_work() {
     for parent in [parent(), MessageParent::Call(Uuid::from_u128(1))] {
         let mut trigger = message(1, None, "@macro help");
@@ -618,7 +654,7 @@ async fn prompt_carries_the_current_time_in_the_users_zone() {
         .unwrap();
 
     assert!(prompt.contains("<current_time>"));
-    assert!(prompt.contains("America/New_York, the time zone of the user's primary calendar"));
+    assert!(prompt.contains("America/New_York, the user's own time zone"));
     assert!(prompt.ends_with("Reply to person."));
 }
 
@@ -646,8 +682,8 @@ fn current_time_block_renders_the_users_zone() {
     let now = Utc.with_ymd_and_hms(2026, 1, 6, 18, 23, 0).unwrap();
     assert_eq!(
         current_time_block(now, Some("America/New_York")),
-        "\n<current_time>\nTuesday, January 6, 2026, 1:23 PM — America/New_York, the time zone \
-         of the user's primary calendar\n</current_time>\n"
+        "\n<current_time>\nTuesday, January 6, 2026, 1:23 PM — America/New_York, the user's \
+         own time zone\n</current_time>\n"
     );
 }
 
@@ -657,14 +693,15 @@ fn current_time_block_falls_back_to_utc_for_missing_or_bad_zones() {
     assert_eq!(
         current_time_block(now, None),
         "\n<current_time>\nTuesday, January 6, 2026, 6:23 PM — UTC; the user's own \
-         time zone is unknown (no connected calendar)\n</current_time>\n"
+         time zone is unknown (none is set and no connected calendar names \
+         one)\n</current_time>\n"
     );
-    // An unparseable zone still means a calendar is connected, so the line
-    // must not claim otherwise.
+    // An unparseable zone still means one is known, so the line must not
+    // claim none is.
     assert_eq!(
         current_time_block(now, Some("Not/AZone")),
         "\n<current_time>\nTuesday, January 6, 2026, 6:23 PM — UTC; the user's own \
-         time zone is unknown (their calendar's time zone could not be \
+         time zone is unknown (their time zone could not be \
          interpreted)\n</current_time>\n"
     );
 }

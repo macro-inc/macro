@@ -76,8 +76,8 @@ account that isn't a new agent continues to `/app/team-invite?id=<id>`.
 
 After the code or Google sign-in, an agent skips onboarding and goes to
 `/app/agent-setup`, a markdown page with the SDK token as plain page text, the
-product and SDK docs links, how to set a name and profile picture, install and pair
-`macrod`, and create more tokens, and a link to the app. The app shell sends an unconfirmed agent back here. An
+product and SDK docs links, how to set a name and profile picture and create
+more tokens, and a link to the app. The app shell sends an unconfirmed agent back here. An
 invited agent also joins the inviting team at this point; if that fails, the page
 says so and the invite stays pending: reloading tries again, and the emailed invite
 link still works after confirming. Each reload before following the link to
@@ -95,9 +95,15 @@ the web inbox link flow returns to `/app/inbox-link-callback` on the originating
 
 On desktop, connecting a Gmail or Outlook account, reconnecting one, or enabling
 calendar opens the selected provider's consent in the system browser. The app
-stays open; the callback is
-`macro:///inbox-link-callback?link_id=...`, which provisions the inbox using the
-existing app session and restores the saved layout, including its query and hash.
+stays open. The consent returns to `/app/inbox-link-return.html` on the web
+origin, which says how the connect ended (finished, canceled, expired, needs
+admin approval, email permissions not granted, or failed), opens
+`macro:///inbox-link-callback?link_id=...` itself and keeps **Return to Macro**
+for a browser that blocked or dismissed it. The deep link provisions the inbox
+using the existing app session and restores the saved layout, including its
+query and hash. Check that the browser ends on that page, not on the
+provider's last page, and that its link names the same `link_id`; clicking the
+link again after the app connected only brings the app forward.
 Verify each enabled provider, including reconnects with email-only and calendar
 permissions. Check that opening consent alone does not report an account
 connected, that returning from consent shows the second account, and that
@@ -135,8 +141,15 @@ revoke the partial grant at Google unless an inbox for that address still
 works on it) shows a persistent `Email access required`
 prompt whose `Try again` reopens `Connect email`, `expired` (the browser
 finished a consent whose attempt had expired, or that a newer connect had
-replaced) shows `Account not connected` with `Connect again`, and anything else
-shows a failure toast.
+replaced, also while the callback was exchanging its code) shows `Account not
+connected` with `Connect again`, `identity_conflict` (the address is already
+connected to this account through a different Microsoft account) shows that
+in a failure toast, and anything else shows a failure toast. A link that fails
+after the consent comes back the same way, not as an error page: Outlook
+without the mailbox permissions it needs (an organization's policy) as
+`admin_consent_required`, and any other failure of either provider (a
+provider or database outage included) as `failed`. Only a state that names
+another person's attempt, which takes tampering, still answers with an error.
 
 Starting a Gmail or Outlook connect replaces that provider's earlier attempts
 that never came back from the provider, so closing a consent page never blocks
@@ -335,7 +348,8 @@ For a safe local walkthrough with simulated connections and billing, use the rea
 view fixture documented in `apps/web/src/features/onboarding/browser-test/README.md`;
 `/?view=flow&theme=cream` forces its cream preview without changing account settings.
 
-The steps are workspace color, feature interests, security, work Google account,
+The steps are workspace color (titled **Welcome to &lt;team name&gt;** for someone
+who joined a team; see [onboarding](onboarding.md#welcome--apponboarding)), feature interests, security, work Google account,
 personal Google account, tools, team, and plan selection. Color selection forks
 the default Macro Light or Macro Dark theme for the current mode and pins the
 custom accent palette; it does not modify a built-in theme. Cream mode hides
@@ -381,8 +395,10 @@ authorization, and a connection that no longer counts shows Connect.
 A failed connection-status read disables every tile until its explicit retry. Verify unknown
 status never launches a duplicate OAuth flow and continuation remains possible.
 Someone already on a team when they leave the tools step (joined by invite
-link or by domain) never sees the team step: Continue goes to the plan step, or
-finishes for a licensed member, and Back from plan returns to tools. Pending
+link or by domain) never sees the team step: Continue finishes, on the team's
+paid plan for a licensed member or on Free for a member of a free team. Only a
+team's owner buys a plan, so a member of someone else's team never sees the
+plan step; joining a team on the team step finishes the same way. Pending
 email invites still show on the team step for acceptance, and a team created
 there shows the **You're on <team>** confirmation. Team setup retains invite
 acceptance, domain suggestions, and editable invite recipients; submitting the

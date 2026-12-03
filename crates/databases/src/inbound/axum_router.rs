@@ -53,7 +53,7 @@ use crate::domain::models::{
     InferColumnTypeOutcome, ListedDatabase, SavedQueryError, SharingError, Table, TableVersion,
     Viewer,
 };
-use crate::domain::ports::DatabasesService;
+use crate::domain::ports::{DatabasesProjectService, DatabasesService};
 use ops::OpRefusalResponse;
 
 /// Largest table import accepted, in bytes.
@@ -121,6 +121,7 @@ pub fn databases_router<Service, EntityAccess, Authorization, RouterState>(
 ) -> Router<RouterState>
 where
     Service: DatabasesService
+        + DatabasesProjectService
         + DatabaseSharingService
         + DatabaseTransferService
         + DatabaseDuplicateService,
@@ -241,6 +242,11 @@ pub struct CreateDatabaseRequest {
     /// second table beside an empty "Table 1".
     #[serde(default)]
     pub first_table: Option<String>,
+    /// An id the client mints (UUIDv7) so a retry is safe: a create repeated
+    /// with it by the same owner answers the database the first one made.
+    #[serde(default)]
+    #[schema(value_type = Option<Uuid>)]
+    pub id: Option<DatabaseId>,
 }
 
 /// Path params for the column routes.
@@ -281,7 +287,8 @@ where
 }
 
 /// Create a database owned by the caller; its first table, "Table 1" unless
-/// `firstTable` names it, holds a "Name" text column.
+/// `firstTable` names it, holds a "Name" text column. With an `id`, a retry
+/// by the same owner answers the database the first attempt made.
 #[utoipa::path(
     post,
     tag = "databases",
@@ -292,6 +299,7 @@ where
         (status = 201, body = Database),
         (status = 400, body = ErrorResponse),
         (status = 401, description = "Missing or invalid credentials", body = ErrorResponse),
+        (status = 403, description = "The id names a database the caller does not own, or one in the trash", body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
 )]
@@ -302,20 +310,21 @@ pub async fn create_database_handler<Service, EntityAccess, Authorization>(
     Json(request): Json<CreateDatabaseRequest>,
 ) -> Result<(StatusCode, Json<Database>), DatabaseError>
 where
-    Service: DatabasesService,
+    Service: DatabasesService + DatabasesProjectService,
     EntityAccess: EntityAccessService,
     Authorization: MacroAuthorizationService,
 {
     let acting_bot = agent_attribution(&user);
-    let database = state
-        .service
-        .create_database(CreateDatabase {
-            name: request.name,
-            owner_id: viewer_of(&user).user_id,
-            acting_bot,
-            first_table: request.first_table,
-        })
-        .await?;
+    let command = CreateDatabase {
+        name: request.name,
+        owner_id: viewer_of(&user).user_id,
+        acting_bot,
+        first_table: request.first_table,
+    };
+    let database = match request.id {
+        Some(id) => state.service.create_database_with_id(id, command).await?,
+        None => state.service.create_database(command).await?,
+    };
     Ok((StatusCode::CREATED, Json(database)))
 }
 
@@ -479,6 +488,7 @@ impl IntoResponse for DatabaseError {
             DatabaseError::NotFound => StatusCode::NOT_FOUND,
             DatabaseError::Unauthorized => StatusCode::FORBIDDEN,
             DatabaseError::VersionConflict
+            | DatabaseError::SyncLeaseLost
             | DatabaseError::OptionInUse
             | DatabaseError::RowInUse
             | DatabaseError::InvalidSharing(SharingError::Changed) => StatusCode::CONFLICT,

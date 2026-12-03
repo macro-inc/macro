@@ -1,9 +1,12 @@
 import type { ParamsState } from '@core/component/ParamsProvider';
+import { createMethodRegistration } from '@core/orchestrator';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import type { ParentProps } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CompanyBlockAdapter } from './CompanyBlockAdapter';
+
+type GoTo = (params: Record<string, string>) => void;
 
 const entry = vi.hoisted(() => ({
   blockId: 'company-1',
@@ -155,6 +158,30 @@ it('shows the message an in-place open hands it once when its link names it too'
   expect(entry.navigate).toHaveBeenCalledExactlyOnceWith({
     comment_id: 'message-1',
   });
+});
+
+it('brings Overview back for a message a link asks for once the page is open', () => {
+  const [record, setRecord] = createStore({ commentId: '', seek: '' });
+  entry.record = record;
+  render(() => <CompanyBlockAdapter />);
+  fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+  expect(screen.getByText('Showing files')).toBeTruthy();
+
+  setRecord({ commentId: 'message-1', seek: 'seek-1' });
+  expect(screen.getByText('Showing overview')).toBeTruthy();
+  expect(entry.navigate).toHaveBeenLastCalledWith({ comment_id: 'message-1' });
+});
+
+it('brings Overview back for a message handed to the open page', () => {
+  render(() => <CompanyBlockAdapter />);
+  fireEvent.click(screen.getByRole('button', { name: 'Files' }));
+  const [, methods] = vi.mocked(createMethodRegistration).mock.calls.at(-1)!;
+  const goTo = (methods as { goToLocationFromParams: GoTo })
+    .goToLocationFromParams;
+
+  goTo({ comment_id: 'message-2' });
+  expect(screen.getByText('Showing overview')).toBeTruthy();
+  expect(entry.navigate).toHaveBeenLastCalledWith({ comment_id: 'message-2' });
 });
 
 it('opens the company a merged one went into on the message its link names', () => {

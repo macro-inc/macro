@@ -81,12 +81,6 @@ export function createUniversalInput(source: InputCapabilities) {
   const pending = () => {
     const current = draft();
     if (!current.text.trim()) return false;
-    if (
-      current.intent === 'search' &&
-      extractionError() &&
-      !searchTyped(current)
-    )
-      return true;
     if (!current.locked && classifiedRevision() !== revision()) return true;
     return (
       !!current.intent &&

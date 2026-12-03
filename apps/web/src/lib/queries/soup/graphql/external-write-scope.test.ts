@@ -96,3 +96,16 @@ it('retains a CRM dependency when either OR branch can return records', () => {
     })
   ).toEqual(['GraphqlSoupCrmCompany']);
 });
+
+it('fences companies a nil ID beside a real one under AND can return', () => {
+  expect(
+    crmExternalWriteTypes({
+      crmCompanyFilter: {
+        and: {
+          left: { literal: { id: '00000000-0000-0000-0000-000000000000' } },
+          right: { literal: { id: '11111111-1111-4111-8111-111111111111' } },
+        },
+      },
+    })
+  ).toEqual(['GraphqlSoupCrmCompany']);
+});

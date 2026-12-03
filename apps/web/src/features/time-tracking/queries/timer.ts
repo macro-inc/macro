@@ -1,3 +1,4 @@
+import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import {
   DiscardTimerDocument,
@@ -9,9 +10,9 @@ import {
   type StopTimerMutation,
   type TimeTrackingFieldsFragment,
 } from '@service-storage/graphql/generated/graphql';
-import type { Client } from '@urql/core';
+import type { Client, OperationResult } from '@urql/core';
 import { err, ok, type Result } from 'neverthrow';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createSignal } from 'solid-js';
 import { authoritativeWriteResult, type TimeWriteResult } from './write-result';
 
 /** The viewer's running timer with the task it times, or null when none runs. */
@@ -19,20 +20,64 @@ export type RunningTimer = NonNullable<
   TimeTrackingFieldsFragment['runningTimer']
 >;
 
+/**
+ * The server's clock in a reply, and this device's time when the server read
+ * it: halfway through the request when its start is known, else on arrival.
+ */
+export type ServerClockReading = { serverNow: string; readAt: number };
+
+/**
+ * A reply slower than this says too little about the current time: its
+ * request likely waited out a frozen page or a sleeping device.
+ */
+const MAX_CLOCK_ROUND_TRIP_MS = 10_000;
+
 function timeTrackingOf(data: RunningTimerQuery): TimeTrackingFieldsFragment {
   return data.user.timeTracking;
 }
 
 /**
+ * Whether the server sent `result` in reply to this page's request just now.
+ * The normalized cache hands the same data out again later (a re-read when
+ * another tab writes it, a replay marked stale), and its `serverNow` is then
+ * as old as the reply it was stored from.
+ */
+function isServerReply(result: OperationResult): boolean {
+  const source = normalizedCacheResultMetadata(result)?.source;
+  return (source === undefined || source === 'live-network') && !result.stale;
+}
+
+/** The server's clock in a reply that arrived just now, if it is usable. */
+function clockReading(
+  result: OperationResult<RunningTimerQuery>
+): ServerClockReading | undefined {
+  const serverNow = result.data?.user.timeTracking.serverNow;
+  if (!serverNow) return undefined;
+  const receivedAt = Date.now();
+  const metadata = normalizedCacheResultMetadata(result);
+  const requestedAt =
+    metadata?.source === 'live-network' ? metadata.requestedAt : undefined;
+  if (requestedAt === undefined) return { serverNow, readAt: receivedAt };
+  if (receivedAt - requestedAt > MAX_CLOCK_ROUND_TRIP_MS) return undefined;
+  return { serverNow, readAt: (requestedAt + receivedAt) / 2 };
+}
+
+/** What this page has heard from the server about its running timer. */
+type ServerReplies = { clock?: ServerClockReading };
+
+/**
  * The viewer's running timer, read through the GraphQL cache and refreshed
  * from the server when it mounts. Timer writes replace it from their reply.
- * `serverNow` is the server's clock when a response arrived; a cached copy
- * says nothing about the current time.
+ * `serverClock` is the server's time in the latest usable reply to this
+ * page's own read; a cached copy says nothing about the current time.
+ * `answered` is whether the server has answered that read, or it failed:
+ * until then a cached copy can miss a timer started elsewhere.
  */
 export function createRunningTimerQuery(
   enabled: Accessor<boolean>,
   client: Accessor<Client>
 ) {
+  const [replies, setReplies] = createSignal<ServerReplies>();
   const query = createLiveQuery(
     RunningTimerDocument,
     () => (enabled() ? {} : undefined),
@@ -40,16 +85,18 @@ export function createRunningTimerQuery(
       client: client(),
       requestPolicy: 'cache-and-network',
       select: timeTrackingOf,
+      onResult: (result) => {
+        if (!isServerReply(result)) return;
+        const clock = clockReading(result);
+        setReplies((previous) => ({ clock: clock ?? previous?.clock }));
+      },
     })
   );
   return {
     timer: (): RunningTimer | undefined =>
       query.isPending ? undefined : (query.data?.runningTimer ?? undefined),
-    serverNow: (): string | undefined =>
-      query.isSuccess ? query.data?.serverNow : undefined,
-    /** Whether the data came from the server just now, not from the cache. */
-    fresh: () => query.isSuccess && !query.stale,
-    pending: () => query.isPending,
+    serverClock: () => replies()?.clock,
+    answered: () => replies() !== undefined || query.isError,
     refetch: () => query.refetch({ requestPolicy: 'network-only' }),
   };
 }
@@ -80,7 +127,8 @@ export async function readRunningTimer(
 
 /**
  * Start timing a task. A timer running on another task stops and saves its
- * entry in the same step (`stoppedEntry`). Not queued offline: the server's
+ * entry in the same step (`stoppedEntry`), or is dropped when it ran under
+ * half a minute. Not queued offline: the server's
  * clock decides the start. `startedAt` restores an earlier start (Undo).
  * The timer keeps `id`, so a caller can recognize it without the reply.
  */
@@ -103,9 +151,10 @@ export async function startTimer(
 }
 
 /**
- * Stop the viewer's timer and save its entry. A timer past the limit is
- * refused (`over-limit`) until `endedAt` or `logAll` says what to log.
- * A timer another device stopped returns the entry it saved.
+ * Stop the viewer's timer and save its entry; one that ran under half a
+ * minute saves none. A timer past the limit is refused (`over-limit`) until
+ * `endedAt` or `logAll` says what to log. A timer another device stopped
+ * returns the entry it saved.
  */
 export async function stopTimer(
   args: { timerId: string; endedAt?: string; logAll?: boolean },

@@ -35,6 +35,38 @@ function setSchemaAttributes(span: CacheSpan, event: SchemaAttributes): void {
   }
 }
 
+type StorageAttributes = Pick<
+  CacheTelemetryEnvelope,
+  | 'checkpointKind'
+  | 'storageWrites'
+  | 'storageWriteBytes'
+  | 'storageWriteMs'
+  | 'storageFlushes'
+  | 'storageFlushMs'
+  | 'commits'
+  | 'commitMs'
+>;
+
+/** Storage writes and flushes, and COMMITs, as span and log attributes. */
+function storageAttributes(event: StorageAttributes) {
+  return {
+    'cache.checkpoint_kind': event.checkpointKind,
+    'cache.storage.writes': event.storageWrites,
+    'cache.storage.write_bytes': event.storageWriteBytes,
+    'cache.storage.write_ms': event.storageWriteMs,
+    'cache.storage.flushes': event.storageFlushes,
+    'cache.storage.flush_ms': event.storageFlushMs,
+    'cache.storage.commits': event.commits,
+    'cache.storage.commit_ms': event.commitMs,
+  };
+}
+
+function setStorageAttributes(span: CacheSpan, event: StorageAttributes): void {
+  for (const [key, value] of Object.entries(storageAttributes(event))) {
+    if (value !== undefined) span.setAttr(key, value);
+  }
+}
+
 /**
  * Privacy-safe OpenTelemetry adapter. It uses the anonymous span API so the
  * browser provider cannot enrich cache metrics with `usr.id`.
@@ -132,21 +164,36 @@ export function createOtelCacheTelemetrySink(): CacheTelemetrySink {
         if (event.walFrames !== undefined) {
           span.setAttr('cache.wal_frames', event.walFrames);
         }
+        setStorageAttributes(span, event);
         if (event.requestKind !== undefined) {
           span.setAttr('cache.request_kind', event.requestKind);
         }
         if (event.queueWaitMs !== undefined) {
           span.setAttr('cache.queue_wait_ms', event.queueWaitMs);
         }
+        if (event.proofMs !== undefined) {
+          span.setAttr('cache.proof_ms', event.proofMs);
+        }
+        if (event.proofFailed === true) {
+          span.setAttr('cache.proof_failed', true);
+        }
         try {
           if (event.name === 'graphql_cache.slow_query') {
             const attributes = {
               'db.system.name': 'sqlite',
               'db.query.fingerprint': event.queryFingerprint,
+              // A parameterized template, as OpenTelemetry's db.query.text
+              // expects: the engine sends no bound values.
+              'db.query.text': event.queryTemplate,
               'cache.backend': event.backend,
               'cache.duration_ms': event.durationMs,
               'cache.outcome': event.outcome,
               'cache.slow_query_threshold_ms': 200,
+              ...Object.fromEntries(
+                Object.entries(storageAttributes(event)).filter(
+                  ([, value]) => value !== undefined
+                )
+              ),
             };
             for (const [key, value] of Object.entries(attributes)) {
               if (value !== undefined) span.setAttr(key, value);

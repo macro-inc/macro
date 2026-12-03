@@ -22,7 +22,9 @@ import {
   ListEntityMetadataQueryProvider,
 } from '@entity';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
+import { getGraphqlSoupNetworkClient } from '@service-storage/graphql-soup';
 import {
   createEffect,
   createMemo,
@@ -49,6 +51,10 @@ import {
 } from './primitives/drive-route-state';
 import { createDriveState } from './primitives/drive-state';
 import { createDriveDataSource } from './queries/drive-data-source';
+import {
+  createDriveShareProvenanceSource,
+  graphqlDriveShareProvenanceRead,
+} from './queries/drive-share-provenance';
 import { createDriveSidebarSource } from './queries/drive-sidebar-source';
 import { documentsTour } from './tour';
 import { DriveLoading, DriveWorkspace } from './views/drive-workspace';
@@ -72,12 +78,30 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const tagSetsReady = useTagSetsReady();
   const view = createDriveViewState(props.route, () => list.reset());
   const viewState = view.value;
+  const selectedTags = createMemo(() => viewState().facets.tags ?? [], [], {
+    equals: (previous, next) =>
+      previous.length === next.length &&
+      previous.every((id, index) => id === next[index]),
+  });
+  // Replaces the history entry and leaves the list and any open item alone,
+  // as the unavailable-folder correction below does.
+  useDropDeletedTags({
+    selected: selectedTags,
+    remove: (deleted) =>
+      view.update(
+        {
+          ...viewState(),
+          facets: {
+            ...viewState().facets,
+            tags: selectedTags().filter((id) => !deleted.includes(id)),
+          },
+        },
+        { replace: true }
+      ),
+  });
   const searchText = () => view.value().search;
   const selection = () => ({ ...viewState(), search: searchText() });
-  const sidebar = createDriveSidebarSource({
-    databasesEnabled: () => true,
-    formsEnabled: () => true,
-  });
+  const sidebar = createDriveSidebarSource();
   // Rows show their folder's path from the folders the sidebar already holds.
   const knownFolders = createMemo(
     () =>
@@ -96,8 +120,6 @@ function DriveComposition(props: { route: DriveRouteState }) {
   const source = withSplitPanelOwner(listOwnedSlotName('data-source'), () =>
     createDriveDataSource({
       selection,
-      databasesEnabled: () => true,
-      formsEnabled: () => true,
       userId,
       tagSets,
       tagSetsReady,
@@ -105,6 +127,14 @@ function DriveComposition(props: { route: DriveRouteState }) {
     })
   );
   usePending('drive.items', source.isLoading);
+  const shareProvenance = createDriveShareProvenanceSource({
+    enabled: () => {
+      const location = selection().location;
+      return location.kind === 'tab' && location.tab === 'shared';
+    },
+    entities: () => source.items().map((row) => row.entity),
+    read: graphqlDriveShareProvenanceRead(getGraphqlSoupNetworkClient),
+  });
   const actions = createDriveHostActions({
     projectId: () => state.projectId(),
     selectFolder: (id) => state.selectFolder(id),
@@ -211,6 +241,7 @@ function DriveComposition(props: { route: DriveRouteState }) {
         source,
         list,
         sidebar,
+        shareProvenance,
         actions,
         tutorials,
       }}

@@ -11,8 +11,7 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 | --- | --- |
 | `context/calendar-navigation-context.tsx` | Host-neutral dates, ranges, and navigation. |
 | `components/CalendarPagerContext.tsx` | Live page/date metadata, shared clock/scroll, and bounded preloads. |
-| `components/CalendarPageRenderer.tsx` | Settled-page promotion and read-only projection handoff. |
-| `components/LightCalendarGrid.tsx` / `core/light-grid.ts` | Query-free static date/event layout and overlap packing. |
+| `components/CalendarPageRenderer.tsx` | Real per-slot grids and date retargeting without remounts. |
 | `../../components/ui/components/SnapPager/SnapPager.tsx` | Native virtual track, continuous recycling, and period commands. |
 | `components/CalendarViewContext.tsx` | Selection, source visibility, and preferences. |
 | `core/page-range.ts` | Exact date windows shared by grid rendering and adjacent preloads. |
@@ -24,6 +23,8 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 | `primitives/create-calendar-panel-placement.ts` | Floating/pinned geometry and drag telemetry. |
 | `primitives/create-agenda-paging.ts` | Bounded Agenda windows and scroll anchors. |
 | `../calendar-view/views/mobile/month-bars.tsx` | Phone Month rendering and day-sheet focus. |
+| `../../components/date-time-range/DesktopCalendarTime.tsx` / `PhoneClockControls.tsx` | Shared event and availability clock controls. |
+| `availability/time-settings.tsx` | The availability field desktop/phone composition boundary. |
 | `components/composer/create-calendar-event-form-controller.ts` | Draft validation and field updates. |
 | `hooks/use-event-editor.ts` | Save and conference-replacement transport. |
 
@@ -32,7 +33,10 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Keep pure logic in `core/`, reactive behavior in `primitives/`, presentation in `components/`, and host composition in `views/`.
 - Reuse `../../lib/queries/calendar/`; never add a parallel event cache.
 - Keep Agenda on the navigation contract, never a FullCalendar view.
+- Keep Agenda route and in-window loading on shared ListSkeleton parts with the loaded heading and event-row geometry; keep empty days separate.
+- Compose phone settings inline with existing sheet parts and composer phone-menu choices; keep the shared clock controls for every availability time field.
 - Use semantic colors, shared type scales, and standard control props; group related content with container gap/padding.
+- Keep the desktop header in one row; use createLabelCollapse on its controls, not ancestor widths or fixed pane breakpoints, shorten loaded and loading titles together, and keep Today labelled until the last fallback; preserve phone islands and place Booking links below the sidebar mini calendar.
 - Share date/time arithmetic and parsing through `../../components/date-time-range/`; pass clock preferences from hosts.
 - Keep one composer model/context; share desktop fields and footer between the normal and agent composers while preserving agent review and phone composition.
 - Retain main's unwired reference forms and Pager; remove superseded branch-only implementations.
@@ -41,7 +45,10 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 ## Editing and placement
 
 - Keep the same editor mounted while pinning or floating; guard dirty replacement and all dismissal paths.
+- Capture pinned occurrence identity through split entry-state captors; retain pending restoration and invalidate only from authoritative in-range absence or explicit unpin.
+- Seed values that arrive after a new event's composer opens (suggestions, the person's time zone) only into an untouched draft, re-basing its initial state so it stays clean.
 - Use the shared sidebar target and drag primitive for cards and composers; gate pinning on measured host width without losing the requested pin.
+- Constrain floating composers with the popover library's pane boundary, flip/shift, and collision padding; cap dimensions to the visible pane independently of viewport-sized library sizing.
 - Preserve explicit metadata through both save and conference replacement; do not rewrite untouched values.
 - Omit single-occurrence visibility, recurrence, and guest-policy writes without mutating the staged series draft.
 - Compose phone menus as inline choices or pages inside the same sheet, never stacked drawers.
@@ -52,18 +59,21 @@ Shared calendar rendering, event editing, preferences, and occurrence presentati
 - Cap desktop/agent descriptions with the shared Scroll area, leaving short content at natural height and phone description composition unchanged.
 - Request recurring edit scope from the Save dropdown, including native form submission; preserve the supported `this_event`/`all` save path and single-occurrence restrictions.
 - Keep eligible invitation forwarding as a labelled footer-leading action, separate from Save/Cancel and event-detail header icons.
-- Keep native momentum on the virtual track; sample the live viewport without writing scrollLeft during movement.
-- Finish the previous target and advance immediately on rapid period presses; use native smooth scrolling for a single press.
+- Keep native momentum on the virtual track; write during movement only to clamp touch overshoot to a mounted frame, and correct desktop fractional rests after quiet.
+- Claim wheel paging only after accumulated horizontal intent crosses the direction-lock threshold; preserve the live vertical scroller for pending/vertical bursts and their momentum.
+- Switch programmatic periods immediately with a 140ms small slide/fade, cancel rapid animations, and skip motion when reduced; preserve native gesture settlement.
 - Navigate from known locator dates before loading occurrences, refine Agenda to the resolved occurrence day, and keep skeletons/errors inside the destination page.
 - Disable wheel snapping during controlled alignment until the virtual destination rows are mounted.
-- Reassign seven stable lightweight slots during scrolling, keep the header on the viewport centre, and prefetch only three ranges ahead of the pool; never gate assignment on data.
-- Mount FullCalendar only on the active settled page; restore measured scroll before revealing it, and keep range/data ownership outside its lifetime.
-- Render phone Month directly with MonthGrid, with no hidden FullCalendar; reuse date/event nodes by index while lightweight slots recycle.
-- Keep decorative projections inert throughout momentum; do not propagate page-position custom properties into their subtrees.
+- Keep all seven page frames laid out, recycle them during scrolling, follow the viewport centre, and prefetch three ranges ahead; never gate frames or assignment on data.
+- Reuse each slot's FullCalendar for dates within one view, remount only at view-type changes, and never overlay another grid.
+- Remeasure interactive grids when their host resizes without a window event.
+- Render phone Month directly with MonthGrid, with no hidden FullCalendar.
+- Keep compact phone Month chip height and row pitch in the shared phone constants, and use the smallest existing event text token without shrinking day hit areas.
 - Reserve the full two-row all-day envelope in phone Week; use 64px hours only in phone three-day view, leaving Day/Week spacing unchanged.
 - Preserve continuous all-day span lanes unless overflow or the row limit requires compaction.
 - Keep phone Month pills title-only and its day-sheet date noninteractive; use semantic readable text and full-strength calendar colors for event dots.
-- Share one cache startup head start across concurrent ranges; never restart its deadline per reader.
+- Share one cache startup read across concurrent ranges, bounded by the read deadline (`CACHE_READ_DEADLINE_MS`); never restart it per reader. A viewport past that bound keeps the host's late answer (`not-ready`'s `later`) for when its server read fails.
+- Reread a week for a change in the cache from the cache alone (`readCalendarViewport`'s `waitForCache`), never racing the server: a server answer leaves the cache behind the week, and the catch-up's commit starts the next reread.
 
 ## Checks
 
@@ -80,7 +90,11 @@ Gallery examples supplement real-route checks; they do not replace them.
 - Imported zero-duration events are points, not editable ranges.
 - Preserve authorization, protected guests, and read-only team projections through recomposition.
 - Distinguish initial account/range loading from background refresh; never show another range's retained events.
-- Keep mini-calendar reads bounded to its displayed grid and use exclusive event ends.
+- Keep the sidebar mini-calendar free of occurrence subscriptions; preserve today, selection, and visible-range markers.
+- Nest desktop source rows with ViewSidebar.Branch; keep Team out of office inside Calendars, initially folded, and persist disclosures with the shared user-scoped sidebar storage.
+- Filter cached team overlays by viewer/team member choices; use the shared people picker with stable open ordering and no upcoming area for zero choices.
+- Keep sidebar booking links in a persisted, five-row section; reuse SchedulingHost and existing dialogs for in-place details, editing, and creation.
+- Give each menu or popover in the calendar page's header, sidebar and search `onPointerDownOutside={closeMenuWithoutCreatingEvent}` (`utils/open-event-outside-press.ts`): the press that dismisses it otherwise reaches FullCalendar and opens a new event. A Kobalte popover handles an outside press only while it is the top layer, so one nested in event details or the composer needs its own.
 - Preserve unknown availability as unknown; never infer free status from unsupported or failed reads.
 - Reject nonexistent DST times and preserve RRULE fields when changing time zone.
 - Mount scoped popover content only while open so focus attaches and restores correctly.

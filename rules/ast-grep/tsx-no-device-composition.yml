@@ -23,13 +23,20 @@ ignores:
   # A mobile view may branch on isMobile() / mobile: for phone versus tablet.
   - apps/web/src/**/views/mobile/**
   # Entries: the one device switch of each split view.
+  - apps/web/src/features/templates/template-selector.tsx
+  - apps/web/src/features/templates/template-date-editor.tsx
+  - apps/web/src/features/templates/template-delete-action.tsx
+  - apps/web/src/features/agent-creator/agent-creator-view.tsx
   - apps/web/src/features/agent-screen/route-views.tsx
+  - apps/web/src/features/teammate-sidebar/teammate-sidebar-panel.tsx
   - apps/web/src/features/agents-view/model-selector.tsx
   - apps/web/src/features/block-agent/component/Block.tsx
   - apps/web/src/features/calendar/CalendarComposerEditor.tsx
+  - apps/web/src/features/calendar/availability/time-settings.tsx
   - apps/web/src/features/calendar-view/components/Page.tsx
   - apps/web/src/features/calendar-view/views/calendar-utility-view.tsx
   - apps/web/src/features/calendar-view/calendar-view-skeleton.tsx
+  - apps/web/src/features/calendar-time-zone/time-zone-settings.tsx
   - apps/web/src/features/block-ai/ai-block.tsx
   - apps/web/src/features/block-call/component/CallBlockAdapter.tsx
   - apps/web/src/features/block-canvas/canvas-next.tsx
@@ -38,6 +45,7 @@ ignores:
   - apps/web/src/features/block-code/component/Block.tsx
   # The regions of the database page: its header, view toolbar, records and no-tables state.
   - apps/web/src/features/block-database/database-page-controls.tsx
+  - apps/web/src/features/block-database/database-project-picker.tsx
   - apps/web/src/features/block-email/EmailBlockAdapter.tsx
   - apps/web/src/features/block-fig/fig-block.tsx
   - apps/web/src/features/block-form/form-block.tsx
@@ -49,12 +57,15 @@ ignores:
   - apps/web/src/features/block-psd/psd-block.tsx
   - apps/web/src/features/block-spreadsheet/SpreadsheetBlock.tsx
   - apps/web/src/features/block-unknown/component/Block.tsx
-  - apps/web/src/features/block-video/component/Block.tsx
+  - apps/web/src/features/block-video/video-block.tsx
+  - apps/web/src/features/block-video/video-review.tsx
   - apps/web/src/features/block-write/DocxBlock.tsx
   - apps/web/src/features/crm/add-to-pipeline.tsx
+  - apps/web/src/features/crm/mailbox-removal-settings.tsx
   - apps/web/src/features/email-view/components/EmailComposeRouteView.tsx
   - apps/web/src/features/email-view/components/EmailDetailView.tsx
   - apps/web/src/features/entity-appearance/appearance-menu.tsx
+  - apps/web/src/features/meetings/incoming-meeting-invitations.tsx
   - apps/web/src/features/projects/add-project-tasks.tsx
   - apps/web/src/features/projects/new-project-task.tsx
   - apps/web/src/features/projects/project-top-bar.tsx

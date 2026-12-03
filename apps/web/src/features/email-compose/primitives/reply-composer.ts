@@ -60,6 +60,7 @@ import {
 } from './attachment-persistence';
 import { createDraftAutosave } from './draft-autosave';
 import { observeDraftIdentity } from './draft-identity';
+import { focusOnceEditable } from './draft-load-retry';
 import {
   createAlreadySentSettlement,
   createDraftPersistence,
@@ -139,6 +140,8 @@ export type ReplyComposerOptions = {
   draft?: EmailMessage;
   /** The initial committed read identifies the reply for replacement recovery. */
   initialSavedDraftId?: string;
+  /** Its draft loaded after the user pressed Retry, and the keyboard is still there. */
+  retriedLoad?: boolean;
   localDraft?: import('../core/local-draft').LocalDraft;
   localAttachments?: DraftFormAttachment[];
   preloadedHtml?: string;
@@ -271,12 +274,18 @@ export function createReplyComposer(
   // A pending undo-send restore that belongs to this thread (inline reply
   // remount case). It carries a just-undone send. Consumed below.
   const restoredSnapshot = replyUndo.takePending(undoKey);
-  let mountFocus = takesFocusOnMount({
-    savedReply: draftSeed !== undefined && replyTarget !== undefined,
-    requested: untrack(() => ctx.replyRequest.replyType()) !== undefined,
-    restoredSend: restoredSnapshot !== undefined,
-    desktop: untrack(props.focusAfterReplyRequest),
-  });
+  // A retried load takes the keyboard once the reply can be edited, not as it
+  // mounts: editing can still wait on draft readers recovering from the same
+  // failure.
+  const focusWhenEditable = !!props.retriedLoad;
+  let mountFocus =
+    !focusWhenEditable &&
+    takesFocusOnMount({
+      savedReply: draftSeed !== undefined && replyTarget !== undefined,
+      requested: untrack(() => ctx.replyRequest.replyType()) !== undefined,
+      restoredSend: restoredSnapshot !== undefined,
+      desktop: untrack(props.focusAfterReplyRequest),
+    });
 
   // Switching inboxes can move a draft out of the displayed thread. Keep its
   // persisted identity together for subsequent saves, discard, schedule and undo.
@@ -778,7 +787,6 @@ export function createReplyComposer(
           thread_db_id: session.threadId() ?? currentThread.db_id,
         },
         inboxId,
-        completingThread,
       });
       if (generation !== identityVersion || !saved) return;
       if (saved.persistence !== 'queued') persistence.saved(revision);
@@ -1376,6 +1384,9 @@ export function createReplyComposer(
         session.isStale(epochBeforeSave)
       )
         return;
+      // A save still queued behind one on the wire holds the sent text:
+      // after the reset it would make a new draft of it.
+      identityVersion += 1;
       // Clear only after the send is durably accepted, including after unmount.
       try {
         resetState();
@@ -1855,6 +1866,15 @@ export function createReplyComposer(
     schedule.state().type === 'scheduled' ||
     terminalState() !== undefined ||
     sendLocked();
+  if (focusWhenEditable) {
+    focusOnceEditable({
+      editable: () => editorConnected() && !editingDisabled(),
+      focus: (stillWanted) =>
+        untrack(form.replyType) === 'forward'
+          ? focus.forward(stillWanted)
+          : focus.reply(stillWanted),
+    });
+  }
   const sendUnavailableReason = () => {
     if (sendLocked()) return 'Queued to send. Cancel the send before editing.';
     if (terminalState() === 'sent') return 'This email has already been sent.';

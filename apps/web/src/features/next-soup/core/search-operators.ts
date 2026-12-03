@@ -4,6 +4,7 @@ import {
 } from '@app/components/view-shell/search-terms';
 import {
   isUnfinishedEmailSearchOperator,
+  namesMailView,
   readsAsEmailSearchOperator,
 } from '@app/features/email-view/search/email-search-operators';
 import { match } from 'ts-pattern';
@@ -12,7 +13,8 @@ import type { SearchIndexId } from './search-filters';
 /**
  * The operators the search service reads out of any search's query
  * (`type:task`, `status:in_progress`, `tag:finance`, `assignee:me`,
- * `in:#launch`), by the service's own rules
+ * `in:#launch`, and beside channels `from:me` and `in:launch`), by the
+ * service's own rules
  * (`crates/search_service/src/api/search/search_operators.rs`; both test
  * suites read `typed_operators.json` beside it). The email operators
  * (`subject:`, `is:unread`) are Mail's (`email-search-operators.ts`) and read
@@ -32,6 +34,92 @@ export const SEARCH_OPERATOR_TYPES = [
 ] as const;
 
 export type SearchOperatorType = (typeof SEARCH_OPERATOR_TYPES)[number];
+
+/** The kind each name `type:` takes names: its name, its plural, the Search
+ * view's name for it, or what people call its items (calendar events and
+ * meetings). */
+const TYPE_NAMES = new Map<string, SearchOperatorType>([
+  ['task', 'task'],
+  ['tasks', 'task'],
+  ['doc', 'doc'],
+  ['docs', 'doc'],
+  ['document', 'doc'],
+  ['documents', 'doc'],
+  ['email', 'email'],
+  ['emails', 'email'],
+  ['mail', 'email'],
+  ['channel', 'channel'],
+  ['channels', 'channel'],
+  ['call', 'call'],
+  ['calls', 'call'],
+  ['folder', 'folder'],
+  ['folders', 'folder'],
+  ['agent', 'agent'],
+  ['agents', 'agent'],
+  ['calendar', 'calendar'],
+  ['calendars', 'calendar'],
+  ['event', 'calendar'],
+  ['events', 'calendar'],
+  ['meeting', 'calendar'],
+  ['meetings', 'calendar'],
+]);
+
+/** The kind a name `type:` takes names, in any case. */
+export function searchOperatorTypeNamed(
+  name: string
+): SearchOperatorType | undefined {
+  return TYPE_NAMES.get(name.toLowerCase());
+}
+
+/** The names `type:` takes for `type`, its own first. */
+export function searchOperatorTypeNames(type: SearchOperatorType): string[] {
+  return [...TYPE_NAMES].flatMap(([name, named]) =>
+    named === type ? [name] : []
+  );
+}
+
+/**
+ * The file types `type:` names, as Drive's file type filter groups them, in
+ * its order; each narrows a search to documents of that file type.
+ */
+export const SEARCH_OPERATOR_FILE_TYPES = [
+  'markdown',
+  'canvas',
+  'spreadsheet',
+  'code',
+  'image',
+  'pdf',
+  'docx',
+  'video',
+  'snippet',
+  'skill',
+  'other',
+] as const;
+
+export type SearchOperatorFileType =
+  (typeof SEARCH_OPERATOR_FILE_TYPES)[number];
+
+/** The file type each name `type:` takes names: Drive's, plural or
+ * extension. */
+const FILE_TYPE_NAMES = new Map<string, SearchOperatorFileType>([
+  ...SEARCH_OPERATOR_FILE_TYPES.map(
+    (type): [string, SearchOperatorFileType] => [type, type]
+  ),
+  ['md', 'markdown'],
+  ['canvases', 'canvas'],
+  ['spreadsheets', 'spreadsheet'],
+  ['images', 'image'],
+  ['pdfs', 'pdf'],
+  ['videos', 'video'],
+  ['snippets', 'snippet'],
+  ['skills', 'skill'],
+]);
+
+/** The file types a document is by its sub type, as a task is. */
+const SUB_TYPED_FILE_TYPES: readonly SearchOperatorFileType[] = [
+  'snippet',
+  'skill',
+];
 
 /** A task's statuses as `status:` names them. */
 export const SEARCH_OPERATOR_TASK_STATUSES = [
@@ -89,7 +177,11 @@ export type SearchOperatorScope = {
 };
 
 /** `me`, or the user an address names. */
-export type SearchOperatorPerson = { me: true } | { me: false; userId: string };
+export type SearchOperatorPerson =
+  | { me: true }
+  | { me: false; userId: string }
+  /** A name, lowercased: the people it names in the caller's directory. */
+  | { me: false; name: string };
 
 /** A tag, by the ids of its option and of the tag set holding it. */
 export type SearchOperatorTag = { propertyId: string; optionId: string };
@@ -107,12 +199,16 @@ export type SearchOperatorBinding =
 
 export type SearchOperatorValue =
   | { kind: 'type'; type: SearchOperatorType }
+  /** Documents of a file type. */
+  | { kind: 'file-type'; fileType: SearchOperatorFileType }
   | { kind: 'task-status'; status: SearchOperatorTaskStatus }
   | { kind: 'call-status'; status: SearchOperatorCallStatus }
   | { kind: 'priority'; priority: SearchOperatorPriority }
   | { kind: 'person'; person: SearchOperatorPerson }
   /** A tag name, an inbox address or a channel name. */
   | { kind: 'name'; name: string }
+  /** A name `in:` gives without a `#`: the channel, or the Mail label. */
+  | { kind: 'channel-or-label'; name: string }
   /** What a bound token stands for. */
   | { kind: 'tags'; tags: SearchOperatorTag[] }
   | { kind: 'channels'; channelIds: string[] }
@@ -202,10 +298,19 @@ export type SearchOperatorGroup = {
   name: SearchOperatorName;
   values: SearchOperatorValue[];
   terms: string[];
+  /** How many operators were typed: `status:open` is one with three values. */
+  typed?: number;
 };
 
-/** The term that joins two values of one operator. */
+/** The term that joins two values of one operator, in any case. */
 const OR = 'OR';
+const isOr = (term: string) => term.toUpperCase() === OR;
+
+/**
+ * The operators an item has one value of, so their values repeated are
+ * alternatives: `type:task type:doc` is tasks or docs.
+ */
+const ONE_VALUE: readonly SearchOperatorName[] = ['type', 'status', 'priority'];
 
 const KINDS = {
   doc: 1,
@@ -222,6 +327,8 @@ const ALL_KINDS = 0xff;
 /** The kinds tags are indexed on: every kind but channels. */
 const TAGGED_KINDS = ALL_KINDS & ~KINDS.channel;
 const CHANNEL_OR_CALL = KINDS.channel | KINDS.call;
+/** The kinds that say who sent or organized them, which `from:` names. */
+const WITH_SENDERS = CHANNEL_OR_CALL | KINDS.calendar;
 
 /** The Search view's type for each kind. */
 const KIND_INDEX: Record<SearchOperatorType, SearchIndexId> = {
@@ -234,6 +341,18 @@ const KIND_INDEX: Record<SearchOperatorType, SearchIndexId> = {
   agent: 'agent',
   calendar: 'calendar',
 };
+
+/**
+ * The `type:` token typed search sends for the Search view's type `index`,
+ * which the search service narrows kinds by, telling tasks apart from the
+ * other documents as the filters' query can't.
+ */
+export function searchTypeToken(index: SearchIndexId): string | undefined {
+  const kind = (Object.keys(KIND_INDEX) as SearchOperatorType[]).find(
+    (candidate) => KIND_INDEX[candidate] === index
+  );
+  return kind ? `type:${kind}` : undefined;
+}
 
 const isOneOf = <T extends string>(
   list: readonly T[],
@@ -274,24 +393,111 @@ const ADDRESS = new RegExp(`^${ATOM}(?:\\.${ATOM})*@${LABEL}(?:\\.${LABEL})+$`);
 /** Something, `@`, something: the address `inbox:` takes. */
 const INBOX_ADDRESS = /^[^@\s]+@[^@\s]+$/;
 
+/** A letter or a digit, as the search service tells a name. */
+const LETTER_OR_DIGIT = /[\p{Alphabetic}\p{N}]/u;
+
+/** `me`, an address, or a name (a letter or digit and no `@`). */
 function person(value: string): SearchOperatorPerson | undefined {
   if (value === 'me') return { me: true };
+  if (!value.includes('@'))
+    return LETTER_OR_DIGIT.test(value) ? { me: false, name: value } : undefined;
   if (!ADDRESS.test(value)) return undefined;
   return { me: false, userId: `macro|${value}` };
 }
 
-function status(value: string): SearchOperatorValue | undefined {
-  if (isOneOf(SEARCH_OPERATOR_CALL_STATUSES, value))
-    return { kind: 'call-status', status: value };
-  if (isOneOf(SEARCH_OPERATOR_TASK_STATUSES, value))
-    return { kind: 'task-status', status: value };
-  return undefined;
+/**
+ * Most distinct people's names one search resolves, as the search service
+ * caps them (`MAX_PERSON_NAMES`): each reads the person's whole directory.
+ */
+export const MAX_PERSON_NAMES = 5;
+
+/**
+ * The names of people `text` gives after `from:`, `assignee:` or `author:`,
+ * lowercased, each once, at most `MAX_PERSON_NAMES`, for a lookup to resolve:
+ * only for operators alone that list through the client's feed. Beside a
+ * word, or for a sender alone, the search service resolves them itself.
+ * `known` names the tags and
+ * channels read whole when typed across words, as the filters read them.
+ */
+export function searchOperatorPersonNames(
+  text: string,
+  known?: SearchOperatorKnownNames
+): string[] {
+  const { read, serviceText } = searchQueryParts(text, [], undefined, known);
+  return read.terms.length > 0 || serviceText ? [] : personNamesOf(read);
 }
 
-/** The operator `term` names, if it is one with a valid value. */
+/**
+ * The names of people `read` gives after `from:`, `assignee:` or `author:`,
+ * lowercased, each once, at most `MAX_PERSON_NAMES`.
+ */
+export function personNamesOf(read: SearchOperators): string[] {
+  return distinctPersonNames(read).slice(0, MAX_PERSON_NAMES);
+}
+
+/** The names of people `read` gives after a person operator, each once. */
+export function distinctPersonNames(read: SearchOperators): string[] {
+  const names = read.groups.flatMap((group) =>
+    group.values.flatMap((value) =>
+      value.kind === 'person' && 'name' in value.person
+        ? [value.person.name]
+        : []
+    )
+  );
+  return [...new Set(names)];
+}
+
+/**
+ * Whether `read` names more people by name than the search service resolves
+ * (`MAX_PERSON_NAMES` distinct names), a search it refuses.
+ */
+export function namesTooManyPeople(read: SearchOperators): boolean {
+  return distinctPersonNames(read).length > MAX_PERSON_NAMES;
+}
+
+/** The words people use for task statuses, by the status each names. */
+const TASK_STATUS_WORDS = new Map<string, SearchOperatorTaskStatus[]>([
+  ['done', ['completed']],
+  ['todo', ['not_started']],
+  ['to_do', ['not_started']],
+  ['cancelled', ['canceled']],
+  ['open', ['not_started', 'in_progress', 'in_review']],
+]);
+
+/**
+ * The statuses a lowercased `value` names: a call's (`missed`), or a task's
+ * by its id (`in_progress`) or by the name the app shows, a space or a hyphen
+ * between its words (`in progress`), and the words people use for them.
+ */
+function statuses(value: string): SearchOperatorValue[] | undefined {
+  const id = value.trim().replace(/[ -]/g, '_');
+  if (isOneOf(SEARCH_OPERATOR_CALL_STATUSES, id))
+    return [{ kind: 'call-status', status: id }];
+  if (isOneOf(SEARCH_OPERATOR_TASK_STATUSES, id))
+    return [{ kind: 'task-status', status: id }];
+  return TASK_STATUS_WORDS.get(id)?.map((status) => ({
+    kind: 'task-status',
+    status,
+  }));
+}
+
+/** Whether `term` starts a `status:` whose value may go on in the next word. */
+function isStatusStart(term: string): boolean {
+  const parsed = NAME_AND_VALUE.exec(term);
+  return (
+    !!parsed &&
+    parsed[1]?.toLowerCase() === 'status' &&
+    namesSomething(parsed[2] ?? '')
+  );
+}
+
+/**
+ * The operator `term` names, if it is one with a valid value, and the values
+ * it names: one, but `status:open` names several.
+ */
 function operator(
   term: string
-): { name: SearchOperatorName; value: SearchOperatorValue } | undefined {
+): { name: SearchOperatorName; values: SearchOperatorValue[] } | undefined {
   const parsed = NAME_AND_VALUE.exec(term);
   if (!parsed) return undefined;
   const [, typedName = '', value = ''] = parsed;
@@ -299,13 +505,17 @@ function operator(
   const name = typedName.toLowerCase();
   if (!isOneOf(SEARCH_OPERATOR_NAMES, name)) return undefined;
   const lowered = value.toLowerCase();
+  if (name === 'status') {
+    const values = statuses(lowered);
+    return values && { name, values };
+  }
   const read = match(name)
-    .with('type', (): SearchOperatorValue | undefined =>
-      isOneOf(SEARCH_OPERATOR_TYPES, lowered)
-        ? { kind: 'type', type: lowered }
-        : undefined
-    )
-    .with('status', () => status(lowered))
+    .with('type', (): SearchOperatorValue | undefined => {
+      const type = TYPE_NAMES.get(lowered);
+      if (type) return { kind: 'type', type };
+      const fileType = FILE_TYPE_NAMES.get(lowered);
+      return fileType && { kind: 'file-type', fileType };
+    })
     .with('priority', (): SearchOperatorValue | undefined =>
       isOneOf(SEARCH_OPERATOR_PRIORITIES, lowered)
         ? { kind: 'priority', priority: lowered }
@@ -319,88 +529,155 @@ function operator(
     .with('inbox', (): SearchOperatorValue | undefined =>
       INBOX_ADDRESS.test(lowered) ? { kind: 'name', name: lowered } : undefined
     )
-    // `in:` without a `#` names a Mail view or label.
-    .with('in', (): SearchOperatorValue | undefined =>
-      value.startsWith('#') && namesSomething(value.slice(1))
-        ? { kind: 'name', name: value.slice(1) }
-        : undefined
-    )
+    // `in:` without a `#` names a Mail view, or a channel or label.
+    .with('in', (): SearchOperatorValue | undefined => {
+      if (value.startsWith('#'))
+        return namesSomething(value.slice(1))
+          ? { kind: 'name', name: value.slice(1) }
+          : undefined;
+      if (namesMailView(lowered)) return undefined;
+      return { kind: 'channel-or-label', name: value };
+    })
     .exhaustive();
-  return read && { name, value: read };
+  return read && { name, values: [read] };
 }
 
-type Entry = { word: string } | { group: SearchOperatorGroup };
+/**
+ * A word, an operator, or where a repeated operator stood that joined an
+ * earlier group, so an `OR` beside it reads its neighbours in the order typed.
+ */
+type ReadEntry = { word: string } | { group: SearchOperatorGroup };
+type Entry = ReadEntry | { folded: SearchOperatorGroup };
 
 const isOperatorEntry = (entry: Entry | undefined) =>
-  entry !== undefined && 'group' in entry;
+  entry !== undefined && !('word' in entry);
 
 /**
  * `terms` as words and operators, joining an operator to the one before it
- * when `OR` stands between two of the same name, and dropping an `OR` beside
- * an operator that joins nothing.
+ * when `OR` (in any case) stands between two of the same name, and to any
+ * before it of a name in `ONE_VALUE`, and dropping an `OR` beside an operator
+ * that joins nothing.
  */
 function entries(
   terms: readonly string[],
   bindings: readonly SearchOperatorBinding[]
-): Entry[] {
+): ReadEntry[] {
   const bound = boundTerms(bindings);
   const joined: Entry[] = [];
-  for (const term of terms) {
+  for (let index = 0; index < terms.length; index++) {
+    const term = terms[index] ?? '';
     const binding = bound.get(term);
-    const read = binding ? boundOperator(binding) : operator(term);
+    const readTerms = [term];
+    let read = binding
+      ? (({ name, value }) => ({ name, values: [value] }))(
+          boundOperator(binding)
+        )
+      : operator(term);
+    // A status the app shows in two words, typed without quotes.
+    const next = terms[index + 1];
+    if (!read && next !== undefined && isStatusStart(term)) {
+      read = operator(`${term} ${next}`);
+      if (read) {
+        readTerms.push(next);
+        index++;
+      }
+    }
     if (!read) {
-      joined.push({ word: term });
+      joined.push(...readTerms.map((word) => ({ word })));
       continue;
     }
     const or = joined.at(-1);
     const previous = joined.at(-2);
+    const before =
+      previous && !('word' in previous)
+        ? 'group' in previous
+          ? previous.group
+          : previous.folded
+        : undefined;
     if (
       or &&
       'word' in or &&
-      or.word === OR &&
-      previous &&
-      'group' in previous &&
-      previous.group.name === read.name
+      isOr(or.word) &&
+      before &&
+      before.name === read.name
     ) {
       joined.pop();
-      previous.group.values.push(read.value);
-      previous.group.terms.push(OR, term);
+      before.values.push(...read.values);
+      before.terms.push(or.word, ...readTerms);
+      before.typed = (before.typed ?? 1) + 1;
+      continue;
+    }
+    const name = read.name;
+    const same = ONE_VALUE.includes(name)
+      ? joined.findLast(
+          (entry): entry is { group: SearchOperatorGroup } =>
+            'group' in entry && entry.group.name === name
+        )
+      : undefined;
+    if (same) {
+      same.group.values.push(...read.values);
+      same.group.terms.push(...readTerms);
+      same.group.typed = (same.group.typed ?? 1) + 1;
+      joined.push({ folded: same.group });
       continue;
     }
     joined.push({
-      group: { name: read.name, values: [read.value], terms: [term] },
+      group: { name, values: read.values, terms: readTerms, typed: 1 },
     });
   }
   const kept: Entry[] = [];
   joined.forEach((entry, index) => {
     const strayOr =
       'word' in entry &&
-      entry.word === OR &&
+      isOr(entry.word) &&
       (isOperatorEntry(kept.at(-1)) || isOperatorEntry(joined[index + 1]));
     if (!strayOr) kept.push(entry);
   });
-  return kept;
+  return kept.filter((entry): entry is ReadEntry => !('folded' in entry));
 }
 
 /** The kinds a group's name applies to, apart from what its values say. */
 const NAME_KINDS: Record<SearchOperatorName, number> = {
   type: 0,
-  author: KINDS.doc | KINDS.task,
+  author: KINDS.doc | KINDS.task | KINDS.calendar,
   status: KINDS.task,
   priority: KINDS.task,
   assignee: KINDS.task,
   tag: TAGGED_KINDS,
   inbox: KINDS.email,
   in: CHANNEL_OR_CALL,
-  from: CHANNEL_OR_CALL,
+  from: WITH_SENDERS,
 };
 
 function applies(group: SearchOperatorGroup): number {
-  return group.values.reduce((kinds, value) => {
+  const kinds = group.values.reduce((kinds, value) => {
     if (value.kind === 'type') return kinds | KINDS[value.type];
+    if (value.kind === 'file-type') return kinds | KINDS.doc;
     if (value.kind === 'call-status') return kinds | KINDS.call;
     return kinds | NAME_KINDS[group.name];
   }, 0);
+  return reachesEmail(group) ? kinds | KINDS.email : kinds;
+}
+
+/** The Mail label an `in:` names: its one name without a `#`. */
+export function searchOperatorLabel(
+  group: SearchOperatorGroup
+): string | undefined {
+  const labels = group.values.flatMap((value) =>
+    value.kind === 'channel-or-label' ? [value.name] : []
+  );
+  return labels.length === 1 ? labels[0] : undefined;
+}
+
+/**
+ * Whether a `from:` or an `in:` applies to email too: mail meets one sender
+ * by its From and one name without a `#` by its label, but neither of two
+ * joined by `OR`.
+ */
+export function reachesEmail(group: SearchOperatorGroup): boolean {
+  if (group.name === 'from') return group.values.length === 1;
+  if (group.name === 'in') return searchOperatorLabel(group) !== undefined;
+  return false;
 }
 
 /**
@@ -434,21 +711,25 @@ export type SearchOperators = {
 };
 
 /**
- * Reads the operators out of `terms`. `reachesChannels` says whether the
- * search can reach channels or calls; `in:#` names channels only while the
- * other operators leave channels or calls to search too, and is otherwise a
- * Mail label. A `scope` narrows the search as a `type:` naming its kinds
- * would.
+ * Reads the operators out of `terms`. `reachesSenders` says whether the
+ * search can reach channels, calls or calendar events; `from:` names senders
+ * and organizers only while the other operators leave one of those to search
+ * too, `in:` names channels only while they leave channels or calls, and
+ * both are otherwise Mail's. A `scope` narrows the search as a `type:`
+ * naming its kinds would, and an operator it can't apply (`status:` in a
+ * channel) stays a word, as Mail's operators do where email isn't searched.
  */
 export function readSearchOperators(
   terms: readonly string[],
-  reachesChannels = true,
+  reachesSenders = true,
   bindings: readonly SearchOperatorBinding[] = [],
   scope?: SearchOperatorScope
 ): SearchOperators {
   const read = entries(terms, bindings);
+  const inScope = (group: SearchOperatorGroup) =>
+    !scope || appliesInScope(group, scope);
   const typeKinds = read.flatMap((entry) =>
-    'group' in entry && entry.group.name === 'type'
+    'group' in entry && entry.group.name === 'type' && inScope(entry.group)
       ? [applies(entry.group)]
       : []
   );
@@ -457,26 +738,22 @@ export function readSearchOperators(
     typeKinds.length > 0 || scoped !== undefined
       ? typeKinds.reduce((all, kinds) => all & kinds, scoped ?? ALL_KINDS)
       : undefined;
-  // `from:` is the email operator unless `type:` leaves email out and names
-  // channels or calls, whose senders and speakers it then names.
-  const readsFrom =
-    types !== undefined &&
-    (types & KINDS.email) === 0 &&
-    (types & CHANNEL_OR_CALL) !== 0;
-  const readable = (group: SearchOperatorGroup, readsChannels: boolean) => {
-    if (group.name === 'from') return readsFrom;
-    if (group.name === 'in') return readsChannels;
+  const readable = (group: SearchOperatorGroup, reached: number) => {
+    if (!inScope(group)) return false;
+    if (group.name === 'from') return (reached & WITH_SENDERS) !== 0;
+    if (group.name === 'in') return (reached & CHANNEL_OR_CALL) !== 0;
     if (group.name === 'status') return callStatuses(group).length <= 1;
     return true;
   };
   const narrowed = read.reduce((kinds, entry) => {
     if (!('group' in entry)) return kinds;
     const { group } = entry;
-    if (group.name === 'type' || group.name === 'in') return kinds;
-    if (!readable(group, false)) return kinds;
+    if (group.name === 'type' || group.name === 'in' || group.name === 'from')
+      return kinds;
+    if (!readable(group, 0)) return kinds;
     return kinds & narrowedBy(group, types);
   }, types ?? ALL_KINDS);
-  const readsChannels = reachesChannels && (narrowed & CHANNEL_OR_CALL) !== 0;
+  const reached = reachesSenders ? narrowed : 0;
 
   const result: SearchOperators = {
     terms: [],
@@ -487,8 +764,8 @@ export function readSearchOperators(
   for (const entry of read) {
     if ('word' in entry) {
       result.terms.push(entry.word);
-    } else if (readable(entry.group, readsChannels)) {
-      result.operators += entry.group.values.length;
+    } else if (readable(entry.group, reached)) {
+      result.operators += entry.group.typed ?? entry.group.values.length;
       result.groups.push(entry.group);
     } else {
       result.terms.push(...entry.group.terms);
@@ -519,10 +796,38 @@ export function searchOperatorIndexes(read: SearchOperators): SearchIndexId[] {
   ).map((type) => KIND_INDEX[type]);
 }
 
+/**
+ * Whether a `type:` names a file type with a kind of document named by its
+ * sub type (a task, a snippet or a skill), which one document filter can't
+ * join: the service refuses it, so the field sends none.
+ */
+export function searchOperatorTypesConflict(read: SearchOperators): boolean {
+  return read.groups.some((group) => {
+    if (group.name !== 'type') return false;
+    const kinds = group.values.flatMap((value) =>
+      value.kind === 'type' ? [value.type] : []
+    );
+    if (kinds.includes('doc')) return false;
+    const fileTypes = group.values.flatMap((value) =>
+      value.kind === 'file-type' ? [value.fileType] : []
+    );
+    const subTyped = (type: SearchOperatorFileType) =>
+      SUB_TYPED_FILE_TYPES.includes(type);
+    return (
+      fileTypes.some((type) => !subTyped(type)) &&
+      (kinds.includes('task') || fileTypes.some(subTyped))
+    );
+  });
+}
+
 /** The values an operator with a short list of them takes. */
 const LISTED_VALUES: Partial<Record<SearchOperatorName, readonly string[]>> = {
-  type: SEARCH_OPERATOR_TYPES,
-  status: [...SEARCH_OPERATOR_TASK_STATUSES, ...SEARCH_OPERATOR_CALL_STATUSES],
+  type: [...TYPE_NAMES.keys(), ...FILE_TYPE_NAMES.keys()],
+  status: [
+    ...SEARCH_OPERATOR_TASK_STATUSES,
+    ...SEARCH_OPERATOR_CALL_STATUSES,
+    ...TASK_STATUS_WORDS.keys(),
+  ],
   priority: SEARCH_OPERATOR_PRIORITIES,
 };
 
@@ -555,9 +860,17 @@ export type SearchQueryParts = {
   /**
    * The text the search service is sent: the query without operators still
    * being typed, or empty when only operators are left, which the view lists
-   * itself. Bound tokens are left out; they go with the request by id.
+   * itself, unless an `in:` name alone searches the mail it reaches or a
+   * sender alone lists what they sent and said, which only the service can
+   * check. Bound tokens are left out; they go with the request by id.
    */
   serviceText: string;
+  /**
+   * The names `in:` gives without a `#` when they alone search mail: a
+   * channel the view finds by one of them lists through its feed instead,
+   * as `in:#` alone does, since the feed can't check a Mail label.
+   */
+  channelNamesAlone: string[];
   /**
    * The words names are matched with, or empty when an operator narrows the
    * search past what a name match can be checked against. Words a minus
@@ -576,13 +889,124 @@ export type SearchQueryParts = {
    * for, as it does while an operator is still being typed.
    */
   waitsForWord: boolean;
+  /**
+   * `type:` names a file type with a task, a snippet or a skill, which the
+   * service refuses to join, so nothing is sent.
+   */
+  typesConflict: boolean;
   read: SearchOperators;
   /** The operators holding a bound token, which the request carries by id. */
   bound: SearchOperators;
 };
 
+/**
+ * Whether the service lists the events an organizer (`from:` or `author:`)
+ * organized with no word: only while nothing else left to search needs one,
+ * mail and a listed sender's messages and calls aside.
+ */
+function listsOrganizerEvents(
+  read: SearchOperators,
+  indexes: readonly SearchIndexId[],
+  listsSender: boolean
+): boolean {
+  const namesOrganizer = read.groups.some(
+    (group) => group.name === 'from' || group.name === 'author'
+  );
+  return (
+    namesOrganizer &&
+    indexes.includes('calendar') &&
+    indexes.every(
+      (index) =>
+        index === 'calendar' ||
+        index === 'email' ||
+        (listsSender && (index === 'channels' || index === 'calls'))
+    )
+  );
+}
+
 /** A token where it sits in the query, with the term it reads as. */
 type QueryToken = { token: string; term: string; start: number; end: number };
+
+/**
+ * Whether the field knows a tag (`tag`) or a channel (`in`) by `name`: one it
+ * reads whole when it is typed across several words (`tag:team offsite`).
+ */
+export type SearchOperatorKnownNames = (
+  operator: 'tag' | 'in',
+  name: string
+) => boolean;
+
+/** Most words after a `tag:` or `in:#` value read with it as one name. */
+const MAX_MORE_NAME_WORDS = 3;
+
+const NAME_OPERATOR = /^(tag:|in:#)(.+)$/i;
+
+/**
+ * `tokens` with each `tag:` or `in:#` whose value and the plain words right
+ * after it make a longer name the field knows joined into one token, the
+ * longest first: read as that name and sent quoted, as a picked suggestion
+ * writes it, so the service reads it whole. A name the field doesn't know
+ * (yet: its lists may still be loading) keeps today's reading.
+ */
+export function joinKnownNames(
+  text: string,
+  tokens: QueryToken[],
+  known: SearchOperatorKnownNames | undefined,
+  bindings: readonly SearchOperatorBinding[]
+): QueryToken[] {
+  if (!known) return tokens;
+  const bound = new Set(boundTerms(bindings).keys());
+  const plain = (token: QueryToken | undefined, after: QueryToken) =>
+    token !== undefined &&
+    token.token === token.term &&
+    !bound.has(token.term) &&
+    !isOr(token.term) &&
+    !operator(token.term) &&
+    text.slice(after.end, token.start).trim() === '';
+  const joined: QueryToken[] = [];
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    if (!token) continue;
+    // A bound token stands for what an opener or a pick meant, by id.
+    const parsed =
+      token.token === token.term && !bound.has(token.term)
+        ? NAME_OPERATOR.exec(token.term)
+        : null;
+    const prefix = parsed?.[1];
+    const value = parsed?.[2];
+    if (!prefix || !value) {
+      joined.push(token);
+      continue;
+    }
+    const name = prefix.toLowerCase() === 'tag:' ? 'tag' : 'in';
+    let words: QueryToken[] = [];
+    for (let more = 0; more < MAX_MORE_NAME_WORDS; more++) {
+      const next = tokens[index + 1 + more];
+      if (!plain(next, tokens[index + more] ?? token)) break;
+      words = [...words, next as QueryToken];
+    }
+    while (
+      words.length > 0 &&
+      !known(name, [value, ...words.map((word) => word.term)].join(' '))
+    ) {
+      words = words.slice(0, -1);
+    }
+    const last = words.at(-1);
+    if (!last) {
+      joined.push(token);
+      continue;
+    }
+    const whole = [value, ...words.map((word) => word.term)].join(' ');
+    joined.push({
+      token: `${prefix}"${whole}"`,
+      term: `${prefix}${whole}`,
+      start: token.start,
+      end: last.end,
+    });
+    index += words.length;
+  }
+  return joined;
+}
 
 /**
  * The query's whole tokens, quotes kept, split by whitespace outside them:
@@ -601,12 +1025,7 @@ function finishedTokens(
     if (start < 0) return;
     const token = text.slice(start, end);
     const term = splitSearchTerms(token)[0];
-    if (
-      term !== undefined &&
-      (bound.has(term) || !isUnfinishedSearchOperator(term))
-    ) {
-      tokens.push({ token, term, start, end });
-    }
+    if (term !== undefined) tokens.push({ token, term, start, end });
     start = -1;
   };
   for (let index = 0; index < text.length; index++) {
@@ -616,7 +1035,17 @@ function finishedTokens(
     else if (start < 0) start = index;
   }
   close(text.length);
-  return tokens;
+  return tokens.filter(({ term }, index) => {
+    if (bound.has(term) || !isUnfinishedSearchOperator(term)) return true;
+    // A status the app shows in two words (`status:in progress`) starts
+    // with what reads as one still being typed.
+    const next = tokens[index + 1];
+    return (
+      next !== undefined &&
+      isStatusStart(term) &&
+      operator(`${term} ${next.term}`) !== undefined
+    );
+  });
 }
 
 /**
@@ -631,7 +1060,8 @@ const readTokens = (tokens: QueryToken[]) =>
 
 /**
  * Which of `terms` each of `groups` was read from: a group's terms stand
- * together, in the order the groups were read.
+ * together, in the order the groups were read. Only bound groups (tags,
+ * channels, inboxes) are looked up, and their values join by `OR` alone.
  */
 function groupTermIndexes(
   terms: readonly string[],
@@ -661,7 +1091,8 @@ function groupTermIndexes(
 function readQuery(
   text: string,
   bindings: readonly SearchOperatorBinding[],
-  scope: SearchOperatorScope | undefined
+  scope: SearchOperatorScope | undefined,
+  known?: SearchOperatorKnownNames
 ) {
   const read = (tokens: QueryToken[]) => {
     const readable = readTokens(tokens);
@@ -670,7 +1101,12 @@ function readQuery(
     const searchesEmail = searchOperatorIndexes(operators).includes('email');
     return { tokens, readable, terms, read: operators, searchesEmail };
   };
-  const all = finishedTokens(text, bindings);
+  const all = joinKnownNames(
+    text,
+    finishedTokens(text, bindings),
+    known,
+    bindings
+  );
   const first = read(all);
   if (!first.searchesEmail) return first;
   const bound = boundTerms(bindings);
@@ -708,12 +1144,14 @@ export function leavesOutName(
 export function searchQueryParts(
   text: string,
   bindings: readonly SearchOperatorBinding[] = [],
-  scope?: SearchOperatorScope
+  scope?: SearchOperatorScope,
+  known?: SearchOperatorKnownNames
 ): SearchQueryParts {
   const { tokens, readable, terms, read, searchesEmail } = readQuery(
     text,
     bindings,
-    scope
+    scope,
+    known
   );
   // The request carries one tag group by id, any or all of it. Bound tag
   // groups it can't hold as one (a group of alternatives beside another)
@@ -747,7 +1185,7 @@ export function searchQueryParts(
     const besideBound =
       boundTokens.has(readable[index - 1]) ||
       boundTokens.has(readable[index + 1]);
-    if (token.term === OR && besideBound) boundTokens.add(token);
+    if (isOr(token.term) && besideBound) boundTokens.add(token);
   });
   const boundGroups = read.groups.filter(sentById);
   // Mail's operators are conditions only where email is searched.
@@ -756,24 +1194,59 @@ export function searchQueryParts(
     : read.terms;
   const onlyTypes = read.groups.every((group) => group.name === 'type');
   const indexes = searchOperatorIndexes(read);
+  // With no word to look for, an `in:` name searches the mail it reaches,
+  // as the service does, and a sender also lists what they sent in channels
+  // and said on calls, which only the service can check.
+  const reachesMail =
+    indexes.includes('email') &&
+    read.groups.some(
+      (group) =>
+        (group.name === 'from' || group.name === 'in') && reachesEmail(group)
+    );
+  const mailAlone = read.terms.length === 0 && reachesMail;
+  const namesSender = read.groups.some((group) => group.name === 'from');
+  // The service lists a sender's messages and calls with no word, minus
+  // words or not.
+  const listsSender =
+    namesSender && (indexes.includes('channels') || indexes.includes('calls'));
+  const listsOrganizer = listsOrganizerEvents(read, indexes, listsSender);
+  const senderAlone =
+    read.terms.length === 0 && (listsSender || listsOrganizer);
   const searchesEmailAlone =
     (searchesEmail && words.length < read.terms.length) ||
     (indexes.length === 1 && indexes[0] === 'email');
+  const typesConflict = searchOperatorTypesConflict(read);
   return {
+    typesConflict,
     serviceText:
-      read.terms.length > 0
+      (read.terms.length > 0 || mailAlone || senderAlone) && !typesConflict
         ? tokens
             .filter((token) => !boundTokens.has(token))
             .map(({ token }) => token)
             .join(' ')
         : '',
+    channelNamesAlone:
+      mailAlone && !namesSender
+        ? read.groups.flatMap((group) =>
+            group.name === 'in'
+              ? group.values.flatMap((value) =>
+                  value.kind === 'channel-or-label' ? [value.name] : []
+                )
+              : []
+          )
+        : [],
     nameText:
       onlyTypes && words.length === read.terms.length
         ? words.filter((word) => !leavesOut(word)).join(' ')
         : '',
     leftOutWords: words.filter(leavesOut).map((word) => word.slice(1)),
     waitsForWord:
-      words.length > 0 && words.every(leavesOut) && !searchesEmailAlone,
+      words.length > 0 &&
+      words.every(leavesOut) &&
+      !searchesEmailAlone &&
+      !reachesMail &&
+      !listsSender &&
+      !listsOrganizer,
     read,
     bound: {
       terms: [],
@@ -790,6 +1263,20 @@ export function searchQueryParts(
 /** Where an operator sits in a query, as offsets into its text. */
 export type SearchOperatorSpan = { start: number; end: number };
 
+/** Whether a scoped field applies `group`: one of its operators, or a `type:` keeping one of its kinds. */
+function appliesInScope(
+  group: SearchOperatorGroup,
+  scope: SearchOperatorScope
+): boolean {
+  if (scope.operators.includes(group.name)) return true;
+  return (
+    group.name === 'type' &&
+    group.values.some(
+      (value) => value.kind === 'type' && scope.kinds.includes(value.type)
+    )
+  );
+}
+
 /**
  * Where the query's operators are, to draw them: each whole token the search
  * reads as an operator, its own or Mail's, read with the rest of the query.
@@ -799,20 +1286,43 @@ export type SearchOperatorSpan = { start: number; end: number };
 export function searchOperatorSpans(
   text: string,
   bindings: readonly SearchOperatorBinding[] = [],
-  scope?: SearchOperatorScope
+  scope?: SearchOperatorScope,
+  known?: SearchOperatorKnownNames
 ): SearchOperatorSpan[] {
-  const { readable, read, searchesEmail } = readQuery(text, bindings, scope);
+  const { readable, read, searchesEmail } = readQuery(
+    text,
+    bindings,
+    scope,
+    known
+  );
   // The words the operators leave, counted, so of two equal tokens only the
   // one read as an operator is drawn.
   const words = new Map<string, number>();
   for (const term of read.terms) words.set(term, (words.get(term) ?? 0) + 1);
-  return readable.flatMap(({ start, end, token, term }) => {
+  const drawn = (token: string, term: string) => {
     const left = words.get(term) ?? 0;
     // Read as an operator in its place; an `OR` joining two stays plain.
-    if (left === 0) return term === OR ? [] : [{ start, end }];
+    if (left === 0) return !isOr(term);
     words.set(term, left - 1);
-    return searchesEmail && readsAsEmailSearchOperator(token)
-      ? [{ start, end }]
-      : [];
-  });
+    return searchesEmail && readsAsEmailSearchOperator(token);
+  };
+  const spans: SearchOperatorSpan[] = [];
+  let previous: QueryToken | undefined;
+  for (const current of readable) {
+    if (drawn(current.token, current.term)) {
+      const last = spans.at(-1);
+      // A status the app shows in two words is drawn whole.
+      if (
+        last &&
+        previous &&
+        last.end === previous.end &&
+        isStatusStart(previous.term) &&
+        operator(`${previous.term} ${current.term}`) !== undefined
+      )
+        last.end = current.end;
+      else spans.push({ start: current.start, end: current.end });
+    }
+    previous = current;
+  }
+  return spans;
 }

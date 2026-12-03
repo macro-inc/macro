@@ -3,20 +3,20 @@
 import { print } from 'graphql';
 import {
   CHANNELS_QUERY_DEFINITIONS,
-  channelsQueryArgs,
+  channelsSoupInput,
 } from '../../src/features/channels-view/queries';
 import { EMAIL_TABS } from '../../src/features/email-view/constants';
 import {
   EMAIL_FACETS,
   EMAIL_FILTER_GROUPS,
 } from '../../src/features/email-view/filters/email-facets';
-import { buildEmailQuery } from '../../src/features/email-view/queries/email-query';
+import { buildEmailSoupInput } from '../../src/features/email-view/queries/email-query';
 import {
   buildDocumentTypeQuery,
   getActiveDocumentTypeFilterIds,
 } from '../../src/features/next-soup/filters/configs/document-type-query';
 import {
-  compileToAst,
+  compileGraphqlFilters,
   queryStateFrom,
 } from '../../src/features/next-soup/filters/filter-store';
 import { mergeQuery } from '../../src/features/next-soup/filters/filter-store/query-store';
@@ -32,28 +32,24 @@ import {
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_OPTIONS,
 } from '../../src/features/tasks-view/filters/task-facets';
-import { buildTaskQuery } from '../../src/features/tasks-view/queries/task-query';
+import { buildFlatTaskSoupInput } from '../../src/features/tasks-view/queries/task-query';
 import type {
   EntityFilterCacheArgs,
   EntityFilterCacheResult,
 } from '../../src/lib/graphql-cache/protocol';
-import { makeGraphqlSoupInput } from '../../src/lib/queries/soup/graphql/ast';
 import {
   isCachedMailView,
   materializeMailView,
 } from '../../src/lib/queries/soup/graphql/mail-view';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '../../src/lib/queries/soup/transform-utils';
+import { graphqlSoupEntity } from '../../src/lib/queries/soup/graphql/soup-entity';
 import {
   type MailItemFieldsFragment,
   MailItemFieldsFragmentDoc,
+  type SoupInitialInput,
 } from '../../src/lib/service-clients/service-storage/graphql/generated/graphql';
 import {
   type GraphqlSoupItem,
   getGraphqlSoupCacheHost,
-  mapGraphqlSoupItem,
 } from '../../src/lib/service-clients/service-storage/graphql-soup';
 import {
   FILE_TYPES,
@@ -93,14 +89,14 @@ const emailTabSources = {
   archived: 'soup',
   all: 'soup',
   focus: 'focus-list',
-  spam: 'provider-folder-rest',
-  trash: 'provider-folder-rest',
+  spam: 'provider-folder-server-page',
+  trash: 'provider-folder-server-page',
 } as const satisfies Record<
   (typeof EMAIL_TABS)[number]['id'],
   | 'soup'
   | 'scheduled-message-service'
   | 'reminder-collection'
-  | 'provider-folder-rest'
+  | 'provider-folder-server-page'
   | 'focus-list'
 >;
 const taskTabSources = {
@@ -162,13 +158,7 @@ type Case = {
   attachments?: string[];
   emailTab?: string;
 };
-function args(
-  input: ReturnType<typeof makeGraphqlSoupInput>
-): EntityFilterCacheArgs {
-  assert(
-    input.initial,
-    'Matrix only evaluates initial, ungrouped filter selections'
-  );
+function args(input: { initial: SoupInitialInput }): EntityFilterCacheArgs {
   const { filters, emailView } = input.initial;
   if (emailView)
     assert(
@@ -182,18 +172,6 @@ function args(
     limit: 100,
     ...(emailView ? { mail: { view: emailView } } : { baseline: [] }),
   };
-}
-function translate(query: ReturnType<typeof buildEmailQuery>) {
-  return args(
-    makeGraphqlSoupInput({
-      params: {
-        ...query.params,
-        sort_method: 'updated_at',
-        sort_direction: 'desc',
-      },
-      body: query.body,
-    })
-  );
 }
 function* cases(scope?: Scope): Generator<Case> {
   const sharedCreators = scope === 'files-shared-creators';
@@ -274,7 +252,7 @@ function* cases(scope?: Scope): Generator<Case> {
         tags: selection.tags,
         attachments: selection.attachments,
       };
-      const query = buildEmailQuery({
+      const input = buildEmailSoupInput({
         tab: tab.id,
         inboxIds:
           selection.inboxes[0] === ALL_INBOXES ? undefined : selection.inboxes,
@@ -288,7 +266,7 @@ function* cases(scope?: Scope): Generator<Case> {
       yield {
         view: 'email',
         name: `${tab.id} ${JSON.stringify(selection)}`,
-        args: translate(query),
+        args: args({ initial: input }),
         expected,
         attachments: selection.attachments,
         emailTab: tab.id,
@@ -305,7 +283,7 @@ function* cases(scope?: Scope): Generator<Case> {
       'created-by': subsets(PEOPLE),
       tags: subsets(TAGS),
     })) {
-      const query = buildTaskQuery({
+      const input = buildFlatTaskSoupInput({
         tab: tab.id,
         userId: USER_ID,
         facets: selection,
@@ -330,7 +308,7 @@ function* cases(scope?: Scope): Generator<Case> {
       yield {
         view: 'tasks',
         name: `${tab.id} ${JSON.stringify(selection)}`,
-        args: translate(query),
+        args: args({ initial: input }),
         expected,
       };
     }
@@ -368,10 +346,9 @@ function* cases(scope?: Scope): Generator<Case> {
           })),
         },
       });
-      const query = {
-        params: { limit: 100 },
-        body: compileToAst(applyDocumentTabScope(state, tab, USER_ID)),
-      };
+      const filters = compileGraphqlFilters(
+        applyDocumentTabScope(state, tab, USER_ID)
+      );
       const expected: FixtureRow[] = [];
       for (const row of corpus) {
         if (!intersects(selection.tags, row.tags)) continue;
@@ -394,7 +371,7 @@ function* cases(scope?: Scope): Generator<Case> {
       yield {
         view: 'files',
         name: `${tab} ${JSON.stringify(selection)}`,
-        args: translate(query),
+        args: args({ initial: { filters } }),
         expected,
       };
     }
@@ -406,7 +383,7 @@ function* cases(scope?: Scope): Generator<Case> {
     yield {
       view: 'channels',
       name: scope,
-      args: translate(channelsQueryArgs(scope)),
+      args: args({ initial: channelsSoupInput(scope) }),
       expected: corpus.filter(
         (row) =>
           row.kind === 'channel' &&
@@ -559,12 +536,8 @@ export async function runBatch(size = 128, view?: Scope) {
             result.sortTimestamps[i]
           );
           assert(projected, 'Canonical Mail preview is missing');
-          const item = mapGraphqlSoupItem(projected as GraphqlSoupItem);
-          assert(
-            item && isDisplayableSoupItem(item),
-            'Cannot materialize Mail row'
-          );
-          const entity = mapApiSoupItemToEntity(item);
+          const entity = graphqlSoupEntity(projected as GraphqlSoupItem);
+          assert(entity, 'Cannot materialize Mail row');
           assert(entity.type === 'email', 'Expected email entity');
           return testFacets(
             { attachments: test.attachments ?? [] },

@@ -1,3 +1,4 @@
+import { calendarEventColorStyle } from '@app/features/calendar/core/calendar-color';
 import type { CalendarEvent } from '@app/features/calendar/types';
 import { isSameLocalDate } from '@app/features/calendar/utils/calendar-date';
 import { formatLocale, t } from '@app/lib/i18n';
@@ -81,7 +82,7 @@ export function MonthGrid(props: {
                     <button
                       type="button"
                       data-date={formatLocalDate(day.date)}
-                      class="phone-month-day outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-accent aria-pressed:not-focus-visible:inset-ring-1 aria-pressed:inset-ring-accent"
+                      class="phone-month-day outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-edge-focus"
                       style={{ 'grid-column': index() + 1 }}
                       classList={{
                         'phone-month-day-selected':
@@ -159,7 +160,7 @@ export function MonthGrid(props: {
                       style={{
                         'grid-column': `${bar.startColumn + 1} / ${bar.endColumn + 1}`,
                         top: `${PHONE_MONTH_DATE_HEIGHT + bar.lane * PHONE_MONTH_ROW_PITCH}px`,
-                        '--event-calendar-color': bar.event.calendar.color,
+                        ...calendarEventColorStyle(bar.event.calendar),
                       }}
                     >
                       <Show

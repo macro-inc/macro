@@ -10,6 +10,7 @@ import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { formatDate, formatTime } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
+import { getWebOrigin } from '@core/util/webOrigin';
 import { Telemetry } from '@macro-inc/observability';
 import { useInitGmailLink } from '@queries/auth';
 import { useInitOutlookLink } from '@queries/auth/outlook-link';
@@ -36,6 +37,7 @@ import { isToday, isTomorrow } from 'date-fns';
 import { err, okAsync, ResultAsync } from 'neverthrow';
 import { createMemo, createSignal, getOwner } from 'solid-js';
 import { inboxAuthorizationUrl } from './consent';
+import { DESKTOP_INBOX_LINK_RETURN_PATH } from './desktop-return-page';
 import {
   announceAlreadyConnected,
   announceConsentCancelled,
@@ -288,8 +290,8 @@ type AddInboxOptions = {
  * shared-inbox conflict is surfaced through `requestShareInboxConfirmation`,
  * rendered by the globally mounted dialog.
  *
- * Desktop opens consent in the system browser and returns through a macro:///
- * deep link; web navigates the page. Both stash the current layout against the
+ * Desktop opens consent in the system browser, which ends on a Macro page that
+ * hands a macro:/// deep link to the app; web navigates the page. Both stash the current layout against the
  * new link id so the callback restores it. Native mobile needs no stash: its
  * layout never unmounts.
  *
@@ -444,7 +446,7 @@ export function useAddInboxFlow() {
 
     const desktop = isPlatform('desktop');
     const callbackUrl = desktop
-      ? 'macro:///inbox-link-callback'
+      ? new URL(DESKTOP_INBOX_LINK_RETURN_PATH, getWebOrigin()).href
       : `${window.location.origin}${ROUTER_BASE_CONCAT}inbox-link-callback`;
     const result = await initialize(
       callbackUrl,

@@ -1397,9 +1397,9 @@ describe('send and schedule ordering', () => {
         expect(composeContext.drafts.saveDraft).toHaveBeenLastCalledWith(
           expect.objectContaining({
             inboxId: 'secondary',
-            previousThreadId: 'secondary-thread',
             draft: expect.objectContaining({
               db_id: 'cross-inbox-draft',
+              thread_db_id: 'secondary-thread',
               subject: 'Custom reply subject',
               cc: [expect.objectContaining({ email: 'reviewer@example.com' })],
             }),
@@ -1430,7 +1430,7 @@ describe('send and schedule ordering', () => {
     vi.mocked(composeContext.drafts.saveDraft)
       .mockImplementation(async (input) => ({
         draftId: input.draft.db_id ?? 'draft-a',
-        threadId: input.previousThreadId ?? 'thread-a',
+        threadId: input.draft.thread_db_id ?? 'thread-a',
         inboxId: input.inboxId ?? 'inbox',
       }))
       .mockReturnValueOnce(first.promise);

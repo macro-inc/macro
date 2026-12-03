@@ -1856,11 +1856,6 @@ function createCallState() {
 
   // --- cleanup ---
 
-  const handleBeforeUnload = () => {
-    livekitJs?.disconnectBeforeUnload();
-  };
-  window.addEventListener('beforeunload', handleBeforeUnload);
-
   onCleanup(() => {
     unsubscribeNative?.();
     unsubscribeLifecycle();
@@ -1868,7 +1863,6 @@ function createCallState() {
     lifecycle.dispose();
     disposed = true;
     browserConnectGeneration += 1;
-    window.removeEventListener('beforeunload', handleBeforeUnload);
     navigator.mediaDevices?.removeEventListener(
       'devicechange',
       handleDeviceChange

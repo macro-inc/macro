@@ -54,6 +54,20 @@ function dcsFetch<T extends ObjectLike = never>(
 
 type IdMappingResponse = { target_id: string | null };
 
+/**
+ * A connector route's base: the caller's own `/connectors`, or
+ * `/teammates/{account}/connectors` for an account the caller manages (an
+ * agent teammate they invited). The managed routes take the same bodies and
+ * answer the same shapes; the server answers 404 for anyone else's account.
+ */
+function connectorsPath(account?: string): string {
+  if (account === undefined) return '/connectors';
+  return `/teammates/${encodeURIComponent(account)}/connectors`;
+}
+
+/** A connector by key, held by the caller or an account they manage. */
+type ConnectorArgs = { key: string; account?: string };
+
 export const cognitionApiServiceClient = {
   /** Creates a mapping from source_id to target_id */
   async createIdMapping(args: { source_id: string; target_id: string }) {
@@ -139,19 +153,22 @@ export const cognitionApiServiceClient = {
     ).map((result) => result);
   },
 
-  /** Every app and server the user holds, with where they stand. */
-  async listConnectors() {
-    return (await dcsFetch<Connector[]>(`/connectors`, { method: 'GET' })).map(
-      (result) => result
-    );
+  /** Every app and server the user, or an account they manage, holds. */
+  async listConnectors(args: { account?: string } = {}) {
+    return (
+      await dcsFetch<Connector[]>(connectorsPath(args.account), {
+        method: 'GET',
+      })
+    ).map((result) => result);
   },
 
   /** Add a server by URL; one at an app's address comes back as that app. */
-  async addConnectorServer(args: AddServerRequest) {
+  async addConnectorServer(args: AddServerRequest & { account?: string }) {
+    const { account, ...body } = args;
     return (
-      await dcsFetch<Connector>(`/connectors`, {
+      await dcsFetch<Connector>(connectorsPath(account), {
         method: 'POST',
-        body: JSON.stringify(args),
+        body: JSON.stringify(body),
       })
     ).map((result) => result);
   },
@@ -178,11 +195,12 @@ export const cognitionApiServiceClient = {
    * Begin connecting an app, or signing in to a server added by URL. `key`
    * is a connector key (`app/{slug}` or `server/{id}`), which is URL-safe.
    */
-  async startConnectorConnect(args: { key: string }) {
+  async startConnectorConnect(args: ConnectorArgs) {
     return (
-      await dcsFetch<ConnectStep>(`/connectors/${args.key}/connect`, {
-        method: 'POST',
-      })
+      await dcsFetch<ConnectStep>(
+        `${connectorsPath(args.account)}/${args.key}/connect`,
+        { method: 'POST' }
+      )
     ).map((result) => result);
   },
 
@@ -190,26 +208,32 @@ export const cognitionApiServiceClient = {
    * Record the connection the user just made. Fails with `NOT_FOUND` until
    * it exists, so callers poll it while the connect page is open.
    */
-  async completeConnectorConnect(args: { key: string }) {
+  async completeConnectorConnect(args: ConnectorArgs) {
     return (
-      await dcsFetch<Connector>(`/connectors/${args.key}/complete`, {
-        method: 'POST',
-      })
+      await dcsFetch<Connector>(
+        `${connectorsPath(args.account)}/${args.key}/complete`,
+        { method: 'POST' }
+      )
     ).map((result) => result);
   },
 
   /** Turn a connection on or off, or rename it. */
-  async updateConnector(args: { key: string } & UpdateConnectorRequest) {
-    const { key, ...body } = args;
-    return await dcsFetch(`/connectors/${key}`, {
+  async updateConnector(args: ConnectorArgs & UpdateConnectorRequest) {
+    const { key, account, ...body } = args;
+    return await dcsFetch(`${connectorsPath(account)}/${key}`, {
       method: 'PATCH',
       body: JSON.stringify(body),
     });
   },
 
-  /** Remove a connection; removing GitHub unlinks the account. */
-  async removeConnector(args: { key: string }) {
-    return await dcsFetch(`/connectors/${args.key}`, { method: 'DELETE' });
+  /**
+   * Remove a connection, revoking its grant; removing the user's own GitHub
+   * unlinks the account.
+   */
+  async removeConnector(args: ConnectorArgs) {
+    return await dcsFetch(`${connectorsPath(args.account)}/${args.key}`, {
+      method: 'DELETE',
+    });
   },
 
   async databaseQuery(args: DatabaseQueryRequest) {

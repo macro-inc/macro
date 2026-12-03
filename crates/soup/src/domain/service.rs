@@ -1238,6 +1238,7 @@ where
                     limit: crm_company_ids.len() as i64,
                     company_ids: crm_company_ids,
                     hidden: None,
+                    search: None,
                     sort: CrmCompanyListSort::UpdatedAt,
                     cursor: None,
                 });
@@ -1482,6 +1483,7 @@ where
             user_id,
             company_ids,
             hidden,
+            search,
             sort,
             cursor,
             limit,
@@ -1494,6 +1496,7 @@ where
                 user_id.as_ref(),
                 &company_ids,
                 hidden,
+                search.as_deref(),
                 sort,
                 cursor,
                 limit,
@@ -2293,6 +2296,20 @@ where
     {
         let output = self.get_user_soup_internal(req, team_receipt, true).await?;
         Ok(Self::into_projection_output(output))
+    }
+
+    #[tracing::instrument(err, skip(self, req, team_receipt))]
+    async fn get_user_soup_with_stamps_and_projection<R>(
+        &self,
+        req: SoupRequest<R>,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+    ) -> Result<SoupOutput<R, SoupProjectionHydration<EnrichedSoupItem>>, SoupErr>
+    where
+        SoupRequest<R>: IntoSoupReqAst,
+        R: Clone + Serialize + Send,
+    {
+        let output = self.get_user_soup_internal(req, team_receipt, true).await?;
+        Ok(Self::into_enriched_projection_output(output))
     }
 
     #[tracing::instrument(err, skip(self, req, team_receipt))]

@@ -1,0 +1,97 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Companies in the order of the name the list shows: the company's own or\n-- directory name, else its primary domain, lower-cased in ICU's root\n-- collation like Soup's name sort of every other item. Companies with\n-- neither sort last in both directions; equal names fall back to the newest\n-- interaction, then the highest id.\n--\n-- Most names come from the primary domain's directory entry, which no index\n-- on crm_companies can order, so the name of every candidate is read before\n-- the page is cut: the explicit ids when given, else the team's companies.\n-- Only the page's companies join their domains and view history.\n--\n-- $10 keeps the candidates whose name (their own, else a domain's directory\n-- name) or a domain contains it, case-insensitively, as the timestamp listing\n-- does, so a search pages in name order.\nWITH candidates AS (\n    (\n        SELECT c.id, c.custom_name, c.last_interaction\n        FROM (\n            -- The ID alone must choose the index, as in the timestamp\n            -- listing: a team predicate inside this fence lets stale\n            -- estimates scan the team for a small explicit set.\n            SELECT id, team_id, hidden, custom_name, last_interaction\n            FROM crm_companies\n            WHERE id = ANY($2::uuid[])\n            OFFSET 0\n        ) c\n        WHERE cardinality($2::uuid[]) > 0\n          AND c.team_id = $1\n          AND c.hidden = COALESCE($5::bool, FALSE)\n          AND ($10::text IS NULL\n               OR STRPOS(LOWER(c.custom_name), LOWER($10::text)) > 0\n               OR EXISTS (\n                   SELECT 1 FROM crm_domains d\n                   LEFT JOIN crm_domain_directory dd\n                       ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)\n                   WHERE d.company_id = c.id\n                     AND (STRPOS(LOWER(d.domain), LOWER($10::text)) > 0\n                          OR STRPOS(LOWER(dd.name), LOWER($10::text)) > 0)))\n    )\n    UNION ALL\n    (\n        SELECT c.id, c.custom_name, c.last_interaction\n        FROM crm_companies c\n        WHERE cardinality($2::uuid[]) = 0\n          AND c.team_id = $1\n          AND c.hidden = COALESCE($5::bool, FALSE)\n          AND ($10::text IS NULL\n               OR STRPOS(LOWER(c.custom_name), LOWER($10::text)) > 0\n               OR EXISTS (\n                   SELECT 1 FROM crm_domains d\n                   LEFT JOIN crm_domain_directory dd\n                       ON c.custom_name IS NULL AND LOWER(dd.domain) = LOWER(d.domain)\n                   WHERE d.company_id = c.id\n                     AND (STRPOS(LOWER(d.domain), LOWER($10::text)) > 0\n                          OR STRPOS(LOWER(dd.name), LOWER($10::text)) > 0)))\n    )\n),\nnamed AS (\n    SELECT\n        candidates.id,\n        candidates.last_interaction,\n        lower(COALESCE(\n            NULLIF(BTRIM(COALESCE(candidates.custom_name, directory.name)), ''),\n            primary_domain.domain\n        )) COLLATE \"und-x-icu\" AS sort_name\n    FROM candidates\n    LEFT JOIN LATERAL (\n        SELECT d.domain FROM crm_domains d\n        WHERE d.company_id = candidates.id\n        ORDER BY d.created_at, d.id\n        LIMIT 1\n    ) primary_domain ON TRUE\n    -- One probe of the directory's domain index per company, and none for a\n    -- custom name: joined plainly, a page past the first was planned as a\n    -- scan of the whole directory.\n    LEFT JOIN LATERAL (\n        SELECT dd.name FROM crm_domain_directory dd\n        WHERE candidates.custom_name IS NULL\n          AND LOWER(dd.domain) = LOWER(primary_domain.domain)\n        LIMIT 1\n    ) directory ON TRUE\n),\npage AS (\n    -- Keyset seek past the previous page's last row (NULL = first page). A\n    -- cursor without a name sits among the unnamed companies, after every\n    -- named one; a named cursor admits the unnamed rows that follow it.\n    SELECT id, last_interaction, sort_name\n    FROM named\n    WHERE $6::timestamptz IS NULL\n       OR ($8::text IS NULL AND sort_name IS NULL\n           AND (last_interaction, id::text) < ($6, $7))\n       OR ($8::text IS NOT NULL AND (\n           sort_name IS NULL\n           OR CASE WHEN $4\n               THEN sort_name > lower($8::text) COLLATE \"und-x-icu\"\n               ELSE sort_name < lower($8::text) COLLATE \"und-x-icu\"\n           END\n           OR (sort_name = lower($8::text) COLLATE \"und-x-icu\"\n               AND (last_interaction, id::text) < ($6, $7))\n       ))\n    -- Only one of the two name keys is set, so each direction keeps its\n    -- unnamed companies last.\n    ORDER BY\n        CASE WHEN $4 THEN sort_name END ASC NULLS LAST,\n        CASE WHEN NOT $4 THEN sort_name END DESC NULLS LAST,\n        last_interaction DESC,\n        id DESC\n    LIMIT $3\n),\n-- The page's view times, read once: either history index bounds the read by\n-- the page's ids or by the viewer's company history. A per-company seek,\n-- planned for the viewer's parameters, sorted their whole history for every\n-- company; unmaterialized, a page estimated at one row repeated this read\n-- for every company.\nviewed AS MATERIALIZED (\n    SELECT \"itemId\", \"updatedAt\" FROM \"UserHistory\"\n    WHERE \"userId\" = $9\n      AND \"itemType\" = 'crm_company'\n      AND \"itemId\" = ANY (ARRAY(SELECT id::text FROM page))\n)\nSELECT\n    c.id                 AS \"company_id!\",\n    c.team_id            AS \"company_team_id!\",\n    c.email_sync         AS \"company_email_sync!\",\n    c.hidden             AS \"company_hidden!\",\n    c.first_interaction  AS \"company_created_at!\",\n    c.last_interaction   AS \"company_updated_at!\",\n    d.id                 AS \"domain_id?\",\n    d.domain             AS \"domain?\",\n    d.created_at         AS \"domain_created_at?\",\n    COALESCE(c.custom_name, dd.name) AS \"display_name?\",\n    dd.description       AS \"dir_description?\",\n    uh.\"updatedAt\"::timestamptz AS \"viewed_at?\"\nFROM page\nJOIN crm_companies c ON c.id = page.id\nLEFT JOIN viewed uh ON uh.\"itemId\" = c.id::text\nLEFT JOIN crm_domains d ON d.company_id = c.id\nLEFT JOIN crm_domain_directory dd\n    ON LOWER(dd.domain) = LOWER(d.domain)\nORDER BY\n    CASE WHEN $4 THEN page.sort_name END ASC NULLS LAST,\n    CASE WHEN NOT $4 THEN page.sort_name END DESC NULLS LAST,\n    page.last_interaction DESC,\n    page.id DESC,\n    d.created_at ASC,\n    d.id ASC\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "company_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "company_team_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "company_email_sync!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "company_hidden!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "company_created_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "company_updated_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "domain_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "domain?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "domain_created_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "display_name?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "dir_description?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "viewed_at?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int8",
+        "Bool",
+        "Bool",
+        "Timestamptz",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "188e841d42c69f40e7e5bd4cdded3f764519ade124a3e1e412cf07103c43a4d1"
+}

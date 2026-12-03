@@ -36,6 +36,9 @@ import { EmailMobileTabs } from './views/mobile/email-tabs';
 
 const mocks = vi.hoisted(() => ({ touch: false }));
 
+vi.mock('@property/tags/drop-deleted-tags', () => ({
+  useDropDeletedTags: () => {},
+}));
 vi.mock('@core/mobile/isTouchDevice', () => ({
   isTouchDevice: () => mocks.touch,
 }));
@@ -147,13 +150,6 @@ vi.mock('@entity', () => ({
   ),
 }));
 vi.mock('@components/app/mobile/PillTabs', () => ({
-  PillButton: (props: ParentProps<{ onClick?: () => void }>) => (
-    <button
-      type="button"
-      aria-label="Search email"
-      onClick={() => props.onClick?.()}
-    />
-  ),
   PillTabs: (props: {
     items: { value: string; label: string }[];
     value?: string;

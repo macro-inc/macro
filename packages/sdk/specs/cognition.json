@@ -1188,6 +1188,16 @@
               }
             }
           },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -1320,6 +1330,16 @@
               }
             }
           },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "",
             "content": {
@@ -1396,6 +1416,16 @@
               "text/plain": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1479,6 +1509,16 @@
               }
             }
           },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not connected yet; poll again while the connect page is open",
             "content": {
@@ -1554,6 +1594,16 @@
               "text/plain": {
                 "schema": {
                   "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Someone else manages this account's connections",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -1662,6 +1712,393 @@
         }
       }
     },
+    "/databases/syncs/sources": {
+      "get": {
+        "tags": ["databases"],
+        "summary": "What the caller can sync a table from: whether Granola is connected,\nand the Notion data sources their connection can read.",
+        "operationId": "list_database_sync_sources",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseSyncSources"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Notion is rate limiting the connection; retry after `Retry-After`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Notion could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/databases/{id}/syncs": {
+      "get": {
+        "tags": ["databases"],
+        "summary": "The database's syncs.",
+        "operationId": "list_database_syncs",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Database id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListDatabaseSyncsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No edit access to the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["databases"],
+        "summary": "Add a table synced with a source to the database. Its writes act with\nthe caller's access. Retrying with the same `id` answers the first\nattempt's sync.",
+        "operationId": "create_database_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Database id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDatabaseSyncRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatabaseSync"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No edit access to the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The source was not found, or the connection may not read it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The source is not connected; the id names another sync (retry once under a new id); the sync was stopped or its table removed while it was being made; or the database changed while the table was made",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The source is rate limiting the connection, or another create of the same source is in progress",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int64",
+                  "minimum": 0
+                },
+                "description": "Seconds to wait before retrying: always sent while another create of the source is in progress; for a source's rate limit, only when the source gave a delay"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The source could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/databases/{id}/syncs/{sync_id}": {
+      "delete": {
+        "tags": ["databases"],
+        "summary": "Stop a sync. Its table and rows stay as they are.",
+        "operationId": "delete_database_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Database id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sync_id",
+            "in": "path",
+            "description": "Sync id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No edit access to the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/databases/{id}/syncs/{sync_id}/run": {
+      "post": {
+        "tags": ["databases"],
+        "summary": "Run a sync as soon as a worker is free.",
+        "operationId": "run_database_sync",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Database id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sync_id",
+            "in": "path",
+            "description": "Sync id",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": ""
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No edit access to the database",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/decisions": {
       "post": {
         "tags": ["decisions"],
@@ -1745,6 +2182,101 @@
           },
           "504": {
             "description": "Decision deadline exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/decisions/batch": {
+      "post": {
+        "tags": ["decisions"],
+        "summary": "More than 32 named questions about one input: asked as parallel decisions\nof at most 32 under one deadline, each admitted and metered on its own.",
+        "operationId": "decisions_batch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchDecisionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Probability of yes for each question answered in time, and the keys of the rest",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchDecisionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid or oversized compact request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "402": {
+            "description": "AI allowance exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "HTTP body exceeds 384 KiB"
+          },
+          "500": {
+            "description": "Every decision of the batch failed in its task",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Every decision of the batch failed: the classifier could not produce a valid result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Every decision of the batch failed: decision capacity, provider, or usage validation unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionErrorBody"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "No decision of the batch answered by the deadline",
             "content": {
               "application/json": {
                 "schema": {
@@ -3061,6 +3593,553 @@
         }
       }
     },
+    "/teammates/{account}/connectors": {
+      "get": {
+        "tags": ["connectors"],
+        "summary": "Every app and server a managed account holds.",
+        "operationId": "list_managed_connectors",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Connector"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Add a server by URL to a managed account, enabled and not yet signed in\nto. Only an `https` URL: the teammate's calls carry its credentials.",
+        "operationId": "add_managed_connector_server",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddServerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/{account}/connectors/{kind}/{id}": {
+      "delete": {
+        "tags": ["connectors"],
+        "summary": "Remove a managed account's connection, revoking it where its provider can.",
+        "operationId": "remove_managed_connector",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["connectors"],
+        "summary": "Turn a managed account's connection on or off, or rename it.",
+        "operationId": "update_managed_connector",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateConnectorRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/{account}/connectors/{kind}/{id}/complete": {
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Record the connection just made for a managed account.",
+        "operationId": "complete_managed_connector_connect",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connector"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not connected yet; poll again while the connect page is open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/{account}/connectors/{kind}/{id}/connect": {
+      "post": {
+        "tags": ["connectors"],
+        "summary": "Begin connecting an app, or signing in to a server, for a managed account.",
+        "operationId": "start_managed_connector_connect",
+        "parameters": [
+          {
+            "name": "account",
+            "in": "path",
+            "description": "The managed account's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "description": "`app` or `server`.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectorKind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The app's slug, or the server's URL in unpadded base64url.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectStep"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a person in the app",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/web/fetch": {
       "post": {
         "tags": ["web"],
@@ -3552,6 +4631,52 @@
       "AttachmentType": {
         "type": "string",
         "enum": ["document", "image", "channel", "email", "project", "skill"]
+      },
+      "BatchDecisionRequest": {
+        "type": "object",
+        "description": "Up to 256 named yes/no questions about one JSON input, asked as parallel\nrequests of at most 32 under one deadline.",
+        "required": ["input", "questions"],
+        "properties": {
+          "input": {
+            "description": "Data to classify, sent with every request of the batch: the input and\nany 32 of the questions must fit in 64 KiB, and the whole batch in 192 KiB."
+          },
+          "questions": {
+            "type": "object",
+            "description": "One to 256 questions, each at most 500 characters. Keys must be nonblank\nand at most 80 UTF-8 bytes; they are preserved in the response.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchDecisionResponse": {
+        "type": "object",
+        "description": "The probability of yes for every question that was answered in time, and\nthe keys of those that were not.",
+        "required": ["probabilities", "unanswered"],
+        "properties": {
+          "probabilities": {
+            "type": "object",
+            "description": "Probabilities between zero and one, inclusive, under their original keys.",
+            "additionalProperties": {
+              "type": "number",
+              "format": "float"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "unanswered": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys whose request failed or missed the deadline."
+          }
+        }
       },
       "CallToolRequest": {
         "type": "object",
@@ -4330,6 +5455,143 @@
           }
         }
       },
+      "CreateDatabaseSyncRequest": {
+        "type": "object",
+        "description": "A sync to create, under an id its client minted so a retry finds it.",
+        "required": ["id", "source"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Its id, minted by the client (UUIDv7)."
+          },
+          "source": {
+            "$ref": "#/components/schemas/DatabaseSyncSource",
+            "description": "What it mirrors."
+          }
+        }
+      },
+      "CrmLoss": {
+        "type": "string",
+        "description": "Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,\ncounted on the review card and in the final report. The serialized names\nare stored on ledger rows: never rename one.",
+        "enum": [
+          "owner_not_member",
+          "deal_without_company",
+          "deal_without_pipeline",
+          "extra_company_links",
+          "domain_rejected",
+          "unsupported_currency",
+          "additional_domains",
+          "company_owner",
+          "merged_company",
+          "merged_contact",
+          "contact_without_company",
+          "deal_people",
+          "archived_stage"
+        ]
+      },
+      "CrmLossCount": {
+        "type": "object",
+        "description": "How many records lost one thing.",
+        "required": ["loss", "count"],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records affected.",
+            "minimum": 0
+          },
+          "loss": {
+            "$ref": "#/components/schemas/CrmLoss",
+            "description": "What was lost."
+          }
+        }
+      },
+      "CrmReport": {
+        "type": "object",
+        "description": "What a CRM plan (HubSpot or Attio) holds, for the review card.",
+        "required": [
+          "pipelines",
+          "companies",
+          "contacts",
+          "deals",
+          "owners",
+          "ownersMatched",
+          "alreadyImported",
+          "losses",
+          "customProperties"
+        ],
+        "properties": {
+          "alreadyImported": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records already in Macro from an earlier import, left as they are.",
+            "minimum": 0
+          },
+          "companies": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Companies.",
+            "minimum": 0
+          },
+          "contacts": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Contacts (Attio's people).",
+            "minimum": 0
+          },
+          "created": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records this import created in the CRM.",
+            "minimum": 0
+          },
+          "customProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Properties (HubSpot) or attributes (Attio) the source workspace\ndefined itself, as `object.name`; their values stay in the source."
+          },
+          "deals": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Deals, each becoming an entry in its pipeline.",
+            "minimum": 0
+          },
+          "linked": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records this import matched to ones already in the CRM (same domain,\naddress or deal) or to a teammate's import, instead of creating them.",
+            "minimum": 0
+          },
+          "losses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CrmLossCount"
+            },
+            "description": "What cannot be carried over, by kind."
+          },
+          "owners": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Source owners named by the planned records.",
+            "minimum": 0
+          },
+          "ownersMatched": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of those, owners matched to a team member by email.",
+            "minimum": 0
+          },
+          "pipelines": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Deal pipelines, each becoming a Macro pipeline.",
+            "minimum": 0
+          }
+        }
+      },
       "DatabaseChange": {
         "oneOf": [
           {
@@ -4464,6 +5726,321 @@
             "type": "string"
           }
         }
+      },
+      "DatabaseSync": {
+        "type": "object",
+        "description": "A table of a database kept in sync with a source.",
+        "required": [
+          "id",
+          "databaseId",
+          "tableId",
+          "createdBy",
+          "source",
+          "columns",
+          "detachedColumns",
+          "status",
+          "lastSyncedAt",
+          "createdAt"
+        ],
+        "properties": {
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseSyncColumn"
+            },
+            "description": "The columns it writes."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Creation time."
+          },
+          "createdBy": {
+            "type": "string",
+            "description": "Who created it; its writes act with their access and read the source\nthrough their connection."
+          },
+          "databaseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The database."
+          },
+          "detachedColumns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseSyncDetachedColumn"
+            },
+            "description": "The columns it stopped writing."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Identifier."
+          },
+          "lastSyncedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When a run last succeeded."
+          },
+          "source": {
+            "$ref": "#/components/schemas/DatabaseSyncSource",
+            "description": "What it mirrors."
+          },
+          "status": {
+            "$ref": "#/components/schemas/DatabaseSyncStatus",
+            "description": "How its last run went."
+          },
+          "tableId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The table the sync writes."
+          }
+        }
+      },
+      "DatabaseSyncColumn": {
+        "type": "object",
+        "description": "A column the sync writes, and the field it holds.",
+        "required": ["field", "column"],
+        "properties": {
+          "column": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The column."
+          },
+          "field": {
+            "$ref": "#/components/schemas/DatabaseSyncField",
+            "description": "The source field."
+          }
+        }
+      },
+      "DatabaseSyncDetachReason": {
+        "type": "string",
+        "description": "Why a column stopped syncing.",
+        "enum": ["deleted", "type_changed"]
+      },
+      "DatabaseSyncDetachedColumn": {
+        "type": "object",
+        "description": "A column that no longer syncs. Its cells stay as they are, and the sync\nnever adds its field back.",
+        "required": ["field", "column", "reason"],
+        "properties": {
+          "column": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The column."
+          },
+          "field": {
+            "$ref": "#/components/schemas/DatabaseSyncField",
+            "description": "The source field it held."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/DatabaseSyncDetachReason",
+            "description": "Why it stopped."
+          }
+        }
+      },
+      "DatabaseSyncFailure": {
+        "type": "string",
+        "description": "Why a sync's last run failed.",
+        "enum": [
+          "source_disconnected",
+          "source_not_found",
+          "source_unavailable",
+          "creator_lost_access",
+          "database_unavailable",
+          "internal"
+        ]
+      },
+      "DatabaseSyncField": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A field of a Granola meeting.",
+            "required": ["field", "source"],
+            "properties": {
+              "field": {
+                "$ref": "#/components/schemas/DatabaseSyncGranolaField",
+                "description": "Which one."
+              },
+              "source": {
+                "type": "string",
+                "enum": ["granola"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A property of a Notion data source.",
+            "required": ["propertyId", "source"],
+            "properties": {
+              "propertyId": {
+                "type": "string",
+                "description": "The property's id, which survives renames."
+              },
+              "source": {
+                "type": "string",
+                "enum": ["notion"]
+              }
+            }
+          }
+        ],
+        "description": "A source field a column of a synced table holds."
+      },
+      "DatabaseSyncGranolaField": {
+        "type": "string",
+        "description": "One field of a Granola meeting a synced table keeps.",
+        "enum": ["title", "date", "attendees", "summary", "link", "call"]
+      },
+      "DatabaseSyncGranolaSource": {
+        "type": "object",
+        "description": "Whether the user has connected Granola.",
+        "required": ["connected"],
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "description": "Whether a Granola connection syncs meetings into Macro."
+          }
+        }
+      },
+      "DatabaseSyncNotionDataSource": {
+        "type": "object",
+        "description": "A Notion data source the creator's connection can read.",
+        "required": ["id", "title"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The data source."
+          },
+          "title": {
+            "type": "string",
+            "description": "Its title."
+          }
+        }
+      },
+      "DatabaseSyncNotionSource": {
+        "type": "object",
+        "description": "Whether the user has connected Notion, and what it can read.",
+        "required": ["connected", "dataSources"],
+        "properties": {
+          "connected": {
+            "type": "boolean",
+            "description": "Whether Notion is connected."
+          },
+          "dataSources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseSyncNotionDataSource"
+            },
+            "description": "The data sources the connection can read, most recently edited\nfirst; empty when not connected."
+          }
+        }
+      },
+      "DatabaseSyncSource": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The creator's meetings imported from Granola.",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["granola_meetings"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "One Notion data source (a Notion database's table), read through the\ncreator's Notion connection.",
+            "required": ["dataSourceId", "kind"],
+            "properties": {
+              "dataSourceId": {
+                "type": "string",
+                "description": "The data source."
+              },
+              "kind": {
+                "type": "string",
+                "enum": ["notion_data_source"]
+              }
+            }
+          }
+        ],
+        "description": "What a synced table mirrors."
+      },
+      "DatabaseSyncSources": {
+        "type": "object",
+        "description": "What a user can sync a table from.",
+        "required": ["granola", "notion"],
+        "properties": {
+          "granola": {
+            "$ref": "#/components/schemas/DatabaseSyncGranolaSource",
+            "description": "Granola meetings."
+          },
+          "notion": {
+            "$ref": "#/components/schemas/DatabaseSyncNotionSource",
+            "description": "Notion data sources."
+          }
+        }
+      },
+      "DatabaseSyncStatus": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "It has not run yet.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["pending"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Its last run wrote every row.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["synced"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Its last run finished without everything: the table refused some\nrows, such as a value a column does not allow, or the run stopped\nreading the source early. Every run tries refused rows again, after\nthe rest, and resumes a read where the last one stopped.",
+            "required": ["skippedRows", "readComplete", "state"],
+            "properties": {
+              "readComplete": {
+                "type": "boolean",
+                "description": "Whether the run read the whole source. When it did not, rows\npast where it stopped wait for later runs, and no row was\ndeleted."
+              },
+              "skippedRows": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The source rows the table does not hold as the source has them.",
+                "minimum": 0
+              },
+              "state": {
+                "type": "string",
+                "enum": ["partial"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Its last run failed; it tries again on its schedule.",
+            "required": ["failure", "state"],
+            "properties": {
+              "failure": {
+                "$ref": "#/components/schemas/DatabaseSyncFailure",
+                "description": "Why."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["failed"]
+              }
+            }
+          }
+        ],
+        "description": "How a sync stands."
       },
       "DecisionErrorBody": {
         "type": "object",
@@ -5399,125 +6976,6 @@
           }
         }
       },
-      "HubspotLoss": {
-        "type": "string",
-        "description": "Something a HubSpot import cannot carry into Macro CRM, counted on the\nreview card and in the final report.",
-        "enum": [
-          "owner_not_member",
-          "deal_without_company",
-          "deal_without_pipeline",
-          "extra_company_links",
-          "domain_rejected",
-          "unsupported_currency",
-          "additional_domains",
-          "company_owner",
-          "merged_company",
-          "merged_contact",
-          "contact_without_company"
-        ]
-      },
-      "HubspotLossCount": {
-        "type": "object",
-        "description": "How many records lost one thing.",
-        "required": ["loss", "count"],
-        "properties": {
-          "count": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Records affected.",
-            "minimum": 0
-          },
-          "loss": {
-            "$ref": "#/components/schemas/HubspotLoss",
-            "description": "What was lost."
-          }
-        }
-      },
-      "HubspotReport": {
-        "type": "object",
-        "description": "What a HubSpot plan holds, for the review card.",
-        "required": [
-          "pipelines",
-          "companies",
-          "contacts",
-          "deals",
-          "owners",
-          "ownersMatched",
-          "alreadyImported",
-          "losses",
-          "customProperties"
-        ],
-        "properties": {
-          "alreadyImported": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Records already in Macro from an earlier import, left as they are.",
-            "minimum": 0
-          },
-          "companies": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Companies.",
-            "minimum": 0
-          },
-          "contacts": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Contacts.",
-            "minimum": 0
-          },
-          "created": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Records this import created in the CRM.",
-            "minimum": 0
-          },
-          "customProperties": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Portal-defined property names whose values stay in HubSpot."
-          },
-          "deals": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Deals, each becoming an entry in its pipeline.",
-            "minimum": 0
-          },
-          "linked": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Records this import matched to ones already in the CRM (same domain,\naddress or deal) or to a teammate's import, instead of creating them.",
-            "minimum": 0
-          },
-          "losses": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/HubspotLossCount"
-            },
-            "description": "What cannot be carried over, by kind."
-          },
-          "owners": {
-            "type": "integer",
-            "format": "int32",
-            "description": "HubSpot owners named by the planned records.",
-            "minimum": 0
-          },
-          "ownersMatched": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Of those, owners matched to a team member by email.",
-            "minimum": 0
-          },
-          "pipelines": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Deal pipelines, each becoming a Macro pipeline.",
-            "minimum": 0
-          }
-        }
-      },
       "ImportEntitiesResponse": {
         "type": "object",
         "description": "The caller's ledger rows.",
@@ -5642,7 +7100,18 @@
           "hubspot_pipeline",
           "hubspot_company",
           "hubspot_contact",
-          "hubspot_deal"
+          "hubspot_deal",
+          "attio_pipeline",
+          "attio_company",
+          "attio_person",
+          "attio_deal",
+          "asana_task",
+          "asana_project",
+          "clickup_workspace",
+          "clickup_space",
+          "clickup_folder",
+          "clickup_list",
+          "clickup_task"
         ]
       },
       "ImportNotionPageRequest": {
@@ -5741,7 +7210,16 @@
       "ImportSource": {
         "type": "string",
         "description": "External systems items can be imported from.",
-        "enum": ["linear", "jira", "notion", "slack", "hubspot"]
+        "enum": [
+          "linear",
+          "jira",
+          "notion",
+          "slack",
+          "hubspot",
+          "attio",
+          "asana",
+          "clickup"
+        ]
       },
       "ImportState": {
         "type": "object",
@@ -5830,6 +7308,20 @@
         "type": "string",
         "description": "Defines who can access an item through its share link.",
         "enum": ["PUBLIC", "TEAM"]
+      },
+      "ListDatabaseSyncsResponse": {
+        "type": "object",
+        "description": "A database's syncs.",
+        "required": ["syncs"],
+        "properties": {
+          "syncs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DatabaseSync"
+            },
+            "description": "Oldest first."
+          }
+        }
       },
       "MacroUserIdStr": {
         "type": "string"
@@ -6126,6 +7618,17 @@
             "description": "Plan objects a teammate already imported and shared with the team;\nthey link to that copy and are not counted as copies.",
             "minimum": 0
           },
+          "attio": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CrmReport",
+                "description": "An Attio plan's counts, owners and losses."
+              }
+            ]
+          },
           "confirmed": {
             "oneOf": [
               {
@@ -6231,7 +7734,7 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/HubspotReport",
+                "$ref": "#/components/schemas/CrmReport",
                 "description": "A HubSpot plan's counts, owners and losses."
               }
             ]

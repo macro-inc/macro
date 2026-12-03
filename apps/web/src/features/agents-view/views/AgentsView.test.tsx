@@ -266,7 +266,7 @@ vi.mock('@queries/agent-session/warm', () => ({
   useWarmAgentSessionQuery: () => {},
 }));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: () => {
+  useSoupItemsQuery: () => {
     state.query();
     return { isPending: state.queryPending, data: { entities: [] } };
   },
@@ -322,6 +322,11 @@ vi.mock('../components/AgentsSidebar', () => ({
       </For>
     </>
   ),
+}));
+// The teammates list reads the team; it has its own tests.
+vi.mock('./agents-sidebar/teammate-agents-section', () => ({
+  TeammateAgentsSection: () => null,
+  useInvitesTeammates: () => () => false,
 }));
 vi.mock('./agents-sidebar/agents-sidebar', async () => ({
   DesktopAgentsSidebar: (await import('../components/AgentsSidebar'))
@@ -439,7 +444,7 @@ vi.mock('../primitives/workspace-mode', () => ({
   createWorkspaceMode: () => ({ mode: () => 'auto', setMode: () => {} }),
 }));
 vi.mock('../queries/agent-conversations-query', () => ({
-  agentConversationsQuery: () => ({}),
+  agentConversationsSoupInput: () => ({}),
 }));
 vi.mock('../queries/agent-roster-source', () => ({
   createAgentRosterSource: () => ({

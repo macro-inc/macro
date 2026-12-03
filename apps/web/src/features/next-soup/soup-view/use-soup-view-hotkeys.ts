@@ -20,6 +20,7 @@ import {
   type EntityData,
   filterNotDoneNotifications,
   filterValidNotifications,
+  isEmailEntity,
   isSearchEntity,
   isWithNotification,
   type SearchLocation,
@@ -43,6 +44,9 @@ type UseSoupViewHotkeysOptions = {
   virtualizerHandle: Accessor<VirtualizerHandle | undefined>;
   currentView: Accessor<ListView | undefined>;
   fetchNextGroupPage: (groupKey: string) => Promise<void>;
+  /** A row the last search left on screen while the next one loads, which
+   * Enter doesn't open. */
+  isKeptRow?: (id: string) => boolean;
 };
 
 // Escape belongs to the split, not the mounted list. Do not capture view
@@ -214,6 +218,14 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     virtualizerHandle()?.scrollToIndex(index, { align: 'nearest' });
   };
 
+  // Native row controls own Enter. The document hotkey runs during capture,
+  // before the reminder button's propagation guards can handle the event.
+  const nativeControlOwnsEnter = (event?: KeyboardEvent) =>
+    event?.target instanceof Element &&
+    !!event.target.closest(
+      'button[data-reminder-action], button[data-owns-enter]'
+    );
+
   // enter - Open entity in split, toggle group, or load more
   registerHotkey({
     hotkey: ['enter'],
@@ -222,15 +234,7 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     description: 'Open',
     hide: true,
     keyDownHandler: (event) => {
-      // Native row controls own Enter. The document hotkey runs during capture,
-      // before the reminder button's propagation guards can handle the event.
-      if (
-        event?.target instanceof Element &&
-        event.target.closest(
-          'button[data-reminder-action], button[data-owns-enter]'
-        )
-      )
-        return false;
+      if (nativeControlOwnsEnter(event)) return false;
       const focusedRow = soup.focus.row();
       if (!focusedRow) return false;
 
@@ -248,6 +252,11 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
         return true;
       }
 
+      // A new search's Enter never opens the last search's rows, kept on
+      // screen until its own arrive.
+      const kept = soup.focus.item();
+      if (kept && options.isKeptRow?.(kept.id)) return true;
+
       if (tryOpenChannelNotification(false)) return true;
 
       const entity = soup.focus.item();
@@ -262,9 +271,12 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
       const contentHitData = isSearchEntity(entity)
         ? entity.search.contentHitData
         : undefined;
-      // Only navigate to specific location if there's exactly one hit
+      // An email opens at its one hit; other results open at their first hit
+      // through the row's own rule, as a click does.
       const location =
-        contentHitData?.length === 1 ? contentHitData[0]?.location : undefined;
+        isEmailEntity(entity) && contentHitData?.length === 1
+          ? contentHitData[0]?.location
+          : undefined;
 
       openEntityFromList(entity, { location }).catch(reportSoupViewError);
       return true;
@@ -347,7 +359,12 @@ export const useSoupViewHotkeys = (options: UseSoupViewHotkeysOptions) => {
     scopeId,
     description: 'Open in new split',
     condition: () => soup.focus.id() !== undefined,
-    keyDownHandler: () => {
+    keyDownHandler: (event) => {
+      if (nativeControlOwnsEnter(event)) return false;
+
+      const kept = soup.focus.item();
+      if (kept && options.isKeptRow?.(kept.id)) return true;
+
       if (tryOpenChannelNotification(true)) return true;
 
       const entity = soup.focus.item();

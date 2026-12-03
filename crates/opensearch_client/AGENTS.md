@@ -71,9 +71,21 @@ projects.
   shared threads a search reaches (`inbox_link_ids`, by inbox, never by
   owner), an address beside a word, hyphenated and punctuated words in email
   text and searches at the term cap inside the unified request; it needs the
-  emails index empty too.
+  emails index empty too. `tests/content_search/entity_kinds.rs` seeds one
+  item of every kind and checks one search of all of them returns each hit
+  as its own kind; it needs every search index empty.
+- On a cluster whose host disk is past the high watermark, a local node
+  refuses to create the indices (`index_create_block_exception`); on your
+  own test node, set `cluster.routing.allocation.disk.threshold_enabled` to
+  false and clear `cluster.blocks.create_index` before creating them.
 
 ## Gotchas
+
+- The unified search tells a hit's entity by the clause name it reports in
+  `matched_queries`. Name an entity only through `entity_name_clause`, a
+  filter on its own index: OpenSearch rewrites every named clause again in
+  the fetch phase, and naming the clause that holds the search reran each of
+  its `has_child` joins there, seconds per search of several words.
 
 - A top-level `range` on a date field fails the whole unified search
   (`unsupported_operation_exception` in the fetch phase) whenever the plain
@@ -235,6 +247,21 @@ projects.
   channel message. Email turns it into Mail's excluded text condition over
   every part. Build a new index's terms so that the same query leaves a
   word out; `tests/content_search` checks it through `Case::left_out`.
+- Unified content search and find in a channel page with `search_after` over
+  `updated_at_sort`: time descending, then `entity_id`, then `message_id`
+  (missing `_first`), and the cursor carries the last hit's
+  `SearchHit::hit_id`, or `MISSING_HIT_ID` for a hit without one, which sorts
+  before it. Keep `_first`: `_last` returns that hit again on the next page,
+  and a custom missing value drops the term ordinal comparison. An index that
+  holds several documents per `entity_id` (a channel's messages, an email
+  thread's) ties on the first two keys within a millisecond, and without its
+  own id in the last key a page that ends inside the tie skips the rest. A new
+  index of that shape maps its per-hit id as `message_id` (keyword, doc
+  values) and returns it from `hit_id`; `tests/content_search/cursor_ties.rs`
+  pages through such ties. A hit's `updated_at` is the time that sort gives
+  it (an email's sent time, else its updated time), and a hit with neither
+  mints its cursor at 0, where the sort script puts it: a cursor at any other
+  time resumes somewhere else, and one at the current time starts over.
 - Document content has two matching shapes (`DocumentTermMatching`). `All`
   is one `has_child` per term: every term somewhere in the document, each a
   prefix. `Dynamic` is one `has_child` for queries of three or more terms:

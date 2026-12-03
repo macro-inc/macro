@@ -72,3 +72,42 @@ it('opens the table and view the route names once the viewer is known, then clea
   );
   dispose();
 });
+
+it('shows the row the route names in its table, then clears the route', () => {
+  const [tableId, setTableId] = createSignal('');
+  const [rowId, setRowId] = createSignal('');
+  const consumed = vi.fn(() => {
+    batch(() => {
+      setTableId('');
+      setRowId('');
+    });
+  });
+  const openRow = vi.fn();
+  const { selection, dispose } = createRoot((dispose) => {
+    const [selection, select] = createDatabaseViewSelection(() => 'wolf', {
+      read: () => null,
+      write: () => {},
+    });
+    followRouteLocation(
+      { tableId, viewId: () => '', rowId },
+      () => 'wolf',
+      select,
+      consumed,
+      openRow
+    );
+    return { selection, dispose };
+  });
+  batch(() => {
+    setTableId('shots');
+    setRowId('row-c');
+  });
+  expect(selection().tableId).toBe('shots');
+  expect(openRow).toHaveBeenCalledExactlyOnceWith('shots', 'row-c');
+  expect(consumed).toHaveBeenCalledOnce();
+
+  // A table link alone opens the table and no row.
+  setTableId('crew');
+  expect(selection().tableId).toBe('crew');
+  expect(openRow).toHaveBeenCalledOnce();
+  dispose();
+});

@@ -3,6 +3,7 @@ import Banner from '@app/features/auth/banner/Banner';
 import { CalendarPermissionPrompt } from '@app/features/auth/CalendarPermissionPrompt';
 import { GithubReauthenticationPrompt } from '@app/features/auth/GithubReauthenticationPrompt';
 import { GmailReauthenticationPrompt } from '@app/features/auth/GmailReauthenticationPrompt';
+import { CalendarTimeZonePrompt } from '@app/features/calendar-time-zone/views/time-zone-prompt';
 import { CommandMenu } from '@app/features/command';
 import { FavoritesCommands } from '@app/features/command/FavoritesCommands';
 import {
@@ -46,6 +47,7 @@ import { useIsAuthenticated } from '@core/auth';
 import { UserCardDrawer } from '@core/component/UserCardDrawer';
 import { useAiUsageLimitState } from '@core/constant/AiUsageLimitState';
 import {
+  enableCalendarTimeZoneSetting,
   enableTimeTracking,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
@@ -58,11 +60,13 @@ import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import { hasLoginCookie, updateCookie } from '@core/util/cookies';
 import { lazy } from '@core/util/lazy';
 import { lazyNamed } from '@core/util/lazyNamed';
-import { isDesktopPlatform, isPlatform } from '@core/util/platform';
+import {
+  hasOverlayTitleBar as detectOverlayTitleBar,
+  isDesktopPlatform,
+} from '@core/util/platform';
 import { useDesktopZoom } from '@macro/tauri/zoom';
 import { queryClient } from '@queries/client';
 import { useLocation } from '@solidjs/router';
-import { type as osType } from '@tauri-apps/plugin-os';
 import { cn } from '@ui';
 import {
   createEffect,
@@ -105,9 +109,9 @@ const WhatsAppHistoryImportPrompt = lazyNamed(
     import('@app/features/whatsapp-linked/components/history-import-prompt'),
   'WhatsAppHistoryImportPrompt'
 );
-const LocalRuntimeHost = lazyNamed(
-  () => import('@app/features/local-runtime/local-runtime-host'),
-  'LocalRuntimeHost'
+const MacrodPairingApprover = lazyNamed(
+  () => import('@macro/tauri/MacrodPairingApprover'),
+  'MacrodPairingApprover'
 );
 const PropertyEditorModal = lazyNamed(
   () => import('@app/features/property/editor/PropertyEditorModal'),
@@ -142,7 +146,7 @@ function hasOpened(opened: () => boolean) {
  * routes that show it.
  */
 export function RootFrame(props: ParentProps) {
-  const hasOverlayTitleBar = isPlatform('desktop') && osType() === 'macos';
+  const hasOverlayTitleBar = detectOverlayTitleBar();
   const { paywallOpen, showPaywall } = usePaywallState();
   const { usageLimitOpen } = useAiUsageLimitState();
   const location = useLocation();
@@ -279,6 +283,9 @@ export function AppChrome(props: ParentProps) {
           <GithubReauthenticationPrompt />
           <GmailReauthenticationPrompt />
           <CalendarPermissionPrompt />
+          <ShowFeatureFlag flag={enableCalendarTimeZoneSetting}>
+            <CalendarTimeZonePrompt />
+          </ShowFeatureFlag>
           <ShowFeatureFlag flag={enableWhatsappLinked}>
             <Suspense>
               <WhatsAppHistoryImportPrompt />
@@ -297,7 +304,7 @@ export function AppChrome(props: ParentProps) {
           </Suspense>
           <GlobalBulkEditEntityModal />
           <Show when={isDesktopPlatform()}>
-            <LocalRuntimeHost />
+            <MacrodPairingApprover />
           </Show>
           <NativeShareSheet />
           <MacroMcpSetupModal />

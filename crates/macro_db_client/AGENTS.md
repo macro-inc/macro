@@ -28,9 +28,11 @@ queries used across Rust services.
 notification frames have their own log direction. Session deletion cascades
 outbox rows, and migrations retain compatibility with prior table writers.
 
-`agent_session_gemini_4_replay` stores bounded, private native state scoped to
-one session and prompt. It follows full session deletion by foreign-key
-cascade and stays outside the session frame log.
+`agent_session_gemini_4_replay` stores bounded, private Gemini replay state for
+every Gemini model, scoped to one session and prompt. Saves prune it: rows
+older than 7 days by `created_at`, and a session's oldest rows past its byte
+budget. It follows full session deletion by foreign-key cascade and stays
+outside the session frame log.
 
 The agent-session notification migration backfills legacy review outcomes and
 bridges old-producer writes during rollout; keep that bridge until legacy
@@ -63,6 +65,19 @@ foreign key: the contacts worker removes them on account deletion.
 `agent_runtime_update` stores leased dev operator requests for one
 Firecracker teammate. Unfinished rows hold the computer and keep the
 presigned download URL, which is cleared when an outcome is written.
+`from_version`, `fenced_at`, `restarted_at` and `back_online_at` time how
+long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
+
+`release_channel` (one row per teammate runtime release channel) and
+`hosted_runtime.runtime_channel` / `runtime_version` belong to
+`hosted_runtimes` (`domain/release_channel.rs`). Rows are environment data
+written by its `release-channel` CLI; migrations never seed them. Deleting
+a channel returns its computers to the default channel.
+
+`teammate_repo_migration` belongs to `agent_git`: an index of each agent
+repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
+migrations), rewritten from the repo after every push. No row means not
+answered. Rows cascade with their `agent_repos` row; nothing else writes them.
 
 ## Boundaries
 
@@ -98,6 +113,15 @@ stable across retries, and `announced` records successful pending-message posts.
 The additive migrations are compatible with older service binaries; session
 deletion cascades its rows.
 
+`agent_session_fanout_slot` holds the running slots and waiting lines of the
+agent teammates' fan-out cap, one row per held session, keyed by the teammate
+(`user_id`); its queries and policy belong to `agent_harness`
+(`outbound/fanout_slots.rs`). They read `agent_session`'s `turn_state` and
+`archived_by` to count held slots and skip archived waiters, and
+`team_agents` to tell a teammate's account; they write only this table. Rows
+cascade with their session and with the teammate's account.
+`agent_session_source.depth` belongs to `agent_session`.
+
 `agent_preview_*` stores preview-specific ownership, credential hashes and
 watchers; its queries and policy belong to `agent_preview`. Leases have a bounded
 TTL, deletion cascades credentials, and sweepers reclaim expired watchers and
@@ -119,6 +143,17 @@ restarts, just like `root_folder_id`; they identify the user's persistent
 owner-only Notion mirror. No existing folders or import rows are backfilled.
 
 ## Gotchas
+
+- `user::delete_user` retries a delete Postgres aborts to break a deadlock
+  (`pg_conflict_retry`): the profile's cascade reaches databases, syncs and
+  rows and can cross another delete's cascade.
+- `scheduling_profile_calendarless_removal` (migration `20261201165416`) holds the
+  personal booking pages migration `20261201170119` deleted: untouched default
+  pages whose owner had no calendar that could take bookings. It exists so they
+  can be restored (that migration's down puts back each page whose owner has not
+  started a new one) and cascades with its user. The table is created in its own
+  migration so its foreign key's lock on "User" is not held through the delete.
+  Drop it in a later migration once the removal is settled; nothing reads it.
 
 - `entity_access`, `"Document"`, `"Chat"`, `"Project"` and `document_sub_type`
   carry the `source_items` triggers. Each commit that wrote one of them takes
@@ -259,6 +294,14 @@ foreign keys; the broker deletes expired rows.
 - Spam/Trash candidate indexes cover `email_messages(link_id, id)` only for the corresponding positive `mailbox_state` JSON containment predicate; keep query literals aligned with the partial-index predicates.
 - If a concurrent index migration is interrupted, inspect `pg_index.indisvalid` and drop only its invalid index before retrying; `CREATE INDEX IF NOT EXISTS` would silently preserve an unusable index.
 - `idx_ep_crm_record_references_gin` (migration `20261119222316`) holds only the `entity_properties` values that reference a company or contact outside the Companies and Contacts properties and database rows. Soup's CRM property edges use it by repeating its predicate; keep the two in step. If its concurrent build is interrupted, inspect `pg_index.indisvalid` and drop only the invalid index before retrying.
+- `idx_entity_properties_updated_at_brin` (migration `20261130160254`) is a
+  block-range index for the search properties backfill's time window, made
+  for windows under about a day old. It narrows only because rows land in
+  `updated_at` order; updated rows also land in old ranges, so each day of a
+  window's age adds a tenth or so of the table to what it reads. A b-tree was
+  declined: it adds an index write to every row version for a rarely run
+  backfill. Built concurrently with no `IF NOT EXISTS`: if interrupted, drop
+  the invalid index before retrying.
 - `document::get_all_documents::get_documents_to_delete` pages expired trash in `("deletedAt", id)` order through the partial `idx_document_deleted_at_id`, under a 10 s statement timeout; keep its `ORDER BY` and keyset comparison matching that index, or each page reads the whole Document table.
 
 - `agent_correlation` owns invocation mappings; activity and scheduled-email correlation columns remain nullable for older writers. Build the activity correlation index concurrently, outside a transaction.

@@ -722,7 +722,7 @@ test('finishing the last thing in Today shows all caught up above what was finis
   );
 });
 
-test('the suggestion opened from Home is scrolled to, in its place', async ({
+test('the suggestion a link names is scrolled to, in its place', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 420 });

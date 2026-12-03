@@ -68,7 +68,11 @@ export function ArchivedConversationRow(props: {
       conversation={props.conversation}
       list={props.list}
     >
-      <ArchivedRowRoot title={title()} onOpen={props.onOpen}>
+      <ArchivedRowRoot
+        id={props.conversation.id}
+        title={title()}
+        onOpen={props.onOpen}
+      >
         <span class="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2.5">
           <Switch>
             <Match
