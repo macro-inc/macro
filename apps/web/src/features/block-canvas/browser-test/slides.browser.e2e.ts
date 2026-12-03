@@ -1,0 +1,247 @@
+import { expect, type Locator, type Page, test } from '@playwright/test';
+import {
+  type ProjectFiles,
+  syntheticDeck,
+  syntheticDesign,
+  zipProject,
+} from './claude-projects';
+
+// The Slides view is desktop only: touch devices keep the canvas.
+test.skip(({ isMobile }) => isMobile, 'The Slides view is desktop only.');
+// A fresh page loads the editor unbundled from the dev server.
+test.setTimeout(180_000);
+
+const SLIDE_COUNT = 24;
+const BOARD_COUNT = 120;
+
+async function open(page: Page) {
+  await page.goto('/slides.html');
+  await page.waitForFunction(() => !!window.slidesFixture?.editor, null, {
+    timeout: 150_000,
+  });
+}
+
+async function importProject(page: Page, name: string, files: ProjectFiles) {
+  await page
+    .getByTestId('claude-import-files')
+    .first()
+    .setInputFiles({
+      name: `${name}.zip`,
+      mimeType: 'application/zip',
+      buffer: zipProject(files),
+    });
+}
+
+/** Every artifact's html, in presentation order, from the fixture's editor. */
+const artifactHtml = (page: Page) =>
+  page.evaluate(() =>
+    Object.values(window.slidesFixture.editor!.document.items).flatMap(
+      (item) => (item.type === 'artifact' ? [item.geometry.html] : [])
+    )
+  );
+
+const stage = (page: Page) =>
+  page.locator('[data-slides-stage] iframe').contentFrame();
+
+/**
+ * Click the middle of an element on the stage's slide. The frame is laid out
+ * at the slide's size and scaled down, which Playwright's own click inside a
+ * frame does not account for, so the point is mapped by hand.
+ */
+async function clickOnSlide(page: Page, target: Locator) {
+  const frameBox = await page
+    .locator('[data-slides-stage] iframe')
+    .boundingBox();
+  if (!frameBox) throw new Error('The stage has no frame.');
+  const { box, width } = await target.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return {
+      box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+      width: document.documentElement.clientWidth,
+    };
+  });
+  const scale = frameBox.width / width;
+  await page.mouse.click(
+    frameBox.x + (box.x + box.width / 2) * scale,
+    frameBox.y + (box.y + box.height / 2) * scale
+  );
+}
+
+test.describe('Slides', () => {
+  test.beforeEach(async ({ page }) => {
+    await open(page);
+    await importProject(page, 'deck', syntheticDeck(SLIDE_COUNT).files);
+    await expect(page.getByTestId('slides-pager')).toHaveText(
+      `1 / ${SLIDE_COUNT}`
+    );
+  });
+
+  test('imports a deck and renders its slides with the shared style', async ({
+    page,
+  }) => {
+    await expect(page.locator('[data-slide-thumbnail]')).toHaveCount(
+      SLIDE_COUNT
+    );
+    const heading = stage(page).getByRole('heading', {
+      name: 'Planning together',
+    });
+    await expect(heading).toBeVisible();
+    // deck.css reached the slide: its headings are white Roboto Slab.
+    await expect(heading).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await expect(heading).toHaveCSS('font-family', /Roboto Slab/);
+  });
+
+  test('moves through the deck from the keyboard, the pager and the strip', async ({
+    page,
+  }) => {
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('slides-pager')).toHaveText(
+      `2 / ${SLIDE_COUNT}`
+    );
+    await expect(
+      stage(page).getByRole('heading', { name: 'Research: three things' })
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Next slide' }).click();
+    await expect(page.getByTestId('slides-pager')).toHaveText(
+      `3 / ${SLIDE_COUNT}`
+    );
+
+    await page.getByRole('option', { name: /^Slide 8\b/ }).click();
+    await expect(page.getByTestId('slides-pager')).toHaveText(
+      `8 / ${SLIDE_COUNT}`
+    );
+  });
+
+  test('restyles a picked element and undoes it', async ({ page }) => {
+    const size = page.getByRole('textbox', { name: 'Font size', exact: true });
+    // The slide's editing script may still be starting: pick until it answers.
+    await expect(async () => {
+      await clickOnSlide(
+        page,
+        stage(page).getByRole('heading', { name: 'Planning together' })
+      );
+      await expect(size).toHaveValue('112', { timeout: 2_000 });
+    }).toPass({ timeout: 30_000 });
+
+    await size.fill('80');
+    await size.press('Enter');
+    await expect
+      .poll(async () => (await artifactHtml(page))[0])
+      .toContain('font-size: 80px');
+    await expect(
+      stage(page).getByRole('heading', { name: 'Planning together' })
+    ).toHaveCSS('font-size', '80px');
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect
+      .poll(async () => (await artifactHtml(page))[0])
+      .not.toContain('font-size: 80px');
+  });
+
+  test('keeps speaker notes with their slide', async ({ page }) => {
+    await page.getByRole('button', { name: 'Speaker notes' }).click();
+    const notes = page.getByRole('textbox', { name: 'Speaker notes' });
+    await expect(notes).toHaveValue('Notes for slide 1.');
+
+    await notes.fill('Open with the question.');
+    await notes.blur();
+    await expect
+      .poll(async () => (await artifactHtml(page))[0])
+      .toContain('<aside>Open with the question.</aside>');
+  });
+
+  test('adds, copies and removes slides', async ({ page }) => {
+    await page.getByRole('button', { name: 'Add slide' }).first().click();
+    await expect(page.getByTestId('slides-pager')).toHaveText(
+      `2 / ${SLIDE_COUNT + 1}`
+    );
+
+    await page.getByRole('button', { name: 'Duplicate slide' }).click();
+    await expect(page.locator('[data-slide-thumbnail]')).toHaveCount(
+      SLIDE_COUNT + 2
+    );
+
+    await page.getByRole('button', { name: 'Delete slide' }).click();
+    await page.getByRole('button', { name: 'Delete slide' }).click();
+    await expect(page.locator('[data-slide-thumbnail]')).toHaveCount(
+      SLIDE_COUNT
+    );
+  });
+
+  test('presents from the current slide and steps through fragments', async ({
+    page,
+  }) => {
+    await page.getByRole('option', { name: /^Slide 3\b/ }).click();
+    await page.getByRole('button', { name: 'Present' }).click();
+    const show = page.locator('[data-canvas-artifact-presentation]');
+    await expect(show).toBeVisible();
+
+    const fragments = show
+      .locator('iframe')
+      .contentFrame()
+      .locator('.fragment');
+    await expect(fragments).toHaveCount(3);
+    await expect(fragments.first()).toHaveCSS('opacity', '0');
+    await page.keyboard.press('ArrowRight');
+    await expect(fragments.first()).toHaveCSS('opacity', '1');
+
+    await page.getByRole('button', { name: 'Exit presentation' }).click();
+    await expect(show).toBeHidden();
+  });
+});
+
+test.describe('Design canvases', () => {
+  test('imports artboards that run their component logic and imports', async ({
+    page,
+  }) => {
+    await open(page);
+    // An empty canvas opens on the canvas.
+    await expect(page.getByRole('radio', { name: 'Canvas' })).toBeChecked();
+    await importProject(page, 'design', syntheticDesign(BOARD_COUNT).files);
+
+    await expect
+      .poll(async () => (await artifactHtml(page)).length, { timeout: 60_000 })
+      .toBe(BOARD_COUNT + 1);
+
+    // Zoomed out over a hundred boards, they show as tiles, not frames.
+    await expect(
+      page.locator('[data-canvas-artifact-tile]').first()
+    ).toBeVisible();
+
+    const first = await page.evaluate(() => {
+      const editor = window.slidesFixture.editor!;
+      const board = Object.values(editor.document.items).find(
+        (item) =>
+          item.type === 'artifact' &&
+          item.geometry.title === 'Board 1 · Planning'
+      );
+      if (!board) return undefined;
+      editor.selectMany([board.id]);
+      editor.fitSelection({ width: 1440, height: 900, padding: 80 });
+      // Unselected, so the pointer reaches the board under the selection outline.
+      editor.selectMany([]);
+      return board.id;
+    });
+    expect(first).toBeDefined();
+
+    const board = page.locator(`[data-canvas-artifact="${first}"]`);
+    const frame = board.locator('iframe').contentFrame();
+    // The board imports the card, whose logic writes these from its props.
+    await expect(frame.getByRole('heading', { name: 'Board 1' })).toBeVisible();
+    await expect(frame.getByText('PLANNING')).toBeVisible();
+
+    await board.hover();
+    await board.getByRole('button', { name: 'Edit' }).click();
+    const editorDialog = page.getByRole('dialog', { name: /^Edit Board 1/ });
+    await expect(editorDialog).toBeVisible();
+    await expect(
+      editorDialog
+        .locator('iframe')
+        .contentFrame()
+        .getByRole('heading', { name: 'Board 1' })
+    ).toBeVisible();
+    await editorDialog.getByRole('button', { name: 'Done' }).click();
+    await expect(editorDialog).toBeHidden();
+  });
+});
