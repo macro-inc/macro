@@ -94,6 +94,9 @@ export type GraphqlSoupItemsQuery = {
   ) => Promise<boolean>;
   /** Whether the list has the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
+  /** The record a Mail list renders for the row with this key, as it
+   * renders it. */
+  shownRecord?: (key: string) => SoupLiveRecord | undefined;
   /** The identity this list takes feed inserts under, while it takes them. */
   insertTarget?: () => FeedInsertTarget | undefined;
   /** Whether the list could show an inserted row with this key: its filters
@@ -347,6 +350,13 @@ export function createGraphqlSoupItemsQuery(
     holds: (key) =>
       inserted().some((record) => soupItemKey(record) === key) ||
       (source.hasPageData() && byKey().has(key)),
+    shownRecord: (key) => {
+      if (input()?.emailView === undefined || !byKey().get(key)?.entity)
+        return undefined;
+      const shown = (records: readonly SoupLiveRecord[] | undefined) =>
+        records?.find((record) => soupItemKey(record) === key);
+      return shown(source.data()) ?? shown(inserted());
+    },
     insertTarget: () => (feed() ? insertList(source.inputKey()) : undefined),
     takesInserts: async (key) =>
       feed() !== undefined && options().enabled && insertRows.takes(key),
