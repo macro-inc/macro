@@ -69,8 +69,12 @@ h2 { font-family: 'Roboto Slab', Georgia, serif; font-weight: 320; font-size: 64
 .quote blockquote { font-family: 'Roboto Slab', Georgia, serif; font-size: 72px; margin: 0; color: #ffffff; }
 `;
 
-/** A slide deck project with `count` slides. */
-export function syntheticDeck(count: number, title = 'Synthetic deck') {
+/** A slide deck project with `count` slides, under the stylesheet `css`. */
+export function syntheticDeck(
+  count: number,
+  title = 'Synthetic deck',
+  css = DECK_CSS
+) {
   const slides = Array.from({ length: count }, (_, index) => deckSlide(index));
   const files: ProjectFiles = {
     'project/deck.json': JSON.stringify({
@@ -85,7 +89,7 @@ export function syntheticDeck(count: number, title = 'Synthetic deck') {
       },
       order: slides.map((slide) => slide.id),
     }),
-    'project/deck.css': DECK_CSS,
+    'project/deck.css': css,
   };
   for (const slide of slides)
     files[`project/slides/${slide.id}.html`] = slide.html;

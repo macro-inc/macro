@@ -137,6 +137,65 @@ test.describe('Slides', () => {
     await expect
       .poll(async () => (await artifactHtml(page))[0])
       .not.toContain('font-size: 80px');
+    // The frame showed the change itself, so the undo has to load it again.
+    await expect(
+      stage(page).getByRole('heading', { name: 'Planning together' })
+    ).toHaveCSS('font-size', '112px');
+  });
+
+  test("keeps the editing script's token from the slide's own scripts", async ({
+    page,
+  }) => {
+    const heading = stage(page).getByRole('heading', {
+      name: 'Planning together',
+    });
+    await expect(heading).toBeVisible();
+    // Gone from the page before the slide's scripts run.
+    expect(
+      await heading.evaluate(() =>
+        Array.from(document.scripts).some((script) =>
+          script.text.includes('macroEdit')
+        )
+      )
+    ).toBe(false);
+  });
+
+  test('keeps each deck in its own style, and undoes an import in one step', async ({
+    page,
+  }) => {
+    await importProject(
+      page,
+      'second',
+      syntheticDeck(
+        2,
+        'Second deck',
+        'h1 { color: rgb(200, 0, 0); font-size: 112px; }'
+      ).files
+    );
+    await expect(page.locator('[data-slide-thumbnail]')).toHaveCount(
+      SLIDE_COUNT + 2
+    );
+    expect(
+      Object.keys(await page.evaluate(() => window.slidesFixture.styles()))
+    ).toEqual(['deck', 'deck-2']);
+
+    await page.getByRole('option', { name: /^Slide 1\b/ }).click();
+    const heading = stage(page).getByRole('heading', {
+      name: 'Planning together',
+    });
+    await expect(heading).toHaveCSS('color', 'rgb(255, 255, 255)');
+    await page
+      .getByRole('option', { name: new RegExp(`^Slide ${SLIDE_COUNT + 1}\\b`) })
+      .click();
+    await expect(heading).toHaveCSS('color', 'rgb(200, 0, 0)');
+
+    await page.getByRole('button', { name: 'Undo' }).click();
+    await expect(page.locator('[data-slide-thumbnail]')).toHaveCount(
+      SLIDE_COUNT
+    );
+    expect(
+      Object.keys(await page.evaluate(() => window.slidesFixture.styles()))
+    ).toEqual(['deck']);
   });
 
   test('keeps speaker notes with their slide', async ({ page }) => {
@@ -235,6 +294,14 @@ test.describe('Design canvases', () => {
     await board.getByRole('button', { name: 'Edit' }).click();
     const editorDialog = page.getByRole('dialog', { name: /^Edit Board 1/ });
     await expect(editorDialog).toBeVisible();
+
+    // Delete in the dialog belongs to it, not to the canvas behind it.
+    await page.evaluate((id) => {
+      window.slidesFixture.editor!.selectMany([id!]);
+    }, first);
+    await editorDialog.focus();
+    await page.keyboard.press('Delete');
+    expect(await artifactHtml(page)).toHaveLength(BOARD_COUNT + 1);
     await expect(
       editorDialog
         .locator('iframe')

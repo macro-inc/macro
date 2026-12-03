@@ -21,6 +21,8 @@ declare global {
       editor?: GraphicsEditor;
       /** Names of the pictures stored, in order. */
       uploads: string[];
+      /** The canvas's shared styles, by name, as the document stores them. */
+      styles: () => Readonly<Record<string, unknown>>;
     };
   }
 }
@@ -53,7 +55,10 @@ const initial = { version: 2, document: createScene([]) } as const;
 const doc = new LoroDoc();
 doc.import(createCanvasSeed(initial, 'slides-fixture'));
 const editable = !new URLSearchParams(location.search).has('view');
-window.slidesFixture = { uploads };
+window.slidesFixture = {
+  uploads,
+  styles: () => doc.getMap('artifactStyles').toJSON(),
+};
 
 applyTheme('Macro Light');
 
