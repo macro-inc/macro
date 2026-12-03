@@ -21,6 +21,8 @@ use agent_runtime_protocol::domain::credential::{
     SessionCredentialResponse,
 };
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+use tracing::Instrument as _;
 
 use super::{Adapter, Live, RpcError, Session, TuiAgent, agent_name, lock};
 use crate::herdr::cli::HerdrCli;
@@ -206,14 +208,16 @@ impl Adapter {
 
     /// Before a Macro prompt is typed: relaunch an idle native agent whose
     /// credential was replaced, so it starts with the session's current one.
-    /// An agent that is not idle (a background shell still runs) or does not
-    /// exit keeps running, still stale, and takes the prompt as it is.
+    /// An agent that is not idle (a background shell still runs), reports no
+    /// status or session id (Codex under herdr-core), or does not exit keeps
+    /// running, still stale, and takes the prompt as it is.
     pub(super) async fn refresh_stale_credential(
         self: &Arc<Self>,
         herdr: &HerdrCli,
         session: &Arc<Session>,
         guard: &mut Option<Live>,
         text: &str,
+        cancel: &CancellationToken,
     ) -> Result<(), RpcError> {
         if !session.credential_stale.load(Ordering::SeqCst) {
             return Ok(());
@@ -226,45 +230,82 @@ impl Adapter {
             session_id = %session.id,
             outcome = tracing::field::Empty,
         );
-        let _entered = span.enter();
-        let idle = herdr
-            .agent_info(&name)
-            .await
-            .is_ok_and(|info| matches!(info.status.as_str(), "idle" | "done"));
-        if !idle {
-            span.record("outcome", "busy");
-            tracing::warn!(session = %session.id, "the native agent is busy; it keeps its replaced credential for this prompt");
-            return Ok(());
+        async {
+            if lock(&session.native_id).is_none() {
+                tracing::Span::current().record("outcome", "no_native_id");
+                tracing::warn!(
+                    session = %session.id,
+                    "the native agent has no resumable session id; it keeps its replaced credential for this prompt"
+                );
+                return Ok(());
+            }
+            let status = herdr.agent_info(&name).await.ok().map(|info| info.status);
+            match status.as_deref() {
+                Some("idle" | "done") => {}
+                Some("unknown") => {
+                    tracing::Span::current().record("outcome", "status_unknown");
+                    tracing::warn!(
+                        session = %session.id,
+                        "the native agent does not report idle status; it keeps its replaced credential for this prompt"
+                    );
+                    return Ok(());
+                }
+                _ => {
+                    tracing::Span::current().record("outcome", "busy");
+                    tracing::warn!(
+                        session = %session.id,
+                        "the native agent is busy; it keeps its replaced credential for this prompt"
+                    );
+                    return Ok(());
+                }
+            }
+            herdr
+                .prompt_agent(&name, exit_command(self.options.kind))
+                .await?;
+            if !exited(herdr, &name, cancel).await {
+                if cancel.is_cancelled() {
+                    tracing::Span::current().record("outcome", "cancelled");
+                    return Ok(());
+                }
+                tracing::Span::current().record("outcome", "still_running");
+                tracing::warn!(
+                    session = %session.id,
+                    "the native agent did not exit; it keeps its replaced credential"
+                );
+                return Ok(());
+            }
+            if cancel.is_cancelled() {
+                tracing::Span::current().record("outcome", "cancelled");
+                return Ok(());
+            }
+            // Launch before letting go of the old reader: if the launch fails,
+            // the next prompt finds the agent missing and relaunches from where
+            // the transcript was read up to, instead of replaying it.
+            let mut restarted = self.launch(herdr, session, text).await?;
+            let Some(old) = guard.take() else {
+                return Ok(());
+            };
+            restarted.path = old.path;
+            restarted.cursor = old.cursor;
+            restarted.log = old.log;
+            restarted.pending = old.pending;
+            restarted.turn = old.turn;
+            *guard = Some(restarted);
+            self.save(session, guard.as_ref())?;
+            tracing::Span::current().record("outcome", "relaunched");
+            tracing::info!(
+                session = %session.id,
+                "relaunched the native agent with the session's current Macro credential"
+            );
+            Ok(())
         }
-        herdr
-            .prompt_agent(&name, exit_command(self.options.kind))
-            .await?;
-        if !exited(herdr, &name).await {
-            span.record("outcome", "still_running");
-            tracing::warn!(session = %session.id, "the native agent did not exit; it keeps its replaced credential");
-            return Ok(());
-        }
-        // Launch before letting go of the old reader: if the launch fails, the
-        // next prompt finds the agent missing and relaunches from where the
-        // transcript was read up to, instead of replaying it.
-        let mut restarted = self.launch(herdr, session, text).await?;
-        let Some(old) = guard.take() else {
-            return Ok(());
-        };
-        restarted.path = old.path;
-        restarted.cursor = old.cursor;
-        restarted.log = old.log;
-        restarted.pending = old.pending;
-        *guard = Some(restarted);
-        self.save(session, guard.as_ref())?;
-        span.record("outcome", "relaunched");
-        tracing::info!(session = %session.id, "relaunched the native agent with the session's current Macro credential");
-        Ok(())
+        .instrument(span)
+        .await
     }
 }
 
 /// Whether herdr reports the agent gone within [`EXIT_TIMEOUT`].
-async fn exited(herdr: &HerdrCli, name: &str) -> bool {
+async fn exited(herdr: &HerdrCli, name: &str, cancel: &CancellationToken) -> bool {
     let deadline = Instant::now() + EXIT_TIMEOUT;
     while Instant::now() < deadline {
         if herdr
@@ -274,7 +315,10 @@ async fn exited(herdr: &HerdrCli, name: &str) -> bool {
         {
             return true;
         }
-        tokio::time::sleep(EXIT_POLL).await;
+        tokio::select! {
+            () = cancel.cancelled() => return false,
+            () = tokio::time::sleep(EXIT_POLL) => {}
+        }
     }
     false
 }
