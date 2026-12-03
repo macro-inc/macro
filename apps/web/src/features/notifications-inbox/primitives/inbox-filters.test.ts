@@ -104,6 +104,9 @@ describe('createInboxFilters', () => {
     createRoot((dispose) => {
       const filters = createInboxFilters(memoryStorage());
       expect(filters.scope().allKinds).toBe(true);
+      // Enter adds an already checked row and closes the menu without narrowing All.
+      filters.setSelected('email', true);
+      expect(filters.scope().allKinds).toBe(true);
       filters.selectNone();
       for (const category of INBOX_CATEGORIES)
         filters.setSelected(category, true);

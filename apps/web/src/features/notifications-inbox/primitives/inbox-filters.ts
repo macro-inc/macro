@@ -67,6 +67,7 @@ export function createInboxFilters(storage: {
     }),
     setStatus: (status: InboxStatus) => save({ ...filters(), status }),
     setSelected: (category: InboxCategory, selected: boolean) => {
+      if (selectedCategories().includes(category) === selected) return;
       const categories = selectedCategories().filter(
         (item) => item !== category
       );
