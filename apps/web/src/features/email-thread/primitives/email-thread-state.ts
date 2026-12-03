@@ -5,6 +5,7 @@ import { createStore } from 'solid-js/store';
 import type { EmailRecipient } from '../../email-compose/core/email-recipient';
 import type { ReplyType } from '../../email-compose/core/reply-type';
 import type { EmailMessage } from '../../email-message/core/email-message';
+import { personalSendersOf } from '../../email-message/core/is-personal-message';
 import type {
   ArchiveThreadOptions,
   EmailThreadContext,
@@ -568,19 +569,9 @@ export function createEmailThreadState(
         (keptFromFirstShown(firstShown()?.expanded, message) ||
           keptFromFirstShown(firstShown()?.unread, message)),
       unfiltered: createMemo(() => selected()?.messages ?? []),
-      // Google's CATEGORY_PERSONAL classification is inconsistent across
-      // identical messages, so promote it per-sender across the thread
-      personalSenders: createMemo(() => {
-        const senders = new Set<string>();
-        for (const message of selected()?.messages ?? []) {
-          const email = message.from?.email?.toLowerCase();
-          if (!email) continue;
-          if (message.labels.some((l) => l.name === 'CATEGORY_PERSONAL')) {
-            senders.add(email);
-          }
-        }
-        return senders;
-      }),
+      personalSenders: createMemo(() =>
+        personalSendersOf(selected()?.messages ?? [])
+      ),
       expandedBodyIds: expandedMessageBodyIds,
       setExpandedBodyId: setExpandedMessageBodyIds,
       isBodyExpanded: (id: string) => expandedMessageBodyIds[id] ?? false,

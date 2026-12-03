@@ -1,5 +1,6 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isPersonalMessage } from '../../email-message/core/is-personal-message';
 import type { ArchiveThreadOptions } from '../context/email-thread-context';
 import type { EmailThread } from '../core/email-thread';
 import {
@@ -750,5 +751,47 @@ describe('a reply opened at the bottom of the thread', () => {
     open.state.messages.setBottomReplyOpen(false);
     open.setSnapshot(thread(read));
     expect(open.state.messages.bottomReplyOpenOn('b')).toBe(false);
+  });
+});
+
+describe('which messages adapt to the theme', () => {
+  function personal(messages: EmailThread['messages']) {
+    return createRoot((dispose) => {
+      const state = createEmailThreadState(
+        createThreadContext({ thread: () => thread(messages) })
+      );
+      const senders = state.messages.personalSenders();
+      const result = messages.map((m) =>
+        isPersonalMessage(m, 'viewer@example.com', senders)
+      );
+      dispose();
+      return result;
+    });
+  }
+
+  it('treats Outlook Focused mail like Gmail Primary, for every message from that sender', () => {
+    expect(
+      personal([
+        message('focused', {
+          from: { email: 'Colleague@example.com' },
+          provider_focused: true,
+        }),
+        message('same-sender', { from: { email: 'colleague@example.com' } }),
+        message('other-sender', { from: { email: 'vendor@example.com' } }),
+      ])
+    ).toEqual([true, true, false]);
+  });
+
+  it('keeps Gmail Primary mail personal for every message from that sender', () => {
+    expect(
+      personal([
+        message('primary', {
+          labels: [{ name: 'CATEGORY_PERSONAL', provider_label_id: 'x' }],
+        }),
+        message('same-sender'),
+        message('mine', { from: { email: 'viewer@example.com' } }),
+        message('other-sender', { from: { email: 'vendor@example.com' } }),
+      ])
+    ).toEqual([true, true, true, false]);
   });
 });
