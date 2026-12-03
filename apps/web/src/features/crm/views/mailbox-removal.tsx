@@ -30,7 +30,7 @@ export function SharedMailboxesSection(props: {
               class="shrink-0"
               disabled={props.disabled}
               aria-label={t('crm.sharedMailboxOptions', {
-                name: mailbox.email,
+                name: mailbox().email,
               })}
             >
               <DotsThreeIcon class="size-4" />
@@ -39,7 +39,7 @@ export function SharedMailboxesSection(props: {
               <Dropdown.Group>
                 <Dropdown.Item
                   class="text-failure data-highlighted:bg-failure-bg"
-                  onSelect={() => props.onRemove(mailbox, trigger)}
+                  onSelect={() => props.onRemove(mailbox(), trigger)}
                 >
                   <TrashIcon class="size-4" />
                   {t('crm.sharedMailboxRemove')}

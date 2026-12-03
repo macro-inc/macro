@@ -83,10 +83,10 @@ export function SharedMailboxesSection(props: {
       nameOf={props.nameOf}
       menu={(mailbox, name) => (
         <MailboxSheet
-          mailbox={mailbox}
-          name={name}
+          mailbox={mailbox()}
+          name={name()}
           disabled={props.disabled}
-          onRemove={(opener) => props.onRemove(mailbox, opener)}
+          onRemove={(opener) => props.onRemove(mailbox(), opener)}
         />
       )}
     />

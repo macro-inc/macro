@@ -76,17 +76,20 @@ export function RemovalConfirmDialog(props: {
       }
       pending={props.pending}
       onConfirm={props.onConfirm}
-      onCloseAutoFocus={(event) => {
-        const target = props.returnFocus?.();
-        if (!target?.isConnected) return;
-        event.preventDefault();
-        // A row's menu stays disabled until the prompt has closed.
-        queueMicrotask(() => {
-          if (target.isConnected && !target.matches(':disabled')) {
-            target.focus({ preventScroll: true });
-          }
-        });
-      }}
+      onCloseAutoFocus={
+        props.returnFocus &&
+        ((event) => {
+          const target = props.returnFocus?.();
+          if (!target?.isConnected) return;
+          event.preventDefault();
+          // A row's menu stays disabled until the prompt has closed.
+          queueMicrotask(() => {
+            if (target.isConnected && !target.matches(':disabled')) {
+              target.focus({ preventScroll: true });
+            }
+          });
+        })
+      }
       body={
         <div class="flex flex-col gap-2">
           <Show when={props.changed}>
