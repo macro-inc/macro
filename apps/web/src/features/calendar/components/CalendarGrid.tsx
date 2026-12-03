@@ -74,9 +74,11 @@ import '../calendar.css';
 const TASK_DUE_RANK = 'taskDueRank';
 /**
  * FullCalendar's own order (start, longest first, title), after one step:
- * calendar events before task due flags, so a flag never pushes an event of
- * its day into "+N more". FullCalendar sorts an item without a field after
- * one with it, so the flags' rank runs descending and only they carry it.
+ * calendar events before task due flags, so a day's flags take only the
+ * lanes its events leave and are the first to fold into "+N more" (the link
+ * itself still takes a lane once the row overflows). FullCalendar sorts an
+ * item without a field after one with it, so the flags' rank runs descending
+ * and only they carry it.
  */
 const EVENT_ORDER = `-${TASK_DUE_RANK},start,-duration,allDay,title`;
 
