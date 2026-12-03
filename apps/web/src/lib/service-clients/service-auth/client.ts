@@ -158,8 +158,6 @@ export function getExpiresAt(token: string) {
 
 // Promise to track ongoing refresh operations to prevent multiple concurrent refreshes
 let ongoingRefresh: Promise<string | null> | null = null;
-// Advanced by sign-out, so a refresh it overtook does not store its tokens.
-let tokenSession = 0;
 async function getAccessToken(): Promise<string | null> {
   const data = accessTokenData();
   if (!data) {
@@ -175,13 +173,14 @@ async function getAccessToken(): Promise<string | null> {
 
     // Start a new refresh operation
     ongoingRefresh = (async () => {
-      const session = tokenSession;
       try {
         const result = await authServiceClient.refreshToken({
           accessToken,
           refreshToken,
         });
-        if (session !== tokenSession) return null;
+        // A sign-out or sign-in replaced the tokens meanwhile: storing these
+        // would bring back the account this refresh started from.
+        if (accessTokenData()?.refreshToken !== refreshToken) return null;
 
         if (result.isOk()) {
           // After successful refresh, get the updated access token from storage
@@ -374,7 +373,6 @@ export const authServiceClient = {
     // server ends this account's single sign-on sessions from its access
     // token cookie even once it has expired. `endServerSession` refreshes
     // and retries once if an older server answers 401.
-    tokenSession += 1;
     setAccessTokenData(null);
     return authApiFetch<EmptyResponse>(`/logout`, { method: 'POST' });
   },
