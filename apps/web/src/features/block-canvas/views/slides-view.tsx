@@ -20,7 +20,7 @@ import {
   ARTIFACT_HTML_MAX_LENGTH,
   type GraphicsEditor,
 } from '@macro-inc/graphics';
-import { Button, Dropdown } from '@ui';
+import { Button, ButtonGroup, Dropdown } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -64,6 +64,11 @@ import {
   withSlideNotes,
   withSlideTransition,
 } from '../core/slide-document';
+import {
+  SLIDE_LAYOUT_LABELS,
+  SLIDE_LAYOUTS,
+  type SlideLayout,
+} from '../core/slide-layouts';
 import {
   createArtifactEditing,
   type ElementTarget,
@@ -115,6 +120,8 @@ function BarGroup(props: { label: string; children: JSX.Element }) {
 export function SlidesView(props: {
   editor: GraphicsEditor;
   editable: boolean;
+  /** A new deck: an empty canvas gets its first slide as the view opens. */
+  startDeck?: boolean;
   onMode: (mode: CanvasMode) => void;
   importing?: boolean;
   onImport?: (files: File[]) => void;
@@ -164,10 +171,20 @@ export function SlidesView(props: {
   const present = (from = slides.current()?.id) => {
     if (from) setPresenting(from);
   };
-  const addSlide = (size?: SlideSize) => {
+  const addSlide = (layout?: SlideLayout, size?: SlideSize) => {
     editing.pick(undefined);
-    slides.add(size);
+    slides.add(layout, size);
   };
+  // A deck made from the create menu opens on a title slide, not an empty
+  // state. Only an empty canvas gets one, so reopening never adds another.
+  if (
+    props.startDeck &&
+    props.editable &&
+    Object.keys(editor.document.items).every(
+      (id) => id === editor.document.rootId
+    )
+  )
+    addSlide('title', '16:9');
   const select = (id: string) => {
     editing.pick(undefined);
     slides.select(id);
@@ -262,15 +279,39 @@ export function SlidesView(props: {
     >
       <header class="flex h-12 shrink-0 items-center gap-2 border-b border-edge-muted px-3">
         <Show when={props.editable}>
-          <Button
-            variant="secondary"
-            size="sm"
-            class="gap-1.5"
-            onClick={() => addSlide()}
-          >
-            <Plus class="size-4" />
-            Add slide
-          </Button>
+          <ButtonGroup variant="secondary" size="sm" aria-label="Add slide">
+            <ButtonGroup.Button
+              variant="secondary"
+              class="gap-1.5"
+              onClick={() => addSlide()}
+            >
+              <Plus class="size-4" />
+              Add slide
+            </ButtonGroup.Button>
+            <ButtonGroup.Divider />
+            <Dropdown placement="bottom-start">
+              <Dropdown.Trigger
+                as={ButtonGroup.Button}
+                variant="secondary"
+                size="icon-sm"
+                aria-label="Slide layouts"
+                tooltip="Layouts"
+              >
+                <CaretDown class="size-3.5" />
+              </Dropdown.Trigger>
+              <Dropdown.Content class="min-w-44">
+                <Dropdown.Group>
+                  <For each={SLIDE_LAYOUTS}>
+                    {(layout) => (
+                      <Dropdown.Item onSelect={() => addSlide(layout)}>
+                        {SLIDE_LAYOUT_LABELS[layout]}
+                      </Dropdown.Item>
+                    )}
+                  </For>
+                </Dropdown.Group>
+              </Dropdown.Content>
+            </Dropdown>
+          </ButtonGroup>
           <Show when={slides.current()}>
             <BarGroup label="Insert">
               <Button
@@ -432,7 +473,7 @@ export function SlidesView(props: {
             <SlidesEmptyState
               editable={props.editable}
               importing={!!props.importing}
-              onAdd={addSlide}
+              onAdd={(size) => addSlide(undefined, size)}
               onImport={props.onImport}
               onShowCanvas={() => props.onMode('canvas')}
             />

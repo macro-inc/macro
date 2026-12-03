@@ -57,6 +57,7 @@ import { CanvasView } from './views/canvas-view';
 import { MobileCanvasEmbeddedView } from './views/mobile/canvas-embedded-view';
 import { MobileCanvasReadOnlyView } from './views/mobile/canvas-read-only-view';
 import { MobileCanvasView } from './views/mobile/canvas-view';
+import { ReadOnlyDeckView } from './views/read-only-deck-view';
 import type { CanvasViewProps } from './views/shared/canvas-view-parts';
 import { SlidesView } from './views/slides-view';
 import { createCanvasTextMeasurer } from './views/text-content';
@@ -99,6 +100,8 @@ export function CanvasNextEditor(props: {
   displayName?: (userId: string | undefined) => string;
   canEdit: boolean;
   isEmbedded?: boolean;
+  /** Opened as a deck: it opens on its slides, and a new one on its first. */
+  deck?: boolean;
   fitOnLoad?: boolean;
   onReady?: (editor: GraphicsEditor, finishText: () => void) => void;
   /** Where artifacts' pictures go; the static file service unless a test says. */
@@ -200,11 +203,25 @@ export function CanvasNextEditor(props: {
             <Show
               when={isTouchDevice()}
               fallback={
-                <CanvasReadOnlyView
-                  editor={editor}
-                  fitOnLoad={props.fitOnLoad}
-                  presence={presence}
-                />
+                <Show
+                  when={
+                    !props.isEmbedded &&
+                    (props.deck || initialMode(editor) === 'slides')
+                  }
+                  fallback={
+                    <CanvasReadOnlyView
+                      editor={editor}
+                      fitOnLoad={props.fitOnLoad}
+                      presence={presence}
+                    />
+                  }
+                >
+                  <ReadOnlyDeckView
+                    editor={editor}
+                    fitOnLoad={props.fitOnLoad}
+                    presence={presence}
+                  />
+                </Show>
               }
             >
               {/* Inside a document the canvas keeps its controls within the
@@ -235,6 +252,7 @@ export function CanvasNextEditor(props: {
             presence={presence}
             measureText={measurement.measure}
             fitOnLoad={props.fitOnLoad}
+            deck={props.deck}
             canEdit={() => props.canEdit}
             onFinishReady={(finish) => {
               finishText = finish;
@@ -252,6 +270,7 @@ function EditableCanvasNext(props: {
   presence?: GraphicsPresence;
   measureText: TextMeasurer;
   fitOnLoad?: boolean;
+  deck?: boolean;
   canEdit: () => boolean;
   onFinishReady: (finish: () => void) => void;
 }) {
@@ -289,7 +308,9 @@ function EditableCanvasNext(props: {
     { canvasId: props.documentId, center }
   );
   const artifacts = useArtifactLibrary();
-  const [mode, setMode] = createSignal(initialMode(editor));
+  const [mode, setMode] = createSignal<CanvasMode>(
+    props.deck ? 'slides' : initialMode(editor)
+  );
   const importer = createArtifactImport(state, {
     uploadImage: (file) =>
       artifacts.images?.upload(file) ?? Promise.resolve(undefined),
@@ -390,6 +411,7 @@ function EditableCanvasNext(props: {
           <SlidesView
             editor={editor}
             editable={props.canEdit()}
+            startDeck={props.deck}
             onMode={setMode}
             importing={importer.busy()}
             onImport={(files) =>

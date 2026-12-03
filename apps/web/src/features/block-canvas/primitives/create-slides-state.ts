@@ -18,6 +18,7 @@ import {
   slideDeckStyle,
   withDeckStyle,
 } from '../core/slide-document';
+import { type SlideLayout, slideLayoutHtml } from '../core/slide-layouts';
 
 /** Slides sit in a row on the canvas with this much room between them. */
 const SLIDE_GAP = 160;
@@ -28,13 +29,6 @@ const NO_FILL = {
   strokeWidth: 0,
   opacity: 1,
 };
-
-export const NEW_SLIDE_HTML = (
-  id: string
-) => `<section id="${id}" style="padding: 120px 160px; display: flex; flex-direction: column; justify-content: center; gap: 40px">
-  <h1>Title</h1>
-  <p>Double-click any text to edit it.</p>
-</section>`;
 
 const newSlideId = () => `slide-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -148,16 +142,27 @@ export function createSlidesState(editor: GraphicsEditor) {
       const next = slides()[index() + delta];
       if (next) setCurrentId(next.id);
     },
-    add: (chosen?: SlideSize) => {
+    /**
+     * Add a slide after the one on screen. A deck starts on a title slide and
+     * goes on with headings and text unless a layout is chosen.
+     */
+    add: (layout?: SlideLayout, chosen?: SlideSize) => {
       const after = current();
+      const first = !slides().length;
       // A new slide joins the deck of the slide it follows.
       const html = withDeckStyle(
-        NEW_SLIDE_HTML(newSlideId()),
+        slideLayoutHtml(
+          layout ?? (first ? 'title' : 'title-content'),
+          newSlideId()
+        ),
         slideDeckStyle(after?.geometry.html ?? '')
       );
       // The first slide sets the deck's size.
-      const first = chosen && !slides().length;
-      return insert(html, after, first ? SLIDE_SIZES[chosen] : size());
+      return insert(
+        html,
+        after,
+        first && chosen ? SLIDE_SIZES[chosen] : size()
+      );
     },
     duplicate(id: string) {
       const item = slides().find((slide) => slide.id === id);

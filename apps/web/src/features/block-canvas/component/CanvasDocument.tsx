@@ -28,6 +28,8 @@ export type CanvasDocumentProps = {
   shared?: boolean;
   canEdit: boolean;
   isNested?: boolean;
+  /** Opened as a deck (the Slides block): it opens on its slides. */
+  deck?: boolean;
   view?: CanvasView;
   locationParams?: Record<string, string | string[] | undefined>;
   registerMethods?: (methods: Partial<CanvasDocumentMethods>) => void;

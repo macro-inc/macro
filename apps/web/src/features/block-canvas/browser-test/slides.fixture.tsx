@@ -4,7 +4,12 @@ import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { UserContextProvider } from '@core/context/user';
 import { attachGlobalDOMScope, useHotKeyRoot } from '@core/hotkey/hotkeys';
-import { createScene, type GraphicsEditor } from '@macro-inc/graphics';
+import {
+  createScene,
+  type GraphicsEditor,
+  sortKeysBetween,
+  translation,
+} from '@macro-inc/graphics';
 import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { DragDropProvider } from '@thisbeyond/solid-dnd';
@@ -14,6 +19,7 @@ import { render } from 'solid-js/web';
 import { CanvasNextEditor } from '../canvas-next';
 import type { ArtifactImageStore } from '../context/artifact-library';
 import { createCanvasSeed } from '../core/collaboration';
+import { slideLayoutHtml } from '../core/slide-layouts';
 
 declare global {
   interface Window {
@@ -51,10 +57,39 @@ const images: ArtifactImageStore = {
   },
 };
 
-const initial = { version: 2, document: createScene([]) } as const;
+const params = new URLSearchParams(location.search);
+// `?slides=N` starts with N slides, for a viewer, who cannot add any.
+const slideCount = Number(params.get('slides') ?? 0);
+const orders = slideCount ? sortKeysBetween(null, null, slideCount) : [];
+const initial = {
+  version: 2,
+  document: createScene(
+    orders.map((presentOrder, index) => ({
+      id: `slide-${index + 1}`,
+      type: 'artifact' as const,
+      placement: { parentId: 'scene-root', sortKey: presentOrder },
+      transform: translation(index * 2080, 0),
+      appearance: { fill: 'transparent', stroke: 'transparent' },
+      geometry: {
+        title: '',
+        html: slideLayoutHtml('title', `slide-${index + 1}`).replace(
+          '<h1>Title</h1>',
+          `<h1>Slide ${index + 1}</h1>`
+        ),
+        width: 1920,
+        height: 1080,
+        designWidth: 1920,
+        designHeight: 1080,
+        presentOrder,
+      },
+    }))
+  ),
+} as const;
 const doc = new LoroDoc();
 doc.import(createCanvasSeed(initial, 'slides-fixture'));
-const editable = !new URLSearchParams(location.search).has('view');
+const editable = !params.has('view');
+// `?deck` opens it as the Slides block does.
+const deck = params.has('deck');
 window.slidesFixture = {
   uploads,
   styles: () => doc.getMap('artifactStyles').toJSON(),
@@ -88,6 +123,7 @@ render(
                   initial={initial}
                   doc={doc}
                   canEdit={editable}
+                  deck={deck}
                   fitOnLoad={false}
                   images={images}
                   onReady={(editor) => {

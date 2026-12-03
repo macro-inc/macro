@@ -14,8 +14,8 @@ test.setTimeout(180_000);
 const SLIDE_COUNT = 24;
 const BOARD_COUNT = 120;
 
-async function open(page: Page) {
-  await page.goto('/slides.html');
+async function open(page: Page, query = '') {
+  await page.goto(`/slides.html${query}`);
   await page.waitForFunction(() => !!window.slidesFixture?.editor, null, {
     timeout: 150_000,
   });
@@ -312,5 +312,85 @@ test.describe('Design canvases', () => {
     ).toBeVisible();
     await editorDialog.getByRole('button', { name: 'Done' }).click();
     await expect(editorDialog).toBeHidden();
+  });
+});
+
+/** Switch between the deck and the board. */
+const chooseMode = (page: Page, mode: 'Slides' | 'Canvas') =>
+  page.getByRole('radiogroup', { name: 'View' }).getByText(mode).click();
+
+test.describe('Decks', () => {
+  test('a new deck opens on its first slide, and only one', async ({
+    page,
+  }) => {
+    await open(page, '?deck');
+    await expect(page.getByTestId('slides-pager')).toHaveText('1 / 1');
+    await expect(
+      stage(page).getByRole('heading', { name: 'Title' })
+    ).toBeVisible();
+
+    // Coming back to the slides finds the deck as it was.
+    await chooseMode(page, 'Canvas');
+    await chooseMode(page, 'Slides');
+    await expect(page.getByTestId('slides-pager')).toHaveText('1 / 1');
+    expect(await artifactHtml(page)).toHaveLength(1);
+  });
+
+  test('adds slides in the layout chosen, and in the deck style', async ({
+    page,
+  }) => {
+    await open(page, '?deck');
+    await expect(page.getByTestId('slides-pager')).toHaveText('1 / 1');
+
+    await page.getByRole('button', { name: 'Slide layouts' }).click();
+    await page.getByRole('menuitem', { name: 'Two columns' }).click();
+    await expect(page.getByTestId('slides-pager')).toHaveText('2 / 2');
+    await expect(
+      stage(page).getByRole('heading', { name: 'First' })
+    ).toBeVisible();
+
+    // The button itself goes on with a heading and points.
+    await page
+      .getByRole('banner')
+      .getByRole('button', { name: 'Add slide', exact: true })
+      .click();
+    await expect(page.getByTestId('slides-pager')).toHaveText('3 / 3');
+    await expect(stage(page).getByText('First point')).toBeVisible();
+  });
+
+  test('a viewer looks through and presents the deck, without editing it', async ({
+    page,
+  }) => {
+    await open(page, '?view&slides=3');
+    await expect(page.getByTestId('slides-pager')).toHaveText('1 / 3');
+    await expect(
+      stage(page).getByRole('heading', { name: 'Slide 1' })
+    ).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add slide' })).toHaveCount(
+      0
+    );
+
+    await page.getByRole('button', { name: 'Next slide' }).click();
+    await expect(page.getByTestId('slides-pager')).toHaveText('2 / 3');
+
+    await page.getByRole('button', { name: 'Present' }).click();
+    const show = page.locator('[data-canvas-artifact-presentation]');
+    await expect(show).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(show).toBeHidden();
+
+    // The board is a tab away, and the slides a tab back.
+    await chooseMode(page, 'Canvas');
+    await expect(page.locator('[data-canvas-slides-view]')).toHaveCount(0);
+    await chooseMode(page, 'Slides');
+    await expect(page.getByTestId('slides-pager')).toHaveText('1 / 3');
+  });
+
+  test('an empty deck a viewer opens stays empty', async ({ page }) => {
+    await open(page, '?view&deck');
+    await expect(
+      page.getByText('This canvas has no slides to show.')
+    ).toBeVisible();
+    expect(await artifactHtml(page)).toHaveLength(0);
   });
 });
