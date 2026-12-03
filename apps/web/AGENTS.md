@@ -1411,8 +1411,11 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   SSO redirect, and as soon as a native sign-in redeems its session code; the
   cookies are HttpOnly or in the native jar, and a load without the hint never
   checks identity, so the user sees sign-in again over a valid session.
-- Hold automatic reloads (`holdAutomaticReload`) across anything a reload would
-  lose. `createNativeAuthSession` holds them for the sheet: its result reaches
+- Hold automatic reloads (`holdAutomaticReload`, or `createAutomaticReloadHold`
+  for a reactive "unsaved" state) across anything a reload would lose: the
+  desktop app applies downloaded web bundles by itself as soon as none is set.
+  Unsaved saved views, calendar and booking edits, password drafts and imports,
+  and dictation recordings hold today. `createNativeAuthSession` holds them for the sheet: its result reaches
   only the JavaScript that opened it, and leaving the app for a sign-in code
   hides the page, the moment OTA bundles apply. Native sign-in (`useSsoLogin`)
   holds them on until the session code is redeemed and the login hint is down.
@@ -1639,6 +1642,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
 - Diagnose native full reloads with `native_webview_started`, `native_diagnostic_recovered`, and the shared `frontend_instance_id`; use `reloadApp(reason)` for frontend reloads and keep breadcrumbs content-free. Treat `previous_document_*` checkpoints as last-observed lifecycle evidence, never a crash verdict; clear them on logout. `previous_document_last_*` comes from the native navigation breadcrumb (route and entity type, never ids). See [frontend checkpoints](docs/native-reload-diagnostics.md) and `tauri/src-tauri/README.md`.
 - Desktop native crashes (Rust panics, Chromium crash dumps on macOS) reach PostHog as `$exception` with `native_crash_*` properties from the next webview start; a dump never leaves the machine, only its signature. Keep panic messages scrubbed and send nothing else from a dump. See `tauri/src-tauri/README.md#native-crash-reports`.
 - Diagnose desktop native updates with `native_update_outcome` and the `native.update.*` spans (`observability/native-update.ts`), which the page sends from the host's reports; keep their schema closed (versions, code-defined kinds), never error text or paths. See [update telemetry](tauri/src-tauri/README.md#update-telemetry).
+- Desktop checks for OTA bundles while it runs from the page (`lib/tauri/bundle-update-checks.ts`: every 30 minutes, and on focus or wake 10 minutes after the last check) and applies a downloaded one by itself while the window is in the background or after 60 seconds without input, when no reload hold is set and no text is being typed (`lib/tauri/bundle-auto-apply.tsx`); diagnose checks with `native_bundle_check` and `native.bundle.check`. See [desktop web bundle checks](tauri/src-tauri/README.md#desktop-web-bundle-checks).
 - Pass `$APPLOCALDATA` (Application Support on Apple platforms) as the native HTTP cookie storage directory; the plugin owns the `.cookies` filename. Never use purgeable caches. The location change intentionally requires one new sign-in, without migration. See `tauri/src-tauri/README.md#native-authentication-cookies`.
 - Store mobile OTA bundles and markers outside purgeable caches: iOS in `Application Support/<bundle-identifier>/bundle-updates`, excluded from backup, and Android in `<app data>/bundle-updates`; ignore legacy cache contents rather than migrating them. Desktop keeps the updater's existing cache location. Startup serves a saved bundle only when every file its completion record lists is present. See `tauri/src-tauri/README.md#ota-bundle-storage`.
 - Inline agent steps reuse the session code-execution query for live SDK operation

@@ -874,10 +874,54 @@ Launching Macro while it is already running exits the new process in
 then unhides the app and shows, unminimizes and focuses its window, rebuilding
 it from the startup config if it no longer exists (`src/desktop/main_window.rs`).
 
+## Desktop web bundle checks
+
+The bundle updater checks for an OTA bundle when it starts, and after an
+applied bundle reloads the page. Mobile checks again each time the app returns
+to the foreground (the `#[cfg(mobile)]` resume handler in `src/lib.rs`).
+Desktop does it from the page (`src/lib/tauri/bundle-update-checks.ts`):
+every 30 minutes, and when the window comes to the front or the computer
+wakes 10 minutes or more after the last check, timed by the wall clock. It
+asks only while no check runs and no downloaded bundle waits, not while
+Restart to update prepares, and not at all in a build that never checks by
+itself (debug, recording) until someone checks by hand. A production app asks
+the production auth service, which offers only the production web deploy
+(`macro.com/app/bundle-manifest.json`). A downloaded bundle applies by
+itself (`src/lib/tauri/bundle-auto-apply.tsx`) when the person won't notice
+and a reload loses nothing. The window must be in the background (hidden or
+not focused) or have had no input (pointer, keys, wheel) for 60 seconds. A
+window that lost focus within 1.5 seconds of a click or key press in it
+probably opened a dialog of its own (a file chooser, a save panel), so that
+doesn't count as the background: nothing applies until focus comes back or
+the window is hidden. A withdrawn bundle (`ClearRequired`) reverts to the
+embedded one under the same rules, without the toast. No
+reload hold may be set, focus may not be in a text field with text in it, and
+Restart to update may not be preparing. It tries when the download finishes,
+when the last hold is released, when focus leaves a field or the window, when
+text in a field changes, when the window is hidden, and once input has
+stopped for 60 seconds. It first saves registered editors and local query
+persistence, as Restart to update does, giving up after 15 seconds; if the
+person came back meanwhile it waits for the next quiet moment, and after a
+click or key press during the save it saves again before applying. The document the reload opens shows a "Page reloaded to start latest
+version of Macro." toast, once the updater acknowledges it loaded the new
+bundle (`ack_bundle_update_reload`) and the page that applied it left its
+marker in session storage; an update applied at launch shows nothing. The
+rail offers no button for it. Every check the page
+sees becomes a PostHog `native_bundle_check` event and a `native.bundle.check`
+span (`src/observability/native-bundle-check.ts`) with its trigger
+(`startup`, `timer`, `wake`, `focus`, or `other` for Settings and Restart
+staging), outcome, and whether it downloaded; `partial` marks a startup check
+the page saw only after it began. A check the updater refused to start is
+reported as `failed` with the trigger the page asked for.
+
 ## Desktop native updates
 
 Release builds for macOS (Apple silicon and Intel), Linux AppImage and Windows
-check for native updates after startup and every six hours. The download streams into
+check for native updates after startup and every six hours by the wall clock:
+the wait reads the clock once a minute, because Tokio's monotonic timers stop
+while the computer sleeps, so a check that came due during sleep runs within a
+minute of waking. A window coming to the front six hours or more after the
+last check starts one too (`desktop_update::on_focus`). The download streams into
 `native-update/` under the app's local data directory (Application Support on
 macOS, never a purgeable cache): `download.partial` while it arrives,
 `download.bin` once complete, and `download.json` naming the version and
@@ -922,14 +966,14 @@ Before Restart installs, the page checks for the deployed web bundle and waits u
 span `native.update.stage_bundle` with its outcome), then restarts whatever the
 check found. A new release embeds the bundle from its release commit, which is
 usually older than the deployed one, so without this the first launch would
-download it and offer "Update ready" for a second restart. The download stays
+download it and reload a second time to apply it. The download stays
 pending (`pending_bundle_root`), and startup keeps it even when it rejects the
 saved bundle the old app ran, and prefers it over a saved bundle it is newer than;
 it is applied before the first document loads, so the new launch reports
 `native_bundle_startup_selection=completed_download`. A check that no longer
 offers a pending download (a rolled-back deploy) forgets it, so a later launch
 can't start on it. Installs on quit don't stage, since quitting starts no network
-work, and neither does a restart that a call, upload or import blocks. Mobile updates remain managed by the app stores. Debug, recording,
+work, and neither does a restart that unfinished or unsaved work blocks. Mobile updates remain managed by the app stores. Debug, recording,
 branch, and `--no-default-features` builds do not auto-install native updates.
 
 When an install fails, **Restart to update** relaunches the version still
@@ -1065,6 +1109,8 @@ event and an OTel span, sent by the frontend because the host has no exporter.
 The coordinator queues up to 32 reports (`desktop_update/report.rs`) and emits
 `native-update-report`. The page drains them with `take_native_update_reports`
 when it mounts and after each emit, so each report goes out once. A check
+carries `check_trigger` (`launch`, `timer`, `wake`, `focus`, `retry`, or
+`bundle_required` when the web bundle updater asked; null for installs) and
 reports `up_to_date`, `needs_newer_os` (a newer release whose
 `minimumSystemVersion` this Mac is below, with that minimum; not downloaded),
 `update_found` then `downloaded` (with `resumed_bytes`, the bytes kept from an
