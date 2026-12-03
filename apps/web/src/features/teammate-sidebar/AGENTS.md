@@ -49,6 +49,14 @@ Costs). Walkthrough: `docs/agent-guide/channels.md` (agent teammates).
 - The frame, panel and head render in the conversation's own pass (no
   lazy import above them); only each pane's code loads lazily, behind
   `PaneLoading`.
+- A teammate DM's header, split title and composer placeholder read the
+  teammate's name through `useConversationName` (the team's agents cache,
+  which a rename updates), not the channel directory's DM name.
+- Nothing pushes the teammate's new tasks: the Tasks pane re-reads its list
+  when the teammate's activity changes and every minute while shown.
+- The portrait editor opens on `TeamAgent.portrait` (the look the picture was
+  drawn from); saving a drawn face sends it with `avatarUrl`, an upload sends
+  `portrait: null`.
 - Empty and error states go through `PaneMessage`/`PaneError`, which fill
   the pane and sit a fixed distance below its top in every pane.
 - The agent creator's draft DM mounts `TeammateSidebarProvider` with a
