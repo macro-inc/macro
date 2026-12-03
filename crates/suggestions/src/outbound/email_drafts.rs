@@ -1,6 +1,7 @@
 //! A person's email drafts, as the email domain's repository keeps them.
 
 use email::domain::models::MessageRow;
+use email::domain::models::link::is_own_inbox;
 use email::domain::ports::EmailRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -37,7 +38,7 @@ where
             .inboxes_for_macro_id(user.clone())
             .await?
             .into_iter()
-            .filter(|link| link.macro_id == *user)
+            .filter(|link| is_own_inbox(&link.macro_id, user.as_ref()))
             .map(|link| link.id)
             .collect();
         if own.is_empty() {
