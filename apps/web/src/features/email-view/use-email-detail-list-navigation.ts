@@ -61,7 +61,8 @@ export function useEmailDetailListNavigation(
       ?.id;
   const focusRestoredThreadRow = (
     threadId: string,
-    undone?: Promise<unknown>
+    undone?: Promise<unknown>,
+    stillWanted: () => boolean = () => true
   ) =>
     focusRestoredRow({
       undone,
@@ -71,6 +72,7 @@ export function useEmailDetailListNavigation(
         return key === undefined ? undefined : String(key);
       },
       focus: (rowId) => {
+        if (!stillWanted()) return;
         list.focus.set(rowId, { reason: 'programmatic', force: true });
         list.selection.setAnchor(rowId);
       },
@@ -99,7 +101,15 @@ export function useEmailDetailListNavigation(
   const returnToRow = (restoredId: string, undone?: Promise<unknown>) => {
     if (isTouchDevice() || selectedThread() !== undefined) return;
     if (split?.isPanelActive() ?? true) focusList();
-    fireAndForget(focusRestoredThreadRow(restoredId, undone), 'email-view');
+    fireAndForget(
+      focusRestoredThreadRow(
+        restoredId,
+        undone,
+        // Also when one opens while the row is coming back.
+        () => selectedThread() === undefined
+      ),
+      'email-view'
+    );
   };
   const navigation = useListDetailNavigation<EmailDataSourceItem, EntityData>({
     currentId: threadId,

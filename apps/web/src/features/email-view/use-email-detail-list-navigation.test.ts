@@ -376,6 +376,17 @@ describe('Undo of a Trash that closed the thread', () => {
     expect(mocks.focus).not.toHaveBeenCalled();
   });
 
+  it('leaves the cursor to a thread opened while the row was coming back', async () => {
+    const { navigation, setRows, setSelected } = setup(['a', 'b', 'c']);
+    setRows(['a', 'c']);
+    navigation.returnToRow('b');
+    setSelected({ id: 'x' });
+    mocks.focus.mockClear();
+    setRows(['a', 'b', 'c']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.focus).not.toHaveBeenCalled();
+  });
+
   it('changes nothing on a touch screen', () => {
     const { navigation } = setup(['a', 'b', 'c']);
     mocks.touch.mockReturnValue(true);
