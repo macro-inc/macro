@@ -33,6 +33,8 @@ the branch below it.
 
 Use the user's established branch prefix, not the OS username.
 
+Before pushing a stack, verify each branch with `git merge-tree --write-tree origin/main <branch>`, not only against its parent; regenerate conflicted SDK clients from merged specifications.
+
 ## Commits and PR titles
 
 [Conventional Commits](https://www.conventionalcommits.org): `type(scope): summary`.
