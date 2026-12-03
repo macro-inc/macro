@@ -1,16 +1,19 @@
 import { ChangesProvider, useChanges } from '@app/features/changes/changes';
 import { t } from '@app/lib/i18n';
+import { checkDurationText } from '@entity/composed/list-entity/foreign';
 import type {
   CodeReviewStack,
   GithubPullRequestCheckRun,
 } from '@service-storage/generated/schemas';
 import { fireEvent, within } from '@solidjs/testing-library';
-import { createComponent, createSignal } from 'solid-js';
+import { createComponent, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrPageProvider } from '../context/pr-page-context';
 import { PrChecksDialog } from '../pr-checks-dialog';
+import { createPrChecksView } from '../primitives/create-pr-checks-view';
 import { createPrPageActions } from '../primitives/create-pr-page-actions';
+import { createPrStackNavigation } from '../primitives/create-pr-stack-navigation';
 import { prMergeState } from '../primitives/pr-merge-state';
 import {
   parsePrSuggestion,
@@ -31,8 +34,26 @@ import { PrReviewIsland } from '../views/pr-review-island';
 import { PrPhoneReviewIslandContent } from '../views/shared/pr-file-navigation';
 import { PrChecksStatusIcon } from '../views/shared/pr-header';
 import { PrMergeBox } from '../views/shared/pr-merge-box';
-import { groupChecks, orderChecks, summarizeChecks } from './checks';
+import {
+  groupChecks,
+  groupChecksByJob,
+  orderChecks,
+  summarizeChecks,
+} from './checks';
 import { createSamplePrPage, samplePrPage } from './pr-page-samples';
+
+beforeEach(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+});
+
+afterEach(() => vi.unstubAllGlobals());
 
 const device = vi.hoisted(() => ({ touch: false }));
 vi.mock('@core/mobile/isTouchDevice', () => ({
@@ -58,6 +79,40 @@ const CHECKS = [
   check('deploy', 'completed', 'timed_out'),
   check('browser tests', 'in_progress'),
 ];
+
+describe('check durations', () => {
+  it('uses days and hours after a day, retaining hours and minutes below a day', () => {
+    const run = {
+      ...check('build', 'completed', 'success'),
+      startedAt: '2026-01-01T00:00:00Z',
+      completedAt: '2026-01-12T15:27:00Z',
+    };
+    expect(checkDurationText(run, 0)).toBe('11d 15h');
+    expect(
+      checkDurationText({ ...run, completedAt: '2026-01-01T23:27:00Z' }, 0)
+    ).toBe('23h 27m');
+  });
+
+  it('does not age queued runs or finished conclusions as active runs', () => {
+    const now = Date.parse('2026-01-12T15:27:00Z');
+    const startedAt = '2026-01-01T00:00:00Z';
+    expect(
+      checkDurationText({ ...check('build', 'queued'), startedAt }, now)
+    ).toBeUndefined();
+    expect(
+      checkDurationText(
+        { ...check('build', 'in_progress', 'stale'), startedAt },
+        now
+      )
+    ).toBeUndefined();
+    expect(
+      checkDurationText(
+        { ...check('build', 'in_progress', 'cancelled'), startedAt },
+        now
+      )
+    ).toBeUndefined();
+  });
+});
 
 describe('summarizeChecks', () => {
   it('counts failures and pending checks, not only passes', () => {
@@ -87,8 +142,105 @@ describe('summarizeChecks', () => {
     }
   );
 
+  it('honors terminal provider conclusions even when the stored status is unfinished', () => {
+    expect(
+      summarizeChecks([
+        check('stale', 'in_progress', 'stale'),
+        check('cancelled', 'queued', 'cancelled'),
+        check('done', 'in_progress', 'success'),
+      ])
+    ).toEqual({ failed: 1, pending: 0, passed: 1 });
+  });
+
   it('counts nothing for no checks', () => {
     expect(summarizeChecks([])).toEqual({ failed: 0, pending: 0, passed: 0 });
+  });
+});
+
+describe('job grouping', () => {
+  it('preserves job and run order, splits only the first separator, and leaves an ungrouped tail', () => {
+    const checks = [
+      { id: 1, name: 'CI gate', status: 'completed', conclusion: 'success' },
+      {
+        id: 2,
+        name: 'Web / Test / shard 1',
+        status: 'completed',
+        conclusion: 'failure',
+        url: 'https://github.com/example/repo/actions/runs/2',
+      },
+      { id: 3, name: 'Cloud / Build', status: 'queued' },
+      { id: 4, name: 'Web / Lint', status: 'in_progress' },
+      { id: 5, name: 'CodeRabbit', status: 'completed', conclusion: 'success' },
+    ];
+    const grouped = groupChecksByJob(checks);
+    expect(grouped.jobs.map((job) => job.name)).toEqual(['Web', 'Cloud']);
+    expect(grouped.jobs[0].checks.map((entry) => entry.displayName)).toEqual([
+      'Test / shard 1',
+      'Lint',
+    ]);
+    expect(grouped.jobs[0].checks[0].check).toBe(checks[1]);
+    expect(grouped.ungrouped.map((entry) => entry.name)).toEqual([
+      'CI gate',
+      'CodeRabbit',
+    ]);
+    expect(checks[1].name).toBe('Web / Test / shard 1');
+  });
+
+  it("keeps a spanning job separately in each state with only that state's runs", () => {
+    const groups = groupChecks([
+      {
+        id: 1,
+        name: 'Web / build',
+        status: 'completed',
+        conclusion: 'failure',
+      },
+      { id: 2, name: 'Web / test', status: 'in_progress' },
+      { id: 3, name: 'Web / lint', status: 'completed', conclusion: 'success' },
+      {
+        id: 4,
+        name: 'Web / optional',
+        status: 'completed',
+        conclusion: 'skipped',
+      },
+    ]);
+    expect(
+      (['failed', 'pending', 'passed', 'other'] as const).map((state) =>
+        groupChecksByJob(groups[state]).jobs.map((job) => [
+          job.name,
+          job.checks.map((entry) => entry.displayName),
+        ])
+      )
+    ).toEqual([
+      [['Web', ['build']]],
+      [['Web', ['test']]],
+      [['Web', ['lint']]],
+      [['Web', ['optional']]],
+    ]);
+  });
+
+  it('opens status sections, expands failed jobs only, and scopes user toggles to a state and job', () => {
+    createRoot((dispose) => {
+      const view = createPrChecksView(() => CHECKS);
+      expect(
+        (['failed', 'pending', 'passed', 'other'] as const).map((state) =>
+          view.groupOpen(state)
+        )
+      ).toEqual([true, true, true, true]);
+      expect(view.jobOpen('failed', 'Web')).toBe(true);
+      expect(view.jobOpen('pending', 'Web')).toBe(false);
+      expect(view.jobOpen('passed', 'Web')).toBe(false);
+      view.toggleJob('pending', 'Web');
+      view.toggleJob('failed', 'Web');
+      view.onFilterChange('pending');
+      expect(view.filter).toBe('pending');
+      expect(view.jobOpen('pending', 'Web')).toBe(true);
+      expect(view.jobOpen('failed', 'Web')).toBe(false);
+      expect(view.jobOpen('passed', 'Web')).toBe(false);
+      view.toggleGroup('failed');
+      expect(view.groupOpen('failed')).toBe(false);
+      expect(view.groupOpen('pending')).toBe(true);
+      dispose();
+    });
   });
 });
 
@@ -110,6 +262,82 @@ describe('orderChecks', () => {
     orderChecks(CHECKS);
     expect(CHECKS.map((c) => c.name)).toEqual(names);
   });
+});
+
+describe('stack navigation', () => {
+  it('opens stored PR identities directly and resolves provider identities only on demand', async () => {
+    const opened: string[] = [];
+    const { navigation, dispose } = createRoot((dispose) => ({
+      dispose,
+      navigation: createPrStackNavigation({
+        page: () => ({
+          id: 'current-pr',
+          prRef: { owner: 'example', repo: 'repo', number: 1 },
+        }),
+        account: () => 'account',
+        resolve: async (ref) => (ref.number === 2 ? 'resolved-pr' : undefined),
+        open: (id, newSplit) => opened.push(`${id}:${newSplit}`),
+        unavailable: () => {
+          throw new Error('Expected a resolved identity');
+        },
+      }),
+    }));
+    try {
+      await navigation.open(
+        { id: 'stored-pr', title: 'Stored', status: 'open' },
+        true
+      );
+      await navigation.open({
+        id: 'provider:2',
+        title: 'Provider',
+        status: 'open',
+        url: 'https://github.com/example/repo/pull/2',
+      });
+      expect(opened).toEqual(['stored-pr:true', 'resolved-pr:false']);
+    } finally {
+      dispose();
+    }
+  });
+
+  it.each(['newer selection', 'account change', 'unmount'] as const)(
+    'does not open a late provider result after %s',
+    async (change) => {
+      const opened: string[] = [];
+      const resolvers: ((id: string | undefined) => void)[] = [];
+      const [account, setAccount] = createSignal('first-account');
+      const { navigation, dispose } = createRoot((dispose) => ({
+        dispose,
+        navigation: createPrStackNavigation({
+          page: () => ({
+            id: 'current-pr',
+            prRef: { owner: 'example', repo: 'repo', number: 1 },
+          }),
+          account,
+          resolve: () => new Promise((resolve) => resolvers.push(resolve)),
+          open: (id) => opened.push(id),
+          unavailable: () => {
+            throw new Error('Discarded results stay silent');
+          },
+        }),
+      }));
+      const pending = navigation.open({
+        id: 'provider:2',
+        title: 'Provider',
+        status: 'open',
+        number: 2,
+      });
+      if (change === 'newer selection')
+        await navigation.open({ id: 'new-pr', title: 'New', status: 'open' });
+      if (change === 'account change') setAccount('next-account');
+      if (change === 'unmount') dispose();
+      const resolve = resolvers[0];
+      if (!resolve) throw new Error('Expected an outstanding lookup');
+      resolve('late-pr');
+      await pending;
+      expect(opened).toEqual(change === 'newer selection' ? ['new-pr'] : []);
+      dispose();
+    }
+  );
 });
 
 describe('PR page capabilities', () => {
@@ -298,6 +526,29 @@ describe('PR page state', () => {
     );
     expect(prStatusBand({ status: 'open', checks: failing })).toBe(
       'checks-failing'
+    );
+  });
+
+  it('uses the failing-check band for conflicts even when checks pass or fail', () => {
+    expect(prStatusBand({ status: 'open', mergeState: 'conflicting' })).toBe(
+      'checks-failing'
+    );
+    expect(
+      prStatusBand({
+        status: 'open',
+        mergeState: 'conflicting',
+        checks: [check('build', 'completed', 'success')],
+      })
+    ).toBe('checks-failing');
+    expect(
+      prStatusBand({
+        status: 'open',
+        mergeState: 'conflicting',
+        checks: [check('build', 'completed', 'failure')],
+      })
+    ).toBe('checks-failing');
+    expect(prStatusBand({ status: 'open', mergeState: 'unknown' })).toBe(
+      'open'
     );
   });
 
@@ -501,19 +752,11 @@ function assertPhoneCheckGroups(dialog: HTMLElement) {
     expect(control.lastElementChild?.getAttribute('data-macro-icon')).toBe(
       'caret-right'
     );
-    expect(control.getAttribute('aria-expanded')).toBe(
-      outcome === 'passed' ? 'false' : 'true'
-    );
-    expect(group.querySelectorAll('a, [tabindex="-1"]').length > 0).toBe(
-      outcome !== 'passed'
-    );
+    expect(control.getAttribute('aria-expanded')).toBe('true');
+    expect(group.querySelectorAll('a, [tabindex="-1"]').length > 0).toBe(true);
     control.click();
-    expect(control.getAttribute('aria-expanded')).toBe(
-      outcome === 'passed' ? 'true' : 'false'
-    );
-    expect(group.querySelectorAll('a, [tabindex="-1"]').length > 0).toBe(
-      outcome === 'passed'
-    );
+    expect(control.getAttribute('aria-expanded')).toBe('false');
+    expect(group.querySelectorAll('a, [tabindex="-1"]').length > 0).toBe(false);
     control.click();
   }
 }
@@ -603,11 +846,6 @@ describe('C1 grouped checks', () => {
             runningTab.querySelector('.motion-safe\\:animate-spin')
           ).toBeNull();
         }
-        expect(
-          within(dialog)
-            .getByText('Queued run')
-            .parentElement?.querySelector('.motion-safe\\:animate-spin')
-        ).not.toBeNull();
         const select = (value: string) => {
           const input = dialog.querySelector(`input[value="${value}"]`);
           if (!(input instanceof HTMLInputElement))
@@ -624,21 +862,17 @@ describe('C1 grouped checks', () => {
             .filter((label) => label !== null)
         ).toEqual(['Failing', 'Running', 'Passed', 'Other']);
         if (touch) assertPhoneCheckGroups(dialog);
-        expect(within(dialog).queryByText('Passed run')).toBeNull();
+        expect(within(dialog).queryByText('Passed run')).not.toBeNull();
         select('passed');
         expect(within(dialog).queryByText('Passed run')).not.toBeNull();
         expect(within(dialog).getAllByText('Passed run')).toHaveLength(1);
-        const passed = within(
-          within(dialog).getByRole('group', { name: 'Passed' })
-        ).getByRole('button');
-        if (!(passed instanceof HTMLButtonElement))
-          throw new Error('Missing group control');
-        passed.click();
-        expect(within(dialog).queryByText('Passed run')).toBeNull();
+        expect(
+          within(dialog).queryByRole('group', { name: 'Passed' })
+        ).toBeNull();
         select('failed');
         expect(
           within(dialog).queryByRole('group', { name: 'Failing' })
-        ).not.toBeNull();
+        ).toBeNull();
         expect(
           within(dialog).queryByRole('group', { name: 'Passed' })
         ).toBeNull();

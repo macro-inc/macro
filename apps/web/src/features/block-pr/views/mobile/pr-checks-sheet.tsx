@@ -1,5 +1,6 @@
 import { MobileDrawer } from '@app/components/app/mobile/MobileDrawer';
 import { t } from '@app/lib/i18n';
+import { ScrollArea } from '@core/component/ScrollArea';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import { Button } from '@ui';
 import { Show } from 'solid-js';
@@ -10,12 +11,11 @@ import {
   PrChecksTabs,
 } from '../shared/pr-checks-content';
 
+import { PrChecksSummary } from '../shared/pr-checks-summary';
 /** The same checks content also renders as a nested view of the Details drawer. */
 export function PrChecksSheetBody(
   props: PrChecksContentProps & { onBack?: () => void }
 ) {
-  const total = () =>
-    Object.values(props.groups).reduce((sum, checks) => sum + checks.length, 0);
   return (
     <>
       <MobileDrawer.Handle class="pt-4 pb-6" />
@@ -34,18 +34,18 @@ export function PrChecksSheetBody(
           <MobileDrawer.Title class="min-w-0 flex-1 text-base font-semibold text-ink">
             {t('prPage.checks')}
           </MobileDrawer.Title>
-          <span class="text-sm text-ink-extra-muted">
-            {t('prPage.checksPassedSummary', {
-              count: props.groups.passed.length,
-              total: total(),
-            })}
-          </span>
+          <PrChecksSummary checks={Object.values(props.groups).flat()} />
         </div>
         <PrChecksTabs {...props} sheet />
       </div>
-      <MobileDrawer.ScrollBody class="rounded-none">
-        <PrChecksGroups {...props} sheet />
-      </MobileDrawer.ScrollBody>
+      <ScrollArea.Root class="flex-auto">
+        <ScrollArea.Viewport as={MobileDrawer.ScrollBody} class="rounded-none">
+          <div class="flex min-h-full flex-col pb-4">
+            <PrChecksGroups {...props} sheet />
+          </div>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar />
+      </ScrollArea.Root>
     </>
   );
 }

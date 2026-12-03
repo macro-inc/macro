@@ -1,11 +1,10 @@
 import { t } from '@app/lib/i18n';
 import { CheckStateIcon } from '@entity/composed/list-entity/foreign';
-import CaretDown from '@icon/system/regular/caret-down.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import type { GithubPullRequestCheckRun } from '@service-storage/generated/schemas';
 import { Button, cn, Layer, type TabOption, Tabs } from '@ui';
 import { createMemo, createUniqueId, For, Show } from 'solid-js';
-import type { CheckOutcome } from '../../data/checks';
+import { type CheckOutcome, groupChecksByJob } from '../../data/checks';
 
 import type { PrCheckFilter } from '../../primitives/create-pr-checks-view';
 import { PrCheckRunRow } from './pr-check-run-row';
@@ -17,6 +16,8 @@ export type PrChecksContentProps = {
   onFilterChange: (filter: PrCheckFilter) => void;
   groupOpen: (outcome: CheckOutcome) => boolean;
   toggleGroup: (outcome: CheckOutcome) => void;
+  jobOpen: (outcome: CheckOutcome, name: string) => boolean;
+  toggleJob: (outcome: CheckOutcome, name: string) => void;
 };
 
 export type PrChecksOverlayProps = PrChecksContentProps & {
@@ -95,134 +96,176 @@ export function PrChecksTabs(
   );
 }
 
+function PrChecksDisclosure(props: {
+  label: string;
+  count: number;
+  open: boolean;
+  controls: string;
+  onToggle: () => void;
+  sheet?: boolean;
+  outcome?: CheckOutcome;
+}) {
+  return (
+    <Button
+      variant={props.sheet ? 'row' : 'ghost'}
+      size={props.sheet ? 'sheet-row' : 'sm'}
+      fullWidth
+      aria-expanded={props.open}
+      aria-controls={props.open ? props.controls : undefined}
+      onClick={props.onToggle}
+      class={cn(
+        'justify-start gap-2 rounded-md px-2 text-left',
+        props.sheet && 'gap-3 rounded-[1.25rem] px-3'
+      )}
+    >
+      <Show when={props.outcome}>
+        {(outcome) => (
+          <CheckStateIcon
+            state={checkState(outcome())}
+            circle
+            size={props.sheet ? 'lg' : 'md'}
+            animated={false}
+          />
+        )}
+      </Show>
+      <span
+        class={cn(
+          'min-w-0 flex-1 truncate text-sm font-medium text-ink-muted',
+          props.outcome === 'failed' && 'text-failure-ink'
+        )}
+      >
+        {props.label}
+      </span>
+      <span class="shrink-0 text-xs text-ink-extra-muted tabular-nums">
+        {props.count}
+      </span>
+      <CaretRight
+        class={cn('size-4 shrink-0 text-ink-muted', props.open && 'rotate-90')}
+      />
+    </Button>
+  );
+}
+
+function PrChecksJobs(
+  props: PrChecksContentProps & { sheet?: boolean; outcome: CheckOutcome }
+) {
+  const partition = createMemo(() =>
+    groupChecksByJob(props.groups[props.outcome])
+  );
+  return (
+    <div class="flex min-w-0 flex-col gap-1">
+      <For each={partition().jobs}>
+        {(job) => {
+          const id = createUniqueId();
+          const open = () => props.jobOpen(props.outcome, job.name);
+          return (
+            <section role="group" aria-label={job.name} class="min-w-0">
+              <PrChecksDisclosure
+                label={job.name}
+                count={job.checks.length}
+                sheet={props.sheet}
+                open={open()}
+                controls={id}
+                onToggle={() => props.toggleJob(props.outcome, job.name)}
+              />
+              <Show when={open()}>
+                <div id={id} class="flex min-w-0 flex-col gap-0.5 pl-2">
+                  <For each={job.checks}>
+                    {(entry) => (
+                      <PrCheckRunRow
+                        check={entry.check}
+                        displayName={entry.displayName}
+                        density={props.sheet ? 'touch' : 'dialog'}
+                      />
+                    )}
+                  </For>
+                </div>
+              </Show>
+            </section>
+          );
+        }}
+      </For>
+      <Show when={partition().ungrouped.length > 0}>
+        <div class="flex min-w-0 flex-col gap-0.5 pl-2">
+          <For each={partition().ungrouped}>
+            {(check) => (
+              <PrCheckRunRow
+                check={check}
+                density={props.sheet ? 'touch' : 'dialog'}
+              />
+            )}
+          </For>
+        </div>
+      </Show>
+    </div>
+  );
+}
+
 export function PrChecksGroups(
   props: PrChecksContentProps & { sheet?: boolean }
 ) {
+  const selected = () => (props.filter === 'all' ? undefined : props.filter);
   const visibleGroups = () =>
-    CHECK_GROUPS.filter(
-      (outcome) =>
-        (props.filter === 'all' || props.filter === outcome) &&
-        props.groups[outcome].length > 0
-    );
+    CHECK_GROUPS.filter((outcome) => props.groups[outcome].length > 0);
   const emptyMessage = () => {
     if (props.filter === 'failed') return t('prPage.noFailingChecks');
     if (props.filter === 'pending') return t('prPage.noRunningChecks');
     if (props.filter === 'passed') return t('prPage.noPassedChecks');
     return t('prPage.noChecks');
   };
+  const empty = () => (
+    <div class="flex min-h-24 flex-1 items-center justify-center px-2 text-center text-sm text-ink-muted">
+      {emptyMessage()}
+    </div>
+  );
   return (
     <div
-      class={cn(
-        'flex min-h-0 flex-1 flex-col',
-        props.sheet ? 'gap-4' : 'gap-2'
-      )}
+      class={cn('flex grow shrink-0 flex-col', props.sheet ? 'gap-4' : 'gap-2')}
     >
-      <For
-        each={visibleGroups()}
+      <Show
+        when={selected()}
         fallback={
-          <div class="flex min-h-24 flex-1 items-center justify-center px-2 text-center text-sm text-ink-muted">
-            {emptyMessage()}
-          </div>
+          <For each={visibleGroups()} fallback={empty()}>
+            {(outcome) => {
+              const id = createUniqueId();
+              const open = () => props.groupOpen(outcome);
+              return (
+                <Layer offset={props.sheet ? 1 : 0}>
+                  <section
+                    role="group"
+                    aria-label={groupLabel(outcome)}
+                    class={cn(
+                      'min-w-0 shrink-0',
+                      props.sheet && 'rounded-3xl bg-surface p-1'
+                    )}
+                  >
+                    <PrChecksDisclosure
+                      label={groupLabel(outcome)}
+                      count={props.groups[outcome].length}
+                      sheet={props.sheet}
+                      outcome={outcome}
+                      open={open()}
+                      controls={id}
+                      onToggle={() => props.toggleGroup(outcome)}
+                    />
+                    <Show when={open()}>
+                      <div id={id} class="min-w-0 pl-2">
+                        <PrChecksJobs {...props} outcome={outcome} />
+                      </div>
+                    </Show>
+                  </section>
+                </Layer>
+              );
+            }}
+          </For>
         }
       >
-        {(outcome) => {
-          const id = createUniqueId();
-          const open = () => props.groupOpen(outcome);
-          return (
-            <Layer offset={props.sheet ? 1 : 0}>
-              <section
-                role="group"
-                aria-label={groupLabel(outcome)}
-                class={cn(
-                  'min-w-0 shrink-0',
-                  props.sheet && 'rounded-3xl bg-surface p-1'
-                )}
-              >
-                <Show
-                  when={props.sheet}
-                  fallback={
-                    <button
-                      type="button"
-                      aria-expanded={open()}
-                      aria-controls={open() ? id : undefined}
-                      onClick={() => props.toggleGroup(outcome)}
-                      class="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left not-touch:hover:overlay-hover not-touch:active:overlay-active focus-visible:outline-2 focus-visible:outline-edge-focus"
-                    >
-                      <CaretDown
-                        class={cn(
-                          'size-3 shrink-0 text-ink-muted',
-                          !open() && '-rotate-90'
-                        )}
-                      />
-                      <span
-                        class={cn(
-                          'text-sm font-medium',
-                          outcome === 'failed'
-                            ? 'text-failure-ink'
-                            : 'text-ink-muted'
-                        )}
-                      >
-                        {groupLabel(outcome)}
-                      </span>
-                      <span class="text-xs text-ink-extra-muted tabular-nums">
-                        {props.groups[outcome].length}
-                      </span>
-                    </button>
-                  }
-                >
-                  <Button
-                    variant="row"
-                    size="sheet-row"
-                    fullWidth
-                    aria-expanded={open()}
-                    aria-controls={open() ? id : undefined}
-                    onClick={() => props.toggleGroup(outcome)}
-                    class="justify-start gap-3 rounded-[1.25rem] px-3 text-left"
-                  >
-                    <CheckStateIcon
-                      state={checkState(outcome)}
-                      circle
-                      size="lg"
-                      animated={false}
-                    />
-                    <span
-                      class={cn(
-                        'min-w-0 flex-1 truncate text-sm font-medium',
-                        outcome === 'failed'
-                          ? 'text-failure-ink'
-                          : 'text-ink-muted'
-                      )}
-                    >
-                      {groupLabel(outcome)}
-                    </span>
-                    <span class="text-xs text-ink-extra-muted tabular-nums">
-                      {props.groups[outcome].length}
-                    </span>
-                    <CaretRight
-                      class={cn(
-                        'size-4 shrink-0 text-ink-muted',
-                        open() && 'rotate-90'
-                      )}
-                    />
-                  </Button>
-                </Show>
-                <Show when={open()}>
-                  <div id={id} class="flex flex-col gap-0.5">
-                    <For each={props.groups[outcome]}>
-                      {(check) => (
-                        <PrCheckRunRow
-                          check={check}
-                          density={props.sheet ? 'touch' : 'dialog'}
-                        />
-                      )}
-                    </For>
-                  </div>
-                </Show>
-              </section>
-            </Layer>
-          );
-        }}
-      </For>
+        {(outcome) => (
+          <Show when={props.groups[outcome()].length > 0} fallback={empty()}>
+            <PrChecksJobs {...props} outcome={outcome()} />
+          </Show>
+        )}
+      </Show>
     </div>
   );
 }

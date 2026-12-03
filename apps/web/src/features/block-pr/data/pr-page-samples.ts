@@ -479,7 +479,13 @@ export function createSamplePrPage(
           const checks =
             current.pullRequest.checks?.map((check) =>
               check.id === checkId
-                ? { ...check, status: 'in_progress', conclusion: undefined }
+                ? {
+                    ...check,
+                    status: 'in_progress',
+                    conclusion: undefined,
+                    completedAt: undefined,
+                    startedAt: new Date().toISOString(),
+                  }
                 : check
             ) ?? [];
           return {

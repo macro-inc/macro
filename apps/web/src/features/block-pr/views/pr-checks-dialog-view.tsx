@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { ScrollArea } from '@core/component/ScrollArea';
 import X from '@icon/system/regular/x.svg';
 import { Button, Dialog } from '@ui';
 import {
@@ -36,9 +37,12 @@ export function PrChecksDialogView(props: PrChecksOverlayProps) {
           <PrChecksTabs {...props} />
         </div>
       </div>
-      <div class="flex min-h-0 flex-auto flex-col overflow-y-auto px-3 pt-2 pb-4">
-        <PrChecksGroups {...props} />
-      </div>
+      <ScrollArea.Root class="flex-auto">
+        <ScrollArea.Viewport class="flex flex-col px-3 pt-2 pb-6">
+          <PrChecksGroups {...props} />
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar />
+      </ScrollArea.Root>
     </Dialog>
   );
 }

@@ -722,8 +722,8 @@ describe('PR page samples', () => {
     const threadIndex = entries.findIndex(
       (entry) => entry.kind === 'github-comment' && entry.item.id === draft?.id
     );
-    expect(reviewIndex).toBeGreaterThanOrEqual(0);
-    expect(threadIndex).toBeGreaterThan(reviewIndex);
+    expect(reviewIndex).toBe(-1);
+    expect(threadIndex).toBeGreaterThanOrEqual(0);
   });
 
   it('retains an immediate file comment anchor and reruns only the chosen check', async () => {

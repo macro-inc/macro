@@ -27,11 +27,16 @@ import {
 import { githubAvatarUrl } from '../../util/githubMarkdown';
 import { prHtmlUrl } from '../../util/prKey';
 import './pr-status-tint.css';
+import { prChecksSummaryLabel } from './pr-checks-summary';
 
 /** Page and strip share the same status, including the draft loading fallback. */
 export function prStatusFadeState(page?: PrPageReadModel) {
   return page
-    ? prStatusBand({ ...page.pullRequest, reviewers: page.reviewers })
+    ? prStatusBand({
+        ...page.pullRequest,
+        reviewers: page.reviewers,
+        mergeState: page.mergeState,
+      })
     : 'draft';
 }
 
@@ -104,8 +109,7 @@ export function PrChecksStatusIcon(props: {
     if (checks().passed > 0) return 'success';
     return total() > 0 ? 'skipped' : 'none';
   };
-  const label = () =>
-    t('prPage.checksSummary', { count: checks().passed, total: total() });
+  const label = () => prChecksSummaryLabel(props.page.pullRequest.checks ?? []);
   return (
     <Button
       variant="ghost"

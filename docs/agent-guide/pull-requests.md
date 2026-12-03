@@ -31,7 +31,7 @@ links use `/app/reviews/pr/<foreignEntityId>`.
 ## Header and Details
 
 The lifecycle icon shows open, draft, merged, or closed and never shrinks beside
-truncated top-bar text. Checks failures and requested changes tint the page without
+truncated top-bar text. Known open-PR conflicts, check failures, and requested changes tint the page without
 replacing the lifecycle icon. CSS owns the tint: the scroller's `data-pr-status`
 selects open, merged, draft, changes-requested, checks-failing, or closed;
 the nearest `data-theme-light` boundary supplies the light/dark peak, including
@@ -46,15 +46,21 @@ muted ink. The main title wraps; the top-bar title and breadcrumbs truncate
 on one line. Its checks icon summarizes stored check runs; activating it opens a
 C1 checks-only dialog, 640px wide and fixed at the smaller of 720px or viewport
 minus 160px for every filter. Header and All/Failing/Running/Passed tabs never move;
-only state groups scroll, with empty states centered in the available list space. Failed runs lead with a failure tint; Passed
-starts folded in All while checks fail or run, and opens by default when all pass.
-Selecting a state filter immediately opens its group. Group headers toggle
-expansion. Every filter shows one centered muted empty line when empty,
+only All uses collapsible status sections, all open initially. Inside each section,
+checks group by the prefix before the first ` / `; grouped rows show only the suffix.
+Failed job groups start open; other job groups start collapsed. Filtered tabs retain
+job groups without status sections. Jobs spanning states appear in each relevant
+section. Preserve provider order within each state, with full-name ungrouped checks
+last. Both section and job headers toggle expansion. Every filter shows one centered muted empty line when empty,
 including No checks in All; the title icon also opens an empty PR's overlay. Neutral/skipped runs remain under
 Other in All and never count as passes. Filter-tab running icons stay static;
-check-row running icons retain their animation. Both use the stronger semantic
-ink track for contrast across page, inset, overlay and tinted surfaces. Available durations and GitHub
-run links appear; workflow names are omitted because stored runs lack them.
+active check rows use the app's warning/pending gold Spinner and quiet current-color track.
+Skipped markers keep the original muted neutral color. Available durations and GitHub
+run links appear; durations at least 24 hours use days/hours. Queued/waiting
+runs have no elapsed clock, and terminal conclusions/completion timestamps stop
+clocks even when a stored status is unfinished. GitHub fetches checks for the
+head SHA; sparse refreshes never preserve old checks across known head changes.
+Workflow names stay omitted because stored runs lack them.
 Phones use native half/full MobileDrawer snap points: checks starts near half
 height and drags to full height. FixedContent fitSnapPoint keeps the scrolling
 list inside the visible snap area, below equal-width tabs, group cards and
@@ -92,12 +98,20 @@ instantly. Dock space remains reserved through a toggle exit so content does not
 The transient floating state remains independent of the remembered docked choice. On phones, the Info island
 opens Details in a drawer. The drawer reuses the same checks, reviewer, stack,
 label, and linked-work lists with touch-size rows. Missing sections stay hidden.
-Desktop and phone Details also retain linked agent sessions: open accessible sessions,
-link another session, and unlink user-created associations. Private/deleted sessions
-remain non-openable, agent-created associations remain protected, and loading/error
-states retain the existing retry behavior.
-Details headings use sidebar carets/insets with plain muted progress at the
-right and +/- totals for Files, without badges. Section gaps are 20px.
+Desktop and phone Details retain linked agent sessions: open accessible sessions,
+link another session, and unlink user-created associations. A compact empty state
+uses a title, short supporting line, and standard-size secondary Link session action, following
+the saved-views pattern. Populated sections put the add icon in the header.
+Private/deleted sessions remain non-openable, agent-created associations remain
+protected, and loading/errors retain retry behavior.
+Every desktop Details section uses the same header component, insets, weight,
+size, and 20px section gaps. Checks has no summary in Details; the state-count
+tooltip stays on the title checks icon and a small ring remains in the checks-only
+sheet. Stack shows x/n, Labels has no count,
+and Files keeps +/- totals. Stack rows share balanced horizontal/vertical padding; selection adds
+background only. Clicking opens the PR in the app, with Shift-click opening a new
+split. Provider-only rows resolve the existing mapping on demand, never by
+preloading every row; unavailable unsynced records report a failure.
 Phone Details uses MobileDrawer labels/sections, 16px group gaps and a roomy
 handle, without hairlines. It contains only the guarded, state-appropriate primary
 Merge, Ready for review, or Reopen control; blocked Merge stays disabled, while
@@ -107,7 +121,7 @@ to checks, with Back to Details instead of stacking a second drawer.
 Reviewer sections use Trial D: observed approved/total progress, compact or touch
 rows, and a state icon immediately after each truncated name. Rows sort by changes
 requested, approved, commented, requested, and dismissed, then by name. The icon's
-state appears in a right-side tooltip on hover or keyboard focus and in the row's
+state appears in the standard bottom tooltip on hover or keyboard focus and in the row's
 accessible label; no separate state label or action occupies the row's end.
 Pending-first checks
 show at most five rows; **View all checks** opens the dialog. Rows keep their text
@@ -124,6 +138,12 @@ keep their own opaque fills.
 All breakpoints use the PR pane, not the browser window.
 Desktop band spacing scales with the PR container: title padding is pt-5 below 720px, then pt-6/7/8 at 720/1224/1441. Below-tab flow space increases from h-0 to h-1/2/3 at those same widths, outside the measured 48px sticky row. Activation still measures the real title/pills; the gradient remains 450px and phone spacing is unchanged.
 
+Page, Details, tree, picker, and checks scrollports use shared ScrollArea parts over
+the existing CustomScrollbar. Native Viewport owns refs, events, sticky children,
+and drawer scrolling semantics; desktop gets the app overlay scrollbar and phone
+retains visible native scrolling. Checks content includes bottom padding inside
+the scrollport, below the fixed title/tabs and above the frame edge.
+
 ## Overview
 
 Overview shows the GitHub Markdown description, then collapsible **Discussion**
@@ -136,9 +156,11 @@ Desktop description/discussion authors match channel messages: text-sm/font-medi
 A human reply from
 a bot-rooted thread shows a reply arrow, 16px avatar, bot name, and truncated
 root excerpt on one line. Clicking reveals an indented root quote above the reply;
-clicking again collapses it, without extra nesting lines. Submitted reviews show their available state, including compact
-body-free events. Stored review comments retain thread grouping and file
-references. PR-specific anchor matching uses the captured patch's current line,
+clicking again collapses it, without extra nesting lines. Submitted reviews with
+bodies render full cards; bodyless decisions use compact author/state/time events.
+Inline threads nest under retained reviews, while empty commented wrappers disappear
+and leave standalone threads in their existing submission order. Reply chains and
+GitHub source-ID namespaces remain distinct. PR-specific anchor matching uses the captured patch's current line,
 then original line, and respects a known diff side. An unknown side with matches
 in different hunks is ambiguous and gets no excerpt. Shared captured-diff-excerpt
 crops and rebases one hunk; DiffExcerpt renders it without a new patch request.
@@ -151,8 +173,10 @@ internal divider lines, retaining the canonical ambient shadow. Its main
 surface sits two Layer depths above the page (depth 3), and its checks use
 bg-inset at that same depth, with 6px outer gutters and radius, not another raised Layer.
 It keeps one headline, available conflicting paths,
-up to four checks ordered failing/running/passed, and only the available
-Merge when ready switch and Merge button aligned right in its footer. When all checks finish without failures, one **All checks passed**
+up to four checks ordered failing/running/passed, and Merge when ready on the
+left of the available Merge buttons in the footer. Native stack consent uses the
+shared confirmation dialog with roomy 24px slots, a borderless footer, and the
+short Update stack action. When all checks finish without failures, one **All checks passed**
 summary row replaces the list and opens the full checks dialog, including when
 runs are skipped or neutral. Failed or unfinished checks retain the list;
 zero checks has no section. C1 still distinguishes Other runs from real passes.
@@ -165,7 +189,7 @@ remain hidden when absent, rather than inferred from other data.
 
 Header actions navigate to Changes or follow available GitHub run/review/conflict
 links. Every check row links to its known check URL in a new tab, without a
-separate trailing link control; rerun buttons stay outside the link. Missing-URL
+separate trailing link control; an arrow-up-right sits directly after each linked check name in a reserved slot. It appears on hover or keyboard focus without moving the name or duration. Rerun buttons stay outside the link. Missing-URL
 rows stay noninteractive, and failed checks have no special row background.
 View all checks opens C1 from a shared Button row with the system caret-right;
 the successful summary keeps the same geometry and its success icon.

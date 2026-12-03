@@ -66,7 +66,10 @@ export function confirmAutoMergeStackChange(
       body: enabled
         ? t('prPage.autoMergeStackEnable')
         : t('prPage.autoMergeStackDisable'),
-      confirmLabel: t('prPage.autoMergeStackConfirm'),
+      confirmLabel: t('prPage.autoMergeStackConfirmLabel'),
+      class: 'w-120',
+      bodyClass: 'p-6',
+      footerClass: 'border-t-0 px-6 pb-6 pt-0',
     },
     { owner }
   );

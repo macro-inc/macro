@@ -42,6 +42,7 @@ function checkFailed(conclusion: string | null | undefined): boolean {
     conclusion === 'failure' ||
     conclusion === 'timed_out' ||
     conclusion === 'cancelled' ||
+    conclusion === 'startup_failure' ||
     conclusion === 'action_required'
   );
 }
@@ -74,7 +75,11 @@ function checkCounts(entity: GithubPullRequestEntity): CheckCounts {
       successful += 1;
     }
 
-    if (check.status !== 'completed' || check.conclusion == null) {
+    if (
+      !check.conclusion &&
+      !check.completedAt &&
+      check.status !== 'completed'
+    ) {
       pending += 1;
     }
   }
@@ -160,7 +165,7 @@ function checkRunState(
 
   if (checkFailed(check.conclusion)) return 'failure';
 
-  if (check.status !== 'completed' || check.conclusion == null) {
+  if (!check.conclusion && !check.completedAt && check.status !== 'completed') {
     return 'pending';
   }
 
@@ -183,6 +188,7 @@ function formatDuration(milliseconds: number): string | undefined {
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
 
   if (hours > 0) return `${hours}h ${minutes}m`;
 
@@ -200,7 +206,7 @@ export function checkDurationText(
   const started = Date.parse(check.startedAt);
   if (!Number.isFinite(started)) return undefined;
 
-  if (check.status === 'completed') {
+  if (check.status === 'completed' || check.conclusion || check.completedAt) {
     if (!check.completedAt) return undefined;
 
     const completed = Date.parse(check.completedAt);
@@ -209,6 +215,8 @@ export function checkDurationText(
     return formatDuration(completed - started);
   }
 
+  // Queued/waiting runs can carry a creation timestamp, not an active start.
+  if (check.status !== 'in_progress') return undefined;
   return formatDuration(now - started);
 }
 
@@ -254,7 +262,6 @@ export function CheckStateIcon(props: {
         <Spinner
           decorative
           animated={props.animated}
-          track="border"
           class={cn(iconSize('size-5'), 'text-alert-ink')}
         />
       </Show>
@@ -262,10 +269,10 @@ export function CheckStateIcon(props: {
         <div class="relative size-full inline-flex items-center justify-center">
           <span
             class={cn(
-              iconSize(props.circle ? 'size-5' : 'size-4'),
-              'rounded-full',
+              'size-4 rounded-full',
               props.circle && [
-                props.animated !== false && 'animate-spin',
+                'size-5',
+                'animate-spin',
                 'bg-[conic-gradient(from_0deg,var(--color-alert-ink)_0deg,var(--color-alert-ink)_60deg,rgb(from_var(--color-alert-ink)_r_g_b/0.2)_120deg,transparent_260deg,transparent_360deg)]',
                 '[mask:radial-gradient(farthest-side,transparent_calc(100%-1.5px),#000_calc(100%-1.5px))]',
               ]
@@ -275,8 +282,7 @@ export function CheckStateIcon(props: {
           <span
             class={cn(
               'absolute rounded-full bg-alert-ink',
-              props.circle ? 'size-2' : 'size-1.5',
-              props.size === 'xs' && (props.circle ? 'size-1.5' : 'size-1')
+              props.circle ? 'size-2' : 'size-1.5'
             )}
           />
         </div>

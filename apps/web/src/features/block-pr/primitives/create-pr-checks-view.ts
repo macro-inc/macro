@@ -14,11 +14,11 @@ export function createPrChecksView(
   const [state, setState] = createStore<{
     filter: PrCheckFilter;
     expanded: Partial<Record<CheckOutcome, boolean>>;
-  }>({ filter: 'all', expanded: {} });
-  const groupOpen = (outcome: CheckOutcome) =>
-    state.expanded[outcome] ??
-    (outcome !== 'passed' ||
-      (groups().failed.length === 0 && groups().pending.length === 0));
+    expandedJobs: Record<string, boolean | undefined>;
+  }>({ filter: 'all', expanded: {}, expandedJobs: {} });
+  const groupOpen = (outcome: CheckOutcome) => state.expanded[outcome] ?? true;
+  const jobOpen = (outcome: CheckOutcome, name: string) =>
+    state.expandedJobs[`${outcome}:${name}`] ?? outcome === 'failed';
   return {
     get groups() {
       return groups();
@@ -30,7 +30,6 @@ export function createPrChecksView(
       const interaction = beginInteraction('pr.checks.filter');
       try {
         setState('filter', filter);
-        if (filter !== 'all') setState('expanded', filter, true);
       } finally {
         interaction.end();
       }
@@ -38,6 +37,10 @@ export function createPrChecksView(
     groupOpen,
     toggleGroup(outcome: CheckOutcome) {
       setState('expanded', outcome, !groupOpen(outcome));
+    },
+    jobOpen,
+    toggleJob(outcome: CheckOutcome, name: string) {
+      setState('expandedJobs', `${outcome}:${name}`, !jobOpen(outcome, name));
     },
   };
 }

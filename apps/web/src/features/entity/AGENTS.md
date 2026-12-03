@@ -14,8 +14,8 @@ when adding context; movement targets own any selection clearing.
 
 `composed/list-entity/foreign.tsx` exports `CheckStateIcon` and
 `checkDurationText` for the PR page's shared check rows. Keep list-row and
-PR-page check state and duration rendering consistent.
-Use `CheckStateIcon` sizes `xs`/`sm`/`md`/`lg` for 12px/14px/16px/18px glyphs; omitted size preserves existing state-specific defaults. Use `running` for ring-based check indicators; `pending` preserves the existing dot treatment. Set `animated={false}` for static filter icons; row indicators animate by default. Both use Spinner's contrasting semantic-ink check track.
+PR-page check state and duration rendering consistent; honor terminal conclusions/completion timestamps before unfinished statuses, use days/hours at 24 hours, and show elapsed clocks only for active in-progress runs.
+Use `CheckStateIcon` sizes `xs`/`sm`/`md`/`lg` for 12px/14px/16px/18px glyphs; omitted size preserves existing state-specific defaults. Use the standard warning/pending gold Spinner with its current-color track for running rows and static filter icons with animated={false}; keep skipped state markers on their original muted neutral token and preserve pending's existing treatment for other callers.
 
 ## Folder writes
 

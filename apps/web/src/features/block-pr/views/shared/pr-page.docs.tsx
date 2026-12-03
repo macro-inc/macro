@@ -105,16 +105,16 @@ function ChecksDemo() {
 function ChecksDialogDemo() {
   const now = Date.now();
   const mixed = [
-    'e2e / chrome',
-    'e2e / safari',
-    'integration',
-    'deploy preview',
-    'lint',
-    'typecheck',
-    'unit tests',
-    'build',
-    'format',
-    'schema',
+    'Web / chrome',
+    'Storage / integration',
+    'Web / unit tests',
+    'Storage / migrations',
+    'Web / lint',
+    'Web / typecheck',
+    'Build / bundle',
+    'Build / format',
+    'Storage / schema',
+    'Storage / conventions',
     'conventions',
     'security',
   ].map((name, index) => ({

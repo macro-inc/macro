@@ -14,11 +14,11 @@ export type CheckOutcome = 'failed' | 'pending' | 'passed' | 'other';
 export type ChecksSummary = Record<Exclude<CheckOutcome, 'other'>, number>;
 
 export function checkOutcome(check: GithubPullRequestCheckRun): CheckOutcome {
-  if (check.status !== 'completed') return 'pending';
-  if (check.conclusion === 'success') return 'passed';
-  if (check.conclusion && FAILING_CHECK_CONCLUSIONS.has(check.conclusion)) {
-    return 'failed';
+  if (check.conclusion) {
+    if (check.conclusion === 'success') return 'passed';
+    return FAILING_CHECK_CONCLUSIONS.has(check.conclusion) ? 'failed' : 'other';
   }
+  if (check.status !== 'completed' && !check.completedAt) return 'pending';
   return 'other';
 }
 
@@ -61,4 +61,38 @@ export function groupChecks(
   };
   for (const check of checks) groups[checkOutcome(check)].push(check);
   return groups;
+}
+
+export type CheckJobGroup = {
+  name: string;
+  checks: { check: GithubPullRequestCheckRun; displayName: string }[];
+};
+
+/** Split only the first caller-job separator; preserve provider order and full wire names. */
+export function groupChecksByJob(
+  checks: readonly GithubPullRequestCheckRun[]
+): {
+  jobs: CheckJobGroup[];
+  ungrouped: GithubPullRequestCheckRun[];
+} {
+  const jobs = new Map<string, CheckJobGroup>();
+  const ungrouped: GithubPullRequestCheckRun[] = [];
+  for (const check of checks) {
+    const separator = check.name.indexOf(' / ');
+    if (separator <= 0) {
+      ungrouped.push(check);
+      continue;
+    }
+    const name = check.name.slice(0, separator);
+    let group = jobs.get(name);
+    if (!group) {
+      group = { name, checks: [] };
+      jobs.set(name, group);
+    }
+    group.checks.push({
+      check,
+      displayName: check.name.slice(separator + 3) || check.name,
+    });
+  }
+  return { jobs: [...jobs.values()], ungrouped };
 }

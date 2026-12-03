@@ -25,16 +25,18 @@ export function prLifecycleStatus(
   return input.draft ? 'draft' : 'open';
 }
 
-/** Lifecycle overrides tints; requested changes outrank failing checks. */
+/** Lifecycle overrides tints; known conflicts use the same danger band as failing checks. */
 export function prStatusBand(input: {
   status?: string | null;
   draft?: boolean | null;
   checks?: GithubPullRequestCheckRun[] | null;
   reviewers?: readonly PrPageReviewer[];
   reviewDecision?: GithubPullRequestReviewDecision | null;
+  mergeState?: 'mergeable' | 'conflicting' | 'unknown';
 }): PrStatusBand {
   const lifecycle = prLifecycleStatus(input);
   if (lifecycle !== 'open') return lifecycle;
+  if (input.mergeState === 'conflicting') return 'checks-failing';
   if (
     input.reviewDecision === 'changes_requested' ||
     input.reviewers?.some((reviewer) => reviewer.state === 'changes_requested')

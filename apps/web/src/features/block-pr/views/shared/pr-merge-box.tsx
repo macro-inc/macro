@@ -380,6 +380,7 @@ export function PrMergeBox(props: { page: PrPageReadModel; phone?: boolean }) {
           <Show when={actions.mergeWhenReady.available()}>
             <ToggleSwitch
               size="sm"
+              class="mr-auto"
               label={t('prPage.mergeWhenReady')}
               checked={props.page.mergeWhenReady ?? false}
               disabled={actions.pending()}
