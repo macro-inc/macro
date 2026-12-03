@@ -75,6 +75,7 @@ import {
   modifiedPresetRange,
   resolveCreatorOptionIds,
 } from '../core/drive-filters';
+import { OPTIMISTIC_FOLDER_ID_PREFIX } from '../core/drive-optimistic-folders';
 import {
   DRIVE_SHARE_SOURCE_FACET_ID,
   type DriveShareProvenance,
@@ -96,12 +97,15 @@ import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mob
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
 import { DriveRedesignList } from '../views/redesign/drive-redesign-list';
+import { DriveRedesignSidebarContent } from '../views/redesign/drive-redesign-sidebar';
 import { DriveRedesignStarred } from '../views/redesign/drive-redesign-starred';
 import { DriveRedesignTrash } from '../views/redesign/drive-redesign-trash';
 import { folderToProjectEntity } from '../views/shared/use-drive-display-items';
 
 const params = new URLSearchParams(location.search);
 const isMobileFixture = params.get('mobile') === '1';
+// The app's own sidebar instead of the stand-in navigation.
+const realSidebar = params.has('sidebar');
 declare global {
   interface Window {
     /**
@@ -109,6 +113,8 @@ declare global {
      * `'held'` fails it only once `releaseDriveInlineCommit` is called.
      */
     failNextDriveInlineCommit?: boolean | 'held';
+    /** Holds the next inline folder create until `releaseDriveInlineCommit`. */
+    holdNextDriveInlineCreate?: boolean;
     releaseDriveInlineCommit?: () => void;
     /**
      * Holds every rename, saved or not, until its release in
@@ -136,6 +142,13 @@ const shouldFailInlineCommit = async () => {
       window.releaseDriveInlineCommit = resolve;
     });
   return true;
+};
+const holdInlineCreate = async () => {
+  if (!window.holdNextDriveInlineCreate) return;
+  window.holdNextDriveInlineCreate = false;
+  await new Promise<void>((resolve) => {
+    window.releaseDriveInlineCommit = resolve;
+  });
 };
 if (isMobileFixture) {
   document.documentElement.dataset.touchDevice = 'true';
@@ -808,7 +821,24 @@ function DriveRedesignFixture() {
   let createdSeq = 1;
   const host: DriveRedesignHostActions = {
     createFolderInline: async (name, parentId) => {
-      if (await shouldFailInlineCommit()) return undefined;
+      // Lists the folder under a temporary id while the write runs, as the
+      // real host's optimistic overlay does.
+      const tempId = `${OPTIMISTIC_FOLDER_ID_PREFIX}${createdSeq}`;
+      setFolders((prev) => [
+        ...prev,
+        {
+          id: tempId,
+          name: name.trim(),
+          parentId,
+          userId: ALICE_ID,
+          createdAt: minsAgo(0),
+          updatedAt: minsAgo(0),
+        },
+      ]);
+      const failed = await shouldFailInlineCommit();
+      if (!failed) await holdInlineCreate();
+      setFolders((prev) => prev.filter((folder) => folder.id !== tempId));
+      if (failed) return undefined;
       const id = `folder-created-${createdSeq++}`;
       setFolders((prev) => [
         ...prev,
@@ -1036,11 +1066,13 @@ function DriveRedesignFixture() {
                   <DragDropSensors />
                   <KnownFoldersProvider value={knownFolders}>
                     <GlobalAppStateProvider
-                      // Item menus read who the viewer muted and unread notifications.
+                      // Item menus read who the viewer muted and unread
+                      // notifications; the sidebar listens for new ones.
                       notificationSource={
                         {
                           mutedEntities: () => [],
                           notificationsByEntity: () => ({}),
+                          subscribe: () => () => {},
                         } as unknown as NotificationSource
                       }
                       blockOrchestrator={{} as BlockOrchestrator}
@@ -1213,80 +1245,89 @@ function DriveRedesignFixture() {
                                         main={{ preferredWidth: 680 }}
                                       >
                                         <ViewShell.Aside>
-                                          <nav
-                                            aria-label="Drive views"
-                                            class="flex h-full flex-col gap-1 border-r border-edge-muted bg-panel p-3 text-sm"
+                                          <Show
+                                            when={!realSidebar}
+                                            fallback={
+                                              <div class="h-full overflow-y-auto border-r border-edge-muted bg-panel p-2">
+                                                <DriveRedesignSidebarContent />
+                                              </div>
+                                            }
                                           >
-                                            <button
-                                              type="button"
-                                              class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                              onClick={() =>
-                                                state.selectTab('owned')
-                                              }
+                                            <nav
+                                              aria-label="Drive views"
+                                              class="flex h-full flex-col gap-1 border-r border-edge-muted bg-panel p-3 text-sm"
                                             >
-                                              My Drive
-                                            </button>
-                                            <button
-                                              type="button"
-                                              class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                              onClick={() =>
-                                                state.selectTab('recent')
-                                              }
-                                            >
-                                              Recent
-                                            </button>
-                                            <button
-                                              type="button"
-                                              class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                              onClick={() =>
-                                                state.selectTab('shared')
-                                              }
-                                            >
-                                              Shared with me
-                                            </button>
-                                            <button
-                                              type="button"
-                                              class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                              onClick={() =>
-                                                state.selectTab('starred')
-                                              }
-                                            >
-                                              Starred
-                                            </button>
-                                            <button
-                                              type="button"
-                                              class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                              onClick={() =>
-                                                state.selectTab('trash')
-                                              }
-                                            >
-                                              Trash
-                                            </button>
-                                            <div class="mt-3 px-2.5 text-xs font-semibold text-ink-muted">
-                                              Folders
-                                            </div>
-                                            <For
-                                              each={folders().filter(
-                                                (f) =>
-                                                  !f.parentId &&
-                                                  f.userId === ALICE_ID
-                                              )}
-                                            >
-                                              {(folder) => (
-                                                <button
-                                                  type="button"
-                                                  class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
-                                                  onClick={() =>
-                                                    state.selectFolder(
-                                                      folder.id
-                                                    )
-                                                  }
-                                                >
-                                                  {folder.name}
-                                                </button>
-                                              )}
-                                            </For>
-                                          </nav>
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('owned')
+                                                }
+                                              >
+                                                My Drive
+                                              </button>
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('recent')
+                                                }
+                                              >
+                                                Recent
+                                              </button>
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('shared')
+                                                }
+                                              >
+                                                Shared with me
+                                              </button>
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('starred')
+                                                }
+                                              >
+                                                Starred
+                                              </button>
+                                              <button
+                                                type="button"
+                                                class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                onClick={() =>
+                                                  state.selectTab('trash')
+                                                }
+                                              >
+                                                Trash
+                                              </button>
+                                              <div class="mt-3 px-2.5 text-xs font-semibold text-ink-muted">
+                                                Folders
+                                              </div>
+                                              <For
+                                                each={folders().filter(
+                                                  (f) =>
+                                                    !f.parentId &&
+                                                    f.userId === ALICE_ID
+                                                )}
+                                              >
+                                                {(folder) => (
+                                                  <button
+                                                    type="button"
+                                                    class="rounded-lg px-2.5 py-1.5 text-left hover:bg-hover"
+                                                    onClick={() =>
+                                                      state.selectFolder(
+                                                        folder.id
+                                                      )
+                                                    }
+                                                  >
+                                                    {folder.name}
+                                                  </button>
+                                                )}
+                                              </For>
+                                            </nav>
+                                          </Show>
                                         </ViewShell.Aside>
                                         <CollectionPanes
                                           hasDetail={false}
