@@ -33,21 +33,20 @@ for (const device of DEVICES) {
     }) => {
       await page.goto(FIXTURE, { waitUntil: 'networkidle' });
       const missing = page.getByRole('region', {
-        name: 'Fill in 6 values to create it',
+        name: 'Fill in 5 values to create it',
       });
       await expect(missing.getByRole('button')).toHaveText([
         'Launch plan',
-        'Missing channel in the instructions',
-        'Agent for step 2',
         'Channels it watches',
+        'Agent for step 2',
         'Projects it watches',
         'When it runs',
       ]);
       // The card says how much was filled in, and lists the same values.
       await expect(review(page).getByRole('status')).toHaveText(
-        '10 template values inferred from your workspace, 6 require your attention'
+        '10 template values inferred from your workspace, 5 require your attention'
       );
-      await expect(review(page).getByRole('button')).toHaveCount(6);
+      await expect(review(page).getByRole('button')).toHaveCount(5);
       // Neither Create creates while anything is missing.
       await expect(
         review(page).getByRole('button', { name: 'Create routine' })
@@ -70,17 +69,47 @@ for (const device of DEVICES) {
       ).toContainText('Sam Patel');
     });
 
-    test('a missing value in the list shows its field', async ({ page }) => {
+    test('a missing value in the list shows its fields', async ({ page }) => {
       await page.goto(FIXTURE, { waitUntil: 'networkidle' });
       await page
-        .getByRole('region', { name: 'Fill in 6 values to create it' })
-        .getByRole('button', { name: 'Missing channel in the instructions' })
+        .getByRole('region', { name: 'Fill in 5 values to create it' })
+        .getByRole('button', { name: 'Channels it watches' })
         .click();
-      const field = page.locator('[data-missing-field="missing-1"]');
-      await expect(field).toBeInViewport();
-      expect(
-        await field.evaluate((element) => element.getAnimations().length)
-      ).toBeGreaterThan(0);
+      // The channel is in the instructions and the trigger: both flash.
+      const placeholder = page.locator('[data-missing-field="missing-1"]');
+      await expect(placeholder).toBeInViewport();
+      const flashing = await page
+        .locator('[data-missing-field]')
+        .evaluateAll(
+          (elements) =>
+            elements.filter((element) => element.getAnimations().length).length
+        );
+      expect(flashing).toBe(2);
+    });
+
+    test('one of the author’s items in two places is picked once', async ({
+      page,
+    }) => {
+      await page.goto(FIXTURE, { waitUntil: 'networkidle' });
+      const trigger = page.getByRole('region', { name: 'Trigger' });
+      await trigger.getByRole('button', { name: /^Which channels/ }).click();
+      await page.getByRole('button', { name: 'growth-weekly' }).click();
+      // The placeholder in the instructions is now the same channel.
+      const steps = page.getByRole('region', { name: 'Steps' });
+      await expect(steps.getByText('Missing channel')).toHaveCount(0);
+      const ask = steps.getByRole('group', { name: 'Ask AI' });
+      await ask.getByRole('button', { expanded: false }).first().click();
+      await expect(ask.getByText('growth-weekly')).toBeVisible();
+      await expect(
+        page
+          .getByRole('region', { name: 'Fill in 4 values to create it' })
+          .getByRole('button')
+      ).toHaveText([
+        'Launch plan',
+        'Agent for step 2',
+        'Projects it watches',
+        'When it runs',
+      ]);
     });
 
     test('an agent the viewer can’t run is required until they pick one', async ({
@@ -126,7 +155,7 @@ for (const device of DEVICES) {
         0
       );
       await expect(review(page).getByRole('status')).toHaveText(
-        '10 template values inferred from your workspace, 6 filled in by you'
+        '10 template values inferred from your workspace, 5 filled in by you'
       );
       await page.getByRole('button', { name: 'Create routine' }).last().click();
       await expect(page.getByText('From a template')).toBeVisible();

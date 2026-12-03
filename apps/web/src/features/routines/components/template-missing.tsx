@@ -44,7 +44,7 @@ function missingLabel(value: MissingValue) {
  */
 export function MissingValueList(props: {
   missing: readonly MissingValue[];
-  onShow(field: string): void;
+  onShow(fields: readonly string[]): void;
 }) {
   return (
     <ul class="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
@@ -54,7 +54,7 @@ export function MissingValueList(props: {
             <button
               type="button"
               class="inline-flex items-center gap-1.5 rounded-sm text-left text-sm text-failure underline decoration-failure/50 decoration-dashed underline-offset-4 outline-none hover:decoration-failure focus-visible:ring-2 focus-visible:ring-failure touch:min-h-11"
-              onClick={() => props.onShow(value.field)}
+              onClick={() => props.onShow(value.fields)}
             >
               <WarningIcon class="size-3.5 shrink-0" />
               {missingLabel(value)}
@@ -69,7 +69,7 @@ export function MissingValueList(props: {
 /** The same list above a new routine's Create button, under how many. */
 export function TemplateMissingValues(props: {
   missing: readonly MissingValue[];
-  onShow(field: string): void;
+  onShow(fields: readonly string[]): void;
 }) {
   const heading = () =>
     t('routineTemplates.fillIn', { count: props.missing.length });

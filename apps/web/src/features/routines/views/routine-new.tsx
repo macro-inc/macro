@@ -11,9 +11,9 @@ import type {
   RoutineCreatorSource,
   RoutineDraftStorage,
 } from '../context/routine-sources';
-import type { CreatedRoutineItem } from '../core/draft';
+import type { CreatedRoutineItem, ScheduleDraft } from '../core/draft';
 import { withNewDraftSteps } from '../core/routine-draft';
-import { templateReview } from '../core/template-draft';
+import { templateReview, withPickedItemsShared } from '../core/template-draft';
 import { createRoutineComposer } from '../primitives/routine-composer';
 import { routineSections } from './routine-sections';
 
@@ -55,15 +55,28 @@ export function RoutineNewView(props: {
   onCancel(): void;
 }) {
   const connected = props.slots.createConnectedApps();
-  const { draft, change, attempted, formError, submitError, create, discard } =
-    createRoutineComposer(
-      props.source,
-      props.storage,
-      props.defaultModel,
-      props.onCreated,
-      connected
-    );
+  const {
+    draft,
+    change: changeDraft,
+    attempted,
+    formError,
+    submitError,
+    create,
+    discard,
+  } = createRoutineComposer(
+    props.source,
+    props.storage,
+    props.defaultModel,
+    props.onCreated,
+    connected
+  );
   const pending = () => props.source.pending();
+  // In a draft from a template, an item picked in one place fills every other
+  // place the author's same item was.
+  const change = (update: (current: ScheduleDraft) => ScheduleDraft) =>
+    changeDraft((current) =>
+      withPickedItemsShared(current, update(current), new Date())
+    );
   // A draft opened from a shared template: the values it still needs before
   // it can be created. Everything else it filled in is taken as it is.
   const review = () => templateReview(draft(), new Date());
@@ -85,27 +98,35 @@ export function RoutineNewView(props: {
       })(),
       'routines'
     );
-  /** Scrolls to a missing value's field and flashes it. */
-  const showField = (field: string) => {
-    const element = page?.querySelector<HTMLElement>(
-      `[data-missing-field="${CSS.escape(field)}"]`
+  /** Scrolls to a missing value's first field and flashes each of them. */
+  const showField = (fields: readonly string[]) => {
+    const elements = fields.flatMap(
+      (field) =>
+        page?.querySelector<HTMLElement>(
+          `[data-missing-field="${CSS.escape(field)}"]`
+        ) ?? []
     );
-    if (!element) return;
+    const [first] = elements;
+    if (!first) return;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    element.scrollIntoView({
+    first.scrollIntoView({
       behavior: reduced ? 'auto' : 'smooth',
       block: 'center',
     });
-    element.animate(
-      [
-        {
-          backgroundColor: 'var(--color-failure-bg)',
-          boxShadow: '0 0 0 3px var(--color-failure)',
-        },
-        { backgroundColor: 'transparent', boxShadow: '0 0 0 3px transparent' },
-      ],
-      { duration: reduced ? 0 : 1800, easing: 'ease-out' }
-    );
+    for (const element of elements)
+      element.animate(
+        [
+          {
+            backgroundColor: 'var(--color-failure-bg)',
+            boxShadow: '0 0 0 3px var(--color-failure)',
+          },
+          {
+            backgroundColor: 'transparent',
+            boxShadow: '0 0 0 3px transparent',
+          },
+        ],
+        { duration: reduced ? 0 : 1800, easing: 'ease-out' }
+      );
   };
   const leave = () => {
     discard();

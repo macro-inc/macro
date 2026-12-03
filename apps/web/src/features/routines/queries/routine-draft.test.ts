@@ -1,7 +1,7 @@
 import type { ScheduledAction } from '@service-scheduled-action/generated/schemas';
 import { describe, expect, it, vi } from 'vitest';
 import type { ScheduleDraft } from '../core/draft';
-import { withKnobValue } from '../core/knobs';
+import { type KnobEntity, withKnobValue } from '../core/knobs';
 import {
   clampDescription,
   createEmptyDraft,
@@ -10,10 +10,12 @@ import {
   withDraftSteps,
   withNewDraftSteps,
 } from '../core/routine-draft';
+import { codeSteps } from '../core/routine-steps';
 import {
   type TemplateDraft,
   templateDraftFor,
   templateReview,
+  withPickedItemsShared,
 } from '../core/template-draft';
 import {
   draftFromSchedule,
@@ -1050,6 +1052,132 @@ describe('routines opened from a template', () => {
 
   it('never posts a placeholder for an item to pick', () => {
     expect(() => draftToCreateBody(opened())).toThrow(MissingMentionError);
+  });
+});
+
+describe('one of the author’s items in several places', () => {
+  const DOC =
+    '<m-document-mention>{"documentId":"doc-private","documentName":"Board notes","blockName":"md"}</m-document-mention>';
+  const NOW = new Date('2026-12-03T00:00:00Z');
+  const CHANNEL_ID = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a01';
+  const OWN_CHANNEL = '0192f0c4-7d1e-7a40-9c1e-2b9a6f3d1a02';
+
+  function opened(): ScheduleDraft {
+    const draft = draftFromTemplateDraft(
+      templateDraftFor({
+        template: {
+          id: 'template-1',
+          author: 'macro|eric@macro.com',
+          name: 'Digest',
+          description: '',
+          active_count: 0,
+          created_at: '2026-10-20T00:00:00Z',
+          updated_at: '2026-10-20T00:00:00Z',
+          appearance: {},
+          trigger: {
+            type: 'events',
+            filters: [{ events: ['channel.mentioned'], ids: [CHANNEL_ID] }],
+          },
+          task: {
+            steps: [
+              {
+                type: 'code',
+                id: 'post',
+                title: 'Post it',
+                source: 'export async function main() {}',
+                knobs: [
+                  {
+                    type: 'entity',
+                    name: 'plan',
+                    label: 'Plan',
+                    entity_types: ['document'],
+                    value: { type: 'document', id: 'doc-private' },
+                  },
+                  {
+                    type: 'entity',
+                    name: 'channel',
+                    label: 'Channel',
+                    entity_types: ['channel'],
+                    value: { type: 'channel', id: CHANNEL_ID },
+                  },
+                  // The same id as another kind: a value of its own.
+                  {
+                    type: 'entity',
+                    name: 'folder',
+                    label: 'Folder',
+                    entity_types: ['project'],
+                    value: { type: 'project', id: 'doc-private' },
+                  },
+                ],
+              },
+              { type: 'agent', model: 'model', instructions: `Read ${DOC}` },
+            ],
+          },
+          variables: [],
+        },
+        viewer: {
+          userId: 'macro|jun@macro.com',
+          email: 'jun@macro.com',
+          timezone: 'UTC',
+        },
+        access: new Map([
+          ['doc-private', false],
+          [CHANNEL_ID, false],
+        ]),
+        agents: new Set(),
+        now: NOW,
+      })
+    );
+    if (!draft) throw new Error('The template has no draft');
+    return draft;
+  }
+
+  const pickKnob = (draft: ScheduleDraft, name: string, value: KnobEntity) =>
+    withNewDraftSteps(
+      draft,
+      draftSteps(draft).map((step) =>
+        step.kind === 'code'
+          ? { ...step, knobs: withKnobValue(step.knobs, name, value) }
+          : step
+      )
+    );
+
+  it('is one value to fill in, shown in every place', () => {
+    const missing = templateReview(opened(), NOW)?.missing ?? [];
+    expect(missing.map((value) => value.fields.length)).toEqual([2, 2, 1]);
+    expect(templateReview(opened(), NOW)?.asked).toBe(3);
+  });
+
+  it('fills every place once it is picked in one', () => {
+    const draft = opened();
+    const picked = withPickedItemsShared(
+      draft,
+      pickKnob(draft, 'plan', { type: 'document', id: 'doc-mine' }),
+      NOW
+    );
+    const instructions = draftSteps(picked).find(
+      (step) => step.kind === 'agent'
+    );
+    expect(instructions?.kind === 'agent' && instructions.instructions).toBe(
+      'Read <m-document-mention>{"documentId":"doc-mine","documentName":"","blockName":"md"}</m-document-mention>'
+    );
+    // The folder of the same id stays the viewer's to pick.
+    expect(templateReview(picked, NOW)?.missing).toHaveLength(2);
+
+    const scoped = {
+      ...picked,
+      triggers: picked.triggers?.map((trigger) =>
+        trigger.kind === 'event' ? { ...trigger, ids: [OWN_CHANNEL] } : trigger
+      ),
+    };
+    const shared = withPickedItemsShared(picked, scoped, NOW);
+    const channel = codeSteps(draftSteps(shared))[0]?.knobs.find(
+      (knob) => knob.name === 'channel'
+    );
+    expect(channel?.value).toEqual({ type: 'channel', id: OWN_CHANNEL });
+    expect(
+      templateReview(shared, NOW)?.missing.map((value) => value.reference.label)
+    ).toEqual(['Folder']);
   });
 });
 

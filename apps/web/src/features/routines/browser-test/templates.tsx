@@ -169,7 +169,7 @@ function Instructions(props: { initialValue: string }) {
                 : mention.blockName === 'channel'
                   ? '#'
                   : ''}
-              {mention.label}
+              {ENTITY_NAMES[mention.id] ?? mention.label}
             </span>
           );
         }}
@@ -224,7 +224,16 @@ const SLOTS: RoutineEditorSlots = {
         if (!ids.length) return <span>Choose channels</span>;
         return <span>{ENTITY_NAMES[ids[0] ?? ''] ?? 'Selected channel'}</span>;
       }}
-      renderEventScope={() => <span />}
+      // A stand-in for the item picker: one choice, the viewer's channel.
+      renderEventScope={(_trigger, change) => (
+        <button
+          type="button"
+          class="w-full px-3 py-2 text-left text-sm"
+          onClick={() => change([VIEWER_CHANNEL])}
+        >
+          growth-weekly
+        </button>
+      )}
     />
   ),
   Apps: () => null,

@@ -1822,7 +1822,10 @@ step's agent that their own agent picker doesn't offer (emptied; its **Who**
 picker shows red, listed as **Agent for step N**), and a mention in
 the instructions of an item they can't open, which becomes a red **Missing
 document** (or channel …) placeholder, named by kind only, that they replace
-by mentioning one of theirs or delete. Above the trigger, **From author’s
+by mentioning one of theirs or delete. One of the author's items in
+several places of the same kind (a knob, the instructions, the items a trigger
+watches) is one value: listed once, and picking it in a knob or the trigger
+fills the other places too. Above the trigger, **From author’s
 template** says how many template values were inferred from their workspace
 and how many require their attention, and lists those in red; once none do,
 it offers **Create routine**. The same list, under **Fill in N values to

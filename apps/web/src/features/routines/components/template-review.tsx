@@ -21,7 +21,7 @@ export function TemplateReview(props: {
   missing: readonly MissingValue[];
   pending: boolean;
   onCreate(): void;
-  onShow(field: string): void;
+  onShow(fields: readonly string[]): void;
 }) {
   const heading = () =>
     t('routineTemplates.fromTemplateHeading', { name: props.authorName });

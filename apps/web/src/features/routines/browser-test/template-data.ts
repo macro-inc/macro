@@ -41,7 +41,7 @@ const TRACKER = mention('document', {
   blockName: 'md',
 });
 const CRIT = mention('document', {
-  documentId: 'channel-crit',
+  documentId: PRIVATE_CHANNEL,
   documentName: 'design-crit',
   blockName: 'channel',
 });
@@ -175,7 +175,7 @@ export const TEMPLATE: RoutineTemplate = {
     },
     {
       kind: 'item',
-      id: 'channel-crit',
+      id: PRIVATE_CHANNEL,
       block_name: 'channel',
       label: 'design-crit',
       fill: 'shared',
@@ -187,7 +187,6 @@ export const TEMPLATE: RoutineTemplate = {
 /** Which of the template's items the viewer can open. */
 export const ACCESS = new Map([
   ['doc-tracker', true],
-  ['channel-crit', false],
   ['channel-launch', true],
   ['document-plan', false],
   [PRIVATE_CHANNEL, false],

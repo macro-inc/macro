@@ -11,13 +11,20 @@ import type {
 } from '@service-scheduled-action/generated/schemas';
 import { match } from 'ts-pattern';
 import { DEFAULT_RUN_VISIBILITY, type ScheduleDraft } from './draft';
-import { type Knob, knobFromWire, knobIsEmpty } from './knobs';
+import {
+  type Knob,
+  type KnobEntityType,
+  knobFromWire,
+  knobIsEmpty,
+  withKnobValue,
+} from './knobs';
 import { draftSteps } from './routine-draft';
 import { codeSteps } from './routine-steps';
 import { routineAgentIdSchema } from './routine-target';
 import {
   isSameUser,
   MENTION_PATTERN,
+  MISSING_MENTION_BLOCK,
   missingMention,
   missingMentionIds,
   parseMention,
@@ -57,7 +64,85 @@ export type TemplateReference = {
   /** A knob's label, or a mention's name; the item's kind for one to pick. */
   label: string;
   state: TemplateReferenceState;
+  /**
+   * For an item to pick, which of the author's items it was: every place one
+   * item appeared (knobs, mentions, watched items of the same kind) shares a
+   * group, so it is one value to fill in. Opaque: never the item's id.
+   */
+  group?: string;
 };
+
+/**
+ * The kind of item a place takes, the same for a knob, a mention and the
+ * items a trigger watches, so one item is recognized wherever it appears.
+ */
+type ItemKind =
+  | 'document'
+  | 'channel'
+  | 'folder'
+  | 'project'
+  | 'task'
+  | 'email'
+  | 'chat'
+  | 'company'
+  | 'contact'
+  | 'database'
+  | 'conversation'
+  | 'call';
+
+/** A knob's kind of item as an `ItemKind`; none for people. */
+function knobItemKind(type: KnobEntityType): ItemKind | undefined {
+  return match(type)
+    .returnType<ItemKind | undefined>()
+    .with('document', 'channel', 'task', 'chat', 'database', (kind) => kind)
+    .with('project', () => 'folder')
+    .with('initiative', () => 'project')
+    .with('email_thread', () => 'email')
+    .with('crm_company', () => 'company')
+    .with('crm_contact', () => 'contact')
+    .with('user', () => undefined)
+    .exhaustive();
+}
+
+/** A mention's block name as an `ItemKind`. */
+function mentionItemKind(blockName: string): ItemKind | undefined {
+  return match(blockName)
+    .returnType<ItemKind | undefined>()
+    .with('md', 'document', () => 'document')
+    .with(
+      'channel',
+      'task',
+      'email',
+      'chat',
+      'company',
+      'contact',
+      'database',
+      'call',
+      (kind) => kind
+    )
+    .with('project', () => 'folder')
+    .with('initiative', () => 'project')
+    .with('agent', () => 'conversation')
+    .otherwise(() => undefined);
+}
+
+/** The block name a mention of an `ItemKind` takes. */
+function mentionBlockName(kind: ItemKind): string {
+  return match(kind)
+    .with('document', () => 'md')
+    .with('folder', () => 'project')
+    .with('project', () => 'initiative')
+    .with('conversation', () => 'agent')
+    .otherwise((other) => other);
+}
+
+/** An event filter's items as an `ItemKind`, by its events' kind. */
+function eventItemKind(event: string | undefined): ItemKind | undefined {
+  return match(event?.split('.')[0])
+    .returnType<ItemKind | undefined>()
+    .with('channel', 'document', 'task', 'email', 'call', (kind) => kind)
+    .otherwise(() => undefined);
+}
 
 /**
  * A template opened by one person: the routine as it would be created for
@@ -121,6 +206,18 @@ export function templateDraftFor(args: {
     email: viewer.email,
     displayName: viewer.displayName,
   });
+  // Each item of the author's the viewer can't use, of one kind, is one value
+  // to fill in wherever it appears.
+  const groups = new Map<string, string>();
+  const groupFor = (kind: ItemKind | undefined, id: string) => {
+    if (!kind) return undefined;
+    const key = `${kind}:${id}`;
+    const existing = groups.get(key);
+    if (existing) return existing;
+    const created = `item-${groups.size + 1}`;
+    groups.set(key, created);
+    return created;
+  };
   // Each item of the author's the viewer can't open gets one placeholder,
   // named by its kind only, wherever it is mentioned.
   const placeholders = new Map<string, string>();
@@ -157,6 +254,7 @@ export function templateDraftFor(args: {
           kind: kindName,
           label: kindName,
           state: 'needs_pick',
+          group: groupFor(mentionItemKind(mention.blockName), mention.id),
         });
         return missingMention(placeholder, kindName);
       }
@@ -181,8 +279,8 @@ export function templateDraftFor(args: {
     if (knob.type !== 'entity') return knob;
     const at = { part: 'knob' as const, step: stepId, knob: knob.name };
     const kind = knob.value?.type ?? knob.entity_types[0] ?? 'item';
-    const reference = (state: TemplateReferenceState) =>
-      add({ at, kind, label: knob.label, state });
+    const reference = (state: TemplateReferenceState, group?: string) =>
+      add({ at, kind, label: knob.label, state, ...(group ? { group } : {}) });
     // An item the author left unpicked must be picked too: saving refuses an
     // entity knob with no item (the scheduler's TargetValidation).
     if (!knob.value) {
@@ -197,7 +295,10 @@ export function templateDraftFor(args: {
         : knob;
     }
     if (access.get(knob.value.id) === false) {
-      reference('needs_pick');
+      reference(
+        'needs_pick',
+        groupFor(knobItemKind(knob.value.type), knob.value.id)
+      );
       return { ...knob, value: null };
     }
     reference('suggested');
@@ -302,11 +403,18 @@ export function templateDraftFor(args: {
             const ids = filter.ids.filter((id) => access.get(id) !== false);
             const at = { part: 'trigger_scope' as const, filter: index };
             const kind = filter.events[0]?.split('.')[0] ?? 'item';
+            // All dropped: one item to pick, the same as the first of them
+            // wherever else it appears.
+            const dropped = ids.length ? undefined : filter.ids[0];
+            const group = dropped
+              ? groupFor(eventItemKind(filter.events[0]), dropped)
+              : undefined;
             add({
               at,
               kind,
               label: kind,
               state: ids.length ? 'suggested' : 'needs_pick',
+              ...(group ? { group } : {}),
             });
             return { ...filled, ids };
           }),
@@ -422,7 +530,10 @@ function draftStep(
  */
 export type MissingValue = {
   reference: TemplateReference;
+  /** The first field that takes it, which the list shows. */
   field: string;
+  /** Every field that takes it: one item in several places is one value. */
+  fields: string[];
   /** For an Ask AI step's agent, the step's number on the page. */
   step?: number;
 };
@@ -493,25 +604,46 @@ function missingFields(
 export function templateReview(draft: ScheduleDraft, now: Date) {
   const template = draft.template;
   if (!template) return undefined;
-  const missing = template.references
+  const places = template.references
     .filter((reference) => reference.state === 'needs_pick')
     .flatMap((reference) =>
-      missingFields(draft, reference, now).map(
-        (field): MissingValue =>
-          reference.at.part === 'agent'
-            ? {
-                reference,
-                field,
-                step:
-                  draftSteps(draft).findIndex((step) => step.id === field) + 1,
-              }
-            : { reference, field }
-      )
+      missingFields(draft, reference, now).map((field) => ({
+        reference,
+        field,
+      }))
     );
+  // One item in several places is one value, named by the place that says
+  // best what to pick (a knob or a trigger before a mention).
+  const missing: MissingValue[] = [];
+  for (const place of places) {
+    const group = place.reference.group;
+    const same = group
+      ? missing.find((value) => value.reference.group === group)
+      : undefined;
+    if (same) {
+      same.fields.push(place.field);
+      if (same.reference.at.part === 'mention')
+        same.reference = place.reference;
+      continue;
+    }
+    missing.push({
+      reference: place.reference,
+      field: place.field,
+      fields: [place.field],
+      ...(place.reference.at.part === 'agent'
+        ? {
+            step:
+              draftSteps(draft).findIndex((step) => step.id === place.field) +
+              1,
+          }
+        : {}),
+    });
+  }
+  for (const value of missing) value.field = value.fields[0] ?? value.field;
   const fields = (part: TemplateReferenceAt['part'][]) =>
-    missing
-      .filter((value) => part.includes(value.reference.at.part))
-      .map((value) => value.field);
+    places
+      .filter((place) => part.includes(place.reference.at.part))
+      .map((place) => place.field);
   // Every value the template sets: each knob, and each other reference.
   const knobs = codeSteps(draftSteps(draft)).reduce(
     (count, step) => count + step.knobs.length,
@@ -520,17 +652,161 @@ export function templateReview(draft: ScheduleDraft, now: Date) {
   const others = template.references.filter(
     (reference) => reference.at.part !== 'knob'
   ).length;
+  // Values the template couldn't fill in, filled in by the viewer or not,
+  // each item once.
+  const asked = template.references.filter(
+    (reference) => reference.state === 'needs_pick'
+  );
+  const askedValues = new Set(
+    asked.map((reference, index) => reference.group ?? `place-${index}`)
+  ).size;
   return {
-    total: knobs + others,
-    // Values the template couldn't fill in, filled in by the viewer or not.
-    asked: template.references.filter(
-      (reference) => reference.state === 'needs_pick'
-    ).length,
+    total: knobs + others - (asked.length - askedValues),
+    asked: askedValues,
     missing,
     triggers: fields(['trigger_scope', 'trigger_property', 'once']),
     knobs: fields(['knob']),
     agents: fields(['agent']),
   };
+}
+
+/** The item filled into one place of a group, when it has one. */
+function filledItem(
+  draft: ScheduleDraft,
+  reference: TemplateReference
+): string | undefined {
+  return (
+    match(reference.at)
+      .with({ part: 'knob' }, (at) => {
+        const knob = knobAt(draft, at);
+        return knob?.type === 'entity' ? knob.value?.id : undefined;
+      })
+      .with({ part: 'trigger_scope' }, (at) => {
+        const trigger = draftTrigger(draft, at);
+        return trigger?.kind === 'event' ? trigger.ids?.[0] : undefined;
+      })
+      // A mention typed in its place names no item this can follow.
+      .otherwise(() => undefined)
+  );
+}
+
+/** `draft` with `item` filled into one place of a group. */
+function withItemAt(
+  draft: ScheduleDraft,
+  reference: TemplateReference,
+  item: string,
+  kind: ItemKind
+): ScheduleDraft {
+  return match(reference.at)
+    .with({ part: 'knob' }, (at) => {
+      const step = codeSteps(draftSteps(draft)).find(
+        (candidate) => candidate.output === at.step
+      );
+      const knob = step?.knobs.find((candidate) => candidate.name === at.knob);
+      const type =
+        knob?.type === 'entity'
+          ? knob.entity_types.find((option) => knobItemKind(option) === kind)
+          : undefined;
+      if (!step || !type) return draft;
+      return {
+        ...draft,
+        steps: draft.steps?.map((candidate) =>
+          candidate === step
+            ? {
+                ...step,
+                knobs: withKnobValue(step.knobs, at.knob, { type, id: item }),
+              }
+            : candidate
+        ),
+      };
+    })
+    .with({ part: 'trigger_scope' }, (at) => {
+      const trigger = draftTrigger(draft, at);
+      if (trigger?.kind !== 'event') return draft;
+      return {
+        ...draft,
+        triggers: draft.triggers?.map((candidate) =>
+          candidate === trigger ? { ...trigger, ids: [item] } : candidate
+        ),
+      };
+    })
+    .with({ part: 'mention' }, (at) => {
+      const mention = `<m-document-mention>${JSON.stringify({
+        documentId: item,
+        documentName: '',
+        blockName: mentionBlockName(kind),
+      })}</m-document-mention>`;
+      // Matched by its id: the editor may write the tag back differently.
+      const fill = (text: string) =>
+        text.replace(MENTION_PATTERN, (tag, tagKind: string, json: string) => {
+          const parsed = parseMention(tagKind, json);
+          return parsed?.kind === 'item' &&
+            parsed.blockName === MISSING_MENTION_BLOCK &&
+            parsed.id === at.id
+            ? mention
+            : tag;
+        });
+      return {
+        ...draft,
+        prompt: fill(draft.prompt),
+        steps: draft.steps?.map((step) =>
+          step.kind === 'agent'
+            ? { ...step, instructions: fill(step.instructions) }
+            : step
+        ),
+      };
+    })
+    .otherwise(() => draft);
+}
+
+/** The kind of item a group's places take, from one of them. */
+function groupKind(draft: ScheduleDraft, reference: TemplateReference) {
+  return match(reference.at)
+    .with({ part: 'knob' }, (at) => {
+      const knob = knobAt(draft, at);
+      return knob?.type === 'entity' && knob.value
+        ? knobItemKind(knob.value.type)
+        : undefined;
+    })
+    .with({ part: 'trigger_scope' }, (at) => {
+      const trigger = draftTrigger(draft, at);
+      return trigger?.kind === 'event'
+        ? eventItemKind(trigger.events[0])
+        : undefined;
+    })
+    .otherwise(() => undefined);
+}
+
+/**
+ * An edit to a template draft, with each item the viewer just picked in one
+ * place filled into every other place the same author item was, still empty:
+ * one item is one value to pick.
+ */
+export function withPickedItemsShared(
+  before: ScheduleDraft,
+  after: ScheduleDraft,
+  now: Date
+): ScheduleDraft {
+  const template = after.template;
+  if (!template) return after;
+  let next = after;
+  const grouped = template.references.filter(
+    (reference) => reference.state === 'needs_pick' && reference.group
+  );
+  for (const source of grouped) {
+    // Picked by this edit: missing before, filled now.
+    const wasMissing = missingFields(before, source, now).length > 0;
+    const item = filledItem(next, source);
+    if (!wasMissing || !item) continue;
+    const kind = groupKind(next, source);
+    if (!kind) continue;
+    for (const place of grouped) {
+      if (place === source || place.group !== source.group) continue;
+      if (!missingFields(next, place, now).length) continue;
+      next = withItemAt(next, place, item, kind);
+    }
+  }
+  return next;
 }
 
 /** Something opening a template waits for: unanswered, failed, or its answer. */
