@@ -52,6 +52,9 @@ fn stream_pending_scheduled_messages(
             AND esm.sent = FALSE
             AND em.is_sent = FALSE
             AND esm.delivery_status <> 'failed'
+            AND (esm.delivery_status <> 'unconfirmed' OR esm.delivery_provider_id IS NOT NULL
+                 OR esm.delivery_started_at IS NULL
+                 OR esm.delivery_started_at > NOW() - make_interval(secs => $2))
             AND (CASE WHEN esm.processing THEN
                 COALESCE(esm.delivery_lease_expires_at, esm.updated_at + make_interval(secs => $1)) <= NOW()
                 ELSE esm.delivery_lease_expires_at IS NULL OR esm.delivery_lease_expires_at <= NOW() END)
@@ -72,6 +75,7 @@ fn stream_pending_scheduled_messages(
            )
         "#,
         f64::from(email::domain::scheduled_delivery::DELIVERY_LEASE_SECONDS),
+        f64::from(email::domain::scheduled_delivery::RECONCILIATION_WINDOW_SECONDS),
     )
     .fetch(pool)
     .map_err(anyhow::Error::from)

@@ -397,3 +397,47 @@ async fn scanner_recovers_deferred_deletions_after_delivery_or_cancellation(
     );
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "test/fixtures", scripts("fetch_pending_scheduled_messages"))
+)]
+async fn scanner_stops_looking_up_an_unconfirmed_send_a_day_after_its_submission(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    let message = Uuid::parse_str("00000000-0000-0000-0000-00000000f501")?;
+    let pending = async |pool: &Pool<Postgres>| -> Result<bool> {
+        Ok(fetch_pending_scheduled_messages(pool)
+            .await?
+            .iter()
+            .any(|row| row.message_id == message))
+    };
+    for (status, submitted_hours_ago, recorded, expected) in [
+        ("unconfirmed", 23, false, true),
+        ("unconfirmed", 25, false, false),
+        ("unconfirmed", 25, true, true),
+        ("ready", 25, false, true),
+    ] {
+        sqlx::query!(
+            "UPDATE email_scheduled_messages SET processing=true, delivery_status=$2,
+             delivery_claim_id=gen_random_uuid(),
+             delivery_started_at=NOW()-make_interval(hours => $3),
+             delivery_lease_expires_at=NOW()-INTERVAL '1 second',
+             delivery_provider_id=CASE WHEN $4 THEN 'gmail-1' END,
+             delivery_provider_thread_id=CASE WHEN $4 THEN 'thread-1' END
+             WHERE message_id=$1",
+            message,
+            status,
+            submitted_hours_ago,
+            recorded,
+        )
+        .execute(&pool)
+        .await?;
+        assert_eq!(
+            pending(&pool).await?,
+            expected,
+            "{status} submitted {submitted_hours_ago} h ago, answer recorded: {recorded}"
+        );
+    }
+    Ok(())
+}

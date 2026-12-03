@@ -13,7 +13,7 @@ use crate::api::search::email_operators::{
 };
 use crate::api::search::search_operators::{
     SearchOperators, TagFilter, TypedConditions, apply_names, apply_search_operators,
-    reaches_beyond_email,
+    own_organizer_calendars, reaches_beyond_email,
 };
 use crate::api::search::simple::{simple_channel, simple_chat};
 use crate::api::{
@@ -945,6 +945,7 @@ async fn search_unified_sources(
         user_id.as_ref(),
     );
     property_filter_args.extend(named_property_filters);
+    let organizer_calendars = own_organizer_calendars(&typed, &named, &search_filters);
     // A tag filter keeps only the tag-indexed sources; channels and CRM drop
     // out below (see should_include_channels), so response pages contain only
     // rows the filter was actually applied to.
@@ -976,6 +977,7 @@ async fn search_unified_sources(
     let call_filters = search_filters.call_filters;
     let calendar_event_filters = ScopedCalendarEventFilters {
         filters: search_filters.calendar_event_filters,
+        organizer_calendars,
         scope: calendar_event_scope,
     };
 

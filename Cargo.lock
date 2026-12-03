@@ -6904,6 +6904,7 @@ dependencies = [
  "aws_lambda_events",
  "chat",
  "chrono",
+ "crm",
  "documents",
  "futures",
  "lambda_runtime",

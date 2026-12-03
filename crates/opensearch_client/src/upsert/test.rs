@@ -474,8 +474,8 @@ fn refusals_are_read_from_the_bodies_other_requests_fail_with() {
 }
 
 #[test]
-fn an_event_s_organizer_is_indexed_lowercased() {
-    let event = |organizer_email: Option<&str>| UpsertCalendarEventArgs {
+fn an_event_s_organizer_and_creator_are_indexed_lowercased() {
+    let event = |address: Option<&str>| UpsertCalendarEventArgs {
         event_id: "event-1".to_string(),
         title: "Review".to_string(),
         source_names: Vec::new(),
@@ -488,7 +488,8 @@ fn an_event_s_organizer_is_indexed_lowercased() {
         ends_at_millis: None,
         start_date: None,
         end_date: None,
-        organizer_email: organizer_email.map(str::to_string),
+        organizer_email: address.map(str::to_string),
+        creator_email: address.map(str::to_string),
         attendee_emails: Vec::new(),
         created_at_millis: EpochMillis::new(10).unwrap(),
         updated_at_millis: EpochMillis::new(20).unwrap(),
@@ -497,6 +498,8 @@ fn an_event_s_organizer_is_indexed_lowercased() {
 
     let indexed = serde_json::to_value(event(Some("Ana@Example.com"))).unwrap();
     assert_eq!(indexed["organizer_email"], "ana@example.com");
+    assert_eq!(indexed["creator_email"], "ana@example.com");
     let indexed = serde_json::to_value(event(None)).unwrap();
     assert!(indexed.get("organizer_email").is_none(), "{indexed}");
+    assert!(indexed.get("creator_email").is_none(), "{indexed}");
 }

@@ -3,6 +3,7 @@ import { findContactMentionRecord } from '@app/features/crm/record-adapter';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { useNativeSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
@@ -109,8 +110,10 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
           isSelectedAsNode() && 'bg-active'
         )}
         {...navHandlers}
-        onMouseEnter={() => setPopupOpen(true)}
-        onMouseLeave={() => setPopupOpen(false)}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== 'touch') setPopupOpen(true);
+        }}
+        onPointerLeave={() => setPopupOpen(false)}
       >
         <span
           data-contact-id={props.contactId}
@@ -134,9 +137,10 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
         <MentionTooltip show={isSelectedAsNode()} text="Open" />
       </span>
 
-      <Show when={popupOpen()}>
+      <Show when={popupOpen() && !isTouchDevice()}>
         <Portal>
           <div
+            data-contact-card
             class="absolute select-none overflow-hidden z-toast-region w-64 border border-edge bg-surface text-ink rounded-lg p-3"
             use:floatWithElement={{ element: () => mentionRef }}
           >
@@ -157,7 +161,11 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
               </div>
             </div>
             <div class="mt-2 text-xs text-ink-muted">
-              Click to view {props.isCompany ? 'company' : 'contact'} details
+              {t(
+                props.isCompany
+                  ? 'crm.mentionCompanyCardHint'
+                  : 'crm.mentionContactCardHint'
+              )}
             </div>
           </div>
         </Portal>

@@ -2469,11 +2469,11 @@
       "CrmEmailSharingChangeReason": {
         "type": "string",
         "description": "Why someone's CRM email sharing rules changed without them.",
-        "enum": ["companies_merged", "contacts_merged"]
+        "enum": ["companies_merged", "contacts_merged", "stopped_by_admin"]
       },
       "CrmEmailSharingChangedMetadata": {
         "type": "object",
-        "description": "Metadata for a notice that the recipient's CRM email sharing rules\nchanged because of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed.",
+        "description": "Metadata for a notice that the recipient's CRM email sharing changed\nbecause of a teammate's action. It names no company, count or\nperson: the recipient may not be able to see them, and their rules show\nwhat changed.",
         "required": ["teamId", "reason"],
         "properties": {
           "reason": {

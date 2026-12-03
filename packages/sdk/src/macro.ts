@@ -128,6 +128,19 @@ export type {
   CrmEmailRuleSet,
 } from './entities/crm-email-privacy/email-rules';
 export {
+  type CrmMailboxRemoval,
+  type CrmMailboxRemovalOutcome,
+  type CrmMailboxRemovalPreview,
+  type CrmSharedMailbox,
+  CrmSharedMailboxNamespace,
+  type CrmTrashCompany,
+  type CrmTrashContact,
+  type CrmTrashEntry,
+  CrmTrashNamespace,
+  CrmTrashRemoval,
+  type CrmTrashRestoreOutcome,
+} from './entities/crm-mailbox-removal/mailbox-removal';
+export {
   type CrmCompanyMerge,
   type CrmCompanyMergeCommit,
   type CrmContactMerge,

@@ -17,10 +17,14 @@ export function createThreadReadAdapter(
   EmailThreadCommands,
   | 'markThreadUnread'
   | 'markThreadRead'
+  | 'markArrivalSeen'
   | 'isThreadMarkedUnread'
   | 'isThreadMarkedRead'
 > {
   const markSeenMutation = useMarkThreadAsSeenMutation();
+  // Its own instance, as the open-time mark has: the reader's toggles keep
+  // their callbacks and are not refused while an arrival is marked.
+  const arrivalSeenMutation = useMarkThreadAsSeenMutation();
 
   // The source also updates when the current thread's own write changes it.
   const currentThreadId = createMemo(threadId);
@@ -162,9 +166,21 @@ export function createThreadReadAdapter(
     return true;
   };
 
+  const markArrivalSeen = () => {
+    const thread = threadSource();
+    if (!thread?.db_id || !readOnOpen()) return false;
+    if (unreadToggle()?.unread || markUnreadMutation.isPending) return false;
+    arrivalSeenMutation.mutate({
+      threadId: thread.db_id,
+      unread: thread.is_read === false,
+    });
+    return true;
+  };
+
   return {
     markThreadUnread,
     markThreadRead,
+    markArrivalSeen,
     isThreadMarkedUnread: threadMarkedUnread,
     isThreadMarkedRead: threadMarkedRead,
   };

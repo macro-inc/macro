@@ -213,6 +213,8 @@ let
       pkgs.coreutils
       pkgs.curl
       pkgs.diffutils
+      # Summing gost's byte counters for the usage reports.
+      pkgs.gawk
       pkgs.gnused
       pkgs.gost
       pkgs.jq

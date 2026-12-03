@@ -1,16 +1,18 @@
 use item_filters::CallStatus;
 use models_search::MatchType;
 use models_search::unified::SearchEntityFilters;
+use opensearch_client::search::calendar_events::OrganizerCalendars;
 use system_properties::{PriorityOption, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 use super::{
     Kinds, MAX_CHANNEL_NAMES, MAX_PERSON_NAMES, Name, SearchOperators, TagFilter, TypedConditions,
-    apply_names, apply_search_operators, reaches_beyond_email, read_search_operators,
+    apply_names, apply_search_operators, own_organizer_calendars, reaches_beyond_email,
+    read_search_operators,
 };
 use crate::api::search::simple::SearchError;
 use crate::api::search::terms::split_search_terms;
-use crate::domain::operator_names::{NamedIds, TypedNames};
+use crate::domain::operator_names::{NamedIds, OwnOrganizers, TypedNames};
 
 const VIEWER: &str = "macro|viewer@example.com";
 
@@ -1085,8 +1087,21 @@ fn from_and_author_beside_a_calendar_type_name_its_organizer() {
     }
 }
 
+const TEAM_CALENDAR: &str = "team123@group.calendar.example.com";
+
+/// The viewer's organizers: `addresses` and a group calendar they write.
+fn own_organizers(addresses: &[&str]) -> NamedIds {
+    NamedIds::default().with_own_organizers(OwnOrganizers {
+        addresses: addresses
+            .iter()
+            .map(|address| address.to_string())
+            .collect(),
+        group_calendars: vec![TEAM_CALENDAR.to_string()],
+    })
+}
+
 #[test]
-fn me_as_an_organizer_is_every_address_of_the_callers_own_inboxes() {
+fn me_as_an_organizer_is_each_own_inbox_and_what_the_caller_made_on_its_group_calendars() {
     for query in [
         "type:meeting from:me",
         "author:me type:event",
@@ -1097,20 +1112,71 @@ fn me_as_an_organizer_is_every_address_of_the_callers_own_inboxes() {
             filters.calendar_event_filters.organizers.is_empty(),
             "{query}: known once the caller's inboxes are read"
         );
-        assert!(read.names_reaching(&filters).own_addresses, "{query}");
+        assert!(read.names_reaching(&filters).own_organizers, "{query}");
 
-        let own = NamedIds::default().with_own_addresses(vec![
-            "viewer@example.com".to_string(),
-            "viewer@outlook.example".to_string(),
-        ]);
+        let own = own_organizers(&["viewer@example.com", "viewer@outlook.example"]);
         apply_names(&read, &own, &mut filters, TagFilter::default(), VIEWER);
         assert_eq!(kinds(&filters), ["calendar"], "{query}");
         assert_eq!(
             filters.calendar_event_filters.organizers,
             ["viewer@example.com", "viewer@outlook.example"],
-            "{query}"
+            "{query}: a group calendar names nobody on its own"
+        );
+        assert_eq!(
+            own_organizer_calendars(&read, &own, &filters),
+            OrganizerCalendars {
+                calendars: vec![TEAM_CALENDAR.to_string()],
+                creators: vec![
+                    "viewer@example.com".to_string(),
+                    "viewer@outlook.example".to_string()
+                ],
+            },
+            "{query}: only the events the caller made there"
         );
     }
+}
+
+#[test]
+fn group_calendars_count_only_while_every_organizer_operator_names_me() {
+    let own = own_organizers(&["viewer@example.com"]);
+    let calendars = |query: &str| {
+        let (mut filters, read, _) = apply(query);
+        apply_names(&read, &own, &mut filters, TagFilter::default(), VIEWER);
+        own_organizer_calendars(&read, &own, &filters)
+    };
+
+    assert_eq!(
+        calendars("type:calendar from:me OR from:ana@example.com").calendars,
+        [TEAM_CALENDAR],
+        "me among the alternatives"
+    );
+    assert_eq!(
+        calendars("type:calendar from:me author:me").calendars,
+        [TEAM_CALENDAR]
+    );
+    assert_eq!(
+        calendars("type:calendar from:me author:Viewer@Example.com"),
+        OrganizerCalendars::default(),
+        "a typed address stands for itself alone"
+    );
+    assert_eq!(
+        calendars("type:calendar from:ana@example.com"),
+        OrganizerCalendars::default()
+    );
+    assert_eq!(
+        calendars("type:task assignee:me launch"),
+        OrganizerCalendars::default(),
+        "no organizer named"
+    );
+
+    let (mut filters, read, _) = apply("from:me launch");
+    apply_names(&read, &own, &mut filters, TagFilter::default(), VIEWER);
+    filters.should_include_calendar_events = false;
+    assert_eq!(
+        own_organizer_calendars(&read, &own, &filters),
+        OrganizerCalendars::default(),
+        "events no longer searched"
+    );
 }
 
 #[test]
@@ -1127,19 +1193,19 @@ fn me_with_no_inbox_of_their_own_organized_no_event() {
 }
 
 #[test]
-fn own_addresses_are_read_only_for_an_organizer_me_on_events_still_searched() {
+fn own_organizers_are_read_only_for_an_organizer_me_on_events_still_searched() {
     let (_, read, _) = apply("type:calendar from:ana@example.com");
-    assert!(!read.names().own_addresses);
+    assert!(!read.names().own_organizers);
     let (filters, read, _) = apply("type:calendar from:ana@example.com");
-    assert!(!read.names_reaching(&filters).own_addresses);
+    assert!(!read.names_reaching(&filters).own_organizers);
 
     let (mut filters, read, _) = apply("from:me launch");
-    assert!(read.names_reaching(&filters).own_addresses);
+    assert!(read.names_reaching(&filters).own_organizers);
     filters.should_include_calendar_events = false;
-    assert!(!read.names_reaching(&filters).own_addresses);
+    assert!(!read.names_reaching(&filters).own_organizers);
 
     let (filters, read, _) = apply("assignee:me type:task launch");
-    assert!(!read.names_reaching(&filters).own_addresses);
+    assert!(!read.names_reaching(&filters).own_organizers);
 }
 
 #[test]
@@ -1170,7 +1236,7 @@ fn an_organizer_by_name_is_the_people_it_names() {
 
 #[test]
 fn organizers_joined_by_or_are_any_of_them_and_repeated_must_each_hold() {
-    let own = NamedIds::default().with_own_addresses(vec!["viewer@example.com".to_string()]);
+    let own = own_organizers(&["viewer@example.com"]);
 
     let (mut filters, read, _) = apply("type:calendar from:me OR from:ana@example.com");
     apply_names(&read, &own, &mut filters, TagFilter::default(), VIEWER);
@@ -1192,6 +1258,30 @@ fn organizers_joined_by_or_are_any_of_them_and_repeated_must_each_hold() {
 }
 
 #[test]
+fn me_or_a_person_by_name_is_everything_me_finds_and_their_events() {
+    let named = own_organizers(&["viewer@example.com"]).with_people(vec![(
+        "ana".to_string(),
+        vec!["macro|ana@example.com".to_string()],
+    )]);
+
+    let (mut filters, read, _) = apply("type:calendar from:me OR from:ana");
+    apply_names(&read, &named, &mut filters, TagFilter::default(), VIEWER);
+
+    assert_eq!(
+        filters.calendar_event_filters.organizers,
+        ["viewer@example.com", "ana@example.com"]
+    );
+    assert_eq!(
+        own_organizer_calendars(&read, &named, &filters),
+        OrganizerCalendars {
+            calendars: vec![TEAM_CALENDAR.to_string()],
+            creators: vec!["viewer@example.com".to_string()],
+        },
+        "what the caller made on their group calendars still counts beside Ana"
+    );
+}
+
+#[test]
 fn an_organizer_the_request_leaves_out_matches_no_event() {
     let mut filters = every_kind();
     filters.calendar_event_filters.organizers = vec!["bo@example.com".to_string()];
@@ -1205,7 +1295,7 @@ fn author_beside_tasks_and_events_names_the_creator_and_the_organizer() {
     assert_eq!(kinds(&filters), ["documents", "calendar"]);
     assert_eq!(filters.document_filters.sub_types, ["task"]);
     assert_eq!(filters.document_filters.owners, [VIEWER]);
-    assert!(read.names_reaching(&filters).own_addresses);
+    assert!(read.names_reaching(&filters).own_organizers);
 }
 
 #[test]

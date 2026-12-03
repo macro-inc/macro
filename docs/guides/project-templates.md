@@ -11,7 +11,7 @@ template fills a fresh draft while retaining its launch context. Replacing edite
 fields requires confirmation. New template and Edit open an independent authoring
 session; cancelling leaves the project draft unchanged. Template ownership is
 personal or team-owned and does not determine sharing of created projects.
-Both template editors use a neutral layout-icon tile and a wide name input with matched placeholder sizing, a 120-character limit, and a persistent underline. Team sharing remains separate from created-project sharing. Dirty Close, Cancel, Escape, and outside interaction ask before discarding; pristine editors close directly. Delete template sits with the header actions, as text on desktop and a trash button on phones. Cancel/Save remain together in the footer. Cached choices disappear immediately on deletion and are restored on failure.
+Both template editors use a bare neutral layout icon and a wide name input with matched placeholder sizing, a 120-character limit, and a persistent neutral underline that accents on focus. Sharing stays in the footer only; stored template ownership remains separate from created-project sharing. Dirty Close, Cancel, Escape, and outside interaction ask before discarding; pristine editors close directly. Delete template sits with the header actions, as text on desktop and a trash button on phones. Cancel/Save remain together in the footer. Cached choices disappear immediately on deletion and are restored on failure.
 
 Templates hold a default name, Markdown description, selected properties and
 optional values, sharing, and up to 100 ordered starter tasks. Each starter holds
