@@ -892,7 +892,7 @@ export const getBulkEntityPropertiesResponse = zod.record(
                           .boolean()
                           .optional()
                           .describe(
-                            "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
+                            "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
                           ),
                         type: zod.enum(['Date']),
                         value: zod.iso
@@ -1247,7 +1247,7 @@ export const getEntityPropertiesResponse = zod
                         .boolean()
                         .optional()
                         .describe(
-                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day: at 00:00 UTC it is that date, and any other instant is the day it falls on in the viewer's time zone."
+                          "True when the date is an exact instant, its time of day set. False or absent, the value is a whole day, shown as the day its instant falls on in the viewer's time zone."
                         ),
                       type: zod.enum(['Date']),
                       value: zod.iso
@@ -1481,7 +1481,7 @@ export const setEntityPropertyBody = zod
                 value: zod.iso.datetime({}),
               })
               .describe(
-                'Date value. `has_time: true` makes it an exact instant. Without it the\nvalue is a whole day: send that date at 00:00 UTC, such as\n`2026-12-05T00:00:00Z` for December 5.'
+                "Date value. `has_time: true` makes it an exact instant; `false` or no\nflag makes it a whole day, shown as the day its instant falls on in the\nviewer's time zone."
               ),
             zod
               .object({

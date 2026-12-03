@@ -501,3 +501,59 @@ async fn the_rollout_is_asked_only_where_it_moves_the_firing() {
         assert_eq!(rollout.0.load(Ordering::SeqCst) > 0, asked, "{zone:?}");
     }
 }
+
+#[tokio::test]
+async fn a_retry_keeps_the_planned_moment_when_the_rollout_answer_changes() {
+    use crate::domain::models::ScheduledDate;
+    use properties::domain::ports::{WholeDayDatesOff, WholeDayDatesOn};
+    use std::sync::Arc;
+
+    let due = TaskDate::new(at("2026-11-24T00:00:00Z"), false);
+    let set_at = at("2026-11-20T00:00:00Z");
+    let planned = at("2026-11-24T17:00:00Z");
+    let mut fixture = fixture(Some("America/Los_Angeles"));
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOn));
+    fixture.tasks.set(
+        TASK,
+        CurrentTask {
+            owner: owner(),
+            trashed: false,
+            status: Some(StatusOption::IN_PROGRESS_UUID),
+            date: Some(due),
+        },
+    );
+    DateSchedule::new(fixture.repo.clone(), Default::default())
+        .apply(
+            DateChange::Set(ScheduledDate {
+                task_id: TASK,
+                kind: TaskDateKind::Due,
+                date: due,
+                set_at,
+            }),
+            set_at,
+        )
+        .await
+        .unwrap();
+    fixture.sweep.round(due.wake_at()).await.unwrap();
+
+    fixture.handler.fail(true);
+    fixture.sweep.round(planned).await.unwrap();
+    assert!(fixture.handler.fired().is_empty());
+
+    // The retry reads the rollout as off, which alone would fire it on 23
+    // November under another id.
+    fixture.handler.fail(false);
+    fixture.sweep = fixture
+        .sweep
+        .with_whole_day_dates(Arc::new(WholeDayDatesOff));
+    fixture
+        .sweep
+        .round(planned + RETRY_AFTER + Duration::seconds(1))
+        .await
+        .unwrap();
+    let fired = fixture.handler.fired();
+    assert_eq!(fired.len(), 1);
+    assert_eq!(fired[0].fire_at, planned);
+}

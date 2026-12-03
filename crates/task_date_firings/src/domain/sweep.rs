@@ -230,18 +230,29 @@ where
             return Ok(FiringOutcome::Corrected);
         }
 
+        let before = Duration::minutes(i64::from(firing.minutes_before));
         let (zone, calendar_days) = match &task.owner {
             Owner::User(owner) if !date.has_time() => {
                 let zone = self.zones.zone(owner).await;
+                let planned = |calendar_days| date.fires_at(zone, calendar_days) - before;
                 // Only owners west of UTC see a stored day as the day before,
-                // so only they need the rollout asked.
-                let differs = date.fires_at(zone, true) != date.fires_at(zone, false);
-                (zone, differs && self.whole_days.enabled_for(owner).await)
+                // so only they need the rollout asked. A row already planned
+                // for one of the two moments keeps it, so a retry fires with
+                // the same id whatever the rollout answers by then.
+                let calendar_days = if planned(true) == planned(false) {
+                    false
+                } else if firing.wake_at == planned(true) {
+                    true
+                } else if firing.wake_at == planned(false) {
+                    false
+                } else {
+                    self.whole_days.enabled_for(owner).await
+                };
+                (zone, calendar_days)
             }
             _ => (None, false),
         };
-        let fire_at = date.fires_at(zone, calendar_days)
-            - Duration::minutes(i64::from(firing.minutes_before));
+        let fire_at = date.fires_at(zone, calendar_days) - before;
         let span = tracing::Span::current();
         span.record("task_date.fire_at", tracing::field::display(fire_at));
         if fire_at > now {

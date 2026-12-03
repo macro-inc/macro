@@ -7,9 +7,9 @@
 import type { SetPropertyValueOneOfThreeType } from './setPropertyValueOneOfThreeType';
 
 /**
- * Date value. `has_time: true` makes it an exact instant. Without it the
-value is a whole day: send that date at 00:00 UTC, such as
-`2026-12-05T00:00:00Z` for December 5.
+ * Date value. `has_time: true` makes it an exact instant; `false` or no
+flag makes it a whole day, shown as the day its instant falls on in the
+viewer's time zone.
  */
 export type SetPropertyValueOneOfThree = {
   has_time?: boolean;
