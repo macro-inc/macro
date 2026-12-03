@@ -108,22 +108,15 @@ const EmptyViewsHint = (props: { children: JSX.Element }) => (
 
 /**
  * Saved-views dropdown for the Customers view: personal and team-shared
- * snapshots of the full view state (filters, search, grouping, sort,
- * list/board mode, stage/owner sub-filters, tab), plus share links that
- * encode the same state into the URL (see `queries/saved-view-codec.ts`).
+ * snapshots of the full view state (filters, search, sort, tab), plus share
+ * links that encode the same state into the URL (see
+ * `queries/saved-view-codec.ts`).
  */
 export function CompanyViewsMenu(
   props: { hideLabel?: boolean; grouped?: boolean } = {}
 ) {
   const copyShareLink = useCrmContext().copyViewLink;
-  const {
-    soup,
-    queryFilters,
-    searchText,
-    stageFilter,
-    ownerFilter,
-    activeTab,
-  } = useCrmWorkspace();
+  const { soup, queryFilters, searchText, activeTab } = useCrmWorkspace();
   const personal = usePersonalCrmViews();
   const team = useTeamCrmViews();
   const { canEditCrm } = useCrmPermissions();
@@ -145,10 +138,7 @@ export function CompanyViewsMenu(
       or: [...soup.predicates.orIds()],
     },
     searchText: searchText(),
-    groupBy: soup.grouping.activeGroupId() ?? null,
     sort: soup.sort.active().map((s) => s.id),
-    stageFilter: [...stageFilter()],
-    ownerFilter: [...ownerFilter()],
     activeTab: activeTab(),
   });
 

@@ -1,4 +1,3 @@
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { defineQueryFilters } from '../next-soup/filters/filter-store';
 import type { ViewTabConfig } from '../next-soup/sidebar/soup-filter-presets';
 export const CRM_TAB_PRESETS: ViewTabConfig = {
@@ -10,7 +9,6 @@ export const CRM_TAB_PRESETS: ViewTabConfig = {
         { skipTargets: ['ccf'] }
       ),
       clientFilters: { and: ['crm-company-active'] },
-      groupBy: `property:${SYSTEM_PROPERTY_IDS.STAGE}`,
     }),
     // Admin/owner only — the BE rejects `hidden: true` requests from
     // non-admins with 403. Returning `undefined` hides the tab for
@@ -23,7 +21,6 @@ export const CRM_TAB_PRESETS: ViewTabConfig = {
           { skipTargets: ['ccf'] }
         ),
         clientFilters: { and: ['crm-company-hidden'] },
-        groupBy: `property:${SYSTEM_PROPERTY_IDS.STAGE}`,
       };
     },
     people: () => ({
