@@ -51,7 +51,7 @@ macro_event_broker_core = {workspace = true, default-features = false, optional 
 messages_core = {workspace = true, default-features = false}
 messages_outbound = {workspace = true, default-features = false}
 notification_core = {workspace = true, default-features = false, optional = true}
-notification_outbound = {workspace = true, default-features = true, optional = true}
+notification_outbound = {workspace = true, default-features = true, optional = true, features = ["default"]}
 properties_core = {workspace = true, default-features = false}
 properties_outbound = {workspace = true, default-features = false}
 saved_views_outbound = {workspace = true, default-features = false, optional = true}

@@ -18,7 +18,7 @@ path = "src/doppler_config.rs"
 
 [features]
 dynamodb_client_test = []
-local_auth = []
+local_auth = ["macro_authorization_inbound/local_auth"]
 tree_trace = []
 
 [dependencies]

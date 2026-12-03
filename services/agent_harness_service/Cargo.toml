@@ -202,7 +202,7 @@ ai_billing_outbound = {workspace = true, features = ["pg-admission"], default-fe
 agent_api_keys_core = {workspace = true, default-features = false}
 agent_api_keys_outbound = {workspace = true, default-features = false}
 calendar_events_core = {workspace = true, features = ["postgres"], default-features = false}
-calendar_events_inbound = {workspace = true, default-features = false}
+calendar_events_inbound = {workspace = true, default-features = false, features = ["postgres"]}
 calendar_events_outbound = {workspace = true, features = ["postgres"], default-features = false}
 ai_usage_core = {workspace = true, default-features = false}
 ai_usage_inbound = {workspace = true, default-features = false}
@@ -226,7 +226,7 @@ crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup"]
 database_sql_runner_core = {workspace = true, features = ["ai_tools"], default-features = false}
 database_sql_runner_inbound = {workspace = true, features = ["ai_tools"], default-features = false}
 email_core = {workspace = true, features = ["attachment", "gmail_senders", "sqs"], default-features = false}
-email_inbound = {workspace = true, default-features = false}
+email_inbound = {workspace = true, default-features = false, features = ["attachment", "gmail_senders", "sqs"]}
 email_outbound = {workspace = true, features = ["attachment", "gmail_senders", "gmail_token", "sqs"], default-features = false}
 entity_access_core = {workspace = true,  default-features = true}
 entity_access_inbound = {workspace = true,  default-features = true}
@@ -369,5 +369,5 @@ wiremock = { workspace = true }
 [features]
 brain-bench = []
 local = []
-local_auth = []
+local_auth = ["macro_authorization_inbound/local_auth"]
 local_queue = []

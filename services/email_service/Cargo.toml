@@ -90,7 +90,7 @@ default = [
   "sfs_delete",
 ]
 gmail_webhook_auth = []
-local_auth = []
+local_auth = ["macro_authorization_inbound/local_auth"]
 local_queue = []
 sfs_map = []
 sfs_delete = []

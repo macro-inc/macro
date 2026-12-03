@@ -26,7 +26,7 @@ name = "connection_gateway_openapi"
 path = "src/openapi.rs"
 
 [features]
-local_auth = []
+local_auth = ["macro_authorization_inbound/local_auth"]
 
 [dependencies]
 anyhow = { workspace = true }
