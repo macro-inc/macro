@@ -924,7 +924,7 @@ test('a server without the address list keeps addresses and company read-only', 
   await expect(page.getByText(/^person1@/).first()).toBeVisible();
   await expect(
     page.getByRole('button', {
-      name: /^Email|Add email|Change contact company|Remove company/,
+      name: /^Email:|Add email|Change contact company|Remove company/,
     })
   ).toHaveCount(0);
   await page.getByRole('button', { name: 'Show details', exact: true }).click();
@@ -947,6 +947,6 @@ test('a server without the address list keeps addresses and company read-only', 
   ).toBe('first@example.org');
   await expect(page.getByText('first@example.org').first()).toBeVisible();
   await expect(
-    page.getByRole('button', { name: /^Email|Add email/ })
+    page.getByRole('button', { name: /^Email:|Add email/ })
   ).toHaveCount(0);
 });

@@ -1,6 +1,6 @@
 #[allow(unused_imports)]
 use super::*;
-use crate::user::get_user_name::get_user_names_with_email;
+use crate::user::get_user_name::{get_user_names, get_user_names_with_email};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserId;
 use non_empty::NonEmpty;
@@ -261,6 +261,32 @@ async fn address_book_names_are_read_through_the_viewers_mailboxes(
             "contacts are probed by mailbox and address ({plan_cache_mode}):\n{plan_text}"
         );
     }
+
+    Ok(())
+}
+
+#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+async fn test_get_user_names_includes_accounts_without_a_name(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    // `contact@example.com` has an account but never set a name or picture.
+    let mut names = get_user_names(
+        &pool,
+        &vec![
+            "macro|user_profile_1@macro.com".to_string(),
+            "macro|contact@example.com".to_string(),
+            "macro|nobody@example.com".to_string(),
+        ],
+    )
+    .await?;
+    names.sort_by(|a, b| a.id.cmp(&b.id));
+
+    assert_eq!(names.len(), 2);
+    assert_eq!(names[0].id, "macro|contact@example.com");
+    assert_eq!(names[0].first_name, None);
+    assert_eq!(names[0].last_name, None);
+    assert_eq!(names[1].id, "macro|user_profile_1@macro.com");
+    assert_eq!(names[1].first_name, Some("JohnMacroContact".to_string()));
 
     Ok(())
 }

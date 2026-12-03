@@ -492,6 +492,9 @@ mod authenticated_join_routes {
                         token: "test-token".to_string(),
                         room_name: call_id.to_string(),
                         server_url: "wss://example.com".to_string(),
+                        recording_enabled: true,
+                        consent_required: false,
+                        can_stop_recording: false,
                     })
                 })
             });
@@ -546,6 +549,9 @@ mod authenticated_join_routes {
                                     token: "test-token".to_string(),
                                     room_name: call_id.to_string(),
                                     server_url: "wss://example.com".to_string(),
+                                    recording_enabled: true,
+                                    consent_required: false,
+                                    can_stop_recording: false,
                                 })
                             })
                         });
@@ -912,6 +918,8 @@ mod call_record_urls {
             status: None,
             user_access_level: None,
             viewer_has_declined: false,
+            recording_enabled: true,
+            recording_stopped_at: None,
             participants: Vec::new(),
             guests: Vec::new(),
             transcript: Vec::new(),
@@ -1011,5 +1019,191 @@ mod meeting_links {
     #[tokio::test]
     async fn a_person_passes_the_guard() {
         assert_ne!(mint_link("member", false).await, StatusCode::FORBIDDEN);
+    }
+}
+
+mod recording_settings {
+    use super::authenticated_join_routes::router;
+    use crate::domain::models::CallRecordingSettings;
+    use crate::domain::ports::MockCallService;
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+
+    const OFF: CallRecordingSettings = CallRecordingSettings {
+        recording_enabled: false,
+        require_consent: true,
+    };
+
+    fn put(bearer: &str, code_execution: bool) -> Request<Body> {
+        let mut request = Request::put("/settings")
+            .header("authorization", format!("Bearer {bearer}"))
+            .header("content-type", "application/json");
+        if code_execution {
+            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+        }
+        request
+            .body(Body::from(
+                r#"{"recordingEnabled":false,"requireConsent":true}"#,
+            ))
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_person_saves_and_reads_their_settings() {
+        let mut service = MockCallService::new();
+        service
+            .expect_set_recording_settings()
+            .times(1)
+            .returning(|actor, settings| {
+                assert_eq!(actor.as_ref(), "macro|member@example.com");
+                assert_eq!(settings, OFF);
+                Box::pin(async move { Ok(settings) })
+            });
+        service
+            .expect_get_recording_settings()
+            .times(1)
+            .returning(|_| Box::pin(async { Ok(OFF) }));
+        let router = router(service);
+
+        let saved = router.clone().oneshot(put("member", false)).await.unwrap();
+        assert_eq!(saved.status(), StatusCode::OK);
+
+        let read = router
+            .oneshot(
+                Request::get("/settings")
+                    .header("authorization", "Bearer member")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(read.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(read.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "recordingEnabled": false, "requireConsent": true })
+        );
+    }
+
+    /// Recording settings decide what is captured of other people, so only
+    /// the person changes them.
+    #[tokio::test]
+    async fn a_program_cannot_change_recording_settings() {
+        for (program, bearer, code_execution) in [
+            ("an agent run", "agent-jwt", false),
+            ("an owner-identity routine run", "routine", false),
+            ("the code-mode runtime", "member", true),
+        ] {
+            let mut service = MockCallService::new();
+            service.expect_set_recording_settings().never();
+            let response = router(service)
+                .oneshot(put(bearer, code_execution))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{program}");
+        }
+    }
+}
+
+mod stop_recording {
+    use super::authenticated_join_routes::router;
+    use crate::domain::models::{CallError, CallRecordingStopped};
+    use crate::domain::ports::MockCallService;
+    use axum::{
+        body::Body,
+        http::{Request, StatusCode},
+    };
+    use tower::ServiceExt;
+    use uuid::Uuid;
+
+    const CALL_ID: Uuid = Uuid::from_u128(0x0198a1b2_c3d4_7e5f_8061_728394a5b7aa);
+
+    fn stop(bearer: &str, code_execution: bool) -> Request<Body> {
+        let mut request = Request::post(format!("/record/{CALL_ID}/recording/stop"))
+            .header("authorization", format!("Bearer {bearer}"));
+        if code_execution {
+            request = request.header(macro_authorization::CODE_EXECUTION_HEADER, "1");
+        }
+        request.body(Body::empty()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn the_owner_stops_the_recording() {
+        let stopped_at = chrono::DateTime::parse_from_rfc3339("2026-07-27T18:03:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let mut service = MockCallService::new();
+        service
+            .expect_stop_call_recording()
+            .times(1)
+            .returning(move |actor, call_id| {
+                assert_eq!(actor.as_ref(), "macro|member@example.com");
+                assert_eq!(call_id, CALL_ID);
+                Box::pin(async move {
+                    Ok(CallRecordingStopped {
+                        call_id,
+                        stopped_at,
+                    })
+                })
+            });
+
+        let response = router(service)
+            .oneshot(stop("member", false))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            serde_json::json!({ "callId": CALL_ID, "stoppedAt": "2026-07-27T18:03:00Z" })
+        );
+    }
+
+    #[tokio::test]
+    async fn someone_else_is_refused() {
+        let mut service = MockCallService::new();
+        service
+            .expect_stop_call_recording()
+            .times(1)
+            .returning(|_, _| {
+                Box::pin(async {
+                    Err(CallError::Forbidden(
+                        "Only the call's owner can stop its recording".to_string(),
+                    ))
+                })
+            });
+
+        let response = router(service)
+            .oneshot(stop("member", false))
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    /// Whether a call is captured is its owner's own decision, made in the call.
+    #[tokio::test]
+    async fn a_program_cannot_stop_a_recording() {
+        for (program, bearer, code_execution) in [
+            ("an agent run", "agent-jwt", false),
+            ("an owner-identity routine run", "routine", false),
+            ("the code-mode runtime", "member", true),
+        ] {
+            let mut service = MockCallService::new();
+            service.expect_stop_call_recording().never();
+            let response = router(service)
+                .oneshot(stop(bearer, code_execution))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{program}");
+        }
     }
 }

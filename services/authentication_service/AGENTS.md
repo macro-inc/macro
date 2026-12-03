@@ -36,6 +36,8 @@ key issuance, and account merge/link flows.
   team lifecycle and seats → `crates/teams`; a person's interface language
   (`/user/language`) → `crates/user_language`.
 
+The authenticated GitHub pull-request router exposes `POST /github_pull_requests/merge_options` and `POST /github_pull_requests/auto_merge`, returning the viewer's live GitHub merge options. Immediate merge still accepts `mergeMethod`, now validated against current repository settings. Native stacks require `includeStack`; merge responses distinguish pending, merged, enqueued, and failed. `POST /github_pull_requests/merge_status` reads one accepted UUID with the same linked viewer grant.
+
 ## Recipes
 
 - Add a route: domain crate (if any) → `src/api/<area>.rs` → `src/api.rs`
@@ -351,6 +353,19 @@ inputs cannot select an agent, and ordinary user credentials remain unattributed
   refuses any sign-in whose verified id_token lacks `xms_edov: true` (the
   email's domain verified by Microsoft), so FusionAuth creates or links no
   user on an unverified address.
+- `POST /logout` clears this device's cookies and tries to end every
+  FusionAuth SSO session the user has (`end_sso_sessions`), for a FusionAuth
+  access token only. That step is best-effort: a FusionAuth failure, or the
+  whole step taking over 10 seconds, is logged and the response is still 200, so a 200
+  does not confirm the sessions ended. The native apps sign in through
+  a system browser whose `fusionauth.sso` cookie they cannot clear (on iOS
+  once the sign-in sheet shares Safari's cookies, `ephemeralSession: false`
+  in `native-auth.ts`); without this the next sign-in reuses the old
+  account. It revokes no refresh token: a native sign-in gives the app the
+  same refresh token the system browser got in its cookies, so revoking it
+  would sign the other one out too, and other devices stay signed in.
+  FusionAuth's `/oauth2/logout` called from the server ends nothing: it
+  needs the browser's cookie.
 - A session code (`/session/login/{session_code}`, the native and dev-proxy
   SSO handoff) redeems once: `take_mobile_login_session` reads and deletes it
   in one Redis script, so concurrent redemptions yield one success. A failed

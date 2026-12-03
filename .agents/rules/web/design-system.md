@@ -54,9 +54,10 @@ construction. Browse them at `/app/component/ui` (Foundations → Controls).
   action outside an island (`HeaderActionButton`, `ChatWithAgentButton`) is
   32px, so in a detail header give it `grouped` inside a `HeaderActionGroup`.
   Keep 8px between islands. Filter, sort, group, and download live in the header, never
-  in a second toolbar row; only active filter chips sit below it (and the
-  Search view's ribbon, whose kind tabs and filters write operators into its
-  field). A pane's
+  in a second toolbar row; only active filter chips sit below it (the redesigned Drive
+  view's dedicated filter and Ask AI row, and the Search view's ribbon, whose
+  kind tabs and filters write operators into its field, are the documented
+  exceptions). A pane's
   top-bar `Tabs` take Tab, Shift+Tab and 1–9 through `useViewTabHotkeys`,
   registered beside them on the split's own scope (`splitRootScope`, which an
   inline preview keeps); a sidebar's navigation and the rest of a view never

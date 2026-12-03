@@ -7,7 +7,10 @@ import {
 import { ListColumnHeader } from '@app/components/list/ListColumnHeader';
 import { MultiSelectCheckbox } from '@app/features/entity/components/MultiSelectCheckbox';
 import { registerHomeComposerEnter } from '@app/features/home/home-composer-enter';
-import { useSoupViewHotkeys } from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
+import {
+  createKeyboardReturn,
+  useSoupViewHotkeys,
+} from '@app/features/next-soup/soup-view/use-soup-view-hotkeys';
 import { TaskListContinuationRow } from '@app/features/tasks-view/components/task-list/TaskListContinuationRow';
 import {
   TutorialPillView,
@@ -378,15 +381,20 @@ function PlainPane(props: { scopeId: string }) {
 type SoupHotkeys = Parameters<typeof useSoupViewHotkeys>[0];
 
 /**
- * The tutorial row, pill and sidebar item beside a list that takes Enter from
- * the Soup list keys (CRM Companies, Calls), with a document highlighted.
+ * A list on the Soup list keys (CRM Companies, Calls), with a document
+ * highlighted: its filter bar and selection toolbar beside the rows, a row
+ * with its checkbox and a reminder button, the tutorial row that leads the
+ * rows, and the tutorial pill and sidebar item beside them.
  */
 function SoupPane(props: { scopeId: string }) {
+  const [view, setView] = createSignal<HTMLElement>();
+  const [rows, setRows] = createSignal<HTMLElement>();
   useSoupViewHotkeys({
     scopeId: props.scopeId,
     soup: {
-      navigate: { toFirst: () => undefined },
+      navigate: { toFirst: () => ({ index: 0 }), toLast: () => ({ index: 0 }) },
       focus: {
+        id: () => ITEMS[0],
         row: () => ({ getIsGrouped: () => false, getIsLoadMore: () => false }),
         item: () => ({ type: 'document', id: ITEMS[0] }),
       },
@@ -399,16 +407,46 @@ function SoupPane(props: { scopeId: string }) {
       setOpened(entity.id);
       return true;
     },
+    rows,
+    bringKeyboardIn: createKeyboardReturn(view, rows),
   });
   return (
     <>
-      <TutorialRowView {...tutorialProps} title="Learn how to use Macro Docs" />
+      <div class="flex gap-2">
+        <PaneButton name="Filter" />
+        <PaneButton name="Sort" />
+      </div>
+      <div role="toolbar" aria-label="Selection" class="flex gap-2">
+        <PaneButton name="Actions" />
+        <PaneButton name="Clear" />
+      </div>
       <TutorialPillView {...tutorialProps} title="Learn how to use Macro CRM" />
       <TutorialSidebarItemView
         {...tutorialProps}
         title="Learn how to use Macro Calls"
       />
-      <div role="grid" aria-label="Companies" tabIndex={0} />
+      <div ref={setView} tabIndex={-1} data-testid="soup-view">
+        <div ref={setRows} role="grid" aria-label="Companies" tabIndex={0}>
+          <TutorialRowView
+            {...tutorialProps}
+            title="Learn how to use Macro Docs"
+          />
+          <div class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm">
+            <MultiSelectCheckbox
+              checked={checked().includes(ITEMS[0])}
+              onChecked={(on) => toggleChecked(ITEMS[0], on)}
+            />
+            {ITEMS[0]}
+            <button
+              type="button"
+              data-reminder-action
+              onClick={() => setPressed('Remind me')}
+            >
+              Remind me
+            </button>
+          </div>
+        </div>
+      </div>
     </>
   );
 }

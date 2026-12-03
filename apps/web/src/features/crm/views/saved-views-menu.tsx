@@ -1,11 +1,20 @@
 import { toast } from '@core/component/Toast/Toast';
+import { fireAndForget } from '@core/util/fireAndForget';
 import FloppyDiskIcon from '@icon/system/regular/floppy-disk.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import PushPinIcon from '@icon/system/regular/push-pin.svg';
 import SlidersIcon from '@icon/system/regular/sliders-horizontal.svg';
 import StackIcon from '@icon/system/regular/stack.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { Button, ButtonGroup, cn, Dropdown, Tabs, Tooltip } from '@ui';
+import {
+  Button,
+  ButtonGroup,
+  cn,
+  copyFromMenu,
+  Dropdown,
+  Tabs,
+  Tooltip,
+} from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import { useCrmContext } from '../context/crm-context';
@@ -26,7 +35,7 @@ import {
 
 /**
  * Saved-view row: the name applies the view; trailing hover actions pin it
- * as the default, copy its share link, or delete it. The pin stays visible
+ * as the default, copy its share link (closing the menu), or delete it. The pin stays visible
  * on the current default.
  */
 const SavedViewRow = (props: {
@@ -156,6 +165,14 @@ export function CompanyViewsMenu(
     setOpen(false);
   };
 
+  const copyViewLink = (config: CrmViewConfig) => {
+    fireAndForget(
+      copyFromMenu(() => copyShareLink(config)),
+      'crm-views'
+    );
+    setOpen(false);
+  };
+
   const saveCurrentView = () => {
     const name = saveName().trim();
     if (!name) return;
@@ -195,7 +212,6 @@ export function CompanyViewsMenu(
         variant="ghost"
         size={triggerSize()}
         aria-label={props.hideLabel ? 'Views' : undefined}
-        data-owns-enter
       >
         <StackIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
         <Show when={!props.hideLabel}>
@@ -215,7 +231,7 @@ export function CompanyViewsMenu(
                 name={view.name}
                 isDefault={view.config.isDefault === true}
                 onApply={() => applyView(view.config)}
-                onCopyLink={() => copyShareLink(view.config)}
+                onCopyLink={() => copyViewLink(view.config)}
                 onSetDefault={() =>
                   personal.setDefault.mutate({
                     id: view.config.isDefault ? undefined : view.id,
@@ -238,7 +254,7 @@ export function CompanyViewsMenu(
                 name={view.name}
                 isDefault={view.id === team.defaultViewId()}
                 onApply={() => applyView(view.config as CrmViewConfig)}
-                onCopyLink={() => copyShareLink(view.config as CrmViewConfig)}
+                onCopyLink={() => copyViewLink(view.config as CrmViewConfig)}
                 onSetDefault={
                   canEditCrm()
                     ? () =>
@@ -313,7 +329,7 @@ export function CompanyViewsMenu(
           </Show>
           <Dropdown.CopyItem
             icon={<LinkIcon class="size-4" />}
-            onCopy={() => copyShareLink(captureCurrentView(), { silent: true })}
+            onCopy={() => copyShareLink(captureCurrentView())}
           >
             <span class="flex-1 truncate">Copy link to current view</span>
           </Dropdown.CopyItem>
@@ -340,7 +356,6 @@ export function CompanyDisplayMenu(props: { grouped?: boolean } = {}) {
           as={props.grouped ? ButtonGroup.Button : Button}
           variant="ghost"
           size="icon-md"
-          data-owns-enter
         >
           <SlidersIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
         </Dropdown.Trigger>

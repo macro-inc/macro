@@ -20,6 +20,7 @@ import type {
   ArchiveCause,
   AutoArchiveOverridesBody,
   AutoArchivePreferencesBody,
+  BrowserNetworkEvents,
   CodingPreferencesBody,
   ControlRequest,
   ControlResponse,
@@ -196,6 +197,15 @@ export const agentHarnessServiceClient = {
     return url.toString();
   },
 
+  /**
+   * An agent teammate's browser network changes, newest first: how its
+   * browser reaches the web. Its team's owner and admins only.
+   */
+  browserNetworkEvents(agentUserId: string, limit: number) {
+    return fetchWithToken<BrowserNetworkEvents>(
+      `${agentHarnessHost}/team_agents/${encodeURIComponent(agentUserId)}/browser_network/events?limit=${limit}`
+    );
+  },
   /** Voices an agent teammate can speak with on calls. Team admins only. */
   voices() {
     return fetchWithToken<Voice[]>(`${agentHarnessHost}/voices`);

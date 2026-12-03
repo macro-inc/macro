@@ -141,7 +141,10 @@ import { searchViewTips } from './search-tips';
 import { SoupEntitySelectionToolbar } from './soup-entity-selection-toolbar';
 import { SoupGroupContinuation } from './soup-group-continuation';
 import { useSoupNavigationHotkeys } from './use-soup-navigation-hotkeys';
-import { useSoupViewHotkeys } from './use-soup-view-hotkeys';
+import {
+  createKeyboardReturn,
+  useSoupViewHotkeys,
+} from './use-soup-view-hotkeys';
 
 export const DefaultGroupHeader = (
   props: GroupHeaderProps & { highlighted?: boolean; icon?: JSX.Element }
@@ -839,6 +842,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
   // scope). Most handlers are disposed with SoupViewList, but j/k intentionally
   // remain on the split scope so an entity opened from the list can continue to
   // drive list navigation and update the split content.
+  const bringKeyboardIn = createKeyboardReturn(soupViewRef, () =>
+    localEntityListRef()
+  );
   useSoupNavigationHotkeys({
     scopeId: scopeId(),
     soup,
@@ -854,6 +860,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       isLoading: isFetchingGroupPage,
       failed: (groupKey) => Boolean(groupPageError(groupKey)),
     },
+    bringKeyboardIn,
   });
 
   // Register entity action hotkeys
@@ -898,6 +905,8 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     onOpenProject: props.onOpenProject,
     onOpenEntity: props.onOpenEntity,
     isKeptRow: isKeptSearchRow,
+    rows: () => localEntityListRef(),
+    bringKeyboardIn,
   });
 
   // Create markDone action for swipe/click handlers

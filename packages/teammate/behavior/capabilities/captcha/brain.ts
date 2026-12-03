@@ -167,12 +167,20 @@ export type SolveRequest = {
   readonly solveId: string;
   readonly pageUrl: string;
   readonly challenge: Challenge;
+  /** The browser's user agent: the harness sends it with a solve through the agent's own exit. */
+  readonly userAgent?: string;
 };
 
 /** The request body the route takes. */
-export const solveBody = ({ solveId, pageUrl, challenge }: SolveRequest) => ({
+export const solveBody = ({
+  solveId,
+  pageUrl,
+  challenge,
+  userAgent,
+}: SolveRequest) => ({
   solveId,
   challenge: { ...challenge, pageUrl },
+  ...(userAgent === undefined ? {} : { userAgent }),
 });
 
 /** Asks the harness to solve one challenge. A refusal is a value, never a throw. */

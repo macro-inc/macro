@@ -102,6 +102,21 @@ export function searchTokenAtEnd(text: string): string | undefined {
 const PERSON_OPERATORS = ['assignee', 'author', 'from'] as const;
 
 /**
+ * `token` without the minus before a person operator (`-from:an`), which
+ * leaves out the people it names, and the minus itself: rows write it back.
+ */
+function personMinus(token: string): { minus: '' | '-'; token: string } {
+  const colon = token.indexOf(':');
+  const minus =
+    token.startsWith('-') &&
+    !token.startsWith('--') &&
+    PERSON_OPERATORS.some(
+      (name) => name === token.slice(1, colon).toLowerCase()
+    );
+  return minus ? { minus: '-', token: token.slice(1) } : { minus: '', token };
+}
+
+/**
  * An `assignee:`, `author:` or `from:` whose value goes on past a space, as a
  * full name does (`assignee:Pine Martin`): its own value, which people are
  * looked up by, the name words typed after it, and the text from the
@@ -110,6 +125,7 @@ const PERSON_OPERATORS = ['assignee', 'author', 'from'] as const;
 export function searchPersonValueContinued(text: string):
   | {
       name: (typeof PERSON_OPERATORS)[number];
+      minus: '' | '-';
       value: string;
       words: string[];
       typed: string;
@@ -120,9 +136,11 @@ export function searchPersonValueContinued(text: string):
   const before = text
     .slice(0, text.length - nameTextAtEnd(text, words.length).length)
     .trimEnd();
-  const operator = searchTokenAtEnd(before);
-  const colon = operator?.indexOf(':') ?? -1;
-  if (!operator || colon < 0) return undefined;
+  const token = searchTokenAtEnd(before);
+  if (!token) return undefined;
+  const { minus, token: operator } = personMinus(token);
+  const colon = operator.indexOf(':');
+  if (colon < 0) return undefined;
   const name = PERSON_OPERATORS.find(
     (candidate) => candidate === operator.slice(0, colon).toLowerCase()
   );
@@ -133,9 +151,10 @@ export function searchPersonValueContinued(text: string):
   }
   return {
     name,
+    minus,
     value,
     words,
-    typed: text.slice(before.length - operator.length),
+    typed: text.slice(before.length - token.length),
   };
 }
 
@@ -146,13 +165,18 @@ export const asSearchValue = (value: string) =>
 const startsWith = (candidate: string, typed: string) =>
   candidate.toLowerCase().startsWith(typed.toLowerCase());
 
-/** The operator being typed at the end of the field, if one is. */
+/**
+ * The operator being typed at the end of the field, if one is, with the
+ * minus before a person operator that leaves out who it names.
+ */
 export function searchOperatorBeingTyped(
   text: string
-): { name: SearchOperatorName; value: string } | undefined {
-  const token = searchTokenAtEnd(text);
-  const colon = token?.indexOf(':') ?? -1;
-  if (!token || colon < 0) return undefined;
+): { name: SearchOperatorName; value: string; minus: '' | '-' } | undefined {
+  const typed = searchTokenAtEnd(text);
+  if (!typed) return undefined;
+  const { minus, token } = personMinus(typed);
+  const colon = token.indexOf(':');
+  if (colon < 0) return undefined;
   const name = token.slice(0, colon).toLowerCase();
   if (!(SEARCH_OPERATOR_NAMES as readonly string[]).includes(name))
     return undefined;
@@ -161,6 +185,7 @@ export function searchOperatorBeingTyped(
     value: [...token.slice(colon + 1)]
       .filter((char) => !isPhraseQuote(char))
       .join(''),
+    minus,
   };
 }
 
@@ -302,7 +327,7 @@ function offeredRows(
       return people.map((person) => ({
         kind: 'person',
         person,
-        insert: `${continued.name}:${person.email}`,
+        insert: `${continued.minus}${continued.name}:${person.email}`,
         replaces: continued.typed,
       }));
     }
@@ -310,7 +335,7 @@ function offeredRows(
   const typing = searchOperatorBeingTyped(text);
   if (!typing) return [];
   return ((): SearchOperatorCompletion[] => {
-    const { name, value } = typing;
+    const { name, value, minus } = typing;
     // Statuses and priorities apply to some kinds only: those the search is
     // narrowed to by `type:`, or all of them.
     const kinds = kindsNamed(text);
@@ -326,7 +351,7 @@ function offeredRows(
                   {
                     kind: 'person' as const,
                     person: 'me' as const,
-                    insert: `${name}:me`,
+                    insert: `${minus}${name}:me`,
                   },
                 ]
               : []),
@@ -334,7 +359,7 @@ function offeredRows(
               (person): SearchOperatorCompletion => ({
                 kind: 'person',
                 person,
-                insert: `${name}:${person.email}`,
+                insert: `${minus}${name}:${person.email}`,
               })
             ),
           ];

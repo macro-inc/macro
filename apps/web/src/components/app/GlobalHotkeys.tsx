@@ -637,7 +637,7 @@ export default function GlobalShortcuts() {
     description: () => t('commands.uploadFiles'),
     icon: () => <Upload class="size-4" />,
     keyDownHandler: () => {
-      openFilePicker({ multiple: true }, async (files) => {
+      openFilePicker({ multiple: true, nativeUpload: true }, async (files) => {
         await handleFileUpload(files, false);
       });
       return true;

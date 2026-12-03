@@ -174,17 +174,51 @@ prompt. The web client decides when, after a successful action, and older iOS
 installations without the command never ask; see
 [the bridge guide](../app_review_plugin/AGENTS.md).
 
-## Desktop pasted files
+## Desktop uploads from disk
 
-The Tauri HTTP plugin copies an upload body into the renderer, so a large
-pasted file (a video copied in Finder) crashed the desktop app. A desktop
-paste carrying a file of 16 MB or more calls `stage_desktop_pasteboard_files`
-(`src/desktop/pasteboard.rs`): on macOS it reads the pasteboard's file URLs,
-clones each file into the pasteboard staging directory, and hashes it, as the
-iOS pasteboard plugin stages images. The web client tags the pasted `File`s
-with the staged token, keeps them for local previews, and uploads through
-`upload_staged_file_to_presigned_url`. Other desktop platforms stage nothing
-and keep the browser upload. This needs a desktop native release.
+The Tauri HTTP plugin's JavaScript sends a request body over IPC as a JSON
+array with one number per byte, so the renderer holds about 25 times the body
+and the host parses all of it: a 100 MB video crashed the desktop app. Large
+desktop uploads therefore never go through it. Rust streams the file from disk
+to the presigned URL (`upload_staged_file_to_presigned_url` in
+`src/staged_upload.rs`), the way iOS uploads photo-library media:
+
+- **Picked files.** Upload pickers (Drive, and channel and email
+  attachments) call `pick_desktop_upload_files` on macOS and Windows
+  (`src/desktop/upload_files.rs`, `rfd`): the system picker returns paths, each
+  registered under a `desktop-file-` token and allowed in the asset protocol
+  scope for previews. JS gets placeholder `File`s for files of 16 MB or more
+  and reads smaller ones into real `File`s through the asset protocol
+  (`desktopUploadPicker.ts`). Linux keeps the page's file input: rfd's GTK
+  backend runs its own GTK thread beside the app's. The editor's media insert
+  keeps the file input too, because a placeholder's preview URL holds the
+  file's local path and the editor syncs media URLs to collaborators.
+- **Dropped files.** The CEF build sets `dragDropEnabled`, so its runtime
+  reports dropped paths as `DragDrop` events while Chromium still delivers the
+  page's drop. `record_drag_drop` keeps the recent ones, and
+  `stage_desktop_upload_file` registers the one matching a dropped `File`'s
+  name, size and modification time; when several match, none is registered
+  and the file goes through the JS path. The WKWebView macOS and the Windows
+  configs keep `dragDropEnabled: false`, because wry's handler would swallow
+  the page's drop.
+- **Pasted files** of 16 MB or more are cloned into a staging directory and
+  hashed (`stage_desktop_pasteboard_files`, `src/desktop/pasteboard.rs`, macOS).
+
+Every upload path calls `stageForNativeUpload` (`nativeStagedUpload.ts`)
+before it sends, so a dropped `File` of 16 MB or more uploads from disk however
+it reached the uploader. `hash_desktop_upload_file` gives Drive its SHA-256
+without reading the file into JS, hashing again when the file's size or
+modification time changed since the last hash. The upload reports bytes sent through a
+`Channel`, `cancel_staged_upload` stops it, and it fails after two minutes
+without progress (ten once the whole file is read and storage has yet to
+answer) instead of after a fixed total time.
+
+Older native builds lack these commands; the web client then falls back to the
+HTTP plugin, and `createPlatformFetch` refuses a body over 64 MiB
+(`NativeRequestTooLargeError`, which asks the user to update or use the
+browser) rather than crashing. The same guard covers what no build can hand
+to Rust yet: folder uploads (zipped in the page), picks through a file input,
+and mobile file inputs. Everything else here ships with a desktop native release.
 
 ## macOS app menu and Cmd+W
 
@@ -774,8 +808,9 @@ differs from the shared config:
 - `useHttpsScheme`: the app is served from `https://tauri.localhost`, the
   origin `lib.rs` and `tauri_protocol::rewrite_uri` expect on Windows.
   WebView2's default `http://` origin would not match.
-- `dragDropEnabled: false`, as on macOS: Tauri's native drop handler would
-  swallow the page's HTML5 drag and drop.
+- `dragDropEnabled: false`, as in the WKWebView macOS build: wry's native
+  drop handler would swallow the page's HTML5 drag and drop. The CEF build
+  enables it (see [Desktop uploads from disk](#desktop-uploads-from-disk)).
 - An NSIS installer only, installed per user (`%LOCALAPPDATA%\Macro`), so
   neither installing nor updating asks for an administrator. It writes the
   `macro://` handler that sign-in callbacks return through to HKCU, and installs

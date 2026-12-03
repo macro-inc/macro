@@ -45,12 +45,26 @@ fn count(n: i64) -> u32 {
 }
 
 impl CompaniesRepositoryImpl {
-    async fn qualify_in(
+    /// What only `link_id` added to the team and nobody worked on: the set a
+    /// removal moves to the Trash and mailbox teardown deletes.
+    #[tracing::instrument(
+        name = "crm.mailbox_records.qualify",
+        skip_all,
+        fields(
+            team_id = %team_id,
+            link_id = %link_id,
+            archived_companies,
+            companies = tracing::field::Empty,
+            contacts = tracing::field::Empty,
+        ),
+        err
+    )]
+    pub(in crate::outbound::companies_repo) async fn qualify_in(
         conn: &mut PgConnection,
         team_id: Uuid,
         link_id: Uuid,
         archived_companies: bool,
-    ) -> Result<QualifiedRecords, RemovalError> {
+    ) -> Result<QualifiedRecords, sqlx::Error> {
         let rows = sqlx::query_file!(
             "src/outbound/companies_repo/mailbox_removal/qualify.sql",
             team_id,
@@ -58,8 +72,7 @@ impl CompaniesRepositoryImpl {
             archived_companies
         )
         .fetch_all(&mut *conn)
-        .await
-        .map_err(db)?;
+        .await?;
         let mut records = QualifiedRecords::default();
         for row in rows {
             match row.record_type.as_str() {
@@ -72,7 +85,65 @@ impl CompaniesRepositoryImpl {
         }
         records.companies.sort_unstable();
         records.contacts.sort_unstable();
+        let span = tracing::Span::current();
+        span.record("companies", records.companies.len());
+        span.record("contacts", records.contacts.len());
         Ok(records)
+    }
+
+    /// Locks the people `found` holds, for a caller that already locked the
+    /// team's companies, and qualifies again until every person in the set is
+    /// locked. A rename that committed meanwhile makes its person worked on,
+    /// and deleting a company takes its people with it, so only a set read
+    /// under these locks is safe to delete. Returns it and the rounds taken.
+    #[tracing::instrument(
+        name = "crm.mailbox_records.lock_people",
+        skip_all,
+        fields(team_id = %team_id, link_id = %link_id, rounds = tracing::field::Empty),
+        err
+    )]
+    pub(in crate::outbound::companies_repo) async fn lock_qualified_people(
+        conn: &mut PgConnection,
+        team_id: Uuid,
+        link_id: Uuid,
+        mut found: QualifiedRecords,
+    ) -> Result<QualifiedRecords, CrmError> {
+        // Each round only adds locks; a set still growing after this many
+        // fails the teardown rather than hold the team's companies longer.
+        const ROUNDS: u32 = 3;
+        let db = |e: sqlx::Error| CrmError::StorageLayerError(e.into());
+        let mut locked = HashSet::new();
+        for round in 1..=ROUNDS {
+            let unlocked: Vec<Uuid> = found
+                .contacts
+                .iter()
+                .filter(|id| !locked.contains(*id))
+                .copied()
+                .collect();
+            if unlocked.is_empty() {
+                tracing::Span::current().record("rounds", round - 1);
+                return Ok(found);
+            }
+            sqlx::query!(
+                "SELECT id FROM crm_contacts WHERE id = ANY($1) ORDER BY id FOR UPDATE",
+                &unlocked,
+            )
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(db)?;
+            locked.extend(unlocked);
+            found = Self::qualify_in(conn, team_id, link_id, false)
+                .await
+                .map_err(db)?;
+        }
+        tracing::Span::current().record("rounds", ROUNDS);
+        if found.contacts.iter().all(|id| locked.contains(id)) {
+            Ok(found)
+        } else {
+            Err(CrmError::StorageLayerError(anyhow::anyhow!(
+                "the people a mailbox teardown qualified kept changing"
+            )))
+        }
     }
 
     /// The actor's role and CRM access, re-read under a share lock so a
@@ -472,7 +543,9 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-        let records = Self::qualify_in(&mut tx, team_id, link_id, archived_companies).await?;
+        let records = Self::qualify_in(&mut tx, team_id, link_id, archived_companies)
+            .await
+            .map_err(db)?;
         tx.commit().await.map_err(db)?;
         Ok(records)
     }
@@ -620,7 +693,9 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         }
 
         span.record("phase", "qualify");
-        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin).await?;
+        let found = Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin)
+            .await
+            .map_err(db)?;
         if found.revision(mailbox.link_id) != command.revision {
             return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
@@ -651,7 +726,11 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .fetch_all(&mut *tx)
         .await
         .map_err(db)?;
-        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin).await? != found {
+        if Self::qualify_in(&mut tx, scope.team_id, mailbox.link_id, admin)
+            .await
+            .map_err(db)?
+            != found
+        {
             return Self::stale_unless_replayed(&mut tx, scope, command).await;
         }
 
