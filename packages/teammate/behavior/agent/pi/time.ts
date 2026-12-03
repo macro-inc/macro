@@ -13,18 +13,24 @@ import { currentTime } from '../../prompt/current-time.ts';
 export type Now = {
   readonly now: () => Temporal.Instant;
   readonly ownerZone: () => Promise<string | undefined>;
+  /** Whether a session that doesn't know the zone is told to ask the owner (wakes and calls), or only told the time (side runs). */
+  readonly askOwner: boolean;
 };
 
 /** The section's name, and so its tag: `<current_time>`. */
 export const timeSection = 'current_time';
 
 export const currentTimeHook =
-  ({ now, ownerZone }: Now): ExtensionFactory =>
+  ({ now, ownerZone, askOwner }: Now): ExtensionFactory =>
   (pi) => {
     pi.on('before_agent_start', async ({ systemPromptOptions }) => {
+      // A zone that can't be read leaves the time in place: a throw here
+      // would drop the section from a session under way.
+      const zone = await ownerZone().catch(() => undefined);
       systemPromptOptions.sections[timeSection] = currentTime(
         now(),
-        await ownerZone()
+        zone,
+        askOwner
       );
     });
   };

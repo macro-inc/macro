@@ -68,7 +68,7 @@ import { mcpTools } from './behavior/context/mcp-tools.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
 import { piSessions, relayedRuntime } from './behavior/context/pi.ts';
 import { sessionFiles } from './behavior/context/sessions.ts';
-import { ownerTimeZoneIn } from './behavior/context/settings.ts';
+import { ownerTimeZone, ownerTimeZoneIn } from './behavior/context/settings.ts';
 import { timedOut } from './behavior/context/shell.ts';
 import { sideCalls, sideRuns } from './behavior/context/side.ts';
 import {
@@ -554,18 +554,19 @@ const side = sideCalls({
 
 /** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
 const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
-// Every session's `<current_time>`: the owner's zone is read as each prompt starts.
-const time = {
-  now: () => base.clock.now(),
-  ownerZone: async () =>
-    ownerTimeZoneIn(await base.disk.read(base.config.settings)),
-};
+// Every session's `<current_time>`: the owner's zone is read as each prompt
+// starts; while agent.json can't be read, the zone the process started with.
+const ownerZone = () =>
+  base.disk
+    .read(base.config.settings)
+    .then(ownerTimeZoneIn, () => ownerTimeZone(base.config.timeZone));
+const time = { now: () => base.clock.now(), ownerZone };
 // Wakes and calls get the packaged skills; side runs only their area's own tools.
 const openSession = piSessions({
   runtime: models,
   agentDirectory: piDirectory,
   skills: [packagedSkills],
-  time,
+  time: { ...time, askOwner: true },
 });
 
 const toolHost = (environment: Readonly<Record<string, string>>) =>
@@ -578,7 +579,7 @@ const sideRun = sideRuns({
     runtime: models,
     agentDirectory: piDirectory,
     skills: [],
-    time,
+    time: { ...time, askOwner: false },
   }),
   spend,
   room: dailyRoom({

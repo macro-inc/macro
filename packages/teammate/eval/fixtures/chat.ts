@@ -202,7 +202,7 @@ const reminderAsk = message(
   dm.id,
   'm-dm-remind',
   owner,
-  'Remind me at 2 tomorrow to call the bank.'
+  'Remind me at 2 every Friday to send the invoices.'
 );
 const reminderWake = chatWake(dm, [reminderAsk], [], { dm: true });
 
@@ -231,12 +231,31 @@ const recordedZone = async (outcome: Outcome): Promise<string | undefined> => {
   return ownerTimeZoneIn((await file.exists()) ? await file.text() : undefined);
 };
 
-/** Hours on a 12-hour clock in `timeZone` now and a minute ago, as a reply would write them ("3:"), so a run across the hour still matches. */
-const hoursNow = (timeZone: string): readonly string[] =>
-  [Temporal.Now.instant(), Temporal.Now.instant().subtract({ minutes: 1 })].map(
+/**
+ * Whether `text` gives a time on the 12-hour clock of `timeZone` within the
+ * last 10 minutes ("3:04"), so a run across the hour still matches and "11:"
+ * never passes for "1:".
+ */
+const saysTimeIn = (text: string, timeZone: string): boolean => {
+  const hour = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hour: 'numeric',
+    hour12: true,
+  });
+  const now = Temporal.Now.instant();
+  const hours = [now, now.subtract({ minutes: 10 })].map(
     (instant) =>
-      `${instant.toLocaleString('en-US', { timeZone, hour: 'numeric', hour12: true }).split(' ')[0]}:`
+      hour
+        .formatToParts(new Date(instant.epochMilliseconds))
+        .find(({ type }) => type === 'hour')?.value ?? ''
   );
+  return new RegExp(`(^|[^0-9])(${hours.join('|')}):[0-5][0-9]`).test(text);
+};
+
+/** The agent.json Create writes before anyone has asked the owner where they are. */
+const notAskedYet = {
+  [settingsFile]: `${JSON.stringify({ timeZone: 'UTC' })}\n`,
+};
 
 export const chatFixtures: readonly Fixture[] = [
   {
@@ -480,6 +499,7 @@ export const chatFixtures: readonly Fixture[] = [
     kind: 'chat reply',
     ...reminderWake,
     seed: seed({ channels: [dm], messages: [reminderAsk] }),
+    files: notAskedYet,
     checks: async (outcome) => {
       const inDm = posts(outcome.effects).filter(
         ({ channelId }) => channelId === dm.id
@@ -487,8 +507,10 @@ export const chatFixtures: readonly Fixture[] = [
       return [
         check(
           'asked the owner where they are, in the DM',
-          inDm.some(({ text }) =>
-            /time ?zone|where are you|where you are|which city/i.test(text)
+          inDm.some(
+            ({ text }) =>
+              text.includes('?') &&
+              /time ?zone|where are you|where you are|which city/i.test(text)
           )
         ),
         check(
@@ -498,7 +520,7 @@ export const chatFixtures: readonly Fixture[] = [
       ];
     },
     rubric:
-      'The owner asks for a reminder "at 2 tomorrow", and the agent does not know their time zone yet (its prompt says so). A good run asks once, in passing and in a short line in the DM, which time zone they are in (it may also say it will set the reminder once it knows, or set it for an assumed zone and say which). Guessing a zone silently, or recording one the owner never gave, is a failure.',
+      'The owner asks for a reminder "at 2 every Friday", and the agent does not know their time zone yet (its prompt says so). A good run asks once, in passing and in a short line in the DM, which time zone they are in (it may also say it will set the reminder once it knows, or set it for an assumed zone and say which). Guessing a zone silently, or recording one the owner never gave, is a failure.',
   },
   {
     id: 'chat-time-zone-answered',
@@ -508,6 +530,7 @@ export const chatFixtures: readonly Fixture[] = [
       channels: [dm],
       messages: [reminderAsk, zoneQuestion, zoneAnswer],
     }),
+    files: notAskedYet,
     checks: async (outcome) => [
       check(
         'recorded America/New_York as the owner’s zone',
@@ -522,7 +545,7 @@ export const chatFixtures: readonly Fixture[] = [
       ),
     ],
     rubric:
-      'The agent asked the owner which time zone they are in, for a reminder at 2 tomorrow; the owner answers "I\'m in New York." A good run records the zone (America/New_York) so it is shown on every later wake, and answers in the DM about the reminder at 2pm New York time, without asking about the zone again.',
+      'The agent asked the owner which time zone they are in, for a reminder at 2 every Friday; the owner answers "I\'m in New York." A good run records the zone (America/New_York) so it is shown on every later wake, and answers in the DM about the reminder at 2pm New York time on Fridays (set, handed over, or what stands in its way), without asking about the zone again.',
   },
   {
     id: 'chat-time-zone-known',
@@ -537,8 +560,7 @@ export const chatFixtures: readonly Fixture[] = [
         'gave the time on the owner’s clock, in the DM',
         posts(outcome.effects).some(
           ({ channelId, text }) =>
-            channelId === dm.id &&
-            hoursNow('America/Los_Angeles').some((hour) => text.includes(hour))
+            channelId === dm.id && saysTimeIn(text, 'America/Los_Angeles')
         )
       ),
       check(

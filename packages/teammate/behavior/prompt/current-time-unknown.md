@@ -1,1 +1,1 @@
-It is {{utc}}. You don't know your owner's time zone yet. The first time a time matters to them ("at 2", a reminder, a schedule), ask them once, in passing, where they are, and record it with `setOwnerTimeZone`; until they answer, say which zone you took a time in.
+It is {{utc}}. You don't know your owner's time zone yet. The first time a time matters to them ("at 2", a reminder, a schedule), ask them once, in passing, where they are, unless you already have, and record it with `setOwnerTimeZone`; until they answer, say which zone you took a time in.

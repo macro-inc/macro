@@ -144,7 +144,7 @@ const rig = async ({
     runtime: async () => runtime,
     agentDirectory: join(root, 'pi'),
     skills,
-    time: { now, ownerZone },
+    time: { now, ownerZone, askOwner: true },
   });
   const sentHeaders: Record<string, string | null>[] = [];
   const told: string[] = [];
@@ -1076,4 +1076,25 @@ test("every prompt's system prompt says the time, and a session under way is sen
       },
     ],
   ]);
+});
+
+test("a zone that can't be read leaves the time in the prompt", async () => {
+  const { agent, faux } = await rig({
+    ownerZone: async () => {
+      throw new Error('agent.json unreadable');
+    },
+  });
+  let time: unknown;
+  faux.setResponses([
+    (context) => {
+      const system = context.messages.find(
+        (message) => message.role === 'system'
+      );
+      time =
+        system?.role === 'system' ? system.sections?.current_time : undefined;
+      return fauxAssistantMessage('done');
+    },
+  ]);
+  await agent.wake(wake());
+  expect(time).toContain('It is Thursday, December 3, 2026 at 5:04 PM UTC.');
 });

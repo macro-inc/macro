@@ -174,6 +174,7 @@ const solveWithFallback = async (
     time: {
       now: () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
       ownerZone: async () => undefined,
+      askOwner: false,
     },
   });
   const spent: object[] = [];

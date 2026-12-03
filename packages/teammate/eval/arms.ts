@@ -102,6 +102,7 @@ const pi =
           skills: [packagedSkills],
           // The run's own checkout holds its agent.json, if the fixture gives one.
           time: {
+            askOwner: true,
             now: () => Temporal.Now.instant(),
             ownerZone: async () => {
               const file = Bun.file(join(cwd, settingsFile));

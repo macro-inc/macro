@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { roles } from '../../agent/roles.ts';
+import { config } from '../config.ts';
 import {
   ownerTimeZone,
   ownerTimeZoneIn,
@@ -90,6 +92,9 @@ test("the owner's zone is known only once someone recorded a real one: not missi
   expect(ownerTimeZone('Etc/UTC')).toBe('Etc/UTC');
   expect(ownerTimeZone(undefined)).toBeUndefined();
   expect(ownerTimeZone('UTC')).toBeUndefined();
+  expect(ownerTimeZone('utc')).toBeUndefined();
+  expect(ownerTimeZone('america/new_york')).toBe('America/New_York');
+  expect(ownerTimeZone('+05:00')).toBeUndefined();
   expect(ownerTimeZone('America/Atlantis')).toBeUndefined();
   expect(ownerTimeZoneIn(JSON.stringify(settings))).toBe('America/New_York');
   expect(ownerTimeZoneIn('{"timeZone": "UTC"}')).toBeUndefined();
@@ -104,8 +109,30 @@ test("recording the owner's zone keeps every other key, writes UTC as Etc/UTC, a
     timeZone: 'Europe/Paris',
     jobPool: 3,
   });
-  expect(JSON.parse(withOwnerTimeZone(before, 'UTC')).timeZone).toBe('Etc/UTC');
+  expect(JSON.parse(withOwnerTimeZone(before, 'utc')).timeZone).toBe('Etc/UTC');
+  expect(JSON.parse(withOwnerTimeZone(before, 'europe/paris')).timeZone).toBe(
+    'Europe/Paris'
+  );
+  expect(() => withOwnerTimeZone(before, '+05:00')).toThrow(
+    '+05:00 is not a time zone'
+  );
   expect(() => withOwnerTimeZone(before, 'Mars/Olympus')).toThrow(
     'Mars/Olympus is not a time zone'
   );
+});
+
+test("the owner's day is the owner's zone once known, and UTC until then", () => {
+  const dayOf = (timeZone: string | undefined) =>
+    config({
+      root: '/agent',
+      behavior: '/package/behavior',
+      home: '/home/agent',
+      join,
+      settings: { ...settings, timeZone },
+      roles: roles(undefined, 'config/models.json'),
+    }).timeZone;
+  expect(dayOf('Europe/Paris')).toBe('Europe/Paris');
+  expect(dayOf('UTC')).toBe('UTC');
+  expect(dayOf(undefined)).toBe('UTC');
+  expect(dayOf('Nowhere/Land')).toBe('UTC');
 });

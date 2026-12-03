@@ -6,6 +6,7 @@
  */
 import knownText from './current-time.md' with { type: 'text' };
 import unknownText from './current-time-unknown.md' with { type: 'text' };
+import utcText from './current-time-utc.md' with { type: 'text' };
 import { fill } from './fill.ts';
 
 /** `Thursday, December 3, 2026 at 5:04 PM UTC`, on the clock of `timeZone`. */
@@ -21,16 +22,23 @@ const spelled = (now: Temporal.Instant, timeZone: string): string =>
     timeZoneName: 'short',
   });
 
-/** The time section for `now`; `ownerZone` is the owner's IANA zone, or undefined while it isn't known. */
+/**
+ * The time section for `now`. `ownerZone` is the owner's IANA zone, or
+ * undefined while it isn't known; `askOwner` is whether this session talks
+ * for the owner's teammate (a wake or a call), which asks them for it, or is
+ * a side run, which is only told the time.
+ */
 export const currentTime = (
   now: Temporal.Instant,
-  ownerZone: string | undefined
+  ownerZone: string | undefined,
+  askOwner: boolean
 ): string => {
   const utc = spelled(now, 'UTC');
-  if (ownerZone === undefined) return fill(unknownText, { utc });
-  return fill(knownText, {
-    utc,
-    zone: ownerZone,
-    local: spelled(now, ownerZone),
-  });
+  if (ownerZone !== undefined)
+    return fill(knownText, {
+      utc,
+      zone: ownerZone,
+      local: spelled(now, ownerZone),
+    });
+  return fill(askOwner ? unknownText : utcText, { utc });
 };

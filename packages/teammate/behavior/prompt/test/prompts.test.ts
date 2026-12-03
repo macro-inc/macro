@@ -116,8 +116,13 @@ test('identity sections', () => {
 
 test('current time', () => {
   const now = Temporal.Instant.from('2026-12-03T17:04:00Z');
-  expect(currentTime(now, undefined)).toMatchSnapshot('zone not known');
-  expect(currentTime(now, 'America/New_York')).toMatchSnapshot('zone known');
+  expect(currentTime(now, undefined, true)).toMatchSnapshot('zone not known');
+  expect(currentTime(now, 'America/New_York', true)).toMatchSnapshot(
+    'zone known'
+  );
+  expect(currentTime(now, undefined, false)).toMatchSnapshot(
+    'zone not known, side run'
+  );
 });
 
 test('what you are', () => {

@@ -122,6 +122,14 @@ The agent's process is the only one that holds its credentials.
 - **Budget**: every wake is capped per run and per owner's day
   (`budgetUsdPerRun`, `budgetUsdPerDay` in `agent.json`) on a durable ledger;
   the first refusal of a day DMs the owner.
+- **Time**: every model session's system prompt has a `<current_time>`
+  section, now in UTC and in the owner's time zone, set before each prompt
+  (each wake, job run and call line); Pi sends a session under way only the
+  changed section. The owner's zone is `agent.json`'s `timeZone`: Create
+  writes `UTC`, which means not known yet, and the teammate asks its owner
+  once, when a time first matters, then records it (`setOwnerTimeZone`). The
+  owner's day (budgets, caps, the default zone of schedules) follows it from
+  the next start.
 - **Out of AI credits**: when the gateway refuses a teammate's model call
   because its payer is out of AI credits, the owner hears it once a day, a
   person who asked hears one paused line, and the job pauses in its place.

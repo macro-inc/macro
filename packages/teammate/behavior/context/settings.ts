@@ -1,3 +1,4 @@
+import { timeZone } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
 import { fill } from '../prompt/fill.ts';
 import sectionText from './settings.md' with { type: 'text' };
@@ -101,34 +102,39 @@ export const settingsSection = (unknownKeys: readonly string[]): string =>
 /** What Create writes for `timeZone` (`crates/agent_git`) before the owner has said where they are. */
 const notAskedYet = 'UTC';
 
-/** Whether `name` is a time zone the runtime can read times in. */
-export const isTimeZone = (name: string): boolean => {
+/**
+ * `name`'s canonical IANA id (`america/new_york` is `America/New_York`), or
+ * undefined for anything that is no zone a person lives in: a misspelling,
+ * or a fixed offset such as `+05:00`, which knows no daylight saving.
+ */
+const canonicalZone = (name: string): string | undefined => {
   try {
-    new Intl.DateTimeFormat('en-US', { timeZone: name });
-    return true;
+    const canonical = timeZone(name);
+    return /^[+-]/.test(canonical) ? undefined : canonical;
   } catch {
-    return false;
+    return undefined;
   }
 };
 
 /**
- * The owner's time zone as `agent.json` records it, or undefined while it
- * isn't known: missing, Create's `UTC`, or a name that is no zone. The one
- * source of the owner's zone: the owner's day (`Config.timeZone`) and every
- * prompt's `<current_time>` read it.
+ * The owner's time zone as `agent.json` records it, canonical, or undefined
+ * while it isn't known: missing, Create's `UTC` (in any case), or no zone.
+ * The one source of the owner's zone: the owner's day (`Config.timeZone`)
+ * and every prompt's `<current_time>` read it.
  */
 export const ownerTimeZone = (
-  timeZone: string | undefined
-): string | undefined =>
-  timeZone === undefined || timeZone === notAskedYet || !isTimeZone(timeZone)
-    ? undefined
-    : timeZone;
+  recorded: string | undefined
+): string | undefined => {
+  const canonical =
+    recorded === undefined ? undefined : canonicalZone(recorded);
+  return canonical === notAskedYet ? undefined : canonical;
+};
 
 const ZoneOnly = z.object({ timeZone: z.string().optional() });
 
 /**
  * The owner's time zone in `agent.json`'s text, read as each prompt starts,
- * so one recorded mid-run is used at once. Undefined for a file that is
+ * so one recorded mid-run is shown at once. Undefined for a file that is
  * missing or isn't JSON, as for a zone that isn't known.
  */
 export const ownerTimeZoneIn = (
@@ -144,22 +150,23 @@ export const ownerTimeZoneIn = (
 };
 
 /**
- * `agent.json`'s text with the owner's time zone set to `timeZone`, every
- * other key kept. `UTC` is written `Etc/UTC`, since a bare `UTC` means not
- * asked yet. Throws for a name that is no time zone, or a file that isn't a
- * JSON object.
+ * `agent.json`'s text with the owner's time zone set to `name`, canonical,
+ * every other key kept. UTC is written `Etc/UTC`, since a bare `UTC` means
+ * not asked yet. Throws for a name that is no zone a person lives in, or a
+ * file that isn't a JSON object.
  */
 export const withOwnerTimeZone = (
   text: string | undefined,
-  timeZone: string
+  name: string
 ): string => {
-  if (!isTimeZone(timeZone))
+  const canonical = canonicalZone(name);
+  if (canonical === undefined)
     throw new Error(
-      `${timeZone} is not a time zone: give an IANA name, such as America/New_York`
+      `${name} is not a time zone: give an IANA name, such as America/New_York`
     );
   const settings = z
     .record(z.string(), z.unknown())
     .parse(text === undefined ? {} : JSON.parse(text));
-  const recorded = timeZone === notAskedYet ? 'Etc/UTC' : timeZone;
+  const recorded = canonical === notAskedYet ? 'Etc/UTC' : canonical;
   return `${JSON.stringify({ ...settings, timeZone: recorded }, null, 2)}\n`;
 };

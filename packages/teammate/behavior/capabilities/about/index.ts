@@ -40,21 +40,21 @@ export const aboutMe = (context: AboutNeeds): Promise<AboutMe> =>
 /**
  * Records your owner's time zone once they have told you where they are:
  * an IANA name, such as `America/New_York` or `Europe/Paris` (`Etc/UTC` for
- * UTC). From the next prompt on, you are shown the time there, and a time
- * they give without a zone is theirs. Throws for a name that isn't a time
+ * UTC), in `agent.json`; commit it as you commit your own changes. From
+ * your next prompt on you are shown the time there. Your daily limits, and
+ * schedules that name no `tz` of their own, follow it from your next start,
+ * so give a schedule for them its `tz`. Throws for a name that isn't a time
  * zone. Returns the zone recorded.
  */
 export const setOwnerTimeZone = (
   context: AboutNeeds,
   { timeZone }: { readonly timeZone: string }
 ): Promise<{ readonly timeZone: string }> =>
-  context.trace('agent.owner_time_zone', async (span) => {
+  context.trace('agent.owner_time_zone', async () => {
     const file = context.config.settings;
     const text = withOwnerTimeZone(await context.disk.read(file), timeZone);
     await context.disk.write(file, text);
-    const recorded = ownerTimeZoneIn(text) ?? timeZone;
-    span.set('agent.time_zone', recorded);
-    return { timeZone: recorded };
+    return { timeZone: ownerTimeZoneIn(text) ?? timeZone };
   });
 
 export const aboutModule = module({
