@@ -10,8 +10,12 @@ import type { Pipeline } from '../core/pipeline';
 import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
 
+type PipelineListDependencies = {
+  storage: Pick<CrmQueryDependencies['storage'], 'listCrmPipelines'>;
+};
+
 function pipelinesQueryOptions(
-  deps: Pick<CrmQueryDependencies, 'storage'>,
+  deps: PipelineListDependencies,
   teamId: string | undefined
 ) {
   return queryOptions({
@@ -24,11 +28,14 @@ function pipelinesQueryOptions(
 /**
  * The same list, read again whenever the app regains focus or the network:
  * nothing tells this client a pipeline was shared with or unshared from the
- * viewer, so it is read when CRM access is checked.
+ * viewer. A change of CRM access refetches every active query as well.
  */
-function watchedPipelinesQueryOptions(teamId: string | undefined) {
+export function watchedPipelinesQueryOptions(
+  deps: PipelineListDependencies,
+  teamId: string | undefined
+) {
   return queryOptions({
-    ...pipelinesQueryOptions({ storage: storageServiceClient }, teamId),
+    ...pipelinesQueryOptions(deps, teamId),
     staleTime: 0,
     refetchOnWindowFocus: true,
   });
@@ -38,7 +45,9 @@ function watchedPipelinesQueryOptions(teamId: string | undefined) {
 export function useHasPipelines(
   teamId: Accessor<string | undefined>
 ): Accessor<boolean> {
-  const query = useQuery(() => watchedPipelinesQueryOptions(teamId()));
+  const query = useQuery(() =>
+    watchedPipelinesQueryOptions({ storage: storageServiceClient }, teamId())
+  );
   return () => queryReadyGate(query) && query.data.length > 0;
 }
 

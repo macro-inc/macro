@@ -23,16 +23,12 @@ export function CrmDefaultViewLoader(props: {
   usePending('crm.team-views', team.isLoading);
 
   createDefaultCrmView({
-    accessPending: () => accessState() === 'pending',
+    access: accessState,
     personalLoading: personal.isLoading,
     teamLoading: team.isLoading,
     personal: () => personal.defaultView()?.config,
     team: () => team.defaultView()?.config as CrmViewConfig | undefined,
-    // Without CRM access Customers shows the member's pipelines, which a default view would leave.
-    apply: (config) => {
-      if (accessState() !== 'denied')
-        props.withReplaceHistory(() => applyView(config));
-    },
+    apply: (config) => props.withReplaceHistory(() => applyView(config)),
   });
 
   return null;

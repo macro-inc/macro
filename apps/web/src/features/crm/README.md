@@ -16,8 +16,8 @@ keeps its sidebar tools (import, export, new list) disabled until access is prov
 Settings is the exception: its Stages and Email sync sections read `accessState`
 and stay until access is proven denied, with a retry row after a failed check.
 Keep individually shared pipeline navigation available after CRM denial: the
-app's Customers entry (`useCustomersEntry`) stays while the member's pipeline
-list is not empty, and the workspace's default tab opens the pipeline they
+app's Customers entry (`useCustomersEntry` over `primitives/customers-entry.ts`)
+stays while the member's pipeline list is not empty, and the workspace's default tab opens the pipeline they
 opened last, else the first (`primitives/shared-pipelines.ts`). A
 row's company or contact whose own preview is refused is named through the
 pipeline (`pipeline-record-mention.tsx` over
