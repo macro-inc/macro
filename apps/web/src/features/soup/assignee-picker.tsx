@@ -34,7 +34,7 @@ export function useAssigneePicker(
   const team = useTeamMembers(enabled);
   const agents = useAgentAssignees(enabled);
   const userId = useUserId();
-  const recentOutside = createRecentOutsideAssignees(userId());
+  const recentOutside = createRecentOutsideAssignees(userId);
   const [selectedIdsAtViewEntry, setSelectedIdsAtViewEntry] = createSignal([
     ...activeIds(),
   ]);

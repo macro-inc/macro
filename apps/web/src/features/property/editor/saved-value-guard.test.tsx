@@ -58,7 +58,7 @@ vi.mock('@queries/team/members', () => ({
   }),
 }));
 vi.mock('@queries/share/outside-team-people', () => ({
-  useOutsideTeamPeople: () => () => [],
+  useOutsideTeamPeople: () => ({ ids: () => [], current: () => true }),
 }));
 vi.mock('@queries/contacts/use-directory', () => ({
   usePinnedContactUsers: () => () => [],

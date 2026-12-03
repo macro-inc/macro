@@ -31,10 +31,21 @@ export function useOutsideAssignees(options: {
   const withAccess = useOutsideTeamPeople(() =>
     options.enabled() ? options.entity() : undefined
   );
-  const recent = createRecentOutsideAssignees(viewerId());
-  // Read once: the list holds still while the picker is open.
-  const remembered = recent.ids();
-  const ids = createMemo(() => [...new Set([...withAccess(), ...remembered])]);
+  const recent = createRecentOutsideAssignees(viewerId);
+  // Each read once, so the list holds still while the picker is open: who can
+  // open the item from the first current answer (an older one shows until its
+  // refetch lands), and the recents as it opens. A later refetch, or a pick
+  // saved to the recents, waits for the next opening.
+  const accessAtOpen = createMemo<string[] | undefined>(
+    (held) => held ?? (withAccess.current() ? withAccess.ids() : undefined)
+  );
+  const remembered = createMemo(() => recent.saved());
+  const ids = createMemo(() => [
+    ...new Set([
+      ...(accessAtOpen() ?? withAccess.ids() ?? []),
+      ...remembered(),
+    ]),
+  ]);
   const named = usePinnedContactUsers(ids, options.enabled);
   const isOutside = createMemo(() =>
     outsideTeamTest(options.team.users(), viewerId())

@@ -38,6 +38,12 @@ const accounts = vi.hoisted(() => new Map<string, string>());
 const failedLookups = vi.hoisted(() => new Set<string>());
 // People outside the team who can open each task or project, by item ID.
 const outsideTeam = vi.hoisted(() => new Map<string, string[]>());
+// A lookup of who can open an item that answers over time, by item ID: its ids
+// (`undefined` until it answers) and whether they are current rather than an
+// older answer a refetch is replacing.
+const outsideTeamAnswers = vi.hoisted(
+  () => new Map<string, () => { ids: string[] | undefined; current: boolean }>()
+);
 // The Share invites a picker opened, by task.
 const invites = vi.hoisted(() => [] as { taskId: string; email: string }[]);
 // What each invite calls to give the pill focus back as its Share closes.
@@ -74,9 +80,16 @@ vi.mock('@queries/contacts/use-directory', () => ({
   usePinnedContactUsers: () => () => [],
 }));
 vi.mock('@queries/share/outside-team-people', () => ({
-  useOutsideTeamPeople: (entity: () => { id: string } | undefined) => () => {
-    const item = entity();
-    return item ? (outsideTeam.get(item.id) ?? []) : [];
+  useOutsideTeamPeople: (entity: () => { id: string } | undefined) => {
+    const answer = () => {
+      const item = entity();
+      if (!item) return { ids: undefined, current: false };
+      const answers = outsideTeamAnswers.get(item.id);
+      return answers
+        ? answers()
+        : { ids: outsideTeam.get(item.id) ?? [], current: true };
+    };
+    return { ids: () => answer().ids, current: () => answer().current };
   },
 }));
 vi.mock('@queries/auth/macro-account', () => ({
@@ -288,7 +301,9 @@ const property: EntityProperty = {
 function setup(
   selfFilter?: { entityType: EntityType; blockId?: string },
   value = property,
-  Editor = EntityEditor
+  Editor = EntityEditor,
+  // An editor opened where no properties panel keeps its picks listed.
+  { withPanel = true } = {}
 ) {
   const onSave = vi.fn(async () => undefined);
   const [currentValue, setCurrentValue] = createSignal(value);
@@ -305,24 +320,31 @@ function setup(
     restoreFocus,
     onSave,
   };
-  render(() => (
-    <PropertiesProvider
-      entityType="TASK"
-      canEdit
-      properties={() => [currentValue()]}
-      onRefresh={() => {}}
-      onPropertyAdded={() => {}}
-      onPropertyDeleted={() => {}}
-      saveHandler={{
-        saveProperty: async () => {},
-        saveDate: async () => {},
-      }}
-    >
-      <PropertyRootContext.Provider value={context}>
-        <Editor selfFilter={selfFilter} />
-      </PropertyRootContext.Provider>
-    </PropertiesProvider>
-  ));
+  const editor = () => (
+    <PropertyRootContext.Provider value={context}>
+      <Editor selfFilter={selfFilter} />
+    </PropertyRootContext.Provider>
+  );
+  render(() =>
+    withPanel ? (
+      <PropertiesProvider
+        entityType="TASK"
+        canEdit
+        properties={() => [currentValue()]}
+        onRefresh={() => {}}
+        onPropertyAdded={() => {}}
+        onPropertyDeleted={() => {}}
+        saveHandler={{
+          saveProperty: async () => {},
+          saveDate: async () => {},
+        }}
+      >
+        {editor()}
+      </PropertiesProvider>
+    ) : (
+      editor()
+    )
+  );
   return Object.assign(onSave, {
     setProperty: setCurrentValue,
     setEditorOpen: changeEditorOpen,
@@ -342,6 +364,7 @@ beforeEach(() => {
   invites.length = 0;
   inviteFocusReturns.length = 0;
   outsideTeam.clear();
+  outsideTeamAnswers.clear();
   localStorage.clear();
 });
 
@@ -1015,9 +1038,13 @@ describe('people outside your team', () => {
     }
   );
 
-  it.each([EntityEditor, EntitySheetEditor])(
-    'lists someone just assigned by address under the heading, checked, to untick there, past a full page of teammates',
-    async (Editor) => {
+  it.each([
+    { Editor: EntityEditor, withPanel: true, where: 'popover' },
+    { Editor: EntitySheetEditor, withPanel: true, where: 'sheet' },
+    { Editor: EntityEditor, withPanel: false, where: 'editor without a panel' },
+  ])(
+    'lists someone just assigned by address under the heading, checked, to untick there, past a full page of teammates ($where)',
+    async ({ Editor, withPanel }) => {
       const freelancerId = 'macro|freelancer@example.com';
       accounts.set(freelancerId, 'Free Lancer');
       team.members = [
@@ -1030,7 +1057,8 @@ describe('people outside your team', () => {
       const onSave = setup(
         { entityType: 'TASK', blockId: 'task-id' },
         property,
-        Editor
+        Editor,
+        { withPanel }
       );
       const input = screen.getByRole('textbox');
       fireEvent.input(input, { target: { value: 'freelancer@example.com' } });
@@ -1050,6 +1078,36 @@ describe('people outside your team', () => {
       expect(checkbox()).toHaveProperty('checked', false);
       dismiss(Editor);
       expect(onSave).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([EntityEditor, EntitySheetEditor])(
+    'holds the list still while open once who can open the task is current, after showing an older answer until it is',
+    async (Editor) => {
+      const freelancerId = 'macro|freelancer@example.com';
+      const freelancer = 'freelancer@example.com';
+      const [access, setAccess] = createSignal<{
+        ids: string[] | undefined;
+        current: boolean;
+      }>({ ids: undefined, current: false });
+      outsideTeamAnswers.set('task-id', access);
+      setup(
+        { entityType: 'TASK', blockId: 'task-id' },
+        { ...property, value: null },
+        Editor
+      );
+      expect(screen.queryByText('Outside your team')).toBeNull();
+
+      setAccess({ ids: [contractorId], current: false });
+      expect(headedRow()?.textContent).toContain(contractor);
+
+      setAccess({ ids: [freelancerId], current: true });
+      expect(headedRow()?.textContent).toContain(freelancer);
+      expect(screen.queryByText(contractor)).toBeNull();
+
+      setAccess({ ids: [contractorId, freelancerId], current: true });
+      expect(headedRow()?.textContent).toContain(freelancer);
+      expect(screen.queryByText(contractor)).toBeNull();
     }
   );
 

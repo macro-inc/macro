@@ -31,7 +31,7 @@ import { isEntityProperty } from '../../utils';
 import {
   assigneeOptions,
   pickedOutsiders,
-  sameNames,
+  sameOptions,
 } from '../selectors/assignee-options';
 import { useQuickAccessEntities } from '../selectors/entityUtils';
 import {
@@ -242,28 +242,26 @@ function EntityEditorSelector(
     ...people().map((item) => item.data),
     ...outside.named(),
   ];
-  // A pick that names no new outsider leaves the rows in place.
-  const picked = createMemo(
-    () =>
-      pickedOutsiders(props.draft.picked(), {
+  const users = createMemo(
+    () => {
+      if (!isAssignees) return team.users();
+      const picked = pickedOutsiders(props.draft.picked(), {
         team: team.users(),
-        named: named(),
         viewerId: viewerId(),
-      }),
-    [],
-    { equals: sameNames }
+      });
+      return assigneeOptions({
+        team: team.users(),
+        agents: agents(),
+        outsideIds: [...outside.ids(), ...picked.map((user) => user.id)],
+        named: [...named(), ...picked],
+        retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
+        viewerId: viewerId(),
+      });
+    },
+    undefined,
+    // A pick that lists nobody new keeps the rows in place.
+    { equals: sameOptions }
   );
-  const users = createMemo(() => {
-    if (!isAssignees) return team.users();
-    return assigneeOptions({
-      team: team.users(),
-      agents: agents(),
-      outsideIds: outside.ids(),
-      named: [...named(), ...picked()],
-      retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
-      viewerId: viewerId(),
-    });
-  });
   const showRosterStatus = () => {
     if (!isCompanyOwner && !isAssignees) return false;
 

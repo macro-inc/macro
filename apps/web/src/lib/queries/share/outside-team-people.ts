@@ -38,13 +38,23 @@ export function outsideTeamPeopleQueryOptions(
 }
 
 /**
- * The ids of people outside the viewer's team who can already open `entity`,
- * those it is shared with by name first; empty while loading, on failure and
- * without an entity.
+ * The people outside the viewer's team who can already open `entity`.
  */
 export function useOutsideTeamPeople(
   entity: Accessor<OutsideTeamEntity | undefined>
-): Accessor<string[]> {
+) {
   const query = useQuery(() => outsideTeamPeopleQueryOptions(entity()));
-  return () => (queryReadyGate(query) ? query.data : []);
+  return {
+    /**
+     * Their ids, those it is shared with by name first; `undefined` until the
+     * lookup answers, and while it fails or has no entity.
+     */
+    ids: (): string[] | undefined =>
+      queryReadyGate(query) ? query.data : undefined,
+    /**
+     * Whether `ids` is fresh or was read since this mount, not an older answer
+     * that a refetch, after a grant made elsewhere, is about to replace.
+     */
+    current: () => !query.isStale || query.isFetchedAfterMount,
+  };
 }

@@ -59,7 +59,7 @@ describe('assigneeOptions', () => {
     ]);
   });
 
-  it('lists an outsider just picked by their address under the name the picker showed', () => {
+  it('lists an outsider just picked by their address under the name the picker showed, with nothing else keeping picks listed', () => {
     const named = [user(contractor, 'Casey Contractor')];
     const picked = pickedOutsiders(
       [
@@ -68,22 +68,22 @@ describe('assigneeOptions', () => {
         { id: agent, name: 'Another agent' },
         { id: contractor, name: 'Old name' },
       ],
-      { team, named, viewerId: viewer }
+      { team, viewerId: viewer }
     );
     const options = assigneeOptions({
       team,
       agents,
-      outsideIds: [contractor],
+      outsideIds: picked.map((option) => option.id),
       named: [...named, ...picked],
-      retainedIds: [freelancer],
+      retainedIds: [],
       viewerId: viewer,
     });
 
     expect(options.map((option) => [option.id, option.name])).toEqual([
       [viewer, 'Viewer'],
       [teammate, 'Teammate'],
-      [contractor, 'Casey Contractor'],
       [freelancer, 'Free Lancer'],
+      [contractor, 'Casey Contractor'],
       [agent, 'Codex'],
     ]);
   });

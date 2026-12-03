@@ -1845,10 +1845,12 @@ searched, the first of them gets an **Outside your team** heading (below the
 selections pinned at the top) and a line separates them from the agents that
 follow; a search ranks everyone as before, without the heading. Without a team
 there is no heading. The people offered do not change while the picker is
-open (a pick shows up as a recent one in other pickers the next time they open),
-but an outsider assigned while it is open, also by typing their whole address,
-joins the section checked, under the name the picker showed, and can be unticked
-there; people assigned before it opened stay pinned at the top. Team-member
+open: who can open the item is held from the first current answer (an older
+cached one shows until its refetch lands), so a later refetch waits for the
+next opening, and a pick shows up as a recent one in other pickers the next time
+they open. An outsider assigned while it is open, also by typing their whole
+address, joins the section checked, under the name the picker showed, and can
+be unticked there; people assigned before it opened stay pinned at the top. Team-member
 limits on the list never hide them. Check that someone the task is shared with
 appears under the heading on its row, detail and touch sheet, that assigning
 them gives them the task, that someone assigned by address shows checked under

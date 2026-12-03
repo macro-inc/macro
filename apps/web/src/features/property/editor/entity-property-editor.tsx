@@ -30,7 +30,7 @@ import {
   assigneeOptions,
   assigneeSections,
   pickedOutsiders,
-  sameNames,
+  sameOptions,
 } from '../editors/selectors/assignee-options';
 import {
   type CombinedEntity,
@@ -192,30 +192,27 @@ export function EntityPropertyEditor(props: {
   const [pickedPeople, setPickedPeople] = createSignal<
     readonly { id: string; name: string }[]
   >([]);
-  const named = () => [...people(), ...outside.named()];
-  // A pick that names no new outsider leaves the rows in place.
-  const picked = createMemo(
-    () =>
-      pickedOutsiders(pickedPeople(), {
+  const users = createMemo(
+    () => {
+      if (!isCompanyOwner() && !isAssignees()) return undefined;
+      if (!isAssignees()) return [...team.users(), ...agents()];
+      const picked = pickedOutsiders(pickedPeople(), {
         team: team.users(),
-        named: named(),
         viewerId: viewerId(),
-      }),
-    [],
-    { equals: sameNames }
+      });
+      return assigneeOptions({
+        team: team.users(),
+        agents: agents(),
+        outsideIds: [...outside.ids(), ...picked.map((user) => user.id)],
+        named: [...people(), ...outside.named(), ...picked],
+        retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
+        viewerId: viewerId(),
+      });
+    },
+    undefined,
+    // A pick that lists nobody new keeps the rows in place.
+    { equals: sameOptions }
   );
-  const users = createMemo(() => {
-    if (!isCompanyOwner() && !isAssignees()) return undefined;
-    if (!isAssignees()) return [...team.users(), ...agents()];
-    return assigneeOptions({
-      team: team.users(),
-      agents: agents(),
-      outsideIds: outside.ids(),
-      named: [...named(), ...picked()],
-      retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
-      viewerId: viewerId(),
-    });
-  });
   const { entities, typedAddress } = useEntitiesForProperty(
     () => props.property,
     props.searchValue,
