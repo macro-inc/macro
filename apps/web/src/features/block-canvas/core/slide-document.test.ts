@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isSlideSource,
+  slideNotes,
+  slideTitle,
+  slideTransition,
+  withSlideId,
+  withSlideNotes,
+  withSlideTransition,
+} from './slide-document';
+
+const SLIDE =
+  '<section id="one" class="slide"><p>Lede</p><h2>The title</h2><aside>Say this</aside></section>';
+
+describe('slide documents', () => {
+  it('recognises a slide by its section', () => {
+    expect(isSlideSource(SLIDE)).toBe(true);
+    expect(isSlideSource('<!doctype html><html><body>Page</body></html>')).toBe(
+      false
+    );
+  });
+
+  it('reads and replaces speaker notes', () => {
+    expect(slideNotes(SLIDE)).toBe('Say this');
+
+    const changed = withSlideNotes(SLIDE, 'New <notes>');
+    expect(slideNotes(changed)).toBe('New <notes>');
+    expect(changed).toContain('<aside>New &lt;notes&gt;</aside>');
+
+    expect(withSlideNotes(SLIDE, '  ')).not.toContain('<aside>');
+  });
+
+  it('names a slide by its first heading, without its notes', () => {
+    expect(slideTitle(SLIDE)).toBe('The title');
+    expect(
+      slideTitle('<section><p>Only  text</p><aside>x</aside></section>')
+    ).toBe('Only text');
+  });
+
+  it('reads and writes the transition, ignoring unknown ones', () => {
+    expect(slideTransition(SLIDE)).toBe('none');
+
+    const faded = withSlideTransition(SLIDE, 'fade');
+    expect(slideTransition(faded)).toBe('fade');
+    expect(withSlideTransition(faded, 'none')).not.toContain('data-transition');
+    expect(slideTransition('<section data-transition="spin"></section>')).toBe(
+      'none'
+    );
+  });
+
+  it('gives a copy a safe id and keeps its classes', () => {
+    const copy = withSlideId(SLIDE, 'two "x" <y>');
+    expect(copy).toContain('id="two--x---y-"');
+    expect(copy).toContain('class="slide"');
+  });
+});

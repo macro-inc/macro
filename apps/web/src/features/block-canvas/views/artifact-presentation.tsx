@@ -2,22 +2,60 @@ import { beginInteraction } from '@app/observability/flow';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import X from '@icon/system/regular/x.svg';
-import { type GraphicsEditor, presentationOrder } from '@macro-inc/graphics';
+import {
+  type ArtifactItem,
+  type GraphicsEditor,
+  presentationOrder,
+} from '@macro-inc/graphics';
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { type SlideTransition, slideTransition } from '../core/slide-document';
 import { ArtifactFrame } from './artifact-frame';
 
-/** Full screen, stepping through the canvas's artifacts in presentation order. */
+const TRANSITION_MS = 400;
+
+/** How a slide arrives, moving `direction` through the deck. */
+function arrive(
+  element: HTMLElement,
+  transition: SlideTransition,
+  direction: number
+) {
+  if (transition === 'none' || !direction) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const keyframes =
+    transition === 'push'
+      ? [
+          { transform: `translateX(${direction * 100}%)` },
+          { transform: 'translateX(0)' },
+        ]
+      : [{ opacity: 0 }, { opacity: 1 }];
+  element.animate(keyframes, {
+    duration: TRANSITION_MS,
+    easing: 'cubic-bezier(0.2, 0, 0, 1)',
+  });
+}
+
+/**
+ * Full screen, stepping through the canvas's artifacts in presentation order,
+ * or only those `only` keeps. A slide's fragments are revealed one step at a
+ * time before the next slide.
+ */
 export function ArtifactPresentation(props: {
   editor: GraphicsEditor;
   startId: string;
+  only?: (item: ArtifactItem) => boolean;
   onExit: () => void;
 }) {
   let root!: HTMLDivElement;
   const [document_, setDocument] = createSignal(props.editor.document);
   onCleanup(props.editor.subscribeDocument(setDocument));
 
-  const artifacts = createMemo(() => presentationOrder(document_()));
+  const artifacts = createMemo(() => {
+    const ordered = presentationOrder(document_());
+    const only = props.only;
+    return only ? ordered.filter(only) : ordered;
+  });
   const [currentId, setCurrentId] = createSignal(props.startId);
   let lastIndex = 0;
   // A peer can delete or reorder what is on screen. Stay near the same place.
@@ -30,14 +68,41 @@ export function ArtifactPresentation(props: {
   });
   const current = createMemo(() => artifacts()[index()]);
 
+  // The current slide's fragments: how many there are, and how many show.
+  const [fragments, setFragments] = createSignal(0);
+  const [step, setStep] = createSignal(0);
+  let direction = 0;
+
   const go = (delta: number) => {
     const next = artifacts()[index() + delta];
-    if (next) setCurrentId(next.id);
+    if (!next) return;
+    direction = delta;
+    setFragments(0);
+    // Going back arrives at the slide as it was left: everything revealed.
+    setStep(delta < 0 ? Number.MAX_SAFE_INTEGER : 0);
+    setCurrentId(next.id);
+  };
+  const forward = () => {
+    if (step() < fragments()) setStep(step() + 1);
+    else go(1);
+  };
+  const back = () => {
+    if (step() > 0 && fragments() > 0)
+      setStep(Math.min(step(), fragments()) - 1);
+    else go(-1);
   };
   const handleKey = (key: string) => {
     if (key === 'Escape') props.onExit();
-    else if (key === 'ArrowRight' || key === ' ' || key === 'PageDown') go(1);
-    else if (key === 'ArrowLeft' || key === 'PageUp') go(-1);
+    else if (
+      key === 'ArrowRight' ||
+      key === 'ArrowDown' ||
+      key === ' ' ||
+      key === 'PageDown' ||
+      key === 'Enter'
+    )
+      forward();
+    else if (key === 'ArrowLeft' || key === 'ArrowUp' || key === 'PageUp')
+      back();
     else return false;
 
     return true;
@@ -83,20 +148,36 @@ export function ArtifactPresentation(props: {
         data-canvas-artifact-presentation
         class="fixed inset-0 z-modal flex flex-col bg-[black] outline-none"
       >
-        <div class="min-h-0 flex-1">
+        <div class="relative min-h-0 flex-1 overflow-hidden">
           <Show when={current()?.id} keyed>
             {(id) => (
               <Show when={artifacts().find((item) => item.id === id)}>
                 {(artifact) => (
-                  <ArtifactFrame
-                    html={artifact().geometry.html}
-                    title={artifact().geometry.title}
-                    designWidth={artifact().geometry.designWidth}
-                    designHeight={artifact().geometry.designHeight}
-                    interactive
-                    eager
-                    onKey={handleKey}
-                  />
+                  <div
+                    class="absolute inset-0"
+                    ref={(element) =>
+                      arrive(
+                        element,
+                        slideTransition(artifact().geometry.html),
+                        direction
+                      )
+                    }
+                  >
+                    <ArtifactFrame
+                      html={artifact().geometry.html}
+                      title={artifact().geometry.title}
+                      designWidth={artifact().geometry.designWidth}
+                      designHeight={artifact().geometry.designHeight}
+                      interactive
+                      eager
+                      step={step()}
+                      onFragments={(count) => {
+                        setFragments(count);
+                        setStep((shown) => Math.min(shown, count));
+                      }}
+                      onKey={handleKey}
+                    />
+                  </div>
                 )}
               </Show>
             )}
@@ -107,8 +188,8 @@ export function ArtifactPresentation(props: {
             type="button"
             aria-label="Previous artifact"
             class="rounded-full p-2 hover:bg-[white]/20 disabled:opacity-40"
-            disabled={index() === 0}
-            onClick={() => go(-1)}
+            disabled={index() === 0 && step() === 0}
+            onClick={back}
           >
             <CaretLeft class="size-4" />
           </button>
@@ -122,8 +203,10 @@ export function ArtifactPresentation(props: {
             type="button"
             aria-label="Next artifact"
             class="rounded-full p-2 hover:bg-[white]/20 disabled:opacity-40"
-            disabled={index() >= artifacts().length - 1}
-            onClick={() => go(1)}
+            disabled={
+              index() >= artifacts().length - 1 && step() >= fragments()
+            }
+            onClick={forward}
           >
             <CaretRight class="size-4" />
           </button>
