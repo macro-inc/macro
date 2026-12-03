@@ -533,10 +533,19 @@ test.skipIf(!available)(
     if (other === undefined)
       await run({ kind: 'switchTab', index: context.pages().indexOf(agentTab) });
     await front.bringToFront();
-    expect(await agentTab.evaluate('document.visibilityState')).toBe('hidden');
+    // Chromium lists its tabs most recently shown first, headless too (where
+    // every tab reports itself visible).
+    const shown = async () => {
+      const listed = (await (await fetch(`${endpoint}/json/list`)).json()) as {
+        readonly type: string;
+        readonly url: string;
+      }[];
+      return listed.find((target) => target.type === 'page')?.url;
+    };
+    expect(await shown()).not.toBe(at('/form'));
 
     await run({ kind: 'read' });
-    expect(await agentTab.evaluate('document.visibilityState')).toBe('visible');
+    expect(await shown()).toBe(at('/form'));
     await browser.close();
   }
 );
