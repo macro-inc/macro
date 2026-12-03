@@ -85,7 +85,34 @@ export type UseListInteractionsOptions<TItem, TMetadata> = {
   navigation?: ListInteractionNavigation<TItem>;
   activation?: ListInteractionActivation<TMetadata>;
   disclosure?: ListInteractionDisclosure<TItem>;
+  /**
+   * The list's own focusable element. With it, Enter and Shift+Enter on a
+   * focused button or link beside the list's item rows do what a click does,
+   * and moving the highlight brings the keyboard into the list. A list's own
+   * `activation.shouldHandleKeyEvent` takes precedence.
+   */
+  element?: Accessor<HTMLElement | undefined>;
 };
+
+const ITEM_ROW = '[role="row"], [role="treeitem"], [role="option"], li';
+
+/**
+ * A focused button or link answers Enter itself, as a click would (a tab, a
+ * pane header's Filter or New, a tutorial, a column header, a Try again),
+ * unless it sits in one of the list's item rows: a checkbox a click left
+ * focused there still leaves Enter to the list.
+ */
+function listKeepsEnter(
+  event: KeyboardEvent | undefined,
+  element: HTMLElement | undefined
+) {
+  const target = event?.target;
+  if (!(target instanceof Element)) return true;
+  if (!target.closest('button, a[href]')) return true;
+  if (target.closest('[role="columnheader"]')) return false;
+  const row = target.closest(ITEM_ROW);
+  return Boolean(row && element?.contains(row));
+}
 
 /**
  * Connects a headless list controller to standard navigation, range selection,
@@ -107,6 +134,15 @@ export function useListInteractions<TItem, TMetadata = unknown>(
     }
   };
 
+  // The keyboard follows the highlight, so Enter opens the item it lands on,
+  // not the button that had focus, even when an arrow at either end of the
+  // list leaves the highlight where it was.
+  const bringKeyboardIn = (result: ListItemResult<TItem> | undefined) => {
+    if (result || list.focus.key() !== undefined) {
+      options.element?.()?.focus({ preventScroll: true });
+    }
+  };
+
   const finishNavigation = (result: ListItemResult<TItem>) => {
     list.selection.setAnchor(result.key);
     scrollFocusedIntoView();
@@ -123,6 +159,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
     }
 
     const result = list.navigate.by(offset, options.navigation?.move);
+    bringKeyboardIn(result);
     options.navigation?.onNavigate?.({
       kind: 'move',
       direction: offset,
@@ -136,6 +173,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
 
   const first = () => {
     const result = list.navigate.toFirst(options.navigation?.first);
+    bringKeyboardIn(result);
     options.navigation?.onNavigate?.({ kind: 'first', result });
     if (!result) return false;
 
@@ -145,6 +183,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
 
   const last = () => {
     const result = list.navigate.toLast(options.navigation?.last);
+    bringKeyboardIn(result);
     options.navigation?.onNavigate?.({ kind: 'last', result });
     if (!result) return false;
 
@@ -347,6 +386,12 @@ export function useListInteractions<TItem, TMetadata = unknown>(
 
   const canOpen = () =>
     canHandle(options.conditions?.open) && list.focus.key() !== undefined;
+  const keepsEnter = (event: KeyboardEvent | undefined) => {
+    const handles = options.activation?.shouldHandleKeyEvent;
+    if (handles) return handles(event);
+    return options.element ? listKeepsEnter(event, options.element()) : true;
+  };
+
   const open = (intent: ListInteractionActivationIntent) => {
     const metadata = options.activation?.createMetadata?.(intent);
     const activation = list.activate.current({
@@ -362,10 +407,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
     scopeId: options.scopeId,
     description: 'Open item',
     condition: canOpen,
-    keyDownHandler: (event) =>
-      options.activation?.shouldHandleKeyEvent?.(event) === false
-        ? false
-        : open('primary'),
+    keyDownHandler: (event) => (keepsEnter(event) ? open('primary') : false),
   }).withGroup(group);
 
   registerHotkey({
@@ -375,10 +417,7 @@ export function useListInteractions<TItem, TMetadata = unknown>(
       options.activation?.alternateDescription ?? 'Open item alternatively',
     condition: canOpen,
     hide: true,
-    keyDownHandler: (event) =>
-      options.activation?.shouldHandleKeyEvent?.(event) === false
-        ? false
-        : open('alternate'),
+    keyDownHandler: (event) => (keepsEnter(event) ? open('alternate') : false),
   }).withGroup(group);
 
   const canToggleSelection = () => {

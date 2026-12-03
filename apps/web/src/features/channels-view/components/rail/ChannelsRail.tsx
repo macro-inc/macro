@@ -1184,6 +1184,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
       scopeId: panel.splitHotkeyScope,
       scrollHandle: () => scrollHandle,
       enabled: panel.isPanelActive,
+      element: listRoot,
       conditions: {
         open: () =>
           !document.activeElement?.closest('[data-live-calls-sidebar]'),
