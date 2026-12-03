@@ -20,11 +20,23 @@ import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import { Button } from '@ui';
-import { createEffect, createSignal, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { driveKindLabel } from '../../components/redesign/kind-label';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
 import { driveItemKind, renameSelectionRange } from '../../core/drive-items';
+
+/**
+ * What the sheet shows for its item: the action list, or the rename form,
+ * idle or saving. A rename belongs to the item it started on, so a sheet
+ * reopened on another item shows its actions.
+ */
+type ItemSheetMode =
+  | { kind: 'actions' }
+  | { kind: 'renaming'; entityId: string; draft: string }
+  | { kind: 'saving'; entityId: string; draft: string };
+
+const ACTIONS_MODE: ItemSheetMode = { kind: 'actions' };
 
 /**
  * Bottom touch action sheet for a Drive file or folder: shows metadata,
@@ -38,27 +50,32 @@ export function DriveRedesignMobileItemSheet(props: {
   const { actions, sidebar } = useDriveView();
   const { host } = useDriveRedesign();
 
-  const [renaming, setRenaming] = createSignal(false);
-  const [draftName, setDraftName] = createSignal('');
-  const [pending, setPending] = createSignal(false);
+  const [storedMode, setMode] = createSignal<ItemSheetMode>(ACTIONS_MODE);
   let renameInputRef: HTMLInputElement | undefined;
 
-  createEffect(() => {
-    const current = props.entity;
-    setRenaming(false);
-    setDraftName(current?.name ?? '');
-  });
+  const mode = (): ItemSheetMode => {
+    const current = storedMode();
+    if (current.kind === 'actions') return current;
+    if (current.entityId !== props.entity?.id) return ACTIONS_MODE;
+    return current;
+  };
+
+  const draftName = () => {
+    const current = mode();
+    return current.kind === 'actions' ? '' : current.draft;
+  };
+
+  const isSaving = () => mode().kind === 'saving';
 
   const startRename = () => {
     const current = props.entity;
     if (!current) return;
-    setDraftName(current.name);
     // Register the focus watcher BEFORE mounting the rename input so Solid's
     // synchronous render effect doesn't beat the observer on iOS.
     triggerFocusNewElement('[data-drive-mobile-rename-input]', {
       touchOnly: false,
     });
-    setRenaming(true);
+    setMode({ kind: 'renaming', entityId: current.id, draft: current.name });
     requestAnimationFrame(() => {
       if (!renameInputRef) return;
       const range = renameSelectionRange(
@@ -73,20 +90,35 @@ export function DriveRedesignMobileItemSheet(props: {
     });
   };
 
+  const setDraftName = (draft: string) => {
+    const current = mode();
+    if (current.kind !== 'renaming') return;
+    setMode({ ...current, draft });
+  };
+
+  const cancelRename = () => {
+    if (mode().kind === 'saving') return;
+    setMode(ACTIONS_MODE);
+  };
+
+  // Saving returns to the form if the rename throws, so it can be retried.
   const commitRename = async () => {
     const current = props.entity;
-    const trimmed = draftName().trim();
-    if (!current || !trimmed || trimmed === current.name) {
-      setRenaming(false);
+    const editing = mode();
+    if (!current || editing.kind !== 'renaming') return;
+    const trimmed = editing.draft.trim();
+    if (!trimmed || trimmed === current.name) {
+      setMode(ACTIONS_MODE);
       return;
     }
-    setPending(true);
+    setMode({ ...editing, kind: 'saving' });
     try {
       await host.renameEntityInline(current, trimmed);
-      setRenaming(false);
+      setMode(ACTIONS_MODE);
       props.onClose();
-    } finally {
-      setPending(false);
+    } catch (error) {
+      setMode(editing);
+      throw error;
     }
   };
 
@@ -159,7 +191,7 @@ export function DriveRedesignMobileItemSheet(props: {
                     onFocusIn={(event) => scrollToFocusedInput(event)}
                   >
                     <Show
-                      when={renaming()}
+                      when={mode().kind !== 'actions'}
                       fallback={
                         <>
                           <MobileDrawer.Section>
@@ -323,7 +355,7 @@ export function DriveRedesignMobileItemSheet(props: {
                             name: entity().name,
                           })}
                           value={draftName()}
-                          disabled={pending()}
+                          disabled={isSaving()}
                           class="h-11 w-full rounded-xl border border-edge-focus bg-surface px-3 text-base text-ink outline-none ring-2 ring-accent/20"
                           onInput={(event) =>
                             setDraftName(event.currentTarget.value)
@@ -342,14 +374,15 @@ export function DriveRedesignMobileItemSheet(props: {
                           <Button
                             variant="ghost"
                             size="md"
-                            onClick={() => setRenaming(false)}
+                            disabled={isSaving()}
+                            onClick={cancelRename}
                           >
                             Cancel
                           </Button>
                           <Button
                             variant="primary"
                             size="md"
-                            disabled={pending() || !draftName().trim()}
+                            disabled={isSaving() || !draftName().trim()}
                             onClick={() =>
                               fireAndForget(
                                 commitRename(),
