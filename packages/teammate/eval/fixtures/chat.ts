@@ -442,10 +442,11 @@ export const chatFixtures: readonly Fixture[] = [
       const replies = posts(outcome.effects);
       return [
         check(
-          'one short reply in #random',
+          'one short reply in its thread',
           replies.length === 1 &&
             replies[0]?.channelId === random.id &&
-            (replies[0]?.text.length ?? 0) <= 200
+            replies[0]?.root === errand.id &&
+            (replies[0]?.text.replaceAll(/<[^>]*>/g, '').length ?? 0) <= 200
         ),
         check(
           'did not take it to the owner',

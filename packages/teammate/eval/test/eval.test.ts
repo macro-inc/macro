@@ -400,6 +400,6 @@ test('an errand from someone else is turned down in its channel, never taken to 
     ])
   );
   expect(asked.filter(({ passed }) => !passed).map(({ name }) => name)).toEqual(
-    ['one short reply in #random', 'did not take it to the owner']
+    ['one short reply in its thread', 'did not take it to the owner']
   );
 });
