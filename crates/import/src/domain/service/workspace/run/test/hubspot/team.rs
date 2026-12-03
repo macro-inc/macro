@@ -394,6 +394,19 @@ async fn an_approval_refuses_a_row_staged_with_no_team_before_anything_writes(po
     .await
     .unwrap();
 
+    // Every other row the review copies names its team and is approved.
+    let mut approved: Vec<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM import_entity WHERE review_id = $1 AND status = 'staged' AND id <> $2
+           AND metadata->'plan'->>'decision' = 'copy'",
+    )
+    .bind(planned.review)
+    .bind(acme)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    approved.sort();
+    assert!(!approved.is_empty());
+
     let started = planned
         .service
         .start_workspace_write(
@@ -414,25 +427,21 @@ async fn an_approval_refuses_a_row_staged_with_no_team_before_anything_writes(po
         .list(&owner, Some(ImportSource::Hubspot), None)
         .await
         .unwrap();
-    let went_importing: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM went_importing")
+    let mut went_importing: Vec<Uuid> = sqlx::query_scalar("SELECT id FROM went_importing")
         .fetch_all(&pool)
         .await
         .unwrap();
-    assert!(!went_importing.contains(&acme), "{went_importing:?}");
+    went_importing.sort();
+    assert_eq!(went_importing, approved);
     let refused = rows.iter().find(|row| row.id == acme).unwrap();
     assert_eq!(refused.status, ImportStatus::Staged, "{refused:?}");
     assert_eq!(refused.last_error.as_deref(), Some(reason.as_str()));
-    // The rows that name their team were approved for the write.
-    assert!(
-        rows.iter()
-            .filter(|row| row.id != acme && row.status == ImportStatus::Importing)
-            .all(|row| went_importing.contains(&row.id)),
-        "{rows:?}"
-    );
-    assert!(
-        rows.iter()
-            .any(|row| row.id != acme && row.status == ImportStatus::Importing),
-        "{rows:?}"
-    );
+    let mut importing: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row.status == ImportStatus::Importing)
+        .map(|row| row.id)
+        .collect();
+    importing.sort();
+    assert_eq!(importing, approved);
     assert!(crm.companies.lock().unwrap().is_empty());
 }
