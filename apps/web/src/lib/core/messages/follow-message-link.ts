@@ -1,4 +1,11 @@
-import { type Accessor, createEffect, on, onCleanup, untrack } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  on,
+  onCleanup,
+  untrack,
+} from 'solid-js';
 import {
   scrollToRenderedTarget,
   watchReaderTakeover,
@@ -20,6 +27,9 @@ export function createLinkTakeover(
   let takenOver: string | undefined;
   createEffect(
     on(navigation, (opened) => {
+      // A link the reader follows again, even back to the same place, is a
+      // new navigation: what they did during the last one doesn't carry over.
+      takenOver = undefined;
       if (opened === undefined) return;
       onCleanup(
         watchReaderTakeover(() => {
@@ -29,6 +39,24 @@ export function createLinkTakeover(
     })
   );
   return (opened) => opened !== undefined && opened === takenOver;
+}
+
+/**
+ * Names the navigation of a host that is handed its target directly, such as
+ * a route's message id. Each change of target or request is a new navigation,
+ * even back to a message visited before; `target` keeps its identity while
+ * nothing about it changes.
+ */
+export function createTargetNavigation(
+  target: Accessor<{ id: string | undefined; key: unknown }>
+): Accessor<string | undefined> {
+  const opened = createMemo<{ id: string | undefined; count: number }>(
+    (previous) => ({ id: target().id, count: (previous?.count ?? 0) + 1 })
+  );
+  return () => {
+    const { id, count } = opened();
+    return id ? `${count}:${id}` : undefined;
+  };
 }
 
 /**
@@ -48,9 +76,15 @@ export function followMessageLink(options: {
   enabled?: () => boolean;
 }) {
   const takenOver = createLinkTakeover(options.link);
+  // Hosts recompute these on unrelated updates; a landing under way restarts
+  // only for a new request or a change of readiness.
+  const linkedMessage = createMemo(options.request, undefined, {
+    equals: (a, b) => a?.key === b?.key && a?.messageId === b?.messageId,
+  });
+  const hostReady = createMemo(options.ready);
   let scrolledKey: string | undefined;
   createEffect(
-    on([options.request, options.ready], ([request, ready]) => {
+    on([linkedMessage, hostReady], ([request, ready]) => {
       if (options.enabled?.() === false) return;
       const container = options.container();
       if (!request || !container || request.key === scrolledKey) return;

@@ -2,7 +2,10 @@ import {
   EntityConversation,
   type EntityConversationProps,
 } from '@core/messages/EntityConversation';
-import { followMessageLink } from '@core/messages/follow-message-link';
+import {
+  createTargetNavigation,
+  followMessageLink,
+} from '@core/messages/follow-message-link';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import { createMemo, createSignal } from 'solid-js';
 import { projectRouteId } from './core/route';
@@ -17,8 +20,9 @@ export function ProjectDiscussion(props: {
   scrollReady?: boolean;
   children?: EntityConversationProps['children'];
 }) {
+  const targetId = createMemo(() => props.targetId);
   const targetRequest = createMemo(() => ({
-    id: props.targetId,
+    id: targetId(),
     key: props.targetRequestKey,
   }));
   const [clearedTarget, setClearedTarget] =
@@ -29,16 +33,13 @@ export function ProjectDiscussion(props: {
   // or re-aim, after the description above it has laid out, however long that
   // takes. A reader who scrolls first keeps their place. A composed sheet
   // scrolls its own thread.
-  const link = () => {
-    const request = targetRequest();
-    return request.id ? `${request.key ?? ''}:${request.id}` : undefined;
-  };
+  const link = createTargetNavigation(targetRequest);
   followMessageLink({
     container: () => container,
     link,
     request: () => {
       const key = link();
-      const messageId = targetRequest().id;
+      const messageId = targetId();
       return key && messageId ? { messageId, key } : undefined;
     },
     ready: () => props.scrollReady !== false,

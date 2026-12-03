@@ -2,6 +2,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createLinkTakeover,
+  createTargetNavigation,
   followMessageLink,
   type MessageLinkRequest,
 } from './follow-message-link';
@@ -123,6 +124,34 @@ describe('followMessageLink', () => {
     expect(scrollIntoView).toHaveBeenCalledOnce();
   });
 
+  it('lands again when a host hands it a message it visited before', () => {
+    const discussion = renderDiscussion();
+    const [target, setTarget] = createSignal<{
+      id: string | undefined;
+      key: unknown;
+    }>({ id: 'm1', key: undefined });
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      const link = createTargetNavigation(target);
+      followMessageLink({
+        container: () => discussion,
+        link,
+        request: () => {
+          const key = link();
+          const messageId = target().id;
+          return key && messageId ? { messageId, key } : undefined;
+        },
+        ready: () => true,
+      });
+    });
+    expect(scrollIntoView).toHaveBeenCalledOnce();
+
+    // The reader opens the project's own notification, then the comment's.
+    setTarget({ id: undefined, key: undefined });
+    setTarget({ id: 'm1', key: undefined });
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves a link to a sheet that scrolls its own thread alone', () => {
     const link = follow({ enabled: () => false });
     link.open('1');
@@ -163,5 +192,39 @@ describe('createLinkTakeover', () => {
     setNavigation('1');
 
     expect(takenOver('1')).toBe(false);
+  });
+
+  it('starts afresh when the reader follows a link back to the same place', () => {
+    const { setNavigation, takenOver } = watch();
+    setNavigation('A');
+    // The click on the next notification lands while this link is watched.
+    window.dispatchEvent(new Event('pointerdown'));
+    setNavigation('B');
+    setNavigation('A');
+
+    expect(takenOver('A')).toBe(false);
+  });
+});
+
+describe('createTargetNavigation', () => {
+  it('names a new navigation for each change of target, even back to an earlier one', () => {
+    const [target, setTarget] = createSignal<{
+      id: string | undefined;
+      key: unknown;
+    }>({ id: 'A', key: undefined });
+    const link = createRoot((dispose) => {
+      disposers.push(dispose);
+      return createTargetNavigation(target);
+    });
+    const first = link();
+    expect(link()).toBe(first);
+
+    setTarget({ id: 'B', key: undefined });
+    const second = link();
+    setTarget({ id: undefined, key: undefined });
+    expect(link()).toBeUndefined();
+    setTarget({ id: 'A', key: undefined });
+
+    expect(new Set([first, second, link()]).size).toBe(3);
   });
 });
