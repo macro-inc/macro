@@ -19,6 +19,7 @@ mod test;
 mod admission;
 mod deliver;
 mod external_replies;
+mod fanout;
 mod idle;
 mod lifecycle;
 mod lifecycle_events;
@@ -119,6 +120,9 @@ impl<S: CodingAgentSource> ErasedCodingAgentSource for S {
     }
 }
 
+/// How many teammates' lines one fan-out sweep wakes.
+const FANOUT_SWEEP_TEAMMATES: u16 = 64;
+
 struct AgentHarnessInner<
     Sessions,
     Containers,
@@ -133,6 +137,8 @@ struct AgentHarnessInner<
     sessions: Sessions,
     /// The only admission for session work: agent key, else allowance.
     funding: agent_api_keys_core::SessionFunding,
+    /// Running slots for sessions in teammates' chains, held to a number per teammate.
+    fanout: Arc<dyn crate::fanout::FanoutSlots>,
     containers: Containers,
     announcer: Announcer,
     runtimes: Runtimes,
@@ -364,6 +370,13 @@ where
             inner: Arc::new(AgentHarnessInner {
                 sessions,
                 funding: agent_api_keys_core::SessionFunding::unconfigured(),
+                // Until the host sets the slot store, a session that might
+                // be held fails instead of running uncapped. Tests start
+                // with no teammates.
+                #[cfg(not(test))]
+                fanout: Arc::new(crate::fanout::UnconfiguredFanout),
+                #[cfg(test)]
+                fanout: Arc::new(crate::fanout::NoTeammates),
                 containers,
                 announcer,
                 runtimes,
@@ -669,6 +682,66 @@ where
             .expect("configure session funding before sharing the harness")
             .funding = funding;
         self
+    }
+
+    /// Hold the sessions caused in each agent teammate's chain to a number
+    /// running at once. Required: until it is set, every session that might
+    /// be held fails to dispatch. Configure before sharing the harness.
+    pub fn with_fanout(mut self, fanout: Arc<dyn crate::fanout::FanoutSlots>) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("configure fan-out slots before sharing the harness")
+            .fanout = fanout;
+        self
+    }
+
+    /// Wake the sessions waiting for a fan-out slot: for each teammate with
+    /// a line, the oldest waiters its free slots can take. Each wake is a
+    /// command on that session's own worker, wherever it is managed, which
+    /// claims a slot again before dispatching; one that finds no slot free
+    /// stays where it was in line. One teammate's failure is logged and the
+    /// rest are still woken. The host runs this every few seconds.
+    #[tracing::instrument(
+        name = "agent.fanout.sweep",
+        err,
+        skip(self),
+        fields(
+            agent.fanout.teammates = tracing::field::Empty,
+            agent.fanout.woken = tracing::field::Empty,
+            agent.fanout.failed = tracing::field::Empty,
+        )
+    )]
+    pub async fn wake_waiting_sessions(&self) -> Result<()> {
+        let fanout = &self.inner.fanout;
+        let teammates = fanout.waiting_teammates(FANOUT_SWEEP_TEAMMATES).await?;
+        let mut woken = 0_usize;
+        let mut failed = 0_usize;
+        for teammate in &teammates {
+            let sessions = match fanout.wakeable(teammate).await {
+                Ok(sessions) => sessions,
+                Err(error) => {
+                    failed += 1;
+                    tracing::warn!(?error, "failed to read a teammate's fan-out line");
+                    continue;
+                }
+            };
+            for session in sessions {
+                woken += 1;
+                let wake = self.enqueue(session, HarnessCommand::DispatchWaiting, true);
+                tokio::spawn(
+                    async move {
+                        if let Err(error) = wake.await {
+                            tracing::warn!(?error, %session, "a fan-out wake will be retried");
+                        }
+                    }
+                    .in_current_span(),
+                );
+            }
+        }
+        let span = tracing::Span::current();
+        span.record("agent.fanout.teammates", teammates.len());
+        span.record("agent.fanout.woken", woken);
+        span.record("agent.fanout.failed", failed);
+        Ok(())
     }
 
     /// Enable explicit repository choices, authorized against the owner's reachable repositories.

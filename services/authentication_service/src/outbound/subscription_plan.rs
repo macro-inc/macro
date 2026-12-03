@@ -209,10 +209,15 @@ impl<
                 stripe::RecurringInterval::Year => Some(BillingInterval::Year),
                 stripe::RecurringInterval::Day | stripe::RecurringInterval::Week => None,
             });
+        let trial_end = (subscription.status == stripe::SubscriptionStatus::Trialing)
+            .then_some(subscription.trial_end)
+            .flatten()
+            .and_then(|end| chrono::DateTime::from_timestamp(end, 0));
         Ok(Some(SubscriptionPlanFacts {
             period_end,
             interval,
             scheduled_change,
+            trial_end,
             billing: if read_billing {
                 self.billing
                     .read(&self.stripe, &subscription, scope, user)

@@ -71,17 +71,22 @@ impl AgentFieldExtractor {
         input: &ExtractInputRequest,
         schema: Value,
         guidance: &str,
+        mut turns: Vec<Message>,
         usage: UsageContext,
     ) -> Result<Value, InputError> {
         let system = format!(
             "{}\n{}\nJSON schema: {}",
             FIELD_EXTRACTION_GUIDANCE, guidance, schema
         );
-        let prompt = json!({"draft": input.text, "intent": input.intent, "property_definitions": input.property_definitions}).to_string();
+        turns.push(draft_turn(
+            &input.text,
+            input.intent,
+            &input.property_definitions,
+        ));
         let result = complete_with_history_and_params(
             EXTRACTION_MODEL,
             &system,
-            vec![Message::user(prompt)],
+            turns,
             Some(json!({"reasoning_effort": "none", "temperature": 0,
                 "response_format": {"type": "json_schema", "json_schema": {
                     "name": "UniversalInputFields", "strict": true, "schema": schema
@@ -111,8 +116,14 @@ impl FieldExtractor for AgentFieldExtractor {
         );
         decode_suggestions(
             input.intent,
-            self.complete(input, schema, input.intent.extraction_guidance(), usage)
-                .await?,
+            self.complete(
+                input,
+                schema,
+                input.intent.extraction_guidance(),
+                vec![],
+                usage,
+            )
+            .await?,
         )
     }
 }
@@ -130,6 +141,7 @@ impl universal_input_core::search::SearchExtractor for AgentFieldExtractor {
                 input,
                 schema,
                 include_str!("../../core/prompts/typed_search_scope_prompt.txt"),
+                vec![],
                 usage,
             )
             .await?;
@@ -162,9 +174,43 @@ impl universal_input_core::search::SearchExtractor for AgentFieldExtractor {
                 search_type.guidance(&field).ok_or(InputError::Extraction)?
             ));
         }
-        let fields = self.complete(input, schema, &guidance, usage).await?;
+        let fields = self
+            .complete(input, schema, &guidance, search_turns(search_type), usage)
+            .await?;
         decode_search(input, search_type, fields)
     }
+}
+
+/// Worked document searches, sent to the fallback model as earlier turns. It
+/// ignores examples written into its instructions and then keeps the request
+/// ("all the documents", "budget docs", "last week") in the query; answered
+/// turns are what it follows.
+fn search_turns(search_type: universal_input_core::search::SearchType) -> Vec<Message> {
+    if search_type != universal_input_core::search::SearchType::DocumentOrFile {
+        return vec![];
+    }
+    include_str!("../../core/prompts/search_document_examples.txt")
+        .lines()
+        .filter_map(|line| line.split_once(" -> "))
+        .flat_map(|(draft, answer)| {
+            [
+                draft_turn(draft, InputIntent::Search, &[]),
+                Message::assistant(answer),
+            ]
+        })
+        .collect()
+}
+
+/// The user turn carrying a draft, for real drafts and worked examples alike.
+fn draft_turn(
+    draft: &str,
+    intent: InputIntent,
+    property_definitions: &[universal_input_core::InputPropertyDefinition],
+) -> Message {
+    Message::user(
+        json!({"draft": draft, "intent": intent, "property_definitions": property_definitions})
+            .to_string(),
+    )
 }
 
 fn search_schema(

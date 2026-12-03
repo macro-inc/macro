@@ -1293,6 +1293,39 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
     }
 
     #[tracing::instrument(skip(self), err)]
+    async fn get_billable_team_members(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> Result<Vec<TeamMember<'static>>, TeamError> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT user_id,
+                team_role as "team_role!: TeamRole",
+                plan as "plan!: SeatPlan"
+            FROM team_user
+            WHERE team_id = $1 AND NOT seat_included
+            "#,
+            team_id,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(team_error)?;
+
+        rows.into_iter()
+            .map(|row| {
+                Ok(TeamMember {
+                    user_id: MacroUserIdStr::parse_from_str(&row.user_id)
+                        .map_err(|_| anyhow::anyhow!("unable to parse user id"))?
+                        .into_owned(),
+                    role: row.team_role.into(),
+                    plan: row.plan.into(),
+                    team_id: *team_id,
+                })
+            })
+            .collect()
+    }
+
+    #[tracing::instrument(skip(self), err)]
     async fn bulk_is_member_of_other_team(
         &self,
         ignore_team_ids: non_empty::NonEmpty<&[uuid::Uuid]>,

@@ -45,3 +45,65 @@ fn an_agent_task_assignment_reads_back_with_its_lineage() {
         }
     );
 }
+
+fn person(email: &str) -> MacroUserIdStr<'static> {
+    MacroUserIdStr::try_from_email(email).unwrap()
+}
+
+#[test]
+fn a_chain_s_root_is_the_first_cause_that_is_not_an_agent() {
+    let routine = Uuid::now_v7();
+    let agent = |lineage| {
+        Caller::Agent(AgentActor {
+            bot: BotId::new_from_uuid(Uuid::now_v7()),
+            on_behalf_of: person("for@example.com"),
+            lineage,
+        })
+    };
+    let assigned = |by| TriggerOrigin::TaskAssigned {
+        by,
+        task: "task-1".to_owned(),
+    };
+
+    assert_eq!(
+        assigned(Caller::Person {
+            user: person("by@example.com")
+        })
+        .chain_root(),
+        Some(Root::Person {
+            user: person("by@example.com")
+        })
+    );
+    assert_eq!(
+        assigned(agent(Lineage::Session {
+            session: Uuid::now_v7(),
+            root: Root::Routine { routine },
+        }))
+        .chain_root(),
+        Some(Root::Routine { routine })
+    );
+    assert_eq!(
+        assigned(agent(Lineage::Unattributed)).chain_root(),
+        Some(Root::Person {
+            user: person("for@example.com")
+        })
+    );
+    assert_eq!(TriggerOrigin::Unknown.chain_root(), None);
+}
+
+#[test]
+fn only_an_action_causes_a_session_others_ask_for_theirs() {
+    assert!(
+        TriggerOrigin::Dispatched {
+            on_behalf_of: person("for@example.com")
+        }
+        .caused_by_action()
+    );
+    assert!(
+        !TriggerOrigin::Requested {
+            by: person("by@example.com")
+        }
+        .caused_by_action()
+    );
+    assert!(!TriggerOrigin::Unknown.caused_by_action());
+}

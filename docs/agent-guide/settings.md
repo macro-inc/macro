@@ -215,6 +215,20 @@ roles. Teams with an existing paid subscription retain their per-seat billing;
 enterprise teams retain their billing bypass.
 A team created or invited from while its owner is on a Pro trial bills through
 that trial, so members who join get Pro, like on an active subscription.
+A team is entirely free or entirely paid, and only its owner buys: nobody else
+on a team buys a plan for themself. Joining any team ends the joiner's
+personal paid plan at once, refunding the unused time to their card (a plan
+still in its free trial just ends); a paid team then pays for their seat at
+the plan new members get, and on a free team they become free. Before any
+join (an emailed invite's **Accept Invitation**, an invite link's **Join
+Team**, **Join** under **Team → Invitations**, or onboarding's team step), a
+person with a personal paid plan sees **Joining ends your <plan> plan**:
+"When you join <team>, your personal <plan> plan ends right away and the
+unused time is refunded to your card. If you're still in your free trial, the
+trial just ends. If <team> pays for its members, it pays for your seat; if
+it's on the free plan, you move to the free plan too." **Join team** joins,
+**Cancel** keeps the plan. Whether the team pays isn't known before joining,
+so the copy covers both (`features/team-invitations/confirm-join-team.ts`).
 
 On a local stack started with `--no-doppler`, verify free-team creation from a
 fresh passwordless signup. It must work without Stripe credentials.
@@ -747,7 +761,7 @@ Free and paid previews can be combined with this state, and `Reset preview`
 restores the normal dev view.
 
 Local **Developer tools → Open Billing Lab** opens `/billing-lab.html`, a
-standalone simulator with no login or billing API calls. Its 20 presets include
+standalone simulator with no login or billing API calls. Its 26 presets include
 Max with a pending Pro downgrade, exhausted allowances, credits, payment
 failures, team roles, loading, and errors. Select **Max → Pro at renewal**
 to start with a scheduled downgrade, and choose **Advance to
@@ -770,7 +784,17 @@ previews shared credits and enabled reload for one Max and three Pro seats;
 limit** exercise the owner's purchase, payment-recovery, and cap controls through
 the same Usage dialogs. Credit purchases add to the shared balance, while the
 included-usage meter remains scoped to the viewer's own seat. **Team-paid Max
-member** previews the notice-only member view. The simulator does not meter
+member** previews the notice-only member view, and **Free team member** the
+free team's note. A team owner's scenarios add a **Team settings** preview:
+the real Members rows and ⋯ menus over the lab's roster. **Team owner changing
+seats** opens on it: raising a seat asks to confirm, then applies at once with
+the prorated charge in the event history, lowering one shows **<plan> at
+renewal** until **Advance to renewal**, and **Remove from team** credits the
+unused time; Billing's seat description follows the roster. **Team on a Pro
+trial** (four Pro seats) shows the trial-ending warning from a raised seat in
+Team settings and from Business or Max in Billing; **Pro trial, upgrading**
+shows the solo one. **Joining a team with Pro** opens the invite
+page; **Join Team** shows the join warning. The simulator does not meter
 other members' activity or perform automatic charges.
 See [Billing Lab setup and boundaries](../../apps/web/src/features/billing-lab/README.md).
 
@@ -796,9 +820,13 @@ and [subscription recovery](media/billing/subscription-recovery.png). These show
 phone-width layouts; payment-provider interactions are covered separately.
 
 `Get Business` and `Get Max` keep standard paid terms and never offer a trial. A
-Pro trial that upgrades to Business or Max is charged today; the card says
-`Charged today. The Pro trial ends.` A paid upgrade stays prorated for the rest
-of the period. Before a first purchase, Business ($80/mo) and Max ($200/mo)
+Pro trial (`trialEnd` in `GET /user/stripe/subscription_status`) that upgrades
+to Business or Max ends at once and is charged today; the card says `Ends your
+free trial: charged today at full price.` (a team owner's: `Ends the team's free
+trial: every seat is charged today at full price.`), and choosing it first asks
+to confirm in **Upgrading ends your free trial** (a team owner's: **This ends
+the team's free trial**). A paid upgrade stays prorated for the rest of the
+period and asks nothing. Before a first purchase, Business ($80/mo) and Max ($200/mo)
 cards display the annual rate with the monthly rate noted (`$90 monthly` /
 `$220 monthly`), and clicking `Get Business` or `Get Max` opens a compact
 billing-cycle dialog (centered modal on desktop, bottom drawer on mobile) to
@@ -807,17 +835,22 @@ and skips the dialog. After purchase, cards price at the subscription's own
 interval, and an annual subscription offers no Pro card. Each paid card names
 its service (`Self-serve` for Pro, `White-glove onboarding` for Business and
 Max). Prices read `/ month` for solo users and `per seat / month` for team
-accounts, with `, billed annually` on annual prices. Each card puts its button
+accounts, with `, billed annually` on annual prices. A free team's owner
+reads `Upgrades your whole team: one seat for each member.` under each card:
+checkout buys a seat per member (agent teammates excluded), and once it
+completes every member is on that plan. Each card puts its button
 beside the price when wide enough and below the price when narrow. Free lists 2
 connected email accounts; Pro and Max list unlimited connected email accounts.
 Each card lists its active routine limit: 10 on Free, 1,000 on Pro, 3,000 on
 Business, and 10,000 on Max. Pro users see Business and Max cards
 (`Upgrade to Business`, `Upgrade to Max`), Business users a Max card, and Max
 users keep their current plan; a card for a cheaper plan reads `Switch to …`. Cards appear only for users who can
-manage their subscription. Team-paid members see no plan options, including
-on Free seats. Member options stay hidden until the billing summary confirms
-they pay for their own seat. On a team, a plan change moves only the viewer's
-own seat. Business lists "3x more AI usage than Pro" and its security, billing
+manage their subscription. Only a team's owner sees plan options: a member
+who isn't the owner sees none, even one still paying for a plan of their own
+(they keep `Manage`), and the server refuses their checkout (409). A free
+team's member reads `Your team is on the free plan. Only the team owner can
+upgrade, and the upgrade covers every member.` On a team, a plan change moves
+only the viewer's own seat. Business lists "3x more AI usage than Pro" and its security, billing
 and onboarding benefits; Max lists "10x more AI usage than Pro". Usage controls live in Usage.
 The upgrade modal and Billing use the same plan cards and benefits, including
 the same flag-gated AI usage label and responsive card layout. The modal offers
@@ -853,6 +886,12 @@ on desktop and a sheet on touch, like Machines. Admins/owners move a seat
 between Pro, Business and Max under the ⋯'s **Plan**, each described by its AI
 usage; upgrades are immediate and prorated, except the first Business or Max
 seat on a trialing team, which ends the trial and bills a new cycle today.
+Choosing a higher plan first asks to confirm (**Move <name> to <plan>?**: the
+team's card pays the prorated difference now, the seat's price from the next
+renewal, and that moving it back down later waits for renewal unrefunded; on a
+trialing team **This ends the team's free trial** instead); Cancel changes
+nothing. Plan choices wait for the subscription status, which supplies the
+renewal date and the trial.
 Downgrades start at renewal, and the row's summary says **<plan> at renewal**
 until then. An annual team has no Pro seats: members joining it start on Business.
 **Keep <plan>** appears in the ⋯ only for a confirmed pending downgrade and cancels it;

@@ -820,25 +820,55 @@ async fn owner_session_answered(
         let container = containers.container(id).unwrap();
         complete_session_handshake(&container).await;
         container.agent().wait_for_requests(3).await;
-        container.agent().sends_raw(
-            agent_client_protocol::RawJsonRpcMessage::notification(
-                "session/update".to_owned(),
-                serde_json::json!({
-                    "sessionId": "acp-test",
-                    "update": {
-                        "sessionUpdate": "agent_message_chunk",
-                        "content": {"type": "text", "text": reply}
-                    }
-                }),
-            )
-            .unwrap(),
-        );
-        container.agent().completes_prompt().await;
+        answers(&container, reply).await;
         container
     };
     let (opened, container) = tokio::join!(open, drive);
     opened.unwrap();
     container
+}
+
+/// The agent ends the running turn with `reply`.
+async fn answers(container: &ContainerMock, reply: &str) {
+    container.agent().sends_raw(
+        agent_client_protocol::RawJsonRpcMessage::notification(
+            "session/update".to_owned(),
+            serde_json::json!({
+                "sessionId": "acp-test",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": reply}
+                }
+            }),
+        )
+        .unwrap(),
+    );
+    container.agent().completes_prompt().await;
+}
+
+/// `actor` prompts the live session from the session itself, and the agent
+/// answers `reply`; the session has then been prompted `requests` times.
+async fn prompted_and_answered(
+    service: &TestHarness,
+    container: &ContainerMock,
+    turns: &mut TurnSignals,
+    id: AgentSessionId,
+    actor: DeliverAction,
+    requests: usize,
+    reply: &str,
+) {
+    service
+        .execute(id, HarnessCommand::Deliver(actor))
+        .await
+        .unwrap();
+    container.agent().wait_for_requests(requests).await;
+    answers(container, reply).await;
+    turns.settled(id).await;
+}
+
+/// The owner's own follow-up prompt, typed into the session.
+fn owners_prompt(content: &str) -> DeliverAction {
+    DeliverAction::prompt(AgentAction::prompt(content), Some(sender()), None)
 }
 
 const ASKS_FOR_CONFLUENCE: &str = "Confluence isn't connected yet. Connect it below.\n\n<m-connect-app>{\"appSlug\":\"confluence\",\"name\":\"Confluence\"}</m-connect-app>";
@@ -996,9 +1026,159 @@ async fn an_app_connected_batched_with_another_event_acts_for_nobody() {
     assert!(prompter.acting_user().is_none());
 }
 
-/// A connect button the owner's latest turn did not offer: the turn that
-/// asked for the app is an older one, maybe somebody else's, so the
-/// continuation acts for nobody.
+/// The owner asked something else before connecting from the card an
+/// earlier turn of theirs offered: the continuation still acts for them, so
+/// their own calls are not held for their approval.
+#[tokio::test]
+async fn an_app_connected_after_the_owner_asked_again_acts_for_the_owner() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("and the other page?"),
+        4,
+        "That page has no owner yet.",
+    )
+    .await;
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 5).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session_core::model::PrompterKind::Program
+    );
+    assert_eq!(prompter.acting_user(), Some(&sender()));
+}
+
+/// A card from the owner's turn with somebody else's turn after it: the
+/// work it continues may be theirs, so the continuation acts for nobody,
+/// even though the owner prompted last.
+#[tokio::test]
+async fn an_app_connected_from_a_card_before_someone_elses_turn_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        forward_message("list my spaces"),
+        4,
+        "Here are the spaces.",
+    )
+    .await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("thanks"),
+        5,
+        "Glad to help.",
+    )
+    .await;
+    assert_eq!(
+        repo.turn_prompter(id).await.unwrap().unwrap().acting_user(),
+        Some(&sender()),
+        "the owner prompted last"
+    );
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 6).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session_core::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// Somebody else's turn offered the card and the owner prompted after it:
+/// connecting continues what that person asked, so it acts for nobody,
+/// even though the owner prompted last.
+#[tokio::test]
+async fn an_app_connected_from_someone_elses_card_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, "Here are your tasks.").await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        forward_message("connect confluence for me"),
+        4,
+        ASKS_FOR_CONFLUENCE,
+    )
+    .await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("thanks"),
+        5,
+        "Glad to help.",
+    )
+    .await;
+    assert_eq!(
+        repo.turn_prompter(id).await.unwrap().unwrap().acting_user(),
+        Some(&sender()),
+        "the owner prompted last"
+    );
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 6).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session_core::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// A system turn between the owner's card and their latest turn: nobody
+/// typed it, so the card no longer continues only the owner's own work and
+/// the continuation acts for nobody.
+#[tokio::test]
+async fn an_app_connected_from_a_card_before_a_system_turn_acts_for_nobody() {
+    let outbox = Arc::new(Outbox::default());
+    let ((service, repo, containers, _, _), mut turns) = harness_with_outbox(outbox.clone());
+    let id = AgentSessionId::new();
+    let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
+    turns.settled(id).await;
+    event(&outbox, id, "import", true).await;
+    let woken = woken_prompter(&service, &repo, &container, id, 4).await;
+    assert_eq!(woken.kind, agent_session_core::model::PrompterKind::System);
+    answers(&container, "The import is planned.").await;
+    turns.settled(id).await;
+    prompted_and_answered(
+        &service,
+        &container,
+        &mut turns,
+        id,
+        owners_prompt("and now?"),
+        5,
+        "Nothing else yet.",
+    )
+    .await;
+    app_connected(&outbox, id).await;
+    let prompter = woken_prompter(&service, &repo, &container, id, 6).await;
+    assert_eq!(
+        prompter.kind,
+        agent_session_core::model::PrompterKind::System
+    );
+    assert!(prompter.acting_user().is_none());
+}
+
+/// No turn of the owner's offered the connected app's button: the turn that
+/// asked for it, if any, is not theirs, so the continuation acts for nobody.
 #[tokio::test]
 async fn an_app_connected_the_owners_latest_turn_did_not_ask_for_acts_for_nobody() {
     let outbox = Arc::new(Outbox::default());

@@ -7596,6 +7596,7 @@
       "crates/entities/frecency/core",
       "crates/entities/roles_and_permissions/core",
       "crates/entities/shared_entity_registry",
+      "crates/platform/agent_correlation/core",
       "crates/platform/broadcast",
       "crates/platform/feature_flags/core",
       "crates/platform/genai_telemetry",

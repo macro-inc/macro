@@ -716,6 +716,11 @@ session's serialized worker. Internal producers use
 `POST /agent-sessions/internal/notifications`; only internal credentials may
 produce events, independently of public session control.
 
+The composition root sets the harness's fan-out slot store (`PgFanoutSlots`,
+`MAX_LIVE_FANOUT`) and runs `wake_waiting_sessions` every five seconds, which
+wakes the sessions in agent teammates' chains that wait for a slot
+(`crates/agents/agent_harness/AGENTS.md`).
+
 ## Canvas media
 
 - `RenderCanvas` promotes only its explicit top-level `modelMedia` contract to at most two bounded native PNG blocks; pixels are removed from text and structured JSON, nested scene media is never promoted, and this adapter never fetches image URLs.

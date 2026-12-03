@@ -593,6 +593,17 @@ impl TeamService<stripe_sdk_types::StripeSdk> for FakeTeamService {
         panic!("unexpected team_bills_per_seat call")
     }
 
+    async fn billable_seat_count(&self, _team_id: &uuid::Uuid) -> Result<u64, TeamError> {
+        panic!("unexpected billable_seat_count call")
+    }
+
+    async fn restore_member_seat_roles(
+        &self,
+        _user_id: &MacroUserIdStr<'_>,
+    ) -> Result<(), teams_core::model::RestorePermissionsForTeamMembersError> {
+        panic!("unexpected restore_member_seat_roles call")
+    }
+
     async fn get_team_user_permissions(
         &self,
         _user_id: &MacroUserIdStr<'_>,

@@ -7,6 +7,7 @@ mod coding_preferences;
 mod command_workers;
 mod external_mcp;
 mod external_replies;
+mod fanout;
 mod followers;
 mod idle_release;
 mod notifications;

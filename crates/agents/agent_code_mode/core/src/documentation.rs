@@ -318,6 +318,45 @@ async fn rank_entities<'a>(
     }
 }
 
+/// Opens the documentation a turn's request carries.
+const SDK_OPEN: &str = "\n<macro_sdk>\n";
+/// Closes it.
+const SDK_CLOSE: &str = "</macro_sdk>\n";
+
+/// The SDK documentation picked for a turn's request: the catalog every turn
+/// carries, and one section per selected entity, its index (with its guide
+/// and attached skill when it has them).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SelectedDocumentation {
+    /// How to use the SDK, then every entity's description. `None` when the
+    /// turn picks no documentation.
+    pub catalog: Option<String>,
+    /// The selected entities' sections, most relevant first.
+    pub entities: Vec<String>,
+}
+
+impl SelectedDocumentation {
+    /// Whether there is nothing to send.
+    pub fn is_empty(&self) -> bool {
+        self.catalog.is_none() && self.entities.is_empty()
+    }
+
+    /// The text the model reads: one `<macro_sdk>` block, or nothing when
+    /// empty.
+    pub fn render(&self) -> String {
+        if self.is_empty() {
+            return String::new();
+        }
+        let mut output = String::from(SDK_OPEN);
+        output.push_str(self.catalog.as_deref().unwrap_or_default());
+        for entity in &self.entities {
+            output.push_str(entity);
+        }
+        output.push_str(SDK_CLOSE);
+        output
+    }
+}
+
 /// Load the entities a request needs, ranked by Jev, at most four: their
 /// indexes, and with [`Guidance::Selected`] their guidance too, each guide
 /// followed by its attached skill. Failures retain the compact catalog. The
@@ -330,13 +369,13 @@ pub async fn select_documentation(
     cognition: Option<&Arc<dyn Cognition>>,
     guidance: Guidance,
     cancel: &CancellationToken,
-) -> String {
+) -> SelectedDocumentation {
     let docs = sdk_documentation();
-    let mut output = String::from(
-        "\n<macro_sdk>\nUse the real Macro SDK in ExecuteCode. Entity indexes below list each class, method and type by symbol, with method signatures. Read the symbols a program needs with ReadCodeDocs for their parameters, options and return types, all together in one call, unless their reference is already in context. Use DescribeCodeTools for the index of an entity not loaded here.\nAvailable entities:\n",
+    let mut catalog = String::from(
+        "Use the real Macro SDK in ExecuteCode. Entity indexes below list each class, method and type by symbol, with method signatures. Read the symbols a program needs with ReadCodeDocs for their parameters, options and return types, all together in one call, unless their reference is already in context. Use DescribeCodeTools for the index of an entity not loaded here.\nAvailable entities:\n",
     );
     for doc in docs {
-        output.push_str(&format!("{}: {}\n", doc.name, doc.description));
+        catalog.push_str(&format!("{}: {}\n", doc.name, doc.description));
     }
     let started = tokio::time::Instant::now();
     let ranking = rank_entities(
@@ -349,7 +388,8 @@ pub async fn select_documentation(
     )
     .await;
     let mut selected_entities = Vec::new();
-    let mut counted = output.len();
+    let mut entities = Vec::new();
+    let mut counted = SDK_OPEN.len() + catalog.len();
     for doc in ranking.entities.into_iter().take(4) {
         let Some(index) = doc.index.as_ref() else {
             continue;
@@ -358,33 +398,36 @@ pub async fn select_documentation(
             Guidance::Selected => doc.guide.as_deref(),
             Guidance::Inline => None,
         };
-        let section = match guide {
+        let mut section = match guide {
             Some(guide) => format!("\n{index}\n{guide}\n"),
             None => format!("\n{index}"),
         };
         if counted + section.len() <= 48 * 1024 {
             counted += section.len();
-            output.push_str(&section);
             if let (Some(_), Some(skill)) = (guide, attached_skill(&doc.name, GuideHost::Code)) {
-                output.push_str(&format!("\n{skill}\n"));
+                section.push_str(&format!("\n{skill}\n"));
             }
+            entities.push(section);
             selected_entities.push(doc.name.as_str());
         }
     }
+    let bytes = SDK_OPEN.len() + catalog.len() + entities.iter().map(String::len).sum::<usize>();
     let span = tracing::Span::current();
     span.record("batches", ranking.batches);
     span.record("selected", selected_entities.len());
     span.record("selected_entities", selected_entities.join(","));
-    span.record("bytes", output.len());
+    span.record("bytes", bytes);
     span.record("selection_status", ranking.status.as_str());
     tracing::debug!(
         elapsed_ms = started.elapsed().as_millis() as u64,
         selected = selected_entities.len(),
-        bytes = output.len(),
+        bytes,
         "selected SDK documentation"
     );
-    output.push_str("</macro_sdk>\n");
-    output
+    SelectedDocumentation {
+        catalog: Some(catalog),
+        entities,
+    }
 }
 
 /// Budget for one documentation tool result. Claude Code moved an 87K

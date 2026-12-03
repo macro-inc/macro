@@ -2361,6 +2361,8 @@ dependencies = [
 name = "agent_trigger_core"
 version = "0.1.0"
 dependencies = [
+ "agent_attribution",
+ "agent_correlation_core",
  "agent_session_core",
  "ai_billing_core",
  "ai_usage_core",
@@ -2439,6 +2441,7 @@ dependencies = [
 name = "agent_trigger_service"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation",
  "agent_session",
  "agent_trigger",
  "ai_billing",

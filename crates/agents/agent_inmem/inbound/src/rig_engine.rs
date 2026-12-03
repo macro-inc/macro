@@ -761,7 +761,7 @@ async fn drive_turn(
         let picks = routes_documentation(delivery, instructions.as_deref());
         let docs = async {
             if !picks {
-                return String::new();
+                return agent_code_mode::domain::SelectedDocumentation::default();
             }
             agent_code_mode::domain::select_documentation(
                 &owner,
@@ -808,8 +808,15 @@ async fn drive_turn(
             instructions.as_deref(),
             user_memory.as_deref(),
         );
-        prompt.record(PromptSection::SdkDocs, &sdk_docs);
+        let latest_request = user_messages.len().checked_sub(1);
         let received_docs = routing.docs.add(session_id, &user_messages, sdk_docs);
+        // What this request carries: the parts of its selection no earlier
+        // request holds.
+        let sent = received_docs
+            .iter()
+            .find(|(request, _)| Some(*request) == latest_request)
+            .map_or("", |(_, docs)| docs.as_str());
+        prompt.record(PromptSection::SdkDocs, sent);
         if unseen {
             (
                 prompt,

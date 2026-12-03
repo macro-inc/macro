@@ -351,11 +351,19 @@ where
                 .update_user_roles_and_permissions_for_subscription(user, RoleStatus::Active, tier)
                 .await
                 .map_err(retry)?,
-            PersonalAccess::Revoke { status, tier } => self
-                .roles
-                .update_user_roles_and_permissions_for_subscription(user, status, tier)
-                .await
-                .map_err(retry)?,
+            PersonalAccess::Revoke { status, tier } => {
+                self.roles
+                    .update_user_roles_and_permissions_for_subscription(user, status, tier)
+                    .await
+                    .map_err(retry)?;
+                // Joining a team ends the person's own plan, and its revoke
+                // removes its tier role, which a paying team's seat may also
+                // grant: stamp the seat's roles again.
+                self.teams
+                    .restore_member_seat_roles(user)
+                    .await
+                    .map_err(retry)?;
+            }
         }
         self.sync_periods(user, update.period, update.verified)
             .await?;

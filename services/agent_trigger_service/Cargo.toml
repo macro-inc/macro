@@ -13,6 +13,7 @@ ai_billing = { workspace = true, features = ["pg-admission"] }
 project = { workspace = true, features = ["messages", "postgres"] }
 crm = { workspace = true, features = ["lookup"] }
 call = { workspace = true, features = ["outbound"] }
+agent_correlation = { workspace = true, features = ["postgres"] }
 agent_session = { workspace = true, default-features = true }
 agent_trigger = { workspace = true, features = ["outbound"] }
 jev_classifier = { workspace = true, features = ["outbound"] }

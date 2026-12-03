@@ -2,6 +2,7 @@ use super::*;
 use crate::sdk::PlanPrices;
 
 mod payment_terms;
+mod personal_plans;
 mod plans;
 mod seat_requests;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;

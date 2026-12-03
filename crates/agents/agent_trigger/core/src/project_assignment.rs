@@ -2,11 +2,14 @@
 
 use std::collections::HashMap;
 
+use crate::fanout::FanoutGuard;
+use agent_session_core::lineage::SessionLineageRepo;
 use channel_sender::ChannelSender;
 use entity_access_core::{
     models::{AccessError, BotAccessScope, EntityAccessReceipt, EntityType, RequiredPermission},
     ports::EntityAccessService,
 };
+use macro_uuid::Uuid;
 use project_core::{
     events::InitiativeEventActor,
     models::{InitiativeError, InitiativeId},
@@ -31,11 +34,19 @@ pub struct ProjectTaskAdded {
     pub project_id: InitiativeId,
     /// Who set the property.
     pub actor: InitiativeEventActor,
+    /// The agent invocation that set the property, from its event. In an
+    /// agent teammate's chain the assignments the task inherits carry it on,
+    /// so the sessions they start know which session caused them.
+    pub correlation: Option<Uuid>,
 }
 
 impl ProjectTaskAdded {
     /// Ignore other properties, removals, unchanged saves, and unattributed writes.
-    pub fn from_update(updated: &EntityPropertyUpdatedMetadata) -> Option<Self> {
+    /// `correlation` is the agent invocation the event's envelope names.
+    pub fn from_update(
+        updated: &EntityPropertyUpdatedMetadata,
+        correlation: Option<Uuid>,
+    ) -> Option<Self> {
         if updated.entity_type != PropertyEntityType::Task
             || updated.property_definition_id != SystemPropertyKey::PROJECT_UUID
         {
@@ -60,6 +71,7 @@ impl ProjectTaskAdded {
             task_id: updated.entity_id.clone(),
             project_id,
             actor,
+            correlation,
         })
     }
 }
@@ -86,6 +98,9 @@ pub enum ProjectAssignmentError {
     /// Assignees could not be inherited.
     #[error(transparent)]
     Properties(#[from] PropertiesErr),
+    /// Which chain the move is in could not be read.
+    #[error(transparent)]
+    Lineage(#[from] agent_session_core::error::AgentSessionError),
 }
 
 /// The current membership facts needed to discard superseded queued moves.
@@ -229,8 +244,13 @@ impl<P: ProjectAgentInheritance, I: ProjectMemberships, A: ProjectAssignmentAcce
     }
 
     /// Recheck a queued addition before inheriting the destination's agents.
+    /// `fanout` says whether the move is in an agent teammate's chain.
     #[tracing::instrument(err, skip_all)]
-    pub async fn process(&self, added: &ProjectTaskAdded) -> Result<(), ProjectAssignmentError> {
+    pub async fn process<Lineage: SessionLineageRepo>(
+        &self,
+        added: &ProjectTaskAdded,
+        fanout: &FanoutGuard<Lineage>,
+    ) -> Result<(), ProjectAssignmentError> {
         let Some(_) = added
             .actor
             .actor
@@ -254,7 +274,17 @@ impl<P: ProjectAgentInheritance, I: ProjectMemberships, A: ProjectAssignmentAcce
         else {
             return Ok(());
         };
-        match self.properties.inherit(&project, &task).await {
+        // In an agent teammate's chain, inherited under the invocation that
+        // moved the task: the assignment event this publishes names it, as a
+        // write the agent made itself would, so the session it starts is
+        // counted in that chain. Other moves inherit as a plain write.
+        let correlation = fanout.teammate_invocation(added.correlation).await?;
+        let inherited = agent_attribution::context::scope(
+            correlation,
+            self.properties.inherit(&project, &task),
+        )
+        .await;
+        match inherited {
             Ok(()) => {}
             Err(
                 error @ (PropertiesErr::Repo(_) | PropertiesErr::PermissionServiceNotConfigured),

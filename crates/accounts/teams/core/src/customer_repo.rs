@@ -1,6 +1,6 @@
 //! Contains the domain logic for teams handling the customers
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -83,6 +83,23 @@ pub trait CustomerRepository<Provider: stripe_provider::StripeTypes>:
         subscription_id: &Provider::SubscriptionId,
         plan: SeatPlan,
         amount: u64,
+    ) -> impl Future<Output = Result<(), CustomerError>> + Send;
+
+    /// How many seats the subscription bills on each plan. Plans with no
+    /// seat item are absent.
+    fn seat_counts(
+        &self,
+        subscription_id: &Provider::SubscriptionId,
+    ) -> impl Future<Output = Result<BTreeMap<SeatPlan, u64>, CustomerError>> + Send;
+
+    /// Bill exactly `quantity` seats on `plan`, invoicing any proration at
+    /// once. Setting a count the subscription already bills sends nothing,
+    /// so a retry is safe.
+    fn set_seat_count(
+        &self,
+        subscription_id: &Provider::SubscriptionId,
+        plan: SeatPlan,
+        quantity: u64,
     ) -> impl Future<Output = Result<(), CustomerError>> + Send;
 
     /// Move one seat from `from` to `to`, invoicing the proration at once.
@@ -242,6 +259,18 @@ pub trait CustomerRepository<Provider: stripe_provider::StripeTypes>:
         &self,
         price_id: &Provider::PriceId,
     ) -> impl Future<Output = Result<PriceInfo, CustomerError>> + Send;
+
+    /// Ends every personal subscription the customer still has (one with no
+    /// team metadata, not yet cancelled), because its subscriber joined a
+    /// team: nobody on a team pays for a plan of their own. An active one is
+    /// cancelled now with its unused time refunded to the card that paid
+    /// it; a trialing one just ends. A refund that fails is logged and left
+    /// on the customer's credit balance; it never fails the call, since the
+    /// subscription has already ended. Returns the subscriptions it ended.
+    fn end_personal_subscriptions(
+        &self,
+        customer_id: &Provider::CustomerId,
+    ) -> impl Future<Output = Result<Vec<Provider::SubscriptionId>, CustomerError>> + Send;
 
     /// Cancels a subscription immediately. A subscription that is already
     /// cancelled or no longer exists counts as cancelled.

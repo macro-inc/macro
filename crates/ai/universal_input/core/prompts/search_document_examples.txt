@@ -1,0 +1,9 @@
+give me all of the slides Person E wrote this week -> {"author":["Person E"],"query":null}
+list every onboarding doc by Person D -> {"author":["Person D"],"query":"onboarding"}
+can you find the spreadsheets Person F made yesterday about hiring -> {"author":["Person F"],"query":"hiring"}
+open any notes Person E shared last month -> {"author":["Person E"],"query":null}
+contracts not written by Person F -> {"author":[],"query":"contracts not written by Person F"}
+my design files from last week -> {"author":["my"],"query":"design"}
+every spreadsheet by Person D from last quarter -> {"author":["Person D"],"query":null}
+the notes Person E shared with me about the offsite -> {"author":["Person E"],"query":"offsite"}
+show me the hiring deck by Person F -> {"author":["Person F"],"query":"hiring"}

@@ -142,7 +142,9 @@ Real files live in `.agents/`; tool-specific directories only symlink to it.
   and never instead of local checks. A PR is done only when `CI gate` passes on
   its latest commit.
 - Test the affected packages/services individually before committing. Use the
-  relevant guide for setup; there is no root `just test` recipe.
+  relevant guide for setup; there is no root `just test` recipe. PR CI runs
+  none of the web app, workspace Rust, functional or browser suites; they run
+  on `main` after the merge ([Main tests](docs/development/ci.md#main-tests)).
 - For code changes, run `just check` (format/lint/code rules scoped to changes).
   `just check full` adds TypeScript checking and Rust clippy; `just rust-check` is
   the workspace Rust type check. These checks do not replace tests.
