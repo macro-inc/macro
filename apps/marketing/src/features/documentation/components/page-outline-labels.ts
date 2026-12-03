@@ -105,7 +105,6 @@ export const pageOutlineLabels: Record<string, string> = {
   'managing-your-subscription': 'Subscriptions',
   'run-a-cursor-agent': 'Cursor agents',
   'see-macros-sessions-in-cursor': 'Macro sessions',
-  'on-the-macro-desktop-app': 'Desktop app',
   'create-an-agent-that-uses-your-runtime': 'Runtime agents',
   'keep-your-runtime-connected': 'Runtime connection',
   'keep-the-context-and-permissions': 'Context & permissions',

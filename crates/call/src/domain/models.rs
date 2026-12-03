@@ -132,6 +132,46 @@ pub struct CallTokenResponse {
     pub room_name: String,
     /// The RTC server URL for the frontend SDK to connect to.
     pub server_url: String,
+    /// Whether the call is recorded and transcribed, so the client can say so
+    /// for as long as the participant is in it.
+    pub recording_enabled: bool,
+    /// Whether this participant must agree to be recorded before their
+    /// microphone, camera or screen is published. Only on a recorded call
+    /// whose owner asked for it, and never for the owner.
+    pub consent_required: bool,
+}
+
+/// A person's recording choices for the calls they own: channel calls they
+/// start and meetings they organize. Each call keeps the choices its owner
+/// had when it started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct CallRecordingSettings {
+    /// Record and transcribe calls. Off starts no recording, transcript or
+    /// AI summary.
+    pub recording_enabled: bool,
+    /// Ask everyone else who joins to agree to be recorded before their
+    /// microphone, camera or screen is published. Has no effect while
+    /// recording is off.
+    pub require_consent: bool,
+}
+
+impl Default for CallRecordingSettings {
+    /// Calls are recorded, and nobody is asked, as before the setting.
+    fn default() -> Self {
+        Self {
+            recording_enabled: true,
+            require_consent: false,
+        }
+    }
+}
+
+impl CallRecordingSettings {
+    /// Whether someone other than the owner must agree before publishing.
+    pub fn asks_consent(&self) -> bool {
+        self.recording_enabled && self.require_consent
+    }
 }
 
 /// Options for an authenticated call join.
@@ -721,6 +761,9 @@ pub struct CallRecord {
     pub share_with_team: bool,
     /// Whether the call is currently active (from `calls` table).
     pub is_active: bool,
+    /// Whether the call's owner recorded it. When false, no recording,
+    /// transcript or AI summary was made. Imported calls are always true.
+    pub recording_enabled: bool,
     /// Viewer-relative call status when fetched in the context of a specific user.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub status: Option<CallStatus>,

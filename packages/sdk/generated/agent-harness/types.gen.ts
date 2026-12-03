@@ -134,6 +134,56 @@ export type AgentActor = {
 };
 
 /**
+ * What an agent's computer starts its browser with.
+ */
+export type AgentBrowserNetwork = {
+    /**
+     * Hosts the browser reaches directly: Macro's own, as the computer
+     * addresses them.
+     */
+    bypass: Array<string>;
+    /**
+     * Where the exit is: the proxy's country.
+     */
+    country: ProxyCountry;
+    /**
+     * The lease's generation, which the computer names with the proxy:
+     * a new lease or a new sign-in changes it.
+     */
+    generation: number;
+    /**
+     * The browser's locale, the country's.
+     */
+    locale: string;
+    mode: 'residential';
+    /**
+     * The leased proxy, which the computer names when it renews or
+     * reports it failing.
+     */
+    proxyId: string;
+    /**
+     * The browser's IANA time zone, the country's.
+     */
+    timeZone: string;
+    /**
+     * Where the forwarder connects.
+     */
+    upstream: ProxyUpstream;
+    /**
+     * Seconds the proxy may still be used, by its provider's expiry at
+     * Macro's clock; absent when the provider gave none. The computer
+     * stops using it then, whatever the network does.
+     */
+    validForSeconds?: number | null;
+} | {
+    mode: 'direct';
+    /**
+     * Why.
+     */
+    reason: DirectReason;
+};
+
+/**
  * Type-specific state for one agent session setting.
  */
 export type AgentConfigKindDto = {
@@ -695,6 +745,14 @@ export type AgentSessionResponse = {
      */
     repoUrl?: string | null;
     /**
+     * The agent the session's runtime is running still holds a Macro
+     * credential the session has since replaced: its Macro calls are
+     * rejected until the runtime relaunches it, which it does before a
+     * prompt that finds the agent idle. Omitted while false, so existing
+     * payloads are unchanged.
+     */
+    runtimeCredentialStale?: boolean;
+    /**
      * Compute tier of the managed sandbox.
      */
     sandboxSize: SandboxSize;
@@ -897,6 +955,47 @@ export type AutoArchivePreferencesBody = {
 };
 
 export type BotId = string;
+
+/**
+ * One change of an agent's browser network.
+ */
+export type BrowserNetworkEvent = {
+    /**
+     * When, by the database's clock.
+     */
+    at: string;
+    country?: null | ProxyCountry;
+    /**
+     * Its id (v7), the cursor's tiebreak.
+     */
+    id: string;
+    /**
+     * What.
+     */
+    kind: BrowserNetworkEventKind;
+    reason?: null | BrowserNetworkEventReason;
+};
+
+/**
+ * What happened to an agent's browser network, for its Activity.
+ */
+export type BrowserNetworkEventKind = 'leased' | 'moved' | 'released' | 'direct' | 'resumed';
+
+/**
+ * Why an agent's browser network changed.
+ */
+export type BrowserNetworkEventReason = 'none_free' | 'unreachable' | 'probe_failed' | 'forwarder_exited' | 'country' | 'bad' | 'lapsed' | 'stale' | 'paused_grace';
+
+/**
+ * A page of an agent's browser network events, newest first.
+ */
+export type BrowserNetworkEvents = {
+    /**
+     * The events.
+     */
+    entries: Array<BrowserNetworkEvent>;
+    nextCursor?: null | EventCursor;
+};
 
 /**
  * Editable fields for calendar inference, before submission and identity resolution.
@@ -1698,6 +1797,11 @@ export type CredentialRejectedResponse = {
 export type DecisionVia = 'card' | 'chat' | 'inbox';
 
 /**
+ * Why an agent's browser runs directly from its computer.
+ */
+export type DirectReason = 'noResidentialIp';
+
+/**
  * HTTP request selecting one provider to probe.
  */
 export type DiscoverAgentCapabilitiesRequest = {
@@ -1939,6 +2043,20 @@ export type ErrorResponse = {
 };
 
 /**
+ * Where a page of events continues: before this event.
+ */
+export type EventCursor = {
+    /**
+     * The last event's time.
+     */
+    at: string;
+    /**
+     * The last event's id.
+     */
+    id: string;
+};
+
+/**
  * A bounded SDK operation observed during execution; not an authorization or write receipt.
  */
 export type ExecutionActivity = {
@@ -2070,6 +2188,39 @@ export type ExtractInputResponse = InputSuggestions & {
 };
 
 /**
+ * How a proxy failed on the computer.
+ */
+export type FailureReason = 'probeFailed' | 'forwarderExited';
+
+/**
+ * Why a computer runs its agent's browser directly though residential was
+ * wanted, as it tells Macro.
+ */
+export type FallbackReason = 'unreachable' | 'probeFailed' | 'forwarderExited';
+
+/**
+ * A fallback to direct, as the computer reports it while it lasts.
+ */
+export type FallbackReport = {
+    /**
+     * That lease's generation.
+     */
+    generation?: number | null;
+    /**
+     * Its id, made by the computer when it fell back: recorded once.
+     */
+    id: string;
+    /**
+     * The proxy it fell back from, if it held one.
+     */
+    proxyId?: string | null;
+    /**
+     * Why.
+     */
+    reason: FallbackReason;
+};
+
+/**
  * What happened to a file, on the wire.
  */
 export type FileChangeKindDto = 'added' | 'modified' | 'deleted' | 'renamed';
@@ -2180,6 +2331,26 @@ export type IntentScore = {
      * Independent probability between zero and one.
      */
     score: number;
+};
+
+/**
+ * What a computer's lease renewal found.
+ */
+export type LeaseRenewal = 'kept' | 'changed' | 'none';
+
+/**
+ * The renewal's answer.
+ */
+export type LeaseRenewed = {
+    /**
+     * What the renewal found.
+     */
+    lease: LeaseRenewal;
+    /**
+     * For a kept lease, the seconds the proxy may still be used by its
+     * provider's expiry at Macro's clock, if it gave one.
+     */
+    validForSeconds?: number | null;
 };
 
 /**
@@ -2374,6 +2545,26 @@ export type MonthlyWeekday = {
 };
 
 /**
+ * Whether it was recorded.
+ */
+export type NextWakeRecorded = {
+    /**
+     * False when no Macro computer runs the caller as its agent.
+     */
+    recorded: boolean;
+};
+
+/**
+ * When the agent next has something scheduled.
+ */
+export type NextWakeRequest = {
+    /**
+     * The earliest scheduled firing, or null when nothing is scheduled.
+     */
+    at?: string | null;
+};
+
+/**
  * Editable fields for note inference, before submission and identity resolution.
  */
 export type NoteSuggestions = {
@@ -2488,6 +2679,66 @@ export type PromptAttachment = {
      * Where the agent can fetch the file.
      */
     uri: string;
+};
+
+/**
+ * A country a residential exit can be in: one of the ISO 3166-1 countries
+ * Macro buys exits in, as its alpha-2 code.
+ */
+export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
+
+/**
+ * The computer's report that its proxy stopped working.
+ */
+export type ProxyFailed = {
+    /**
+     * The id of the fallback it applied for it: recorded once.
+     */
+    fallbackId: string;
+    /**
+     * The lease generation it ran on; a report for an older one is
+     * ignored.
+     */
+    generation: number;
+    /**
+     * The proxy the browser ran on.
+     */
+    proxyId: string;
+    /**
+     * How it failed; the browser runs directly meanwhile.
+     */
+    reason: FailureReason;
+};
+
+/**
+ * The protocol the computer's forwarder speaks to the pool.
+ */
+export type ProxyScheme = 'http' | 'https' | 'socks5';
+
+/**
+ * Where a leased proxy is and how to sign in to it.
+ */
+export type ProxyUpstream = {
+    /**
+     * The proxy's host.
+     */
+    host: string;
+    /**
+     * The password.
+     */
+    password: string;
+    /**
+     * The proxy's port.
+     */
+    port: number;
+    /**
+     * How the forwarder talks to the proxy.
+     */
+    scheme: ProxyScheme;
+    /**
+     * The username.
+     */
+    username: string;
 };
 
 /**
@@ -2712,6 +2963,22 @@ export type RenameAgentSessionRequest = {
      * New user-facing name. Leading and trailing whitespace is discarded.
      */
     name: string;
+};
+
+/**
+ * The computer's renewal: the proxy and generation it runs on, or none
+ * while direct.
+ */
+export type RenewLease = {
+    fallback?: null | FallbackReport;
+    /**
+     * The lease generation the browser runs on, or none.
+     */
+    generation?: number | null;
+    /**
+     * The proxy the browser runs on, or none.
+     */
+    proxyId?: string | null;
 };
 
 /**
@@ -5083,6 +5350,30 @@ export type ListCodingAgentsResponses = {
 
 export type ListCodingAgentsResponse = ListCodingAgentsResponses[keyof ListCodingAgentsResponses];
 
+export type SetAgentNextWakeData = {
+    body: NextWakeRequest;
+    path?: never;
+    query?: never;
+    url: '/computers/agents/me/next-wake';
+};
+
+export type SetAgentNextWakeErrors = {
+    /**
+     * Not signed in
+     */
+    401: unknown;
+    /**
+     * Storage unavailable
+     */
+    503: unknown;
+};
+
+export type SetAgentNextWakeResponses = {
+    200: NextWakeRecorded;
+};
+
+export type SetAgentNextWakeResponse = SetAgentNextWakeResponses[keyof SetAgentNextWakeResponses];
+
 export type CreateComputerScreenTicketData = {
     body: ScreenTicketRequest;
     path: {
@@ -5220,6 +5511,235 @@ export type ClaudeSignOutResponses = {
 };
 
 export type ClaudeSignOutResponse = ClaudeSignOutResponses[keyof ClaudeSignOutResponses];
+
+export type GetOwnTeamAgentBrowserNetworkData = {
+    body?: never;
+    headers: {
+        /**
+         * The computer's browser network key, issued with its enrollment
+         */
+        'x-macro-browser-network-key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/browser_network';
+};
+
+export type GetOwnTeamAgentBrowserNetworkErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetOwnTeamAgentBrowserNetworkError = GetOwnTeamAgentBrowserNetworkErrors[keyof GetOwnTeamAgentBrowserNetworkErrors];
+
+export type GetOwnTeamAgentBrowserNetworkResponses = {
+    200: AgentBrowserNetwork;
+};
+
+export type GetOwnTeamAgentBrowserNetworkResponse = GetOwnTeamAgentBrowserNetworkResponses[keyof GetOwnTeamAgentBrowserNetworkResponses];
+
+export type ReportOwnTeamAgentBrowserProxyFailedData = {
+    body: ProxyFailed;
+    headers: {
+        /**
+         * The computer's browser network key, issued with its enrollment
+         */
+        'x-macro-browser-network-key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/browser_network/failed';
+};
+
+export type ReportOwnTeamAgentBrowserProxyFailedErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ReportOwnTeamAgentBrowserProxyFailedError = ReportOwnTeamAgentBrowserProxyFailedErrors[keyof ReportOwnTeamAgentBrowserProxyFailedErrors];
+
+export type ReportOwnTeamAgentBrowserProxyFailedResponses = {
+    202: unknown;
+};
+
+export type RenewOwnTeamAgentBrowserProxyData = {
+    body: RenewLease;
+    headers: {
+        /**
+         * The computer's browser network key, issued with its enrollment
+         */
+        'x-macro-browser-network-key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/browser_network/renew';
+};
+
+export type RenewOwnTeamAgentBrowserProxyErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RenewOwnTeamAgentBrowserProxyError = RenewOwnTeamAgentBrowserProxyErrors[keyof RenewOwnTeamAgentBrowserProxyErrors];
+
+export type RenewOwnTeamAgentBrowserProxyResponses = {
+    200: LeaseRenewed;
+};
+
+export type RenewOwnTeamAgentBrowserProxyResponse = RenewOwnTeamAgentBrowserProxyResponses[keyof RenewOwnTeamAgentBrowserProxyResponses];
+
+export type ListTeamAgentBrowserNetworkEventsData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: {
+        /**
+         * The previous page's `nextCursor.at`.
+         */
+        beforeAt?: string;
+        /**
+         * The previous page's `nextCursor.id`.
+         */
+        beforeId?: string;
+        /**
+         * At most this many (default and most: 100).
+         */
+        limit?: number;
+    };
+    url: '/team_agents/{agent_user_id}/browser_network/events';
+};
+
+export type ListTeamAgentBrowserNetworkEventsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ListTeamAgentBrowserNetworkEventsError = ListTeamAgentBrowserNetworkEventsErrors[keyof ListTeamAgentBrowserNetworkEventsErrors];
+
+export type ListTeamAgentBrowserNetworkEventsResponses = {
+    200: BrowserNetworkEvents;
+};
+
+export type ListTeamAgentBrowserNetworkEventsResponse = ListTeamAgentBrowserNetworkEventsResponses[keyof ListTeamAgentBrowserNetworkEventsResponses];
+
+export type ListOwnConnectedAppsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/teammates/me/connected-apps';
+};
+
+export type ListOwnConnectedAppsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListOwnConnectedAppsError = ListOwnConnectedAppsErrors[keyof ListOwnConnectedAppsErrors];
+
+export type ListOwnConnectedAppsResponses = {
+    200: Array<ConnectedApp>;
+};
+
+export type ListOwnConnectedAppsResponse = ListOwnConnectedAppsResponses[keyof ListOwnConnectedAppsResponses];
+
+export type SearchOwnConnectedAppToolsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Keywords matched against tool names and descriptions, e.g. `linear issue`.
+         */
+        query: string;
+    };
+    url: '/teammates/me/connected-apps/tools';
+};
+
+export type SearchOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type SearchOwnConnectedAppToolsError = SearchOwnConnectedAppToolsErrors[keyof SearchOwnConnectedAppToolsErrors];
+
+export type SearchOwnConnectedAppToolsResponses = {
+    200: ConnectedToolSearch;
+};
+
+export type SearchOwnConnectedAppToolsResponse = SearchOwnConnectedAppToolsResponses[keyof SearchOwnConnectedAppToolsResponses];
+
+export type CallOwnConnectedAppToolData = {
+    body: CallConnectedTool;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/calls';
+};
+
+export type CallOwnConnectedAppToolErrors = {
+    400: ErrorResponse;
+    401: unknown;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    429: ErrorResponse;
+    502: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type CallOwnConnectedAppToolError = CallOwnConnectedAppToolErrors[keyof CallOwnConnectedAppToolErrors];
+
+export type CallOwnConnectedAppToolResponses = {
+    200: ConnectedToolResult;
+};
+
+export type CallOwnConnectedAppToolResponse = CallOwnConnectedAppToolResponses[keyof CallOwnConnectedAppToolResponses];
+
+export type ListOwnConnectedAppToolsData = {
+    body?: never;
+    path: {
+        kind: ConnectedAppKind;
+        /**
+         * The app's slug or custom server key
+         */
+        key: string;
+    };
+    query?: never;
+    url: '/teammates/me/connected-apps/{kind}/{key}/tools';
+};
+
+export type ListOwnConnectedAppToolsErrors = {
+    401: unknown;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type ListOwnConnectedAppToolsError = ListOwnConnectedAppToolsErrors[keyof ListOwnConnectedAppToolsErrors];
+
+export type ListOwnConnectedAppToolsResponses = {
+    200: Array<ConnectedTool>;
+};
+
+export type ListOwnConnectedAppToolsResponse = ListOwnConnectedAppToolsResponses[keyof ListOwnConnectedAppToolsResponses];
 
 export type ClassifyData = {
     body: ClassifyInputRequest;

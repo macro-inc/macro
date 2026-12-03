@@ -14,25 +14,22 @@ Release outside a target or cancel with Escape to add nothing. Pointer cancel
 and window blur also cancel; the preview and drop indication clear on every
 termination path.
 
-## Recently shared in an agent session
+## Agent Activity in an agent session
 
-With agent session activity enabled, the first side panel section lists items
-the agent changed in code mode, with a **Live** marker while it works. It
-appears only after the session has activity rows; older sessions without rows
-keep it hidden. Each row shows the item's icon, name, latest step (`Edited
-(xN)` for consecutive repeats) and time, with a dot until you have seen it.
-Clicking a row opens the item (Shift-click for a new split); hovering shows
-Copy link on desktop. Items with more than one step show a count and caret that
-open a chronological timeline on a rail under the icon.
+With agent session activity enabled, the first side panel section, **Agent
+Activity (N)**, lists items the agent changed in code mode. It appears only
+after the session has activity rows; older sessions without rows keep it
+hidden. Each row shows the item's icon, name, latest step (`Edited (xN)` for
+consecutive repeats) and time, with a dot until you have seen it. Clicking a
+row opens the item (Shift-click for a new split).
 
 The list has a fixed 300px height, scrolls inside the side panel, and fades
 its edges where it has more. Moved rows slide to their new place and an updated
 row flashes as it lands. While the pointer or keyboard focus is inside the
 list, or it is scrolled away from the top, incoming activity waits behind an
 **N new** pill; a tap's leftover focus on touch does not hold it. Press the
-pill to catch up, or leave the list at the top. An updated item opens its
-timeline when it arrives; a new item stays closed and closes the open one. An
-entity without a resolvable name shows its type and cannot be opened. There is
+pill to catch up, or leave the list at the top. An entity without a resolvable
+name shows its type and cannot be opened. There is
 no show-in-conversation action because activity correlation does not identify a
 transcript position.
 
@@ -416,8 +413,9 @@ reserve space from the returned dimensions, including on image-load failure.
 Historical results without dimensions retain their previous rendering.
 To verify, delay the image download and compare row bounds before and after load
 at desktop and narrow widths; repeat after reopening the conversation.
-Earlier generations saved as DSS documents still render their original document
-card when viewing historical conversations.
+Earlier generations saved as DSS documents still render their document card
+when viewing historical conversations; its preview is a fixed 448×256 frame
+(narrower in a narrow pane) with the image fitted inside, never enlarged.
 Refused prompts, provider failures, and hosts without a Google Generative AI key
 display a failed tool call; the error tells the agent whether to rephrase, retry,
 or stop.
@@ -493,6 +491,31 @@ load. Fetching another page appends three placeholders while existing sessions
 remain usable. Wait for named conversation buttons before selecting a session;
 the placeholders are decorative and cannot be focused. Reduced motion disables
 the shimmer.
+
+- On desktop the Agents sidebar lists the team's agent teammates in an
+  **Agents** section above the conversation lists (behind
+  `enable-agent-teammates`): each row shows the teammate's face with a status
+  badge (working, waiting on you, online, setting up, setup failed, offline,
+  no computer), its name, and its live status line while working or else the
+  newest DM line. The most recently active teammates lead; five show before
+  **N more**, and the sidebar search filters them by name. For owners and
+  admins a row's ⋯ (on hover or focus; always shown on touch) holds **Remove
+  agent**, with the Members confirmation; the row goes and an open DM stays,
+  read only. A row opens the
+  teammate's DM in the Agents main pane at `/app/agents/dm/<channelId>`, with
+  the teammate's right sidebar; in a narrow pane that link opens the channel
+  itself. **Invite agent** (`+`, for admins and owners) opens the agent
+  creator there, as a DM under a temporary `agent-draft-` id, with a row at
+  the top of the section showing the agent's face and its name as it is typed
+  (**New agent** until named) and "Not added yet". Add replaces the creator
+  with the agent's DM in the same pane, and the row then opens that DM until
+  the teammate's own row has it; a reload of the draft shows the Agents view
+  without it. The section's count leaves out agents not added yet. On a
+  phone the section heads the Agents list and its rows and `+` open the DM,
+  or the creator, as a page; for a viewer who can invite, that `+` is the
+  list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
+  not in Chat. Backend-free regression:
+  `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
 
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
@@ -851,17 +874,9 @@ the shimmer.
   ones first, each with
   **Connected** or **Offline**, **Share**, **Options** and **Remove**),
   **Teammates' machines**, **Built-in machines**, and **New machine**.
-  On the desktop app, **Machines** opens with a **This computer** card that sets
-  up the bundled macrod daemon in one click: **Set up** detects installed agents,
-  then **Start running agents here** configures, pairs (auto-approved, no code),
-  and starts it. Before this computer is paired, a dismissible **Run agents on
-  this computer** invitation appears above the Home input and the Agents
-  new-conversation and active-session inputs. Clicking it opens Machines;
-  dismissing it affects only this desktop installation and signed-in user.
   Machines is available on desktop even when the newer Agents view is still
   rolling out. Each paired computer keeps its own machine identity and appears
-  separately under Your machines. The manual flow below remains for pairing
-  other machines. In the agent form, a machine that is away is labelled
+  separately under Your machines. In the agent form, a machine that is away is labelled
   **· Offline** but stays selectable: binding an agent to a sleeping computer is
   normal.
   **New machine** shows three steps: install macrod with the shown `curl … |
@@ -1942,11 +1957,17 @@ When a Cursor run subscribes to something outside the conversation (a CI run,
 a pull request, a Slack thread, a Linear issue, a timer), Cursor feeds the
 event back as a prompt wrapped in `<system_notification …>`. The transcript
 renders that as a full-width event card, not a prompt bubble: a source header
-(e.g. **GitHub · CI checks**), a pass/fail pill when the event carries a
-`conclusion`, the summary line, and chips for the repository, branch, short
-commit and check count (repository and commit chips open GitHub). Attributes
-the card has no face for appear as `name: value` chips; the subscription id
-is hidden. The same tag renders as the same card anywhere internal markdown
+(e.g. **GitHub · CI checks**, or **GitHub · Pull request comment ·
+coderabbitai** naming the sender), a pass/fail pill when the event carries a
+`conclusion` (or a pull request `action` other than created), the body, and
+chips for the repository, branch, short commit, pull request (`#N`) and check
+count, plus **Open** for the event's or comment's link (repository, commit
+and pull request chips open GitHub). Cursor's escaped XML body is decoded; a
+GitHub body (a whole PR comment) renders as markdown, cleaned as the PR block
+cleans comments, and other sources' bodies stay plain text. A body more than
+60px past 240px starts collapsed to 240px behind **Show more**; opening a
+`<details>` inside it opens the card. Attributes the card has no face for appear as `name: value`
+chips; the subscription id is hidden. The same tag renders as the same card anywhere internal markdown
 is shown; a tag inside a code fence stays code. Text between notification
 blocks keeps the message in its author's prompt bubble. Card links accept
 only HTTP or HTTPS URLs; invalid repository links stay as plain chips and
@@ -2412,6 +2433,15 @@ so a session that has already resumed stays active. Verify that a transient hist
 read failure retries automatically while live messages continue, and that closing
 the chat cancels pending retries.
 
+A turn starting or ending does not refetch the log: its update carries
+`logLive`, and its frames arrive over the live follow. Only an update without it
+(crash recovery) rereads the durable log. While a reply streams, the cached log
+is written once the follow has been quiet for five seconds, the fold reports each
+changed message once per run, and the reply's markdown re-renders only its last
+section (`StaticMarkdown`'s `sections`). To check, open a long session beside a
+channel, start a long reply, and type in the channel two minutes in: keystrokes
+should not stall each time a run lands (about every 1.5 s).
+
 When a session reconnects using ACP load, the last committed conversation stays
 visible while history is reconstructed. A successful load replaces the transcript
 once, including prompts, thoughts, and tool results; it does not append another
@@ -2691,10 +2721,13 @@ SDK (`macro.channels.search`, a name search of `macro.search.page`,
 it can or else in its reply, when a name has no exact match or several; then
 `macro.routines.check` and `create` or `update`; then a one- or two-sentence
 reply with the routine's link. The routine is saved switched on. A code step
-takes each item from a knob holding its name, which it looks up when it runs,
-and never messages the routine's owner: an Ask AI step tells them, as in the
-routine drafter. Hosts without code get the skill in the form they can follow:
-each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
+takes each item from an entity knob holding the item, and never messages the
+routine's owner: an Ask AI step tells them, as in the routine drafter. The
+exception is a ping or reminder about an item ("ping me on the Q3 plan at 9am
+tomorrow"): a once routine whose code step calls `macro.notifications.send`
+with the item as its link, so the owner gets a notification on that item. A
+ping wanted now is sent at once, with no routine. Hosts without code get the
+skill in the form they can follow: each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
 like), then `CreateRoutine`, `ReadRoutine` and `UpdateRoutine`.
 GitHub triggers are set on the routine's page, not through these tools.
 **Compose with agent** (right of **Enabled** and **Owned by** under a routine's

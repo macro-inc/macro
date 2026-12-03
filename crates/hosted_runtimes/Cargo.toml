@@ -48,7 +48,6 @@ release-channel-cli = ["outbound", "dep:clap", "tokio/macros"]
 schema = ["dep:utoipa"]
 
 [dependencies]
-async-stripe = { workspace = true, default-features = false }
 aws-sdk-s3 = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bot_id = { path = "../bot_id" }

@@ -40,7 +40,7 @@ use crate::domain::ports::{
     Fleet, FleetEnrollment, FleetError, FleetInstance, GUEST_USER, GuestProcess, GuestUsage,
     HostLimitsState, HostMemory, InstanceStatus,
 };
-use crate::domain::size::ComputerResources;
+use crate::domain::spec::ComputerResources;
 use crate::outbound::stderr_tail::{STDERR_TAIL_BYTES, log_failure};
 
 mod images;

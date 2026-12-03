@@ -74,6 +74,11 @@ long an update keeps the teammate unavailable (`crates/hosted_runtimes`).
 written by its `release-channel` CLI; migrations never seed them. Deleting
 a channel returns its computers to the default channel.
 
+`teammate_repo_migration` belongs to `agent_git`: an index of each agent
+repo's `.migrations/<NN>/MIGRATION.md` frontmatter (its answers to brain
+migrations), rewritten from the repo after every push. No row means not
+answered. Rows cascade with their `agent_repos` row; nothing else writes them.
+
 ## Boundaries
 
 - Depends on: `entity_access_db_utils`, `entity_registry_db_utils`,
@@ -108,6 +113,15 @@ stable across retries, and `announced` records successful pending-message posts.
 The additive migrations are compatible with older service binaries; session
 deletion cascades its rows.
 
+`agent_session_fanout_slot` holds the running slots and waiting lines of the
+agent teammates' fan-out cap, one row per held session, keyed by the teammate
+(`user_id`); its queries and policy belong to `agent_harness`
+(`outbound/fanout_slots.rs`). They read `agent_session`'s `turn_state` and
+`archived_by` to count held slots and skip archived waiters, and
+`team_agents` to tell a teammate's account; they write only this table. Rows
+cascade with their session and with the teammate's account.
+`agent_session_source.depth` belongs to `agent_session`.
+
 `agent_preview_*` stores preview-specific ownership, credential hashes and
 watchers; its queries and policy belong to `agent_preview`. Leases have a bounded
 TTL, deletion cascades credentials, and sweepers reclaim expired watchers and
@@ -130,6 +144,9 @@ owner-only Notion mirror. No existing folders or import rows are backfilled.
 
 ## Gotchas
 
+- `user::delete_user` retries a delete Postgres aborts to break a deadlock
+  (`pg_conflict_retry`): the profile's cascade reaches databases, syncs and
+  rows and can cross another delete's cascade.
 - `scheduling_profile_calendarless_removal` (migration `20261201165416`) holds the
   personal booking pages migration `20261201170119` deleted: untouched default
   pages whose owner had no calendar that could take bookings. It exists so they

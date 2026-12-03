@@ -1,8 +1,9 @@
 //! A page that ends between two hits of one entity in one millisecond (two
 //! messages of one channel, or of one email thread) resumes after the last hit
 //! it showed, and a page that ends on a hit without a message id (a document)
-//! resumes after that one: paging through unified search and find in a
-//! channel lists every hit exactly once, however small the page.
+//! or on an email without a sent time resumes after that one: paging through
+//! unified search and find in a channel lists every hit exactly once, however
+//! small the page.
 
 use std::collections::BTreeMap;
 
@@ -307,7 +308,11 @@ fn email_args(n: u128) -> anyhow::Result<UpsertEmailArgs> {
         user_id: VIEWER.to_string(),
         updated_at_millis: EpochMillis::new(UPDATED_AT_MILLIS)?,
         subject: Some(format!("{WORD} thread")),
-        sent_at_millis: Some(EpochMillis::new(UPDATED_AT_MILLIS)?),
+        // The first has no sent time: the sort places it by its updated time,
+        // in the same millisecond, and a page that ends on it resumes there.
+        sent_at_millis: (n != 0)
+            .then(|| EpochMillis::new(UPDATED_AT_MILLIS))
+            .transpose()?,
         content: format!("{WORD} reply {n}"),
         properties: Vec::new(),
     })

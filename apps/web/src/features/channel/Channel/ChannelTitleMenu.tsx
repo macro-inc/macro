@@ -3,6 +3,11 @@ import {
   openChatWithAgent,
 } from '@app/features/chat/ChatWithAgentButton';
 import { toSingleEntityActionListState } from '@app/features/next-soup/actions';
+import {
+  CloneBrainDrawerItem,
+  CloneBrainMenuItem,
+} from '@app/features/settings/components/clone-brain-item';
+import { useDmCloneBrainAgent } from '@app/features/settings/views/team-agent-dm-status';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { SoupEntityActionsDropdown } from '@app/features/soup/SoupEntityActionsDropdown';
 import { SoupEntityActionsSheet } from '@app/features/soup/SoupEntityActionsSheet';
@@ -39,7 +44,9 @@ function useChannelTitleActions(channelId: () => string) {
     const seed = askMacroEntity();
     if (seed) fireAndForget(openChatWithAgent(seed), 'channel-title-menu');
   };
-  return { entity, list, askMacroEntity, askMacro };
+  // In a DM with an agent teammate, its team's admins can clone its brain.
+  const cloneBrainAgent = useDmCloneBrainAgent(channelId);
+  return { entity, list, askMacroEntity, askMacro, cloneBrainAgent };
 }
 
 type ChannelTitleMenuProps = {
@@ -105,6 +112,9 @@ export function ChannelTitleMenu(props: ChannelTitleMenuProps) {
                   onClick={actions.askMacro}
                 />
               </Show>
+              <Show when={actions.cloneBrainAgent()}>
+                {(agent) => <CloneBrainMenuItem agent={agent()} />}
+              </Show>
             </>
           }
         >
@@ -153,9 +163,18 @@ export function ChannelTitleSheet(
               : []),
           ]}
           leading={(close) => (
-            <Show when={props.views}>
-              {(views) => <ViewChoices views={views()} onChosen={close} />}
-            </Show>
+            <>
+              <Show when={props.views}>
+                {(views) => <ViewChoices views={views()} onChosen={close} />}
+              </Show>
+              <Show when={actions.cloneBrainAgent()}>
+                {(agent) => (
+                  <MobileDrawer.Section class="mb-3 flex shrink-0 flex-col">
+                    <CloneBrainDrawerItem agent={agent()} />
+                  </MobileDrawer.Section>
+                )}
+              </Show>
+            </>
           )}
         >
           {props.children ?? <DotsThreeIcon class="size-4 shrink-0" />}

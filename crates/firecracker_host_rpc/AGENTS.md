@@ -34,7 +34,7 @@ Both go away with the REST API.
 ## Boundaries
 
 - Depends on: `firecracker_host_api`, `macro_rpc`.
-- Used by: `services/firecracker_host` (`inbound/grpc.rs`, the CLI),
+- Used by: `services/firecracker_host_service` (`inbound/grpc.rs`, the CLI),
   `hosted_runtimes` (`outbound/firecracker_fleet/transport.rs`).
 
 ## Recipes

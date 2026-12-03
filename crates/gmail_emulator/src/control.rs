@@ -128,6 +128,7 @@ pub(crate) fn router() -> Router<GmailEmulator> {
             "/faults",
             get(faults).post(inject_fault).delete(clear_faults),
         )
+        .route("/faults/release", post(release_held_answers))
         .route("/faults/{id}", delete(remove_fault))
         .route("/clock", get(clock))
         .route("/clock/advance", post(advance_clock))
@@ -313,6 +314,11 @@ async fn inject_fault(AxumState(emulator): Emulator, Json(fault): Json<Fault>) -
 
 async fn clear_faults(AxumState(emulator): Emulator) -> StatusCode {
     emulator.clear_faults();
+    StatusCode::NO_CONTENT
+}
+
+async fn release_held_answers(AxumState(emulator): Emulator) -> StatusCode {
+    emulator.release_held_answers();
     StatusCode::NO_CONTENT
 }
 

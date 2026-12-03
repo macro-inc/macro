@@ -334,7 +334,6 @@ where
                 | DatabaseError::InvalidAppearance(_)
                 | DatabaseError::InvalidSharing(_)
                 | DatabaseError::VersionConflict
-                | DatabaseError::SyncLeaseLost
                 | DatabaseError::RowInUse
                 | DatabaseError::OptionInUse
                 | DatabaseError::InvalidOp(_)) => {

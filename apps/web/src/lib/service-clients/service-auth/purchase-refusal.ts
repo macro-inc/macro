@@ -4,13 +4,11 @@ import { PurchaseRefusalCode } from './generated/schemas/purchaseRefusalCode';
 
 /**
  * The purchase refusals `/team/computers` and `/team_agents` share, as the
- * client's error codes: a trialing team, a declined card (nothing was
- * bought), no room for the size (checked before any charge), and the same
- * purchase key still in flight.
+ * client's error codes: a trialing team, no room for the computer, and the
+ * same purchase key still in flight.
  */
 export type PurchaseRefusalErrorCode =
   | 'TEAM_ON_TRIAL'
-  | 'PAYMENT_DECLINED'
   | 'NO_ROOM'
   | 'INVITE_IN_PROGRESS';
 
@@ -49,7 +47,6 @@ export async function readPurchaseRefusal(
   const code = match(wire)
     .returnType<PurchaseRefusalErrorCode | undefined>()
     .with(PurchaseRefusalCode.team_on_trial, () => 'TEAM_ON_TRIAL')
-    .with(PurchaseRefusalCode.payment_declined, () => 'PAYMENT_DECLINED')
     .with(PurchaseRefusalCode.no_room, () => 'NO_ROOM')
     .with(PurchaseRefusalCode.invite_in_progress, () => 'INVITE_IN_PROGRESS')
     // A code a newer server adds is left to the caller's own reading.
