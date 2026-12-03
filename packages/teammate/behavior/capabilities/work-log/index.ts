@@ -22,8 +22,9 @@ const ENTITIES_MAX = 20;
  * you made or changed (`{ entityType: 'document', entityId }`; types are
  * `document`, `channel`, `chat`, `email_thread`, `project`, `call`).
  * Everything you link must be something you can open. A refused row comes
- * back with the harness's `reason`, saying what it couldn't see; it is a
- * record, not the work, so fix the link or leave it out, never retry as is.
+ * back with the harness's `reason`: when it names a link or the task you
+ * can't open, drop or fix that one and write it once more. The log is a
+ * record, not the work: never let a refused row hold up or fail the work.
  */
 export const logWork = async (
   { workLog }: Needs,
@@ -42,7 +43,7 @@ export const logWork = async (
     throw new Error(`a row links at most ${ENTITIES_MAX} entities`);
   if (entities.some(({ entityId }) => entityId === ''))
     throw new Error('an entityId is not empty');
-  const taskId =
+  const task =
     input.taskId === undefined
       ? undefined
       : await workLog.macroTask(input.taskId);
@@ -52,10 +53,13 @@ export const logWork = async (
       id: workLog.id(),
       kind: 'note',
       summary,
-      ...(taskId === undefined ? {} : { taskId }),
+      ...(task !== undefined && 'taskId' in task
+        ? { taskId: task.taskId }
+        : {}),
       entities,
     },
-    workLog.wakeId()
+    workLog.wakeId(),
+    task?.source
   );
 };
 

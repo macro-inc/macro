@@ -93,8 +93,9 @@ const timedOut: Unanswered = {
 
 /**
  * POST `body` to `route` (under `brain/`), in the wake `wakeId` names when
- * given. The whole call, the relay and the body included, gives up after
- * `timeoutMs`, whether or not the fetch honours its abort signal.
+ * given. The whole call, the relay and the body included (a refusal's too,
+ * for its reason), gives up after `timeoutMs`, whether or not the fetch
+ * honours its abort signal.
  */
 export const askHarness = <Value>(
   ports: Pick<HarnessPorts, 'relay' | 'fetch' | 'timeoutMs'>,

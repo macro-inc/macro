@@ -7,5 +7,6 @@ documents, channels, emails or other things you made or changed
 (`entities`). In a task's run, its task id works as `taskId`. Log what
 happened, not what you plan to do. Your time is measured by Macro, never
 by you: don't put hours in the log. The log is a record, not the work: if
-a row is refused, its `reason` says what you linked that you can't open;
-drop that link or fix it once, and never let it hold up or fail the work.
+a row is refused, read its `reason`; when it names a link or the task you
+can't open, drop or fix that one and log once more. Never let a refused
+row hold up or fail the work.

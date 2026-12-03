@@ -22,7 +22,7 @@ const ports = (answer: () => Response | Promise<Response>) => {
     },
     wakeId: () => '0190e3b0-0000-7000-8000-000000000001',
     id: () => '0190e3b0-0000-7000-8000-0000000000aa',
-    macroTask: async (taskId) => taskId,
+    macroTask: async (taskId) => ({ source: 'given', taskId }),
   };
   return { sent, logged, workLog };
 };

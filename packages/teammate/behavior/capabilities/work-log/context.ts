@@ -32,6 +32,15 @@ export const workLogPorts = (
   id: () => Bun.randomUUIDv7(),
 });
 
+/**
+ * The Macro task a note's `taskId` stands for, and where it came from:
+ * `given` as is, from a `job`'s Macro task, or none for a job without one
+ * (`jobWithoutTask`).
+ */
+export type NoteTask =
+  | { readonly source: 'given' | 'job'; readonly taskId: string }
+  | { readonly source: 'jobWithoutTask' };
+
 /** A note's ports: the wire's, and the Macro task a `taskId` stands for. */
 export type WorkLogNotePorts = WorkLogPorts & {
   /**
@@ -40,7 +49,7 @@ export type WorkLogNotePorts = WorkLogPorts & {
    * job's Macro task, or none when the job has none. Any other id is taken
    * as given.
    */
-  readonly macroTask: (taskId: string) => Promise<string | undefined>;
+  readonly macroTask: (taskId: string) => Promise<NoteTask>;
 };
 
 /** The agent's jobs, as `macroTask` reads them. */
@@ -50,12 +59,21 @@ type Jobs = {
   ) => Promise<Pick<Digest, 'macroTaskId'> | undefined>;
 };
 
+/** The longest id read as a job's: a job id is a UUID; longer is a Macro id or noise. */
+const jobIdMax = 64;
+
 /** `macroTask` over the agent's jobs. */
 export const macroTaskOf =
   (jobs: Jobs) =>
-  async (taskId: string): Promise<string | undefined> => {
-    const job = safeId(taskId) ? await jobs.read(taskId) : undefined;
-    return job === undefined ? taskId : job.macroTaskId;
+  async (taskId: string): Promise<NoteTask> => {
+    const job =
+      taskId.length <= jobIdMax && safeId(taskId)
+        ? await jobs.read(taskId)
+        : undefined;
+    if (job === undefined) return { source: 'given', taskId };
+    return job.macroTaskId === undefined
+      ? { source: 'jobWithoutTask' }
+      : { source: 'job', taskId: job.macroTaskId };
   };
 
 export const workLogContext = (base: Base, jobs: Jobs) =>
