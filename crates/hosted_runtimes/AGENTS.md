@@ -123,8 +123,11 @@ read it before changing behaviour.
   `hosted_runtime.runtime_channel` (NULL: the default channel) and
   `runtime_version` (NULL: the image's runtime, or a bundle that is no
   release), written only with the outcome of the update that applied it
-  (`finish_runtime_update`, same transaction) and cleared when the
-  computer's image changes (`record_image`). A channel's major is
+  (`finish_runtime_update`, same transaction, computer row first; a
+  `rollback_failed` clears it), cleared when the computer's image changes
+  (`record_image`), and cleared when a lease takes over an update an
+  earlier lease may have run on the guest (`forget_runtime_version`): the
+  planner takes it, not an attempt's outcome, as what the computer runs. A channel's major is
   fixed; its candidate becomes its target only through `promote_candidate`;
   storage never checks a version against the release catalog, so callers
   of `set_candidate` and `promote_candidate` do; a rollout pass's writes
@@ -147,14 +150,17 @@ read it before changing behaviour.
   lock on `release-rollout:<channel>`; a replica that can't take it skips
   the channel), so passes on different replicas never interleave, and the
   update pass's claim tries the same key and skips the channel's updates
-  while a pass holds it: the claim is where an update is authorized, and
-  from it the update counts as in flight. Under the lock: follow the newest
+  while a pass holds it: the claim (one short transaction: the row and the
+  lock, then a fresh read of whether the rollout still covers it, then the
+  lease) is where an update is authorized, and from it the update counts as
+  in flight. Under the lock: follow the newest
   release (only with none of the rolling release's updates unsettled;
   settling a
   replaced candidate first), check the release is in the catalog, skip the
   reads when `ReleaseChannels::rollout_pending` finds nothing to do (no
-  candidate only; an applied update awaiting its online report is
-  something), read the channel's computers
+  candidate only; with a downtime limit, an applied update whose batch no
+  pass judged yet is something: a pass that judges a batch within the limit
+  stamps its updates' `downtime_judged_at`), read the channel's computers
   (`channel_computers`: `ready`, `held`) and this rollout's updates
   (`RuntimeUpdates::rollout_attempts`: `agent_runtime_update` rows tagged
   `channel`, `release_version`, `batch`), then pause, start (`request_rollout_updates`: one transaction under the

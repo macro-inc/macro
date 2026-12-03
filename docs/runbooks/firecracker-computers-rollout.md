@@ -294,14 +294,18 @@ changed. For each unpaused channel:
    the rollout gets the target on a later pass. The release must be in the
    catalog; one that is not pauses the channel (`<version> is not in the
    release catalog`). With no candidate, one existence check (a running
-   computer not on the target, an unsettled update, or an applied one whose
-   agent has not reported back yet) decides whether the pass reads the
-   channel's computers at all (`idle` when not).
+   computer not on the target, an unsettled update, or with a downtime
+   limit an applied one whose batch's downtime no pass has judged yet)
+   decides whether the pass reads the channel's computers at all (`idle`
+   when not).
 3. Its computers are the agent computers pinned to it, or for the default
    channel also those with no channel, except released ones. A computer's
    `runtime_version` is written with the outcome of the update that applied
    it (any channel's, or the CLI's, which records none), and cleared when
-   its image changes. Each running computer whose `runtime_version`
+   its image changes, when a rollback fails, or when a lease takes over an
+   update whose earlier lease may have reached the guest: the rollout then
+   rolls its release to it again, which a guest already on it answers at
+   once. Each running computer whose `runtime_version`
    differs gets an
    `agent_runtime_update` row tagged with the channel, the release version
    and its batch, for the release's bundle (`sourceSha`, `digest`, a

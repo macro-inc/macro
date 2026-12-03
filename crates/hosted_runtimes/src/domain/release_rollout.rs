@@ -233,6 +233,10 @@ pub struct RolloutCounts {
 pub struct RolloutPlan {
     /// Pause the channel for this reason; nothing starts.
     pub halt: Option<String>,
+    /// Applied updates whose batch's downtime this pass judged within the
+    /// channel's limit: storage marks them, so the steady-state check
+    /// (`rollout_pending`) stops counting them as work.
+    pub judged: Vec<Uuid>,
     /// Updates to start, in this order.
     pub starts: Vec<PlannedStart>,
     /// How many computers the rollout may hold through the newest batch;
@@ -291,9 +295,12 @@ fn standing(runs_release: bool, attempts: &[&RolloutAttempt], now: DateTime<Utc>
         return Standing::Excluded;
     }
     match disposition {
-        // Another release applied since: roll this one to it again.
-        Disposition::Applied if latest.superseded && !runs_release => Standing::Due,
-        Disposition::Applied => Standing::Done,
+        // What the computer runs is what its applied update recorded, not
+        // the attempt: another release applied since, a new image, or an
+        // update whose outcome got lost all leave it off this release, and
+        // it is rolled again.
+        Disposition::Applied if runs_release => Standing::Done,
+        Disposition::Applied => Standing::Due,
         // Unreachable: `exclusion` takes these.
         Disposition::Excluded => Standing::Excluded,
         Disposition::Retry
@@ -604,11 +611,24 @@ pub fn plan_rollout(
                 return plan;
             }
             Downtime::Pending => pending = true,
-            Downtime::Within if batch == current => {
-                newest_judged = true;
-                next = current.saturating_add(1);
+            Downtime::Within => {
+                if channel.settings.max_unavailable.is_some() {
+                    plan.judged.extend(
+                        batch_attempts(batch)
+                            .into_iter()
+                            .filter(|attempt| {
+                                attempt.outcome == Some(RuntimeUpdateOutcome::Applied)
+                                    && attempt.fenced_at.is_some()
+                                    && new_evidence(attempt, resumed_at)
+                            })
+                            .map(|attempt| attempt.id),
+                    );
+                }
+                if batch == current {
+                    newest_judged = true;
+                    next = current.saturating_add(1);
+                }
             }
-            Downtime::Within => {}
         }
     }
     let judged = current == 0 || (newest_judged && !pending);

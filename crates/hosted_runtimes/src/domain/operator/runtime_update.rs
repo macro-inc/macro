@@ -65,6 +65,17 @@ where
             }
             return Ok(());
         }
+        // An earlier lease may have reached the guest and swapped its
+        // runtime before its outcome was lost: what the computer runs is
+        // unknown until this lease's outcome says, so the release recorded
+        // before is forgotten (a rollout rolls its release to it again,
+        // which a guest already on it answers at once).
+        if request.attempted {
+            self.repo
+                .forget_runtime_version(holder, request.id)
+                .await
+                .map_err(internal)?;
+        }
         let remaining = (request.deadline - self.clock.now())
             .to_std()
             .unwrap_or_default();

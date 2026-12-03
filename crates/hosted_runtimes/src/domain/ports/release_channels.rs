@@ -155,10 +155,10 @@ pub trait ReleaseChannels: Send + Sync {
     /// Whether rolling `version` out on channel `name` could have anything
     /// to do: a running computer of the channel not on it and not skipped
     /// for it (see [`crate::domain::release_rollout::exclusion`]), or an
-    /// unsettled update of the rollout, or an applied one whose agent may
-    /// still report back (its batch's downtime is not judged yet), or a
-    /// computer of the channel held for operator recovery since
-    /// `resumed_at`. False
+    /// unsettled update of the rollout, or (with `judges_downtime`, a
+    /// channel with a downtime limit) an applied one since `resumed_at`
+    /// whose batch's downtime no pass has judged yet, or a computer of the
+    /// channel held for operator recovery since `resumed_at`. False
     /// lets a pass skip reading the channel's computers.
     fn rollout_pending(
         &self,
@@ -166,6 +166,7 @@ pub trait ReleaseChannels: Send + Sync {
         is_default: bool,
         version: &Version,
         resumed_at: Option<DateTime<Utc>>,
+        judges_downtime: bool,
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;
 
     /// Take channel `name`'s rollout lock for one pass, or `None` while

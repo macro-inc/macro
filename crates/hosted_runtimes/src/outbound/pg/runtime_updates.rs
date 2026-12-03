@@ -364,68 +364,84 @@ impl RuntimeUpdates for PgComputerRepo {
         hosts: &[HostId],
     ) -> Result<Option<RuntimeUpdate>, PgComputerError> {
         let host_ids: Vec<_> = hosts.iter().copied().map(HostId::into_inner).collect();
+        // One short transaction. First a due request, row-locked; a
+        // rollout's only with its channel's rollout lock, which no pass then
+        // holds (`PgReleaseChannels::lock_rollout`) and none takes until
+        // this commits. The statement's snapshot predates that lock, so
+        // whether the rollout still covers the update is read afresh after
+        // it, and only then is the lease written. From the claim the update
+        // counts as in flight, so no later pass moves the channel past it.
+        let mut tx = self.pool.begin().await?;
+        let Some(candidate) = sqlx::query!(
+            r#"
+            SELECT request.id, request.lease_holder IS NOT NULL AS "attempted!"
+            FROM agent_runtime_update request
+            JOIN hosted_runtime computer ON computer.id = request.computer_id
+            WHERE request.outcome IS NULL AND request.lease_until <= now()
+              AND computer.host_id = ANY($1)
+              AND (request.channel IS NULL
+                   OR pg_try_advisory_xact_lock(
+                          hashtextextended('release-rollout:' || request.channel, 0)))
+            ORDER BY request.lease_until, request.id LIMIT 1
+            FOR UPDATE OF request SKIP LOCKED
+            "#,
+            &host_ids,
+        )
+        .fetch_optional(&mut *tx)
+        .await?
+        else {
+            return Ok(None);
+        };
+        // A rollout's update whose channel paused or rolls another release
+        // since it was queued, or whose computer is no longer on it (pinned
+        // elsewhere, or unpinned from a channel that is not the default).
+        let halted = sqlx::query_scalar!(
+            r#"
+            SELECT (request.channel IS NOT NULL AND NOT EXISTS (
+                       SELECT 1 FROM release_channel channel
+                       WHERE channel.channel = request.channel
+                         AND channel.paused_at IS NULL
+                         AND COALESCE(channel.candidate_runtime_version,
+                                      channel.runtime_version) = request.release_version
+                         AND (computer.runtime_channel = channel.channel
+                              OR (computer.runtime_channel IS NULL AND channel.is_default))
+                   )) AS "halted!"
+            FROM agent_runtime_update request
+            JOIN hosted_runtime computer ON computer.id = request.computer_id
+            WHERE request.id = $1
+            "#,
+            candidate.id,
+        )
+        .fetch_one(&mut *tx)
+        .await?;
         let row = sqlx::query!(
             r#"
-            WITH candidate AS (
-                SELECT request.id, request.lease_holder IS NOT NULL AS attempted,
-                       -- A rollout's update whose channel paused or rolls
-                       -- another release since it was queued, or whose
-                       -- computer is no longer on it (pinned elsewhere, or
-                       -- unpinned from a channel that is not the default).
-                       (request.channel IS NOT NULL AND NOT EXISTS (
-                           SELECT 1 FROM release_channel channel
-                           WHERE channel.channel = request.channel
-                             AND channel.paused_at IS NULL
-                             AND COALESCE(channel.candidate_runtime_version,
-                                          channel.runtime_version) = request.release_version
-                             AND (computer.runtime_channel = channel.channel
-                                  OR (computer.runtime_channel IS NULL AND channel.is_default))
-                       )) AS halted
-                FROM agent_runtime_update request
-                JOIN hosted_runtime computer ON computer.id = request.computer_id
-                WHERE request.outcome IS NULL AND request.lease_until <= now()
-                  AND computer.host_id = ANY($3)
-                  -- A rollout's update is claimed only while no pass of
-                  -- its channel runs (`PgReleaseChannels::lock_rollout`),
-                  -- so its pass's reads hold until the pass ends: from
-                  -- the claim it counts as in flight. The lock lasts only
-                  -- this statement.
-                  AND (request.channel IS NULL
-                       OR pg_try_advisory_xact_lock(
-                              hashtextextended('release-rollout:' || request.channel, 0)))
-                ORDER BY request.lease_until, request.id LIMIT 1
-                FOR UPDATE OF request SKIP LOCKED
-            )
-            UPDATE agent_runtime_update item
+            UPDATE agent_runtime_update
             SET lease_holder = $1, lease_until = now() + $2::bigint * interval '1 second'
-            FROM candidate WHERE item.id = candidate.id
-            RETURNING item.id, item.computer_id, item.version, item.digest,
-                      item.source_url AS "source_url!", item.deadline_at,
-                      item.channel, item.release_version, item.batch,
-                      candidate.attempted AS "attempted!", candidate.halted AS "halted!"
+            WHERE id = $3
+            RETURNING id, computer_id, version, digest, source_url AS "source_url!",
+                      deadline_at, channel, release_version, batch
             "#,
             holder,
             lease.num_seconds(),
-            &host_ids,
+            candidate.id,
         )
-        .fetch_optional(&self.pool)
+        .fetch_one(&mut *tx)
         .await?;
-        row.map(|row| {
-            Ok(RuntimeUpdate {
-                id: row.id,
-                computer: ComputerId::new_from_uuid(row.computer_id),
-                bundle: RuntimeBundle {
-                    version: row.version,
-                    digest: row.digest,
-                    url: row.source_url,
-                },
-                deadline: row.deadline_at,
-                attempted: row.attempted,
-                rollout: rollout_batch(row.channel, row.release_version, row.batch)?,
-                halted: row.halted,
-            })
-        })
-        .transpose()
+        tx.commit().await?;
+        Ok(Some(RuntimeUpdate {
+            id: row.id,
+            computer: ComputerId::new_from_uuid(row.computer_id),
+            bundle: RuntimeBundle {
+                version: row.version,
+                digest: row.digest,
+                url: row.source_url,
+            },
+            deadline: row.deadline_at,
+            attempted: candidate.attempted,
+            rollout: rollout_batch(row.channel, row.release_version, row.batch)?,
+            halted,
+        }))
     }
 
     async fn defer_runtime_update_settlement(
@@ -580,6 +596,23 @@ impl RuntimeUpdates for PgComputerRepo {
         outcome: RuntimeUpdateOutcome,
     ) -> Result<bool, PgComputerError> {
         let mut tx = self.pool.begin().await?;
+        // The computer's row first, as starting an update takes it before
+        // the one-unsettled-request index: the other order deadlocks with a
+        // start for the same computer.
+        let computer = sqlx::query_scalar!(
+            r#"
+            SELECT computer.id FROM hosted_runtime computer
+            JOIN agent_runtime_update request ON request.computer_id = computer.id
+            WHERE request.id = $1
+            FOR UPDATE OF computer
+            "#,
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if computer.is_none() {
+            return Ok(false);
+        }
         let finished = sqlx::query!(
             r#"
             UPDATE agent_runtime_update
@@ -598,18 +631,63 @@ impl RuntimeUpdates for PgComputerRepo {
         };
         // What the computer runs changes with the outcome that changes it,
         // never later: an applied update records its release, and one with
-        // none (the CLI's bundle) records that it runs no release.
-        if outcome == RuntimeUpdateOutcome::Applied {
+        // none (the CLI's bundle) records that it runs no release; after a
+        // failed rollback, what it runs is unknown. (One left for operator
+        // recovery gets a new image, which clears it: `record_image`.)
+        let runs = match outcome {
+            RuntimeUpdateOutcome::Applied => Some(finished.release_version),
+            RuntimeUpdateOutcome::RollbackFailed => Some(None),
+            _ => None,
+        };
+        if let Some(runs) = runs {
             sqlx::query!(
                 "UPDATE hosted_runtime SET runtime_version = $2 WHERE id = $1",
                 finished.computer_id,
-                finished.release_version,
+                runs,
             )
             .execute(&mut *tx)
             .await?;
         }
         tx.commit().await?;
         Ok(true)
+    }
+
+    async fn forget_runtime_version(
+        &self,
+        holder: Uuid,
+        id: Uuid,
+    ) -> Result<bool, PgComputerError> {
+        let forgotten = sqlx::query!(
+            r#"
+            UPDATE hosted_runtime computer SET runtime_version = NULL
+            FROM agent_runtime_update request
+            WHERE request.id = $1 AND request.lease_holder = $2 AND request.lease_until > now()
+              AND request.outcome IS NULL AND computer.id = request.computer_id
+            "#,
+            id,
+            holder,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(forgotten.rows_affected() == 1)
+    }
+
+    async fn mark_downtime_judged(
+        &self,
+        ids: &[Uuid],
+        at: DateTime<Utc>,
+    ) -> Result<(), PgComputerError> {
+        sqlx::query!(
+            r#"
+            UPDATE agent_runtime_update SET downtime_judged_at = $2
+            WHERE id = ANY($1) AND downtime_judged_at IS NULL
+            "#,
+            ids,
+            at,
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(())
     }
 }
 

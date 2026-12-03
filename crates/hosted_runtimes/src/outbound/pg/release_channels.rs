@@ -15,7 +15,6 @@ use crate::domain::release_channel::{
 };
 use crate::domain::release_rollout::{ChannelComputer, MAX_GUEST_REFUSALS};
 use crate::domain::runtime_release::parse_version;
-use crate::domain::runtime_update::BACK_ONLINE_WINDOW;
 
 /// The unique index that allows one default channel.
 const ONE_DEFAULT_INDEX: &str = "release_channel_one_default";
@@ -695,13 +694,13 @@ impl ReleaseChannels for PgReleaseChannels {
         is_default: bool,
         version: &Version,
         resumed_at: Option<DateTime<Utc>>,
+        judges_downtime: bool,
     ) -> PgResult<bool> {
         // Stops at the first computer with work, so it reads the whole
         // channel only when there is none: in the steady state, and then
         // instead of the computers' and attempts' rows.
         let version = version.to_string();
         let refusals = i64::try_from(MAX_GUEST_REFUSALS).unwrap_or(i64::MAX);
-        let back_online_window = BACK_ONLINE_WINDOW.num_seconds();
         // Its cost estimate, inflated by the per-computer skip check, crosses
         // the JIT threshold, and compiling costs far more than the check.
         let mut tx = self.pool.begin().await.map_err(storage)?;
@@ -758,22 +757,21 @@ impl ReleaseChannels for PgReleaseChannels {
                                AND held.deadline_at < now() - interval '30 minutes'
                                AND held.deadline_at + interval '30 minutes'
                                    > COALESCE($4::timestamptz, '-infinity')))
-                ) OR EXISTS (
-                    -- An applied update whose agent may still report back:
-                    -- its batch's downtime is not judged yet.
+                ) OR ($5 AND EXISTS (
+                    -- An applied update whose batch's downtime no pass has
+                    -- judged yet: awaiting its online report, or past it.
                     SELECT 1 FROM agent_runtime_update applied
                     WHERE applied.channel = $1 AND applied.release_version = $2
                       AND applied.outcome = 'applied' AND applied.fenced_at IS NOT NULL
-                      AND applied.back_online_at IS NULL
-                      AND applied.finished_at > now() - $5::bigint * interval '1 second'
+                      AND applied.downtime_judged_at IS NULL
                       AND applied.finished_at > COALESCE($4::timestamptz, '-infinity')
-                ) AS "pending!"
+                )) AS "pending!"
                 "#,
                 name.as_str(),
                 version,
                 refusals,
                 resumed_at,
-                back_online_window,
+                judges_downtime,
             )
             .fetch_one(&mut *tx)
             .await
@@ -825,22 +823,21 @@ impl ReleaseChannels for PgReleaseChannels {
                                AND held.deadline_at < now() - interval '30 minutes'
                                AND held.deadline_at + interval '30 minutes'
                                    > COALESCE($4::timestamptz, '-infinity')))
-                ) OR EXISTS (
-                    -- An applied update whose agent may still report back:
-                    -- its batch's downtime is not judged yet.
+                ) OR ($5 AND EXISTS (
+                    -- An applied update whose batch's downtime no pass has
+                    -- judged yet: awaiting its online report, or past it.
                     SELECT 1 FROM agent_runtime_update applied
                     WHERE applied.channel = $1 AND applied.release_version = $2
                       AND applied.outcome = 'applied' AND applied.fenced_at IS NOT NULL
-                      AND applied.back_online_at IS NULL
-                      AND applied.finished_at > now() - $5::bigint * interval '1 second'
+                      AND applied.downtime_judged_at IS NULL
                       AND applied.finished_at > COALESCE($4::timestamptz, '-infinity')
-                ) AS "pending!"
+                )) AS "pending!"
                 "#,
                 name.as_str(),
                 version,
                 refusals,
                 resumed_at,
-                back_online_window,
+                judges_downtime,
             )
             .fetch_one(&mut *tx)
             .await

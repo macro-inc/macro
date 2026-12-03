@@ -145,6 +145,9 @@ pub struct FakeRepo {
     pub fail_runtime_update_stamps: AtomicBool,
     /// Notified after each runtime update progress stamp is written.
     pub runtime_update_stamped: tokio::sync::Notify,
+    /// Computers whose runtime release was forgotten, in order: what an
+    /// earlier lease of an update left them running is unknown.
+    pub runtime_versions_forgotten: Mutex<Vec<ComputerId>>,
 }
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {

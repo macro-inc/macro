@@ -140,6 +140,7 @@ where
                     channel.settings.is_default,
                     &version,
                     channel.resumed_at,
+                    channel.settings.max_unavailable.is_some(),
                 )
                 .await
                 .map_err(internal)?
@@ -152,6 +153,12 @@ where
         record_counts(&plan);
         if self.settle(&channel, &plan).await? {
             return Ok(());
+        }
+        if !plan.judged.is_empty() {
+            self.updates
+                .mark_downtime_judged(&plan.judged, self.clock.now())
+                .await
+                .map_err(internal)?;
         }
 
         let mut started = 0_usize;

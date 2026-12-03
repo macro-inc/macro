@@ -240,3 +240,36 @@ async fn a_queued_update_whose_channel_paused_is_deferred_without_starting() {
     );
     assert!(operator.fleet.calls.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn an_update_an_earlier_lease_may_have_run_forgets_what_its_computer_runs() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = computer_with_a_pending_update(&operator).await;
+    {
+        // Its outcome was lost, and its channel has since rolled back.
+        let mut updates = operator.repo.runtime_updates.lock().unwrap();
+        updates[0].attempted = true;
+        updates[0].halted = true;
+    }
+
+    operator.advance_runtime_update().await.unwrap();
+
+    // Settled on the guest, it is deferred without another swap, and what
+    // the computer runs is no longer taken for the release it had.
+    assert_eq!(
+        *operator.repo.runtime_versions_forgotten.lock().unwrap(),
+        vec![id]
+    );
+    let stored = operator.repo.runtime_updates.lock().unwrap()[0].clone();
+    assert_eq!(stored.outcome, Some(RuntimeUpdateOutcome::Refused));
+    assert!(stored.deferred);
+    assert!(
+        !operator
+            .fleet
+            .calls
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|call| call.starts_with("update runtime"))
+    );
+}

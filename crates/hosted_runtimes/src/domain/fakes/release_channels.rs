@@ -336,6 +336,7 @@ impl ReleaseChannels for FakeReleaseChannels {
         _is_default: bool,
         _version: &Version,
         _resumed_at: Option<DateTime<Utc>>,
+        _judges_downtime: bool,
     ) -> FakeResult<bool> {
         Ok(true)
     }

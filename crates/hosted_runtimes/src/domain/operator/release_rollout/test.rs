@@ -635,6 +635,67 @@ async fn a_batch_over_the_downtime_limit_halts_the_next() {
 }
 
 #[tokio::test]
+async fn a_batch_judged_within_the_limit_is_marked_judged() {
+    let (rollout, _) = rollout(
+        ChannelSettings {
+            max_unavailable: Some(MaxUnavailableMs::try_new(30_000).unwrap()),
+            ..ChannelSettings::default()
+        },
+        1,
+    )
+    .await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    rollout.updates.runtime_updates.lock().unwrap()[0].fenced_at = Some(now());
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+
+    // Awaiting its online report: not judged yet.
+    rollout.pass().await.unwrap();
+    assert_eq!(updates(&rollout)[0].downtime_judged_at, None);
+
+    rollout.updates.runtime_updates.lock().unwrap()[0].back_online_at =
+        Some(now() + Duration::seconds(10));
+    rollout.pass().await.unwrap();
+    assert!(updates(&rollout)[0].downtime_judged_at.is_some());
+}
+
+#[tokio::test]
+async fn a_computer_whose_image_changed_gets_the_release_again() {
+    let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
+    promote(&rollout, "1.1.0").await;
+    rollout.pass().await.unwrap();
+    finish(
+        &rollout,
+        &[computer(1)],
+        RuntimeUpdateOutcome::Applied,
+        now(),
+    );
+    rollout.pass().await.unwrap();
+    assert_eq!(channel(&rollout).target, Some(version("1.1.0")));
+    assert!(running(&rollout).is_empty());
+
+    // A new image boots its own runtime: storage forgets the release.
+    rollout
+        .channels
+        .computers
+        .lock()
+        .unwrap()
+        .get_mut(&computer(1))
+        .unwrap()
+        .version = None;
+
+    // Its applied update is history; the target rolls to it again.
+    rollout.pass().await.unwrap();
+    assert_eq!(running(&rollout), vec![computer(1)]);
+    assert_eq!(updates(&rollout).len(), 2);
+}
+
+#[tokio::test]
 async fn a_candidate_missing_from_the_catalog_pauses_the_channel() {
     let (rollout, _) = rollout(ChannelSettings::default(), 1).await;
     // A candidate the catalog has not published, as a promotion without a

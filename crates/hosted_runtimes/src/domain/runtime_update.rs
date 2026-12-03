@@ -258,13 +258,34 @@ pub trait RuntimeUpdates: Send + Sync {
     /// Publish a terminal outcome only under the lease that ran the request.
     /// An `applied` outcome records, in the same write, what the computer
     /// runs now: the request's release, or none for a bundle that is no
-    /// release (the CLI's).
+    /// release (the CLI's); `rollback_failed` records that what it runs is
+    /// unknown (none). It takes the computer's row before the request's, as
+    /// starting an update does.
     fn finish_runtime_update(
         &self,
         holder: Uuid,
         id: Uuid,
         outcome: RuntimeUpdateOutcome,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Under the lease that holds request `id`: record that what its
+    /// computer runs is unknown (no release). For a request an earlier
+    /// lease may have run on the guest before its outcome was lost: the
+    /// swap may have happened, so the release recorded before may no
+    /// longer run, and a rollout rolls its release to it again.
+    fn forget_runtime_version(
+        &self,
+        holder: Uuid,
+        id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Mark these applied updates' downtime judged at `at`, by a release
+    /// rollout that found their batch within the channel's limit.
+    fn mark_downtime_judged(
+        &self,
+        ids: &[Uuid],
+        at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// A host's fixed guest runtime update operation.
