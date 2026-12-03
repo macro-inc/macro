@@ -293,13 +293,20 @@ impl<S: ApiConnectionsService> FusionConnections for FusionApi<S> {
         let span = tracing::Span::current();
         span.record("parts", parts.len());
 
-        // Each part may hold only what the earlier parts left of the cap.
+        // Each part may hold only what the earlier parts left of the cap,
+        // and must bring exactly the bytes its answer promised: a short body
+        // would import as a truncated file.
         let mut bytes = Vec::new();
         for part in &parts {
             let remaining = MAX_DOWNLOAD_BYTES.saturating_sub(byte_count(&bytes));
-            let body = self.download.fetch(part, remaining).await?;
+            let body = self.download.fetch(&part.url, remaining).await?;
             if byte_count(&body) > remaining {
                 return Err(FusionError::TooLarge);
+            }
+            if part.len.is_some_and(|len| len != byte_count(&body)) {
+                return Err(FusionError::Decode(
+                    "a downloaded part's length does not match its answer",
+                ));
             }
             bytes.extend_from_slice(&body);
         }

@@ -173,6 +173,26 @@ async fn a_part_that_brings_more_than_is_left_is_too_large() {
 }
 
 #[tokio::test]
+async fn a_body_short_of_its_range_or_size_fails_the_download() {
+    let short_chunk = FakeDownload::serving(&[(CHUNK_1, Ok(b"ab")), (CHUNK_2, Ok(b"efgh"))]);
+    let short_whole = FakeDownload::serving(&[(COMPLETE, Ok(b"abcde"))]);
+
+    for (answer, fetch) in [
+        (SIGNED_CHUNKED, short_chunk),
+        (SIGNED_COMPLETE, short_whole),
+    ] {
+        let (_, bytes) = download(vec![ok(answer)], fetch, &stored()).await;
+
+        assert_eq!(
+            bytes,
+            Err(FusionError::Decode(
+                "a downloaded part's length does not match its answer"
+            ))
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_part_that_fails_fails_the_download() {
     for failure in [
         FusionError::Transport,

@@ -170,7 +170,8 @@ fn complete_and_fallback_answers_fetch_their_url() {
         )
         .unwrap();
         assert_eq!(parts.len(), 1);
-        assert_eq!(parts[0].expose().as_str(), "https://s3.example/one");
+        assert_eq!(parts[0].url.expose().as_str(), "https://s3.example/one");
+        assert_eq!(parts[0].len, Some(10));
     }
 }
 
@@ -191,8 +192,11 @@ fn chunks_are_fetched_in_byte_order_not_key_order() {
         &aps(),
     )
     .unwrap();
-    let order: Vec<&str> = parts.iter().map(|part| part.expose().path()).collect();
-    assert_eq!(order, ["/a", "/b", "/c"]);
+    let order: Vec<(&str, Option<u64>)> = parts
+        .iter()
+        .map(|part| (part.url.expose().path(), part.len))
+        .collect();
+    assert_eq!(order, [("/a", Some(2)), ("/b", Some(8)), ("/c", Some(10))]);
 }
 
 #[test]
@@ -277,4 +281,22 @@ fn malformed_answers_are_decode_errors() {
             "{case:?}"
         );
     }
+}
+
+#[test]
+fn a_download_answer_debug_never_shows_its_urls() {
+    let shown = format!(
+        "{:?}",
+        SignedDownloadAnswer {
+            url: Some("https://s3.example/one?X-Amz-Signature=secret-one".into()),
+            urls: chunks(&[("0-4", "https://s3.example/a?X-Amz-Signature=secret-two")]),
+            size: Some(5),
+            ..answer("chunked")
+        }
+    );
+    assert!(!shown.contains("secret"), "{shown}");
+    assert!(
+        shown.contains("chunked") && shown.contains("0-4"),
+        "{shown}"
+    );
 }

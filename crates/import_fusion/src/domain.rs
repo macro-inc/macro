@@ -270,8 +270,9 @@ impl std::fmt::Debug for SignedUrl {
     }
 }
 
-/// What `signeds3download` answered, decoded but not yet trusted.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// What `signeds3download` answered, decoded but not yet trusted. Its URLs
+/// are bearer secrets, so `Debug` shows only the chunk ranges.
+#[derive(Clone, PartialEq, Eq, Deserialize)]
 pub struct SignedDownloadAnswer {
     /// `complete`, `fallback` or `chunked`.
     pub status: String,
@@ -287,6 +288,34 @@ pub struct SignedDownloadAnswer {
     pub size: Option<u64>,
 }
 
+impl std::fmt::Debug for SignedDownloadAnswer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("SignedDownloadAnswer")
+            .field("status", &self.status)
+            .field("url", &self.url.as_ref().map(|_| "<redacted>"))
+            .field(
+                "urls",
+                &self
+                    .urls
+                    .as_ref()
+                    .map(|urls| urls.keys().collect::<Vec<_>>()),
+            )
+            .field("size", &self.size)
+            .finish()
+    }
+}
+
+/// One signed URL to fetch, and how many bytes it must bring when the
+/// answer says (a chunk's range, or a whole object's `size`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DownloadPart {
+    /// What to fetch.
+    pub url: SignedUrl,
+    /// The exact length its body must have, when known.
+    pub len: Option<u64>,
+}
+
 impl std::fmt::Display for SignedDownloadAnswer {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(formatter, "signeds3download ({})", self.status)
@@ -296,12 +325,13 @@ impl std::fmt::Display for SignedDownloadAnswer {
 /// The URLs to fetch for one download, in byte order, from its answer.
 /// Refuses an object `size` says is over `limit` before anything is
 /// fetched, an unknown status, a missing URL, and chunks that do not cover
-/// the object from byte 0 without gaps or overlaps.
+/// the object from byte 0 without gaps or overlaps. Each part carries the
+/// length its body must have, so a short body is caught.
 pub fn download_parts(
     answer: &SignedDownloadAnswer,
     limit: u64,
     base: &ApiBase,
-) -> Result<Vec<SignedUrl>, FusionError> {
+) -> Result<Vec<DownloadPart>, FusionError> {
     if answer.size.is_some_and(|size| size > limit) {
         return Err(FusionError::TooLarge);
     }
@@ -311,7 +341,10 @@ pub fn download_parts(
                 .url
                 .as_deref()
                 .ok_or(FusionError::Decode("a download answer has no url"))?;
-            Ok(vec![SignedUrl::parse(url, base)?])
+            Ok(vec![DownloadPart {
+                url: SignedUrl::parse(url, base)?,
+                len: answer.size,
+            }])
         }
         "chunked" => {
             let urls = answer
@@ -335,7 +368,10 @@ pub fn download_parts(
                 next = end
                     .checked_add(1)
                     .ok_or(FusionError::Decode("a chunk range is too large"))?;
-                parts.push(SignedUrl::parse(url, base)?);
+                parts.push(DownloadPart {
+                    url: SignedUrl::parse(url, base)?,
+                    len: Some(next - start),
+                });
             }
             if next > limit {
                 return Err(FusionError::TooLarge);
