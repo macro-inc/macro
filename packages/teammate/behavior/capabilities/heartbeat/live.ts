@@ -92,8 +92,9 @@ export const repositoryOf = (context: RepositoryNeeds): Repository => {
   const { config, heartbeat, disk, clock, log, chat } = context;
   // Commits are the agent's own whether or not it has a GitHub account: its
   // name and email come from its settings. The remote authenticates through
-  // the credential helper its supervisor set up, never a token here, and
-  // only in the agent's own process (`heartbeat.git`).
+  // the credential helper its launcher set up, pinned on git's command line
+  // with the rest of what git trusts, and only in the agent's own process
+  // (`heartbeat.git`, `agentGit`).
   const git = heartbeat.git;
   return {
     git,

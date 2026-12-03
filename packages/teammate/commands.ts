@@ -47,7 +47,10 @@ import {
   reportsOnline,
 } from './behavior/capabilities/chat/online.ts';
 import { stayOnline } from './behavior/capabilities/chat/presence.ts';
-import { gitCommand } from './behavior/capabilities/heartbeat/repository.ts';
+import {
+  gitCommand,
+  gitTrustOf,
+} from './behavior/capabilities/heartbeat/repository.ts';
 import { markHealthy } from './behavior/capabilities/heartbeat/restart.ts';
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
 import { readPrinciples } from './behavior/capabilities/identity/principles.ts';
@@ -286,8 +289,15 @@ const run = async (): Promise<void> => {
           // from this HEAD. One that can't hear in time exits, as a failed boot.
           await phase('agent.start.healthy', async () => {
             await markHealthy({
-              git: (args) =>
-                base.shell.run(gitCommand('git', base.config.root, args)),
+              git: (args) => {
+                const { argv, env } = gitCommand(
+                  'git',
+                  base.config.root,
+                  args,
+                  gitTrustOf(base)
+                );
+                return base.shell.run(argv, { env });
+              },
               disk: base.disk,
               file: files.lastGood,
               listening: assistant.decorations.chat.listening,

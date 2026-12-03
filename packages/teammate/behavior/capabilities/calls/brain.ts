@@ -35,6 +35,7 @@ import type { Transcripts } from '../../context/transcripts.ts';
 import { wakeHeader } from '../../context/wake-header.ts';
 import type { Work } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
+import { type GitTrust, gitCommand } from '../heartbeat/repository.ts';
 import { givenName, known, unknown } from '../identity/prompt.ts';
 import { mention, taskTitle } from '../later/task-text.ts';
 import placedText from './placed.md' with { type: 'text' };
@@ -62,7 +63,7 @@ const briefingTimeoutMs = 5000;
 const mostToolInput = 300;
 const notesFile = 'notes.md';
 const asksFile = 'asks.md';
-const gitLog = ['git', 'log', '--oneline', '-20'] as const;
+const gitLog = ['log', '--oneline', '-20'] as const;
 
 /** A tool the brain started, by name, before its input is written. */
 export type ToolStart = { readonly tool: string };
@@ -175,6 +176,8 @@ export type BriefingPorts = {
   readonly config: Pick<Config, 'root' | 'charter'>;
   readonly state: Pick<State, 'sharedFile'>;
   readonly join: (...parts: readonly string[]) => string;
+  /** What this process's git trusts (`gitTrustOf`). */
+  readonly gitTrust?: GitTrust;
 };
 
 /**
@@ -186,26 +189,30 @@ export const briefing = async ({
   shell,
   config,
   state,
+  gitTrust,
 }: BriefingPorts): Promise<string> => {
   const shown = (path: string) =>
     path.startsWith(config.root) ? path.slice(config.root.length + 1) : path;
   const file = async (path: string) =>
     `<file path="${shown(path)}">\n${(await disk.read(path).catch(() => undefined)) ?? ''}\n</file>`;
-  // Best effort: a command that fails or isn't there leaves its part out.
-  const command = async (argv: readonly string[], most?: number) => {
+  // Best effort: a git that fails or isn't there leaves its part out. Run as
+  // all of the agent's git is (`gitCommand`): the checkout's config names
+  // nothing it runs.
+  const git = async (args: readonly string[], most?: number) => {
+    const { argv, env } = gitCommand('git', config.root, args, gitTrust);
     const ran = await shell
-      .run(argv, { cwd: config.root, timeoutMs: briefingTimeoutMs })
+      .run(argv, { cwd: config.root, env, timeoutMs: briefingTimeoutMs })
       .catch(() => undefined);
     return ran === undefined || ran.code !== 0
       ? []
       : [
-          `<command cmd="${[shown(argv[0] ?? ''), ...argv.slice(1)].join(' ')}">\n${ran.stdout.slice(0, most)}\n</command>`,
+          `<command cmd="${['git', ...args].join(' ')}">\n${ran.stdout.slice(0, most)}\n</command>`,
         ];
   };
   const [notes, asks, log] = await Promise.all([
     file(state.sharedFile(notesFile)),
     file(state.sharedFile(asksFile)),
-    command(gitLog),
+    git(gitLog),
   ]);
   return [
     'Already loaded for you (no need to read these again):',
