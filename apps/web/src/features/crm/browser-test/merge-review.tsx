@@ -6,14 +6,15 @@ import { createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
 import { applyTheme } from '../../theme/utils/themeUtils';
 import { type CrmContext, CrmProvider } from '../context/crm-context';
-import type {
-  MergeAnswer,
-  MergeCandidate,
-  MergeCommands,
-  MergeGroupedPerson,
-  MergePeopleGroup,
-  MergeRecordType,
-  MergeReview,
+import {
+  type MergeAnswer,
+  type MergeCandidate,
+  type MergeCommands,
+  type MergeGroupedPerson,
+  type MergePeopleGroup,
+  type MergeRecordType,
+  type MergeReview,
+  mergeName,
 } from '../core/merge';
 import { MergeDialog } from '../views/merge-dialog';
 
@@ -28,7 +29,9 @@ import { MergeDialog } from '../views/merge-dialog';
 // people who share an address, merged in the same merge; `people=archived`
 // archives one of them, which keeps the block until she is restored;
 // `people=grows` files a third Imani with the address before the second
-// review, so her group grows.
+// review, so her group grows. `namesakes=1` gives both people one name, and
+// the review names each with their address, as the server tells namesakes
+// apart.
 const params = new URLSearchParams(location.search);
 applyTheme(params.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -40,6 +43,7 @@ const commitRefuse = params.get('commitRefuse');
 const holdOnline = params.get('holdOnline') === '1';
 const sharedPeople = params.get('people');
 const restoreFails = params.get('restoreFails') === '1';
+const namesakes = params.get('namesakes') === '1';
 
 const online = () =>
   new Promise<void>((resolve) => {
@@ -84,7 +88,7 @@ const RECORDS: Record<MergeRecordType, MergeCandidate[]> = {
     },
     {
       id: 'imani-o',
-      name: 'Imani O.',
+      name: namesakes ? 'Imani Oduya' : 'Imani O.',
       identifiers: ['imani.o@home.example'],
       company: null,
     },
@@ -226,10 +230,17 @@ function reviewOf(
 ): MergeReview {
   const named = (id: string) =>
     RECORDS[recordType].find((record) => record.id === id)!;
+  const record = (id: string) => ({
+    id,
+    name: named(id).name,
+    ...(namesakes
+      ? { label: `${named(id).name} (${named(id).identifiers[0]})` }
+      : {}),
+  });
   return {
     revision: keepPeople.length > 0 ? `r1:${keepPeople.join(',')}` : 'r1',
-    survivor: { id: survivorId, name: named(survivorId).name },
-    sources: sourceIds.map((id) => ({ id, name: named(id).name })),
+    survivor: record(survivorId),
+    sources: sourceIds.map(record),
     identifiers: [survivorId, ...sourceIds].flatMap(
       (id) => named(id).identifiers
     ),
@@ -368,7 +379,7 @@ function Fixture() {
         records={RECORDS[recordType]}
         onMerged={({ survivor, merged: gone }) =>
           setMerged(
-            `${gone.map((record) => record.name).join(', ')} into ${survivor.name}`
+            `${gone.map(mergeName).join(', ')} into ${mergeName(survivor)}`
           )
         }
         onClosedMergeFailed={(message) => toast.failure(message)}

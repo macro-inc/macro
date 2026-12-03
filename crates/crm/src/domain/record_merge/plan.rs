@@ -459,27 +459,36 @@ pub fn merged_record_names(
     survivor: &MergedName<'_>,
     sources: &[MergedName<'_>],
 ) -> Vec<(Uuid, String)> {
-    let same_name = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
+    let records: Vec<&MergedName<'_>> = std::iter::once(survivor).chain(sources).collect();
     sources
         .iter()
-        .map(|record| {
-            let namesakes: Vec<&MergedName<'_>> = std::iter::once(survivor)
-                .chain(sources)
-                .filter(|other| other.id != record.id && same_name(other.name, record.name))
-                .collect();
-            let own = record.details.iter().find(|detail| {
-                !namesakes.is_empty()
-                    && namesakes
-                        .iter()
-                        .all(|other| !other.details.contains(detail))
-            });
-            let name = match own {
-                Some(detail) => format!("{} ({detail})", record.name),
-                None => record.name.to_owned(),
-            };
-            (record.id, name)
-        })
+        .map(|record| (record.id, told_apart(record, &records)))
         .collect()
+}
+
+/// How a merge's review names the record that stays, by the same rule as the
+/// records merged in: the merged-in records are its namesakes to tell it from.
+pub fn kept_record_name(survivor: &MergedName<'_>, sources: &[MergedName<'_>]) -> String {
+    let records: Vec<&MergedName<'_>> = std::iter::once(survivor).chain(sources).collect();
+    told_apart(survivor, &records)
+}
+
+fn told_apart(record: &MergedName<'_>, records: &[&MergedName<'_>]) -> String {
+    let same_name = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
+    let namesakes: Vec<&&MergedName<'_>> = records
+        .iter()
+        .filter(|other| other.id != record.id && same_name(other.name, record.name))
+        .collect();
+    let own = record.details.iter().find(|detail| {
+        !namesakes.is_empty()
+            && namesakes
+                .iter()
+                .all(|other| !other.details.contains(detail))
+    });
+    match own {
+        Some(detail) => format!("{} ({detail})", record.name),
+        None => record.name.to_owned(),
+    }
 }
 
 /// The preview's revision: a digest of everything the review shows, plus facts

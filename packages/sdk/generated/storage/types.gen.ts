@@ -15320,6 +15320,12 @@ export type MergedRecord = {
      */
     id: string;
     /**
+     * What the review calls it when another record in the merge shares its
+     * name: the name and, in parentheses, what tells it apart. Absent when
+     * the name is enough.
+     */
+    label?: string | null;
+    /**
      * Display name, as listings show it.
      */
     name: string;

@@ -57444,6 +57444,10 @@
             "format": "uuid",
             "description": "Record id."
           },
+          "label": {
+            "type": ["string", "null"],
+            "description": "What the review calls it when another record in the merge shares its\nname: the name and, in parentheses, what tells it apart. Absent when\nthe name is enough."
+          },
           "name": {
             "type": "string",
             "description": "Display name, as listings show it."

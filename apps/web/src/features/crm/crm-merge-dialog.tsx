@@ -10,7 +10,11 @@ import {
 import { createEffect, on, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { CrmProvider } from './context/crm-context';
-import type { MergeRecord, MergeRecordType } from './core/merge';
+import {
+  type MergeRecord,
+  type MergeRecordType,
+  mergeName,
+} from './core/merge';
 import { createAppCrmContext } from './crm-adapter';
 import { recordMerge } from './crm-merge';
 import { MergeDialog } from './views/merge-dialog';
@@ -23,8 +27,8 @@ function mergedNotice(
   const names = new Intl.ListFormat(formatLocale(), {
     style: 'long',
     type: 'conjunction',
-  }).format(merged.map((record) => record.name));
-  const detail = { count: merged.length, names, name: survivor.name };
+  }).format(merged.map(mergeName));
+  const detail = { count: merged.length, names, name: mergeName(survivor) };
   return match(recordType)
     .with('company', () => ({
       title: t('crm.mergeDone'),

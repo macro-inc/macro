@@ -34,8 +34,8 @@ vi.mock('./views/merge-dialog', () => ({
   MergeDialog: (props: {
     recordType: MergeRecordType;
     onMerged: (merge: {
-      survivor: { id: string; name: string };
-      merged: { id: string; name: string }[];
+      survivor: { id: string; name: string; label?: string };
+      merged: { id: string; name: string; label?: string }[];
     }) => void;
     onClosedWhileHeld?: () => void;
     onClosedMergeFailed: (message: string) => void;
@@ -73,6 +73,27 @@ vi.mock('./views/merge-dialog', () => ({
         }
       >
         finish
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          props.onMerged({
+            survivor: {
+              id: 'robin',
+              name: 'Robin Okafor',
+              label: 'Robin Okafor (robin@harbor.example.com)',
+            },
+            merged: [
+              {
+                id: 'r-okafor',
+                name: 'Robin Okafor',
+                label: 'Robin Okafor (r.okafor@mail.example.com)',
+              },
+            ],
+          })
+        }
+      >
+        finish namesakes
       </button>
     </>
   ),
@@ -129,6 +150,20 @@ it('announces a merge of people and opens the person who stays', () => {
     type: 'contact',
     id: 'pat',
   });
+});
+
+it('tells people with one name apart when it announces their merge', () => {
+  state.recordType = 'contact';
+  render(() => <CrmMergeModal />);
+  fireEvent.click(screen.getByRole('button', { name: 'finish namesakes' }));
+
+  expect(state.success).toHaveBeenCalledWith(
+    'People merged',
+    expect.objectContaining({
+      subtext:
+        'Robin Okafor (r.okafor@mail.example.com) is merged into Robin Okafor (robin@harbor.example.com).',
+    })
+  );
 });
 
 it('names nothing once CRM access was lost while the merge ran', () => {

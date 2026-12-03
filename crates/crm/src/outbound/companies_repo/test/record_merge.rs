@@ -2269,7 +2269,7 @@ async fn a_contact_that_stays_without_an_address_takes_the_oldest_it_gains(pool:
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_merged_person_named_like_the_one_kept_is_named_with_their_address(pool: PgPool) {
+async fn people_named_alike_are_named_with_their_address_in_the_review_and_activity(pool: PgPool) {
     let world = World::new(pool.clone()).await;
     let stays = world
         .contact(None, Some("Robin Okafor"), &["robin@harbor.example.com"], 1)
@@ -2285,6 +2285,35 @@ async fn a_merged_person_named_like_the_one_kept_is_named_with_their_address(poo
     let other = world
         .contact(None, Some("Rob O."), &["rob@home.example.com"], 1)
         .await;
+    let preview = world
+        .merges
+        .preview(
+            &world.scope(),
+            &contact_targets(stays, &[namesake, other]),
+            &[],
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.survivor.label.as_deref(),
+        Some("Robin Okafor (robin@harbor.example.com)"),
+        "the review names the Robin Okafor kept by address too"
+    );
+    let mut labels: Vec<(Uuid, Option<String>)> = preview
+        .sources
+        .iter()
+        .map(|source| (source.id, source.label.clone()))
+        .collect();
+    labels.sort();
+    let mut expected_labels = vec![
+        (
+            namesake,
+            Some("Robin Okafor (r.okafor@mail.example.com)".to_owned()),
+        ),
+        (other, None),
+    ];
+    expected_labels.sort();
+    assert_eq!(labels, expected_labels, "a name of its own needs no label");
     world
         .merge(
             &contact_targets(stays, &[namesake, other]),

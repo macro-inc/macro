@@ -53,6 +53,7 @@ import {
   type MergeReview,
   type MergeSameAddressPerson,
   type MergeSharingChoice,
+  mergeName,
   peopleChoices,
   peopleGroupKey,
   resolvingPeopleMerges,
@@ -489,7 +490,10 @@ export function MergeDialog(props: MergeDialogProps) {
     // answer, as it announces every finished merge.
     if (closedWhileWaiting) {
       if (answer.ok)
-        props.onMerged({ survivor: current.survivor, merged: current.sources });
+        props.onMerged({
+          survivor: current.review.survivor,
+          merged: current.review.sources,
+        });
       else
         props.onClosedMergeFailed(
           closedRefusalText(answer.refusal, copy, current.survivor.name)
@@ -499,7 +503,10 @@ export function MergeDialog(props: MergeDialogProps) {
     if (answer.ok) {
       mergedInto = current.survivor.id;
       props.onOpenChange(false);
-      props.onMerged({ survivor: current.survivor, merged: current.sources });
+      props.onMerged({
+        survivor: current.review.survivor,
+        merged: current.review.sources,
+      });
       return;
     }
     if (answer.refusal.code === 'merge_preview_stale') {
@@ -638,13 +645,15 @@ export function MergeDialog(props: MergeDialogProps) {
                   {t('crm.mergeReviewTitle', { name: survivor()?.name ?? '' })}
                 </ActionDialogShell.Title>
                 <Show when={ready()}>
-                  <ActionDialogShell.Description>
-                    {copy.reviewDescription(
-                      sources().length,
-                      joinNames(sources().map((source) => source.name)),
-                      survivor()?.name ?? ''
-                    )}
-                  </ActionDialogShell.Description>
+                  {(current) => (
+                    <ActionDialogShell.Description>
+                      {copy.reviewDescription(
+                        current().sources.length,
+                        joinNames(current().sources.map(mergeName)),
+                        mergeName(current().survivor)
+                      )}
+                    </ActionDialogShell.Description>
+                  )}
                 </Show>
               </ActionDialogShell.Header>
               <Show when={waiting() ? waitingNotice() : notice()}>
@@ -723,7 +732,7 @@ export function MergeDialog(props: MergeDialogProps) {
                     <ReviewBody
                       copy={copy}
                       review={current()}
-                      survivor={survivor()?.name ?? ''}
+                      survivor={mergeName(current().survivor)}
                       sharing={attempted() ?? sharing()}
                       sharingLocked={attempted() !== undefined}
                       onSharing={setSharing}
@@ -1225,8 +1234,10 @@ function ReviewSections(props: {
   survivor: string;
   valueLabel: ValueLabel;
 }) {
-  const sourceName = (id: string) =>
-    props.review.sources.find((source) => source.id === id)?.name ?? '';
+  const sourceName = (id: string) => {
+    const source = props.review.sources.find((source) => source.id === id);
+    return source ? mergeName(source) : '';
+  };
   const moves = () => {
     const { moves } = props.review;
     return [
@@ -1484,7 +1495,7 @@ function PeopleGroup(props: {
               <ReviewSections
                 copy={COPY.contact}
                 review={review()}
-                survivor={review().survivor.name}
+                survivor={mergeName(review().survivor)}
                 valueLabel={props.valueLabel}
               />
               <Show when={review().sharingRules}>

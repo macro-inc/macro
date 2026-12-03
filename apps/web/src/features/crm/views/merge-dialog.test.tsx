@@ -269,6 +269,11 @@ const KEPT = {
   identifiers: ['kept.example.com'],
 };
 const OLD = { id: 'old', name: 'Old Co', identifiers: ['old.example.com'] };
+/** What a finished merge announces: the records as its review named them. */
+const MERGED = {
+  survivor: { id: 'kept', name: 'Kept Co' },
+  merged: [{ id: 'old', name: 'Old Co' }],
+};
 
 function review(overrides: Partial<MergeReview> = {}): MergeReview {
   return {
@@ -415,10 +420,7 @@ it('reviews the merge into the company kept and commits that review', async () =
     }),
     expect.any(Function)
   );
-  expect(onMerged).toHaveBeenCalledWith({
-    survivor: KEPT,
-    merged: [OLD],
-  });
+  expect(onMerged).toHaveBeenCalledWith(MERGED);
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
@@ -1255,6 +1257,53 @@ it('reviews a merge of people: their addresses, what moves, and who stays', asyn
   );
 });
 
+it('tells people with one name apart in the summary and what it announces', async () => {
+  const robin = {
+    id: 'robin',
+    name: 'Robin Okafor',
+    identifiers: ['robin@harbor.example.com'],
+  };
+  const namesake = {
+    id: 'r-okafor',
+    name: 'Robin Okafor',
+    identifiers: ['r.okafor@mail.example.com'],
+  };
+  const survivor = {
+    id: 'robin',
+    name: 'Robin Okafor',
+    label: 'Robin Okafor (robin@harbor.example.com)',
+  };
+  const sources = [
+    {
+      id: 'r-okafor',
+      name: 'Robin Okafor',
+      label: 'Robin Okafor (r.okafor@mail.example.com)',
+    },
+  ];
+  fixture.commands = {
+    review: vi.fn(async () => ({
+      ok: true as const,
+      value: peopleReview({ survivor, sources }),
+    })),
+    commit: vi.fn(async () => ({
+      ok: true as const,
+      value: { survivorId: 'robin', mergedIds: ['r-okafor'] },
+    })),
+  };
+  open([robin, namesake], 'contact');
+
+  // Both radios read Robin Okafor; the address tells them apart.
+  await reviewKeeping('robin@harbor.example.com');
+
+  expect(document.body.textContent).toContain(
+    'Robin Okafor (r.okafor@mail.example.com) goes away. Links to them open Robin Okafor (robin@harbor.example.com).'
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 people' }));
+  await vi.waitFor(() =>
+    expect(onMerged).toHaveBeenCalledWith({ survivor, merged: sources })
+  );
+});
+
 it('lists people under another company, and offers no merge', async () => {
   fixture.commands = {
     review: vi.fn(async () => ({
@@ -1688,9 +1737,7 @@ it('while a confirm waits for the connection, says so and closes; the merge stil
 
   setOnline(true);
   answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
-  await vi.waitFor(() =>
-    expect(onMerged).toHaveBeenCalledWith({ survivor: KEPT, merged: [OLD] })
-  );
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalledWith(MERGED));
   expect(commit).toHaveBeenCalledOnce();
   expect(onOpenChange).toHaveBeenCalledOnce();
   expect(onMerged).toHaveBeenCalledOnce();
@@ -1971,9 +2018,7 @@ it('says so once a merge held online has waited a while, and closes; the merge s
   vi.useRealTimers();
 
   answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
-  await vi.waitFor(() =>
-    expect(onMerged).toHaveBeenCalledWith({ survivor: KEPT, merged: [OLD] })
-  );
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalledWith(MERGED));
   expect(commit).toHaveBeenCalledOnce();
   expect(onOpenChange).toHaveBeenCalledOnce();
 });

@@ -2,7 +2,18 @@
 export type MergeRecordType = 'company' | 'contact';
 
 /** A company or person in a merge, as the review names it. */
-export type MergeRecord = { id: string; name: string };
+export type MergeRecord = {
+  id: string;
+  name: string;
+  /**
+   * What the review calls it when another record in the merge shares its
+   * name: the name and what tells it apart. Absent when the name is enough.
+   */
+  label?: string | null;
+};
+
+/** How a merge names a record: with what tells it apart, when it needs it. */
+export const mergeName = (record: MergeRecord) => record.label ?? record.name;
 
 /** A record offered for a merge, with what tells duplicates apart. */
 export type MergeCandidate = MergeRecord & {

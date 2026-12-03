@@ -551,21 +551,22 @@ fn company_review(
         }
     }
     let pipelines = pipeline_review(&facts.owned.cells, EntityKind::Company, targets.sources());
+    let source_names: Vec<MergedName<'_>> = state.sources.iter().map(company_name).collect();
+    let merged = plan::merged_record_names(&company_name(&state.survivor), &source_names);
 
     let mut preview = MergePreview {
         revision: String::new(),
         record_type: MergeRecordType::Company,
-        survivor: MergedRecord {
-            id: state.survivor.id,
-            name: state.survivor.name.clone(),
-        },
+        survivor: named_record(
+            state.survivor.id,
+            &state.survivor.name,
+            plan::kept_record_name(&company_name(&state.survivor), &source_names),
+        ),
         sources: state
             .sources
             .iter()
-            .map(|company| MergedRecord {
-                id: company.id,
-                name: company.name.clone(),
-            })
+            .zip(&merged)
+            .map(|(company, (_, label))| named_record(company.id, &company.name, label.clone()))
             .collect(),
         identifiers,
         moves: MergeMoves {
@@ -612,14 +613,20 @@ fn company_review(
         )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
-    let merged = plan::merged_record_names(
-        &company_name(&state.survivor),
-        &state.sources.iter().map(company_name).collect::<Vec<_>>(),
-    );
     Review {
         preview,
         values,
         merged,
+    }
+}
+
+/// A record as its merge's review names it, with the name that tells it from a
+/// namesake in the merge when that differs from its own.
+fn named_record(id: Uuid, name: &str, label: String) -> MergedRecord {
+    MergedRecord {
+        id,
+        name: name.to_owned(),
+        label: (label != name).then_some(label),
     }
 }
 
@@ -660,21 +667,22 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
     let values = plan::plan_values(targets, &record_values(&facts.owned.values));
     let pipelines = pipeline_review(&facts.owned.cells, EntityKind::Contact, targets.sources());
     let (survivor, sources) = state.merging();
+    let source_names: Vec<MergedName<'_>> = state.sources.iter().map(contact_name).collect();
+    let merged = plan::merged_record_names(&contact_name(&state.survivor), &source_names);
 
     let mut preview = MergePreview {
         revision: String::new(),
         record_type: MergeRecordType::Contact,
-        survivor: MergedRecord {
-            id: state.survivor.id,
-            name: state.survivor.name.clone(),
-        },
+        survivor: named_record(
+            state.survivor.id,
+            &state.survivor.name,
+            plan::kept_record_name(&contact_name(&state.survivor), &source_names),
+        ),
         sources: state
             .sources
             .iter()
-            .map(|contact| MergedRecord {
-                id: contact.id,
-                name: contact.name.clone(),
-            })
+            .zip(&merged)
+            .map(|(contact, (_, label))| named_record(contact.id, &contact.name, label.clone()))
             .collect(),
         identifiers: state.addresses_after(),
         moves: MergeMoves {
@@ -717,10 +725,6 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
         )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
-    let merged = plan::merged_record_names(
-        &contact_name(&state.survivor),
-        &state.sources.iter().map(contact_name).collect::<Vec<_>>(),
-    );
     Review {
         preview,
         values,
