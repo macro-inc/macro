@@ -523,9 +523,7 @@ test.skipIf(!available)(
     await run({ kind: 'open', url: at('/form') });
     const browser = await playwright.connectOverCDP(endpoint);
     const context = browser.contexts()[0];
-    const agentTab = context
-      ?.pages()
-      .find((each) => each.url() === at('/form'));
+    const agentTab = context?.pages().find((each) => each.url() === at('/form'));
     if (context === undefined || agentTab === undefined)
       throw new Error('no page');
     // Another tab in front of it, as Chrome's own first tab or a stray
@@ -533,10 +531,7 @@ test.skipIf(!available)(
     const other = context.pages().find((each) => each !== agentTab);
     const front = other ?? (await context.newPage());
     if (other === undefined)
-      await run({
-        kind: 'switchTab',
-        index: context.pages().indexOf(agentTab),
-      });
+      await run({ kind: 'switchTab', index: context.pages().indexOf(agentTab) });
     await front.bringToFront();
     // Chromium lists its tabs most recently shown first, headless too (where
     // every tab reports itself visible).
