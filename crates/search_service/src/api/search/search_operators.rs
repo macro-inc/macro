@@ -83,7 +83,8 @@ impl Kinds {
     const NONE: Self = Self(0);
     /// The kinds that say who sent or organized them: `from:` reads only
     /// where the search reaches one, except a `from:` of `me` and addresses
-    /// joined by `OR`, which mail meets too ([`reads_mail_senders`]).
+    /// or a `-from:` joined by `OR`, which mail meets too
+    /// ([`reads_mail_senders`]).
     const WITH_SENDERS: Self = Self::CHANNELS.or(Self::CALLS).or(Self::CALENDAR);
     /// The kinds `in:` names the channel of.
     const IN_CHANNELS: Self = Self::CHANNELS.or(Self::CALLS);
@@ -308,6 +309,12 @@ impl Group {
                 .values
                 .iter()
                 .all(|value| matches!(value, Value::Person(Person::Me | Person::User(_))))
+    }
+
+    /// Whether this `-from:` joins senders by `OR`, each of whom mail
+    /// leaves out by its own condition.
+    fn leaves_out_senders(&self) -> bool {
+        self.name == Name::From && self.exclude && self.values.len() > 1
     }
 
     /// The Mail label an `in:` names: its one name without a `#`.
@@ -698,9 +705,9 @@ pub(in crate::api::search) struct SearchOperators {
 /// operators leave channels, calls or calendar events to search too, and
 /// `in:` names channels only while they leave channels or calls; otherwise
 /// they are Mail's, which the email operators read. A `from:` of `me` and
-/// addresses joined by `OR` is read beside email alone too, which Mail's
-/// operators can't join, unless the request reaches only email, as Mail's
-/// own field asks.
+/// addresses, or a `-from:`, joined by `OR` is read beside email alone too,
+/// which Mail's operators can't join, unless the request reaches only
+/// email, as Mail's own field asks.
 pub(in crate::api::search) fn read_search_operators(
     terms: Vec<String>,
     reachable: Kinds,
@@ -768,12 +775,16 @@ fn readable(group: &Group, reached: Kinds) -> bool {
     }
 }
 
-/// Whether `group` is a `from:` of `me` and addresses joined by `OR` that
-/// meets the mail the search reaches when nothing with a sender is left,
-/// as beside `type:email`. Mail's operators can't join senders, but a
-/// request that reaches only email, as Mail's own field sends, keeps them.
+/// Whether `group` is a `from:` joined by `OR` that meets the mail the
+/// search reaches when nothing with a sender is left, as beside
+/// `type:email`: of `me` and addresses, mail from any of them, and after a
+/// minus, mail from none of its senders. Mail's operators can't join
+/// senders, but a request that reaches only email, as Mail's own field
+/// sends, keeps them.
 fn reads_mail_senders(group: &Group, reached: Kinds, reachable: Kinds) -> bool {
-    group.joins_mail_senders() && reached.has(Kinds::EMAIL) && reachable != Kinds::EMAIL
+    (group.joins_mail_senders() || group.leaves_out_senders())
+        && reached.has(Kinds::EMAIL)
+        && reachable != Kinds::EMAIL
 }
 
 /// The senders of one `from:` joined by `OR`, any of whom mail meets it
