@@ -41,7 +41,7 @@ import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.
 import CalendarPlusIcon from '@icon/system/regular/calendar-plus.svg';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
-import EnvelopeIcon from '@icon/system/regular/envelope.svg';
+import EnvelopeDotIcon from '@icon/system/regular/envelope-dot.svg';
 import EnvelopeOpenIcon from '@icon/system/regular/envelope-open.svg';
 import EyeSlashIcon from '@icon/system/regular/eye-slash.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
@@ -283,7 +283,7 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     },
     markUnread: {
       label: 'Mark Unread',
-      icon: EnvelopeIcon,
+      icon: EnvelopeDotIcon,
       action: toggleMarkUnread,
       condition: () => isOwnThread() && !emailCtx.isThreadMarkedUnread(),
       hotkeyToken: TOKENS.entity.action.markUnread,
