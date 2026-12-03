@@ -28,6 +28,7 @@ vi.mock('@service-storage/client', () => ({
     createAgent: vi.fn(),
     deleteBot: vi.fn(),
     updateAgent: vi.fn(),
+    updateMacroAgent: vi.fn(),
   },
 }));
 
@@ -42,6 +43,7 @@ import {
   useUpdateAgentMutation,
 } from './agents';
 import { useUploadAgentAvatarMutation } from './avatar';
+import { useUpdateMacroAgentMutation } from './macro-agent';
 
 const params: CreateAgentParams = {
   channelIds: ['channel-new'],
@@ -286,5 +288,35 @@ describe('agent avatar uploads', () => {
     await expect(
       mutation.mutateAsync(new File(['avatar'], 'avatar.png'))
     ).rejects.toThrow('Failed to upload file');
+  });
+});
+
+describe('Macro agent settings', () => {
+  it("replaces the cached settings with the team's saved instructions", async () => {
+    testQueryClient.setQueryData(agentKeys.macro.queryKey, {
+      team_id: 'team-1',
+      instructions: null,
+      editable: true,
+      updated_at: null,
+    });
+    const saved = {
+      team_id: 'team-1',
+      instructions: 'Answer in French.',
+      editable: true,
+      updated_at: '2026-12-03T12:00:00Z',
+    };
+    vi.mocked(storageServiceClient.updateMacroAgent).mockResolvedValue(
+      ok(saved)
+    );
+    const mutation = renderHook(() => useUpdateMacroAgentMutation());
+
+    await mutation.mutateAsync('Answer in French.');
+
+    expect(storageServiceClient.updateMacroAgent).toHaveBeenCalledWith({
+      instructions: 'Answer in French.',
+    });
+    expect(testQueryClient.getQueryData(agentKeys.macro.queryKey)).toEqual(
+      saved
+    );
   });
 });

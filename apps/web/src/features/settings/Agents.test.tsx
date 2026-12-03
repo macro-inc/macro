@@ -239,6 +239,28 @@ vi.mock('@queries/agents/agents', () => ({
   }),
 }));
 
+const macroAgentMocks = vi.hoisted(() => ({
+  query: {
+    isPending: false,
+    isSuccess: true,
+    data: {
+      team_id: 'team-1' as string | null,
+      instructions: null as string | null,
+      editable: true,
+      updated_at: null as string | null,
+    },
+  },
+  update: vi.fn(),
+}));
+
+vi.mock('@queries/agents/macro-agent', () => ({
+  useMacroAgentQuery: () => macroAgentMocks.query,
+  useUpdateMacroAgentMutation: () => ({
+    mutateAsync: macroAgentMocks.update,
+    isPending: false,
+  }),
+}));
+
 vi.mock('@queries/team/teams', () => ({
   useCurrentTeamQuery: () => ({
     data: agentMocks.currentTeam,
@@ -520,11 +542,75 @@ describe('Agents', () => {
       within(list).getByText('In Macro · Sonnet 5.5 · All channels')
     ).toBeTruthy();
     expect(
+      within(list).getByRole('button', { name: 'Edit Macro' })
+    ).toBeTruthy();
+    expect(
       within(list).queryByRole('button', { name: 'Delete Macro' })
     ).toBeNull();
-    expect(
-      within(list).queryByRole('button', { name: 'Edit Macro' })
-    ).toBeNull();
+  });
+
+  it('shows Macro read-only to someone on no team', () => {
+    macroAgentMocks.query.data.team_id = null;
+    macroAgentMocks.query.data.editable = false;
+    try {
+      render(() => <Agents {...agentsPageProps} />);
+      const list = screen.getByRole('region', { name: 'Your agents' });
+      expect(within(list).getByText('Macro')).toBeTruthy();
+      expect(
+        within(list).queryByRole('button', { name: 'Edit Macro' })
+      ).toBeNull();
+      expect(
+        within(list).queryByRole('button', { name: 'Delete Macro' })
+      ).toBeNull();
+    } finally {
+      macroAgentMocks.query.data.team_id = 'team-1';
+      macroAgentMocks.query.data.editable = true;
+    }
+  });
+
+  it("edits only Macro's instructions and shows them when reopened", async () => {
+    macroAgentMocks.update.mockImplementation(async (text: string) => {
+      macroAgentMocks.query.data.instructions = text;
+      return { ...macroAgentMocks.query.data };
+    });
+    try {
+      render(() => <Agents {...agentsPageProps} />);
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Macro' }));
+
+      const editor = screen.getByRole('region', { name: 'Edit Macro' });
+      expect(within(editor).queryByText('Where it runs')).toBeNull();
+      expect(within(editor).queryByText('Channels')).toBeNull();
+      expect(
+        within(editor).queryByRole('button', { name: /Delete/ })
+      ).toBeNull();
+      const instructions = within(editor).getByLabelText(
+        'Instructions'
+      ) as HTMLTextAreaElement;
+      expect(instructions.value).toBe('');
+      fireEvent.input(instructions, {
+        target: { value: '  Answer in French.  ' },
+      });
+      fireEvent.click(
+        within(editor).getByRole('button', { name: 'Save changes' })
+      );
+
+      await waitFor(() =>
+        expect(screen.getByRole('region', { name: 'Your agents' })).toBeTruthy()
+      );
+      expect(macroAgentMocks.update).toHaveBeenCalledWith('Answer in French.');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Edit Macro' }));
+      expect(
+        (
+          within(
+            screen.getByRole('region', { name: 'Edit Macro' })
+          ).getByLabelText('Instructions') as HTMLTextAreaElement
+        ).value
+      ).toBe('Answer in French.');
+    } finally {
+      macroAgentMocks.query.data.instructions = null;
+      macroAgentMocks.update.mockReset();
+    }
   });
 
   it('shows loading and error states in the agent list', () => {

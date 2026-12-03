@@ -145,6 +145,7 @@ import type { ListEmailRemindersParams } from './generated/schemas/listEmailRemi
 import type { ListSlackImportsParams } from './generated/schemas/listSlackImportsParams';
 import type { ListTeamOutOfOfficeParams } from './generated/schemas/listTeamOutOfOfficeParams';
 import type { LocationResponseV3 } from './generated/schemas/locationResponseV3';
+import type { MacroAgentSettings } from './generated/schemas/macroAgentSettings';
 import type { MergeBlock } from './generated/schemas/mergeBlock';
 import type { MergeErrorResponse } from './generated/schemas/mergeErrorResponse';
 import type { MergePreview } from './generated/schemas/mergePreview';
@@ -183,6 +184,7 @@ import type { TeamOutOfOfficeResponse } from './generated/schemas/teamOutOfOffic
 import type { TypedSuccessResponse } from './generated/schemas/typedSuccessResponse';
 import type { UpdateAgentRequest } from './generated/schemas/updateAgentRequest';
 import type { UpdateCrmTeamSettingsRequest } from './generated/schemas/updateCrmTeamSettingsRequest';
+import type { UpdateMacroAgentRequest } from './generated/schemas/updateMacroAgentRequest';
 import type { UpdateSharePermissionRequestV2 } from './generated/schemas/updateSharePermissionRequestV2';
 import type { UploadExtractFolderHandler200 } from './generated/schemas/uploadExtractFolderHandler200';
 import type { UploadGrant } from './generated/schemas/uploadGrant';
@@ -784,6 +786,19 @@ export const storageServiceClient = {
         method: 'GET',
       })
     ).map((result) => result);
+  },
+
+  async getMacroAgent() {
+    return await dssFetch<MacroAgentSettings>(`/agents/macro`, {
+      method: 'GET',
+    });
+  },
+
+  async updateMacroAgent(args: UpdateMacroAgentRequest) {
+    return await dssFetch<MacroAgentSettings>(`/agents/macro`, {
+      method: 'PUT',
+      body: JSON.stringify(args),
+    });
   },
 
   async createAgent(args: CreateAgentRequest & WithHarnessId) {

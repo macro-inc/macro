@@ -943,6 +943,16 @@ and [browser return page](media/pipedream/browser-return.png). The fixture uses
 the real UI and iframe messaging with simulated provider consent and native IPC;
 it does not exercise a real provider account or the operating system's app launch.
 
+The built-in **Macro** row is listed first under team agents. Any member of
+a team sees `Edit Macro` on it (never `Delete Macro`: Macro can't be
+deleted), which opens `Edit Macro`: Macro's name, `@macro`, where it runs,
+model and channels are shown read-only, with one **Instructions** editor and
+`Cancel` / `Save changes`. Saved instructions apply to Macro (`@macro`, agent
+DMs and the composer's Macro sessions) for everyone on the team, from each
+session's next turn; saving them empty clears them. Someone on no team sees
+the Macro row without `Edit Macro`. Backed by `GET`/`PUT /agents/macro` on
+document storage (an agent's program gets 403).
+
 To change an agent's picture, open `Edit <name>`, choose an image with `Upload`,
 wait for `Uploading…` to finish, then click `Save changes`. Images up to 16 MB
 are uploaded to image storage; Save stays disabled during the upload. A failed

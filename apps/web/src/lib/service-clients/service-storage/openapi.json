@@ -617,6 +617,112 @@
         }
       }
     },
+    "/agents/macro": {
+      "get": {
+        "tags": ["agents"],
+        "summary": "Handler for `GET /agents/macro`: the built-in Macro agent as the caller's\nteam configured it.",
+        "operationId": "get_macro_agent",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MacroAgentSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["agents"],
+        "summary": "Handler for `PUT /agents/macro`: replace the caller's team's default\ninstructions for the built-in Macro agent. Any member of the team may;\nan agent's program may not.",
+        "operationId": "update_macro_agent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMacroAgentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MacroAgentSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/agents/{agent_id}": {
       "put": {
         "tags": ["agents"],
@@ -56900,6 +57006,31 @@
           }
         }
       },
+      "MacroAgentSettings": {
+        "type": "object",
+        "description": "The built-in Macro agent as the caller's team configured it. Macro is the\nregistry's system bot, not a persisted agent: only its default\ninstructions are the team's to set.",
+        "required": ["editable"],
+        "properties": {
+          "editable": {
+            "type": "boolean",
+            "description": "Whether the caller may change them: any member of a team may."
+          },
+          "instructions": {
+            "type": ["string", "null"],
+            "description": "The team's default instructions for Macro, or `None` when it set none."
+          },
+          "team_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The caller's team, or `None` when they are on no team."
+          },
+          "updated_at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the instructions were last saved."
+          }
+        }
+      },
       "MacroUserIdStr": {
         "type": "string"
       },
@@ -73962,6 +74093,17 @@
                 "description": "Share permission patch. Only the owner may send this field."
               }
             ]
+          }
+        }
+      },
+      "UpdateMacroAgentRequest": {
+        "type": "object",
+        "description": "Request to replace the team's default instructions for the Macro agent.",
+        "required": ["instructions"],
+        "properties": {
+          "instructions": {
+            "type": "string",
+            "description": "The new instructions. Empty (or only whitespace) clears them."
           }
         }
       },
