@@ -310,6 +310,47 @@ for (const provider of PROVIDERS) {
       await expect.poll(() => rowIds(page)).not.toContain(agenda.id);
     });
 
+    // When this fails, Undo of a Trash made before the cache held the thread
+    // (right after opening Mail) shows the thread from the list's page, then
+    // takes it away again when the list reads the cache, until the restore is
+    // answered.
+    test('Undo of a Trash the cache could not read yet brings the thread back once', async ({
+      page,
+      mailbox,
+    }) => {
+      const RESTORE = (body: string) => body.includes('"value":false');
+      await mailbox.deliver({ from, subject: 'Agenda', text: 'About Agenda.' });
+      await mailbox.deliver({ from, subject: 'Minutes', text: 'Attached.' });
+      const agenda = await mailbox.synced('Agenda');
+      await mailbox.synced('Minutes');
+      const restore = await holdOperation(
+        page,
+        'SetEmailThreadFolderStates',
+        RESTORE
+      );
+
+      // Trashed as soon as it is listed, before the cache has stored it.
+      await mailbox.open();
+      await focusRow(page, agenda.id);
+      await page.keyboard.press('Shift+Digit3');
+      await expect(row(page, agenda.id)).toHaveCount(0);
+      const moved = notice(page, 'Moved to Trash');
+      const shown = await watchRowIds(page);
+      await moved.getByRole('button', { name: 'Undo' }).click();
+      did('AL-414');
+      await expect.poll(() => restore.count()).toBe(1);
+      await expect
+        .poll(() => catchUpFinished(page), { timeout: 60_000 })
+        .toBe(true);
+      // Until the restore is answered the thread either stays out of the
+      // list or, predicted back, stays in it: never in and then out.
+      const listed = (await shown()).map((rows) => rows.includes(agenda.id));
+      const first = listed.indexOf(true);
+      expect(first < 0 ? [] : listed.slice(first)).not.toContain(false);
+      await restore.release();
+      await expect.poll(() => rowIds(page)).toContain(agenda.id);
+    });
+
     // When this fails, Undo of a Trash the mailbox has already confirmed lists
     // the thread only while a server page still does, so a fresh read of
     // Inbox takes it away again until the restore is answered.

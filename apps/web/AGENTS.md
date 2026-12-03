@@ -1279,19 +1279,27 @@ stays cut off.
   write is pending and for 30 seconds after it commits: an inbox page read
   issued before the commit, or answered by a replica behind it, lands
   afterwards and would flash the rows back. A failed write, a thread the
-  server refused, Undo and Restore show the rows again at once. Undo also
+  server refused and Restore show the rows again at once, and so does Undo
+  for each thread it can predict back. Undo also
   predicts each thread back as it was: the Trash reads the fields its answer
   replaces (`EmailTrashRestoreFields`) from the cache before it is sent,
   and predicts them less what the Mail projection reads as a sort cleared (an
   empty inbox time, a capsule without an outbound time), which would leave the
   thread's Mail facts unknown so it lists only while a server page does
-  (giving up after 250 ms), and the restore sends them as its optimistic
+  (giving up after 250 ms; a later answer is not used, since the cache worker
+  runs queued writes ahead of reads, so it may already show the Trash's own
+  prediction), and the restore sends them as its optimistic
   answer. The restore waits only until the Trash is in the cache's queue
   (`onEnqueued`), never for its answer; without the queue it waits for the
   answer. A restore queued behind the Trash is reported done when admitted,
   and one the server refuses later still raises "Failed to restore from
-  Trash" (`onRestoreRefused`). A thread the cache did not hold yet comes
-  back when the restore is answered. A replayed
+  Trash" (`onRestoreRefused`). A thread with no prediction (the cache did
+  not hold it yet, as in the first catch-up after opening Mail, or the read
+  had not answered) keeps its Trash hold until the restore is answered,
+  refused, its queue reset, or a Trash hold's 30 seconds pass, so it comes
+  back once instead of showing from an older page and dropping out again;
+  only the holds that hid it at Undo let it go, so a newer Trash of it keeps
+  hiding it. A replayed
   Trash's settlement says only that it committed, so the mailbox effects
   exchange publishes which threads each Trash's or restore's answer accepted
   (`onEmailTrashAcknowledged`), live or replayed.
