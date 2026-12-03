@@ -3037,6 +3037,35 @@ export const guestCallChatPostMessageResponse = zod
       .describe(
         'What a persisted message is. Set by the server, never by a client.'
       ),
+    link_previews: zod
+      .array(
+        zod
+          .object({
+            description: zod
+              .string()
+              .nullish()
+              .describe('The page description, if any.'),
+            favicon_url: zod
+              .string()
+              .nullish()
+              .describe("The page's favicon URL, if any."),
+            image_url: zod
+              .string()
+              .nullish()
+              .describe("The page's preview image URL, if any."),
+            title: zod.string().describe('The page title.'),
+            url: zod
+              .string()
+              .describe('The linked URL, as the message text links it.'),
+          })
+          .describe(
+            'A preview of a web page a message links to: what its card shows.'
+          )
+      )
+      .optional()
+      .describe(
+        'Previews of the pages a channel message links to, in text order.\nFilled in shortly after a post or edit; empty until then.'
+      ),
     mentions: zod
       .array(
         zod
@@ -3230,6 +3259,35 @@ export const guestCallChatPatchMessageResponse = zod
       .describe(
         'What a persisted message is. Set by the server, never by a client.'
       ),
+    link_previews: zod
+      .array(
+        zod
+          .object({
+            description: zod
+              .string()
+              .nullish()
+              .describe('The page description, if any.'),
+            favicon_url: zod
+              .string()
+              .nullish()
+              .describe("The page's favicon URL, if any."),
+            image_url: zod
+              .string()
+              .nullish()
+              .describe("The page's preview image URL, if any."),
+            title: zod.string().describe('The page title.'),
+            url: zod
+              .string()
+              .describe('The linked URL, as the message text links it.'),
+          })
+          .describe(
+            'A preview of a web page a message links to: what its card shows.'
+          )
+      )
+      .optional()
+      .describe(
+        'Previews of the pages a channel message links to, in text order.\nFilled in shortly after a post or edit; empty until then.'
+      ),
     mentions: zod
       .array(
         zod
@@ -3416,6 +3474,35 @@ export const guestCallChatReactMessageResponse = zod
       .optional()
       .describe(
         'What a persisted message is. Set by the server, never by a client.'
+      ),
+    link_previews: zod
+      .array(
+        zod
+          .object({
+            description: zod
+              .string()
+              .nullish()
+              .describe('The page description, if any.'),
+            favicon_url: zod
+              .string()
+              .nullish()
+              .describe("The page's favicon URL, if any."),
+            image_url: zod
+              .string()
+              .nullish()
+              .describe("The page's preview image URL, if any."),
+            title: zod.string().describe('The page title.'),
+            url: zod
+              .string()
+              .describe('The linked URL, as the message text links it.'),
+          })
+          .describe(
+            'A preview of a web page a message links to: what its card shows.'
+          )
+      )
+      .optional()
+      .describe(
+        'Previews of the pages a channel message links to, in text order.\nFilled in shortly after a post or edit; empty until then.'
       ),
     mentions: zod
       .array(
@@ -3622,6 +3709,39 @@ export const guestCallChatReadThreadResponse = zod
                       .optional()
                       .describe(
                         'What a persisted message is. Set by the server, never by a client.'
+                      ),
+                    link_previews: zod
+                      .array(
+                        zod
+                          .object({
+                            description: zod
+                              .string()
+                              .nullish()
+                              .describe('The page description, if any.'),
+                            favicon_url: zod
+                              .string()
+                              .nullish()
+                              .describe("The page's favicon URL, if any."),
+                            image_url: zod
+                              .string()
+                              .nullish()
+                              .describe(
+                                "The page's preview image URL, if any."
+                              ),
+                            title: zod.string().describe('The page title.'),
+                            url: zod
+                              .string()
+                              .describe(
+                                'The linked URL, as the message text links it.'
+                              ),
+                          })
+                          .describe(
+                            'A preview of a web page a message links to: what its card shows.'
+                          )
+                      )
+                      .optional()
+                      .describe(
+                        'Previews of the pages a channel message links to, in text order.\nFilled in shortly after a post or edit; empty until then.'
                       ),
                     mentions: zod
                       .array(
@@ -3837,6 +3957,37 @@ export const guestCallChatReadThreadResponse = zod
                   .optional()
                   .describe(
                     'What a persisted message is. Set by the server, never by a client.'
+                  ),
+                link_previews: zod
+                  .array(
+                    zod
+                      .object({
+                        description: zod
+                          .string()
+                          .nullish()
+                          .describe('The page description, if any.'),
+                        favicon_url: zod
+                          .string()
+                          .nullish()
+                          .describe("The page's favicon URL, if any."),
+                        image_url: zod
+                          .string()
+                          .nullish()
+                          .describe("The page's preview image URL, if any."),
+                        title: zod.string().describe('The page title.'),
+                        url: zod
+                          .string()
+                          .describe(
+                            'The linked URL, as the message text links it.'
+                          ),
+                      })
+                      .describe(
+                        'A preview of a web page a message links to: what its card shows.'
+                      )
+                  )
+                  .optional()
+                  .describe(
+                    'Previews of the pages a channel message links to, in text order.\nFilled in shortly after a post or edit; empty until then.'
                   ),
                 mentions: zod
                   .array(
@@ -84050,6 +84201,12 @@ export const entityMessageEditResponse = zod
         zod
           .object({
             emoji: zod.string().describe('Emoji being reacted with.'),
+            names: zod
+              .record(zod.string(), zod.string())
+              .optional()
+              .describe(
+                'Display names for reactors whose account identity is not visible to this viewer.'
+              ),
             users: zod.array(zod.string()).describe('User identifiers.'),
           })
           .describe('Reaction emoji and the users who added it.')
