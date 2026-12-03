@@ -1,3 +1,4 @@
+import { failedContentReason } from '@core/util/preview-pending';
 import {
   catchToResult,
   type ResultError,
@@ -7,7 +8,9 @@ import {
 } from '@core/util/result';
 import { storageServiceClient } from '@service-storage/client';
 import { DocumentContentState } from '@service-storage/generated/schemas/documentContentState';
+import { useQuery } from '@tanstack/solid-query';
 import { ok, type Result } from 'neverthrow';
+import type { Accessor } from 'solid-js';
 import { queryClient } from '../client';
 import { documentLocationKeys } from './keys';
 
@@ -44,6 +47,14 @@ class DocumentLocationNotReadyError extends Error {
   }
 }
 
+/**
+ * Whether a document's content can't be prepared from its stored file, such
+ * as a password-protected Word document: waiting for it won't change that.
+ */
+function isDocumentContentFailed(location: DocumentLocation) {
+  return failedContentReason(location.content) !== undefined;
+}
+
 function retryDelay(
   attempt: number,
   initialDelayMs: number,
@@ -68,6 +79,29 @@ async function requestDocumentLocation(
   return throwOnErr(async () =>
     storageServiceClient.getDocumentLocation(args)
   ).then((result) => result.data);
+}
+
+/** The document's current location, as its last request answered. */
+export function useDocumentLocationQuery(documentId: Accessor<string>) {
+  return useQuery(() =>
+    documentLocationQueryOptions({ documentId: documentId() })
+  );
+}
+
+/**
+ * Keeps a location that won't change for the document's location readers, so
+ * a view that shows it reads it without asking again.
+ */
+function seedSettledLocation(
+  args: DocumentLocationArgs,
+  location: DocumentLocation
+) {
+  for (const versionId of new Set([args.versionId, undefined])) {
+    queryClient.setQueryData(
+      documentLocationKeys.location(args.documentId, versionId).queryKey,
+      location
+    );
+  }
 }
 
 /**
@@ -119,6 +153,9 @@ async function waitForDocumentLocation(
         await invalidateDocumentLocation(args);
         const location = await requestDocumentLocation(args);
         lastLocation = location;
+        if (isDocumentContentFailed(location)) {
+          seedSettledLocation(args, location);
+        }
 
         if (!options.isReady(location)) {
           throw new DocumentLocationNotReadyError(location);
@@ -133,7 +170,9 @@ async function waitForDocumentLocation(
         return location;
       },
       retry: (_failureCount, error) =>
-        error instanceof DocumentLocationNotReadyError && Date.now() < deadline,
+        error instanceof DocumentLocationNotReadyError &&
+        !isDocumentContentFailed(error.location) &&
+        Date.now() < deadline,
       retryDelay: (attempt) => retryDelay(attempt, initialDelayMs, maxDelayMs),
       staleTime: 0,
       gcTime: 0,

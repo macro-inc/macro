@@ -63,13 +63,10 @@ export function useCanvasHeaderTools(state: CanvasDocumentChrome) {
       [URL_PARAMS.y]: location.y.toString(),
       [URL_PARAMS.s]: location.s.toString(),
     };
-    fireAndForget(
-      copyEntityLink(
-        buildSimpleEntityUrl({ type: 'canvas', id: documentId }, params)
-      ),
-      'canvas-top-bar'
-    );
     analytics.track('copy_share_link', { blockType: 'canvas' });
+    return copyEntityLink(
+      buildSimpleEntityUrl({ type: 'canvas', id: documentId }, params)
+    );
   };
 
   const ops: FileOperation[] = [

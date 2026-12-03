@@ -1757,6 +1757,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
             selected={soup.selection.selected()}
             onClose={soup.selection.clear}
             onClear={soup.selection.clear}
+            list={soupViewRef}
           />
         </Show>
       </div>

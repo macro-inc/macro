@@ -675,7 +675,10 @@ while true; do
     guard
     # The route the browser uses, through gost, each residential round.
     if [[ $state == residential ]] && ! probe "$port" "$gateway" 10; then
-      if forwarder_running; then
+      if [[ -e $expired_mark ]]; then
+        # The watchdog stopped gost at the deadline while it was probed.
+        fall_back unreachable expired
+      elif forwarder_running; then
         fall_back probeFailed "$probe_failure"
         report probeFailed
       else

@@ -162,6 +162,8 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Sender to Noise | `regular/waveform.svg` |
 | Block sender | `regular/prohibit.svg` |
 | Ask Macro / Chat with Agent | `regular/sparkle.svg` |
+| Stop a call's recording | `regular/stop.svg` |
+| Resume a call's recording | `regular/record.svg` |
 
 Mark unread's `envelope-dot` opens the envelope's top-right corner around a
 filled dot, so the action shows the unread state it sets. The dot is part of
@@ -170,7 +172,8 @@ not a colored cutout.
 
 Notification mute icons describe the offered action: use the slashed bell for
 Mute and the unslashed bell for Unmute. Keep mute-duration choices text-only.
-Copy actions replace their action icon with the shared plain green check after
+A copy action in a menu closes the menu like any other action. A copy button
+that stays on screen replaces its icon with the shared plain green check after
 success; this feedback does not change the resting icon.
 
 Use the fixed In Progress and High glyphs for Set status and Set priority menu

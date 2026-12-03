@@ -537,8 +537,8 @@ mention that doesn't say what it points at waits for the document's preview. Hov
 it with the keyboard, reveals a small toolbar at its top right with
 `Copy image` and `Download image`, the same two actions the lightbox offers;
 it fades out when the pointer leaves and stays up while an action runs. Copy writes the full-resolution image to the
-clipboard (`Copied to clipboard`, or `Copied image URL to clipboard` when the
-browser refuses an image write) and Download saves it as
+clipboard (its image URL when the browser refuses an image write) and its icon
+turns into a check, with no toast; Download saves it as
 `image-<attachment id>.<ext>` (`Downloaded image`). Clicking the image itself
 still opens the lightbox. Touch layouts do not get this toolbar: tap the image
 and use the lightbox toolbar instead. Videos have their own toolbar; see

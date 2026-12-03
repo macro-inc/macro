@@ -75,7 +75,7 @@ outbound = [
   "dep:unfurl",
   "ports",
 ]
-ports = ["dep:async-trait", "dep:bot_id", "dep:csv", "dep:databases", "dep:futures", "dep:models_databases", "dep:models_permissions", "dep:models_properties", "dep:macro_user_id", "dep:macro_uuid", "dep:rootcause", "dep:utoipa", "dep:properties", "entity_access/ports"]
+ports = ["dep:async-trait", "dep:bot_id", "dep:csv", "dep:databases", "dep:futures", "dep:models_databases", "dep:models_permissions", "dep:models_properties", "dep:macro_user_id", "dep:macro_uuid", "dep:rootcause", "dep:tokio", "dep:utoipa", "dep:properties", "entity_access/ports"]
 # The CRM Trash's expiry, for the deleted-item poller. Pulls only sqlx.
 trash_purge = ["dep:sqlx"]
 # Read-only CRM search (name/domain). Pulls only sqlx + ports — no

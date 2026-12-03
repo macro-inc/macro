@@ -16,6 +16,7 @@ import type {
   SessionBot,
   WorkRegistrationResponse,
 } from '../../../generated/agent-harness/types.gen';
+import type { AgentSessionNotificationKind } from '../../../generated/notification/types.gen';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Agent } from '../agents/agent';
@@ -41,7 +42,25 @@ import { type CreateReviewOptions, SessionReview } from './review';
 import { ToolApproval } from './tool-approval';
 import { presentView, type SessionView } from './view';
 
-export type { ArchiveCause };
+export type { AgentSessionNotificationKind, ArchiveCause };
+
+/**
+ * The caller's own notification settings for one session: exactly the kinds
+ * it notifies them about. `agent_session_settled` is the agent finishing a
+ * turn, `agent_session_waiting_for_input` the agent asking something
+ * (including a tool call held for approval), and `ping` a ping that links to
+ * the session.
+ */
+export type AgentSessionNotificationSettings = {
+  /** The kinds that notify; every kind is on until turned off. */
+  enabled: AgentSessionNotificationKind[];
+};
+
+const ALL_AGENT_SESSION_NOTIFICATION_KINDS: AgentSessionNotificationKind[] = [
+  'agent_session_settled',
+  'agent_session_waiting_for_input',
+  'ping',
+];
 
 /**
  * One session's auto-archive choices. A trigger left `undefined` follows the
@@ -328,7 +347,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
 
   /**
    * Branch names on one repository the caller can start a managed session
-   * from, in the order GitHub listed them. Empty when the repository has
+   * from. They come in the order GitHub listed them, empty when the repository has
    * no commits yet. `repoUrl` is one of the URLs {@link AgentSession.repositories}
    * lists.
    */
@@ -345,8 +364,8 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * Whether `prompt` needs a chat agent or a coding agent, as the app's Auto
-   * mode decides before starting a session. Rejects when Auto mode is not
+   * Whether `prompt` needs a chat agent or a coding agent. The app's Auto
+   * mode decides the same way before starting a session. Rejects when Auto mode is not
    * enabled for the caller, the classifier is unavailable or slow, or the
    * caller is out of AI quota.
    */
@@ -441,8 +460,8 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * The caller's coding sessions waiting for an answer from them, or stalled
-   * for over 20 minutes, newest activity first. Only the 25 most recent such
+   * The caller's coding sessions waiting for an answer from them or stalled
+   * for over 20 minutes. Newest activity comes first. Only the 25 most recent such
    * sessions are inspected.
    */
   static async updates(client: MacroClient): Promise<AgentSessionUpdates> {
@@ -516,8 +535,8 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
   }
 
   /**
-   * The GitHub pull requests linked to this session: the one its agent
-   * opened and any a person linked, oldest first.
+   * The GitHub pull requests linked to this session, oldest first. They are
+   * the one its agent opened and any a person linked.
    *
    * @readonly
    */
@@ -608,6 +627,46 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
         },
       }),
     );
+  }
+
+  /**
+   * Which kinds of notification this session sends the caller. A kind turned off for the whole account stays off whatever
+   * these say, and muting the session silences everything.
+   *
+   * @readonly
+   */
+  async notificationSettings(): Promise<AgentSessionNotificationSettings> {
+    const { sessions } = unwrap(
+      await this.client.notification.listAgentSessionNotificationSettings(),
+    );
+    const settings = sessions.find((session) => session.sessionId === this.id);
+    return {
+      enabled: settings?.enabled ?? [...ALL_AGENT_SESSION_NOTIFICATION_KINDS],
+    };
+  }
+
+  /**
+   * Choose which kinds this session notifies the caller about. This
+   * replaces their earlier choice; nobody else's notifications change. To stop hearing
+   * that a session you started finished its turns while still hearing its
+   * questions and pings, pass
+   * `{ enabled: ['agent_session_waiting_for_input', 'ping'] }`. Settings only
+   * narrow: a kind turned off for the whole account stays off. Returns the
+   * resulting settings.
+   *
+   * @write
+   * @idempotent
+   */
+  async setNotificationSettings(
+    settings: AgentSessionNotificationSettings,
+  ): Promise<AgentSessionNotificationSettings> {
+    const { enabled } = unwrap(
+      await this.client.notification.updateAgentSessionNotificationSettings({
+        path: { session_id: this.id },
+        body: { enabled: settings.enabled },
+      }),
+    );
+    return { enabled };
   }
 
   /**
@@ -757,7 +816,7 @@ export class AgentSession extends MacroEntity<AgentSessionResponse> {
     return unwrap(await client.agentHarness.getAgentCodingPreferences());
   }
 
-  /** Which triggers archive the caller's sessions by default; each is off unless chosen. */
+  /** Which triggers archive the caller's sessions by default. Each is off unless chosen. */
   static async autoArchivePreferences(
     client: MacroClient,
   ): Promise<AutoArchivePreferencesBody> {

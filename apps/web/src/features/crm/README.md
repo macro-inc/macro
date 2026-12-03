@@ -153,7 +153,13 @@ CRM supplies row/header/empty state slots, filter choices, grouping policy, and
 its own collection state to the shared collection renderer. Shared collection code must not acquire CRM hooks or
 CRM-specific state again.
 
-Visible contact and company toolbars put the archive-system icon beside Copy link.
+A record's top bar holds Ask Macro, then Share with Copy link, each its own
+island; Email and Task sit beside the name (`views/record-actions.tsx`), and
+Recent emails, the newest five threads of the Emails list, sits above the
+discussion. `RecordLayout` opens the details panel beside the record in a pane
+960px or wider and leaves it closed elsewhere; a pane that narrows below 960px
+closes it until it widens again. A visible record's Archive sits at the foot of
+Record details in that panel.
 Archived identities group one Archived chip with a flat secondary Restore button;
 on phones the group wraps beneath the name. Keep identity actions and metadata at
 the compact property scale: 24px visible height, 12px text and 12px icons.

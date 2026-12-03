@@ -11,7 +11,7 @@ import {
   useDeleteTeamInviteLinkMutation,
   useTeamInviteLinkQuery,
 } from '@queries/team/invite-link';
-import { Button, ConfirmDialog, Dropdown } from '@ui';
+import { Button, ConfirmDialog, CopyButton, Dropdown } from '@ui';
 import { createSignal, Show } from 'solid-js';
 
 /** The page a team invite link opens; see `TeamInviteLinkAcceptance`. */
@@ -19,11 +19,32 @@ export function teamInviteLinkUrl(token: string) {
   return `${getWebOrigin()}/app/team-invite?link=${encodeURIComponent(token)}`;
 }
 
-async function copyTeamInviteLink(token: string) {
+/**
+ * Copies the join page. The copy buttons confirm in place; a reset, whose
+ * confirm dialog closes, announces the new link's copy with a toast.
+ */
+async function copyTeamInviteLink(
+  token: string,
+  options: { announce?: boolean } = {}
+) {
   if (await writeClipboardData({ 'text/plain': teamInviteLinkUrl(token) })) {
-    toast.success('Invite link copied');
-  } else {
-    toast.failure('Could not copy invite link');
+    if (options.announce) toast.success('Invite link copied');
+    return true;
+  }
+  toast.failure('Could not copy invite link');
+  return false;
+}
+
+/** Creates the team's link and resolves to its token, or undefined on failure. */
+async function createInviteLink(
+  createLink: ReturnType<typeof useCreateTeamInviteLinkMutation>,
+  teamId: string
+) {
+  try {
+    return await createLink.mutateAsync({ teamId });
+  } catch {
+    // The mutation reports its own failure.
+    return undefined;
   }
 }
 
@@ -40,30 +61,27 @@ export function CopyTeamInviteLinkButton(props: {
     () => props.teamId,
     () => true
   );
-  const createLink = useCreateTeamInviteLinkMutation({
-    onSuccess: (token) => copyTeamInviteLink(token),
-  });
+  const createLink = useCreateTeamInviteLinkMutation();
   const token = () =>
     linkQuery.isPending ? undefined : (linkQuery.data?.token ?? null);
   const unknown = () => !linkQuery.isPending && linkQuery.data === undefined;
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const current = token();
-    if (current) {
-      fireAndForget(copyTeamInviteLink(current), 'team-invite-link');
-    } else if (current === null && !unknown()) {
-      createLink.mutate({ teamId: props.teamId });
-    }
+    if (current) return copyTeamInviteLink(current);
+    if (current !== null || unknown()) return false;
+    const created = await createInviteLink(createLink, props.teamId);
+    return created ? copyTeamInviteLink(created) : false;
   };
   return (
-    <Button
+    <CopyButton
       variant="secondary"
       class={props.class}
       disabled={linkQuery.isPending || createLink.isPending || unknown()}
       onClick={handleCopy}
+      icon={<LinkIcon class="size-4" />}
     >
-      <LinkIcon class="size-4" />
       Copy invite link
-    </Button>
+    </CopyButton>
   );
 }
 
@@ -81,9 +99,7 @@ export function TeamInviteLinkSection(props: {
     () => props.teamId,
     () => true
   );
-  const createLink = useCreateTeamInviteLinkMutation({
-    onSuccess: (token) => copyTeamInviteLink(token),
-  });
+  const createLink = useCreateTeamInviteLinkMutation();
   const deleteLink = useDeleteTeamInviteLinkMutation();
   const [confirming, setConfirming] = createSignal<'reset' | 'off'>();
 
@@ -96,18 +112,20 @@ export function TeamInviteLinkSection(props: {
   const busy = () =>
     linkQuery.isPending || createLink.isPending || deleteLink.isPending;
 
-  const handleCopyOrCreate = () => {
-    const current = token();
-    if (current) {
-      fireAndForget(copyTeamInviteLink(current), 'team-invite-link');
-    } else {
-      createLink.mutate({ teamId: props.teamId });
-    }
+  const handleCopyOrCreate = async () => {
+    const current =
+      token() ?? (await createInviteLink(createLink, props.teamId));
+    return current ? copyTeamInviteLink(current) : false;
+  };
+
+  const resetLink = async () => {
+    const created = await createInviteLink(createLink, props.teamId);
+    if (created) await copyTeamInviteLink(created, { announce: true });
   };
 
   const handleConfirm = () => {
     if (confirming() === 'reset') {
-      createLink.mutate({ teamId: props.teamId });
+      fireAndForget(resetLink(), 'team-invite-link');
     } else {
       deleteLink.mutate({ teamId: props.teamId });
     }
@@ -168,15 +186,16 @@ export function TeamInviteLinkSection(props: {
                 </Dropdown.Content>
               </Dropdown>
             </Show>
-            <Button
+            <CopyButton
               variant="primary"
               disabled={busy()}
               onClick={handleCopyOrCreate}
+              icon={<LinkIcon class="size-4" />}
             >
               <Show when={token()} fallback="Create link">
                 Copy link
               </Show>
-            </Button>
+            </CopyButton>
           </div>
         </Show>
       </div>
