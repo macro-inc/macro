@@ -93,14 +93,14 @@ const params = new URLSearchParams(location.search);
 const isMobileFixture = params.get('mobile') === '1';
 declare global {
   interface Window {
-    /** Rejects the next inline rename or folder create, as a throwing write does. */
+    /** Fails the next inline rename or folder create, as a refused write does. */
     failNextDriveInlineCommit?: boolean;
   }
 }
-const failInlineCommitIfAsked = () => {
-  if (!window.failNextDriveInlineCommit) return;
+const shouldFailInlineCommit = () => {
+  if (!window.failNextDriveInlineCommit) return false;
   window.failNextDriveInlineCommit = false;
-  throw new Error('Inline commit failed (fixture)');
+  return true;
 };
 if (isMobileFixture) {
   document.documentElement.dataset.touchDevice = 'true';
@@ -690,7 +690,7 @@ function DriveRedesignFixture() {
   let createdSeq = 1;
   const host: DriveRedesignHostActions = {
     createFolderInline: async (name, parentId) => {
-      failInlineCommitIfAsked();
+      if (shouldFailInlineCommit()) return undefined;
       const id = `folder-created-${createdSeq++}`;
       setFolders((prev) => [
         ...prev,
@@ -707,7 +707,7 @@ function DriveRedesignFixture() {
     },
     openCreateFolderWithFiles: () => {},
     renameEntityInline: async (entity, nextName) => {
-      failInlineCommitIfAsked();
+      if (shouldFailInlineCommit()) return false;
       const previousName = entity.name;
       if (entity.type === 'project') {
         setFolders((prev) =>

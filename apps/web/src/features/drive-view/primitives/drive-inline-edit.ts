@@ -23,7 +23,12 @@ export type DriveInlineEditState = {
   startCreateFolder: (target: InlineFolderCreateTarget) => void;
   cancelCreateFolder: () => void;
   cancelAll: () => void;
-  runCommit: <T>(operation: () => Promise<T>) => Promise<T | undefined>;
+  /**
+   * Runs the open field's write. A write that saves (resolves true) closes the
+   * field; one that fails (resolves false or rejects) leaves it open with its
+   * text, so the person can retry or cancel.
+   */
+  runCommit: (operation: () => Promise<boolean>) => Promise<boolean>;
 };
 
 /**
@@ -72,12 +77,12 @@ export function createDriveInlineEdit(): DriveInlineEditState {
     cancelAll,
 
     runCommit: async (operation) => {
-      if (isPending()) return undefined;
+      if (isPending()) return false;
       setIsPending(true);
       try {
-        const result = await operation();
-        cancelAll();
-        return result;
+        const saved = await operation();
+        if (saved) cancelAll();
+        return saved;
       } finally {
         setIsPending(false);
       }

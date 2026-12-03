@@ -10,7 +10,7 @@ export type InlineNameInputProps = {
   ariaLabel: string;
   disabled?: boolean;
   class?: string;
-  onCommit: (nextName: string) => Promise<void> | void;
+  onCommit: (nextName: string) => Promise<unknown> | void;
   onCancel: () => void;
 };
 
@@ -69,7 +69,7 @@ export function InlineNameInput(props: InlineNameInputProps) {
   // A commit that settles without unmounting the field (it failed, or the
   // owner kept the field open) hands the field back, so Enter retries, Escape
   // cancels and blur commits again. The owner still sees the rejection.
-  const awaitCommit = async (pending: Promise<void>) => {
+  const awaitCommit = async (pending: Promise<unknown>) => {
     try {
       await pending;
     } finally {

@@ -23,10 +23,15 @@ describe('drive-inline-edit', () => {
       expect(edit.renaming()).toBeUndefined();
       expect(edit.creatingFolder()?.surface).toBe('list');
 
-      let resolveCommit!: (value: string) => void;
+      // A write that fails keeps the field open for a retry.
+      expect(await edit.runCommit(async () => false)).toBe(false);
+      expect(edit.isPending()).toBe(false);
+      expect(edit.creatingFolder()?.surface).toBe('list');
+
+      let resolveCommit!: (saved: boolean) => void;
       const commitPromise = edit.runCommit(
         () =>
-          new Promise<string>((resolve) => {
+          new Promise<boolean>((resolve) => {
             resolveCommit = resolve;
           })
       );
@@ -35,9 +40,9 @@ describe('drive-inline-edit', () => {
       // Ignores edits while commit is in flight
       edit.cancelAll();
       expect(edit.isPending()).toBe(true);
-      resolveCommit('ok');
+      resolveCommit(true);
       const result = await commitPromise;
-      expect(result).toBe('ok');
+      expect(result).toBe(true);
       expect(edit.isPending()).toBe(false);
       expect(edit.isEditing()).toBe(false);
 
