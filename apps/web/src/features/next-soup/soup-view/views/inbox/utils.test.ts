@@ -1,6 +1,6 @@
 import type { EntityData, Notification } from '@entity';
 import { expect, it } from 'vitest';
-import { itemContent } from './utils';
+import { itemContent, replyCardContent } from './utils';
 
 it.each(['view', 'comment', 'edit'] as const)(
   'shows readable %s request and grant previews without a text field',
@@ -68,4 +68,39 @@ it('shows what a ping says, not the linked channel message', () => {
     },
   };
   expect(itemContent(entity, notification)).toBe('All 3 services are live.');
+});
+
+/** A quote of another message, as a reply opens with it. */
+const QUOTE =
+  '<m-reply-target>{"parent":{"type":"channel","id":"channel"},"targetMessageId":"root","targetThreadId":"root","displayText":"Ship Friday?","senderId":"Ana"}</m-reply-target>\n\n';
+
+it("shows a reply's own words without the quotes it opens with", () => {
+  expect(replyCardContent({ messageContent: `${QUOTE}${QUOTE}On it` })).toEqual(
+    { content: 'On it', isAttachmentSummary: false }
+  );
+});
+
+it('says what a reply of only attachments sent', () => {
+  const summary = (reply: Parameters<typeof replyCardContent>[0]) =>
+    replyCardContent(reply).content;
+  expect(summary({ messageContent: QUOTE, previewAttachments: 2 })).toBe(
+    'sent 2 attachments'
+  );
+  expect(summary({ messageContent: QUOTE, hasAttachments: true })).toBe(
+    'sent an attachment'
+  );
+  // Stored before notifications said: an empty message has an attachment.
+  expect(summary({ messageContent: '' })).toBe('sent an attachment');
+});
+
+it('claims no attachment for a reply of only quotes', () => {
+  for (const reply of [
+    { messageContent: QUOTE },
+    { messageContent: QUOTE, previewAttachments: 0 },
+  ]) {
+    expect(replyCardContent(reply)).toEqual({
+      content: '',
+      isAttachmentSummary: false,
+    });
+  }
 });

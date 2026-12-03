@@ -73,7 +73,7 @@ config (`topology.ts`), and nothing branches on the stack name.
 
 | Setting | Meaning | dev | prod (proposed) |
 | --- | --- | --- | --- |
-| `openbao:deployRoleArn` | The bootstrap's deploy role Pulumi assumes | `openbao-deploy-dev` | `openbao-deploy-prod` |
+| `openbao:deployRoleArn` | The bootstrap's deploy role, named as administrator in the key policies | `openbao-deploy-dev` | `openbao-deploy-prod` |
 | `openbao:hostname` | The name DSS calls; the ACM certificate covers it | `openbao-dev.macro-internal.com` | `openbao.macro-internal.com` |
 | `openbao:nodeCount` | Raft voters, one instance and volume each: 1, 3 or 5 | 3 | 3 |
 | `openbao:instanceType` | An x86_64 Nitro family from the allowlist in `topology.ts` (the image is `linux/amd64`; volumes are found as NVMe) | `t3.small` | `m7i.large` |
@@ -85,7 +85,7 @@ legacy vault is removed (step 5 below).
 
 | Piece | Choice |
 | --- | --- |
-| Account | `macro-openbao`. Pulumi keeps the operator's main-account credentials and assumes `openbao:deployRoleArn` for this side; that provider tags everything `openbao:env=<stack>`. Roles live under `/openbao/<stack>/` with the `openbao-boundary-<stack>` permissions boundary, as the account bootstrap requires |
+| Account | `macro-openbao`. Deploys run only from `deploy-openbao.yml`, which holds two GitHub OIDC sessions and writes them as AWS profiles. `main` is a main-account role for the main-account side; `openbao` is the OpenBao account's own deploy role for `up`, or its read-only preview role for a preview. The provider in `account.ts` uses `openbao` and tags everything `openbao:env=<stack>`. No main-account principal can assume into this account. Roles live under `/openbao/<stack>/` with the `openbao-boundary-<stack>` permissions boundary, as the account bootstrap requires |
 | Nodes | `nodeCount` one-instance Auto Scaling groups `openbao-<stack>-<n>`, node `n` in zone `n mod 3`, so three nodes span three zones. Each instance runs Amazon Linux 2023 from a pinned AMI (`AMI_ID` in `vault.ts`), IMDSv2 only, with an encrypted root volume and its node's own role (`openbao-node-role-<stack>-<n>`). A launch hook keeps a new instance out of service until its OpenBao answers; one that doesn't within 20 minutes is abandoned and replaced. Groups also replace an instance that fails EC2 status checks, never one that is only sealed |
 | Storage | Integrated Raft, node ID `openbao-<stack>-<n>`, on that node's own encrypted gp3 EBS volume (20 GiB). Each node also has a network interface with a fixed address (`10.x.<zone>.<10 + n>`, inside an explicit subnet reservation of `.8`–`.15` so AWS never assigns it elsewhere), which it advertises to Raft. Both are `protect` + `retainOnDelete` and outlive instances: a replacement attaches them on boot and comes back with the same Raft identity and address (Raft knows peers by address). Only the node's own role may attach them, and only to an instance tagged as that node |
 | Server | Docker runs our ECR image `openbao-<stack>` by digest (the same `image/Dockerfile` as the legacy vault) with host networking under the systemd unit `openbao`. Before it, on every boot, the oneshot `openbao-setup` attaches the interface and volume, mounts and grows the volume, refreshes the TLS key, and installs Docker from the Amazon Linux repository if missing, at the version the pinned AMI's release locks. The repository is not force-deleted |
@@ -244,7 +244,7 @@ migrate from one AWS KMS seal to another. Dev Passwords data is disposable, so
 the replacement starts empty and nothing is copied: every dev team's items and
 TOTP enrollments are lost at the switch. Every step needs explicit permission.
 
-1. **Deploy** this stack (`pulumi up --stack macro-inc/dev`). It creates the
+1. **Deploy** this stack (`deploy-openbao`, env `dev`, action `up`). It creates the
    replacement and keeps the legacy service, storage and DNS record in place.
 2. **Initialize** the replacement once, on any one node ("Initializing the
    account vault"). Upload the values to Doppler `openbao/dev` as
@@ -350,16 +350,19 @@ The asymmetric KMS key for the document storage service's ES256 login JWTs is
 `alias/passwords-jwt-dev` (`ECC_NIST_P256`, `SIGN_VERIFY`;
 `jwt-signing-key.ts`, output `passwordsJwtKmsKeyArn`). It lives in the
 dedicated OpenBao AWS account (`macro-openbao`, 169344408001), which holds dev
-and prod as separate stacks; this stack reaches it by assuming the role in
-`openbao:deployRoleArn` (`account.ts`; `Pulumi.dev.yaml` names
-`openbao-deploy-dev`). That role comes from the account bootstrap and must
-exist before any `pulumi up`.
+and prod as separate stacks; this stack reaches it through the `openbao`
+profile that `deploy-openbao.yml` writes (`account.ts`). The deploy and preview
+roles there trust GitHub's OIDC provider in that account, and come from the
+account bootstrap; they must exist before the first run.
 
 The private half never leaves KMS. The key policy gives the OpenBao account's
 root administration only: no `kms:Sign` and no `kms:CreateGrant`. Only the
 document storage task role in the main account may sign, and only with `ECDSA_SHA_256`; it may also
-read the public key. Cross-account use needs the matching IAM statement on that
-role, which this stack adds in the main account. Callers name the key by ARN,
+read the public key. Cross-account use also needs the matching IAM statement on
+that role. That statement is a static inline policy, `openbao-passwords-jwt-sign`,
+applied by hand from `infra/stacks/openbao-ci` (scoped by the key's alias). This
+stack writes nothing to the role, so the CI roles that deploy it can't change
+what the document storage service may do. Callers name the key by ARN,
 because aliases don't resolve across accounts. No service signs with it yet;
 the JWT mounts are to trust its public half, the stack output
 `passwordsJwtPublicKeyPem`. Pulumi reads it through the deploy role, because the
@@ -400,11 +403,10 @@ The legacy vault's, from its EFS backups.
    immutable, so this replaces the access point:
 
    ```sh
-   pulumi config set dataDirectory /aws-backup-restore_<timestamp>/openbao --stack macro-inc/dev
-   pulumi up --stack macro-inc/dev   # explicit permission required
+   pulumi config set dataDirectory /aws-backup-restore_<timestamp>/openbao --stack macro-inc/openbao/dev
    ```
 
-4. Commit the `Pulumi.dev.yaml` change. The seal key must still exist. The old
+4. Commit the `Pulumi.dev.yaml` change, merge it, and deploy it with `deploy-openbao` (env `dev`, action `up`; explicit permission required). The seal key must still exist. The old
    directory stays on the file system until you delete it.
 
 ## Prod later

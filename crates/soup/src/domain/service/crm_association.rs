@@ -231,7 +231,7 @@ fn company_ids_all_nil(filter: Option<&Expr<CrmCompanyLiteral>>) -> bool {
     fn collect(expr: &Expr<CrmCompanyLiteral>, ids: &mut Vec<Uuid>) {
         match expr {
             Expr::Literal(CrmCompanyLiteral::Id(id)) => ids.push(*id),
-            Expr::Literal(CrmCompanyLiteral::Hidden(_)) => {}
+            Expr::Literal(CrmCompanyLiteral::Hidden(_) | CrmCompanyLiteral::Search(_)) => {}
             Expr::And(a, b) | Expr::Or(a, b) => {
                 collect(a, ids);
                 collect(b, ids);

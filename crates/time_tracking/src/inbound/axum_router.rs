@@ -606,7 +606,8 @@ where
 }
 
 /// Start timing a task. A timer running on another task stops and is saved in
-/// the same call, unless it ran past the limit (`timer_over_limit`).
+/// the same call, or is dropped when it ran under half a minute, unless it ran
+/// past the limit (`timer_over_limit`).
 #[utoipa::path(
     post,
     tag = "time_tracking",
@@ -651,9 +652,10 @@ where
     Ok(Json(started))
 }
 
-/// Stop the caller's timer and save its entry. A timer past the limit needs
-/// `endedAt` or `logAll`. Stopping a timer that already stopped returns its
-/// entry; one that was discarded returns `logged: null`.
+/// Stop the caller's timer and save its entry; one that ran under half a minute
+/// saves none. A timer past the limit needs `endedAt` or `logAll`. Stopping a
+/// timer that already stopped returns its entry; one that was discarded returns
+/// `logged: null`.
 #[utoipa::path(
     post,
     tag = "time_tracking",

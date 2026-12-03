@@ -22,10 +22,11 @@ use rig_core::http_client::{
 };
 use serde_json::Value;
 
-use super::gemini_replay::{Capture as GeminiReplayCapture, Gemini4ReplaySession};
+use super::gemini_replay::{Capture as GeminiReplayCapture, GeminiReplaySession};
 use super::metering::{Attempt, MeteringContext, MeteringError, WireProtocol};
 
 mod interim_usage;
+pub mod passthrough;
 #[cfg(test)]
 mod test;
 
@@ -44,8 +45,11 @@ pub struct MeteredHttpClient<H = http_client::ReqwestClient> {
     /// Whether the key is Macro's own, so a suspended or out-of-credit
     /// response is a Macro outage worth alerting on.
     macro_account: bool,
+    /// The dedicated Gemini 4 credential and the models it may serve.
     gemini_4: Option<(HeaderValue, &'static [&'static str])>,
-    gemini_4_replay: Option<Gemini4ReplaySession>,
+    /// Private signature replay for one Gemini turn. While set, Rig never
+    /// sees provider signatures, unparsed events, or provider error bodies.
+    gemini_replay: Option<GeminiReplaySession>,
 }
 
 /// Puts the tier and effort the provider actually receives on the model-call
@@ -93,7 +97,7 @@ impl<H> MeteredHttpClient<H> {
             protocol,
             macro_account: true,
             gemini_4: None,
-            gemini_4_replay: None,
+            gemini_replay: None,
         }
     }
 
@@ -109,11 +113,19 @@ impl<H> MeteredHttpClient<H> {
         mut self,
         key: HeaderValue,
         models: &'static [&'static str],
-        replay: Option<Gemini4ReplaySession>,
     ) -> Self {
         self.gemini_4 = Some((key, models));
-        self.gemini_4_replay = replay;
         self
+    }
+
+    /// Run one Gemini turn's requests through private signature replay.
+    pub(super) fn with_gemini_replay(mut self, replay: GeminiReplaySession) -> Self {
+        self.gemini_replay = Some(replay);
+        self
+    }
+
+    fn private(&self) -> bool {
+        self.gemini_replay.is_some()
     }
 
     /// Log a response that means Macro's account with the provider is
@@ -133,10 +145,10 @@ impl<H> MeteredHttpClient<H> {
     }
 
     fn private_error(&self, error: http_client::Error) -> http_client::Error {
-        if self.gemini_4.is_none() {
+        if !self.private() {
             return error;
         }
-        sanitize_gemini_4_error(error)
+        sanitize_gemini_error(error)
     }
 
     async fn prepare(
@@ -148,13 +160,20 @@ impl<H> MeteredHttpClient<H> {
                 .ok_or_else(|| http_error(MeteringError::Unsupported))?;
         }
         let mut sent = serde_json::from_slice::<Value>(request.body()).ok();
-        if let Some(replay) = &self.gemini_4_replay {
+        if let Some(replay) = &self.gemini_replay {
             let body = sent
                 .as_mut()
                 .ok_or_else(|| http_error(MeteringError::Unsupported))?;
-            replay
-                .apply(body)
-                .ok_or_else(|| http_error(MeteringError::Unsupported))?;
+            let applied = replay.apply(body);
+            let span = tracing::Span::current();
+            span.set_i64(
+                attr::MACRO_GEMINI_REPLAY_RESTORED,
+                i64::try_from(applied.restored).unwrap_or(i64::MAX),
+            );
+            span.set_i64(
+                attr::MACRO_GEMINI_REPLAY_UNSIGNED,
+                i64::try_from(applied.unsigned).unwrap_or(i64::MAX),
+            );
             *request.body_mut() = serde_json::to_vec(body)
                 .map_err(|_| http_error(MeteringError::Unsupported))?
                 .into();
@@ -239,7 +258,7 @@ fn http_error(error: MeteringError) -> http_client::Error {
     http_client::Error::Instance(Box::new(error))
 }
 
-fn sanitize_gemini_4_error(error: http_client::Error) -> http_client::Error {
+fn sanitize_gemini_error(error: http_client::Error) -> http_client::Error {
     match error {
         http_client::Error::InvalidStatusCode(status)
         | http_client::Error::InvalidStatusCodeWithMessage(status, _) => {
@@ -254,7 +273,7 @@ fn sanitize_gemini_4_error(error: http_client::Error) -> http_client::Error {
     }
 }
 
-fn gemini_4_finish_reason_is_known(reason: &str) -> bool {
+fn gemini_finish_reason_is_known(reason: &str) -> bool {
     use rig_core::providers::gemini::completion::gemini_api_types::FinishReason;
     serde_json::from_value::<FinishReason>(Value::from(reason)).is_ok()
 }
@@ -356,7 +375,7 @@ impl<H: HttpClientExt + Clone + 'static> HttpClientExt for MeteredHttpClient<H> 
         }
         let client = self.clone();
         async move {
-            if activated || client.gemini_4.is_some() {
+            if activated || client.gemini_4.is_some() || client.private() {
                 return Err(http_error(MeteringError::Unsupported));
             }
             let result = client.inner.send_multipart(request).await;
@@ -387,7 +406,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
         if self.protocol != WireProtocol::Gemini || !response.status().is_success() {
             return Ok(response);
         }
-        if self.gemini_4.is_some()
+        if self.private()
             && response
                 .headers()
                 .get("content-type")
@@ -399,7 +418,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
             return Err(http_error(MeteringError::Stopped));
         }
         let (mut parts, body) = response.into_parts();
-        if self.gemini_4.is_some() {
+        if self.private() {
             parts.headers.insert(
                 "content-type",
                 http_client::HeaderValue::from_static("text/event-stream"),
@@ -409,7 +428,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
             parts,
             interim_usage::without_interim_usage(
                 body,
-                self.gemini_4_replay.clone().map(GeminiReplayCapture::new),
+                self.gemini_replay.clone().map(GeminiReplayCapture::new),
             ),
         ))
     }
@@ -428,7 +447,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
         let Some(attempt) = attempt else {
             return self.inner.send_streaming(request).await;
         };
-        let private = self.gemini_4.is_some();
+        let private = self.private();
         let inner = self.inner.clone();
         // Keep connection establishment alive too: a timeout after provider
         // execution is unresolved evidence, not permission to release the hold.
@@ -470,7 +489,7 @@ impl<H: HttpClientExt + Clone + 'static> MeteredHttpClient<H> {
                                     && let Some(attempt) = attempt.take()
                                 {
                                     if let Some(reason) = facts.stop_reason.as_deref()
-                                        && (!private || gemini_4_finish_reason_is_known(reason))
+                                        && (!private || gemini_finish_reason_is_known(reason))
                                     {
                                         call_span
                                             .set_str_array(attr::RESPONSE_FINISH_REASONS, [reason]);
@@ -729,7 +748,11 @@ impl Facts {
                 if let Some(usage) = value.get("usageMetadata") {
                     self.usage = Some(usage.clone());
                 }
-                if let Some(reason) = value.pointer("/candidates/0/finishReason") {
+                // A blocked prompt ends the answer with no candidates at all.
+                let reason = value
+                    .pointer("/candidates/0/finishReason")
+                    .or_else(|| value.pointer("/promptFeedback/blockReason"));
+                if let Some(reason) = reason {
                     self.note_stop_reason(Some(reason));
                     // Earlier chunks are cumulative but not necessarily complete.
                     self.usage = value.get("usageMetadata").cloned();
@@ -889,7 +912,10 @@ fn normalize(protocol: WireProtocol, usage: &Value) -> Option<TrustedTokenUsage>
             let cached = optional_count(usage, "cachedContentTokenCount")?;
             Some(TrustedTokenUsage::from_disjoint(
                 count(usage, "promptTokenCount")?.checked_sub(cached)?,
-                count(usage, "candidatesTokenCount")?,
+                // Proto3 JSON leaves a zero out: an answer that wrote nothing
+                // (its thinking used the budget, or it was blocked) has no
+                // candidate count, and its prompt and thoughts still bill.
+                optional_count(usage, "candidatesTokenCount")?,
                 cached,
                 0,
                 optional_count(usage, "thoughtsTokenCount")?,
@@ -921,50 +947,191 @@ fn normalize(protocol: WireProtocol, usage: &Value) -> Option<TrustedTokenUsage>
     Some(tokens)
 }
 
+/// Reads a `text/event-stream` answer one event at a time. Only an event's
+/// structure is kept: the text of a JSON string past
+/// [`MAX_KEPT_STRING_BYTES`] is dropped as it streams by, so a terminal event
+/// that repeats a long answer (OpenAI's `response.completed`) still parses
+/// for its usage within [`MAX_EVENT_BYTES`]. Usage, ids and stop reasons are
+/// short; content is never read.
 #[derive(Default)]
 struct SseDecoder {
-    line: Vec<u8>,
+    /// The start of the current line, until it shows whether it is `data:`.
+    field: Vec<u8>,
+    line: SseLine,
+    /// A `\r` in a data line, held until it shows whether it ends the line.
+    carriage_return: bool,
     data: Vec<u8>,
+    text: JsonText,
     oversized: bool,
 }
+
+/// What the current line of an event stream is, as far as it has come.
+#[derive(Default, Clone, Copy)]
+enum SseLine {
+    /// Its start could still be `data:`, or a blank line that ends an event.
+    #[default]
+    Start,
+    /// `data:` came; an optional space comes next.
+    DataField,
+    /// A data line's value, streaming into the event.
+    Data,
+    /// Another field or a comment, which nothing reads.
+    Other,
+}
+
+const SSE_DATA_FIELD: &[u8] = b"data:";
 
 impl SseDecoder {
     fn push(&mut self, bytes: &[u8], facts: &mut Facts) {
         if self.oversized || facts.terminal {
             return;
         }
-        for byte in bytes {
-            if self.line.len() + self.data.len() >= MAX_EVENT_BYTES {
+        for &byte in bytes {
+            if self.data.len() >= MAX_EVENT_BYTES {
                 self.oversized = true;
                 facts.invalid = true;
-                self.line.clear();
                 self.data.clear();
                 return;
             }
-            if *byte != b'\n' {
-                self.line.push(*byte);
-                continue;
-            }
-            if self.line.last() == Some(&b'\r') {
-                self.line.pop();
-            }
-            if self.line.is_empty() {
-                if !self.data.is_empty() {
-                    if self.data.last() == Some(&b'\n') {
-                        self.data.pop();
-                    }
-                    facts.event(&self.data);
-                }
-                self.data.clear();
+            if byte == b'\n' {
+                self.end_line(facts);
                 if facts.terminal {
                     return;
                 }
-            } else if let Some(data) = self.line.strip_prefix(b"data:") {
-                let data = data.strip_prefix(b" ").unwrap_or(data);
-                self.data.extend_from_slice(data);
-                self.data.push(b'\n');
+                continue;
             }
-            self.line.clear();
+            match self.line {
+                SseLine::Start => {
+                    self.field.push(byte);
+                    if self.field == SSE_DATA_FIELD {
+                        self.line = SseLine::DataField;
+                    } else if self.field != b"\r" && !SSE_DATA_FIELD.starts_with(&self.field) {
+                        self.line = SseLine::Other;
+                    }
+                }
+                SseLine::DataField => {
+                    self.line = SseLine::Data;
+                    if byte != b' ' {
+                        self.data_byte(byte);
+                    }
+                }
+                SseLine::Data => self.data_byte(byte),
+                SseLine::Other => {}
+            }
         }
+    }
+
+    fn data_byte(&mut self, byte: u8) {
+        if std::mem::take(&mut self.carriage_return) {
+            self.keep(b'\r');
+        }
+        if byte == b'\r' {
+            self.carriage_return = true;
+        } else {
+            self.keep(byte);
+        }
+    }
+
+    fn keep(&mut self, byte: u8) {
+        if self.text.keeps(byte) {
+            self.data.push(byte);
+        }
+    }
+
+    fn end_line(&mut self, facts: &mut Facts) {
+        match self.line {
+            SseLine::Start if self.field.is_empty() || self.field == b"\r" => {
+                if self.data.last() == Some(&b'\n') {
+                    self.data.pop();
+                }
+                if !self.data.is_empty() {
+                    facts.event(&self.data);
+                }
+                self.data.clear();
+                self.text = JsonText::default();
+            }
+            SseLine::DataField | SseLine::Data => self.data.push(b'\n'),
+            SseLine::Start | SseLine::Other => {}
+        }
+        self.line = SseLine::Start;
+        self.field.clear();
+        self.carriage_return = false;
+    }
+}
+
+/// How much of one JSON string an event keeps: enough for any id, status or
+/// reason; content runs past it.
+const MAX_KEPT_STRING_BYTES: usize = 1024;
+
+/// Where an event's JSON text is, byte by byte, to drop long strings' text
+/// and still leave valid JSON.
+#[derive(Default)]
+struct JsonText {
+    string: Option<JsonString>,
+}
+
+#[derive(Default)]
+struct JsonString {
+    kept: usize,
+    escaped: bool,
+    /// Hex digits of a `\u` escape still to come, and its value so far.
+    hex_left: u8,
+    hex: u32,
+    /// The last escape was a UTF-16 high surrogate, which its low half must
+    /// follow.
+    high_surrogate: bool,
+    /// The rest of the string's text is dropped.
+    dropping: bool,
+}
+
+impl JsonText {
+    /// Whether `byte`, next in the event, is kept.
+    fn keeps(&mut self, byte: u8) -> bool {
+        let Some(string) = &mut self.string else {
+            if byte == b'"' {
+                self.string = Some(JsonString::default());
+            }
+            return true;
+        };
+        if string.dropping {
+            if string.escaped {
+                string.escaped = false;
+            } else if byte == b'\\' {
+                string.escaped = true;
+            } else if byte == b'"' {
+                self.string = None;
+                return true;
+            }
+            return false;
+        }
+        if string.escaped {
+            string.escaped = false;
+            if byte == b'u' {
+                string.hex_left = 4;
+                string.hex = 0;
+            }
+        } else if string.hex_left > 0 {
+            string.hex = (string.hex << 4) | char::from(byte).to_digit(16).unwrap_or(0);
+            string.hex_left -= 1;
+            if string.hex_left == 0 {
+                string.high_surrogate = (0xD800..=0xDBFF).contains(&string.hex);
+            }
+        } else if byte == b'"' {
+            self.string = None;
+            return true;
+        } else if string.kept >= MAX_KEPT_STRING_BYTES && byte.is_ascii() && !string.high_surrogate
+        {
+            // An ASCII byte outside an escape starts a character, so what
+            // is kept ends whole.
+            string.dropping = true;
+            string.escaped = byte == b'\\';
+            return false;
+        } else if byte == b'\\' {
+            string.escaped = true;
+        } else {
+            string.high_surrogate = false;
+        }
+        string.kept += 1;
+        true
     }
 }

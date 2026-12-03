@@ -176,6 +176,92 @@ describe('createScreenSession', () => {
       dispose();
     });
   });
+  it('ends as deleted when the harness list drops a computer it is watching, closing the connection without reconnecting', async () => {
+    let issued = 0;
+    const connections: FakeConnection[] = [];
+    const capabilities: ScreenCapabilities = {
+      requestTicket: async () => {
+        issued += 1;
+        return ok({
+          socketUrl: 'wss://screen.test/ws?ticket=t1',
+          expiresAt: '',
+        });
+      },
+      transport: () => fakeTransport(connections),
+    };
+    const [deleted, setDeleted] = createSignal(false);
+
+    await createRoot(async (dispose) => {
+      const session = createScreenSession({
+        harnessId: 'harness-1',
+        canDrive: () => false,
+        accessKnown: () => true,
+        deleted,
+        transport: () => 'vnc',
+        capabilities,
+      });
+      session.attach(document.createElement('div'));
+      await settle();
+      expect(session.store.status).toEqual({ kind: 'live' });
+
+      setDeleted(true);
+      expect(session.store.status).toEqual({
+        kind: 'ended',
+        reason: 'deleted',
+      });
+      expect(connections[0].controls).toEqual(['close']);
+      // The socket's own end, after the close, changes nothing.
+      connections[0].handlers.onEnded('connectionLost');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(session.store.status).toEqual({
+        kind: 'ended',
+        reason: 'deleted',
+      });
+      expect(issued).toBe(1);
+      dispose();
+    });
+  });
+
+  it('stays deleted when the list drops the computer while a reconnect waits', async () => {
+    let issued = 0;
+    const connections: FakeConnection[] = [];
+    const capabilities: ScreenCapabilities = {
+      requestTicket: async () => {
+        issued += 1;
+        return ok({
+          socketUrl: 'wss://screen.test/ws?ticket=t1',
+          expiresAt: '',
+        });
+      },
+      transport: () => fakeTransport(connections),
+    };
+    const [deleted, setDeleted] = createSignal(false);
+
+    await createRoot(async (dispose) => {
+      const session = createScreenSession({
+        harnessId: 'harness-1',
+        canDrive: () => false,
+        accessKnown: () => true,
+        deleted,
+        transport: () => 'vnc',
+        capabilities,
+      });
+      session.attach(document.createElement('div'));
+      await settle();
+      connections[0].handlers.onEnded('connectionLost');
+      expect(session.store.status.kind).toBe('reconnecting');
+
+      setDeleted(true);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(session.store.status).toEqual({
+        kind: 'ended',
+        reason: 'deleted',
+      });
+      expect(issued).toBe(1);
+      dispose();
+    });
+  });
+
   it('says when a drop cost this viewer the lease, and offers it back', async () => {
     const connections: FakeConnection[] = [];
     const capabilities: ScreenCapabilities = {
@@ -427,6 +513,50 @@ describe('createScreenSession', () => {
       });
       expect(session.drivingMe()).toBe(true);
       expect(session.controlLost()).toBeUndefined();
+      dispose();
+    });
+  });
+
+  it('another view of this tab driving is this tab, never another tab', async () => {
+    const connections: FakeConnection[] = [];
+    const capabilities: ScreenCapabilities = {
+      requestTicket: async () =>
+        ok({ socketUrl: 'wss://screen.test/ws?ticket=t1', expiresAt: '' }),
+      transport: () => fakeTransport(connections),
+    };
+    const options = {
+      harnessId: 'harness-1',
+      canDrive: () => true,
+      accessKnown: () => true,
+      transport: () => 'vnc' as const,
+      capabilities,
+    };
+
+    await createRoot(async (dispose) => {
+      const panel = createScreenSession(options);
+      const split = createScreenSession(options);
+      panel.attach(document.createElement('div'));
+      split.attach(document.createElement('div'));
+      await settle();
+      const driving = {
+        driver: { name: 'Alice', isYou: true },
+        agentHeld: true,
+        waking: false,
+        transport: 'vnc' as const,
+        viewers: 2,
+        leaseId: 'drive-1',
+      };
+      connections[0].handlers.onState({ ...driving, drivingHere: true });
+      connections[1].handlers.onState({ ...driving, drivingHere: false });
+
+      expect(panel.drivingMe()).toBe(true);
+      expect(split.drivingInThisTab()).toBe(true);
+      expect(split.drivingElsewhere()).toBe(false);
+
+      // Once this tab lets go, a drive on another socket is another tab's.
+      connections[0].handlers.onState({ ...driving, drivingHere: false });
+      expect(split.drivingInThisTab()).toBe(false);
+      expect(split.drivingElsewhere()).toBe(true);
       dispose();
     });
   });

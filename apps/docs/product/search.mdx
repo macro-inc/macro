@@ -10,9 +10,17 @@ Search is the easiest way to find specific files in Macro. When using search for
 
 > Use the <kbd>/</kbd> shortcut to open up search or the <kbd>cmd</kbd>+<kbd>k</kbd> menu to search by name.
 
+On a phone, Search lists items by name as you type. Press **Search** on the keyboard to search their contents too.
+
 Type [search operators](#search-operators) such as `type:task` or `tag:finance` to narrow results.
 
 To further narrow search results, combine your keywords with an @mention of a specific person.
+
+On a computer, press <kbd>↓</kbd> in the search field to move to the first result, then use the arrow keys to move through the results and <kbd>Enter</kbd> to open one.
+
+In the <kbd>cmd</kbd>+<kbd>k</kbd> menu, <kbd>Enter</kbd> opens the first result when its name contains every word you typed; otherwise it opens Search for your words, in the category you picked, as it always does for text with search operators. Type `#` and a channel's name to find the channel. Pick a category with <kbd>Tab</kbd> or a click; either way, you keep typing in the search field.
+
+A result that matched inside its content opens at its first match; an email thread opens at its latest message. A document already open in another split isn't opened a second time, even with **Shift**: Search uses that split, and Shift moves it to the match. Otherwise **Shift**-click or **Shift+Enter** opens the result beside Search. On a computer, **Show N matches** under its name lists the matching passages, including ones that load as you scroll further. When items in [Drive](/product/drive) that share a name live in different places (documents and files, folders, databases, and forms, but not tasks), each one shows where it lives beside its name, where the list is wide enough: its folder, **My Files**, or **Shared with me**.
 
 Search covers more than titles: document bodies, email threads, channel messages, call transcripts, and file contents are all indexed. You can also ask an [agent](/product/agents) to find things for you; agents use the same index.
 
@@ -20,36 +28,46 @@ Search covers more than titles: document bodies, email threads, channel messages
 
 The Search field reads search operators: a name, a colon, and a value that narrows the search. Combine as many as you like with ordinary words, in any order. For example, `launch type:task status:in_progress assignee:me` finds your tasks in progress that mention "launch". Operators on their own list everything they match, most recently updated first.
 
-As you type, the field suggests operators, their values, people, tags, and channels. On a computer, a word such as `tasks` or `unread`, or the start of a person's name, also offers the operator it stands for. Move through the suggestions with the arrow keys, add the highlighted one with **Enter** or **Tab**, and hide them with **Escape**. While you're still typing an operator, such as `assignee:ana`, **Enter** or **Tab** adds the top suggestion. Hover the info button beside the **Search** title for a few examples; on a phone, tap it in the empty search field. On a phone, the **From**, **Type**, **Tag**, **Date**, and **Unread** buttons above the results start an operator for you.
+As you type, the field suggests operators, their values, people, tags, and channels. On a computer, a word such as `tasks` or `unread`, or a person's name (first, last, or both), also offers the operator it stands for. When two channels share a name, the suggestions show who is in each, or its team. Types, people, and tags the search already includes aren't suggested again. Move through the suggestions with the arrow keys, add the highlighted one with **Enter** or **Tab**, and hide them with **Escape** until you type again. While you're still typing an operator, such as `assignee:ana`, **Enter** or **Tab** adds the top suggestion. Hover the info button beside the **Search** title for a few examples; on a phone, tap it in the empty search field. On a phone, the **From**, **Type**, **Tag**, **Date**, and **Unread** buttons above the results start an operator for you. Once the search sets one, its button shows the value; tap it to change it. When a button stands for several values, such as `type:task OR type:meeting` or two senders joined by `OR`, it names each of them, and tapping it adds another.
 
-When you describe a search in the command menu (**Cmd-K**), Macro writes it into **Search for** as these operators, so you can check or change them before opening Search with **Search Macro** or **Cmd-Enter**, from the main input or from **Search for**.
+When a search finds nothing, on a computer or a phone, Search says so for what you typed. If an operator names a tag, channel, label, inbox, or person Macro doesn't know, it says which one and offers the closest name it knows: select **Did you mean …?** to search with it. Search doesn't reach mail in Trash or Spam, so a search with `in:trash` or `in:spam` says so: select **Open Trash** or **Open Spam** to look there in Mail. On a computer, while a new search loads, the last results stay on screen under **Searching…**. A search that matches little, such as `has:attachment` alone, can read several pages before it finds a result. When those pages hold none and more remain, Search shows **No matches in the next pages. Search further**: select it to keep looking.
+
+When you describe a search in the command menu (**Cmd-K**), Macro writes it into **Search for** as these operators, so you can check or change them before opening Search with **Search Macro** or **Cmd-Enter**, from the main input or from **Search for**. If Macro can't read your description, **Search for** keeps your words as you typed them and searches those. A search you write in operators yourself stays an ordinary search in the command menu.
 
 | Operator | Finds |
 | --- | --- |
-| `type:task` | One kind of item: `task`, `doc`, `email`, `channel`, `call`, `folder`, `agent`, or `calendar` |
-| `status:in_progress` | Tasks with a status: `not_started`, `in_progress`, `in_review`, `completed`, or `canceled`. Calls that were `missed`, `attended`, or `unattended` |
+| `type:task` | One kind of item: `task`, `doc`, `email`, `channel`, `call`, `folder`, `agent`, or `calendar`, or their plurals and the names Search shows, such as `tasks`, `documents`, and `mail`. `event`, `meeting` and their plurals find calendar events |
+| `type:pdf` | Documents of one file type, by the names Drive's **Type** filter uses: `pdf`, `md` (Markdown), `docx`, `canvas`, `spreadsheet`, `code`, `image`, `video`, `snippet`, `skill`, or `other` |
+| `status:in_progress` | Tasks with a status: `not_started`, `in_progress`, `in_review`, `completed`, or `canceled`, or the name the task shows, such as `status:In Progress`. `done`, `todo`, and `open` (any status but Completed and Canceled) work too. Calls that were `missed`, `attended`, or `unattended` |
 | `priority:high` | Tasks with a priority: `urgent`, `high`, `medium`, or `low` |
-| `assignee:me` | Tasks assigned to you, or to someone by address, such as `assignee:ana@example.com` |
-| `author:me` | Tasks you created, or that someone created, by address |
+| `assignee:me` | Tasks assigned to you, or to someone by name or address, such as `assignee:ana` or `assignee:ana@example.com` |
+| `author:me` | Tasks you created, or that someone created, by name or address. With `type:doc`, documents you or they own. With `type:calendar`, events you or they organized |
 | `tag:finance` | Items with the tag Finance |
 | `inbox:ana@example.com` | Email in one of your connected inboxes |
 | `in:#launch` | Messages and calls in a channel you're in, or a direct message by the other person's name, such as `in:#"Ana Lima"` |
-| `from:ana` | Mail from Ana, as in [Search mail](#search-mail). With `type:channel` or `type:call`, who sent the message or spoke: `from:me` or an address |
+| `in:launch` | The channel named Launch, as `in:#launch` finds it, and mail with the label Launch. Mail's views, such as `in:inbox` and `in:sent`, stay views |
+| `from:ana@example.com` | What Ana sent: her messages in channels, what she said on calls, mail from her, and the calendar events she organized. `from:me` finds what you sent, including mail from any of your inboxes. `from:ana`, a name, finds what the people named Ana sent, and mail from any sender named Ana, as in [Search mail](#search-mail) |
 | `"q3 plan"` | Containing the exact phrase "q3 plan" |
 
 The operators in [Search mail](#search-mail), such as `subject:lunch`, `is:unread`, `has:attachment`, and `newer_than:7d`, work here too, and keep the results to email.
 
 A few details:
 
-- Put `OR` between two values of the same operator to match either one: `tag:finance OR tag:legal`, `status:completed OR status:canceled`. Without `OR`, every operator must match, so `tag:finance tag:legal` finds items with both tags, and `tag:finance OR tag:legal tag:q3` finds items tagged Q3 and either Finance or Legal.
-- `assignee:` and `author:` take `me` or a full address, and `inbox:` takes the address of one of your inboxes. A bare name such as `assignee:ana` is left out of the search until you pick someone from the suggestions or type their full address.
+- Put `OR` (or `or`) between two values of the same operator to match either one: `tag:finance OR tag:legal`. Without `OR`, every operator must match, so `tag:finance tag:legal` finds items with both tags, and `tag:finance OR tag:legal tag:q3` finds items tagged Q3 and either Finance or Legal.
+- An item has one type, status, and priority, so repeating `type:`, `status:`, or `priority:` matches any of them: `type:task type:doc` finds tasks and documents.
+- A file type can't be searched together with tasks, snippets, or skills, as in `type:task type:pdf`. Search for them separately.
+- Search reads the text of PDFs, Word files, Markdown, canvases, and code. Images, videos, and spreadsheets are matched by name, so `type:image logo` finds images named "logo".
+- `assignee:`, `author:` and `from:` take `me`, a full address, or a name. A name finds the people in your contacts and team whose name starts with it, any of them: `assignee:ana` finds tasks assigned to Ana or to Anabel. For a name of several words, each word starts one of theirs, so `assignee:"ana lima"` finds Ana Lima and Anabel Limaverde. A name that names nobody finds nothing. A search can hold up to five different names across `assignee:`, `author:` and `from:`; each can find several people. `inbox:` takes the address of one of your inboxes.
 - Put a minus before a word or a quoted phrase to leave out the results that contain it: `budget -draft` finds items about the budget that don't mention "draft", and `-"team lunch"` leaves out the exact phrase. A minus inside a word, as in `e-mail`, is part of the word. A minus word on its own waits for a word to search for, unless the search is limited to email.
-- Quote a value that has a space in it: `tag:"team offsite"`, `in:#"team lunch"`. A tag or channel named only with an emoji works as typed, such as `tag:🔥`. Leave out double quotes that are part of a tag's or channel's name: `tag:"Q3 Plan"` finds a tag named Q3 "Plan", and `in:#"Launch beta"` a channel named Launch "beta".
-- Each operator keeps the results to the kinds of item it applies to. `status:` and `priority:` find tasks (or calls, for a call status), `tag:` finds items that can have tags, and `in:#` finds channels and calls.
-- A sender on its own, such as `type:channel from:me`, needs a word beside it. In a channel's find field, `from:me` alone steps through your messages there; see [Find in a channel](/product/channels#find-in-a-channel).
+- Put a minus before `from:`, `author:` or `assignee:` to leave out what that person sent, made or is assigned: `-from:me` leaves out your messages, the calls where only you spoke, your mail and the events you organized, including those you created on a team calendar you can edit. `-author:me type:doc` finds documents someone else created, and `-assignee:me type:task` finds tasks that aren't assigned to you. On a call, `-from:me` leaves out what you said, so a call still matches by what others said. `-from:ana@example.com -from:bo@example.com` leaves out both of them, and so does `-from:ana@example.com OR -from:bo@example.com`, beside `type:email` too: `type:email -from:ana@example.com OR -from:bo@example.com` finds mail from anyone else. Beside it, `from:me -from:ana@example.com` keeps both conditions. A minus person operator alone searches as the operator does without the minus: `-from:me` alone lists everything that isn't yours, newest first. A minus before any other operator, such as `-tag:` or `-status:`, leaves out the text as a word.
+- Quote a value that has a space in it: `tag:"team offsite"`, `in:#"team lunch"`. In the Search field, a tag or channel you have whose name has spaces works unquoted after `tag:` or `in:#` too, such as `tag:team offsite` or `in:#team lunch`. A tag or channel named only with an emoji works as typed, such as `tag:🔥`. Leave out double quotes that are part of a tag's or channel's name: `tag:"Q3 Plan"` finds a tag named Q3 "Plan", and `in:#"Launch beta"` a channel named Launch "beta".
+- Each operator keeps the results to the kinds of item it applies to. `status:` and `priority:` find tasks (or calls, for a call status), `tag:` finds items that can have tags, `in:#` finds channels and calls, and `from:` finds messages, calls, mail and calendar events. Beside `in:#launch`, `from:me` finds only your messages and calls in Launch.
+- On a calendar event, `from:` and `author:` both mean who organized it. `type:meeting from:me` finds the meetings you organized from any of your inboxes, including those you created on a team or other secondary Google calendar you can edit. It leaves out the events a colleague created there, and a colleague's own calendar shared with you, even when you can edit it. `author:ana@example.com type:event` finds the events Ana organized. A name finds the events organized by the people it names.
+- `from:me OR from:ana@example.com` finds messages, calls, events and mail by either of you, and `type:email from:me OR from:ana@example.com` only the mail. With a name among them, as in `from:me OR from:ana`, it finds no mail.
+- A sender on their own lists what they sent or said, newest first: `from:ana@example.com` alone lists her mail, her messages in your channels, the calls she spoke on, with up to 10 things she said in each call, and the events she organized on your calendars. `type:calendar from:me` lists the events you organized. `from:me in:#launch` lists your messages in Launch. An `in:` name on its own searches your mail. `in:launch` alone lists the channel named Launch, as `in:#launch` does. In a channel's find field, `from:me` alone steps through your messages there; see [Find in a channel](/product/channels#find-in-a-channel).
 - `@ana` finds items that mention Ana. `from:ana` finds what Ana sent.
 - Operator names are not case sensitive, so `Type:Task` works too.
-- An operator with a value it can't read, such as `type:tasks` or `priority:critical`, is searched as ordinary words.
+- An operator with a value it can't read, such as `type:notes` or `priority:critical`, is searched as ordinary words.
 
 ## Search mail
 
@@ -57,7 +75,7 @@ Macro Mail's search field reads search operators, as Gmail does: a name, a colon
 
 | Operator | Finds mail |
 | --- | --- |
-| `from:ana` | From Ana, by the sender's name, or by a full address such as `from:ana@example.com` |
+| `from:ana` | From Ana, by the sender's name, or by a full address such as `from:ana@example.com`. `from:me` is mail you sent from any of your inboxes |
 | `to:ben` | Sent to Ben, in To, Cc or Bcc |
 | `cc:ben`, `bcc:ben` | With Ben in the Cc, or in the Bcc |
 | `subject:lunch` | With "lunch" in the subject |
@@ -69,7 +87,7 @@ Macro Mail's search field reads search operators, as Gmail does: a name, a colon
 | `is:unread`, `is:read` | Unread, or read |
 | `is:starred` | Starred |
 | `is:shared` | In threads shared with you |
-| `has:attachment` | With an attachment |
+| `has:attachment` | With an attachment. `has:attachments` works too |
 | `after:2026/06/01` | Sent on or after a date |
 | `before:2026/07/01` | Sent before a date |
 | `newer_than:7d` | Sent in the last 7 days |
@@ -86,3 +104,4 @@ A few details:
 - `newer_than:` and `older_than:` take a number and a unit: `d` for days, `w` for weeks, `m` for months, `y` for years.
 - Operator names are not case sensitive, so `From:ana` works too.
 - An operator with a value it can't read, such as `is:important`, is searched as an ordinary word.
+- Search doesn't reach Spam or Trash. `in:trash` and `in:spam` find nothing and offer to open that folder, where you can look through its mail.

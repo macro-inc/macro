@@ -355,7 +355,10 @@ pub async fn build(
         ),
         ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
         macro_event_broker.clone(),
-    );
+    )
+    // Sharing changes name the viewers they left out, for Soup to remove the
+    // document from their lists.
+    .with_audience(entity_access_service.clone());
     // Messages sent by AI tools (chat, agents) dispatch the same side effects
     // as the document-storage message API, so mentions, replies and document
     // comments notify recipients and stream to connected clients.
@@ -374,6 +377,11 @@ pub async fn build(
             config.posthog_host.value(),
             config.environment,
         )?,
+        static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
+            internal_api_key.clone(),
+            macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+            std::time::Duration::from_secs(10),
+        ),
     };
     let lexical_client_for_tools = (*lexical_client).clone();
     let document_tool_context = DocumentToolContext::new(
@@ -581,7 +589,7 @@ pub async fn build(
     let decision_classifier = config
         .typesafe_api_key
         .value()
-        .map(jev::outbound::SystemOneJev::typesafe)
+        .map(crate::typesafe_jev)
         .transpose()
         .context("failed to configure the decision classifier")?
         .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone()));
@@ -739,20 +747,30 @@ pub async fn build(
             Arc::new(import_jira::outbound::client::JiraConnections::new(
                 Arc::clone(&connections),
             )),
+            Arc::new(import_asana::outbound::client::AsanaConnections::new(
+                Arc::clone(&connections),
+            )),
         )
+        .with_clickup(Arc::new(
+            import_clickup::outbound::client::ClickupConnections::new(Arc::clone(&connections)),
+        ))
+        .with_import_rollout(ai_tools::import_rollout(
+            side_effect_clients.feature_flags.clone(),
+        ))
         .with_notion_connections(Arc::new(
             import_notion::outbound::connected::ConnectedNotion::new(Arc::clone(&connections)),
         ))
-        .with_hubspot(
-            Arc::new(import_hubspot::outbound::client::HubspotApi::new(
-                Arc::clone(&connections),
-            )),
-            Arc::new(ai_tools::HubspotCrmWriter::new(
-                &crm_tool_context,
-                &pipeline_tool_context,
-                entity_creator,
-            )),
-        )
+        .with_hubspot(Arc::new(import_hubspot::outbound::client::HubspotApi::new(
+            Arc::clone(&connections),
+        )))
+        .with_attio(Arc::new(import_attio::outbound::client::AttioApi::new(
+            Arc::clone(&connections),
+        )))
+        .with_crm_writer(Arc::new(ai_tools::CrmRecordWriter::new(
+            &crm_tool_context,
+            &pipeline_tool_context,
+            entity_creator,
+        )))
         .with_admission(admission.clone())
         .with_notifier(import_notify)
         .with_job_shutdown(import_jobs.shutdown.clone(), import_jobs.tracker.clone()),
@@ -950,7 +968,11 @@ pub async fn build(
             )
             .collect(),
     ))
-    .with_removed_hook(integration_analytics.hook(IntegrationChange::Disconnected));
+    .with_removed_hook(integration_analytics.hook(IntegrationChange::Disconnected))
+    // A teammate's connections are its owner's to change.
+    .with_managed_accounts(Arc::new(super::teammate_owners::TeammateOwners(
+        team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
+    )));
     let callbacks_state =
         connectors::inbound::callbacks::CallbacksState::new(composed.sign_ins.clone())
             .with_connected_hook(integration_analytics.hook(IntegrationChange::Connected));
@@ -1024,9 +1046,11 @@ pub async fn build(
     })
 }
 
-/// The apps Macro imports from, and what each import reads: Linear, Jira and
-/// Notion through the app's REST API, Slack's channels and the agent-led
-/// imports (the web's connector-import catalog) through the app's MCP tools.
+/// The apps Macro imports from, and what each import reads: Linear, Jira,
+/// ClickUp, Asana and Notion through the app's REST API, Slack's channels and
+/// the agent-led imports (the web's connector-import catalog) through the
+/// app's MCP tools. Asana is a Pipedream connection, which offers both, so it
+/// stays importable as an agent-led import while its rollout flag is off.
 fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     use connectors::ConnectorId;
     use connectors::inbound::dto::{ImportSurface, Importable};
@@ -1035,12 +1059,13 @@ fn importable_apps() -> anyhow::Result<connectors::inbound::dto::Importable> {
     for (slug, surface) in [
         ("linear", ImportSurface::Api),
         ("jira", ImportSurface::Api),
+        ("clickup", ImportSurface::Api),
+        ("attio", ImportSurface::AccountApi),
+        ("asana", ImportSurface::Api),
         ("notion", ImportSurface::Api),
         ("slack", ImportSurface::Mcp),
         ("airtable_oauth", ImportSurface::Mcp),
-        ("asana", ImportSurface::Mcp),
         ("box", ImportSurface::Mcp),
-        ("clickup", ImportSurface::Mcp),
         ("close", ImportSurface::Mcp),
         ("confluence", ImportSurface::Mcp),
         ("dropbox", ImportSurface::Mcp),

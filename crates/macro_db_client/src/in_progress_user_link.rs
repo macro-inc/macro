@@ -452,8 +452,10 @@ pub async fn set_linked_google_grant(
     .execute(db)
     .await?;
 
+    // The error a read of a missing row gives, so the callback can tell an
+    // attempt released under it from a failure.
     if result.rows_affected() == 0 {
-        anyhow::bail!("in_progress_user_link not found for link_id={link_id}");
+        return Err(sqlx::Error::RowNotFound.into());
     }
 
     Ok(())

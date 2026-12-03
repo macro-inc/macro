@@ -15,7 +15,7 @@ use rig_core::providers::gemini::{
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{MAX_EVENT_BYTES, sanitize_gemini_4_error};
+use super::{MAX_EVENT_BYTES, sanitize_gemini_error};
 use crate::model::gemini_replay::{Capture, call_alias};
 
 #[cfg(test)]
@@ -35,6 +35,10 @@ pub(super) fn without_interim_usage(
                     if !bytes.is_empty() {
                         yield Ok(bytes);
                     }
+                    if filter.unreadable {
+                        yield Err(super::http_error(super::MeteringError::Stopped));
+                        return;
+                    }
                 }
                 Err(error) => {
                     let rest = filter.finish();
@@ -42,7 +46,7 @@ pub(super) fn without_interim_usage(
                         yield Ok(rest);
                     }
                     let error = if filter.capture.is_some() {
-                        sanitize_gemini_4_error(error)
+                        sanitize_gemini_error(error)
                     } else {
                         error
                     };
@@ -54,6 +58,9 @@ pub(super) fn without_interim_usage(
         let rest = filter.finish();
         if !rest.is_empty() {
             yield Ok(rest);
+        }
+        if filter.unreadable {
+            yield Err(super::http_error(super::MeteringError::Stopped));
         }
     })
 }
@@ -74,6 +81,9 @@ struct InterimUsageFilter {
     finished: bool,
     /// The last usage removed, replayed if the final chunk never comes.
     removed: Option<Value>,
+    /// A private stream sent an event Rig may not see. The stream ends with
+    /// a content-free error instead of a silently shortened reply.
+    unreadable: bool,
 }
 
 impl InterimUsageFilter {
@@ -98,6 +108,7 @@ impl InterimUsageFilter {
         if self.pending.len() > MAX_EVENT_BYTES {
             if let Some(capture) = self.capture.as_mut() {
                 capture.invalidate();
+                self.unreadable = true;
             }
             self.passthrough = true;
             // The final chunk now passes unread; replaying interim usage
@@ -117,11 +128,13 @@ impl InterimUsageFilter {
     /// event of its own, so rig still reports the prompt it sent.
     fn finish(&mut self) -> Bytes {
         let mut rest = self.pending.split();
-        if let Some(capture) = self.capture.as_mut()
-            && !rest.is_empty()
-        {
-            capture.invalidate();
-            rest.clear();
+        if let Some(capture) = self.capture.as_mut() {
+            if !rest.is_empty() {
+                capture.invalidate();
+                rest.clear();
+                self.unreadable = true;
+            }
+            capture.end();
         }
         if rest.is_empty()
             && !self.finished
@@ -171,6 +184,7 @@ impl InterimUsageFilter {
                     .all(|line| line.is_empty() || line == b"\r" || line.starts_with(b":"));
                 if !comment {
                     capture.invalidate();
+                    self.unreadable = true;
                 }
                 return Some(Bytes::new());
             }
@@ -178,13 +192,18 @@ impl InterimUsageFilter {
         };
         let private = self.capture.is_some();
         if let Some(capture) = self.capture.as_mut() {
-            if !supported_private_event(&value) {
+            // Rig cannot read it, so it would log the raw event.
+            if !readable_private_event(&value) {
                 capture.invalidate();
+                self.unreadable = true;
                 return Some(Bytes::new());
             }
-            if !capture.event(&value, event.len()) {
-                return Some(Bytes::new());
+            // Rig reads it, but replay cannot restore it: the response
+            // continues unsigned.
+            if !capturable_private_event(&value) {
+                capture.invalidate();
             }
+            capture.event(&value);
             redact_private_parts(&mut value);
         }
 
@@ -224,31 +243,36 @@ fn encode_event(original: &str, value: &Value) -> Bytes {
 }
 
 // Validate with Rig's own schema before passing bytes to its SSE reader,
-// which can log rejected JSON and unsupported parts.
-fn supported_private_event(value: &Value) -> bool {
-    if !value.is_object() || value.get("error").is_some_and(|error| !error.is_null()) {
-        return false;
-    }
+// which can log rejected JSON.
+fn readable_private_event(value: &Value) -> bool {
+    value.is_object()
+        && value.get("error").is_none_or(Value::is_null)
+        && StreamGenerateContentResponse::deserialize(value)
+            .is_ok_and(|response| response.candidates.len() <= 1)
+}
+
+/// Whether replay can record every part of the event: text, thought
+/// summaries, and function calls with object arguments.
+fn capturable_private_event(value: &Value) -> bool {
     StreamGenerateContentResponse::deserialize(value).is_ok_and(|response| {
-        response.candidates.len() <= 1
-            && response.candidates.into_iter().all(|candidate| {
-                candidate.content.is_none_or(|content| {
-                    content.parts.into_iter().all(|part| {
-                        part.thought != Some(true)
-                            && match &part.part {
-                                PartKind::Text(_) => true,
-                                PartKind::FunctionCall(call) => {
-                                    call.args.is_object()
-                                        && call.id.as_deref().is_some_and(|id| !id.is_empty())
-                                }
-                                _ => false,
-                            }
-                            && part.additional_params.as_ref().is_none_or(|value| {
-                                value.as_object().is_some_and(serde_json::Map::is_empty)
-                            })
+        response.candidates.into_iter().all(|candidate| {
+            candidate.content.is_none_or(|content| {
+                content.parts.into_iter().all(|part| {
+                    let kind = match &part.part {
+                        PartKind::Text(_) => true,
+                        PartKind::FunctionCall(call) => {
+                            part.thought != Some(true)
+                                && call.args.is_object()
+                                && call.id.as_deref().is_none_or(|id| !id.is_empty())
+                        }
+                        _ => false,
+                    };
+                    kind && part.additional_params.as_ref().is_none_or(|value| {
+                        value.as_object().is_some_and(serde_json::Map::is_empty)
                     })
                 })
             })
+        })
     })
 }
 
@@ -256,7 +280,7 @@ fn redact_private_parts(value: &mut Value) {
     if let Some(event) = value.as_object_mut() {
         event.retain(|name, value| match name.as_str() {
             "candidates" | "usageMetadata" => true,
-            "modelVersion" => matches!(value.as_str(), Some("gemini-4-neon" | "gemini-4-carbon")),
+            "modelVersion" => value.as_str().is_some_and(is_model_version),
             _ => false,
         });
     }
@@ -269,6 +293,11 @@ fn redact_private_parts(value: &mut Value) {
                 .pointer_mut("/content/parts")
                 .and_then(Value::as_array_mut)
             {
+                // Rig logs any other part whole, inline data included.
+                parts.retain(|part| {
+                    part.get("text").is_some_and(Value::is_string)
+                        || part.get("functionCall").is_some()
+                });
                 for part in parts.iter_mut().filter_map(Value::as_object_mut) {
                     part.remove("thoughtSignature");
                     if let Some(call) = part.get_mut("functionCall")
@@ -280,6 +309,17 @@ fn redact_private_parts(value: &mut Value) {
             }
         }
     }
+}
+
+/// A plain Gemini model version, which Rig may read. Anything else may carry
+/// provider detail.
+fn is_model_version(version: &str) -> bool {
+    version.strip_prefix("gemini-").is_some_and(|rest| {
+        !rest.is_empty()
+            && rest
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
+    })
 }
 
 fn parse_event(event: &[u8]) -> Option<(&str, Value)> {

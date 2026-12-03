@@ -1,15 +1,17 @@
-import CrmIcon from '@icon/system/regular/building-office.svg';
-import CalendarIcon from '@icon/system/regular/calendar.svg';
+import CrmIcon from '@icon/system/regular/buildings.svg';
+import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
+import BookingIcon from '@icon/system/regular/calendar-check.svg';
+import ChatIcon from '@icon/system/regular/chats-circle.svg';
 import EmailIcon from '@icon/system/regular/envelope.svg';
 import DocsIcon from '@icon/system/regular/file.svg';
 import DriveIcon from '@icon/system/regular/folder-simple.svg';
-import BookingIcon from '@icon/system/regular/link.svg';
+import GitHubIcon from '@icon/system/regular/git-pull-request.svg';
+import HomeIcon from '@icon/system/regular/house.svg';
 import TasksIcon from '@icon/system/regular/list-checks.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import CallsIcon from '@icon/system/regular/phone-call.svg';
 import AgentsIcon from '@icon/system/regular/sparkle.svg';
-import SheetsIcon from '@icon/wide-spreadsheet.svg';
-import ChatIcon from '@phosphor/chats-circle.svg';
+import SheetsIcon from '@icon/system/regular/table.svg';
 import { For } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import agentsScreen from '../../../assets/homepage/agents.webp';
@@ -42,14 +44,14 @@ import {
 } from './HomepageFeatureDetails';
 import { HomepageTestimonials } from './HomepageTestimonials';
 import { HomepageScreen } from './homepage/HomepageScreen';
-import { ProductCopy } from './ProductMention';
 import './homepage/homepage-sections.css';
 
 type Section = {
   id: string;
+  product: string;
+  icon: typeof HomeIcon;
   title: string;
   description: string;
-  caption: readonly string[];
   tutorial: TutorialVideoId;
   screen: string;
   alt: string;
@@ -59,17 +61,14 @@ type Section = {
   page?: { title: string; path: ProductPagePath | '/docs/product/home' };
 };
 
-// Above each graphic: one simple sentence that fills nearly two lines on desktop.
-// Below each graphic: 1-2 sentences showing how the Block connects to other Blocks.
 const SECTIONS: readonly Section[] = [
   {
     id: 'home',
-    title: 'One inbox for everything.',
+    product: 'Macro Home',
+    icon: HomeIcon,
+    title: 'Replace 27 tabs with one inbox.',
     description:
-      'Home pulls what needs your attention into one prioritized feed with keyboard triage, AI summaries, and instant workspace search.',
-    caption: [
-      'Catch up on Macro Mail, Macro Chat, Macro Tasks, Macro Docs, and Macro Agents in one list or jump straight into a Macro GitHub pull request.',
-    ],
+      'Home brings messages, tasks, and pull requests into one prioritized inbox. Use keyboard shortcuts to jump from an email in Macro Mail to a review in Macro GitHub.',
     tutorial: 'home',
     screen: inboxScreen,
     alt: 'Macro Home with a pull request open beside the list: its description, status and a review request',
@@ -81,13 +80,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'email',
+    product: 'Macro Mail',
+    icon: EmailIcon,
     title: 'Organized and prioritized email.',
     description:
-      'Mail brings your Google and Microsoft accounts into one inbox with Superhuman shortcuts, AI prioritization, autotagging, and team collaboration.',
-    caption: [
-      'Mail feeds into Macro CRM to keep records up to date.',
-      'And you can create Macro Tasks from any email in one click.',
-    ],
+      'Read and reply across all your Google and Microsoft accounts in one inbox. AI flags what needs your attention, and keyboard shortcuts let you fly through the rest.',
     tutorial: 'mail',
     screen: mailScreen,
     alt: 'An email open in Macro Mail, with a task just created from it',
@@ -99,13 +96,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'chat',
+    product: 'Macro Chat',
+    icon: ChatIcon,
     title: 'Chat for people and agents.',
     description:
-      'Chat puts your teammates and AI agents in the same channels and DMs with inline threads, Signal and Noise filtering, and workspace mentions.',
-    caption: [
-      'Unlike Slack, your chat isn’t isolated from your work.',
-      'Share a customer email from Macro Mail, talk it through, and create Macro Tasks right there.',
-    ],
+      'Your teammates and Macro Agents share the same channels and DMs. Mention an agent in a thread and it can work from the conversation you’ve already had.',
     tutorial: 'chat',
     screen: chatScreen,
     alt: 'The launch-team channel with a thread showing its first replies inline, and a task created from a message',
@@ -117,12 +112,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'tasks',
+    product: 'Macro Tasks',
+    icon: TasksIcon,
     title: 'Turn conversations into tasks.',
     description:
-      'Tasks gives your team fast boards, lists, priorities, and due dates without the manual overhead of keeping a separate issue tracker synced.',
-    caption: [
-      'Create tasks from Macro Chat or Macro Mail, link them inside Macro Docs, and hand them to Macro Agents while Macro GitHub keeps status synced.',
-    ],
+      'Macro automatically creates tasks from conversations in Macro Chat and links back to the thread. Assign one to a teammate or an agent and track it through the pull request.',
     tutorial: 'tasks',
     screen: tasksScreen,
     alt: 'Tasks as a board grouped by priority',
@@ -134,12 +128,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'docs',
+    product: 'Macro Docs',
+    icon: DocsIcon,
     title: 'High speed agentic documents.',
     description:
-      'Docs gives you collaborative plain markdown with full version history, real-time multiplayer cursors, and live editing alongside AI agents.',
-    caption: [
-      'Type @ to mention Macro Tasks, Macro Mail, and Macro Calls inline with bidirectional links and organize specs alongside Macro Spreadsheets in Macro Drive.',
-    ],
+      'Write in plain markdown and edit live with teammates and agents. You can @mention anything in your workspace so readers can open the original context right from the doc.',
     tutorial: 'docs',
     screen: docsScreen,
     alt: 'A requirements doc on the left mentioning a task, with the task open in a split on the right',
@@ -152,12 +145,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'calendar',
+    product: 'Macro Calendar',
+    icon: CalendarIcon,
     title: 'A really fast calendar with agents that do the scheduling.',
     description:
-      'Calendar unifies your Google and Microsoft schedules in one fast week view with instant keyboard navigation and built-in scheduling links.',
-    caption: [
-      'Ask Macro Agents to find a time and send invites or share Macro Booking Links that connect guest answers straight to Macro CRM and Macro Mail.',
-    ],
+      'Let Macro Agents schedule across Google and Microsoft calendars. Guest answers from Macro Booking Links flow into Macro CRM.',
     tutorial: 'calendar',
     screen: calendarScreen,
     alt: 'A week view in Macro Calendar with upcoming events in the sidebar',
@@ -169,12 +161,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'calls',
+    product: 'Macro Calls',
+    icon: CallsIcon,
     title: 'Calls feed into team memory.',
     description:
-      'Calls lets you start instant video meetings in any channel or invite external guests with a link—with recordings and transcripts included.',
-    caption: [
-      'Launch a huddle from Macro Chat and let Macro Agents turn the transcript into Macro Tasks, update Macro CRM, and attach notes to Macro Docs.',
-    ],
+      'Start a call from Macro Chat. Macro Agents turn the transcript into Macro Tasks, notes in Macro Docs, and updates in Macro CRM.',
     tutorial: 'calls',
     screen: callsScreen,
     alt: 'A list of recorded calls, each with a one-line summary',
@@ -186,12 +177,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'crm',
+    product: 'Macro CRM',
+    icon: CrmIcon,
     title: 'CRM that keeps itself up to date.',
     description:
-      'CRM automatically tracks your companies, contacts, owners, and deal stages so you never have to manually log updates in a separate tool.',
-    caption: [
-      'Every company record pulls live threads from Macro Mail, transcripts from Macro Calls, and answers from Macro Booking Links while Macro Agents update stages.',
-    ],
+      'See Macro Mail threads, Macro Calls transcripts, and Macro Booking Links responses on each company record. Macro Agents update deal stages.',
     tutorial: 'crm',
     screen: crmScreen,
     alt: 'Companies grouped into Lead, Demo, Customer and Churned, with owner and revenue',
@@ -203,12 +193,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'agents',
+    product: 'Macro Agents',
+    icon: AgentsIcon,
     title: 'Agents with omniscient context.',
     description:
-      'Agents work inside your workspace with shared team memory, live editing tools, and your choice of built-in models or external coding agents.',
-    caption: [
-      'Tag an agent in Macro Chat to draft Macro Mail replies, edit Macro Docs, update Macro CRM, or ship fixes through Macro Tasks and Macro GitHub.',
-    ],
+      'Your agents share your team’s memory across conversations and docs. Bring your own coding agent or tag one in Macro Chat to pick up a task with the context it needs.',
     tutorial: 'agents',
     screen: agentsScreen,
     alt: 'A channel where a teammate mentions Cursor and the agent replies with the change it made',
@@ -220,12 +209,11 @@ const SECTIONS: readonly Section[] = [
   },
   {
     id: 'coding',
+    product: 'Macro GitHub',
+    icon: GitHubIcon,
     title: 'From bug report to merged PR.',
     description:
-      'Review diffs, read review comments, and merge pull requests right inside Macro so engineering work stays beside the thread that started it.',
-    caption: [
-      'Link pull requests to Macro Tasks, discuss fixes in Macro Chat, and let Macro Agents open branches while Macro GitHub comments land in your inbox.',
-    ],
+      'Open a Macro GitHub pull request beside the conversation that started it. Read the diff, discuss the fix in Macro Chat, and merge it right from the channel.',
     tutorial: 'github',
     screen: pullRequestScreen,
     alt: 'An engineering channel with a pull request open in a split: description, review comments and a Merge button',
@@ -252,14 +240,6 @@ const MODULES = [
   { label: 'Sheets', href: '/spreadsheets', icon: SheetsIcon },
 ];
 
-function SectionCaption(props: { sentences: readonly string[] }) {
-  return (
-    <p class="homepage-section-caption">
-      <ProductCopy text={props.sentences.join(' ')} />
-    </p>
-  );
-}
-
 /** Everything below the homepage introduction: one section per product. */
 export function HomepageSections() {
   return (
@@ -273,6 +253,8 @@ export function HomepageSections() {
             description={section.description}
           >
             <HomepageScreen
+              product={section.product}
+              icon={section.icon}
               tutorial={section.tutorial}
               src={section.screen}
               alt={section.alt}
@@ -280,7 +262,6 @@ export function HomepageSections() {
               fit={section.fit}
               page={section.page}
             />
-            <SectionCaption sentences={section.caption} />
           </FeaturePageSection>
         )}
       </For>
@@ -288,7 +269,7 @@ export function HomepageSections() {
         id="pricing"
         aura="home"
         title="One plan for all your work."
-        description="Start free with every module included and upgrade anytime for higher AI usage and workspace storage."
+        description="Start free. Get every module for $40 a seat, including $20 of AI."
         more={<HomepageFeatureDetails title="pricing" path="/pricing" />}
       >
         <ul class="homepage-modules" aria-label="Included modules">
@@ -303,11 +284,6 @@ export function HomepageSections() {
             )}
           </For>
         </ul>
-        <SectionCaption
-          sentences={[
-            'Replace Slack, Linear, Notion, HubSpot, and Superhuman with Macro Mail, Macro Chat, Macro Docs, Macro Tasks, and Macro CRM under one subscription.',
-          ]}
-        />
       </FeaturePageSection>
       <HomepageTestimonials />
       <HomepageBlog />

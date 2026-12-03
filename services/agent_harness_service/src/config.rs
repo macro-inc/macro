@@ -42,6 +42,25 @@ macro_env_var::env_vars!(
     pub struct LivekitApiKey;
     /// LiveKit project secret; never leaves the speech gateway.
     pub struct LivekitApiSecret;
+    /// CapSolver account key `/brain/captcha` solves with; never leaves the
+    /// gateway. Required and non-blank: agent teammates can always solve.
+    pub struct CapsolverApiKey;
+    /// Fireworks key `/brain/fireworks` forwards agent teammates' Kimi K3
+    /// calls with (Doppler `shared_ai`); never leaves the gateway. Required
+    /// and non-blank: the CAPTCHA run's model.
+    pub struct FireworkApiKey;
+    /// Macro's OpenAI key, which `/brain/openai` forwards agent teammates'
+    /// Responses calls with (the same key `crates/agent` runs OpenAI
+    /// models on); never leaves the gateway.
+    pub struct OpenaiApiKey;
+    /// Macro's shared Gemini key, which `/brain/google` forwards agent
+    /// teammates' Gemini 4 Hydrogen calls with (the same key `crates/agent`
+    /// runs Gemini on); never leaves the gateway.
+    pub struct GoogleGenerativeAiApiKey;
+    /// KMS key (alias or ARN) that encrypts the sign-ins of the residential
+    /// proxies agent teammates' browsers exit through. Its key policy only
+    /// allows the `agent-browser-proxy` encryption context.
+    pub struct AgentBrowserProxyKmsKeyId;
 );
 
 macro_env_var::maybe_env_vars!(
@@ -56,14 +75,6 @@ macro_env_var::maybe_env_vars!(
     pub struct CodexOauthKmsKeyId;
     /// Rollout gate for sessions owned by a bot.
     pub struct EnableNonUserOwners;
-    /// CapSolver account key `/brain/captcha` solves with. Unset or empty:
-    /// CAPTCHA solving is off and every solve answers `notConfigured`.
-    pub struct CapsolverApiKey;
-    /// Fireworks key `/brain/fireworks` forwards agent teammates' Kimi K3
-    /// calls with (Doppler `shared_ai`); never leaves the gateway. Unset or
-    /// empty: every call is a 503 `not_configured` and every solver run
-    /// `notConfigured`.
-    pub struct FireworkApiKey;
     /// Dedicated Developer API credential for the Gemini 4 catalog.
     pub struct GoogleGeminiFrontierApiKey;
 );
@@ -164,15 +175,6 @@ pub struct Config {
     /// Dev only: comma-separated Macro user ids that get computers without the
     /// PostHog flag. Refused in production.
     pub computers_rollout_allowlist: Option<String>,
-    /// Days a Macro computer whose billing ended keeps its disk before it is
-    /// destroyed; the timers the fleet operator fires use it. The same value
-    /// authentication_service reads.
-    #[macro_config_default(14)]
-    pub computer_retention_days: u32,
-    /// Days a Macro computer keeps running on a past-due subscription before
-    /// it is turned off.
-    #[macro_config_default(7)]
-    pub computer_past_due_grace_days: u32,
     /// Dedicated OAuth encryption key; absent deployments keep Codex unavailable.
     pub codex_oauth_kms_key_id: CodexOauthKmsKeyId,
     /// Comma-separated Kafka bootstrap servers.
@@ -183,6 +185,9 @@ pub struct Config {
     pub redis_uri: RedisUri,
     /// KMS key for the public MCP OAuth broker's authorization codes.
     pub mcp_oauth_kms_key_id: McpOauthKmsKeyId,
+    /// KMS key for agent browser proxy sign-ins (see
+    /// [`AgentBrowserProxyKmsKeyId`]).
+    pub agent_browser_proxy_kms_key_id: AgentBrowserProxyKmsKeyId,
     /// Base URL of the Daytona REST API.
     #[macro_config_default(String::from("https://app.daytona.io/api"))]
     pub daytona_api_url: String,
@@ -207,9 +212,13 @@ pub struct Config {
     pub livekit_api_key: LivekitApiKey,
     /// LiveKit project secret for agent call speech.
     pub livekit_api_secret: LivekitApiSecret,
-    /// Fireworks key for agent teammates' CAPTCHA model calls; optional.
+    /// Fireworks key for agent teammates' CAPTCHA model calls.
     pub firework_api_key: FireworkApiKey,
-    /// CapSolver key for agent teammates' CAPTCHA solves; optional.
+    /// OpenAI key for agent teammates' brains on OpenAI models.
+    pub openai_api_key: OpenaiApiKey,
+    /// Shared Gemini key for agent teammates' brains on Gemini 4 Hydrogen.
+    pub google_generative_ai_api_key: GoogleGenerativeAiApiKey,
+    /// CapSolver key for agent teammates' CAPTCHA solves.
     pub capsolver_api_key: CapsolverApiKey,
     /// Opt-in for the Gemini 4 catalog, pending replay and billing readiness.
     #[macro_config_default(false)]
@@ -492,6 +501,24 @@ impl FirecrackerFleetSettings {
 }
 
 impl Config {
+    /// Agent teammates' CAPTCHA solving needs both keys. The env var check
+    /// only asks that they are present; a blank one fails startup and the
+    /// Doppler check here, so solving can never be off.
+    pub fn validate_captcha_keys(&self) -> macro_config::MacroConfigResult<()> {
+        let keys = [
+            ("CAPSOLVER_API_KEY", self.capsolver_api_key.as_ref()),
+            ("FIREWORK_API_KEY", self.firework_api_key.as_ref()),
+        ];
+        for (name, key) in keys {
+            if key.trim().is_empty() {
+                return Err(macro_config::MacroConfigError::Deserialize(format!(
+                    "{name} is blank; agent teammates' CAPTCHA solving needs it"
+                )));
+            }
+        }
+        Ok(())
+    }
+
     /// Docker fleets are local infrastructure, never a deployed fallback.
     pub fn validate_fleet_selection(&self) -> macro_config::MacroConfigResult<()> {
         if matches!(self.computers_fleet, Some(ComputerFleetKind::Docker))
@@ -511,17 +538,6 @@ impl Config {
         hosted_runtimes::outbound::rollout_allowlist::configured(
             self.computers_rollout_allowlist.as_deref(),
             self.environment,
-        )
-        .map_err(|error| macro_config::MacroConfigError::Deserialize(error.to_string()))
-    }
-
-    /// Macro computers' retention and past-due grace.
-    pub fn computer_billing_policy(
-        &self,
-    ) -> macro_config::MacroConfigResult<hosted_runtimes::domain::lifecycle::BillingPolicy> {
-        hosted_runtimes::domain::lifecycle::BillingPolicy::from_days(
-            self.computer_retention_days,
-            self.computer_past_due_grace_days,
         )
         .map_err(|error| macro_config::MacroConfigError::Deserialize(error.to_string()))
     }

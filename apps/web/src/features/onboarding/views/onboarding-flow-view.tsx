@@ -7,6 +7,7 @@ import {
   onCleanup,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import { BypassButton } from '../components/bypass-button';
 import {
@@ -17,7 +18,7 @@ import { OnboardingShell } from '../components/onboarding-shell';
 import { StepFallback } from '../components/step-fallback';
 import { OnboardingTrustDetails } from '../components/trust-details';
 import { useOnboardingContext } from '../context/onboarding-context';
-import type { CheckoutReturn } from '../core/checkout';
+import type { CheckoutHandoff, CheckoutReturn } from '../core/checkout';
 import { canBypassOnboarding } from '../core/staff';
 import {
   isStoryStep,
@@ -25,6 +26,7 @@ import {
   previousOnboardingStep,
   type StepOutcome,
 } from '../core/steps';
+import { joinedTeamName, type Welcome } from '../core/team';
 import { createFlowFinish } from '../primitives/flow-finish';
 import { createOnboardingFlow } from '../primitives/onboarding-flow';
 import { EmailStep } from './email-step';
@@ -48,8 +50,8 @@ export function OnboardingFlowView(props: {
    * app would go; the host shows something first. Defaults to `onNavigate`.
    */
   onFinished?: (target: string) => void;
-  /** Leaves the app for hosted checkout. */
-  onRedirect: (url: string) => void;
+  /** Hands hosted checkout to the browser and says whether the page stays. */
+  onRedirect: (url: string) => CheckoutHandoff;
   onSignedOut: () => void;
   /** Shown instead of the trial to an account holding an invite promotion. */
   renderInviteOffer: InviteOfferSlot;
@@ -137,6 +139,28 @@ export function OnboardingFlowView(props: {
     const teams = teamDirectory.teams();
     return target === 'team' && teams.t === 'ready' && teams.value.length > 0;
   };
+  // Someone who already joined a team is welcomed to it instead of being asked
+  // to create a workspace. The welcome waits for the team list so it never
+  // flashes the creation copy first. When the list can't be read (offline, or
+  // the read failed) it welcomes them to Macro, promising neither, rather
+  // than holding up setup.
+  const welcome = (): Welcome => {
+    const teams = teamDirectory.teams();
+    if (teams.t === 'error') return { t: 'unknown' };
+    const viewer = context.viewer();
+    if (teams.t !== 'ready' || viewer.t !== 'signed-in')
+      return { t: 'workspace' };
+    const name = joinedTeamName(teams.value, viewer.viewer.id);
+    return name ? { t: 'team', name } : { t: 'workspace' };
+  };
+  const welcomeAwaitsTeams = () =>
+    storyStep() === 'welcome' && teamDirectory.teams().t === 'loading';
+  const onSomeoneElsesTeam = (viewerId: string) => {
+    const teams = teamDirectory.teams();
+    return (
+      teams.t === 'ready' && joinedTeamName(teams.value, viewerId) !== undefined
+    );
+  };
   const licensed = () => {
     const viewer = context.viewer();
     return viewer.t === 'signed-in' && viewer.viewer.licensed;
@@ -168,16 +192,38 @@ export function OnboardingFlowView(props: {
     if (skipsTeam)
       context.track('onboarding_v4_team', { action: 'already_on_team' });
     const viewer = context.viewer();
-    if (
-      (step() === 'team' || skipsTeam) &&
-      viewer.t === 'signed-in' &&
-      viewer.viewer.licensed
-    ) {
-      choosePlan(() => finish.finishPremium());
-      return;
+    if ((step() === 'team' || skipsTeam) && viewer.t === 'signed-in') {
+      if (viewer.viewer.licensed) {
+        choosePlan(() => finish.finishPremium());
+        return;
+      }
+      // Only a team's owner buys a plan, for the whole team: a member of
+      // someone else's free team starts on Free, with no plan to choose.
+      if (onSomeoneElsesTeam(viewer.viewer.id)) {
+        choosePlan(() => finish.finishFree());
+        return;
+      }
     }
     goTo(skipsTeam ? 'plan' : next);
   };
+  // A resumed plan step (a saved step, or a `?step=plan` link) never passes
+  // through advance(), so a member of someone else's team finishes on Free
+  // here too, once the team list says so; the plan offer waits for it.
+  const planAwaitsTeams = () =>
+    step() === 'plan' && !licensed() && teamDirectory.teams().t === 'loading';
+  const memberOnPlanStep = () => {
+    const viewer = context.viewer();
+    return (
+      step() === 'plan' &&
+      viewer.t === 'signed-in' &&
+      !viewer.viewer.licensed &&
+      onSomeoneElsesTeam(viewer.viewer.id)
+    );
+  };
+  createEffect(() => {
+    if (!memberOnPlanStep()) return;
+    untrack(() => choosePlan(() => finish.finishFree()));
+  });
   const viewerEmail = () => {
     const viewer = context.viewer();
     return viewer.t === 'signed-in' ? viewer.viewer.email : undefined;
@@ -188,7 +234,9 @@ export function OnboardingFlowView(props: {
       step() === 'plan' &&
       props.checkoutReturn?.t !== 'success' &&
       viewer.t === 'signed-in' &&
-      !viewer.viewer.licensed
+      !viewer.viewer.licensed &&
+      !planAwaitsTeams() &&
+      !memberOnPlanStep()
     );
   };
   const back = () => {
@@ -244,10 +292,18 @@ export function OnboardingFlowView(props: {
     >
       <div ref={content} class="flex flex-col gap-8">
         <Switch fallback={<StepFallback />}>
+          <Match
+            when={
+              welcomeAwaitsTeams() || planAwaitsTeams() || memberOnPlanStep()
+            }
+          >
+            <StepFallback />
+          </Match>
           <Match when={storyStep()}>
             {(story) => (
               <StoryStageView
                 step={story()}
+                welcome={welcome()}
                 onNext={() => advance()}
                 onWorkspaceContinue={(color) => {
                   const viewer = context.viewer();

@@ -44,7 +44,7 @@ for the task's property/reference union.
 | CRM mention vocabulary | `packages/lexical-core/utils/mentions.ts`, the editor mention plugin, and `crates/messages/src/domain/mentions.rs` already recognize `crm_company` and `crm_contact`. The reference lookup passes unknown type strings through, so a blanket claim that the backend cannot accept CRM targets is inaccurate. |
 | Document mention recording | In `MentionsMenu/utils/mentionHandlers.ts`, CRM contacts return after inserting a chip without calling `trackMention`; company selection falls through to tracking the target as `document`. These are concrete gaps in this insertion path. The backend document-creation tracker can separately extract canonical CRM types, so audit creation, editing, paste, and removal instead of assuming every path fails identically. |
 | Soup architecture | `crates/item_filters/src/ast.rs` has property filters but no cross-entity incoming-reference/CRM-association selector. Soup fans out to other domain services; its SQL is not the only candidate source. Property-based pruning can skip sources that have references but no matching property rows. |
-| Transport and cache | Additions must reach REST `ApiEntityFilterAst`, `graphql_soup_filter_input`, the shared frontend GraphQL AST compiler, grouped queries, cursors, and generated schemas. `useSoupAstItemsQuery` can choose either transport. |
+| Transport and cache | Additions must reach REST `ApiEntityFilterAst`, `graphql_soup_filter_input`, the frontend GraphQL filter compilers, grouped queries, cursors, and generated schemas. `useSoupItemsQuery` reads only GraphQL Soup. |
 
 Frontend paths in this table are relative to `apps/web/src`.
 
@@ -144,7 +144,8 @@ path cannot express it, use an explicit server-backed scoped path or implement
 the missing scope support, with complete pagination rather than searching only
 one loaded page.
 
-Extend `lib/queries/soup/graphql/ast.ts` and transport tests. Regenerate REST
+Extend the GraphQL filter compilers (`lib/queries/soup/graphql/filter-ast.ts`
+and the filter store's and facets' `compile-graphql.ts`) and their tests. Regenerate REST
 models as needed, export the GraphQL SDL with the documented command, then run
 `bun gen-graphql` in `apps/web`. Preserve normalized entity identities; query
 membership is not a new global entity fact. Verify refresh after property and

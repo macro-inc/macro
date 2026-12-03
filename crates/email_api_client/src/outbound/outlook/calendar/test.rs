@@ -922,6 +922,54 @@ async fn retrying_an_acknowledged_creation_adopts_the_assigned_id_without_reinvi
 }
 
 #[tokio::test]
+async fn a_teams_meeting_created_without_a_description_sends_an_empty_html_body() {
+    let (server, api) = setup().await;
+    let target = target();
+    Mock::given(method("GET"))
+        .and(path("/v1.0/me/calendars/calendar"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(default_calendar("calendar")))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/v1.0/me/calendars/calendar/events"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(event("created")))
+        .expect(1)
+        .mount(&server)
+        .await;
+    serve_event(&server, "created").await;
+    let draft = CalendarEventDraft {
+        idempotency_key: None,
+        title: "Standup".into(),
+        description: None,
+        location: None,
+        time: normalize::event_time(&event("e")).unwrap(),
+        attendees: vec![],
+        recurrence_lines: vec![],
+        visibility: None,
+        transparency: None,
+        reminders: None,
+        conference: Some(ConferenceChange::MicrosoftTeams),
+        out_of_office: None,
+        guest_policy: None,
+    };
+
+    api.create_event("token", &target, &draft).await.unwrap();
+
+    let requests = server.received_requests().await.unwrap();
+    let post = requests
+        .iter()
+        .find(|r| r.method.as_str() == "POST")
+        .unwrap();
+    let body: Value = serde_json::from_slice(&post.body).unwrap();
+    assert_eq!(body["isOnlineMeeting"], true);
+    assert_eq!(
+        body["body"],
+        json!({"contentType":"html","content":""}),
+        "given no body, Exchange writes the Teams block as converted text without its markers"
+    );
+}
+
+#[tokio::test]
 async fn cancelling_an_unacknowledged_booking_resolves_its_provider_assigned_id() {
     let (server, api) = setup().await;
     let target = target();

@@ -1,7 +1,6 @@
 import {
-  compileToAst,
   defineQueryFilters,
-  queryStateFrom,
+  soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { DebugSuspense } from '@channel/DebugSuspense';
@@ -10,9 +9,9 @@ import { ChatProviderIcon } from '@entity/components/ChatProviderIcon';
 import ChevronRightIcon from '@icon/system/regular/caret-right.svg';
 import {
   QUICK_ACCESS_FEED_OPTIONS,
-  type SoupAstItemsQueryArgs,
-  useSoupAstItemsQuery,
+  useSoupItemsQuery,
 } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { ErrorBoundary, For, Show } from 'solid-js';
 
@@ -51,17 +50,15 @@ const SESSION_ROW_ARROW_CLASSES =
 const DEFAULT_LIMIT = 3;
 
 /** Chats only, most recently updated first. */
-export const RECENT_CHATS_ARGS: SoupAstItemsQueryArgs = {
-  params: { sort_method: 'updated_at', limit: 10 },
-  body: compileToAst(
-    queryStateFrom(defineQueryFilters({}, { skipTargets: ['cf'] }))
-  ),
-};
+export const RECENT_CHATS_INPUT: SoupInitialInput = soupInputFromQuery(
+  defineQueryFilters({}, { skipTargets: ['cf'] }),
+  { limit: 10, sort: { method: 'UPDATED_AT' } }
+).initial;
 
 /** The user's most recently updated AI chats, newest first. */
 export function useRecentChatSessions(limit = DEFAULT_LIMIT) {
-  const query = useSoupAstItemsQuery(
-    () => RECENT_CHATS_ARGS,
+  const query = useSoupItemsQuery(
+    () => RECENT_CHATS_INPUT,
     () => QUICK_ACCESS_FEED_OPTIONS
   );
   return () =>

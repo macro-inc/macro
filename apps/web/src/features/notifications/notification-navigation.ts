@@ -23,6 +23,7 @@ import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import { itemToBlockName, resolveBlockAlias } from '@core/constant/allBlocks';
 import {
+  enableAgentTeammates,
   enablePasswords,
   enableWhatsappLinked,
   isFeatureEnabled,
@@ -42,6 +43,7 @@ import { match, P } from 'ts-pattern';
 import { shareEntity } from '../access-requests/core/types';
 import { externalChatContent } from '../external-view/hosted-content';
 import { projectRouteId } from '../projects/core/route';
+import { projectHostedContent } from '../projects/project-content';
 import { routineContent } from '../routines/routine-navigation';
 import {
   getDocumentCommentLocation,
@@ -254,12 +256,9 @@ function openPingLink(
     }
 
     if (notification.entity_type === 'initiative') {
-      openSplitIfNotOpen(
-        lm,
-        'component',
-        projectRouteId({ id, section: 'overview' }),
-        options
-      );
+      // The project's Tasks-hosted identity, so the router hands it to a
+      // split already showing the project; the legacy route id matches none.
+      openContent(lm, projectHostedContent(id, 'overview'), options);
       return;
     }
 
@@ -733,14 +732,13 @@ function getSupportedHandler(
         )
           return null;
         return async (lm: SplitManager, newSplit = false) => {
-          openSplitIfNotOpen(
+          openContent(
             lm,
-            'component',
-            projectRouteId({
-              id: notification.entity_id,
-              section: 'overview',
-              discussionId: meta.content.messageId,
-            }),
+            projectHostedContent(
+              notification.entity_id,
+              'overview',
+              meta.content.messageId
+            ),
             { newSplit, sourceHandle, onApplied }
           );
         };
@@ -935,6 +933,13 @@ function getSupportedHandler(
         if (agent) {
           const ready = meta.content.outcome.kind === 'ready';
           return async (lm: SplitManager, newSplit = false) => {
+            // With agent teammates off, the agent's DM status and its row in
+            // Members are hidden: open the computer like any other.
+            if (!isFeatureEnabled(enableAgentTeammates)) {
+              requestComputerSetup(computerId);
+              openRuntimesSettings(lm, { newSplit, sourceHandle, onApplied });
+              return;
+            }
             if (!ready) {
               openTeamMembersSettings(lm, {
                 newSplit,
@@ -982,24 +987,6 @@ export function openRuntimesSettings(
       id: 'settings',
       entryMetadata: {
         route: paneRoute({ id: 'settings', params: { tab: 'harness' } }),
-      },
-    },
-    options
-  );
-}
-
-/** Settings → Billing, where a declined card is updated. */
-export function openBillingSettings(
-  layoutManager: SplitManager,
-  options: OpenOptions
-) {
-  openContent(
-    layoutManager,
-    {
-      type: 'component',
-      id: 'settings',
-      entryMetadata: {
-        route: paneRoute({ id: 'settings', params: { tab: 'billing' } }),
       },
     },
     options

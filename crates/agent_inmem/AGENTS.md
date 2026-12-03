@@ -34,8 +34,13 @@ milliseconds instead of waiting on container provisioning.
   `DROPPED_TOOL_CALL`; calls still open when the turn ends close `failed` then.
 - `src/domain/session.rs` / `src/domain/replay.rs`: in-process session state
   and log replay on reconnect.
-- `src/domain/admission.rs` + `src/outbound/approval_gate.rs`: usage/plan
-  admission and tool-approval gating for in-memory sessions. Turns admit and
+- `src/domain/admission.rs` + `src/outbound/approval_gate.rs`: turn funding
+  and tool-approval gating for in-memory sessions. Every turn is funded by
+  `agent_api_keys::domain::SessionFunding::fund_turn` (`fund_turn` here): the
+  agent's own key, or Macro usage admitted against the owner's allowance; a
+  `TurnRequest` carries the `TurnFunding` it returns, and its summaries
+  (`agent/compaction.rs`) run on the same funding, on the session's model
+  when that is the agent's key. Turns admit and
   meter as the session's feature (`AgentState::feature`, from
   `SessionFacts::billing` via `session_feature`): `AgentSession`, or
   `NonBillableAgentSession` when the opener set `SessionBilling::NonBillable`.
@@ -52,7 +57,7 @@ milliseconds instead of waiting on container provisioning.
   a custom server's name can mangle to (`macro_internal_`), and
   `dialable_servers` dials each name once, as its first (the harness's own)
   entry.
-- `src/domain/model_access.rs` (`SessionModels`) and `AgentState::turn_agent_key`:
+- `src/domain/model_access.rs` (`SessionModels`) and `AgentState::turn_funding`:
   an agent with its own usable API key (`agent_api_keys`) runs every turn on
   it without admission, and its session offers only that provider's models.
 
@@ -134,10 +139,13 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   whenever Jev is unavailable). Capability lookups go through
   `models::resolve`.
 - Gemini 4 Neon and Carbon appear in the paid catalog only when the
-  runtime has a dedicated client. The runtime requires complete private
-  same-model replay metadata for each prior assistant turn and rejects
-  compacted or incompatible histories. It skips compaction while either
-  model is selected.
+  runtime has a dedicated client.
+- Every Gemini turn, Auto's included, replays the session's private
+  signature state (`domain/gemini_replay.rs`, stored by
+  `outbound/gemini_replay.rs` for 7 days and at most
+  `MAX_GEMINI_SESSION_REPLAY_BYTES` per session). Turns without valid state
+  (older, expired, compacted, another model's, or opened by the opener's line)
+  replay unsigned; nothing refuses a turn for replay.
 - Owners with the `auto-skills` flag route each turn's request to their skills
   (`skills::domain::selection`, Jev, 1 s). Loaded skills are appended to the
   user message that loaded them in the model's copy only, and remembered per
@@ -155,8 +163,12 @@ MCP catalog lacks any `mcp__macro_internal__` code tool fails
   prompt: it sits before the history, so changing it misses the cache for the
   whole conversation. A turn's SDK documentation rides on the request that
   received it (`domain::turn_docs`, remembered per session in memory like
-  skills, at most `DOCS_PER_SESSION_BYTES` per session) so the history before
-  it stays cached; measure with `measure_prompt_cache_turns`.
+  skills) so the history before it stays cached. Never edit or drop an earlier
+  request's documentation: that changes the prompt ahead of the rest of the
+  history and the whole conversation is written to the cache again. A request
+  carries only the catalog and entity sections no earlier request holds; a
+  summary is what forgets them. Measure with `measure_prompt_cache_turns`
+  (Anthropic) and `measure_openai_prompt_cache_turns` (gpt-6.2-sol).
 - Replay tool calls using `_meta.macro.toolName`; ACP titles may be human-readable
   MCP labels, so only use the title for older frames without tool-name metadata.
   An MCP tool's `mcp__<server>__<tool>` name rebuilds as the `McpToolCall` the

@@ -1,24 +1,32 @@
-import {
-  makeGraphqlGroupedSoupInput,
-  makeGraphqlSoupInput,
-} from '@queries/soup/graphql/ast';
-import type { SoupApiItem } from '@service-storage/generated/schemas/soupApiItem';
+import type { EntityData } from '@entity';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  compileToAst,
+  compileGraphqlFilters,
+  compileGraphqlFilterTrees,
   defineQueryFilters,
+  groupedSoupInputFromTrees,
+  type QueryState,
   queryStateFrom,
-} from '../filters/filter-store/compile';
+  soupInputFromTrees,
+} from '../filters/filter-store';
 import { createQueryStore } from '../filters/filter-store/query-store';
 import {
   applyDocumentTabScope,
-  withDocumentTabItemScope,
+  withDocumentTabEntityScope,
 } from './document-tab-scope';
 
 const ME = 'macro|me@example.com';
 const OTHER = 'macro|other@example.com';
 const NIL = '00000000-0000-0000-0000-000000000000';
-const params = { limit: 100, sort_method: 'updated_at' as const };
+const options = { limit: 100, sort: { method: 'UPDATED_AT' as const } };
+
+const owner = (id: string) => ({ literal: { owner: id } });
+const notOwner = (id: string) => ({ not: owner(id) });
+const both = (left: unknown, right: unknown) => ({ and: { left, right } });
+const either = (left: unknown, right: unknown) => ({ or: { left, right } });
+
+const documentFilter = (state: QueryState) =>
+  compileGraphqlFilters(state).documentFilter;
 
 function sharedStore() {
   return createQueryStore({
@@ -26,46 +34,51 @@ function sharedStore() {
   });
 }
 
-function sharedBody(store: ReturnType<typeof sharedStore>) {
-  return compileToAst(applyDocumentTabScope(store.state, 'shared', ME));
+function sharedState(store: ReturnType<typeof sharedStore>) {
+  return applyDocumentTabScope(store.state, 'shared', ME);
 }
 
 describe('Shared Files cache admission scope', () => {
   const document = (ownerId: string) =>
-    ({ tag: 'document', data: { ownerId } }) as SoupApiItem;
+    ({ type: 'document', id: 'doc', name: 'Doc', ownerId }) as EntityData;
 
   it('keeps cached query scope fixed after tab or viewer changes', () => {
     let tab = 'shared';
     let viewer = ME;
-    const shared = withDocumentTabItemScope(tab, viewer, () => true);
+    const shared = withDocumentTabEntityScope(tab, viewer, () => true);
     tab = 'owned';
     viewer = OTHER;
     expect(shared(document(ME))).toBe(false);
     expect(shared(document(OTHER))).toBe(true);
     expect(
-      withDocumentTabItemScope(tab, viewer, () => true)(document(ME))
+      withDocumentTabEntityScope(tab, viewer, () => true)(document(ME))
     ).toBe(true);
   });
 
   it('does not replace the downstream membership filter or filter non-document ownership', () => {
     const downstream = vi.fn(() => false);
-    const filter = withDocumentTabItemScope('shared', ME, downstream);
+    const filter = withDocumentTabEntityScope('shared', ME, downstream);
     const otherDocument = document(OTHER);
     expect(filter(otherDocument)).toBe(false);
     expect(downstream).toHaveBeenCalledWith(otherDocument);
     downstream.mockReturnValue(true);
-    const project = { tag: 'project', data: { ownerId: ME } } as SoupApiItem;
+    const project = {
+      type: 'project',
+      id: 'folder',
+      name: 'Folder',
+      ownerId: ME,
+    } as EntityData;
     expect(filter(project)).toBe(true);
     expect(downstream).toHaveBeenCalledWith(project);
     expect(
-      withDocumentTabItemScope('shared', undefined, downstream)(project)
+      withDocumentTabEntityScope('shared', undefined, downstream)(project)
     ).toBe(true);
   });
 
   it('leaves admission for other tabs and non-Files queries unchanged', () => {
     const downstream = vi.fn(() => true);
     for (const tab of ['owned', 'attachments', 'folders', 'all', undefined]) {
-      expect(withDocumentTabItemScope(tab, undefined, downstream)).toBe(
+      expect(withDocumentTabEntityScope(tab, undefined, downstream)).toBe(
         downstream
       );
     }
@@ -73,46 +86,32 @@ describe('Shared Files cache admission scope', () => {
 });
 
 describe('Shared Files request scope', () => {
-  it('ANDs Created by me with non-ownership in REST and flat/grouped GraphQL requests', () => {
+  it('ANDs Created by me with non-ownership in flat and grouped requests', () => {
     const store = sharedStore();
     store.set({ include: { documentOwnerId: [ME] } });
-    const body = sharedBody(store);
-    expect(body.df).toEqual({
-      '&': [{ l: { o: ME } }, { '!': { l: { o: ME } } }],
-    });
-    const expected = {
-      and: {
-        left: { literal: { owner: ME } },
-        right: { not: { literal: { owner: ME } } },
-      },
-    };
+    const trees = compileGraphqlFilterTrees(sharedState(store));
+    const expected = both(owner(ME), notOwner(ME));
     expect(
-      makeGraphqlSoupInput({ params, body }).initial?.filters?.documentFilter
+      soupInputFromTrees(trees, options).initial.filters?.documentFilter
     ).toEqual(expected);
     expect(
-      makeGraphqlGroupedSoupInput({
-        params,
-        body,
-        groupBy: { type: 'entity_type' },
-      }).initial?.filters?.documentFilter
+      groupedSoupInputFromTrees(trees, { type: 'entity_type' }, options).filters
+        ?.documentFilter
     ).toEqual(expected);
   });
 
   it('keeps the exclusion with a mixed creator selection and restores it after clearing', () => {
     const store = sharedStore();
     store.set({ include: { documentOwnerId: [ME, OTHER] } });
-    expect(sharedBody(store).df).toEqual({
-      '&': [
-        { '|': [{ l: { o: ME } }, { l: { o: OTHER } }] },
-        { '!': { l: { o: ME } } },
-      ],
-    });
+    expect(documentFilter(sharedState(store))).toEqual(
+      both(either(owner(ME), owner(OTHER)), notOwner(ME))
+    );
     store.set({ include: { documentOwnerId: undefined } });
-    expect(sharedBody(store).df).toEqual({ '!': { l: { o: ME } } });
+    expect(documentFilter(sharedState(store))).toEqual(notOwner(ME));
     store.set({ include: { documentOwnerId: [OTHER] } });
-    expect(sharedBody(store).df).toEqual({
-      '&': [{ l: { o: OTHER } }, { '!': { l: { o: ME } } }],
-    });
+    expect(documentFilter(sharedState(store))).toEqual(
+      both(owner(OTHER), notOwner(ME))
+    );
   });
 
   it('repairs legacy/restored filters without changing persisted state or other tabs', () => {
@@ -121,9 +120,7 @@ describe('Shared Files request scope', () => {
     );
     const saved = JSON.stringify(state);
     const scoped = applyDocumentTabScope(state, 'shared', ME);
-    expect(compileToAst(scoped).df).toEqual({
-      '&': [{ l: { o: ME } }, { '!': { l: { o: ME } } }],
-    });
+    expect(documentFilter(scoped)).toEqual(both(owner(ME), notOwner(ME)));
     expect(JSON.stringify(state)).toBe(saved);
     for (const tab of ['owned', 'attachments', 'folders', 'all', undefined]) {
       expect(applyDocumentTabScope(state, tab, ME)).toBe(state);
@@ -147,7 +144,9 @@ describe('Shared Files request scope', () => {
       { exclude: { documentOwnerId: [ME] } },
     ]);
     expect(scoped.include).toEqual(state.include);
-    expect(compileToAst(scoped).propf).toEqual(compileToAst(state).propf);
+    expect(compileGraphqlFilters(scoped).propertiesFilter).toEqual(
+      compileGraphqlFilters(state).propertiesFilter
+    );
     expect(state.documentWhere).toHaveLength(1);
   });
 
@@ -157,6 +156,6 @@ describe('Shared Files request scope', () => {
       'shared',
       undefined
     );
-    expect(compileToAst(scoped).df).toEqual({ l: { id: NIL } });
+    expect(documentFilter(scoped)).toEqual({ literal: { id: NIL } });
   });
 });

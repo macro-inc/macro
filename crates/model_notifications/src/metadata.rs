@@ -762,12 +762,13 @@ pub enum CrmEmailSharingChangeReason {
     CompaniesMerged,
     /// People (contacts) their rules named were merged into another.
     ContactsMerged,
+    /// A team admin stopped their mailbox sharing, to remove what it added.
+    StoppedByAdmin,
 }
 
-/// Metadata for a notice that the recipient's CRM email sharing rules
-/// changed because of a teammate's action. It names no company, count or
-/// person: the recipient may not be able to see them, and their rules show
-/// what changed.
+/// Metadata for a notice that the recipient's CRM email sharing changed
+/// because of a teammate's action. It names no company or person: the
+/// recipient may not be able to see them, and their rules show what changed.
 #[derive(Serialize, Deserialize, Debug, Clone, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CrmEmailSharingChangedMetadata {
@@ -775,6 +776,35 @@ pub struct CrmEmailSharingChangedMetadata {
     pub team_id: Uuid,
     /// Why they changed.
     pub reason: CrmEmailSharingChangeReason,
+    /// Companies the admin's removal moved to the Trash, when it stopped
+    /// the sharing to remove what only the recipient's mailbox added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trashed_companies: Option<u32>,
+    /// People the admin's removal moved to the Trash, as `trashed_companies`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trashed_contacts: Option<u32>,
+}
+
+impl CrmEmailSharingChangedMetadata {
+    /// "2 companies and 5 people", or `None` when nothing went to the Trash.
+    fn trashed_records(&self) -> Option<String> {
+        let companies = self.trashed_companies.unwrap_or(0);
+        let contacts = self.trashed_contacts.unwrap_or(0);
+        let companies = match companies {
+            0 => None,
+            1 => Some("1 company".to_string()),
+            n => Some(format!("{n} companies")),
+        };
+        let contacts = match contacts {
+            0 => None,
+            1 => Some("1 person".to_string()),
+            n => Some(format!("{n} people")),
+        };
+        match (companies, contacts) {
+            (Some(companies), Some(contacts)) => Some(format!("{companies} and {contacts}")),
+            (one, other) => one.or(other),
+        }
+    }
 }
 
 impl notification::domain::models::Notification for CrmEmailSharingChangedMetadata {
@@ -795,13 +825,18 @@ impl NotificationTitle for CrmEmailSharingChangedMetadata {
     ) -> Result<String, rootcause::Report> {
         Ok(match self.reason {
             CrmEmailSharingChangeReason::CompaniesMerged => {
-                "Companies your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+                "Companies your sharing rules named were merged, so your rules were updated. Review them in CRM settings.".to_string()
             }
             CrmEmailSharingChangeReason::ContactsMerged => {
-                "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings."
+                "People your sharing rules named were merged, so your rules were updated. Review them in CRM settings.".to_string()
             }
-        }
-        .to_string())
+            CrmEmailSharingChangeReason::StoppedByAdmin => match self.trashed_records() {
+                Some(records) => format!(
+                    "A team admin stopped sharing your email with CRM and moved the {records} only your mailbox added to the Trash, where admins can restore them. You can share it again in CRM settings."
+                ),
+                None => "A team admin stopped sharing your email with CRM. You can share it again in CRM settings.".to_string(),
+            },
+        })
     }
 }
 

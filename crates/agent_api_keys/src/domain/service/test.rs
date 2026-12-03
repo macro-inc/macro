@@ -232,6 +232,24 @@ async fn turns_run_on_the_key_only_while_the_agent_and_plan_still_fit_it() {
     );
 
     *service.repo.agent.lock().expect("lock") =
+        Some(agent("opencode", "anthropic/claude-sonnet-5-5"));
+    assert_eq!(
+        service
+            .usable_provider(bot, &user(OWNER))
+            .await
+            .expect("read"),
+        None,
+        "an agent moved off the in-memory runtime, such as a sandboxed coder, never runs on it"
+    );
+    assert!(
+        service
+            .usable_key(bot, &user(OWNER))
+            .await
+            .expect("read")
+            .is_none()
+    );
+
+    *service.repo.agent.lock().expect("lock") =
         Some(agent("in-memory", "anthropic/claude-sonnet-5-5"));
     *service.plans.0.lock().expect("lock") = false;
     assert!(

@@ -86,7 +86,7 @@ export function parseStorageGeneration(value: unknown): string {
 /** Scheduling hint for latency-sensitive cache reads. */
 export type CacheReadPriority = 'user-visible';
 
-/** Ranks a record read with the typed search whose rows it loads. */
+/** Ranks a read with the typed search whose rows it loads or checks. */
 export type RecordReadPriority = 'typed-search';
 
 /** Recursive partial-variable object used to limit query inspection work. */
@@ -157,6 +157,9 @@ export type SearchCachePage = {
   nextCursor: SearchCursor | null;
 };
 
+/** The live-view row names a host with `liveQueryRows` shapes. */
+export const CHANNEL_LIST_ROW_NAME = 'channel-list';
+
 /** Maximum server-page membership evidence in one reconciliation request. */
 export const MAX_RECONCILIATION_BASELINE = 5_000;
 
@@ -169,6 +172,11 @@ export type EntityFilterCacheArgs = {
     fragmentName: string;
     since?: CacheRevision;
     release?: boolean;
+    /**
+     * A row shape the engine sends instead of the selected record
+     * (`live_row_shape`); only on hosts with `liveQueryRows`.
+     */
+    row?: typeof CHANNEL_LIST_ROW_NAME;
   };
   filters: Record<string, unknown>;
   sortMethod: 'CREATED_AT' | 'UPDATED_AT' | 'VIEWED_AT' | 'VIEWED_UPDATED';
@@ -241,7 +249,22 @@ export type LiveQueryUpdate = {
   removed: string[];
   retainedKeys: string[];
   optimistic: boolean;
+  /**
+   * The row shape the records are in, when the engine shaped them. The page's
+   * host sets it from the request it sent; no engine sends it.
+   */
+  row?: typeof CHANNEL_LIST_ROW_NAME;
 };
+
+/** Marks a live-view reply to a request that named a row shape as shaped. */
+export function withLiveRowShape<T extends EntityFilterCacheResult>(
+  result: T,
+  row: typeof CHANNEL_LIST_ROW_NAME | undefined
+): T {
+  return row !== undefined && result.kind === 'live-query'
+    ? { ...result, row }
+    : result;
+}
 
 /** Unit of a calendar span: UTC milliseconds, or local days since 1970-01-01. */
 export type CalendarSpanKind = 'timed' | 'allDay';
@@ -748,6 +771,10 @@ export type WriteResult = CacheChangeHints & {
    */
   unwritableResponse?: string;
   mutationUuid?: string;
+  /** How long proving `unchangedViews` took, on browser writes that ran the proof. */
+  proofMs?: number;
+  /** Set on a browser write whose proof failed: every live view reads again. */
+  proofFailed?: true;
   /** Effective-view revision installed by this logical mutation. */
   revision: CacheRevision;
   /** Whether this write advanced `revision`. */
@@ -1028,6 +1055,8 @@ export type CacheRequest = {
   | {
       kind: 'entity-filter';
       request: EntityFilterCacheArgs;
+      /** As a row read's, for a read without `liveQuery`, which registers nothing. */
+      priority?: RecordReadPriority;
     }
   | {
       kind: 'calendar-range';
@@ -1073,6 +1102,8 @@ export type CacheRequest = {
    */
   | { kind: 'sync-stop'; run?: number }
   | { kind: 'sync-fence'; keys: string[] }
+  /** Every lane's saved state (`SyncLaneState[]`), for the sync debug view. */
+  | { kind: 'sync-lanes' }
 );
 
 /** Stable machine-readable cache RPC rejection codes. */
@@ -1112,10 +1143,13 @@ export function isTypedSearch(request: CacheRequest): boolean {
   return query.trim() !== '';
 }
 
-/** The rows a typed search named: the search is not answered until they load. */
+/** The rows a typed search named, or a filter over them (which of its cached
+ * threads are shared with the viewer): the search is not answered until they
+ * load. */
 export function isTypedSearchRowRead(request: CacheRequest): boolean {
   return (
-    request.kind === 'read-records-by-keys' &&
+    (request.kind === 'read-records-by-keys' ||
+      request.kind === 'entity-filter') &&
     request.priority === 'typed-search'
   );
 }

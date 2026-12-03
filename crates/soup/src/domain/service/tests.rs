@@ -273,6 +273,9 @@ fn call_record(
         status: None,
         user_access_level: None,
         viewer_has_declined: false,
+        recording_enabled: true,
+        recording_stopped_at: None,
+        recording_parts: Vec::new(),
         participants: Vec::new(),
         guests: Vec::new(),
         transcript: Vec::new(),
@@ -2769,7 +2772,8 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
         });
     // Hydration is intentionally out of touched order. The authoritative
     // relation facts must stay attached to their candidates when order is
-    // restored; GraphQL uses these values to build cacheProjection.
+    // restored; GraphQL uses these values to build cacheProjection, and the
+    // touched times to stamp the page.
     soup_mock
         .expect_expanded_soup_by_ids_with_projection()
         .times(1)
@@ -2804,7 +2808,9 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
             })
         });
 
-    let page = SoupImpl::new(
+    // GraphQL holds the service in an `Arc`, so read through its forwarding
+    // impl: without it the unstamped default would answer.
+    let service = Arc::new(SoupImpl::new(
         soup_mock,
         FrecencyQueryServiceImpl::new(MockFrecencyStorage::new()),
         NoopEmailPreviewService,
@@ -2812,8 +2818,9 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
         NoopCallRecordQueryService,
         NoOpCrmService,
         NoopPullRequestListing,
-    )
-    .get_user_soup_with_projection(
+    ));
+    let page = <Arc<_> as SoupService>::get_user_soup_with_stamps_and_projection(
+        &service,
         SoupRequest {
             sort_direction: SoupSortDirection::default(),
             email_preview_view: PreviewView::StandardLabel(
@@ -2832,8 +2839,14 @@ async fn touched_soup_projection_preserves_authoritative_attachment_facts() {
     .into_touched()
     .unwrap();
 
-    let ids: Vec<Uuid> = page.items.iter().map(|item| item.item.id()).collect();
+    let ids: Vec<Uuid> = page.items.iter().map(|item| item.item.item.id()).collect();
     assert_eq!(ids, vec![attachment, ordinary_document]);
+    // GraphQL stamps each item with the own-mutation time it was ordered on.
+    let touched: Vec<_> = page.items.iter().map(|item| item.item.touched_at).collect();
+    assert_eq!(
+        touched,
+        vec![Some(base + Days::new(2)), Some(base + Days::new(1))]
+    );
     assert_eq!(
         page.items[0].document_server_facts,
         Some(SoupDocumentServerFacts {

@@ -99,6 +99,7 @@ impl EmailPrivacyService for FakeCrm {
     async fn change_email_privacy(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
+        _: &crm::domain::email_policy_api::EmailPolicyActor,
         _: EmailPrivacyChange,
     ) -> Result<EmailPrivacySettings, CrmError> {
         panic!("unexpected change_email_privacy call")
@@ -228,20 +229,22 @@ impl CrmService for FakeCrm {
         unimplemented!("FakeCrm.get_team_id_for_user")
     }
 
-    async fn create_company(
+    async fn create_company_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _name: &str,
         _domain: Option<&str>,
+        _id: Option<uuid::Uuid>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!("FakeCrm.create_company")
     }
 
-    async fn create_contact(
+    async fn create_contact_with_request_id(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
         _name: &str,
         _email: Option<&str>,
+        _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("FakeCrm.create_contact")
     }
@@ -370,6 +373,7 @@ impl CrmService for FakeCrm {
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
         _hidden: Option<bool>,
+        _search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
         _limit: i64,
@@ -457,11 +461,12 @@ impl CrmService for FakeCrm {
         unimplemented!("FakeCrm.update_team_settings")
     }
 
-    async fn create_team_contact(
+    async fn create_team_contact_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _name: &str,
         _email: Option<&str>,
+        _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("FakeCrm.create_team_contact")
     }

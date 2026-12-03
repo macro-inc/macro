@@ -87,6 +87,7 @@ ignore = [
   { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5.5 has no patched release. It comes in through elliptic-curve 0.13 (p256 and p384, for jsonwebtoken and aws-sigv4) and aws-sigv4's SigV4a signing. We never sign JWTs with EC keys, so jsonwebtoken only verifies ECDSA signatures, which involves no secret; SigV4a signs only for S3 multi-region access points and SES global endpoints, which we don't use. 0.7 is updated to the patched 0.7.11" },
   { id = "RUSTSEC-2026-0441", reason = "pin-utils is unmaintained; reached only through the aws-smithy-http, aws-smithy-runtime and aws-smithy-types versions we lock. Their latest releases drop it, so remove this after the next AWS SDK upgrade" },
   { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained, with no vulnerability reported against it and no release to move to; about half the workspace crates and sqlx, async-graphql, oauth2 and schemars use it, so moving to jiff or time is a separate migration" },
+  { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.x has no patched release (the fix is only in 5.1.0, which the 5.x copy is updated to). 4.1.3 comes in through ed25519-dalek 2, which our jsonwebtoken 10.3 fork and livekit-api 0.4's jsonwebtoken 10.4 use, and x25519-dalek 2 (whatsmeow). 4.0.0-4.1.3 compile the AVX-512 backend only for a nightly rustc. CI and deploy builds of this lockfile use the pinned stable toolchain with no AVX-512 target features, so they run the unaffected AVX2 or serial backend; the one nightly toolchain, the local tauri-android dev shell, is for the Tauri app, whose lockfile has no curve25519-dalek. This ID covers every version, so [bans] rejects the other affected ones. Remove this once nothing in Cargo.lock depends on curve25519-dalek 4" },
   #{ id = "RUSTSEC-0000-0000", reason = "you can specify a reason the advisory is ignored" },
   #"a-crate-that-is-yanked@0.1.1", # you can also ignore yanked crate versions if you wish
   #{ crate = "a-crate-that-is-yanked@0.1.1", reason = "you can specify why you are ignoring the yanked crate" },
@@ -205,6 +206,14 @@ deny = [
   # 0.26.11 compatibility wrapper. Its 1.x parent must also satisfy these bans.
   { crate = "webpki-roots:<0.26.11", reason = "Contains distrusted emSign roots (RUSTSEC-2026-0381)" },
   { crate = "webpki-roots:>0.26.11, <1.0.10", reason = "Contains distrusted emSign roots (RUSTSEC-2026-0381)" },
+  # RUSTSEC-2026-0620 is ignored for every version, but only 4.0.0-4.1.3 are
+  # known safe for our builds (see [advisories]); keep the rest out. A range
+  # matches a prerelease only when a bound names one, hence the `-0` entries.
+  { crate = "curve25519-dalek:>=1.1.0, <4.0.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
+  { crate = "curve25519-dalek:>=2.0.0-0, <2.0.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
+  { crate = "curve25519-dalek:>=4.0.0-0, <4.0.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
+  { crate = "curve25519-dalek:>4.1.3, <5.1.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
+  { crate = "curve25519-dalek:>=5.0.0-0, <5.0.0", reason = "AVX-512 backend bug (RUSTSEC-2026-0620); the advisory ignore covers only 4.0.0-4.1.3" },
   { crate = "aws-config", wrappers = [
     "aws-msk-iam-sasl-signer", # External crate, requires aws-config directly
     "macro_aws_config",
@@ -219,12 +228,15 @@ deny = [
     "agent_inmem",               # GenAI trace propagation tests
     "agent_session",             # GenAI span tests
     "ai_billing",                # Background usage span propagation tests only
+    "ai_tools",                  # Import writer no-email/no-tag trace tests only (dev-dependency)
     "ai_toolset",                # GenAI span tests
     "authentication_service",    # Session-code and token redaction span tests only (dev-dependency)
     "calendar_events",           # Calendar refresh span tests only (dev-dependency)
     "calendar_service",          # HTTP server span export tests only (dev-dependency)
     "channels",                  # Dev logging only
     "code_execution",            # Deno exit span field tests only (dev-dependency)
+    "connectors",                # Pipedream proxy span redaction tests only (dev-dependency)
+    "crm",                       # Import telemetry no-source-text tests only (dev-dependency)
     "coding_agent_worker",       # Standalone daemon logging setup
     "contacts",                  # Worker-round trace and no-email span tests only (dev-dependency)
     "convert_service",           # process_message span status tests only (dev-dependency)
@@ -253,6 +265,7 @@ deny = [
     "import_notion",             # Notion request span and content-leak tests only (dev-dependency)
     "initiative",                # initiative.read span field tests only (dev-dependency)
     "lambda_runtime_api_client", # External crate allowed to use tracing-subscriber
+    "lexical_client",            # Refused-answer body redaction tests only (dev-dependency)
     "loom",                      # External concurrency testing dependency
     "macro_entrypoint",
     "macro_authorization",      # Credential-redaction span tests only
@@ -270,12 +283,15 @@ deny = [
     "search_processing_service", # Kafka consumer span tests only (dev-dependency)
     "search_service",            # Search-term redaction span tests only (dev-dependency)
     "soup_sync_stream",          # Stream wait and error-status span field tests only (dev-dependency)
+    "sync_service_client",       # Refused-answer body redaction tests only (dev-dependency)
     "sync_service",              # Cloudflare/WASM tracing setup uses tracing-web
     "tracing-opentelemetry",     # OpenTelemetry integration requires tracing-subscriber
     "tracing-panic",             # External crate allowed to use tracing-subscriber
     "tracing-tree",
     "tracing-web",               # External WASM tracing layer
     "turso_core",                # External Turso crate requires tracing-subscriber directly
+    "universal_input",           # Failover reason span tests only (dev-dependency)
+    "webhook",                   # Stream deliver-span parenting tests only (dev-dependency)
     "whatsapp_session_service",  # Notification span propagation test only
     "whatsmeow",                 # Span hierarchy and JID-redaction tests only
     "worker-rs-otel",             # Cloudflare/WASM OpenTelemetry integration

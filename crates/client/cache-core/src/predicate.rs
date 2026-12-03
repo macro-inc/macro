@@ -255,6 +255,64 @@ pub fn compose_effective_optimistic_projection(
     Ok(Some(projection))
 }
 
+/// Compose one key from authority and each prefix of the active queue layers
+/// that ends with a layer touching it, in queue order, as
+/// [`compose_effective_optimistic_projection`] composes the whole queue, and
+/// pass each to `keep`. Each prefix is checked as a whole, so a layer past the
+/// attribute limit that a later layer undoes leaves only its own prefix
+/// incomplete. Returns the last prefix, the whole queue's composition, when
+/// `keep` keeps every one; `None` when no layer touches the key or at the
+/// first prefix `keep` rejects, composing no further. Layers must be supplied
+/// in ascending queue order.
+pub fn compose_effective_optimistic_prefixes(
+    record_key: &RecordKey,
+    authoritative: Option<&ProjectionState>,
+    layers: &[ProjectionMutationLayer<'_>],
+    mut keep: impl FnMut(&EffectiveOptimisticProjection) -> bool,
+) -> Result<Option<EffectiveOptimisticProjection>, ProjectionCompositionError> {
+    let (mut state, mut uncertainty) = initial_composition(record_key, authoritative, None)?;
+    let mut previous_owner = None;
+    let mut last = None;
+    for layer in layers {
+        if layer.owner == 0 || previous_owner.is_some_and(|previous| previous >= layer.owner) {
+            return Err(ProjectionCompositionError::LayerOrder);
+        }
+        previous_owner = Some(layer.owner);
+        let mut touched = false;
+        for mutation in layer
+            .mutations
+            .iter()
+            .filter(|mutation| mutation.record_key() == record_key)
+        {
+            mutation.validate()?;
+            apply_projection_mutation(&mut state, &mut uncertainty, mutation)?;
+            touched = true;
+        }
+        if !touched {
+            continue;
+        }
+        let mut settled = state.clone();
+        settle(&mut settled);
+        // An applied mutation always leaves a state.
+        let Some(settled) = settled else {
+            continue;
+        };
+        let mut derived = uncertainty.clone();
+        derive_uncertainty(Some(&settled), &mut derived);
+        let projection = EffectiveOptimisticProjection {
+            owner: layer.owner,
+            state: settled,
+            uncertainty: derived,
+        };
+        projection.validate()?;
+        if !keep(&projection) {
+            return Ok(None);
+        }
+        last = Some(projection);
+    }
+    Ok(last)
+}
+
 /// Apply one newly enqueued layer to the current effective shadow or authority.
 ///
 /// The returned value has no owner because storage binds it to the mutation ID
@@ -848,4 +906,32 @@ pub trait PredicateIndexStorage: Storage {
         &self,
         query: &ValidatedIndexQuery,
     ) -> impl Future<Output = Result<PredicateQueryResult, Self::Error>> + MaybeSend;
+
+    /// Whether this storage is still writing `attribute` facts into the
+    /// documents it stored before it had them. Until it is done, a query
+    /// that reads `attribute` would leave those documents out, so hosts
+    /// answer it from the server. Storage that writes every fact with its
+    /// document never is.
+    fn backfilling(&self, _attribute: &Token) -> bool {
+        false
+    }
+
+    /// Writes every `attribute` fact [`Self::backfilling`] still reports
+    /// missing, now, so a server page read next as evidence of what the
+    /// documents hold finds each of them. Returns how many batches it wrote:
+    /// none from storage that is not backfilling `attribute`.
+    fn finish_backfill(&self, _attribute: &Token) -> Result<u64, Self::Error> {
+        Ok(0)
+    }
+
+    /// The shadows composed before the backfill of `attribute` ended that are
+    /// still uncertain of it: they may lack its facts or hold stale ones until
+    /// their next composition. A query that reads `attribute` leaves them out
+    /// as uncertain, so hosts answer it from the server while any is left, and
+    /// a first page decides their records from their stored documents. Storage
+    /// that writes every fact with its document has none; any storage has
+    /// none once it reports none.
+    fn doubted_shadows(&self, _attribute: &Token) -> Result<Vec<RecordKey>, Self::Error> {
+        Ok(Vec::new())
+    }
 }

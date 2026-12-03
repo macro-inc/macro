@@ -159,14 +159,17 @@ quantile_over_time(0.9, {service_name="local-telemetry"} | event="step" | kind="
 `scripts/ci-report.ts --spec local`. Both dashboards build their Loki panels
 with `nixos/grafana-provisioning/loki-report-panels.nix`. Every filter names the machine (`machine`, else `host_name`, else `host`, for events
 recorded before `machine` existed), and the dashboard narrows each filter to
-its `Machine` variable, which lists Tempo's `span.machine` values. Its rows:
+its `Machine` variable, which lists Tempo's `span.machine` values from the last 3
+hours of the range; machines with no traces in that window are under All. Its
+rows:
 
 - **Time to ready**: runs, percentiles, and the step with the biggest share of
   fresh and resumed bring-ups' critical path.
 - **One bring-up as a trace**: the latest fresh start and resume that got
-  ready, picked from Tempo's `span.bring_up` values (the Tempo data source
-  reads tag values over 7 days, `timeRangeForTags`), and recent bring-ups whose
-  trace ids open their trace.
+  ready, picked from Tempo's `span.bring_up` values in the last 3 hours of the
+  range (the Tempo data source's `timeRangeForTags`: a lookup reads every block
+  in its window, and 7 days took minutes), and recent bring-ups whose trace ids
+  open their trace, older ones included.
 - **Bottleneck**: a Gantt chart of each top-level step's median start
   (`offset_in_run`) and length, and the critical path: the `main` lane's
   top-level steps, which the bring-up waits on in order, by share.
@@ -892,7 +895,7 @@ windows in sync by hand. Forecasts, anomalies, Database Monitoring, APM and log
 rules are Datadog-only.
 
 `nixos/grafana-provisioning/email-focus.nix` holds the Email Focus rollout's go/stop checks over the
-worker's `Macro/EmailFocus` metrics. Each becomes a warning and a critical rule
+worker's `Macro/EmailFocus` metrics and MSK's lag for its consumer group. Each becomes a warning and a critical rule
 in the `Email Focus` group and a panel on the `Email Focus rollout` dashboard
 (`/d/email-focus-rollout`), linked the same way as the prod alerts. They never
 page and have no Datadog copies. See `docs/runbooks/email-focus.md`.
@@ -954,7 +957,7 @@ server; see [MCP servers](../../../docs/development/mcp-servers.md#goalert).
 - A nightly timer dumps the database to `s3://<logs bucket>/goalert/`, one object
   per weekday. The dump goes to a file first, so a failed dump never replaces a
   good backup.
-- GoAlert's escalation steps post to `services/bots/goalert-bot`, a Cloudflare
+- GoAlert's escalation steps post to `services/bots_service/goalert-bot`, a Cloudflare
   Worker that posts each alert to Macro Alerts and threads acknowledgements,
   closes and reminders under it. GoAlert's webhook allow-list
   (`goalert.nix`) permits its URL; the secret path segment lives only in the

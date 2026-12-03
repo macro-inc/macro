@@ -46,6 +46,7 @@ import type { CalendarDeletionScope } from '@service-email/client';
 import type { EventReminderOverride } from '@service-storage/generated/schemas/eventReminderOverride';
 import {
   Button,
+  CopyButton,
   DeleteDialog,
   Layer,
   type ManagedDialogProps,
@@ -243,16 +244,15 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
             </MobileDrawer.Close>
             <div class="flex items-center gap-1">
               <Show when={!props.event.teamProjection}>
-                <Button
+                <CopyButton
                   aria-label="Copy event"
                   tooltip="Copy event"
                   variant="ghost"
                   size="icon-md"
                   class="size-11 bg-control text-ink-muted"
                   onClick={() => copyCalendarEventMention(props.event)}
-                >
-                  <LinkIcon class="size-5 shrink-0" />
-                </Button>
+                  icon={<LinkIcon class="size-5 shrink-0" />}
+                />
                 <Button
                   aria-label="Download .ics"
                   tooltip="Download .ics"
@@ -623,16 +623,15 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                   </Button>
                 </Show>
                 <Show when={!props.event.teamProjection}>
-                  <Button
+                  <CopyButton
                     aria-label="Copy event"
                     tooltip="Copy event"
                     variant="ghost"
                     size="icon-sm"
                     class="text-ink-muted"
                     onClick={() => copyCalendarEventMention(props.event)}
-                  >
-                    <LinkIcon class="size-4 shrink-0" />
-                  </Button>
+                    icon={<LinkIcon class="size-4 shrink-0" />}
+                  />
                   <Button
                     aria-label="Download .ics"
                     tooltip="Download .ics"

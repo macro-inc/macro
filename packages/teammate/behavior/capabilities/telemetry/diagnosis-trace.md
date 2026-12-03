@@ -1,0 +1,1 @@
+Its trace is {{traceId}}: read it with telemetry's `recent({ traceId })`.

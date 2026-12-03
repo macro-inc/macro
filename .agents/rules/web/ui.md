@@ -11,7 +11,7 @@ alwaysApply: false
 Components, styling, and interaction conventions.
 
 - Give top-level More-menu actions one appropriate shared interface icon; use the same glyph for the same action in header, context, and mobile menus, following the [canonical action icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons), and keep simple choice lists such as mute durations text-only.
-- Keep clipboard menu actions open and transition their explicit icon to a plain green check with CSS blur/fade after success; share copy state, not DOM inspection, and preserve failure feedback and labels.
+- A copy item in a menu or action sheet (`Dropdown.CopyItem`, `CopyMenuItem`, or `copyFromMenu`) copies and closes the menu with no check and no toast; only a row that must show a status the user needs (Clone brain's expiry) stays open. A copy control that stays on screen (`CopyButton`, or `createCopyState` with `CopyFeedback`) turns its icon into a plain green check, never a success toast. Toast "Link copied to clipboard" only for a keyboard shortcut or command-menu copy. Copy helpers report failures and resolve to whether they copied.
 
 - **FE-22** Pending or permission-gated actions render as a dimmed version of
   the real UI with inline accept/reject controls — not a generic placeholder
@@ -88,7 +88,7 @@ Components, styling, and interaction conventions.
   file only on purpose, so a desktop feature is absent on mobile until someone
   adds it there. Unless the change makes it obvious, ask the user how it
   should look and behave on mobile, then follow [`mobile.md`](mobile.md).
-- **FE-55** UI tests drive real interactions (click, type, keyboard, focus)
-  through `@solidjs/testing-library` and assert what the user sees or can do.
-  No tests that only render and check classes, snapshot markup, or mock the
-  component under test; cover full flows with browser tests.
+- **FE-55** See [`testing.md`](testing.md) and the `writing-typescript-unit-tests`
+  skill: keep `.test.tsx` rare (unmocked `@ui` primitives or stateful DOM
+  controls only, zero `vi.mock()`), extract feature logic into pure `.test.ts`,
+  and cover views, layout, and multi-provider flows in Playwright `browser-test/`.

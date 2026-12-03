@@ -15,6 +15,9 @@ export const ALLOWED_ORIGINS = () => {
     // `invalid_origin`.
     'https://accounts.google.com',
     'https://login.microsoftonline.com',
+    'https://login.microsoft.com',
+    'https://login.live.com',
+    'https://account.live.com',
   ];
 
   switch (stack) {

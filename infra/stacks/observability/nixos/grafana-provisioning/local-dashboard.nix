@@ -282,7 +282,7 @@ let
   tracePanel = id: gridPos: start: title: {
     inherit id gridPos;
     title = "${title}: \$${start}_run";
-    description = "A ${start} bring-up's steps as a trace: lanes, nested steps, the crates its service build compiled and the services it waited on. Pick another run with the ${title} variable, or from Recent bring-ups. Traces are kept 7 days; runs recorded before traces were keyed by run do not show here, and with no such run in 7 days the panel reports no data.";
+    description = "A ${start} bring-up's steps as a trace: lanes, nested steps, the crates its service build compiled and the services it waited on. Pick another run with the ${title} variable (runs in the last 3 hours of the range), or open an older one from Recent bring-ups. Traces are kept 7 days; runs recorded before traces were keyed by run do not show here, and with no such run in the last 3 hours the panel reports no data.";
     type = "traces";
     datasource = tempo;
     targets = [
@@ -298,7 +298,7 @@ let
   runPicker = start: title: {
     name = "${start}_run";
     label = title;
-    description = "${title}s that reached ready on the chosen machines, newest first, as run id/machine. The traces panels open it.";
+    description = "${title}s that reached ready on the chosen machines in the last 3 hours of the range, newest first, as run id/machine. The traces panels open it; older runs are in Recent bring-ups. Grafana looks up trace attributes over 3 hours at most (the Tempo datasource), since a lookup reads every block in its window.";
     type = "query";
     datasource = tempo;
     query = {
@@ -608,7 +608,7 @@ let
       {
         name = "machine";
         label = "Machine";
-        description = "Machines with run_local traces in the last 7 days: their `machine` setting, or a hash of the hostname. Runs recorded before traces carried the machine are in the panels under All.";
+        description = "Machines with run_local traces in the last 3 hours of the range (the Tempo datasource looks up trace attributes over 3 hours at most): their `machine` setting, or a hash of the hostname. All covers every machine, and runs recorded before traces carried the machine.";
         type = "query";
         datasource = tempo;
         query = {

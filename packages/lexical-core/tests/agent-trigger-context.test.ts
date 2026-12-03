@@ -647,6 +647,46 @@ describe('composeAgentContextPrompt with a trigger', () => {
     );
   });
 
+  it("says which of the task's dates arrived", () => {
+    const markdown = composeAgentContextPrompt({
+      promptMarkdown: 'Check in with the client.',
+      trigger: {
+        kind: 'routine',
+        routine_id: 'r-4',
+        name: 'Due check-in',
+        owner: {
+          id: 'macro|julia@example.com',
+          name: 'Julia',
+          email: 'julia@example.com',
+        },
+        instructions: 'Email the client when the task is due.',
+        triggers: [{ type: 'events', events: ['task.due'] }],
+        firing: {
+          type: 'event',
+          event: {
+            event: 'task_due',
+            task: {
+              id: 'task-4',
+              title: 'Send the proposal',
+              markdown: '',
+              due: '2026-12-05T14:00:00Z',
+            },
+          },
+          conditions: [],
+        },
+      },
+    });
+
+    expect(hiddenContext(markdown)).toContain(
+      [
+        '  <event type="task_due">',
+        '    <arrived date="due"/>',
+        '    <task id="task-4" title="Send the proposal" due="2026-12-05T14:00:00Z"/>',
+        '  </event>',
+      ].join('\n')
+    );
+  });
+
   it('names the pull request and who acted when one changed the task status', () => {
     const markdown = composeAgentContextPrompt({
       promptMarkdown: 'Tell me what landed.',

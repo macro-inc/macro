@@ -3,6 +3,7 @@
 // and the reads of a thread still on their way.
 
 import type { Locator, Page, Request } from '@playwright/test';
+import { graphqlOperation, isReadMark } from './drafts';
 
 /** The address of a thread opened on a phone, where it opens as a block. */
 export function openedOnPhone(threadId: string): RegExp {
@@ -54,7 +55,7 @@ export function threadReadsInFlight(page: Page): () => number {
     const body = request.postData() ?? '';
     if (
       body.includes('"EmailThreadPage"') ||
-      body.includes('"MarkEmailThreadSeen"')
+      isReadMark(graphqlOperation(request))
     )
       inFlight.add(request);
   });

@@ -1,3 +1,4 @@
+import { emailSharingStoppedByAdminBody } from '@app/features/crm/email-sharing-notice';
 import { providerIdentity } from '@app/features/external-chat/providers/identity';
 import { t } from '@app/lib/i18n';
 import { isNamedForPeople } from '@channel/group-chat-name';
@@ -398,11 +399,19 @@ export function getNotificationContent(
       .with({ tag: 'calendar_event_join_request' }, () => undefined)
       .with({ tag: 'password_access_requested' }, () => undefined)
       .with({ tag: 'inbox_reauth_required' }, (m) => m.content.emailAddress)
-      // Names nothing the recipient may not see: their rules show the rest.
+      // Names no company or person the recipient may not see: their rules,
+      // and for admins the Trash, show the rest.
       .with({ tag: 'crm_email_sharing_changed' }, (m) =>
-        m.content.reason === 'contacts_merged'
-          ? t('crm.emailSharingChangedPeopleBody')
-          : t('crm.emailSharingChangedBody')
+        match(m.content.reason)
+          .with('contacts_merged', () => t('crm.emailSharingChangedPeopleBody'))
+          .with('stopped_by_admin', () =>
+            emailSharingStoppedByAdminBody(
+              m.content.trashedCompanies ?? 0,
+              m.content.trashedContacts ?? 0
+            )
+          )
+          .with('companies_merged', () => t('crm.emailSharingChangedBody'))
+          .exhaustive(() => t('crm.emailSharingChangedBody'))
       )
       .with(
         { tag: 'agent_session_settled' },

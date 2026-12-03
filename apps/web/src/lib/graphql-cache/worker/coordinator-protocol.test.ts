@@ -327,6 +327,64 @@ describe('coordinator runtime protocol', () => {
     );
   });
 
+  it("ranks only a filter read that registers nothing with a typed search's rows", () => {
+    const request = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 20,
+    };
+    const valid = (value: unknown, priority: unknown) =>
+      isCacheRequest({
+        id: 1,
+        kind: 'entity-filter',
+        request: value,
+        priority,
+      });
+    expect(valid(request, undefined)).toBe(true);
+    expect(valid(request, 'typed-search')).toBe(true);
+    expect(valid(request, 'user-visible')).toBe(false);
+    expect(
+      valid(
+        {
+          ...request,
+          baseline: [],
+          liveQuery: {
+            id: 'view',
+            document: 'fragment Item on GraphqlSoupDocument { id }',
+            fragmentName: 'Item',
+          },
+        },
+        'typed-search'
+      )
+    ).toBe(false);
+  });
+
+  it('accepts only the row shapes the engine knows', () => {
+    const request = {
+      filters: {},
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
+      limit: 20,
+      baseline: [],
+      liveQuery: {
+        id: 'view',
+        document: 'fragment Item on GraphqlSoupChannel { id }',
+        fragmentName: 'Item',
+      },
+    };
+    const valid = (row: unknown) =>
+      isCacheRequest({
+        id: 1,
+        kind: 'entity-filter',
+        request: { ...request, liveQuery: { ...request.liveQuery, row } },
+      });
+    expect(valid('channel-list')).toBe(true);
+    expect(valid(undefined)).toBe(true);
+    expect(valid('document-list')).toBe(false);
+    expect(valid(1)).toBe(false);
+  });
+
   it('validates Mail pages and reads through a position', () => {
     const request = {
       filters: {},
@@ -396,6 +454,10 @@ describe('coordinator runtime protocol', () => {
     expect(isCacheRequest({ id: 1, kind: 'sync-stop', run: 4 })).toBe(true);
     expect(isCacheRequest({ id: 1, kind: 'sync-stop', run: 0 })).toBe(false);
     expect(isCacheRequest({ id: 1, kind: 'sync-state' })).toBe(false);
+    expect(isCacheRequest({ id: 1, kind: 'sync-lanes' })).toBe(true);
+    expect(isCacheRequest({ id: 1, kind: 'sync-lanes', pass: 'first' })).toBe(
+      false
+    );
     for (const invalid of [
       { ...args, url: 5 },
       { ...args, headers: { bad: 1 } },

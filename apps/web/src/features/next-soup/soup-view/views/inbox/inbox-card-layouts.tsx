@@ -17,7 +17,6 @@ import { UserIcon } from '@core/component/UserIcon';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { formatRelativeDay } from '@core/util/dateParser';
-import { plural } from '@core/util/string';
 import {
   DraftBadge,
   type EntityData,
@@ -68,7 +67,7 @@ import {
 import type { PropertyApiValues, Property as PropertyT } from '@property/types';
 import { senderFromStorageId } from '@queries/messages/message-sender';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
-import { EntityType } from '@service-storage/generated/schemas';
+import { EntityType } from '@service-storage/generated/schemas/entityType';
 import { Key } from '@solid-primitives/keyed';
 import { Avatar, cn, Tooltip } from '@ui';
 import { parseISO } from 'date-fns';
@@ -85,10 +84,12 @@ import { Dynamic } from 'solid-js/web';
 import { match, P } from 'ts-pattern';
 import { InboxCard } from './InboxCard';
 import {
+  attachmentSummary,
   getGithubTitle,
   getInboxTaskProperties,
   getNotificationTag,
   itemContent,
+  replyCardContent,
 } from './utils';
 
 export interface InboxCardLayoutProps {
@@ -670,12 +671,6 @@ function CardClampedMarkdown(props: {
   );
 }
 
-/** Fallback shown in place of message text when a message is just attachments. */
-const attachmentSummary = (count: number): string | undefined =>
-  count <= 0
-    ? undefined
-    : `sent ${count === 1 ? 'an' : count} ${plural('attachment', count)}`;
-
 export function ChannelCardLayout(
   props: InboxCardLayoutProps & {
     icon?: JSX.Element;
@@ -838,7 +833,7 @@ export function ChannelMessageCardLayout(props: InboxCardLayoutProps) {
 /** A thread card's lines: where, the message, and the original it answers.
  * Messages show without the quotes they open with, and one with no text
  * of its own says what it sent. */
-export function threadCardText(item: InboxCardDisplayItem): {
+function threadCardText(item: InboxCardDisplayItem): {
   title: string | undefined;
   context?: string;
   content: string | undefined;
@@ -865,25 +860,15 @@ export function threadCardText(item: InboxCardDisplayItem): {
   let contextIsAttachmentSummary = false;
   if (metadata?.tag === 'channel_message_reply') {
     // Current message is the reply; the quoted context is the original (root).
-    content = withoutReplyQuotes(metadata.content.messageContent);
-    if (!content.trim()) {
-      const reply = item.entity.thread.preview.find(
+    const reply = replyCardContent({
+      messageContent: metadata.content.messageContent,
+      hasAttachments: metadata.content.hasAttachments,
+      previewAttachments: item.entity.thread.preview.find(
         (candidate) => candidate.id === metadata.content.messageId
-      );
-      // The preview gives the exact count when that reply is included.
-      // Otherwise the notification says whether it had attachments; one
-      // stored before it did and empty before its quotes were dropped must
-      // have had one, since an empty message needs an attachment. A reply
-      // of only quotes has none.
-      const count =
-        reply?.attachments.length ??
-        (metadata.content.hasAttachments ||
-        !metadata.content.messageContent.trim()
-          ? 1
-          : 0);
-      content = attachmentSummary(count) ?? '';
-      contentIsAttachmentSummary = count > 0;
-    }
+      )?.attachments.length,
+    });
+    content = reply.content;
+    contentIsAttachmentSummary = reply.isAttachmentSummary;
     const original = withoutReplyQuotes(item.entity.content).trim();
     context = original.length
       ? original

@@ -56,6 +56,7 @@ import {
   syncFailureKindOf,
 } from './sync-driver';
 import {
+  type CacheAttachmentFactsStep,
   type CacheEngine,
   type CacheEngineHydrationResult,
   type CacheOpenOutcome,
@@ -164,6 +165,8 @@ export interface CacheWorkerCoreOptions {
   afterArrivedMessages?: (resume: () => void) => void;
   /** Calls `run` once the engine has been quiet; returns a cancel. */
   afterQuiet?: (run: () => void) => () => void;
+  /** Calls `run` after `ms`; returns a cancel. */
+  afterDelay?: (run: () => void, ms: number) => () => void;
 }
 
 // A burst that keeps arriving must not hold back the requests already here.
@@ -186,10 +189,29 @@ function afterArrivedMessages(resume: () => void): void {
  */
 const IDLE_CHECKPOINT_QUIET_MS = 100;
 
-function afterQuiet(run: () => void): () => void {
-  const timer = setTimeout(run, IDLE_CHECKPOINT_QUIET_MS);
+function afterDelay(run: () => void, ms: number): () => void {
+  const timer = setTimeout(run, ms);
   return () => clearTimeout(timer);
 }
+
+function afterQuiet(run: () => void): () => void {
+  return afterDelay(run, IDLE_CHECKPOINT_QUIET_MS);
+}
+
+/**
+ * Cache COMMITs append to the WAL without flushing it (queue writes flush
+ * themselves). The worker flushes it once the engine has been quiet this
+ * long, so a burst of writes pays one flush...
+ */
+const WAL_FLUSH_QUIET_MS = 250;
+/** ...and at the latest this long after the first write it holds, between
+ * two requests if the engine never goes quiet. Up to this much of the newest
+ * cache writes can be lost to an OS crash or power loss, never to a closed
+ * tab or a killed browser. */
+const WAL_FLUSH_MAX_DELAY_MS = 2_000;
+/** A deferred flush this slow is reported, like a slow statement; the
+ * flushes' totals ride on `graphql_cache.storage_io`. */
+const WAL_FLUSH_SLOW_MS = 200;
 
 // Backfill hydration is cache warming, so foreground reads may overtake it.
 // Hydration and authoritative writes still retain arrival order so stale
@@ -280,8 +302,11 @@ function revisionAdvancementCategory(
 }
 
 function requestPriority(request: QueuedWork): number {
+  // The debug view's lane read runs with the sync's own tasks, so polling it
+  // never goes ahead of a read or write someone waits on.
   if (
     request.kind === 'sync-task' ||
+    request.kind === 'sync-lanes' ||
     request.kind === 'hydrate' ||
     request.kind === 'people-update'
   )
@@ -336,9 +361,17 @@ export class CacheWorkerCore {
   private yielding = false;
   /** A request that can write ran since the last WAL checkpoint. */
   private checkpointPending = false;
+  /** The engine may hold Mail attachment facts still to write. */
+  private attachmentFactsPending = false;
   private cancelIdleCheckpoint: (() => void) | undefined;
+  /** When a request that can write first ran since the last WAL flush. */
+  private unflushedSince: number | undefined;
+  /** The WAL flush runs before the next request. */
+  private walFlushDue = false;
+  private cancelWalFlush: (() => void) | undefined;
   private readonly afterArrivedMessages: (resume: () => void) => void;
   private readonly afterQuiet: (run: () => void) => () => void;
+  private readonly afterDelay: (run: () => void, ms: number) => () => void;
   private acceptingRequests = true;
   private activeRequestHandlers = 0;
   private readonly drainWaiters = new Set<() => void>();
@@ -375,6 +408,7 @@ export class CacheWorkerCore {
     this.afterArrivedMessages =
       options.afterArrivedMessages ?? afterArrivedMessages;
     this.afterQuiet = options.afterQuiet ?? afterQuiet;
+    this.afterDelay = options.afterDelay ?? afterDelay;
   }
 
   addPort(port: PortLike): void {
@@ -522,6 +556,9 @@ export class CacheWorkerCore {
     this.cancelQueueDiagnostics?.();
     this.cancelIdleCheckpoint?.();
     this.cancelIdleCheckpoint = undefined;
+    // Closing the engine flushes the WAL.
+    this.cancelWalFlush?.();
+    this.cancelWalFlush = undefined;
     if (
       this.activeRequestHandlers > 0 ||
       this.running ||
@@ -705,7 +742,12 @@ export class CacheWorkerCore {
    * may observe the newer state, which is linearizable and avoids stale work.
    */
   private drainQueue(): void {
-    if (this.running || this.yielding || this.queue.length === 0) return;
+    if (this.running || this.yielding) return;
+    if (this.walFlushDue || this.walFlushOverdue()) {
+      this.startWalFlush();
+      return;
+    }
+    if (this.queue.length === 0) return;
 
     let segmentEnd = this.queue.findIndex((queued) =>
       isOrderingBarrier(queued.request)
@@ -746,16 +788,23 @@ export class CacheWorkerCore {
     let index = pick(segmentEnd, this.runnablePriority(segmentEnd, false));
     const search = this.typedSearchBeforeTeardown(segmentEnd, pick);
     if (search !== undefined) index = search;
+    if (this.flushesBefore(this.queue[index])) {
+      this.startWalFlush();
+      return;
+    }
 
     const queued = this.dequeue(index);
     if (!queued) return;
+    // The quiet wait starts again once this request ends.
+    this.cancelWalFlush?.();
+    this.cancelWalFlush = undefined;
     this.running = true;
     const startedAt = this.now();
     const queueDepth = this.queue.length;
     void this.runQueued(queued.request)
       .then(
         async (result) => {
-          this.recordSlowRequest(queued, startedAt, queueDepth);
+          this.recordSlowRequest(queued, startedAt, queueDepth, { result });
           // Resolve the cache result before the bounded observation checkpoint.
           for (const waiter of queued.waiters) waiter.resolve(result);
           if (queued.storageTransaction) {
@@ -769,7 +818,11 @@ export class CacheWorkerCore {
       )
       .finally(() => {
         this.running = false;
-        if (!queued.readOnly) this.checkpointPending = true;
+        if (!queued.readOnly) {
+          this.checkpointPending = true;
+          this.unflushedSince ??= this.now();
+        }
+        this.scheduleWalFlush();
         this.collectArrivalsThenDrain();
         this.scheduleIdleCheckpoint();
         this.resolveDrainWaitersIfIdle();
@@ -777,25 +830,22 @@ export class CacheWorkerCore {
   }
 
   /**
-   * Turso copies the WAL into the database file inside the COMMIT that takes
-   * it to 1,000 frames, so one write pays for the others. After a request
-   * that can write, once the engine has been quiet for a moment, it copies
-   * the WAL here from 500 frames instead. Each request that runs re-arms the
-   * wait, so the requests a page sends on an answer run before the copy. One
-   * that arrives during the copy waits for it, as it waited for the write
-   * that used to carry it.
+   * Idle work, once the engine has been quiet for a moment: first the Mail
+   * attachment facts a cache stored before it had them, a batch at a time
+   * (until the last, the lists that read them are answered from the server),
+   * then the WAL copy. Turso copies the WAL into the database file inside the
+   * COMMIT that takes it to 1,000 frames, so one write pays for the others.
+   * After a request that can write, it copies the WAL here from 500 frames
+   * instead. Each request that runs re-arms the wait, so the requests a page
+   * sends on an answer run first. One that arrives during the work waits for
+   * it, as it waited for the write that used to carry the copy.
    */
   private scheduleIdleCheckpoint(): void {
     this.cancelIdleCheckpoint?.();
     this.cancelIdleCheckpoint = undefined;
-    if (!this.checkpointPending || !this.acceptingRequests) return;
+    if (!this.acceptingRequests) return;
     const engine = this.engine;
-    const checkpointIfDue = engine?.checkpointIfDue?.bind(engine);
-    if (!checkpointIfDue) {
-      // An engine without it keeps Turso's own checkpoint.
-      this.checkpointPending = false;
-      return;
-    }
+    if (!engine || !this.idleWork(engine)) return;
     this.cancelIdleCheckpoint = this.afterQuiet(() => {
       this.cancelIdleCheckpoint = undefined;
       if (
@@ -808,13 +858,240 @@ export class CacheWorkerCore {
         // A request is under way and re-arms the wait when it finishes.
         return;
       }
-      this.checkpointPending = false;
+      const work = this.idleWork(engine);
+      if (!work) return;
       this.running = true;
-      fireAndForget(
-        this.runIdleCheckpoint(checkpointIfDue),
-        'graphql_cache.wal_checkpoint'
-      );
+      fireAndForget(work.run(), work.name);
     });
+  }
+
+  /** The idle work `engine` has, if any. */
+  private idleWork(engine: CacheEngine):
+    | {
+        name: 'graphql_cache.attachment_facts' | 'graphql_cache.wal_checkpoint';
+        run: () => Promise<void>;
+      }
+    | undefined {
+    const writeAttachmentFacts = engine.writeAttachmentFacts?.bind(engine);
+    if (this.attachmentFactsPending && writeAttachmentFacts) {
+      return {
+        name: 'graphql_cache.attachment_facts',
+        run: () => this.runIdleAttachmentFacts(engine, writeAttachmentFacts),
+      };
+    }
+    if (!this.checkpointPending) return undefined;
+    const checkpointIfDue = engine.checkpointIfDue?.bind(engine);
+    if (!checkpointIfDue) {
+      // An engine without it keeps Turso's own checkpoint.
+      this.checkpointPending = false;
+      return undefined;
+    }
+    return {
+      name: 'graphql_cache.wal_checkpoint',
+      run: () => {
+        this.checkpointPending = false;
+        return this.runIdleCheckpoint(checkpointIfDue);
+      },
+    };
+  }
+
+  /**
+   * Writes one batch of the Mail attachment facts, then, once the messages
+   * already delivered have joined the queue, the next one if nothing waits;
+   * a request that does runs first and re-arms the idle wait. Each batch that
+   * ran is recorded, the last too, as the desktop host spans each; a cache
+   * that already had its facts reports done without one. A failed batch stops
+   * them for this engine: the next open resumes where they stood.
+   */
+  private async runIdleAttachmentFacts(
+    engine: CacheEngine,
+    writeAttachmentFacts: () => Promise<CacheAttachmentFactsStep>
+  ): Promise<void> {
+    const startedAt = this.now();
+    let more = false;
+    try {
+      const step = await writeAttachmentFacts();
+      // A batch commits, so the WAL may be due for a copy afterwards.
+      this.checkpointPending = true;
+      // Its COMMIT waits for the WAL flush, as a request's write does. A step
+      // that ran no batch can still commit (the one that records the facts
+      // complete once the last doubted shadow is gone); a flush with nothing
+      // appended does nothing.
+      this.unflushedSince ??= this.now();
+      more = !step.done;
+      if (step.done) this.attachmentFactsPending = false;
+      if (step.ran) {
+        this.telemetry.record({
+          name: 'graphql_cache.attachment_facts',
+          operationCategory: 'storage',
+          outcome: 'success',
+          errorCode: 'none',
+          durationMs: this.now() - startedAt,
+          count: step.documents,
+        });
+      }
+    } catch (error) {
+      this.attachmentFactsPending = false;
+      this.telemetry.record({
+        name: 'graphql_cache.attachment_facts',
+        operationCategory: 'storage',
+        outcome: 'error',
+        ...describeCacheError(error),
+        durationMs: this.now() - startedAt,
+      });
+      this.reportResetRequired(error);
+      if (isStorageBusy(error)) this.options.onStorageBusy?.();
+    } finally {
+      this.running = false;
+      // A flush that falls due runs before the next batch.
+      this.scheduleWalFlush();
+      if (more && this.queue.length === 0 && !this.walFlushDue) {
+        this.continueIdleWork(engine);
+      } else {
+        this.collectArrivalsThenDrain();
+        this.scheduleIdleCheckpoint();
+      }
+      this.resolveDrainWaitersIfIdle();
+    }
+  }
+
+  /**
+   * Lets the messages already delivered join the queue, then runs the next
+   * idle step at once if none did; otherwise the requests run first.
+   */
+  private continueIdleWork(engine: CacheEngine): void {
+    const resume = () => {
+      this.yielding = false;
+      // A WAL flush that fell due while yielding runs first.
+      if (this.queue.length > 0 || this.walFlushDue) {
+        this.collectArrivalsThenDrain();
+        return;
+      }
+      if (!this.acceptingRequests || this.running || this.engine !== engine) {
+        return;
+      }
+      const work = this.idleWork(engine);
+      if (!work) return;
+      this.running = true;
+      fireAndForget(work.run(), work.name);
+    };
+    this.yielding = true;
+    try {
+      this.afterArrivedMessages(resume);
+    } catch {
+      this.yielding = false;
+      this.scheduleIdleCheckpoint();
+    }
+  }
+
+  /**
+   * Arms the WAL flush after a request: once the engine has been quiet for
+   * `WAL_FLUSH_QUIET_MS`, or before the next request once the first unflushed
+   * write is `WAL_FLUSH_MAX_DELAY_MS` old.
+   */
+  private scheduleWalFlush(): void {
+    this.cancelWalFlush?.();
+    this.cancelWalFlush = undefined;
+    const since = this.unflushedSince;
+    if (since === undefined || this.walFlushDue || !this.acceptingRequests) {
+      return;
+    }
+    const engine = this.engine;
+    if (!engine?.flushWal) {
+      // An engine without it flushes in every COMMIT.
+      this.unflushedSince = undefined;
+      return;
+    }
+    const left = since + WAL_FLUSH_MAX_DELAY_MS - this.now();
+    if (left <= 0) {
+      this.walFlushDue = true;
+      return;
+    }
+    this.cancelWalFlush = this.afterDelay(
+      () => {
+        this.cancelWalFlush = undefined;
+        if (this.engine !== engine || !this.acceptingRequests) return;
+        this.walFlushDue = true;
+        this.drainQueue();
+      },
+      Math.min(WAL_FLUSH_QUIET_MS, left)
+    );
+  }
+
+  /** The first unflushed write is `WAL_FLUSH_MAX_DELAY_MS` old. */
+  private walFlushOverdue(): boolean {
+    const since = this.unflushedSince;
+    return (
+      since !== undefined &&
+      this.engine?.flushWal !== undefined &&
+      this.now() - since >= WAL_FLUSH_MAX_DELAY_MS
+    );
+  }
+
+  /**
+   * Hydration checkpoints kept outside the cache are keyed by the storage
+   * generation, and saved once it is read back after a page. The writes
+   * before that read reach disk first, so a saved cursor never runs ahead of
+   * the pages a power loss keeps.
+   */
+  private flushesBefore(next: QueuedEngineRequest | undefined): boolean {
+    return (
+      this.unflushedSince !== undefined &&
+      this.engine?.flushWal !== undefined &&
+      next?.request.kind === 'current-storage-generation'
+    );
+  }
+
+  /** Runs the due WAL flush in the request queue's place. */
+  private startWalFlush(): void {
+    this.cancelWalFlush?.();
+    this.cancelWalFlush = undefined;
+    this.walFlushDue = false;
+    this.unflushedSince = undefined;
+    const engine = this.engine;
+    const flushWal = engine?.flushWal?.bind(engine);
+    // It runs during a drain too: a storage-generation read still queued
+    // then must not answer before the writes ahead of it reach disk.
+    if (!flushWal) {
+      this.drainQueue();
+      return;
+    }
+    this.running = true;
+    fireAndForget(this.runWalFlush(flushWal), 'graphql_cache.wal_flush');
+  }
+
+  private async runWalFlush(flushWal: () => Promise<boolean>): Promise<void> {
+    const startedAt = this.now();
+    try {
+      const flushed = await flushWal();
+      const durationMs = this.now() - startedAt;
+      // A flush with nothing to write may still wait for the engine.
+      if (flushed && durationMs >= WAL_FLUSH_SLOW_MS) {
+        this.telemetry.record({
+          name: 'graphql_cache.wal_flush',
+          operationCategory: 'storage',
+          outcome: 'success',
+          durationMs,
+        });
+      }
+    } catch (error) {
+      // A failed flush latches a reset in the engine, reported here.
+      this.telemetry.record({
+        name: 'graphql_cache.wal_flush',
+        operationCategory: 'storage',
+        outcome: 'error',
+        ...describeCacheError(error),
+        durationMs: this.now() - startedAt,
+      });
+      this.reportResetRequired(error);
+      if (isStorageBusy(error)) this.options.onStorageBusy?.();
+    } finally {
+      this.running = false;
+      this.collectArrivalsThenDrain();
+      // An idle copy that fell due during the flush waited for it.
+      this.scheduleIdleCheckpoint();
+      this.resolveDrainWaitersIfIdle();
+    }
   }
 
   /** Runs one idle copy, records it, and drains what arrived meanwhile. */
@@ -828,6 +1105,7 @@ export class CacheWorkerCore {
         this.telemetry.record({
           name: 'graphql_cache.wal_checkpoint',
           operationCategory: 'storage',
+          checkpointKind: 'idle',
           outcome: 'success',
           errorCode: 'none',
           durationMs: this.now() - startedAt,
@@ -841,6 +1119,7 @@ export class CacheWorkerCore {
       this.telemetry.record({
         name: 'graphql_cache.wal_checkpoint',
         operationCategory: 'storage',
+        checkpointKind: 'idle',
         outcome: 'error',
         ...describeCacheError(error),
         durationMs: this.now() - startedAt,
@@ -857,18 +1136,29 @@ export class CacheWorkerCore {
   /**
    * Reports a request answered a second or more after it arrived, split into
    * the time it waited behind others and the time it ran, so a page timeout
-   * can be traced to the request that held the engine.
+   * can be traced to the request that held the engine. A write whose view
+   * proof failed is reported however fast, since its extra reads show nowhere
+   * else.
    */
   private recordSlowRequest(
     queued: QueuedEngineRequest,
     startedAt: number,
     queueDepth: number,
-    failure?: { error: unknown }
+    outcome: { result: unknown } | { error: unknown }
   ): void {
     const finishedAt = this.now();
-    if (finishedAt - queued.enqueuedAt < SLOW_REQUEST_MS) return;
     // A sync run reports its own write time.
     if (queued.request.kind === 'sync-task') return;
+    const proof = 'result' in outcome ? writeProof(outcome.result) : undefined;
+    // A failed proof is reported however fast the write was: it costs every
+    // live view a read, which no other signal shows.
+    if (
+      finishedAt - queued.enqueuedAt < SLOW_REQUEST_MS &&
+      proof?.failed !== true
+    )
+      return;
+    const failure = 'error' in outcome ? outcome : undefined;
+    const proofMs = proof?.ms;
     this.telemetry.record({
       name: 'graphql_cache.slow_request',
       operationCategory: operationCategoryForRequest(queued.request),
@@ -878,6 +1168,8 @@ export class CacheWorkerCore {
       queueWaitMs: startedAt - queued.enqueuedAt,
       durationMs: finishedAt - startedAt,
       queueDepth,
+      ...(proofMs === undefined ? {} : { proofMs }),
+      ...(proof?.failed === true ? { proofFailed: true } : {}),
     });
   }
 
@@ -1068,7 +1360,7 @@ export class CacheWorkerCore {
         const queueDepth = this.queue.length;
         try {
           const result = await this.runQueued(queued.request);
-          this.recordSlowRequest(queued, startedAt, queueDepth);
+          this.recordSlowRequest(queued, startedAt, queueDepth, { result });
           for (const waiter of queued.waiters) waiter.resolve(result);
         } catch (error) {
           this.executingAuthority = authority;
@@ -1132,7 +1424,12 @@ export class CacheWorkerCore {
    * repeats while they keep coming, up to a bound.
    */
   private collectArrivalsThenDrain(yieldsLeft = MAX_ARRIVAL_YIELDS): void {
-    if (this.running || this.yielding || this.queue.length === 0) return;
+    if (this.running || this.yielding) return;
+    if (this.queue.length === 0) {
+      // A WAL flush that fell due during the last request runs now.
+      if (this.walFlushDue) this.startWalFlush();
+      return;
+    }
 
     // Nothing still on its way would be picked ahead of a typed search, and
     // it is the one request someone is waiting on.
@@ -1690,6 +1987,10 @@ export class CacheWorkerCore {
         await this.requireEngine().syncFence(request.keys);
         return undefined;
       })
+      .with(
+        { kind: 'sync-lanes' },
+        async () => await this.requireEngine().syncLanes()
+      )
       .with({ kind: 'sync-start' }, { kind: 'sync-stop' }, () =>
         Promise.reject(new Error('sync runs are not queued requests'))
       )
@@ -1965,6 +2266,10 @@ export class CacheWorkerCore {
         });
         this.recordQueueCrossing(openOutcome, queue);
         await this.refreshQueueDiagnostics(true);
+        // An older cache writes its Mail attachment facts when idle; the
+        // first batch of a cache that has them reports that it is done.
+        this.attachmentFactsPending =
+          this.engine?.writeAttachmentFacts !== undefined;
       } catch (error) {
         this.telemetry.record({
           name: 'graphql_cache.schema_init',
@@ -2089,4 +2394,23 @@ export class CacheWorkerCore {
     }
     return this.engine;
   }
+}
+
+/** The view proof a write result reports, inside its authority envelope. */
+function writeProof(
+  dispatched: unknown
+): { ms: number | undefined; failed: boolean } | undefined {
+  const result =
+    typeof dispatched === 'object' &&
+    dispatched !== null &&
+    'result' in dispatched
+      ? dispatched.result
+      : dispatched;
+  if (typeof result !== 'object' || result === null) return undefined;
+  const ms =
+    'proofMs' in result && typeof result.proofMs === 'number'
+      ? result.proofMs
+      : undefined;
+  const failed = 'proofFailed' in result && result.proofFailed === true;
+  return ms === undefined && !failed ? undefined : { ms, failed };
 }

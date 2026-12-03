@@ -108,6 +108,10 @@ rec {
       namespace = "observability";
       name = "grafana";
     };
+    cloudwatchMetrics = {
+      namespace = "observability";
+      name = "cloudwatch-metrics";
+    };
     externalSecrets = {
       namespace = "external-secrets";
       name = "external-secrets";

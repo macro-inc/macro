@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { searchFiltersSchema } from '../../next-soup/core/search-filters';
 import {
   applySuggestions,
   fieldsSchema,
@@ -6,6 +7,7 @@ import {
   inferIntent,
   missingFields,
 } from './input';
+import { localFields } from './local-fields';
 import { resolveRecipients } from './recipients';
 
 describe('inference decisions', () => {
@@ -34,6 +36,49 @@ describe('inference decisions', () => {
         guests: [],
       })
     ).toMatchObject({ subject: '', title: '' });
+  });
+  it('shows every field but the body as typed, without Markdown escapes', () => {
+    const fields = applySuggestions({}, [], {
+      title: 'Fix the snake\\_case parser',
+      body: 'Keep **bold** and snake\\_case',
+      query: 'deploys',
+      recipients: ['john\\_doe@example.com'],
+      guests: [],
+      searchFilters: searchFiltersSchema.parse({
+        type: 'channels',
+        channels: { from: [], in: ['eng\\_infra'] },
+      }),
+    });
+    expect(fields.title).toBe('Fix the snake_case parser');
+    expect(fields.body).toBe('Keep **bold** and snake\\_case');
+    expect(fields.recipients).toContain('john_doe@example.com');
+    expect(fields.recipients).not.toContain('\\');
+    expect(JSON.parse(fields.searchFilters ?? '').channels.in).toEqual([
+      'eng_infra',
+    ]);
+  });
+  it('keeps a typed backslash and the backslashes in a code span', () => {
+    const fields = applySuggestions({}, [], {
+      title: 'Open C:\\\\Users and fix `\\d+\\.\\d+`, not \\` alone',
+      recipients: [],
+      guests: [],
+    });
+    expect(fields.title).toBe(
+      'Open C:\\Users and fix `\\d+\\.\\d+`, not ` alone'
+    );
+    const longer = applySuggestions({}, [], {
+      title: 'Rename `` `foo\\_bar` `` and foo\\_bar',
+      recipients: [],
+      guests: [],
+    });
+    expect(longer.title).toBe('Rename `` `foo\\_bar` `` and foo_bar');
+    // An escaped backslash leaves the backtick after it to open a code span.
+    const afterBackslash = applySuggestions({}, [], {
+      title: '\\\\`foo\\_bar` and \\`x\\_y`',
+      recipients: [],
+      guests: [],
+    });
+    expect(afterBackslash.title).toBe('\\`foo\\_bar` and `x_y`');
   });
   it.each<Intent>([
     'ai',
@@ -167,4 +212,36 @@ it('allows email delivery to copy recipients without requiring To', () => {
       }),
     })
   ).toBeUndefined();
+});
+
+it('preserves the entire source instead of guessing where an outgoing body begins', () => {
+  const text = 'email Julia about the report that failed\nPlease investigate';
+  expect(localFields(text, 'email')).toEqual({ body: text });
+  expect(localFields(text, 'message')).toEqual({ body: text });
+});
+
+it('writes the links and mentions in a search as their words', () => {
+  const link =
+    '<m-link>{"url":"mailto:ana@example.com","text":"ana@example.com","title":""}</m-link>';
+  const person =
+    '<m-user-mention>{"userId":"macro|sam@example.com","email":"sam@example.com"}</m-user-mention>';
+  // The source shown while extraction runs.
+  expect(
+    applySuggestions(
+      {},
+      [],
+      localFields(`search for docs from ${link} about in\\_progress`, 'search')
+    )
+  ).toEqual({
+    query: 'search for docs from ana@example.com about in_progress',
+  });
+  // A query the model copied from it.
+  expect(applySuggestions({}, [], { query: `notes ${person} shared` })).toEqual(
+    { query: 'notes sam@example.com shared' }
+  );
+});
+
+it('keeps a complete Markdown note and a structural first-line title', () => {
+  const text = '# Research\n\n- First finding\n- Second finding';
+  expect(localFields(text, 'note')).toEqual({ title: 'Research', body: text });
 });

@@ -125,5 +125,23 @@ loki.source.file "pod_logs" {
 loki.process "pod_logs" {
   stage.cri { }
 
+  // Grafana's request lines (grafana.nix): the signed-in user's email
+  // (`uname`) and the page's query string (dashboard variables, searches) stay
+  // out of Loki. `userId` still tells users apart, and the referer's path
+  // still names the dashboard.
+  stage.match {
+    selector = "{namespace=\"observability\", app=\"grafana\"}"
+
+    stage.replace {
+      expression = "referer=\"?[^?\"\\s]*(\\?[^\"\\s]*)"
+      replace    = ""
+    }
+
+    stage.replace {
+      expression = "uname=([^\\s\"]+@[^\\s\"]+)"
+      replace    = "redacted"
+    }
+  }
+
   forward_to = [@LOGS@]
 }

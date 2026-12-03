@@ -1,0 +1,15 @@
+{
+  "_reference": "https://developers.asana.com/reference/getprojects (last page: next_page is null, https://developers.asana.com/docs/pagination)",
+  "data": [
+    {
+      "gid": "1202",
+      "resource_type": "project",
+      "name": "Old backlog",
+      "notes": "",
+      "permalink_url": "https://app.asana.com/0/1202/1202",
+      "archived": true,
+      "team": null
+    }
+  ],
+  "next_page": null
+}

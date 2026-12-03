@@ -11,12 +11,13 @@ use macro_authorization::{
     OptionalMacroAuthorizationExtractor, UserOnly,
 };
 
-use crate::domain::models::{GitCredential, RepoToken};
+use crate::domain::models::{CloneToken, GitCredential, RepoToken};
 
 /// Realm git shows when it asks for credentials.
 pub(crate) const BASIC_CHALLENGE: &str = "Basic realm=\"Macro agent workspace\"";
 
-/// HTTP Basic (password = repo token, username ignored), else a Macro user
+/// HTTP Basic (password = repo token or clone token, username ignored),
+/// else a Macro user
 /// credential (session cookie, bearer JWT, or `x-macro-user-api-key`).
 pub struct GitCredentialExtractor<Auth> {
     /// The caller.
@@ -56,11 +57,18 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &State) -> Result<Self, Self::Rejection> {
         if let Some(Authorization(basic)) = parts.headers.typed_get::<Authorization<Basic>>() {
+            let password = basic.password().to_owned();
+            let credential = if CloneToken::claims(&password) {
+                GitCredential::CloneToken(
+                    CloneToken::parse(password).map_err(|_| GitCredentialRejection::Missing)?,
+                )
+            } else {
+                GitCredential::RepoToken(
+                    RepoToken::parse(password).map_err(|_| GitCredentialRejection::Missing)?,
+                )
+            };
             return Ok(Self {
-                credential: GitCredential::RepoToken(
-                    RepoToken::parse(basic.password().to_owned())
-                        .map_err(|_| GitCredentialRejection::Missing)?,
-                ),
+                credential,
                 _authorization: std::marker::PhantomData,
             });
         }

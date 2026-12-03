@@ -20,12 +20,16 @@ const { client, isTauri, soup } = vi.hoisted(() => ({
   isTauri: vi.fn(() => false),
   soup: { client: {}, host: undefined as CacheHost | undefined },
 }));
-vi.mock('@queries/client', () => ({
+vi.mock('@queries/client', async () => ({
   queryPersistence: {
     clear: async () => {
       client.current?.clear();
     },
+    dispose: () => {},
   },
+  queryPersistenceScope: (
+    await import('@graphql-cache/scope')
+  ).getOrCreateCacheScope(),
   get queryClient() {
     return client.current;
   },
@@ -78,6 +82,9 @@ vi.mock('@queries/auth/user-info', () => ({
     aiBillingSummary: { queryKey: ['auth', 'ai-billing-summary'] },
   },
 }));
+vi.mock('@queries/soup/sync/sync-debug', () => ({
+  clearSyncDebug: vi.fn(),
+}));
 vi.mock('@queries/storage/document-cache', () => ({
   clearDocumentQueryCache: vi.fn(),
 }));
@@ -100,6 +107,7 @@ import {
   listLocalDrafts,
 } from '@queries/email/local-drafts';
 import { readEmailSendIntents } from '@queries/email/send-queue';
+import { clearSyncDebug } from '@queries/soup/sync/sync-debug';
 import { authServiceClient } from '@service-auth/client';
 import { setGraphqlSoupSessionActive } from '@service-storage/graphql-soup';
 import { confirmDialog } from '@ui';
@@ -122,6 +130,31 @@ describe('logout GraphQL session teardown', () => {
     await clearLocalAuthSession();
     expect(order).toEqual(['wipe', 'teardown']);
     expect(setGraphqlSoupSessionActive).toHaveBeenCalledWith(false);
+    client.current.clear();
+  });
+});
+
+describe('logout sync debug history', () => {
+  // The debug view records nothing without the login marker, so clearing it
+  // after the marker leaves nothing a sync the wipe restarts could store.
+  it('clears the history once the login marker is gone, before the cache wipe', async () => {
+    client.current = new QueryClient();
+    const order: string[] = [];
+    vi.mocked(syncLoginStorage).mockImplementationOnce(() => {
+      order.push('login cleared');
+    });
+    vi.mocked(clearSyncDebug).mockImplementationOnce(() => {
+      order.push('history cleared');
+    });
+    vi.mocked(clearRegisteredCaches).mockImplementationOnce(
+      async (clearSession) => {
+        await clearSession?.(async () => {
+          order.push('wipe');
+        });
+      }
+    );
+    await clearLocalAuthSession();
+    expect(order).toEqual(['login cleared', 'history cleared', 'wipe']);
     client.current.clear();
   });
 });

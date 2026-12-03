@@ -8,11 +8,17 @@ use email::domain::{
     models::{EmailThreadMailProjection, EmailThreadMetadata, Message, ParsedMessage},
     ports::{EmailContentService, EmailThreadMailProjectionService, EmailThreadMetadataService},
 };
-use entity_access::domain::{models::AccessError, ports::EntityAccessService};
+use entity_access::domain::ports::EntityAccessService;
 use futures::future::{BoxFuture, join_all};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
+
+use self::thread_access::{
+    ThreadAccess, ThreadAccessKey, ThreadAccessLoader, thread_access_loader,
+};
+
+mod thread_access;
 
 /// How much message content one email-content batch may request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,17 +296,42 @@ impl SoupEmailThreadMailProjectionEdgeReader for NoOpSoupEmailContentEdgeReader 
 #[derive(Clone)]
 pub struct EmailServiceEmailContentReader<S, A> {
     email_service: Arc<S>,
-    entity_access_service: Arc<A>,
+    thread_access: Arc<DataLoader<ThreadAccessLoader<A>>>,
 }
 
-impl<S, A> EmailServiceEmailContentReader<S, A> {
-    /// Create an email-content reader from services supplied by the application
-    /// composition root.
-    pub fn new(email_service: Arc<S>, entity_access_service: Arc<A>) -> Self {
+impl<S, A: EntityAccessService> EmailServiceEmailContentReader<S, A> {
+    /// Create one request's email-content reader from services supplied by the
+    /// application composition root. Its readers share one access check per
+    /// batch of threads.
+    ///
+    /// `viewer_id` is the viewer's opaque account id (`macro_user.id`), recorded
+    /// on the access check's span instead of the email-bearing user id.
+    pub fn new(
+        email_service: Arc<S>,
+        entity_access_service: Arc<A>,
+        viewer_id: Option<Uuid>,
+    ) -> Self {
         Self {
             email_service,
-            entity_access_service,
+            thread_access: Arc::new(thread_access_loader(entity_access_service, viewer_id)),
         }
+    }
+
+    /// Each requested thread's View access for `user_id`.
+    async fn thread_access(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        thread_ids: &HashSet<Uuid>,
+    ) -> HashMap<Uuid, ThreadAccess> {
+        let keys = thread_ids.iter().map(|thread_id| ThreadAccessKey {
+            user_id: user_id.clone(),
+            thread_id: *thread_id,
+        });
+        let Ok(access) = self.thread_access.load_many(keys).await;
+        access
+            .into_iter()
+            .map(|(key, access)| (key.thread_id, access))
+            .collect()
     }
 }
 
@@ -315,34 +346,24 @@ where
         thread_ids: Vec<Uuid>,
     ) -> HashMap<Uuid, EmailThreadMetadataLoad> {
         let thread_ids = thread_ids.into_iter().collect::<HashSet<_>>();
-        let thread_id_strings = thread_ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
-        let mut access_results = self
-            .entity_access_service
-            .generate_email_thread_view_access_receipts(user_id, None, &thread_id_strings)
-            .await;
+        let mut access = self.thread_access(user_id, &thread_ids).await;
         let mut loads = HashMap::with_capacity(thread_ids.len());
         let mut authorized = Vec::new();
         let mut authorized_ids = Vec::new();
 
         for thread_id in thread_ids {
-            match access_results
-                .remove(&thread_id.to_string())
-                .unwrap_or_else(|| {
-                    Err(AccessError::internal(
-                        "bulk access resolution missing entry",
-                    ))
-                }) {
-                Ok(receipt) => {
+            match access.remove(&thread_id).unwrap_or(ThreadAccess::Failed) {
+                ThreadAccess::Granted(receipt) => {
                     authorized.push(receipt);
                     authorized_ids.push(thread_id);
                 }
-                Err(AccessError::Unauthorized | AccessError::UnauthorizedWithMessage(_)) => {
+                ThreadAccess::NoAccess => {
                     loads.insert(
                         thread_id,
                         EmailThreadMetadataLoad::Unavailable(EmailThreadUnavailable::NoAccess),
                     );
                 }
-                Err(AccessError::NotFound(_)) => {
+                ThreadAccess::NotFound => {
                     loads.insert(
                         thread_id,
                         EmailThreadMetadataLoad::Unavailable(
@@ -350,8 +371,7 @@ where
                         ),
                     );
                 }
-                Err(error) => {
-                    tracing::error!(%thread_id, error = ?error, "email thread metadata access check failed");
+                ThreadAccess::Failed => {
                     loads.insert(
                         thread_id,
                         EmailThreadMetadataLoad::Unavailable(
@@ -406,28 +426,18 @@ where
         thread_ids: Vec<Uuid>,
     ) -> HashMap<Uuid, EmailThreadMailProjectionLoad> {
         let thread_ids = thread_ids.into_iter().collect::<HashSet<_>>();
-        let thread_id_strings = thread_ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
-        let mut access_results = self
-            .entity_access_service
-            .generate_email_thread_view_access_receipts(user_id, None, &thread_id_strings)
-            .await;
+        let mut access = self.thread_access(user_id, &thread_ids).await;
         let mut loads = HashMap::with_capacity(thread_ids.len());
         let mut authorized = Vec::new();
         let mut authorized_ids = Vec::new();
 
         for thread_id in thread_ids {
-            match access_results
-                .remove(&thread_id.to_string())
-                .unwrap_or_else(|| {
-                    Err(AccessError::internal(
-                        "bulk access resolution missing entry",
-                    ))
-                }) {
-                Ok(receipt) => {
+            match access.remove(&thread_id).unwrap_or(ThreadAccess::Failed) {
+                ThreadAccess::Granted(receipt) => {
                     authorized.push(receipt);
                     authorized_ids.push(thread_id);
                 }
-                Err(AccessError::Unauthorized | AccessError::UnauthorizedWithMessage(_)) => {
+                ThreadAccess::NoAccess => {
                     loads.insert(
                         thread_id,
                         EmailThreadMailProjectionLoad::Unavailable(
@@ -435,7 +445,7 @@ where
                         ),
                     );
                 }
-                Err(AccessError::NotFound(_)) => {
+                ThreadAccess::NotFound => {
                     loads.insert(
                         thread_id,
                         EmailThreadMailProjectionLoad::Unavailable(
@@ -443,8 +453,7 @@ where
                         ),
                     );
                 }
-                Err(error) => {
-                    tracing::error!(%thread_id, error = ?error, "email thread Mail projection access check failed");
+                ThreadAccess::Failed => {
                     loads.insert(
                         thread_id,
                         EmailThreadMailProjectionLoad::Unavailable(
@@ -501,36 +510,21 @@ where
         keys: Vec<EmailContentKey>,
     ) -> HashMap<EmailContentKey, EmailContentLoad> {
         let thread_ids = keys.iter().map(|key| key.thread_id).collect::<HashSet<_>>();
-        let thread_id_strings = thread_ids.iter().map(Uuid::to_string).collect::<Vec<_>>();
-        let mut access_results = self
-            .entity_access_service
-            .generate_email_thread_view_access_receipts(user_id, None, &thread_id_strings)
-            .await;
+        let mut access = self.thread_access(user_id, &thread_ids).await;
 
         let mut authorized = HashMap::with_capacity(thread_ids.len());
         let mut missing = HashSet::new();
         let mut failed = HashSet::new();
 
         for thread_id in thread_ids {
-            match access_results
-                .remove(&thread_id.to_string())
-                .unwrap_or_else(|| {
-                    Err(AccessError::internal(
-                        "bulk access resolution missing entry",
-                    ))
-                }) {
-                Ok(receipt) => {
+            match access.remove(&thread_id).unwrap_or(ThreadAccess::Failed) {
+                ThreadAccess::Granted(receipt) => {
                     authorized.insert(thread_id, receipt);
                 }
-                Err(
-                    AccessError::Unauthorized
-                    | AccessError::UnauthorizedWithMessage(_)
-                    | AccessError::NotFound(_),
-                ) => {
+                ThreadAccess::NoAccess | ThreadAccess::NotFound => {
                     missing.insert(thread_id);
                 }
-                Err(error) => {
-                    tracing::error!(%thread_id, error = ?error, "email content access check failed");
+                ThreadAccess::Failed => {
                     failed.insert(thread_id);
                 }
             }

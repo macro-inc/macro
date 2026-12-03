@@ -28,7 +28,9 @@ import type {
   CreateLabelRequest,
   CreateLabelResponse,
   DeleteDraftParams,
+  DeleteEmailFilterParams,
   DeleteScheduledDraftParams,
+  EmailFilterDeletePushStatus,
   EmlFile,
   EmptyResponse,
   ErrorResponse,
@@ -49,6 +51,7 @@ import type {
   InitErrorCodeResponse,
   InitResponse,
   InitUserParams,
+  ListAgentMailboxArrivalsParams,
   ListAgentMailboxMessagesParams,
   ListBackfillJobsResponse,
   ListBlockedResponse,
@@ -71,9 +74,10 @@ import type {
   ResolveMessageOperationRequest,
   ResyncResponse,
   SendAgentMessageRequest,
+  SendCaps,
   SendMessageRequest,
   SendMessageResponse,
-  SentMessage,
+  SendOutcome,
   ThreadReadReceipts,
   TransferDraftRequest,
   TransferDraftResponse,
@@ -92,6 +96,7 @@ import type {
   UpsertScheduledMessageParams,
   UpsertScheduledRequest,
   UpsertScheduledResponse,
+  WakeArrivals,
 } from './schemas';
 
 /**
@@ -152,6 +157,139 @@ export const getAgentMailbox = async (
     status: res.status,
     headers: res.headers,
   } as getAgentMailboxResponse;
+};
+
+/**
+ * @summary The caller's mail that woke it, or will, recorded after `after`, oldest
+first: what an agent catches up on after its event stream was down.
+Ids only; read each message for its content, which is untrusted mail.
+ */
+export type listAgentMailboxArrivalsResponse200 = {
+  data: WakeArrivals;
+  status: 200;
+};
+
+export type listAgentMailboxArrivalsResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type listAgentMailboxArrivalsResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type listAgentMailboxArrivalsResponseSuccess =
+  listAgentMailboxArrivalsResponse200 & {
+    headers: Headers;
+  };
+export type listAgentMailboxArrivalsResponseError = (
+  | listAgentMailboxArrivalsResponse403
+  | listAgentMailboxArrivalsResponse503
+) & {
+  headers: Headers;
+};
+
+export type listAgentMailboxArrivalsResponse =
+  | listAgentMailboxArrivalsResponseSuccess
+  | listAgentMailboxArrivalsResponseError;
+
+export const getListAgentMailboxArrivalsUrl = (
+  params?: ListAgentMailboxArrivalsParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/email/agent-mailbox/arrivals?${stringifiedParams}`
+    : `/email/agent-mailbox/arrivals`;
+};
+
+export const listAgentMailboxArrivals = async (
+  params?: ListAgentMailboxArrivalsParams,
+  options?: RequestInit
+): Promise<listAgentMailboxArrivalsResponse> => {
+  const res = await fetch(getListAgentMailboxArrivalsUrl(params), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listAgentMailboxArrivalsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listAgentMailboxArrivalsResponse;
+};
+
+/**
+ * @summary The caller's send caps as they stand (sends in the last hour and 24
+hours, and when each window next frees one) and its queue of sends past
+them.
+ */
+export type getAgentMailboxSendCapsResponse200 = {
+  data: SendCaps;
+  status: 200;
+};
+
+export type getAgentMailboxSendCapsResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type getAgentMailboxSendCapsResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type getAgentMailboxSendCapsResponseSuccess =
+  getAgentMailboxSendCapsResponse200 & {
+    headers: Headers;
+  };
+export type getAgentMailboxSendCapsResponseError = (
+  | getAgentMailboxSendCapsResponse403
+  | getAgentMailboxSendCapsResponse503
+) & {
+  headers: Headers;
+};
+
+export type getAgentMailboxSendCapsResponse =
+  | getAgentMailboxSendCapsResponseSuccess
+  | getAgentMailboxSendCapsResponseError;
+
+export const getGetAgentMailboxSendCapsUrl = () => {
+  return `/email/agent-mailbox/caps`;
+};
+
+export const getAgentMailboxSendCaps = async (
+  options?: RequestInit
+): Promise<getAgentMailboxSendCapsResponse> => {
+  const res = await fetch(getGetAgentMailboxSendCapsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAgentMailboxSendCapsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getAgentMailboxSendCapsResponse;
 };
 
 /**
@@ -240,11 +378,18 @@ export const listAgentMailboxMessages = async (
 };
 
 /**
- * @summary Send a new message from the caller's mailbox.
+ * @summary Send a new message from the caller's mailbox. Past a send cap it is
+queued (`202`) and goes out once both caps fit; a retry with the same key
+answers the same queued send.
  */
-export type sendAgentMailboxMessageResponse201 = {
-  data: SentMessage;
-  status: 201;
+export type sendAgentMailboxMessageResponse200 = {
+  data: SendOutcome;
+  status: 200;
+};
+
+export type sendAgentMailboxMessageResponse202 = {
+  data: SendOutcome;
+  status: 202;
 };
 
 export type sendAgentMailboxMessageResponse400 = {
@@ -272,10 +417,12 @@ export type sendAgentMailboxMessageResponse503 = {
   status: 503;
 };
 
-export type sendAgentMailboxMessageResponseSuccess =
-  sendAgentMailboxMessageResponse201 & {
-    headers: Headers;
-  };
+export type sendAgentMailboxMessageResponseSuccess = (
+  | sendAgentMailboxMessageResponse200
+  | sendAgentMailboxMessageResponse202
+) & {
+  headers: Headers;
+};
 export type sendAgentMailboxMessageResponseError = (
   | sendAgentMailboxMessageResponse400
   | sendAgentMailboxMessageResponse403
@@ -388,11 +535,17 @@ export const readAgentMailboxMessage = async (
 };
 
 /**
- * @summary Reply to a message in the caller's mailbox.
+ * @summary Reply to a message in the caller's mailbox, or queue the reply past a
+send cap (`202`), as a send is.
  */
-export type replyAgentMailboxMessageResponse201 = {
-  data: SentMessage;
-  status: 201;
+export type replyAgentMailboxMessageResponse200 = {
+  data: SendOutcome;
+  status: 200;
+};
+
+export type replyAgentMailboxMessageResponse202 = {
+  data: SendOutcome;
+  status: 202;
 };
 
 export type replyAgentMailboxMessageResponse400 = {
@@ -425,10 +578,12 @@ export type replyAgentMailboxMessageResponse503 = {
   status: 503;
 };
 
-export type replyAgentMailboxMessageResponseSuccess =
-  replyAgentMailboxMessageResponse201 & {
-    headers: Headers;
-  };
+export type replyAgentMailboxMessageResponseSuccess = (
+  | replyAgentMailboxMessageResponse200
+  | replyAgentMailboxMessageResponse202
+) & {
+  headers: Headers;
+};
 export type replyAgentMailboxMessageResponseError = (
   | replyAgentMailboxMessageResponse400
   | replyAgentMailboxMessageResponse403
@@ -470,6 +625,78 @@ export const replyAgentMailboxMessage = async (
     status: res.status,
     headers: res.headers,
   } as replyAgentMailboxMessageResponse;
+};
+
+/**
+ * @summary Cancel one of the caller's queued sends, by the `id` its queued answer
+gave. `409 send_in_progress` while the relay is sending it (it goes out);
+`404` once it is no longer queued (sent, failed, or never there).
+ */
+export type cancelAgentMailboxQueuedSendResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type cancelAgentMailboxQueuedSendResponse400 = {
+  data: AgentMailboxErrorBody;
+  status: 400;
+};
+
+export type cancelAgentMailboxQueuedSendResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type cancelAgentMailboxQueuedSendResponse404 = {
+  data: AgentMailboxErrorBody;
+  status: 404;
+};
+
+export type cancelAgentMailboxQueuedSendResponse409 = {
+  data: AgentMailboxErrorBody;
+  status: 409;
+};
+
+export type cancelAgentMailboxQueuedSendResponseSuccess =
+  cancelAgentMailboxQueuedSendResponse204 & {
+    headers: Headers;
+  };
+export type cancelAgentMailboxQueuedSendResponseError = (
+  | cancelAgentMailboxQueuedSendResponse400
+  | cancelAgentMailboxQueuedSendResponse403
+  | cancelAgentMailboxQueuedSendResponse404
+  | cancelAgentMailboxQueuedSendResponse409
+) & {
+  headers: Headers;
+};
+
+export type cancelAgentMailboxQueuedSendResponse =
+  | cancelAgentMailboxQueuedSendResponseSuccess
+  | cancelAgentMailboxQueuedSendResponseError;
+
+export const getCancelAgentMailboxQueuedSendUrl = (queuedId: string) => {
+  return `/email/agent-mailbox/queued/${queuedId}`;
+};
+
+export const cancelAgentMailboxQueuedSend = async (
+  queuedId: string,
+  options?: RequestInit
+): Promise<cancelAgentMailboxQueuedSendResponse> => {
+  const res = await fetch(getCancelAgentMailboxQueuedSendUrl(queuedId), {
+    ...options,
+    method: 'DELETE',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: cancelAgentMailboxQueuedSendResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as cancelAgentMailboxQueuedSendResponse;
 };
 
 /**
@@ -2432,6 +2659,11 @@ export const upsertEmailFilter = async (
 /**
  * @summary Delete an email filter by ID.
  */
+export type deleteEmailFilterResponse200 = {
+  data: EmailFilterDeletePushStatus;
+  status: 200;
+};
+
 export type deleteEmailFilterResponse204 = {
   data: void;
   status: 204;
@@ -2452,7 +2684,10 @@ export type deleteEmailFilterResponse500 = {
   status: 500;
 };
 
-export type deleteEmailFilterResponseSuccess = deleteEmailFilterResponse204 & {
+export type deleteEmailFilterResponseSuccess = (
+  | deleteEmailFilterResponse200
+  | deleteEmailFilterResponse204
+) & {
   headers: Headers;
 };
 export type deleteEmailFilterResponseError = (
@@ -2467,15 +2702,31 @@ export type deleteEmailFilterResponse =
   | deleteEmailFilterResponseSuccess
   | deleteEmailFilterResponseError;
 
-export const getDeleteEmailFilterUrl = (id: string) => {
-  return `/email/filters/${id}`;
+export const getDeleteEmailFilterUrl = (
+  id: string,
+  params?: DeleteEmailFilterParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/email/filters/${id}?${stringifiedParams}`
+    : `/email/filters/${id}`;
 };
 
 export const deleteEmailFilter = async (
   id: string,
+  params?: DeleteEmailFilterParams,
   options?: RequestInit
 ): Promise<deleteEmailFilterResponse> => {
-  const res = await fetch(getDeleteEmailFilterUrl(id), {
+  const res = await fetch(getDeleteEmailFilterUrl(id, params), {
     ...options,
     method: 'DELETE',
   });

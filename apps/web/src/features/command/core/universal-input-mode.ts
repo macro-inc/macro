@@ -1,6 +1,11 @@
-import { isUnfinishedEmailSearchOperator } from '@app/features/email-view/search/email-search-operators';
+import { isPhraseQuote } from '@app/components/view-shell/search-terms';
+import {
+  isUnfinishedEmailSearchOperator,
+  readsAsEmailSearchOperator,
+} from '@app/features/email-view/search/email-search-operators';
 import {
   isUnfinishedSearchOperator,
+  readsAsSearchOperator,
   type SearchOperatorBinding,
   searchOperatorSpans,
   splitSearchTerms,
@@ -16,10 +21,11 @@ export function shouldUseUniversalInput(text: string, active = false): boolean {
 }
 
 /**
- * The phone Search's rule, whose field reads search operators: they say how
- * to search, not what, so neither whole ones nor ones still being typed count
- * toward the length that promotes a search, and a search narrowed by several
- * of them stays a search.
+ * Command K's and phone Search's rule, whose fields read search operators:
+ * they say how to search, not what, so neither whole ones nor ones still being
+ * typed count toward the length that promotes a search, and a search narrowed
+ * by several of them stays a search. That holds for an operator the rest of
+ * the search leaves as words too (`from:` beside `type:doc`).
  */
 export function shouldUseUniversalInputForSearch(
   text: string,
@@ -36,16 +42,40 @@ export function shouldUseUniversalInputForSearch(
   }
   rest += text.slice(at);
   // Whitespace stays as typed, so text without operators counts as before.
-  const words = rest
-    .split(/(\s+)/)
+  const words = tokensAndSpaces(rest)
     .filter((part) => {
       if (/^\s*$/.test(part)) return true;
       const term = splitSearchTerms(part)[0] ?? part;
       return (
         !isUnfinishedSearchOperator(term) &&
-        !isUnfinishedEmailSearchOperator(part)
+        !readsAsSearchOperator(part) &&
+        !isUnfinishedEmailSearchOperator(part) &&
+        !readsAsEmailSearchOperator(part)
       );
     })
     .join('');
   return shouldUseUniversalInput(words);
+}
+
+/**
+ * `text` as its tokens and the whitespace between them, as typed: a quoted
+ * phrase stays in its token (`subject:"launch plan"`), as the search reads it.
+ */
+function tokensAndSpaces(text: string): string[] {
+  const parts: string[] = [];
+  let current = '';
+  let inQuotes = false;
+  let spacing = false;
+  for (const char of text) {
+    const space = !inQuotes && /\s/.test(char);
+    if (current && space !== spacing) {
+      parts.push(current);
+      current = '';
+    }
+    if (isPhraseQuote(char)) inQuotes = !inQuotes;
+    spacing = space;
+    current += char;
+  }
+  if (current) parts.push(current);
+  return parts;
 }

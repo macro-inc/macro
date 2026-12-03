@@ -33,21 +33,25 @@ use uuid::Uuid;
 use messages::outbound::record_merge::MergedParent;
 
 use super::companies_repo::{
-    CompaniesRepositoryImpl, MemberRules, contact_merge::ContactMergeState,
-    merge::CompanyMergeState,
+    CompaniesRepositoryImpl, MemberRules,
+    contact_merge::{ContactMergeState, MergeContact},
+    merge::{CompanyMergeState, MergeCompany},
 };
 use crate::domain::{
     auth::CrmMemberAccess,
     email_rules::EmailRuleSet,
     model::CrmError,
     record_merge::{
-        MergeCommand, MergeEmailSync, MergeError, MergeMoves, MergeOutcome, MergePreview,
-        MergeRecordType, MergeScope, MergeTargets, MergedRecord, PipelineMoves, ReferenceHolder,
-        SharedPipeline, SharingRulesChoice, SharingRulesPreview,
-        plan::{self, RecordValue, ValuePlan, ValueVisibility},
-        service::{ChangedEntityProperty, MergeCommitted, RecordMergeRepository},
+        GroupedPerson, MAX_PEOPLE_MERGES, MergeBlock, MergeCommand, MergeEmailSync, MergeError,
+        MergeMoves, MergeOutcome, MergePreview, MergeRecordType, MergeScope, MergeTargets,
+        MergedRecord, PeopleGroupBlock, PeopleMergeChoice, PeopleMergeGroup, PeopleMergeOutcome,
+        PeopleMerges, PipelineMoves, ReferenceHolder, SharedPipeline, SharingRulesChoice,
+        SharingRulesPreview,
+        plan::{self, MergedName, RecordValue, ValuePlan, ValueVisibility},
+        service::{ChangedEntityProperty, MergeCommitted, RecordMergeRepository, SharingOwner},
     },
 };
+use tracing::Instrument;
 
 fn db(error: sqlx::Error) -> MergeError {
     MergeError::Crm(CrmError::StorageLayerError(error.into()))
@@ -162,6 +166,139 @@ struct ContactFacts {
 struct Review {
     preview: MergePreview,
     values: ValuePlan,
+    /// What the Activity entry calls each record merged in.
+    merged: Vec<(Uuid, String)>,
+}
+
+/// One group of people sharing an address across a company merge's
+/// companies, with the people merge that folds it into one person.
+struct GroupReview {
+    group: plan::SameAddressGroup,
+    keep: Uuid,
+    blocked: Option<PeopleGroupBlock>,
+    /// For a group that can merge: the people merge and its review, read
+    /// as its commit reads them.
+    merge: Option<(MergeTargets, ContactFacts, Review)>,
+}
+
+/// The people merges of a company merge's review.
+struct PeopleReviews {
+    groups: Vec<GroupReview>,
+    /// More groups than one merge takes: how many, with none reviewed.
+    too_many: Option<usize>,
+}
+
+impl PeopleReviews {
+    /// Whether every group can merge, so a commit naming them goes ahead.
+    fn mergeable(&self) -> bool {
+        self.too_many.is_none() && self.groups.iter().all(|group| group.blocked.is_none())
+    }
+
+    /// The people each group's merge deletes.
+    fn merged_away(&self) -> Vec<Uuid> {
+        self.groups
+            .iter()
+            .filter_map(|group| group.merge.as_ref())
+            .flat_map(|(targets, _, _)| targets.sources().iter().copied())
+            .collect()
+    }
+
+    fn preview(&self) -> PeopleMerges {
+        PeopleMerges {
+            groups: self
+                .groups
+                .iter()
+                .map(|group| PeopleMergeGroup {
+                    addresses: group.group.addresses.clone(),
+                    people: group
+                        .group
+                        .people
+                        .iter()
+                        .map(|person| GroupedPerson {
+                            contact_id: person.contact_id,
+                            name: person.name.clone(),
+                            company_id: person.record_id,
+                            addresses: person.addresses.clone(),
+                            archived: person.archived,
+                        })
+                        .collect(),
+                    keep: group.keep,
+                    review: group
+                        .merge
+                        .as_ref()
+                        .map(|(_, _, review)| review.preview.clone().into()),
+                    blocked: group.blocked.clone(),
+                })
+                .collect(),
+            too_many_groups: self
+                .too_many
+                .map(|groups| u32::try_from(groups).unwrap_or(u32::MAX)),
+            max_groups: u32::try_from(MAX_PEOPLE_MERGES).unwrap_or(u32::MAX),
+        }
+    }
+}
+
+/// The people merges a company merge runs with it: one per group of people
+/// who share an address across its companies, each keeping the person
+/// `keep_people` names or the one under the company that stays. With `lock`,
+/// read as the commit reads them, under the locks `lock_company_merge` took
+/// for every address's domain.
+async fn people_reviews(
+    conn: &mut PgConnection,
+    team: Uuid,
+    state: &CompanyMergeState,
+    keep_people: &[Uuid],
+    lock: bool,
+) -> Result<Option<PeopleReviews>, MergeError> {
+    let groups = plan::same_address_groups(&state.people);
+    if groups.is_empty() {
+        return Ok(None);
+    }
+    if groups.len() > MAX_PEOPLE_MERGES {
+        return Ok(Some(PeopleReviews {
+            groups: Vec::new(),
+            too_many: Some(groups.len()),
+        }));
+    }
+    let records: Vec<Uuid> = std::iter::once(state.survivor.id)
+        .chain(state.sources.iter().map(|company| company.id))
+        .collect();
+    let mut reviews = Vec::with_capacity(groups.len());
+    for group in groups {
+        let keep = plan::group_keep(&group, &records, keep_people);
+        let blocked = plan::group_block(&group);
+        let merge = match blocked {
+            Some(_) => None,
+            None => {
+                let targets = MergeTargets::new(
+                    MergeRecordType::Contact,
+                    keep,
+                    group.contact_ids().into_iter().filter(|id| *id != keep),
+                )?;
+                let contacts = if lock {
+                    CompaniesRepositoryImpl::lock_contact_merge(&mut *conn, team, &targets).await?
+                } else {
+                    CompaniesRepositoryImpl::contact_merge_state(&mut *conn, team, &targets).await?
+                };
+                let facts = contact_facts(&mut *conn, team, &targets, contacts, lock).await?;
+                let mut review = contact_review(&targets, &facts);
+                // Every company of the merge becomes the one that stays, so
+                // nobody in the group changes company.
+                review.preview.blocked = None;
+                Some((targets, facts, review))
+            }
+        };
+        reviews.push(GroupReview {
+            group,
+            keep,
+            blocked,
+            merge,
+        });
+    }
+    Ok(Some(PeopleReviews {
+        groups: reviews,
+        too_many: None,
+    }))
 }
 
 /// The property owner's name for the merged records.
@@ -388,9 +525,22 @@ fn sharing_revisions(sharing: &[MemberRules]) -> impl Iterator<Item = String> + 
 }
 
 /// The review of a company merge, and the value plan behind it.
-fn company_review(targets: &MergeTargets, facts: &CompanyFacts) -> Review {
+fn company_review(
+    targets: &MergeTargets,
+    facts: &CompanyFacts,
+    people: Option<&PeopleReviews>,
+) -> Review {
     let state = &facts.state;
     let values = plan::plan_values(targets, &record_values(&facts.owned.values));
+    // People merged away with their group don't move; the one kept does.
+    let merged_away = people.map(PeopleReviews::merged_away).unwrap_or_default();
+    let moving_people = state
+        .people
+        .iter()
+        .filter(|person| {
+            person.record_id != state.survivor.id && !merged_away.contains(&person.contact_id)
+        })
+        .count();
 
     let mut identifiers: Vec<String> = Vec::new();
     for company in std::iter::once(&state.survivor).chain(&state.sources) {
@@ -419,7 +569,7 @@ fn company_review(targets: &MergeTargets, facts: &CompanyFacts) -> Review {
             .collect(),
         identifiers,
         moves: MergeMoves {
-            contacts: u32::try_from(state.moving_people()).unwrap_or(u32::MAX),
+            contacts: u32::try_from(moving_people).unwrap_or(u32::MAX),
             pipeline_entries: pipelines.entries,
             references: u32::try_from(facts.owned.references.len()).unwrap_or(u32::MAX),
             discussion_messages: u32::try_from(facts.owned.discussion_messages).unwrap_or(u32::MAX),
@@ -436,10 +586,12 @@ fn company_review(targets: &MergeTargets, facts: &CompanyFacts) -> Review {
             &state.source_domains(),
         ),
         blocked: plan::same_address_block(&state.people),
+        people_merges: people.map(PeopleReviews::preview),
         pipeline_moves: pipelines.moves,
         reference_holders: facts.owned.references.clone(),
     };
-    // Which company holds each domain is not shown either.
+    // Which company holds each domain is not shown either, nor what each
+    // people merge's own review binds.
     let unshown: Vec<String> = sharing_revisions(&facts.sharing)
         .chain(
             std::iter::once(&state.survivor)
@@ -451,9 +603,53 @@ fn company_review(targets: &MergeTargets, facts: &CompanyFacts) -> Review {
                     format!("{}:{}", company.id, domains.join(","))
                 }),
         )
+        .chain(
+            people
+                .into_iter()
+                .flat_map(|people| people.groups.iter())
+                .filter_map(|group| group.merge.as_ref())
+                .map(|(_, _, review)| format!("people:{}", review.preview.revision)),
+        )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
-    Review { preview, values }
+    let merged = plan::merged_record_names(
+        &company_name(&state.survivor),
+        &state.sources.iter().map(company_name).collect::<Vec<_>>(),
+    );
+    Review {
+        preview,
+        values,
+        merged,
+    }
+}
+
+/// A company as its merge's Activity entry may name it.
+fn company_name(company: &MergeCompany) -> MergedName<'_> {
+    MergedName {
+        id: company.id,
+        name: &company.name,
+        details: company
+            .domains
+            .first()
+            .map(|domain| domain.domain.as_str())
+            .into_iter()
+            .collect(),
+    }
+}
+
+/// A person as their merge's Activity entry may name them.
+fn contact_name(contact: &MergeContact) -> MergedName<'_> {
+    MergedName {
+        id: contact.id,
+        name: &contact.name,
+        details: contact
+            .addresses
+            .first()
+            .map(String::as_str)
+            .into_iter()
+            .chain(contact.company.as_ref().map(|(_, name)| name.as_str()))
+            .collect(),
+    }
 }
 
 /// The review of a contact merge, and the value plan behind it. People are
@@ -501,6 +697,7 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
             &state.source_addresses(),
         ),
         blocked: plan::different_companies_block(&survivor, &sources),
+        people_merges: None,
         pipeline_moves: pipelines.moves,
         reference_holders: facts.owned.references.clone(),
     };
@@ -520,7 +717,15 @@ fn contact_review(targets: &MergeTargets, facts: &ContactFacts) -> Review {
         )
         .collect();
     preview.revision = plan::revision(&preview, &unshown);
-    Review { preview, values }
+    let merged = plan::merged_record_names(
+        &contact_name(&state.survivor),
+        &state.sources.iter().map(contact_name).collect::<Vec<_>>(),
+    );
+    Review {
+        preview,
+        values,
+        merged,
+    }
 }
 
 /// Each id as stored references may spell it: lowercase, as Macro writes
@@ -1017,8 +1222,8 @@ where
     /// Move what the owners hold for the merged records to the one that
     /// stays, whichever kind they are: property values the value plan moves
     /// or drops, references, pipeline and database cells, discussions and
-    /// favorites. Returns the changed rows as they were, and the properties
-    /// written.
+    /// favorites. Returns the changed rows as they were, the properties
+    /// written, and the property rows deleted.
     async fn move_owned_rows(
         &self,
         tx: &mut Transaction<'static, Postgres>,
@@ -1027,7 +1232,7 @@ where
         targets: &MergeTargets,
         owned: &OwnedFacts,
         plan: &ValuePlan,
-    ) -> Result<(Vec<MergeChange>, Vec<ChangedEntityProperty>), MergeError> {
+    ) -> Result<(Vec<MergeChange>, Vec<ChangedEntityProperty>, Vec<Uuid>), MergeError> {
         let property = property_type(record_type);
         let survivor = targets.survivor();
         let sources: Vec<String> = targets.sources().iter().map(Uuid::to_string).collect();
@@ -1118,6 +1323,7 @@ where
             previous_value: stored(&row.previous),
             updated_at: row.updated_at,
         }));
+        let deleted: Vec<Uuid> = values.deleted.iter().map(|value| value.id).collect();
 
         // Pipelines, trashed ones too so a restore names the survivor, and
         // record columns of ordinary databases, through one write path.
@@ -1165,10 +1371,10 @@ where
             )
         }));
 
-        let favorite = favorite_type(record_type);
+        let entity_type = favorite_type(record_type);
         let favorites = favorites::outbound::merge::retarget_favorites_in(
             &mut *tx,
-            favorite,
+            entity_type,
             &sources,
             &survivor.to_string(),
         )
@@ -1195,7 +1401,34 @@ where
                 Value::Null,
             )
         }));
-        Ok((changes, written))
+
+        // Notifications filed under a merged record, such as a mention in its
+        // Discussion, go with it: the inbox lists only records that exist.
+        let notifications = notification::outbound::merge::refile_notifications_in(
+            &mut *tx,
+            entity_type,
+            &sources,
+            &survivor.to_string(),
+        )
+        .await
+        .map_err(db)?;
+        for refiled in notifications {
+            changes.extend(refiled.recipients.iter().map(|user_id| {
+                MergeChange::new(
+                    "notifications",
+                    "user_notification",
+                    json!({ "user_id": user_id, "notification_id": refiled.id }),
+                    json!({ "event_item_id": refiled.previous }),
+                )
+            }));
+            changes.push(MergeChange::new(
+                "notifications",
+                "notification",
+                json!({ "id": refiled.id }),
+                json!({ "event_item_id": refiled.previous }),
+            ));
+        }
+        Ok((changes, written, deleted))
     }
 
     /// Write the merge's activity entry on the record that stays and its log,
@@ -1227,12 +1460,11 @@ where
         let merge = RecordMerge {
             merge_id,
             merged: review
-                .preview
-                .sources
+                .merged
                 .iter()
-                .map(|source| MergedRecordName {
-                    id: source.id.to_string(),
-                    name: Some(source.name.clone()),
+                .map(|(id, name)| MergedRecordName {
+                    id: id.to_string(),
+                    name: Some(name.clone()),
                 })
                 .collect(),
             dropped,
@@ -1278,6 +1510,7 @@ where
             survivor_id: targets.survivor(),
             merged_ids: targets.sources().to_vec(),
             committed_at,
+            people_merges: Vec::new(),
         })
     }
 
@@ -1305,20 +1538,144 @@ where
         scope: &MergeScope,
         command: &MergeCommand,
         merge_id: Uuid,
-    ) -> Result<(MergeOutcome, Vec<ChangedEntityProperty>, Vec<String>), MergeError> {
+    ) -> Result<Folded, MergeError> {
         let team = scope.team_id;
         let targets = &command.targets;
         let state = CompaniesRepositoryImpl::lock_company_merge(&mut *tx, team, targets).await?;
         let facts = company_facts(&mut *tx, team, targets, state, true).await?;
-        let review = company_review(targets, &facts);
+        // A commit naming no people still reads them, to find the review it
+        // confirmed, but without the locks their merges would take.
+        let keep: Vec<Uuid> = command
+            .people
+            .iter()
+            .map(|merge| merge.targets.survivor())
+            .collect();
+        let people = people_reviews(
+            &mut *tx,
+            team,
+            &facts.state,
+            &keep,
+            !command.people.is_empty(),
+        )
+        .await?;
+        let review = company_review(targets, &facts, people.as_ref());
+        // Named no people where people share an address: refused for that,
+        // whichever review it confirmed. One that chose whom a group keeps
+        // differs from this one, and reviewing again would not say why.
+        if let (true, Some(block @ MergeBlock::SameAddressPeople { .. })) =
+            (command.people.is_empty(), review.preview.blocked.as_ref())
+        {
+            return Err(MergeError::Conflict(block.clone()));
+        }
         if review.preview.revision != command.revision {
             return Err(MergeError::PreviewStale);
         }
-        if let Some(block) = review.preview.blocked.clone() {
-            return Err(MergeError::Conflict(block));
+        let people = confirmed_people(review.preview.blocked.as_ref(), people, &command.people)?;
+
+        // Each group first, so the company merge files one person per
+        // address under the company that stays.
+        let mut people_merges = Vec::with_capacity(people.len());
+        let mut written: Vec<ChangedEntityProperty> = Vec::new();
+        let mut sharing_owners = Vec::new();
+        for (group_targets, group_facts, reviewed, choice) in &people {
+            let people_merge_id = Uuid::now_v7();
+            let span = tracing::info_span!(
+                "crm.merge.people",
+                merge_id = %people_merge_id,
+                company_merge_id = %merge_id,
+                people = group_targets.all_sorted().len(),
+                values = tracing::field::Empty,
+            );
+            // Boxed: inline, this future nests the whole people merge inside
+            // the company merge's, deeper than the compiler lays out.
+            let folded = Box::pin(
+                async {
+                    // One key per group, derived from the commit's, so the log
+                    // keeps its key unique per actor; only the company merge's
+                    // key is ever looked up.
+                    let request_key =
+                        Uuid::new_v5(&command.request_key, group_targets.survivor().as_bytes());
+                    let fingerprint =
+                        plan::request_fingerprint(group_targets, reviewed, *choice, &[]);
+                    insert_merge(
+                        &mut *tx,
+                        people_merge_id,
+                        scope,
+                        group_targets,
+                        request_key,
+                        &fingerprint,
+                    )
+                    .await?;
+                    // The group's contacts are its own and locked since the
+                    // review, but an earlier group's merge may have rewritten
+                    // a row this one moves (a cell naming people of both) or a
+                    // teammate's rules: read those again.
+                    let facts = ContactFacts {
+                        state: group_facts.state.clone(),
+                        owned: owned_facts(&mut *tx, MergeRecordType::Contact, group_targets, true)
+                            .await?,
+                        sharing: CompaniesRepositoryImpl::rules_naming_contacts(
+                            &mut *tx,
+                            team,
+                            group_targets.sources(),
+                            true,
+                        )
+                        .await?,
+                    };
+                    // Each value takes property locks held to the commit.
+                    tracing::Span::current().record("values", facts.owned.values.len());
+                    let review = contact_review(group_targets, &facts);
+                    let folded = self
+                        .fold_people(
+                            tx,
+                            scope,
+                            group_targets,
+                            *choice,
+                            people_merge_id,
+                            &facts,
+                            &review,
+                            &facts.sharing,
+                        )
+                        .await?;
+                    save_result(&mut *tx, people_merge_id, &folded.outcome).await?;
+                    Ok::<_, MergeError>(folded)
+                }
+                .instrument(span),
+            )
+            .await?;
+            people_merges.push(PeopleMergeOutcome {
+                merge_id: people_merge_id,
+                survivor_id: group_targets.survivor(),
+                merged_ids: group_targets.sources().to_vec(),
+            });
+            add_later_writes(
+                &mut written,
+                folded.written,
+                group_targets.sources(),
+                &folded.deleted,
+            );
+            sharing_owners.extend(folded.sharing_owners);
         }
+
+        // The people merges may have rewritten the rules that name a company,
+        // and rows the company's own move reads.
+        let (sharing, reread) = if people.is_empty() {
+            (facts.sharing.clone(), None)
+        } else {
+            (
+                CompaniesRepositoryImpl::rules_naming_companies(
+                    &mut *tx,
+                    team,
+                    targets.sources(),
+                    true,
+                )
+                .await?,
+                Some(owned_facts(&mut *tx, MergeRecordType::Company, targets, true).await?),
+            )
+        };
+        let owned = reread.as_ref().unwrap_or(&facts.owned);
         let rewrites = Self::sharing_rewrites(
-            &facts.sharing,
+            &sharing,
             MergeRecordType::Company,
             &facts.state.source_domains(),
             command.sharing_rules,
@@ -1340,17 +1697,23 @@ where
             )
             .await?,
         );
-        let (owned, written) = self
+        let (moved, company_written, company_deleted) = self
             .move_owned_rows(
                 tx,
                 scope,
                 MergeRecordType::Company,
                 targets,
-                &facts.owned,
+                owned,
                 &review.values,
             )
             .await?;
-        changes.extend(owned);
+        changes.extend(moved);
+        add_later_writes(
+            &mut written,
+            company_written,
+            targets.sources(),
+            &company_deleted,
+        );
 
         let members = sqlx::query_scalar!(
             "SELECT user_id FROM team_user WHERE team_id = $1 ORDER BY user_id",
@@ -1381,12 +1744,18 @@ where
             CompaniesRepositoryImpl::delete_merged_companies(&mut *tx, team, targets.sources())
                 .await?,
         );
-        let outcome = Self::conclude(tx, scope, targets, merge_id, &review, changes).await?;
-        let sharing_owners = rewrites
-            .iter()
-            .map(|(member, _)| member.user_id.clone())
-            .collect();
-        Ok((outcome, written, sharing_owners))
+        let mut outcome = Self::conclude(tx, scope, targets, merge_id, &review, changes).await?;
+        outcome.people_merges = people_merges;
+        sharing_owners.extend(rewrites.iter().map(|(member, _)| SharingOwner {
+            user_id: member.user_id.clone(),
+            record_type: MergeRecordType::Company,
+        }));
+        Ok(Folded {
+            outcome,
+            written,
+            deleted: company_deleted,
+            sharing_owners,
+        })
     }
 
     /// CRM lists hold companies only, so a contact merge leaves them alone.
@@ -1396,7 +1765,7 @@ where
         scope: &MergeScope,
         command: &MergeCommand,
         merge_id: Uuid,
-    ) -> Result<(MergeOutcome, Vec<ChangedEntityProperty>, Vec<String>), MergeError> {
+    ) -> Result<Folded, MergeError> {
         let team = scope.team_id;
         let targets = &command.targets;
         let state = CompaniesRepositoryImpl::lock_contact_merge(&mut *tx, team, targets).await?;
@@ -1408,11 +1777,44 @@ where
         if let Some(block) = review.preview.blocked.clone() {
             return Err(MergeError::Conflict(block));
         }
-        let rewrites = Self::sharing_rewrites(
+        self.fold_people(
+            tx,
+            scope,
+            targets,
+            command.sharing_rules,
+            merge_id,
+            &facts,
+            &review,
             &facts.sharing,
+        )
+        .await
+    }
+
+    /// Fold a people merge whose contacts are locked and whose review still
+    /// stands: the contacts, the sharing rules `sharing` holds as they are
+    /// now, every owner's rows, then the merged contacts' deletion and the
+    /// log. CRM lists hold companies only, so it leaves them alone.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one merge's locked facts, review and choices, as its callers read them"
+    )]
+    async fn fold_people(
+        &self,
+        tx: &mut Transaction<'static, Postgres>,
+        scope: &MergeScope,
+        targets: &MergeTargets,
+        choice: SharingRulesChoice,
+        merge_id: Uuid,
+        facts: &ContactFacts,
+        review: &Review,
+        sharing: &[MemberRules],
+    ) -> Result<Folded, MergeError> {
+        let team = scope.team_id;
+        let rewrites = Self::sharing_rewrites(
+            sharing,
             MergeRecordType::Contact,
             &facts.state.source_addresses(),
-            command.sharing_rules,
+            choice,
         )?;
 
         let survivor = targets.survivor();
@@ -1423,7 +1825,7 @@ where
             "record_type": targets.record_type().as_str(),
             "survivor_id": survivor,
             "merged_ids": targets.sources(),
-            "choice": command.sharing_rules,
+            "choice": choice,
         });
         changes.extend(
             CompaniesRepositoryImpl::rewrite_merged_rules(
@@ -1431,7 +1833,7 @@ where
             )
             .await?,
         );
-        let (owned, written) = self
+        let (owned, written, deleted) = self
             .move_owned_rows(
                 tx,
                 scope,
@@ -1451,12 +1853,19 @@ where
             )
             .await?,
         );
-        let outcome = Self::conclude(tx, scope, targets, merge_id, &review, changes).await?;
-        let sharing_owners = rewrites
-            .iter()
-            .map(|(member, _)| member.user_id.clone())
-            .collect();
-        Ok((outcome, written, sharing_owners))
+        let outcome = Self::conclude(tx, scope, targets, merge_id, review, changes).await?;
+        Ok(Folded {
+            outcome,
+            written,
+            deleted,
+            sharing_owners: rewrites
+                .iter()
+                .map(|(member, _)| SharingOwner {
+                    user_id: member.user_id.clone(),
+                    record_type: MergeRecordType::Contact,
+                })
+                .collect(),
+        })
     }
 }
 
@@ -1469,6 +1878,7 @@ where
         &self,
         scope: &MergeScope,
         targets: &MergeTargets,
+        keep_people: &[Uuid],
     ) -> Result<MergePreview, MergeError> {
         let mut tx = self.pool.begin().await.map_err(db)?;
         // One snapshot for every read, without taking a commit's locks.
@@ -1483,10 +1893,10 @@ where
             MergeRecordType::Company => {
                 let state =
                     CompaniesRepositoryImpl::company_merge_state(&mut tx, team, targets).await?;
-                company_review(
-                    targets,
-                    &company_facts(&mut tx, team, targets, state, false).await?,
-                )
+                let facts = company_facts(&mut tx, team, targets, state, false).await?;
+                let people =
+                    people_reviews(&mut tx, team, &facts.state, keep_people, false).await?;
+                company_review(targets, &facts, people.as_ref())
             }
             MergeRecordType::Contact => {
                 let state =
@@ -1508,8 +1918,12 @@ where
         command: &MergeCommand,
     ) -> Result<MergeCommitted, MergeError> {
         let record_type = command.targets.record_type();
-        let fingerprint =
-            plan::request_fingerprint(&command.targets, &command.revision, command.sharing_rules);
+        let fingerprint = plan::request_fingerprint(
+            &command.targets,
+            &command.revision,
+            command.sharing_rules,
+            &command.people,
+        );
         let mut tx = self.pool.begin().await.map_err(db)?;
         // A slow merge fails instead of holding the team's CRM writers.
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
@@ -1538,24 +1952,17 @@ where
         still_admin(&mut tx, scope, true).await?;
 
         let merge_id = Uuid::now_v7();
-        sqlx::query!(
-            r#"INSERT INTO crm_merges (id, team_id, user_id, record_type, request_key, request_fingerprint,
-                                       survivor_id, source_ids, result)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '{}'::jsonb)"#,
+        insert_merge(
+            &mut tx,
             merge_id,
-            scope.team_id,
-            scope.actor.as_ref(),
-            command.targets.record_type().as_str(),
+            scope,
+            &command.targets,
             command.request_key,
-            fingerprint,
-            command.targets.survivor(),
-            command.targets.sources(),
+            &fingerprint,
         )
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?;
+        .await?;
 
-        let (outcome, changed_properties, sharing_owners) = match record_type {
+        let folded = match record_type {
             MergeRecordType::Company => {
                 self.commit_company(&mut tx, scope, command, merge_id)
                     .await?
@@ -1565,57 +1972,194 @@ where
                     .await?
             }
         };
-        sqlx::query!(
-            "UPDATE crm_merges SET result = $2 WHERE id = $1",
-            merge_id,
-            serde_json::to_value(&outcome)
-                .map_err(|error| CrmError::StorageLayerError(error.into()))?,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(db)?;
-        // Last, so a value attached while the merge ran is refused rather
-        // than left on an id that no longer names a record.
-        let sources: Vec<String> = command
-            .targets
-            .sources()
-            .iter()
-            .map(Uuid::to_string)
-            .collect();
-        let property = property_type(record_type);
-        if property_merge::values_remain_in(&mut tx, property, &sources)
-            .await
-            .map_err(db)?
-        {
-            return Err(MergeError::PreviewStale);
-        }
-        // A reference or cell attached since the merge read them would keep
-        // a deleted record's id, so the merge refuses instead.
-        let referenced = !property_merge::referencing_rows_in(&mut tx, property, &sources)
-            .await
-            .map_err(db)?
-            .is_empty();
-        let named = !pipeline_cells(&mut tx, command.targets.sources())
-            .await?
-            .is_empty()
-            || !database_cells(&mut tx, command.targets.sources())
-                .await?
-                .is_empty();
-        if referenced || named {
-            return Err(MergeError::PreviewStale);
+        save_result(&mut tx, merge_id, &folded.outcome).await?;
+        // Last, so a value, reference or cell attached while the merge ran
+        // is refused rather than left on an id that no longer names a record.
+        refuse_leftovers(&mut tx, record_type, command.targets.sources()).await?;
+        // Each people merge as a people merge on its own checks.
+        for people in &folded.outcome.people_merges {
+            refuse_leftovers(&mut tx, MergeRecordType::Contact, &people.merged_ids).await?;
         }
         tx.commit().await.map_err(db)?;
         Ok(MergeCommitted {
-            outcome,
+            outcome: folded.outcome,
             replayed: false,
-            changed_properties,
-            sharing_owners,
+            changed_properties: folded.written,
+            sharing_owners: folded.sharing_owners,
         })
     }
 }
 
+/// Adds a later fold's writes to those of the earlier folds of the same
+/// commit. A row an earlier fold wrote can belong to a record the later fold
+/// merged away: moved to the one kept, which the later fold reports again, or
+/// deleted. A row both folds wrote is published once, with the later fold's
+/// value against the value before the commit. Publish no update naming the
+/// record merged away, nor any for a row that is gone.
+fn add_later_writes(
+    written: &mut Vec<ChangedEntityProperty>,
+    later: Vec<ChangedEntityProperty>,
+    merged: &[Uuid],
+    deleted: &[Uuid],
+) {
+    written.retain(|row| !deleted.contains(&row.entity_property_id));
+    let mut at: HashMap<Uuid, usize> = written
+        .iter()
+        .enumerate()
+        .map(|(index, row)| (row.entity_property_id, index))
+        .collect();
+    for row in later {
+        match at
+            .get(&row.entity_property_id)
+            .and_then(|&index| written.get_mut(index))
+        {
+            Some(earlier) => {
+                let previous_value = earlier.previous_value.take().or(row.previous_value);
+                *earlier = ChangedEntityProperty {
+                    previous_value,
+                    ..row
+                };
+            }
+            None => {
+                at.insert(row.entity_property_id, written.len());
+                written.push(row);
+            }
+        }
+    }
+    let merged: Vec<String> = merged.iter().map(Uuid::to_string).collect();
+    written.retain(|row| !merged.contains(&row.entity_id));
+}
+
+/// What a merge's fold committed, for the commit to report.
+struct Folded {
+    outcome: MergeOutcome,
+    written: Vec<ChangedEntityProperty>,
+    /// Property rows the fold deleted, which a merge folding several records
+    /// in one commit must not report as written.
+    deleted: Vec<Uuid>,
+    sharing_owners: Vec<SharingOwner>,
+}
+
+/// The people merges a company commit runs, as the review it confirmed
+/// listed them: none when nothing blocked it, else exactly one per group,
+/// each group able to merge. A commit naming no people where they share an
+/// address is refused as before.
+/// Each with the revision of the people merge's review it confirmed.
+fn confirmed_people(
+    blocked: Option<&MergeBlock>,
+    people: Option<PeopleReviews>,
+    named: &[PeopleMergeChoice],
+) -> Result<Vec<(MergeTargets, ContactFacts, String, SharingRulesChoice)>, MergeError> {
+    let Some(block) = blocked else {
+        return if named.is_empty() {
+            Ok(Vec::new())
+        } else {
+            Err(MergeError::PreviewStale)
+        };
+    };
+    let resolvable = matches!(block, MergeBlock::SameAddressPeople { .. }) && !named.is_empty();
+    let Some(people) = people.filter(|people| resolvable && people.mergeable()) else {
+        return Err(MergeError::Conflict(block.clone()));
+    };
+    let groups: Vec<plan::SameAddressGroup> = people
+        .groups
+        .iter()
+        .map(|group| group.group.clone())
+        .collect();
+    if !plan::people_merges_match(&groups, named) {
+        return Err(MergeError::PreviewStale);
+    }
+    Ok(people
+        .groups
+        .into_iter()
+        .filter_map(|group| group.merge)
+        .map(|(targets, facts, review)| {
+            let choice = named
+                .iter()
+                .find(|merge| merge.targets.survivor() == targets.survivor())
+                .map_or(SharingRulesChoice::Keep, |merge| merge.sharing_rules);
+            (targets, facts, review.preview.revision, choice)
+        })
+        .collect())
+}
+
+/// Start a merge's log row; its result is written once it commits.
+async fn insert_merge(
+    conn: &mut PgConnection,
+    merge_id: Uuid,
+    scope: &MergeScope,
+    targets: &MergeTargets,
+    request_key: Uuid,
+    fingerprint: &str,
+) -> Result<(), MergeError> {
+    sqlx::query!(
+        r#"INSERT INTO crm_merges (id, team_id, user_id, record_type, request_key, request_fingerprint,
+                                       survivor_id, source_ids, result)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, '{}'::jsonb)"#,
+        merge_id,
+        scope.team_id,
+        scope.actor.as_ref(),
+        targets.record_type().as_str(),
+        request_key,
+        fingerprint,
+        targets.survivor(),
+        targets.sources(),
+    )
+    .execute(conn)
+    .await
+    .map_err(db)?;
+    Ok(())
+}
+
+/// The merge's result, which a retry with its request key gets back.
+async fn save_result(
+    conn: &mut PgConnection,
+    merge_id: Uuid,
+    outcome: &MergeOutcome,
+) -> Result<(), MergeError> {
+    sqlx::query!(
+        "UPDATE crm_merges SET result = $2 WHERE id = $1",
+        merge_id,
+        serde_json::to_value(outcome).map_err(|error| CrmError::StorageLayerError(error.into()))?,
+    )
+    .execute(conn)
+    .await
+    .map_err(db)?;
+    Ok(())
+}
+
+/// Refuse a merge that would leave a value, reference or cell on an id that
+/// no longer names a record: one attached while the merge ran.
+async fn refuse_leftovers(
+    conn: &mut PgConnection,
+    record_type: MergeRecordType,
+    sources: &[Uuid],
+) -> Result<(), MergeError> {
+    if sources.is_empty() {
+        return Ok(());
+    }
+    let text: Vec<String> = sources.iter().map(Uuid::to_string).collect();
+    let property = property_type(record_type);
+    if property_merge::values_remain_in(&mut *conn, property, &text)
+        .await
+        .map_err(db)?
+    {
+        return Err(MergeError::PreviewStale);
+    }
+    let referenced = !property_merge::referencing_rows_in(&mut *conn, property, &text)
+        .await
+        .map_err(db)?
+        .is_empty();
+    let named = !pipeline_cells(&mut *conn, sources).await?.is_empty()
+        || !database_cells(&mut *conn, sources).await?.is_empty();
+    if referenced || named {
+        return Err(MergeError::PreviewStale);
+    }
+    Ok(())
+}
+
 /// Notices through the notification service, one per member, from no one:
-/// what changed is the member's own rules, not something the admin shares.
+/// what changed is the member's own sharing, not something the admin shares.
 /// Each is filed under the team, the entity the inbox lists team notices
 /// under while the member belongs to it.
 pub struct SharingNotices<I>(pub Arc<I>);
@@ -1625,23 +2169,21 @@ impl<I: notification::domain::service::NotificationIngress>
     crate::domain::record_merge::service::MergeNotices for SharingNotices<I>
 {
     #[tracing::instrument(name = "crm.merge.sharing_notices", skip_all, fields(team_id = %team_id, merge_id = %merge_id, owners = owners.len(), failed = tracing::field::Empty))]
-    async fn sharing_rules_changed(
-        &self,
-        team_id: Uuid,
-        merge_id: Uuid,
-        record_type: MergeRecordType,
-        owners: &[String],
-    ) {
-        let reason = match record_type {
-            MergeRecordType::Company => {
-                model_notifications::CrmEmailSharingChangeReason::CompaniesMerged
-            }
-            MergeRecordType::Contact => {
-                model_notifications::CrmEmailSharingChangeReason::ContactsMerged
-            }
-        };
+    async fn sharing_rules_changed(&self, team_id: Uuid, merge_id: Uuid, owners: &[SharingOwner]) {
         let mut failed = 0usize;
-        for owner in owners {
+        for SharingOwner {
+            user_id: owner,
+            record_type,
+        } in owners
+        {
+            let reason = match record_type {
+                MergeRecordType::Company => {
+                    model_notifications::CrmEmailSharingChangeReason::CompaniesMerged
+                }
+                MergeRecordType::Contact => {
+                    model_notifications::CrmEmailSharingChangeReason::ContactsMerged
+                }
+            };
             let Ok(recipient) = macro_user_id::user_id::MacroUserIdStr::parse_from_str(owner)
             else {
                 failed += 1;
@@ -1657,6 +2199,8 @@ impl<I: notification::domain::service::NotificationIngress>
                 notification: model_notifications::CrmEmailSharingChangedMetadata {
                     team_id,
                     reason,
+                    trashed_companies: None,
+                    trashed_contacts: None,
                 },
             }
             // One per member per merge, however often it is sent.
@@ -1668,6 +2212,43 @@ impl<I: notification::domain::service::NotificationIngress>
             }
         }
         tracing::Span::current().record("failed", failed);
+    }
+}
+
+#[async_trait::async_trait]
+impl<I: notification::domain::service::NotificationIngress>
+    crate::domain::mailbox_removal::service::RemovalNotices for SharingNotices<I>
+{
+    #[tracing::instrument(name = "crm.mailbox_removal.sharing_notice", skip_all, fields(team_id = %team_id, companies = trashed.companies, contacts = trashed.contacts))]
+    async fn sharing_stopped(
+        &self,
+        team_id: Uuid,
+        member: &str,
+        key: Uuid,
+        trashed: crate::domain::mailbox_removal::TrashedCounts,
+    ) {
+        let Ok(recipient) = macro_user_id::user_id::MacroUserIdStr::parse_from_str(member) else {
+            tracing::warn!("a stopped mailbox's notice has no valid recipient");
+            return;
+        };
+        let request = notification::domain::models::SendNotificationRequestBuilder {
+            notification_entity: model_entity::EntityType::Team
+                .with_entity_string(team_id.to_string()),
+            secondary_notification_entity: None,
+            sender_id: None,
+            recipient_ids: std::collections::HashSet::from([recipient]),
+            notification: model_notifications::CrmEmailSharingChangedMetadata {
+                team_id,
+                reason: model_notifications::CrmEmailSharingChangeReason::StoppedByAdmin,
+                trashed_companies: Some(trashed.companies),
+                trashed_contacts: Some(trashed.contacts),
+            },
+        }
+        .into_request_with_id(Uuid::new_v5(&key, member.as_bytes()))
+        .with_conn_gateway();
+        if let Err(error) = self.0.send_notification(request).await {
+            tracing::warn!(error = ?error, "failed to send a stopped mailbox's notice");
+        }
     }
 }
 

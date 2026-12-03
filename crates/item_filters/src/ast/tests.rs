@@ -1532,6 +1532,79 @@ fn crm_addresses_expand_to_any_direction_or() {
     assert!(s.contains("alice@acme.com"));
 }
 
+fn crm_ast(email_filters: crate::EmailFilters) -> EntityFilterAst {
+    EntityFilterAst::new_from_filters(EntityFilters {
+        email_filters,
+        ..Default::default()
+    })
+    .unwrap()
+    .unwrap()
+}
+
+#[test]
+fn a_scope_requires_its_tree_once() {
+    let typed = crm_ast(crate::EmailFilters {
+        crm_domains: vec!["Acme.com".to_string()],
+        senders: vec!["sender@example.com".to_string()],
+        ..Default::default()
+    });
+    let scope = typed.email_filter.crm_scope.clone().unwrap();
+    let tree = typed.email_filter.tree.clone();
+    let json = |tree: &LiteralTree<EmailLiteral>| serde_json::to_value(tree).unwrap();
+
+    // The typed filters' tree already has the scope: it is left as it is.
+    let kept = email::require_crm_scope(tree.clone(), &scope).unwrap();
+    assert!(Arc::ptr_eq(kept.as_ref().unwrap(), tree.as_ref().unwrap()));
+
+    // The tag alone reads the scope's records.
+    let scope_only = crm_ast(crate::EmailFilters {
+        crm_domains: vec!["acme.com".to_string()],
+        ..Default::default()
+    })
+    .email_filter
+    .tree;
+    assert_eq!(
+        json(&email::require_crm_scope(None, &scope).unwrap()),
+        json(&scope_only)
+    );
+
+    // Another tree beside the tag gets the scope ANDed in, and only once.
+    let other = crm_ast(crate::EmailFilters {
+        senders: vec!["sender@example.com".to_string()],
+        ..Default::default()
+    })
+    .email_filter
+    .tree;
+    let required = email::require_crm_scope(other.clone(), &scope).unwrap();
+    assert_eq!(json(&required), json(&tree));
+    let again = email::require_crm_scope(required.clone(), &scope).unwrap();
+    assert!(Arc::ptr_eq(
+        again.as_ref().unwrap(),
+        required.as_ref().unwrap()
+    ));
+
+    // A scope for other records is not taken for this one.
+    let other_scope = CrmScope::Domains(vec!["other.com".to_string()]);
+    assert_ne!(
+        json(&email::require_crm_scope(tree.clone(), &other_scope).unwrap()),
+        json(&tree)
+    );
+}
+
+#[test]
+fn a_scope_that_names_no_valid_record_is_rejected() {
+    let domain = CrmScope::Domains(vec!["not a domain".to_string()]);
+    assert_matches!(
+        email::require_crm_scope(None, &domain),
+        Err(ExpandErr::InvalidCrmDomain(_))
+    );
+    let address = CrmScope::Addresses(vec!["not-an-address".to_string()]);
+    assert_matches!(
+        email::require_crm_scope(None, &address),
+        Err(ExpandErr::InvalidCrmAddress(_))
+    );
+}
+
 #[test]
 fn crm_domains_and_addresses_together_is_rejected() {
     let f = EntityFilters {

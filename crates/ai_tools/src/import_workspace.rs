@@ -260,9 +260,10 @@ impl import::domain::ports::WorkspaceWriter for ToolEntityCreator {
         name: &str,
         markdown: &str,
         properties: &ImportedTaskProperties,
+        dates: Option<SourceDates>,
         visibility: import::domain::ports::ImportVisibility,
     ) -> anyhow::Result<import::domain::ports::CreatedImportTask> {
-        self.create_tracker_task_impl(user, id, name, markdown, properties, visibility)
+        self.create_tracker_task_impl(user, id, name, markdown, properties, dates, visibility)
             .await
     }
     async fn link_tracker_task(

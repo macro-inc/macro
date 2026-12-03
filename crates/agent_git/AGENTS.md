@@ -12,8 +12,9 @@ plus the internal create/delete API and its client.
 (`packages/starter-agent/`), with one initial commit on `main`: the
 template's files, `agent.json` rendered from `agent.example.json` (owner =
 the seed's `creator_id`, `me` = the agent's user id, its name and email), and
-`state/memory/identity/identity.md` when the invite gave a job or a
-personality (none means the agent asks its owner). It upserts the
+`config/persona.json` (the invite's job and personality, as data; the
+teammate package words it) when the invite gave either (none means the agent
+asks its owner). No prompt text is rendered here. It upserts the
 `agent_repos` row with the SHA-256 of a new `mrt_` token, returned once. Git
 requests (`/{agent_user_id}.git/...`, id percent-encoded) go through
 `AgentGitService::serve_git`, which authorizes, enforces limits, and hands the
@@ -26,8 +27,19 @@ workspace `biome.jsonc`); symlinks (`CLAUDE.md`) are embedded as their
 target's contents, and executable bits are kept. The HTTP clone test verifies
 every rendered file is seeded with its contents. A seed without a
 `creator_id` is refused: an agent without an owner obeys nobody. Keep the
-template in both full and per-service filtered Nix sources, including its
-standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
+template in both full and per-service filtered Nix sources. The template is
+only the agent's own repository; its code is `packages/teammate`, which the
+image places in `node_modules`.
+
+Brain migrations (`docs/design/brain-migrations.md`) ship in the teammate
+runtime (`packages/teammate/.migrations`); the teammate asks its owner, then
+applies, adapts or declines each and records its answer in its repository as
+`.migrations/<NN>/MIGRATION.md`. This crate never runs or asks for them: after
+every accepted push, `IndexAfterPush` re-reads the records whose blob changed
+into `teammate_repo_migration` (an index of the repos). Internal, read-only
+routes: `/internal/repos/{id}/migrations` and
+`/internal/brain-migrations/{n}/unanswered`; the operator CLI is
+`cargo run -p agent_git --features cli --bin brain-migrations`.
 
 ## Start here
 
@@ -36,7 +48,8 @@ standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
 
 ## Scope
 
-- Owns: `agent_repos`, the repo directories, repo tokens.
+- Owns: `agent_repos`, `agent_job_index`, `teammate_repo_migration`, the
+  repo directories, repo tokens.
 - Not here: creating the agent account → `crates/team_agents`; team roles →
   `crates/teams` (read through `TeamRepository`).
 
@@ -67,6 +80,25 @@ standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
   the rollout off all get the same 401; the rollout is checked after the
   credential, so an unauthenticated caller costs no flag evaluation. Only an
   admin's push, with the rollout on, is 403.
+- Clone tokens ("Clone brain"): `POST /clone-tokens` (Macro user credential,
+  `clone_token_router`, the only route with CORS: the web app calls it) mints
+  an `mct_` token for a team admin or owner, with the rollout on; anyone else
+  and a missing repo get 404. HTTP Basic password = clone token: read only,
+  that repo only, for `CLONE_TOKEN_TTL` (10 min). Its requests are served as
+  protocol v0 (`Git-Protocol` dropped), so a fresh clone is the ref
+  advertisement plus one upload-pack, and that upload-pack spends the token
+  atomically as it starts (after its process slot): strictly single use, and
+  a clone that fails after it needs a new token. So a shallow (`--depth`) or
+  partial (`--filter`) clone, which needs more than one upload-pack, fails
+  after the first; the copied command is a full clone. A clone token works
+  only while its minter is still an admin of the team. It is looked up
+  before the repo, so a missing and an existing repo cost a caller the same
+  queries; a spent or expired token its holder presents is told so
+  (`CloneTokenUsed`), anything else is the usual 401. git keeps the URL as
+  the clone's `origin`; a later fetch with it fails, since it is spent.
+  `agent_repo_clone_tokens` keeps only the digest; its rows (minted_by,
+  minted_at, expires_at, spent_at) are the audit trail and outlive the repo
+  (no foreign keys). Git request spans record `git.credential`.
 - Creating again for the same team keeps the repo and replaces the token
   (explicit re-key); another team is 409.
 - A create builds the repo on local scratch disk (`tempfile`, under
@@ -125,6 +157,15 @@ standalone `bun.lock` (`tooling/scripts/starter-agent-lock.sh`).
   swapped onto `main` with `update-ref <new> <old>` and rebuilt if a push landed
   first; saving the current voice commits nothing. A seed `voice` replaces the
   template's default file at creation.
+
+- `PUT /internal/repos/{agent_user_id}/profile` (internal key) commits a team
+  admin's rename (`agent.json`'s `name`) or job description
+  (`config/persona.json`'s `jobDescription`; a missing or unreadable file
+  starts afresh with an empty `personality`) for a team the caller already
+  authorized, each as its own commit through the same plumbing as the voice,
+  keeping every other key the agent wrote. Another team is 409, a missing repo
+  404 (the client answers `false`: the persona seed carries the change), a
+  missing or non-object `agent.json` 500.
 
 `agent_git.transfer` retains its span through request/response streaming and
 backend exit, records byte counts and fixed failure categories, and uses the

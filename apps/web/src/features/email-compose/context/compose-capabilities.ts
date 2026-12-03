@@ -76,9 +76,7 @@ export interface DraftClientHandles {
 export interface SaveEmailDraft {
   draft: EmailDraft;
   clientHandles?: DraftClientHandles;
-  previousThreadId?: string;
   inboxId?: string;
-  completingThread?: boolean;
 }
 export interface DeleteEmailDraft {
   draftGeneration?: number;
@@ -224,6 +222,8 @@ export interface OutgoingEmail {
   inboxId: string;
   /** The provider confirmed delivery, so a fresh thread read shows it. */
   delivered: boolean;
+  /** When the server sends it, at the end of its undo window, once it accepted it. */
+  sendTime?: string;
   message: Pick<
     EmailMessage,
     | 'to'

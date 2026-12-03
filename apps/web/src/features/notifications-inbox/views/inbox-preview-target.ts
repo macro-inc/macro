@@ -3,24 +3,25 @@ import {
   type PreviewPanelSelection,
   previewBlockTarget,
 } from '@components/app/previewTarget';
+import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import type { EntityData } from '@entity';
+import {
+  crmDiscussionMessageId,
+  getCrmDiscussionMessage,
+} from '@notifications/crm-discussion-notification';
 import type { UnifiedNotification } from '@notifications/types';
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
-import {
-  agentTurnParams,
-  crmCommentParams,
-} from '../primitives/notification-location';
+import { agentTurnParams } from '../primitives/notification-location';
 import { rowChannelName, rowEntity } from '../primitives/row-entity';
 
 /**
  * What the preview pane can show inline; calendar events show through the
- * view's calendar route, and projects open in their own view.
+ * view's calendar route.
  */
 const previewSelection = (
   entity: EntityData
 ): PreviewPanelSelection | undefined =>
   entity.type === 'calendar_event' ||
-  entity.type === 'initiative' ||
   entity.type === 'harness' ||
   entity.type === 'team'
     ? undefined
@@ -57,9 +58,17 @@ export const previewTargetFor = (
   const entity = previewSelection(rowEntity(row, notification));
   if (!entity) return undefined;
   const target = previewBlockTarget(entity);
+  // A chosen notification names its own message, done or not; the row's is the
+  // one a list's open of the row lands on, too.
+  const message = notification
+    ? crmDiscussionMessageId(notification)
+    : getCrmDiscussionMessage({
+        type: row.content.entity.type,
+        notifications: () => row.content.notifications,
+      });
   const params =
     (notification && agentTurnParams(notification)) ??
-    crmCommentParams(notification ?? row.content.notifications[0]);
+    (message ? { [COMMENT_LINK_PARAM]: message } : undefined);
   const fallbackName =
     target.blockType === 'channel'
       ? rowChannelName(row, notification)

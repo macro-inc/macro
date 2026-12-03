@@ -98,6 +98,21 @@ let
         }
       ];
 
+    # The cluster's cloudwatch-metrics Alloy: finds prod's load balancer
+    # target groups by their tags and reads their metrics, in prod's region.
+    cloudwatchMetrics = [
+      {
+        Effect = "Allow";
+        Action = [
+          "cloudwatch:ListMetrics"
+          "cloudwatch:GetMetricData"
+          "tag:GetResources"
+        ];
+        Resource = "*";
+        Condition.StringEquals."aws:RequestedRegion" = "us-east-1";
+      }
+    ];
+
     externalSecrets = [
       {
         Effect = "Allow";

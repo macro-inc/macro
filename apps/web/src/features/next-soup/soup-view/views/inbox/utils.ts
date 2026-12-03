@@ -1,3 +1,4 @@
+import { plural } from '@core/util/string';
 import type { EntityData, Notification, WithNotification } from '@entity';
 import {
   getSortedKeyProperties,
@@ -190,4 +191,32 @@ export function getInboxTaskProperties(entity: EntityData) {
 export function getFirstName(value: string) {
   const name = value.includes('@') ? value.split('@')[0] : value;
   return name.split(/[\s._-]+/).filter(Boolean)[0] ?? name;
+}
+
+/** Fallback shown in place of message text when a message is just attachments. */
+export const attachmentSummary = (count: number): string | undefined =>
+  count <= 0
+    ? undefined
+    : `sent ${count === 1 ? 'an' : count} ${plural('attachment', count)}`;
+
+/**
+ * A reply's line on its thread card: its own words, without the quotes it
+ * opens with, or what it sent when it has none. The thread preview gives the
+ * exact count when it includes the reply; otherwise the notification says
+ * whether it had attachments. One stored before notifications said, and empty
+ * before its quotes were dropped, had one, since an empty message needs an
+ * attachment. A reply of only quotes has none.
+ */
+export function replyCardContent(reply: {
+  messageContent: string;
+  hasAttachments?: boolean;
+  previewAttachments?: number;
+}): { content: string; isAttachmentSummary: boolean } {
+  const content = withoutReplyQuotes(reply.messageContent);
+  if (content.trim()) return { content, isAttachmentSummary: false };
+  const count =
+    reply.previewAttachments ??
+    (reply.hasAttachments || !reply.messageContent.trim() ? 1 : 0);
+  const summary = attachmentSummary(count);
+  return { content: summary ?? '', isAttachmentSummary: !!summary };
 }

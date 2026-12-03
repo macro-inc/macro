@@ -342,6 +342,15 @@ let
       h = 1;
     };
   };
+  # A row that holds its panels until opened, so they query only then. The
+  # panels' y is where they land once opened, just below the row.
+  collapsedRow =
+    title: y: panels:
+    row title y
+    // {
+      collapsed = true;
+      inherit panels;
+    };
   text = content: gridPos: {
     type = "text";
     title = "";
@@ -352,42 +361,41 @@ let
     };
   };
 
-  # Give each panel an id, in order.
-  number = panels: lib.imap1 (id: panel: panel // { inherit id; }) panels;
+  # Panel ids, the panels of a collapsed row included.
+  inherit (import ../apm/lib.nix { inherit lib; }) number;
 
   # ---- SLOs ---------------------------------------------------------------
 
-  serviceRows = lib.concatLists (
-    lib.imap0 (
-      i: service:
-      let
-        y = 4 + i * 7;
-      in
-      [
-        (row "${service.title} (${service.service})" y)
-        (objectivePanel service "availability" {
-          x = 0;
-          y = y + 1;
-          w = 5;
-          h = 6;
-        })
-        (objectivePanel service "latency" {
-          x = 5;
-          y = y + 1;
-          w = 5;
-          h = 6;
-        })
-        (burnPanel service {
-          x = 10;
-          y = y + 1;
-          w = 14;
-          h = 6;
-        })
-      ]
-    ) services
-  );
+  # One collapsed row per service: its CloudWatch queries run only when it is
+  # opened.
+  serviceRows = lib.imap0 (
+    i: service:
+    let
+      y = 4 + i;
+    in
+    collapsedRow "${service.title} (${service.service})" y [
+      (objectivePanel service "availability" {
+        x = 0;
+        y = y + 1;
+        w = 5;
+        h = 6;
+      })
+      (objectivePanel service "latency" {
+        x = 5;
+        y = y + 1;
+        w = 5;
+        h = 6;
+      })
+      (burnPanel service {
+        x = 10;
+        y = y + 1;
+        w = 14;
+        h = 6;
+      })
+    ]
+  ) services;
 
-  spansY = 4 + 7 * builtins.length services;
+  spansY = 4 + builtins.length services;
 
   # Server spans: one table row per service, for the chosen environment.
   spanSelector =
@@ -575,7 +583,7 @@ let
     panels = number (
       [
         (text
-          "Each service has two objectives over a rolling ${toString windowDays} days, changed in [`slo/objectives.nix`](https://github.com/macro-inc/macro/blob/main/infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix): requests without a 5xx, and requests answered within a bound. The tiles read the prod load balancer for the last ${toString windowDays} days while the time range is relative (Last 7 days); zoomed to fixed dates, they cover those dates instead. The burn rates follow the time range. Burn-rate rules (folder *SLOs*) are in shadow: they post to GoAlert's Notify service and never page."
+          "Each service has two objectives over a rolling ${toString windowDays} days, changed in [`slo/objectives.nix`](https://github.com/macro-inc/macro/blob/main/infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix): requests without a 5xx, and requests answered within a bound. The tiles read the prod load balancer for the last ${toString windowDays} days while the time range is relative (Last 7 days); zoomed to fixed dates, they cover those dates instead. The burn rates follow the time range. Open a service's row for its tiles and burn rate; closed rows run no queries. Burn-rate rules (folder *SLOs*) are in shadow: they post to GoAlert's Notify service and never page."
           {
             x = 0;
             y = 0;
@@ -633,7 +641,7 @@ let
       h = tileH;
     }
   ) services;
-  deploysY = budgetY + 1 + (builtins.length services + perRow - 1) / perRow * tileH;
+  deploysY = budgetY + 1;
 
   # Every service's deploys, as the service pages mark them (apm/deploys.nix):
   # `deployed` is the service name spans carry, `env` the short spelling of
@@ -822,7 +830,7 @@ let
       from = "now-24h";
       to = "now";
     };
-    description = "The first page on call: what is firing, every prod service's error budget, and what was deployed.";
+    description = "The first page on call: what is firing, and in rows that query only when opened, every prod service's error budget and what was deployed.";
     links = [
       {
         title = "SLOs";
@@ -851,29 +859,25 @@ let
         targetBlank = true;
       }
     ];
-    panels = number (
-      [
-        (row "Firing now" 0)
-        (alertList "Alerts" ''{shadow!="slo"}'' {
-          x = 0;
-          y = 1;
-          w = 14;
-          h = 8;
-        })
-        (alertList "SLO burn" ''{shadow="slo"}'' {
-          x = 14;
-          y = 1;
-          w = 10;
-          h = 8;
-        })
-        (row "Error budget left, prod, last ${toString windowDays} days" budgetY)
-      ]
-      ++ budgetTiles
-      ++ [
-        (row "Deploys" deploysY)
-        deploysTable
-      ]
-    );
+    panels = number ([
+      (row "Firing now" 0)
+      (alertList "Alerts" ''{shadow!="slo"}'' {
+        x = 0;
+        y = 1;
+        w = 14;
+        h = 8;
+      })
+      (alertList "SLO burn" ''{shadow="slo"}'' {
+        x = 14;
+        y = 1;
+        w = 10;
+        h = 8;
+      })
+      # Collapsed, so opening the page runs no queries: the SLO burn list
+      # above already shows a budget that is burning.
+      (collapsedRow "Error budget left, prod, last ${toString windowDays} days" budgetY budgetTiles)
+      (collapsedRow "Deploys" deploysY [ deploysTable ])
+    ]);
   };
 in
 {

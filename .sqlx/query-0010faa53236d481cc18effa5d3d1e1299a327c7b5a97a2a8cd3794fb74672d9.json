@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT c.id\n            FROM comms_channel_participants mine\n            JOIN comms_channels c ON c.id = mine.channel_id\n            WHERE mine.user_id = $1\n              AND mine.left_at IS NULL\n              AND c.channel_type = 'direct_message'\n              AND EXISTS (\n                  SELECT 1 FROM comms_channel_participants other\n                  WHERE other.channel_id = c.id AND other.left_at IS NULL AND other.user_id <> $1\n              )\n              AND NOT EXISTS (\n                  SELECT 1 FROM comms_channel_participants other\n                  WHERE other.channel_id = c.id AND other.left_at IS NULL AND other.user_id <> $1\n                  OFFSET 1\n              )\n            ORDER BY c.updated_at DESC, c.id\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0010faa53236d481cc18effa5d3d1e1299a327c7b5a97a2a8cd3794fb74672d9"
+}

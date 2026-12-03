@@ -26,6 +26,7 @@ import {
 } from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
+import { createEffect, on, untrack } from 'solid-js';
 import type {
   CrmCommentTarget,
   CrmRecordNavigation,
@@ -195,6 +196,26 @@ export function createCrmRoute(pane?: CrmRoutePane): CrmRoute {
       );
     },
     () => recordSearch.commentId || undefined
+  );
+
+  // Only Overview holds the Discussion. A message request that finds the
+  // record on another tab, as when another split's link or a Notifications
+  // row hands it to this split, brings Overview up and keeps the request.
+  createEffect(
+    on(
+      () =>
+        recordSearch.commentId &&
+        `${recordSearch.commentId}:${recordSearch.seek}`,
+      (request) => {
+        if (!request) return;
+        const section = untrack(() => params.section);
+        if (!section || section === 'overview' || !untrack(shown)) return;
+        showRecord(untrack(records), undefined, false, true, {
+          commentId: untrack(() => recordSearch.commentId),
+          seek: untrack(() => recordSearch.seek),
+        });
+      }
+    )
   );
 
   const showList = (next: string, replace?: boolean) => {
