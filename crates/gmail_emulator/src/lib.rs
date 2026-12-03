@@ -595,6 +595,33 @@ impl GmailEmulator {
         self.with_state(|state| state.faults.clear());
     }
 
+    /// Sends every answer a `held` fault holds, and stops the faults still
+    /// in force from holding the answers of requests yet to come.
+    pub fn release_held_answers(&self) {
+        self.with_state(|state| {
+            state.answers_released += 1;
+            for (_, fault) in &mut state.faults {
+                fault.held = false;
+            }
+        });
+    }
+
+    /// Waits until the held answers are released after the `released`th
+    /// release, or the emulator shuts down.
+    pub(crate) async fn wait_for_release(&self, released: u64) {
+        let mut changed = self.inner.changed.subscribe();
+        while self.lock().answers_released <= released {
+            tokio::select! {
+                changed = changed.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                }
+                () = self.inner.cancel.cancelled() => return,
+            }
+        }
+    }
+
     // -- what the emulator saw and sent --
 
     /// Every Google API request received so far.
