@@ -145,7 +145,9 @@ not shared across `zfs send`.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the **Firecracker image rollout** workflow (dev only for now;
   inputs: the immutable version, the `main` commit it is built from, the
-  computer ids, batch size, idle wait and reconnect timeout). It builds
+  computer ids, batch size, idle wait and reconnect timeout). It refuses a
+  commit where `packages/teammate`'s `bun run check` (typecheck and tests)
+  fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
   cache bucket, and builds the rollout CLI. The in-VPC migrator runner verifies
   the CLI's checksum and uses it to record the upgrade.
