@@ -1490,7 +1490,8 @@ uploads them again.
 A completed discard must not resurrect on reload. Nor may one cut short:
 discard while a slow save is still on its way, close the tab at once and
 reopen; the next tab finishes the delete. The same goes for Discard draft on a
-row whose draft was written on this device, closed while the thread loads.
+row whose draft was written on this device, closed while the thread loads, and
+for a discard in a tab whose cache does not answer, closed 15 s later.
 A clean, fully synchronized local copy must not hide newer server edits or sent state.
 While online, create a disposable reply, wait for its server identity, discard
 it, then leave and reopen the thread and reload. Its local body and attachment

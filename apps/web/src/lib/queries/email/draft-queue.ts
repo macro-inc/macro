@@ -455,7 +455,7 @@ export async function deleteEmailDraftQueued(input: {
   draftId: string;
   threadId: string;
   completingThread?: boolean;
-  /** A closed tab's discard keeps its request if it cannot be queued now. */
+  /** Replays a closed tab's discard: failing to queue it says nothing. */
   resuming?: boolean;
 }): Promise<QueuedDraftDelete> {
   getGraphqlSoupClient();
@@ -466,37 +466,31 @@ export async function deleteEmailDraftQueued(input: {
   const abandon = async () => {
     if (attempt) await abandonDraftDelete(attempt).catch(reportError);
   };
-  let outcome: Awaited<ReturnType<typeof executeGraphqlDeleteEmailDraft>>;
-  try {
-    const cached = await readCachedDraftAndThread(
-      input.draftId,
-      input.threadId
-    );
-    const client = getGraphqlSoupClient();
-    assertEmailDraftQueueAvailable();
-    outcome = await executeGraphqlDeleteEmailDraft(client, {
-      existingDraft: cached.existingDraft,
-      existingThread: cached.existingThread,
-      authorizationEpoch: cached.authorizationEpoch,
-      mutationUuid: cached.mutationUuid ?? local?.key ?? input.draftId,
-      draftId: local?.draftId ?? String(cached.draftId),
-      clientMetadata: attempt,
-      draftGeneration:
-        input.draftGeneration ??
-        local?.content.draft_generation ??
-        cached.existingDraft?.draftGeneration ??
-        0,
-      threadDbId: cached.threadDbId,
-    });
-  } catch (error) {
-    if (!input.resuming) await abandon();
-    throw error;
-  }
+  // A delete that never reaches the queue, as when a stalled cache does not
+  // answer, leaves the request for the next start to queue.
+  const cached = await readCachedDraftAndThread(input.draftId, input.threadId);
+  const client = getGraphqlSoupClient();
+  assertEmailDraftQueueAvailable();
+  const outcome = await executeGraphqlDeleteEmailDraft(client, {
+    existingDraft: cached.existingDraft,
+    existingThread: cached.existingThread,
+    authorizationEpoch: cached.authorizationEpoch,
+    mutationUuid: cached.mutationUuid ?? local?.key ?? input.draftId,
+    draftId: local?.draftId ?? String(cached.draftId),
+    clientMetadata: attempt,
+    draftGeneration:
+      input.draftGeneration ??
+      local?.content.draft_generation ??
+      cached.existingDraft?.draftGeneration ??
+      0,
+    threadDbId: cached.threadDbId,
+  });
   if (outcome.kind === 'failed') {
-    // The cache did not take it this time; the next start tries again.
-    if (input.resuming && outcome.code === 'NETWORK')
+    // Only the server's refusal ends the request. One the cache did not take
+    // this time stays, and the next start tries again.
+    if (outcome.code === 'NETWORK' && input.resuming)
       throw new Error('Interrupted draft discard was not queued');
-    await abandon();
+    if (outcome.code !== 'NETWORK') await abandon();
     return {
       kind: 'rejected',
       code: rejection(outcome.code, 'Failed to delete draft', input.threadId),

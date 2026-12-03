@@ -332,9 +332,12 @@ that closes flushes its last edit behind any save still on the wire, and that
 flush can run after the draft was reopened and discarded. The check is not
 atomic with the enqueue, so a save already past it can still land after the
 delete. A request whose delete never reached the queue, because its tab closed
-first, is queued by the next tab's queue recovery under the attempt it
-recorded, unless a send owns the copy; a tab still discarding queues the same
-attempt, and the two coalesce. Until then it keeps saves of that revision out.
+first or its cache never answered, is queued by the next tab's queue recovery
+under the attempt it recorded, unless a send owns the copy; a tab still
+discarding queues the same attempt, and the two coalesce. Only the server's
+refusal withdraws a request: a cache read that gives up, or an enqueue the
+cache does not take, leaves it for the next start. Until then it keeps saves of
+that revision out.
 The list's Discard draft queues the deletes of working copies on this device
 while it reads the thread for the server's other drafts. A discard on its way to the server is never
 shown as a failure. **Retry discard** follows a server rejection or a delete the

@@ -1,3 +1,4 @@
+import { CacheRequestTimeoutError } from '@graphql-cache/host/errors';
 import type {
   CacheHost,
   EnqueueOptimisticMutationArgs,
@@ -46,14 +47,19 @@ const WRITTEN = {
  * settlements the worker announces. Of the cache's records it keeps only
  * drafts, enough for a draft's writes to find the key they coalesce under.
  */
+/** The worker host's request timeout for reads. */
+const READ_TIMEOUT_MS = 10_000;
+
 export function createQueue(activity: () => void) {
   const entries: QueueEntry[] = [];
   const listeners = new Set<(settlement: MutationSettlement) => void>();
   /**
    * A busy engine answers record reads `readStallMs` later; a coordinator
-   * between engines drops the next `refusedEnqueues` writes unadmitted.
+   * between engines drops the next `refusedEnqueues` writes unadmitted. A
+   * `stalled` engine answers nothing: the host gives up on a record read
+   * after its request timeout, and waits on everything else.
    */
-  const state = { readStallMs: 0, refusedEnqueues: 0 };
+  const state = { readStallMs: 0, refusedEnqueues: 0, stalled: false };
   let next = 0;
 
   const confirms = (entry: QueueEntry) =>
@@ -366,7 +372,7 @@ export function createQueue(activity: () => void) {
     const answer =
       <Args extends unknown[], Result>(work: (...args: Args) => Result) =>
       async (...args: Args): Promise<Result> => {
-        if (!page.alive) return await never();
+        if (!page.alive || state.stalled) return await never();
         activity();
         const result = work(...args);
         // The engine runs in a worker: every answer arrives a task later.
@@ -383,6 +389,11 @@ export function createQueue(activity: () => void) {
       ),
       readQuery: answer(() => ({ kind: 'miss' as const })),
       readRecordsByKeys: async (args: { keys: string[] }) => {
+        if (state.stalled) {
+          await wait(READ_TIMEOUT_MS);
+          if (!page.alive) return await never();
+          throw new CacheRequestTimeoutError('read-records-by-keys');
+        }
         if (state.readStallMs) await wait(state.readStallMs);
         return await answer(() => ({
           revision: INITIAL_CACHE_REVISION,

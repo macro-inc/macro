@@ -415,6 +415,26 @@ describe('discarding a draft', () => {
     expectQuiet();
   });
 
+  it.each([1_000, 15_000])(
+    'finishes a discard made while the cache never answered, its tab closed %i ms later',
+    async (closedAfterMs) => {
+      const composer = world.page.compose();
+      composer.type('Not needed');
+      await world.advance(2_000);
+      const draftId = composer.draftId()!;
+
+      world.queue.state.stalled = true;
+      world.abandon(composer.discard());
+      await world.advance(closedAfterMs);
+      expect(requestsFor('DeleteEmailDraft')).toHaveLength(0);
+      world.queue.state.stalled = false;
+      await world.reload();
+      await world.advance(60_000);
+
+      await expectDiscarded(draftId);
+    }
+  );
+
   it('keeps a discard the next tab could not queue for the start after it', async () => {
     const composer = world.page.compose();
     composer.type('Not needed');
