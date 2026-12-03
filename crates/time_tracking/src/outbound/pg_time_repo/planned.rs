@@ -140,7 +140,7 @@ async fn session_task<'e, E: sqlx::PgExecutor<'e>>(
 impl PlannedSessionRepository for PgTimeTrackingRepository {
     type Err = PgTimeTrackingError;
 
-    #[tracing::instrument(name = "time.read_session", skip(self), err)]
+    #[tracing::instrument(name = "time.read_session_row", skip(self), err)]
     async fn session(&self, id: Uuid) -> Result<Option<PlannedSession>, Self::Err> {
         session_by_id(&self.pool, id).await
     }
