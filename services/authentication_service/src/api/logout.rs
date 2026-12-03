@@ -32,7 +32,7 @@ pub fn router() -> Router<ApiContext> {
         .layer(CookieManagerLayer::new())
 }
 
-/// Signs this device out and ends the user's single sign-on sessions
+/// Signs this device out and tries to end the user's single sign-on sessions
 #[utoipa::path(
         post,
         operation_id = "logout",
