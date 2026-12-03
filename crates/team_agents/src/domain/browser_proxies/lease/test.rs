@@ -55,12 +55,14 @@ fn a_proxy_is_usable_while_healthy_and_unexpired() {
     assert!(expiring.usable(now() - Duration::seconds(1)));
     assert!(!expiring.lapses(now() - Duration::seconds(1)));
 
-    for status in [ProxyStatus::Bad, ProxyStatus::Lapsed] {
+    // An expired bad proxy lapses too, so a recheck never revives it; a
+    // lapsed one is done.
+    for (status, lapses) in [(ProxyStatus::Bad, true), (ProxyStatus::Lapsed, false)] {
         let mut unusable = proxy(1, US);
         unusable.status = status;
         unusable.expires_at = Some(now() - Duration::hours(1));
         assert!(!unusable.usable(now()));
-        assert!(!unusable.lapses(now()));
+        assert_eq!(unusable.lapses(now()), lapses);
     }
 
     let mut leased = proxy(1, US);
