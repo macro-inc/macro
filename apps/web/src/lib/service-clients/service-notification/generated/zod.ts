@@ -49,7 +49,8 @@ export const listAgentSessionNotificationSettingsResponse = zod.object({
 
 /**
  * @summary Choose which kinds one agent session notifies the authenticated user
-about. Nobody else's notifications change.
+about. Nobody else's notifications change. A session the user can't see
+answers 404, like one that doesn't exist.
  */
 export const updateAgentSessionNotificationSettingsParams = zod.object({
   session_id: zod.uuid().describe('The agent session the settings apply to.'),

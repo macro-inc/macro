@@ -71,7 +71,7 @@
     "/notification_settings/agent_sessions/{session_id}": {
       "put": {
         "tags": ["notification_settings::agent_sessions"],
-        "summary": "Choose which kinds one agent session notifies the authenticated user\nabout. Nobody else's notifications change.",
+        "summary": "Choose which kinds one agent session notifies the authenticated user\nabout. Nobody else's notifications change. A session the user can't see\nanswers 404, like one that doesn't exist.",
         "operationId": "update_agent_session_notification_settings",
         "parameters": [
           {

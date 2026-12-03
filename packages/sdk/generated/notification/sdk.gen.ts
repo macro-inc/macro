@@ -73,7 +73,8 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Choose which kinds one agent session notifies the authenticated user
-     * about. Nobody else's notifications change.
+     * about. Nobody else's notifications change. A session the user can't see
+     * answers 404, like one that doesn't exist.
      */
     public updateAgentSessionNotificationSettings<ThrowOnError extends boolean = false>(options: Options<UpdateAgentSessionNotificationSettingsData, ThrowOnError>): RequestResult<UpdateAgentSessionNotificationSettingsResponses, UpdateAgentSessionNotificationSettingsErrors, ThrowOnError> {
         return (options.client ?? this.client).put<UpdateAgentSessionNotificationSettingsResponses, UpdateAgentSessionNotificationSettingsErrors, ThrowOnError>({
