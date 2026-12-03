@@ -745,6 +745,16 @@ async fn a_retry_that_waited_on_its_first_attempt_returns_that_removal(pool: PgP
     .execute(&mut *first)
     .await
     .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO crm_removed_records (removal_id, record_type, record_id, snapshot)
+           SELECT $1, 'contact', c.id, jsonb_build_object('contact', to_jsonb(c.*))
+           FROM crm_contacts c WHERE c.id = $2"#,
+        first_id,
+        friend(1),
+    )
+    .execute(&mut *first)
+    .await
+    .unwrap();
     sqlx::query!("DELETE FROM crm_contacts WHERE id = $1", friend(1))
         .execute(&mut *first)
         .await
@@ -754,6 +764,8 @@ async fn a_retry_that_waited_on_its_first_attempt_returns_that_removal(pool: PgP
     let answered = waiting.await.unwrap().unwrap();
     assert!(answered.replayed);
     assert_eq!(answered.removal_id, Some(first_id));
+    assert!(answered.companies.is_empty());
+    assert_eq!(answered.contacts, [friend(1)]);
 }
 
 #[sqlx::test(
