@@ -50,6 +50,7 @@ fn request(record: &Record, agent: &MacroUserIdStr<'static>, limits: RequestLimi
         request_id: Uuid::now_v7(),
         item_name: record.metadata.name.clone(),
         limits,
+        card: None,
     }
 }
 
@@ -237,6 +238,7 @@ async fn approval_commits_grant_audit_and_event_together_and_is_compare_and_set(
         permission_changed: true,
         reviewer: owner.user_id.clone(),
         action: AgentAction::AgentAccessApprove,
+        card: None,
     };
     let approved = repository
         .transition(transition.clone())
@@ -316,6 +318,7 @@ async fn agent_intents_bind_their_publisher_and_audit_with_completion(pool: PgPo
             permission_changed: true,
             reviewer: owner.user_id.clone(),
             action: AgentAction::AgentAccessApprove,
+            card: None,
         })
         .await
         .expect("grant");
@@ -497,6 +500,7 @@ async fn staging_refuses_an_operation_id_already_naming_an_audit_entry(pool: PgP
             permission_changed: true,
             reviewer: owner.user_id.clone(),
             action: AgentAction::AgentAccessApprove,
+            card: None,
         })
         .await
         .expect("approve");
@@ -897,6 +901,7 @@ async fn a_pinned_use_round_trips_and_item_changes_hint_granted_agents(pool: PgP
             permission_changed: true,
             reviewer: owner.user_id.clone(),
             action: AgentAction::AgentAccessApprove,
+            card: None,
         })
         .await
         .expect("grant");
@@ -930,6 +935,7 @@ async fn a_pinned_use_round_trips_and_item_changes_hint_granted_agents(pool: PgP
             permission_changed: true,
             reviewer: owner.user_id.clone(),
             action: AgentAction::AgentAccessRevoke,
+            card: None,
         })
         .await;
     assert!(revoked.is_ok());
@@ -979,6 +985,7 @@ async fn credential_fetches_are_audited_and_limited_per_agent_and_item(pool: PgP
         permission_revision: Some(1),
         item_version: Some(3),
         event_id: Uuid::now_v7(),
+        card_channel: None,
     };
 
     for _ in 0..2 {

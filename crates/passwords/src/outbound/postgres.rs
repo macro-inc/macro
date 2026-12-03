@@ -430,6 +430,13 @@ impl Repository for PgRepository {
             .execute(&mut *transaction)
             .await
             .map_err(database_error)?;
+        sqlx::query!(
+            "DELETE FROM password_agent_credential_requests WHERE team_id=$1",
+            team.0
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(database_error)?;
         transaction.commit().await.map_err(database_error)
     }
     async fn item_cleanup_due(&self) -> Result<Vec<(TeamId, ItemId)>, Error> {
@@ -874,6 +881,7 @@ mod test;
 
 mod agent;
 mod cleanup;
+mod credential_request;
 mod folders;
 
 mod import;

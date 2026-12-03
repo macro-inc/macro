@@ -87,6 +87,7 @@ impl AgentVaultService {
                         permission_revision: Some(policy.permission_revision),
                         item_version: Some(version),
                         event_id: Uuid::now_v7(),
+                        card_channel: None,
                     },
                     FETCH_LIMITS,
                 )

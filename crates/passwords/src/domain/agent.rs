@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
 pub mod credential;
+pub mod credential_request;
 pub mod ports;
 pub mod service;
 pub(crate) mod totp;

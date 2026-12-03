@@ -125,16 +125,21 @@ async fn insert_audit(connection: &mut PgConnection, entries: &[AgentAudit]) -> 
         })
         .collect();
     let versions: Vec<Option<i32>> = entries.iter().map(|entry| entry.item_version).collect();
+    let channels: Vec<Option<Uuid>> = entries.iter().map(|entry| entry.card_channel).collect();
+    let sources: Vec<Option<String>> = entries
+        .iter()
+        .map(|entry| entry.card_channel.map(|_| "channel_card".to_owned()))
+        .collect();
     let actions = entries
         .iter()
         .map(|entry| action_text(entry.action))
         .collect::<Result<Vec<_>, _>>()?;
     let trace = trace_id();
     sqlx::query!(
-        r#"INSERT INTO password_activity(team_id,item_id,id,user_id,action,trace_id,agent_user_id,wake_id,permission_revision,run_id,item_version)
-        SELECT entry.team_id,entry.item_id,entry.id,entry.user_id,entry.action,$9,entry.agent_user_id,entry.wake_id,entry.permission_revision,entry.run_id,entry.item_version
-        FROM UNNEST($1::uuid[],$2::uuid[],$3::uuid[],$4::text[],$5::text[],$6::text[],$7::uuid[],$8::int8[],$10::uuid[],$11::int4[])
-            AS entry(team_id,item_id,id,user_id,agent_user_id,action,wake_id,permission_revision,run_id,item_version)
+        r#"INSERT INTO password_activity(team_id,item_id,id,user_id,action,trace_id,agent_user_id,wake_id,permission_revision,run_id,item_version,source,channel_id)
+        SELECT entry.team_id,entry.item_id,entry.id,entry.user_id,entry.action,$9,entry.agent_user_id,entry.wake_id,entry.permission_revision,entry.run_id,entry.item_version,entry.source,entry.channel_id
+        FROM UNNEST($1::uuid[],$2::uuid[],$3::uuid[],$4::text[],$5::text[],$6::text[],$7::uuid[],$8::int8[],$10::uuid[],$11::int4[],$12::text[],$13::uuid[])
+            AS entry(team_id,item_id,id,user_id,agent_user_id,action,wake_id,permission_revision,run_id,item_version,source,channel_id)
         ON CONFLICT(team_id,item_id,id) DO NOTHING"#,
         &teams,
         &items,
@@ -146,7 +151,9 @@ async fn insert_audit(connection: &mut PgConnection, entries: &[AgentAudit]) -> 
         &revisions as &[Option<i64>],
         trace,
         &runs as &[Option<Uuid>],
-        &versions as &[Option<i32>]
+        &versions as &[Option<i32>],
+        &sources as &[Option<String>],
+        &channels as &[Option<Uuid>]
     )
     .execute(connection)
     .await
@@ -447,6 +454,12 @@ impl AgentRepository for PgRepository {
             && let Some(stored) = &existing.request
         {
             if stored.status == StoredRequestStatus::Pending {
+                // A card answered with an item already under review awaits that review.
+                if let Some(card) = &request.card {
+                    super::credential_request::settle(&mut transaction, card, Some(stored.id))
+                        .await?;
+                    transaction.commit().await.map_err(database_error)?;
+                }
                 tracing::Span::current().record("outcome", "deduplicated");
                 return Ok(RequestOutcome::Deduplicated(existing.clone()));
             }
@@ -494,21 +507,30 @@ impl AgentRepository for PgRepository {
             stored.request_revision,
             stored.request_updated_at,
         )?;
+        // A request a person opened from a card is theirs, made for the agent.
         insert_audit(
             &mut transaction,
             &[AgentAudit {
                 team: request.team,
                 item: request.item,
-                actor: request.agent.clone(),
+                actor: request
+                    .card
+                    .as_ref()
+                    .map_or_else(|| request.agent.clone(), |card| card.answered_by.clone()),
                 agent: request.agent.clone(),
                 attribution: Some(Attribution::Wake(request.wake)),
                 action: AgentAction::AgentAccessRequest,
                 permission_revision: Some(created.permission_revision),
                 item_version: None,
                 event_id: request.request_id,
+                card_channel: request.card.as_ref().map(|card| card.channel),
             }],
         )
         .await?;
+        if let Some(card) = &request.card {
+            super::credential_request::settle(&mut transaction, card, Some(request.request_id))
+                .await?;
+        }
         // Reviewers are the current human creator, while still a member, and
         // the current human team administrators.
         let reviewers = sqlx::query_scalar!(
@@ -631,9 +653,13 @@ impl AgentRepository for PgRepository {
                 permission_revision: Some(updated.permission_revision),
                 item_version: None,
                 event_id: Uuid::now_v7(),
+                card_channel: transition.card.as_ref().map(|card| card.channel),
             }],
         )
         .await?;
+        if let Some(card) = &transition.card {
+            super::credential_request::settle(&mut transaction, card, None).await?;
+        }
         // A revoked agent drops any value of the item its runtime cached.
         if transition.action == AgentAction::AgentAccessRevoke {
             sqlx::query!(

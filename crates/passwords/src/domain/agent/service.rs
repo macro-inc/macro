@@ -24,6 +24,7 @@ use std::{future::Future, sync::Arc};
 use uuid::Uuid;
 
 pub mod credential;
+pub mod credential_request;
 pub mod review;
 
 /// One original deadline per agent call, starting after key extraction.
@@ -52,6 +53,10 @@ pub struct AgentVaultService {
     pub vault: Arc<PasswordService>,
     /// Agent grants, approvals, requests, audit and outbox.
     pub agents: Arc<dyn AgentRepository>,
+    /// Credential requests agents make in channels, and their outbox.
+    pub requests: Arc<dyn CredentialRequestRepository>,
+    /// Channel membership, for where an agent may ask.
+    pub channels: Arc<dyn AgentChannels>,
     /// Authoritative agent account facts.
     pub directory: Arc<dyn AgentDirectory>,
     /// Agent rollout and provider presence.
@@ -148,17 +153,28 @@ impl AgentVaultService {
     /// failed lookup is `unavailable` for every caller alike.
     #[tracing::instrument(skip_all, err, name = "passwords.agent.admit", fields(team_id = %call.team.0, wake.id = tracing::field::Empty))]
     async fn admit(&self, call: &AgentCall) -> Result<AdmittedAgent, AgentError> {
-        self.admit_principal(call).await?;
+        Ok(self.admit_agent(call).await?.0)
+    }
+
+    /// [`Self::admit`], keeping the directory's facts of the agent.
+    async fn admit_agent(
+        &self,
+        call: &AgentCall,
+    ) -> Result<(AdmittedAgent, DirectoryAgent), AgentError> {
+        let directory = self.admit_principal(call).await?;
         let wake = self.wake(call.wake.as_deref())?;
         tracing::Span::current().record("wake.id", tracing::field::display(wake.0));
         if !self.availability.provider_configured() {
             return Err(AgentError::Unavailable);
         }
-        Ok(AdmittedAgent {
-            agent_user_id: call.key_user.clone(),
-            team: call.team,
-            attribution: wake,
-        })
+        Ok((
+            AdmittedAgent {
+                agent_user_id: call.key_user.clone(),
+                team: call.team,
+                attribution: wake,
+            },
+            directory,
+        ))
     }
 
     /// The directory's agent behind the key's user; a record for another
@@ -177,7 +193,7 @@ impl AgentVaultService {
 
     /// The admission steps before attribution: the directory lookup, the
     /// rollout on the agent's responsible human, then directory admission.
-    async fn admit_principal(&self, call: &AgentCall) -> Result<(), AgentError> {
+    async fn admit_principal(&self, call: &AgentCall) -> Result<DirectoryAgent, AgentError> {
         let agent = self
             .directory_agent(&call.key_user)
             .await?
@@ -192,7 +208,7 @@ impl AgentVaultService {
         if !admits(&agent, call.team) {
             return Err(AgentError::InvalidAgent);
         }
-        Ok(())
+        Ok(agent)
     }
 
     /// Current directory admission, for the rechecks after provider reads.
@@ -309,6 +325,7 @@ impl AgentVaultService {
             permission_revision: None,
             item_version: None,
             event_id,
+            card_channel: None,
         }
     }
 
@@ -892,6 +909,7 @@ impl AgentVaultService {
                     request_id: Uuid::now_v7(),
                     item_name: record.metadata.name.clone(),
                     limits: REQUEST_LIMITS,
+                    card: None,
                 })
                 .await?;
             let row = match outcome {

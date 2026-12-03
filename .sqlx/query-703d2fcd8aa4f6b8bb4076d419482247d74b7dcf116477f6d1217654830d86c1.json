@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT event.id AS event_id,event.kind,request.id,request.team_id,request.agent_user_id,request.channel_id,request.need,request.host,request.purpose,request.addressed_to,request.status,request.item_id,request.access_request_id,request.answered_by,request.answered_at,request.wake_id,request.created_at,request.expires_at\n            FROM password_agent_credential_request_events event\n            JOIN password_agent_credential_requests request ON request.id=event.request_id\n            WHERE event.delivered_at IS NULL AND event.retry_after<=now()\n            ORDER BY event.retry_after,event.id LIMIT $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "event_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "agent_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "channel_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "need",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "host",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "purpose",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "addressed_to",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 10,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "item_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 12,
+        "name": "access_request_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 13,
+        "name": "answered_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 14,
+        "name": "answered_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "wake_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 16,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 17,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "703d2fcd8aa4f6b8bb4076d419482247d74b7dcf116477f6d1217654830d86c1"
+}

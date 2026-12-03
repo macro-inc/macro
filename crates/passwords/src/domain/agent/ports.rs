@@ -1,7 +1,10 @@
 //! Capabilities the agent vault requires. Policy stays in the agent service.
 use agent_wake::WakeId;
 
-use super::{AgentAccessRow, AgentAction, Attribution, DirectoryAgent, StoredRequestStatus};
+use super::{
+    AgentAccessRow, AgentAction, Attribution, DirectoryAgent, StoredRequestStatus,
+    credential_request::{CredentialNeed, Settlement, StoredCredentialRequest},
+};
 use crate::domain::models::{Error, ItemId, Permission, Record, TeamId, TotpKeyId};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -54,6 +57,8 @@ pub struct AgentAudit {
     pub item_version: Option<i32>,
     /// Idempotency key of the entry.
     pub event_id: Uuid,
+    /// Channel of the card the action was taken from, when it was.
+    pub card_channel: Option<Uuid>,
 }
 
 /// The agent publishing a write intent or enrollment, retained for its audit.
@@ -153,6 +158,10 @@ pub struct NewRequest {
     pub item_name: String,
     /// Enforced bounds.
     pub limits: RequestLimits,
+    /// The credential request card this request answers, settled in the same
+    /// transaction with the new or deduplicated request; a card no longer
+    /// open fails the whole request with `Conflict`.
+    pub card: Option<CardSettlement>,
 }
 
 /// A grant/approval transition committed atomically with the item's grants,
@@ -176,6 +185,9 @@ pub struct AccessTransition {
     pub reviewer: MacroUserIdStr<'static>,
     /// Audited action.
     pub action: AgentAction,
+    /// The credential request card this transition answers, settled in the
+    /// same transaction; a card no longer open fails it with `Conflict`.
+    pub card: Option<CardSettlement>,
 }
 
 /// Compare-and-set guard of a transition.
@@ -330,6 +342,124 @@ pub trait AgentRepository: Send + Sync {
     async fn defer(&self, id: Uuid) -> Result<(), Error>;
 }
 
+/// A person's settlement of an open credential request, from its card.
+#[derive(Clone, Debug)]
+pub struct CardSettlement {
+    /// Team of the request.
+    pub team: TeamId,
+    /// The request.
+    pub request: Uuid,
+    /// Its channel, recorded on the audit entries the answer makes.
+    pub channel: Uuid,
+    /// The outcome.
+    pub settlement: Settlement,
+    /// Item answered with; `None` for a decline.
+    pub item: Option<ItemId>,
+    /// Who settled it.
+    pub answered_by: MacroUserIdStr<'static>,
+}
+
+/// A new credential request.
+#[derive(Clone, Debug)]
+pub struct NewCredentialRequest {
+    /// New request id, UUIDv7.
+    pub id: Uuid,
+    /// Team whose vault answers it.
+    pub team: TeamId,
+    /// Asking agent.
+    pub agent: MacroUserIdStr<'static>,
+    /// Channel it asks in.
+    pub channel: Uuid,
+    /// What it needs.
+    pub need: CredentialNeed,
+    /// Site, untrusted.
+    pub host: Option<String>,
+    /// Why, untrusted.
+    pub purpose: String,
+    /// People asked.
+    pub addressed_to: Vec<MacroUserIdStr<'static>>,
+    /// Wake it asked in.
+    pub wake: WakeId,
+    /// When it lapses unanswered.
+    pub expires_at: DateTime<Utc>,
+    /// New requests an agent may make per team within the window.
+    pub limits: RequestLimits,
+}
+
+/// Outcome of asking, decided atomically with its `created` event.
+#[derive(Clone, Debug)]
+pub enum CredentialRequestOpened {
+    /// A new open request, committed with its `created` event.
+    Created(StoredCredentialRequest),
+    /// The open, unexpired request for the same ask; nothing was recorded.
+    Existing(StoredCredentialRequest),
+    /// Over the rate limit until the given time.
+    RetryAt(DateTime<Utc>),
+}
+
+/// Which fact a credential request event announces.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CredentialRequestEventKind {
+    /// The agent asked: announce it in its channel.
+    Created,
+    /// A person settled it: hint the agent.
+    Answered,
+}
+
+/// A committed credential request fact awaiting delivery.
+#[derive(Clone, Debug)]
+pub struct CredentialRequestEvent {
+    /// Outbox id; also the delivery idempotency key.
+    pub id: Uuid,
+    /// Which fact.
+    pub kind: CredentialRequestEventKind,
+    /// The request as it is now (its settled state is final).
+    pub request: StoredCredentialRequest,
+}
+
+/// Credential request persistence. Values never cross it.
+#[async_trait::async_trait]
+pub trait CredentialRequestRepository: Send + Sync {
+    /// Mark the agent's open requests for the same ask that are past expiry
+    /// expired, then return the open one or create one with its `created`
+    /// event, within the agent's per-team rate limit, in one transaction.
+    async fn open_credential_request(
+        &self,
+        request: NewCredentialRequest,
+    ) -> Result<CredentialRequestOpened, Error>;
+    /// One request of the team.
+    async fn credential_request(
+        &self,
+        team: TeamId,
+        request: Uuid,
+    ) -> Result<Option<StoredCredentialRequest>, Error>;
+    /// Settle an open, unexpired request with its `answered` event; any other
+    /// state is `Conflict`.
+    async fn settle_credential_request(
+        &self,
+        settlement: &CardSettlement,
+    ) -> Result<StoredCredentialRequest, Error>;
+    /// A bounded batch of due undelivered events, oldest due first.
+    async fn undelivered_credential_request_events(
+        &self,
+    ) -> Result<Vec<CredentialRequestEvent>, Error>;
+    /// Mark an event delivered.
+    async fn credential_request_event_delivered(&self, id: Uuid) -> Result<(), Error>;
+    /// Postpone a failed event with bounded exponential backoff.
+    async fn defer_credential_request_event(&self, id: Uuid) -> Result<(), Error>;
+}
+
+/// Current channel membership, owned by the channels domain.
+#[async_trait::async_trait]
+pub trait AgentChannels: Send + Sync {
+    /// Those of `users` who are current participants of the channel.
+    async fn participants(
+        &self,
+        channel: Uuid,
+        users: &[MacroUserIdStr<'static>],
+    ) -> Result<Vec<MacroUserIdStr<'static>>, Error>;
+}
+
 /// Delivers committed request events: resolution hints to the agent and
 /// pending-request notifications to reviewers. Events grant nothing.
 #[async_trait::async_trait]
@@ -339,4 +469,8 @@ pub trait AccessEventSink: Send + Sync {
     /// Deliver a credential hint to its agent at least once; `event.id`
     /// deduplicates.
     async fn deliver_credential_changed(&self, event: &CredentialEvent) -> Result<(), Error>;
+    /// Deliver a credential request fact at least once; `event.id`
+    /// deduplicates.
+    async fn deliver_credential_request(&self, event: &CredentialRequestEvent)
+    -> Result<(), Error>;
 }

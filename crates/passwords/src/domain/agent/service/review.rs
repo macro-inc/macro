@@ -99,7 +99,7 @@ impl ReviewQuery {
 
 impl AgentVaultService {
     /// Human v1 admission plus the reviewer's own agent-vault rollout.
-    async fn reviewer(&self, actor: &Actor, team: TeamId) -> Result<bool, AgentError> {
+    pub(super) async fn reviewer(&self, actor: &Actor, team: TeamId) -> Result<bool, AgentError> {
         self.vault.membership(actor, team).await?;
         if !self.availability.agent_vault_enabled(&actor.user_id).await {
             return Err(AgentError::NotFound);
@@ -332,6 +332,7 @@ impl AgentVaultService {
                 permission_changed: status == StoredRequestStatus::Approved,
                 reviewer: actor.user_id.clone(),
                 action,
+                card: None,
             })
             .await?;
         let current = self.vault.repository.get(team, item).await?;
@@ -389,6 +390,7 @@ impl AgentVaultService {
                 permission_changed: true,
                 reviewer: actor.user_id.clone(),
                 action: AgentAction::AgentAccessRevoke,
+                card: None,
             })
             .await?;
         let current = self.vault.repository.get(team, item).await?;
@@ -396,7 +398,7 @@ impl AgentVaultService {
     }
 
     /// Replace this agent's Agent grant; `None` removes it.
-    fn set_agent_grant(
+    pub(super) fn set_agent_grant(
         record: &mut Record,
         agent: &MacroUserIdStr<'_>,
         permission: Option<crate::domain::models::Permission>,

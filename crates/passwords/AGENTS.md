@@ -256,6 +256,20 @@ metadata revision, so losing a lease cannot restore stale grants or TOTP pointer
   `password_agent_credential_events` row per agent concerned, delivered as a private
   `passwords.credential.changed` hint (`teamId`, `itemId`) on `macro.passwords`.
   Directory removal and flags off refuse the fetch with no hint.
+- Credential requests (`domain/agent/credential_request.rs`,
+  `service/credential_request.rs`, `outbound/postgres/credential_request.rs`): an
+  agent asks a channel it is in (`AgentChannels`) for a `need` (+ optional `host`,
+  `purpose`; untrusted text, never logged or traced) via `POST credential-requests`;
+  one `open` request per (team, agent, channel, need, host) (partial unique index),
+  24 h to `expired` (read-time, marked lazily before a new ask), creations capped by
+  `REQUEST_LIMITS`. Members answer on the card (`/passwords/teams/{team}/credential-requests/{request}`
+  GET, `answer {itemId}`, `decline`): under the item lease a manager (creator or admin)
+  grants Agent View + approval through `transition` (`answered`), the agent's
+  responsible human otherwise opens the ordinary reviewed `request` (`pending_review`),
+  anyone else is `forbidden`. The card settles in that same transaction
+  (`CardSettlement`; a card no longer open is `version_conflict`), and its audit rows
+  carry `source='channel_card'` and the channel. `password_agent_credential_request_events`
+  carries `created`/`answered` to `macro.passwords`; the item value never passes through.
 - **Rollout prerequisite:** released v1 binaries reject `kind: agent` grant JSON,
   even with the flags off. Before the first Agent grant is written, every binary
   that reads password records must include this change, and the rollback target
