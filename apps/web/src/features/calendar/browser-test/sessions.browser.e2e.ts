@@ -333,9 +333,12 @@ test.describe('planned and logged time on a phone', () => {
     await expect(block(page, 'task-logged:e-login')).toHaveCount(1);
     await shoot(page, 'phone-day');
     await block(page, 'task-session:s-proposal').tap();
-    await expect(
-      page.getByRole('dialog').getByRole('button', { name: 'Start timer' })
-    ).toBeVisible();
+    const sheet = page.getByRole('dialog');
+    for (const name of ['Write the proposal', 'Start timer', 'Remove']) {
+      await expect(sheet.getByRole('button', { name })).toBeInViewport({
+        ratio: 1,
+      });
+    }
     await shoot(page, 'phone-details');
   });
 });

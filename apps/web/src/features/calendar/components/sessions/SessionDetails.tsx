@@ -34,7 +34,7 @@ export function SessionDetails(props: {
         <Button
           variant="ghost"
           appearance="bare"
-          class="max-w-full justify-start text-left text-ink"
+          class="-ms-2 max-w-[calc(100%+0.5rem)] justify-start text-left text-ink"
           disabled={!props.block.task}
           onClick={() => props.onOpenTask()}
         >
