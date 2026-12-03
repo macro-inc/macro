@@ -12,7 +12,10 @@ import {
   type OperationResult,
 } from '@urql/core';
 import { filter, makeSubject, map, merge, pipe } from 'wonka';
-import { RecoverEmailThreadFolderRowDocument } from './graphql/generated/graphql';
+import {
+  RecoverEmailThreadFolderRowDocument,
+  type RecoverEmailThreadFolderRowQuery,
+} from './graphql/generated/graphql';
 
 /** The read waits behind the cache's queue for its own write. */
 const RECHECK_TIMEOUT_MS = 15_000;
@@ -43,27 +46,30 @@ export function deferEmailThreadDeletions(
   };
 }
 
-/** Trashes an Undo's restore is queued behind, by mutation uuid, with how
- * many restore batches take their re-read. */
-const rereadsTaken = new Map<string, number>();
+/** A restore batch taking the re-reads of the Trashes it undoes. */
+type RereadTaker = { trashUuids: ReadonlySet<string>; took: boolean };
+
+const rereadTakers = new Set<RereadTaker>();
+
+export type EmailTrashRereads = {
+  stop: () => void;
+  /** Whether a Trash skipped its re-read for this restore. */
+  took: () => boolean;
+};
 
 /** A queued restore reads the Mail lists again once it is answered. Until
  * then the Trashes it undoes skip their own re-read after they commit: it is
  * read before the restore is sent and leaves the threads out. */
 export function leaveEmailTrashRereadsToRestore(
   trashUuids: readonly string[]
-): () => void {
-  for (const uuid of trashUuids)
-    rereadsTaken.set(uuid, (rereadsTaken.get(uuid) ?? 0) + 1);
-  let stopped = false;
-  return () => {
-    if (stopped) return;
-    stopped = true;
-    for (const uuid of trashUuids) {
-      const left = (rereadsTaken.get(uuid) ?? 1) - 1;
-      if (left > 0) rereadsTaken.set(uuid, left);
-      else rereadsTaken.delete(uuid);
-    }
+): EmailTrashRereads {
+  const taker: RereadTaker = { trashUuids: new Set(trashUuids), took: false };
+  if (taker.trashUuids.size > 0) rereadTakers.add(taker);
+  return {
+    stop: () => {
+      rereadTakers.delete(taker);
+    },
+    took: () => taker.took,
   };
 }
 
@@ -72,22 +78,32 @@ export function leaveEmailTrashRereadsToRestore(
 export function emailTrashRereadLeftToRestore(
   mutation: Operation | undefined
 ): boolean {
-  if (!mutation || rereadsTaken.size === 0) return false;
+  if (!mutation || rereadTakers.size === 0) return false;
   const uuid =
     queueAttemptOf(mutation)?.mutation?.uuid ??
     optimisticContextOf(mutation)?.uuid;
-  return uuid !== undefined && rereadsTaken.has(uuid);
+  if (uuid === undefined) return false;
+  let taken = false;
+  for (const taker of rereadTakers) {
+    if (!taker.trashUuids.has(uuid)) continue;
+    taker.took = true;
+    taken = true;
+  }
+  return taken;
 }
 
-/** A Trash's own prediction takes exactly these away. */
-type MailMembership = {
-  inboxVisible: boolean;
-  mailAllPreview?: object | null;
-  mailDraftPreview?: object | null;
-  mailSentPreview?: object | null;
-};
+type RecoveredThread = Extract<
+  NonNullable<RecoverEmailThreadFolderRowQuery['user']['soupEntity']>,
+  { __typename: 'GraphqlSoupEmailThread' }
+>;
 
-function inMail(thread: MailMembership): boolean {
+/** A Trash's own prediction takes exactly these away. */
+function inMail(
+  thread: Pick<
+    RecoveredThread,
+    'inboxVisible' | 'mailAllPreview' | 'mailDraftPreview' | 'mailSentPreview'
+  >
+): boolean {
   return (
     thread.inboxVisible ||
     thread.mailAllPreview != null ||

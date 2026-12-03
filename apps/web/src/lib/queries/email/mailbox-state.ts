@@ -31,6 +31,7 @@ import {
 import { queryAccountSession } from '../auth/account-scope';
 import {
   getActiveGraphqlSoupRevalidations,
+  refreshActiveGraphqlSoupQueries,
   shownGraphqlSoupRecord,
 } from '../soup/graphql/active-queries';
 import {
@@ -108,6 +109,8 @@ type BatchOptions = FolderStateOptions & {
   releaseHeld: (threadIds: readonly string[]) => void;
   /** This batch's restore prediction is in the cache's queue. */
   onPredictionQueued?: () => void;
+  /** The Trashes hiding the threads when the restore began, by uuid. */
+  undoneTrashes: readonly string[];
 };
 
 export async function setEmailMailboxFolderStates(
@@ -136,6 +139,7 @@ export async function setEmailMailboxFolderStates(
   const releasePredicted = emailTrashHoldsOf(predicted);
   const showPredicted = () => releasePredicted(predicted);
   const releaseHeld = emailTrashHoldsOf([...unpredicted]);
+  const undoneTrashes = restoring ? emailTrashUuidsOf(threadIds) : [];
   const context = Telemetry.captureContext();
   // The client's exchange routes through this host; they are made together.
   const client = getGraphqlSoupClient();
@@ -158,7 +162,8 @@ export async function setEmailMailboxFolderStates(
               .map(String)
               .filter((id) => unpredicted.has(id)),
             releaseHeld,
-            onPredictionQueued: last ? showPredicted : undefined,
+            onPredictionQueued: restoring && last ? showPredicted : undefined,
+            undoneTrashes,
           }
         )
       );
@@ -188,6 +193,7 @@ async function setEmailMailboxFolderState(
     heldUntilAnswered,
     releaseHeld: releaseFromHolds,
     onPredictionQueued,
+    undoneTrashes,
   }: BatchOptions
 ): Promise<PromiseSettledResult<void>[]> {
   const trashing = input.field === 'TRASHED' && input.value;
@@ -211,14 +217,14 @@ async function setEmailMailboxFolderState(
   // The Trashes it undoes leave their re-read of Mail lists after they
   // commit to this restore, which reads the same lists once answered: theirs
   // is read before the restore is sent and leaves the threads out.
-  const stopTakingRereads =
+  const rereads =
     restoring && uuid
-      ? leaveEmailTrashRereadsToRestore(emailTrashUuidsOf(input.threadIds))
+      ? leaveEmailTrashRereadsToRestore(undoneTrashes)
       : undefined;
   const releaseHeld =
     restoring && uuid
       ? onceAnswered(host, uuid, () => {
-          stopTakingRereads?.();
+          rereads?.stop();
           if (heldUntilAnswered.length > 0) releaseFromHolds(heldUntilAnswered);
         })
       : undefined;
@@ -307,6 +313,12 @@ async function setEmailMailboxFolderState(
       refusal?.stop();
       // Answered (or refused) without the queue: show the threads now.
       releaseHeld?.();
+      // Nor does it read the lists after: read those a Trash left to it.
+      if (rereads?.took())
+        fireAndForget(
+          refreshActiveGraphqlSoupQueries({ unmaintainedOnly: true }),
+          'email.trash.reread'
+        );
     }
   }
 }
