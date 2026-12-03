@@ -149,6 +149,11 @@ export type NotificationsInboxContext = {
     read: () => string | null;
     write: (value: string) => void;
   };
+  /** Where the reader's layout (the list, or the feed of cards) is kept. */
+  layoutStorage: {
+    read: () => string | null;
+    write: (value: string) => void;
+  };
 };
 
 const Context = createContext<NotificationsInboxContext>();

@@ -315,14 +315,17 @@ test.describe('desktop', () => {
     ]);
     await screenshot(page, 'feed-more-menu');
 
-    // Copy Link stays open and says so with its check.
+    // Copy Link copies and closes the menu, as every menu's copy does.
     await menu.getByRole('menuitem', { name: 'Copy Link' }).click();
-    await expect(menu.locator('[data-copy-feedback]')).toBeVisible();
+    await expect(menu).toHaveCount(0);
     expect(await page.evaluate(() => window.__inboxCopied)).toEqual([
       'channel:launch',
     ]);
 
     // The app's shared mute menu, as a submenu.
+    await rail(page, 'channel-launch')
+      .getByRole('button', { name: 'More actions' })
+      .click();
     await menu.getByRole('menuitem', { name: 'Mute notifications' }).hover();
     await expect(page.locator('[data-mute-option="mute"]')).toBeVisible();
     await expect(page.locator('[data-mute-option="custom"]')).toBeVisible();

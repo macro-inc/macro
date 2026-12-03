@@ -107,9 +107,11 @@ const PEOPLE = ['Ana', 'Leo', 'Mara', 'Noor', 'Sam', 'Theo', 'Uma', 'Vic'];
 const OUTSIDER = 'Quinn';
 const idOf = (name: string) => `macro|${name.toLowerCase()}@example.test`;
 
-// `?feed`: the feed of cards is the whole desktop view, as with
-// `enable-notifications-feed` on, and the inbox ends with other kinds of row.
+// `?feed`: `enable-notifications-feed` is on and the reader chose the feed
+// layout, so the feed of cards is the whole desktop view, and the inbox ends
+// with other kinds of row. `?feed=list`: the rollout is on, the list chosen.
 const FEED = new URLSearchParams(location.search).has('feed');
+const FEED_LAYOUT = FEED && new URLSearchParams(location.search).get('feed') !== 'list';
 // What the feed's cards embed (the channel thread, the email thread view, the
 // comment thread) and the data under them load only for that page.
 const feedFixture = FEED ? await import('./feed-fixture') : undefined;
@@ -602,6 +604,10 @@ const inboxContext: NotificationsInboxContext = {
   openUrl: () => {},
   filterStorage: { read: () => null, write: () => {} },
   displayStorage: { read: () => null, write: () => {} },
+  layoutStorage: {
+    read: () => (FEED_LAYOUT ? 'feed' : null),
+    write: () => {},
+  },
 };
 
 const NOTIFICATIONS_PANE = 'notifications-pane' as PaneId;

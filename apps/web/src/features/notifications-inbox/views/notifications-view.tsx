@@ -43,7 +43,6 @@ import { lazyNamed } from '@core/util/lazyNamed';
 import EmptyStateInboxTrayGraphic from '@design/empty-state-inbox-tray.svg';
 import { formatTimestamp } from '@entity/utils/timestamp';
 import CheckIcon from '@icon/system/regular/check.svg';
-import GearIcon from '@icon/system/regular/gear.svg';
 import type { UnifiedNotification } from '@notifications/types';
 import { useMutationUndoContext } from '@queries/undo';
 import { createElementSize } from '@solid-primitives/resize-observer';
@@ -112,7 +111,10 @@ import {
   isInboxRow,
   isInboxStackItem,
 } from '../primitives/inbox-date-headers';
-import { createCondensedPreference } from '../primitives/inbox-display';
+import {
+  createCondensedPreference,
+  createLayoutPreference,
+} from '../primitives/inbox-display';
 import { createInboxFilters } from '../primitives/inbox-filters';
 import { createInboxList } from '../primitives/inbox-list';
 import {
@@ -171,8 +173,8 @@ export type NotificationsViewProps = {
   };
   /**
    * With the feed's rollout on, what its cards take from the app: desktop
-   * then shows one feed of cards, one per row, in place of the list and its
-   * preview pane. Absent, nothing changes.
+   * Display options then offer the feed of cards, one per row, as a layout
+   * beside the list and its preview pane. Absent, nothing changes.
    */
   feed?: NotificationsFeedHost;
 };
@@ -193,9 +195,9 @@ const ANCHOR_HOLD_FRAMES = 12;
  * preview), Enter previews, `e` marks the focused row done. Touch shows the list
  * alone: a tap opens the row or notification in place, a stack's button unfolds
  * it, a left swipe marks it done, and pulling down refreshes. With `feed`,
- * desktop shows no list and no preview pane: one centered feed with a card per
- * row beside its rail of actions, which the list's keys still move through;
- * see `NotificationsFeed`.
+ * desktop's Display options offer the feed layout: no list and no preview
+ * pane, one centered feed with a card per row beside its rail of actions,
+ * which the list's keys still move through; see `NotificationsFeed`.
  */
 export function NotificationsView(props: NotificationsViewProps) {
   const panel = useSplitPanelOrThrow();
@@ -213,6 +215,7 @@ export function NotificationsView(props: NotificationsViewProps) {
   // Condensed is a desktop display option; touch, which has no Display
   // options to turn it off, always shows full rows.
   const condensed = () => !isTouchDevice() && display.condensed();
+  const layout = createLayoutPreference(context.layoutStorage);
 
   const [statusTabs, setStatusTabs] = createSignal<HTMLElement>();
   useViewTabHotkeys<InboxStatus>({
@@ -248,9 +251,17 @@ export function NotificationsView(props: NotificationsViewProps) {
   // Held by row id, not on the row: a live change replaces the row's object
   // and a stack stays open through it.
   const stacks = createDisclosureState();
-  // The feed is the whole desktop view: a card per row, with no list beside
-  // it. Touch keeps its list.
-  const feedHost = () => (isTouchDevice() ? undefined : props.feed);
+  // The feed layout is the whole desktop view: a card per row, with no list
+  // beside it. Touch keeps its list, and without the rollout there is no feed.
+  const feedHost = () => {
+    if (isTouchDevice() || layout.layout() !== 'feed') return undefined;
+    return props.feed;
+  };
+  // Display options offer the layout only with the rollout on.
+  const layoutChoice = () =>
+    props.feed
+      ? { value: layout.layout(), onChange: layout.setLayout }
+      : undefined;
   // A condensed row stays one line, and a card shows its whole stack: neither
   // unfolds.
   const isUnfolded = (id: string) =>
@@ -1265,6 +1276,7 @@ export function NotificationsView(props: NotificationsViewProps) {
               <InboxDisplayMenu
                 condensed={condensed()}
                 onCondensedChange={display.setCondensed}
+                layout={layoutChoice()}
                 onOpenSettings={() => props.onOpenSettings()}
               />
             </>
@@ -1333,15 +1345,12 @@ export function NotificationsView(props: NotificationsViewProps) {
           }
         >
           {listActions()}
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('notificationsInbox.settings')}
-            tooltip={t('notificationsInbox.settings')}
-            onClick={() => props.onOpenSettings()}
-          >
-            <GearIcon class="size-4" />
-          </Button>
+          <InboxDisplayMenu
+            condensed={condensed()}
+            onCondensedChange={display.setCondensed}
+            layout={layoutChoice()}
+            onOpenSettings={() => props.onOpenSettings()}
+          />
         </ListHeader>
         {/* Always mounted, so the keyboard has a home while the cards are
           away. The feed opens events in the Calendar, so the view's calendar

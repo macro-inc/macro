@@ -68,6 +68,7 @@ const filterStorage = createUserScopedStorage('macro:notifications:filters:v1');
 const displayStorage = createUserScopedStorage(
   'macro:notifications:condensed:v1'
 );
+const layoutStorage = createUserScopedStorage('macro:notifications:layout:v1');
 
 function userName(userId: string): string | undefined {
   const parts = getDisplayNameParts(tryMacroId(userId), {
@@ -126,6 +127,10 @@ function createAppNotificationsInboxContext(
     displayStorage: {
       read: () => displayStorage.read(userId),
       write: (value) => displayStorage.write(userId, value),
+    },
+    layoutStorage: {
+      read: () => layoutStorage.read(userId),
+      write: (value) => layoutStorage.write(userId, value),
     },
   };
 }
