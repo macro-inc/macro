@@ -19,7 +19,9 @@
 -- is skipped and left for the next run, so it stays out of the ledger.
 -- No table locks: a company that old code gives a value while this runs is
 -- copied by the rerun, and a value read here that old code then changes no
--- longer matches source_values, so the cleanup keeps it.
+-- longer matches source_values, so the cleanup keeps it. Row locks only: the
+-- companies dealt with (key share, so none is deleted under the ledger) and
+-- the entries counted as already holding their values (share, until commit).
 SELECT pg_advisory_xact_lock(1413824845, 2);
 SET LOCAL lock_timeout = '5s';
 
@@ -152,6 +154,13 @@ SELECT v.company_id, v.team_id, v.source_values,
     CASE WHEN jsonb_typeof(v.revenue -> 'value') = 'number' THEN (v.revenue ->> 'value')::numeric END AS revenue_value
 FROM deal_values v;
 DELETE FROM deal_wanted WHERE stage_label IS NULL AND owner_id IS NULL AND revenue_value IS NULL;
+-- A company being deleted or merged right now is locked by that writer: it is
+-- skipped and left for the next run.
+CREATE TEMP TABLE deal_companies (id UUID PRIMARY KEY) ON COMMIT DROP;
+INSERT INTO deal_companies
+SELECT c.id FROM crm_companies c WHERE c.id IN (SELECT w.company_id FROM deal_wanted w)
+ORDER BY c.id FOR KEY SHARE OF c SKIP LOCKED;
+DELETE FROM deal_wanted w WHERE NOT EXISTS (SELECT 1 FROM deal_companies c WHERE c.id = w.company_id);
 ALTER TABLE deal_wanted ADD PRIMARY KEY (company_id);
 -- The copy below reads each team's companies once per statement.
 CREATE INDEX ON deal_wanted (team_id);
@@ -165,7 +174,7 @@ ANALYZE deal_wanted;
 -- teams' entries; a probe per company through
 -- idx_ep_database_row_references_gin read that index's whole pending list
 -- every time.
-CREATE TEMP TABLE deal_entries ON COMMIT DROP AS
+CREATE TEMP VIEW deal_entry_cells AS
 SELECT w.company_id, cells.pipeline_id, r.id AS row_id, r.position,
     (SELECT lower(trim(o.string_value))
      FROM database_columns c JOIN property_definitions d ON d.id = c.property_definition_id
@@ -232,9 +241,34 @@ CROSS JOIN LATERAL (
     OFFSET 0
 ) r;
 
+CREATE TEMP TABLE deal_entries ON COMMIT DROP AS SELECT * FROM deal_entry_cells;
+
+-- The entries holding every value their company has. Their rows and cells are
+-- locked, then read again: one edited in between no longer counts, and one
+-- that still holds the values keeps them until commit. If the locks are not
+-- granted within 5s, none counts and every company is copied instead.
+CREATE TEMP TABLE deal_matches ON COMMIT DROP AS
+SELECT DISTINCT e.row_id FROM deal_wanted w JOIN deal_entries e ON e.company_id = w.company_id
+WHERE (w.stage_label IS NULL OR lower(trim(w.stage_label)) = e.stage_label)
+  AND (w.owner_id IS NULL OR w.owner_id = e.owner_id)
+  AND (w.revenue_value IS NULL OR w.revenue_value = e.revenue_value);
+DO $$ BEGIN
+    PERFORM 1 FROM database_rows r WHERE r.id IN (SELECT m.row_id FROM deal_matches m)
+    ORDER BY r.id FOR SHARE;
+    PERFORM 1 FROM entity_properties cell
+    WHERE cell.entity_type = 'DATABASE_ROW' AND cell.entity_id IN (SELECT m.row_id::text FROM deal_matches m)
+    ORDER BY cell.id FOR SHARE;
+EXCEPTION WHEN lock_not_available OR deadlock_detected THEN
+    RAISE NOTICE 'Company deal copy could not hold existing entries; copying every company';
+    DELETE FROM deal_matches;
+END $$;
+TRUNCATE deal_entries;
+INSERT INTO deal_entries SELECT * FROM deal_entry_cells e WHERE e.row_id IN (SELECT m.row_id FROM deal_matches m);
+DROP VIEW deal_entry_cells;
+
 -- Already present: the first entry holding every value the company has.
-INSERT INTO crm_company_deal_copies (company_id, pipeline_id, row_id, copied, source_values)
-SELECT DISTINCT ON (w.company_id) w.company_id, e.pipeline_id, e.row_id, false, w.source_values
+INSERT INTO crm_company_deal_copies (company_id, pipeline_id, row_id, copied, source_values, stage_label)
+SELECT DISTINCT ON (w.company_id) w.company_id, e.pipeline_id, e.row_id, false, w.source_values, w.stage_label
 FROM deal_wanted w JOIN deal_entries e ON e.company_id = w.company_id
 WHERE (w.stage_label IS NULL OR lower(trim(w.stage_label)) = e.stage_label)
   AND (w.owner_id IS NULL OR w.owner_id = e.owner_id)
@@ -421,8 +455,8 @@ BEGIN
             JOIN database_columns c ON c.id = v.column_id
             WHERE v.value IS NOT NULL;
 
-            INSERT INTO crm_company_deal_copies (company_id, pipeline_id, row_id, copied, source_values)
-            SELECT r.company_id, v_pipeline, r.row_id, true, w.source_values
+            INSERT INTO crm_company_deal_copies (company_id, pipeline_id, row_id, copied, source_values, stage_label)
+            SELECT r.company_id, v_pipeline, r.row_id, true, w.source_values, w.stage_label
             FROM deal_rows r JOIN deal_wanted w ON w.company_id = r.company_id;
 
             -- An earlier pipeline gets a new version journaled by row (and by

@@ -622,7 +622,8 @@ tools/HTTP/GraphQL surfaces over them.
   of it and of Stage, Owner and Revenue), and `legacy_stage_ids` still maps
   those values for display until they are removed. `crm_company_deal_copies`
   records their copy into Company deals pipelines (`SALES_BACKFILL.md`): the
-  cleanup deletes a value only while it equals the ledger's `source_values`.
+  cleanup deletes a value only while it equals the ledger's `source_values`,
+  and a Stage only while its option's label is still the ledger's `stage_label`.
 - The Sales migration (`SALES_BACKFILL.md`) is forward-only and additive —
   its down migration refuses to erase completion or user edits; never revert
   it to undo a bad migration, only the application code that reads it.

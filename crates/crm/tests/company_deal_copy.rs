@@ -199,12 +199,13 @@ struct Copy {
     row: Uuid,
     copied: bool,
     source_values: Value,
+    stage_label: Option<String>,
 }
 
 async fn copy(pool: &PgPool, company: Uuid) -> Option<Copy> {
     sqlx::query_as!(
         Copy,
-        "SELECT pipeline_id AS pipeline, row_id AS row, copied, source_values FROM crm_company_deal_copies WHERE company_id = $1",
+        "SELECT pipeline_id AS pipeline, row_id AS row, copied, source_values, stage_label FROM crm_company_deal_copies WHERE company_id = $1",
         company
     )
     .fetch_optional(pool)
@@ -561,6 +562,7 @@ async fn entries_that_already_hold_the_values_are_recorded_not_copied(pool: PgPo
             SystemPropertyKey::CompanyOwner.uuid().to_string(): user(MEMBER),
         })
     );
+    assert_eq!(present.stage_label.as_deref(), Some("Demo"));
     assert_eq!(present.pipeline, sales);
     assert_eq!(present.row, sales_row(&pool, sales, same).await);
     let [(deals, _, _)] = deal_pipelines(&pool, team).await[..] else {
@@ -572,6 +574,7 @@ async fn entries_that_already_hold_the_values_are_recorded_not_copied(pool: PgPo
         assert_eq!(copied.pipeline, deals);
     }
     let moved_copy = copy(&pool, moved).await.unwrap();
+    assert_eq!(moved_copy.stage_label.as_deref(), Some("Negotiation"));
     assert_eq!(
         cells(&pool, moved_copy.row).await["Stage"],
         json!("Negotiation")
@@ -1035,6 +1038,31 @@ async fn a_rerun_puts_no_dollars_in_a_revenue_without_currency(pool: PgPool) {
         cells(&pool, later.row).await["Revenue currency"],
         json!("USD")
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_company_being_deleted_is_left_for_the_next_run(pool: PgPool) {
+    let team = fixture(&pool, DEAL_COPY).await;
+    let deleting = company(&pool, team, false).await;
+    stage(&pool, deleting, StageOption::Lead).await;
+    let other = company(&pool, team, false).await;
+    stage(&pool, other, StageOption::Demo).await;
+    let mut deleter = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_companies WHERE id = $1 FOR UPDATE",
+        deleting
+    )
+    .fetch_one(&mut *deleter)
+    .await
+    .unwrap();
+
+    migrate(&pool).await.unwrap();
+
+    assert!(copy(&pool, deleting).await.is_none());
+    assert!(copy(&pool, other).await.unwrap().copied);
+    deleter.rollback().await.unwrap();
+    rerun(&pool).await;
+    assert!(copy(&pool, deleting).await.unwrap().copied);
 }
 
 #[sqlx::test(migrations = false)]
