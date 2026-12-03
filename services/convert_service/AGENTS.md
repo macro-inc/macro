@@ -39,12 +39,21 @@ synchronously via HTTP or asynchronously via SQS.
 - The `disable_cleanup`/`disable_worker`/`local_queue` Cargo features gate
   local-dev behavior — don't assume they're enabled in deployed builds.
 - Removing the job folder is the only disk cleanup; the conversion child's
-  `TMPDIR` points there so LibreOffice's scratch files go with it. Anything
-  written elsewhere stays on the task's 20 GiB ephemeral disk until ECS
-  replaces the task. A full disk looks like LibreOffice failing
+  `TMPDIR` and LibreOffice profile (`UserInstallation`) point there so
+  LibreOffice's scratch files and profile go with it. Anything written
+  elsewhere stays on the task's 20 GiB ephemeral disk until ECS replaces the
+  task. A full disk looks like LibreOffice failing
   (`loadComponentFromURL returned an empty reference`, `Failed to save
   document`) next to `No space left on device`; check
   `ecs.fargate.ephemeral_storage.utilized` before debugging LibreOffice.
+- The worker converts up to `queue_max_messages` messages at once, so every
+  conversion child needs its own LibreOffice profile: children initializing
+  one shared profile together crash while starting (`DeploymentException`,
+  "Unspecified Application Error" on stderr).
+- A conversion's steps are logged from the child (`lok initialized`,
+  `document loaded`, `document saved`, with durations); a timeout logs
+  `wait_sites`, the child's threads and kernel wait channels read from
+  `/proc` just before it is killed, so a hang shows which step it stopped in.
 - Any `tracing::error!` inside `process_message` errors its span and counts
   toward the internal span error monitor; log expected outcomes (such as a
   job folder that is already gone) below `error`, and let the returned error
