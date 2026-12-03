@@ -54,7 +54,7 @@ impl Exec<'_> {
     /// reads queued ahead of the write run between them. The commit must then
     /// answer as the write would have, issued after that op.
     #[cfg(staged_write)]
-    pub(super) async fn stage_write_ahead(&mut self, index: usize, op: &Op) {
+    pub(super) async fn stage_write_ahead(&mut self, index: usize, op: &Op, before: &Op) {
         let Op::Write {
             doc,
             variables,
@@ -66,6 +66,18 @@ impl Exec<'_> {
         else {
             return;
         };
+        // The engine worker runs no teardown between a write's slices, nor a
+        // read of the operation the write registers (`pickReadBeforeWriteCommit`).
+        match before {
+            Op::Teardown { .. } => return self.count("stage-write.held.teardown"),
+            Op::Read {
+                register: Some(read),
+                ..
+            } if register.as_ref() == Some(read) => {
+                return self.count("stage-write.held.own-read");
+            }
+            _ => {}
+        }
         let current = std::mem::replace(&mut self.identity, identity.clone());
         let request = self.write_request(doc, variables, data, register.clone());
         self.identity = current;

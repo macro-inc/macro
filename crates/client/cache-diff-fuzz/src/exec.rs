@@ -388,7 +388,7 @@ impl<'a> Exec<'a> {
             if self.stage_writes
                 && let Some(next) = ops.get(index + 1)
             {
-                self.stage_write_ahead(index + 1, next).await;
+                self.stage_write_ahead(index + 1, next, op).await;
             }
             self.attachment_facts(!self.attachment_batches_per_op)
                 .await?;

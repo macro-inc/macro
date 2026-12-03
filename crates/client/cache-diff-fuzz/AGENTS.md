@@ -105,7 +105,10 @@ mutation's answers report and what a mode below masks on purpose (it says what).
   `stage-write.whole-at-commit`). A stage that fails answers the write with its error unless
   storage moved since. A committed stage settles the host's commit log as every record.
   Unlike hydrate staging, it reads no authority ahead of the op before, as the browser's
-  prepare doesn't.
+  prepare doesn't. A write is not staged ahead of a teardown or of a read registering the
+  operation it registers (`stage-write.held.*`): the engine worker runs neither between a
+  write's slices, and a teardown there would leave the write registering an operation
+  already gone.
 - When reads may run while a hydrate writes, add `--concurrent-reads RATE` (0 to 1) to
   both sides: that share of hydrates runs with reads from other threads. A read issued
   before the hydrate returned must equal the state before it or after it, and one issued
