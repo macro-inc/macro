@@ -182,6 +182,20 @@ export function createTextState(
       }),
     };
   }
+  /** A measured heading that is not in the document yet, for batch inserts. */
+  function heading(content: RichText, fontSize: number) {
+    const { id, type, appearance, geometry } = createItem(
+      { x: 0, y: 0 },
+      undefined,
+      content
+    );
+    return {
+      id,
+      type,
+      appearance,
+      geometry: resize({ ...geometry, fontSize, autoWidth: true }),
+    };
+  }
   function begin(point: Point, width?: number) {
     finish();
     editor.select();
@@ -277,6 +291,7 @@ export function createTextState(
     defaults,
     begin,
     insert,
+    heading,
     edit,
     update,
     finish,

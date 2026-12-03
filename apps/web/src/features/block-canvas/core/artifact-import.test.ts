@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type ArtifactImport,
+  readArtifactImport,
+  withImportedImages,
+} from './artifact-import';
+
+const IMAGE = 'a'.repeat(32);
+
+const slide = (id: string, body: string) =>
+  `<section id="${id}" class="slide">${body}</section>`;
+
+function deckFiles(deck: Record<string, unknown>, root = 'project/') {
+  return {
+    [`${root}deck.json`]: JSON.stringify(deck),
+    [`${root}deck.css`]: '.slide { color: #123456; }',
+    [`${root}slides/intro.html`]: slide('intro', '<h1>Intro</h1>'),
+    [`${root}slides/plan.html`]: slide(
+      'plan',
+      `<img src="/_blob/${IMAGE}"><h2>Plan</h2>`
+    ),
+  };
+}
+
+const read = (files: Record<string, string>): ArtifactImport =>
+  readArtifactImport(files)._unsafeUnwrap();
+
+describe('readArtifactImport: decks', () => {
+  it('lays the slides out in a row in the deck order', () => {
+    const deck = read(
+      deckFiles({ order: ['plan', 'intro'], format: { shared: [] } })
+    );
+
+    expect(deck.kind).toBe('deck');
+    expect(deck.artifacts.map(({ title, x, y }) => [title, x, y])).toEqual([
+      ['plan', 0, 0],
+      ['intro', 2080, 0],
+    ]);
+    expect(deck.artifacts[0]).toMatchObject({
+      width: 1920,
+      height: 1080,
+      designWidth: 1920,
+      designHeight: 1080,
+    });
+  });
+
+  it('reads 4:3 decks at their own size', () => {
+    const deck = read(deckFiles({ order: ['intro'], size: '4:3' }));
+    expect(deck.artifacts[0]).toMatchObject({ width: 1440, height: 1080 });
+  });
+
+  it('skips slides the order names but the project lacks', () => {
+    const deck = read(deckFiles({ order: ['intro', 'missing', 7] }));
+    expect(deck.artifacts.map(({ title }) => title)).toEqual(['intro']);
+  });
+
+  it('keeps the shared style with its fonts imported first, from faces keyed by name', () => {
+    const deck = read(
+      deckFiles({
+        order: ['intro'],
+        format: { shared: ['project/deck.css'] },
+        faces: {
+          Display: {
+            family: 'Display',
+            href: 'https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@400',
+          },
+          Unsafe: { family: 'Unsafe', href: 'https://example.com/font.css' },
+        },
+      })
+    );
+
+    expect(deck.deckStyle).toBe(
+      '@import url("https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@400");\n.slide { color: #123456; }'
+    );
+  });
+
+  it('also reads faces written as a list', () => {
+    const deck = read(
+      deckFiles({
+        order: ['intro'],
+        faces: [{ href: 'https://fonts.googleapis.com/css2?family=Inter' }],
+      })
+    );
+    expect(deck.deckStyle).toBe(
+      '@import url("https://fonts.googleapis.com/css2?family=Inter");\n'
+    );
+  });
+
+  it('collects the uploaded images the slides name', () => {
+    const deck = read(deckFiles({ order: ['intro', 'plan'] }));
+    expect(deck.imageIds).toEqual([IMAGE]);
+  });
+
+  it('finds the project inside a folder picked above it', () => {
+    const deck = read(deckFiles({ order: ['intro'] }, 'Downloads/My deck/'));
+    expect(deck.artifacts).toHaveLength(1);
+  });
+
+  it('refuses a deck whose index cannot be read', () => {
+    const result = readArtifactImport({ 'project/deck.json': '{ not json' });
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'invalid-index',
+      path: 'project/deck.json',
+    });
+  });
+
+  it('refuses a deck with no slides', () => {
+    const result = readArtifactImport({
+      'deck.json': JSON.stringify({ order: ['gone'] }),
+    });
+    expect(result._unsafeUnwrapErr()).toEqual({ kind: 'empty' });
+  });
+});
+
+const component = (title: string) =>
+  `<!doctype html><html><head><title>${title}</title></head><body><x-dc><div>${title}</div></x-dc></body></html>`;
+
+describe('readArtifactImport: design canvases', () => {
+  const canvas = {
+    title: 'Board',
+    order: ['project/b.dc.html', 'project/missing.dc.html'],
+    boards: {
+      'project/a.dc.html': { x: 10, y: 20, w: 400, h: 300, title: 'First' },
+      'project/b.dc.html': { x: 500, y: 20, w: 400, h: 300 },
+      'project/c.dc.html': { x: 0, y: 0, w: 0, h: 300 },
+    },
+    notes: {
+      one: { text: 'Section', x: 10, y: -40 },
+      blank: { x: 0, y: 0 },
+    },
+  };
+  const files = {
+    'project/canvas.json': JSON.stringify(canvas),
+    'project/a.dc.html': component('A'),
+    'project/b.dc.html': component('B'),
+    'project/c.dc.html': component('C'),
+  };
+
+  it('places listed boards first, then the rest, at their sizes', () => {
+    const design = read(files);
+
+    expect(design.kind).toBe('design');
+    expect(design.title).toBe('Board');
+    expect(
+      design.artifacts.map(({ title, x, y, width, height }) => [
+        title,
+        x,
+        y,
+        width,
+        height,
+      ])
+    ).toEqual([
+      ['b', 500, 20, 400, 300],
+      ['First', 10, 20, 400, 300],
+    ]);
+  });
+
+  it('names each component by its path so others can import it', () => {
+    const design = read(files);
+    const parsed = new DOMParser().parseFromString(
+      design.artifacts[0]!.html,
+      'text/html'
+    );
+    expect(
+      parsed.querySelector('meta[name="dc-file"]')?.getAttribute('content')
+    ).toBe('b');
+  });
+
+  it('turns notes with text into headings', () => {
+    expect(read(files).headings).toEqual([{ text: 'Section', x: 10, y: -40 }]);
+  });
+
+  it('refuses a canvas without boards', () => {
+    const result = readArtifactImport({ 'canvas.json': '{}' });
+    expect(result._unsafeUnwrapErr()).toEqual({
+      kind: 'invalid-index',
+      path: 'canvas.json',
+    });
+  });
+});
+
+describe('readArtifactImport', () => {
+  it('asks for the project when no index was picked', () => {
+    const result = readArtifactImport({ 'slides/a.html': slide('a', '') });
+    expect(result._unsafeUnwrapErr()).toEqual({ kind: 'no-index' });
+  });
+});
+
+describe('withImportedImages', () => {
+  it('points each uploaded image at its new reference and leaves the rest', () => {
+    const other = 'b'.repeat(32);
+    const imported: ArtifactImport = {
+      kind: 'deck',
+      title: undefined,
+      artifacts: [
+        {
+          title: 'a',
+          html: `<img src="/_blob/${IMAGE}"><img src="/_blob/${other}">`,
+          x: 0,
+          y: 0,
+          width: 1,
+          height: 1,
+          designWidth: 1,
+          designHeight: 1,
+        },
+      ],
+      headings: [],
+      deckStyle: `.a { background: url(/_blob/${IMAGE}); }`,
+      imageIds: [IMAGE, other],
+    };
+
+    const rewritten = withImportedImages(imported, (id) =>
+      id === IMAGE ? 'macro-static:one' : undefined
+    );
+
+    expect(rewritten.artifacts[0]!.html).toBe(
+      `<img src="macro-static:one"><img src="/_blob/${other}">`
+    );
+    expect(rewritten.deckStyle).toBe(
+      '.a { background: url(macro-static:one); }'
+    );
+  });
+});
