@@ -827,6 +827,12 @@ change, and a remounted row closes its open picker. Keep the picker's `overlap`:
 without it a picker with no room for all of it above or below its square runs
 off the window.
 
+The grid's weekday headers name the days under them in Month, Week, Day and
+3-day, west and east of UTC (New York, Tokyo), with weeks starting on Sunday
+or Monday: a backend-free regression over the real grid, since Month's header
+dates are FullCalendar's UTC weekday markers rather than local dates:
+`bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts weekday-headers.browser.e2e.ts`.
+
 A click on empty grid time that closes an open calendar menu only closes it,
 and the next click creates: a backend-free regression over a selectable week,
 with the real New menu (its trigger stubbed) and color picker, which are
