@@ -710,6 +710,9 @@ written fresh, since a copy hidden from this user may still be live. Rows
 parked on a teammate's write of the object (`Waiting`) are settled the same
 way when that write finishes it: `mark_held_imported` hands back the waiting
 rows instead of linking them, and the writer resolves each as its own user,
-against the team that user's plan was staged for (`settle_waiters`).
+against the team that user's plan was staged for (`settle_waiters`). A
+recorded deal whose pipeline this import could not take is resolved in the
+team's copy of that pipeline, so a trashed pipeline reports its entry
+unavailable rather than not yet imported.
 `ImportedTarget` stays without CRM kinds, so `claim_team_object` never
 renews a teammate's CRM copy.

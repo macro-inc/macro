@@ -149,3 +149,49 @@ async fn records_a_teammate_linked_are_read_through_crm(pool: PgPool) {
 
     assert_resolved(&pool, &owner, &crm, &gone).await;
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_linked_deal_whose_linked_pipeline_is_gone_is_unavailable(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-linked-pair-holder", team).await;
+    let owner = teammate(&pool, "hubspot-linked-pair", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let inventory = portal("hubspot-linked-pair@example.com");
+    // A teammate imported the pipeline and a deal entry in it for the team;
+    // the pipeline was trashed since.
+    plan(&pool, inventory.clone(), crm.clone(), &mate).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    for (key, entity_id, entity_type) in [
+        ("pipeline:default", Uuid::now_v7(), "crm_pipeline"),
+        ("deal:30", Uuid::now_v7(), "database_row"),
+    ] {
+        let theirs = row_id(&pool, &mate, key).await;
+        repo.claim_importing(&mate, &[theirs], &[theirs], Some(team))
+            .await
+            .unwrap();
+        repo.mark_imported(
+            &mate,
+            theirs,
+            &entity_id.to_string(),
+            entity_type,
+            Some(team),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    }
+
+    import(&pool, inventory, crm.clone(), &owner).await;
+
+    let deal = repo
+        .get(&owner, row_id(&pool, &owner, "deal:30").await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(deal.status, ImportStatus::Staged, "{deal:?}");
+    assert_eq!(
+        deal.last_error.as_deref(),
+        Some(ImportError::CrmRecordUnavailable.to_string().as_str())
+    );
+    assert!(crm.entries.lock().unwrap().is_empty(), "never made again");
+}
