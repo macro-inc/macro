@@ -113,6 +113,35 @@ export function tasksDueIn<T extends CalendarTask>(
     .sort(compareByDue);
 }
 
+/** Where one due window's read stands, as its paged query reports it. */
+export interface DueWindowRead {
+  isPending: boolean;
+  isPlaceholderData: boolean;
+  hasNextPage: boolean;
+  hasPageData: boolean;
+  isFetchNextPageError: boolean;
+  error: unknown;
+}
+
+/**
+ * What a due window can show. A window reads page after page until it has
+ * every row (`more` asks for the next), and shows its flags only then: a
+ * window cut short, by its first read failing or a later page failing, shows
+ * none rather than some.
+ */
+export function dueWindowState(
+  read: DueWindowRead
+): 'loading' | 'more' | 'failed' | 'ready' {
+  if (
+    read.isFetchNextPageError ||
+    (read.error !== null && read.error !== undefined && !read.hasPageData)
+  )
+    return 'failed';
+  if (read.isPending || read.isPlaceholderData) return 'loading';
+  if (read.hasNextPage) return 'more';
+  return 'ready';
+}
+
 /** Days in one shared due-date request window. */
 const TASK_WINDOW_DAYS = 91;
 /** A fixed local Monday, so every page derives the same windows. */

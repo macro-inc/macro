@@ -8,13 +8,15 @@ import {
 import { buildFlatTaskSoupInput } from '@app/features/tasks-view/queries/task-query';
 import { usePending } from '@app/observability/flow';
 import { useUserId } from '@core/context/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { type EntityData, isTaskEntity } from '@entity';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { addDays } from 'date-fns';
-import { type Accessor, createMemo } from 'solid-js';
+import { type Accessor, createEffect, createMemo } from 'solid-js';
 import {
   type CalendarTaskRange,
+  dueWindowState,
   taskDueWindows,
   tasksDueIn,
 } from '../core/calendar-task';
@@ -39,7 +41,7 @@ const DUE_FLAG_FACETS: FacetSelection = {};
  * day past both ends and the page keeps the tasks whose day it shows.
  */
 const WINDOW_PADDING_DAYS = 1;
-/** A window holds a quarter of one person's due dates: one page in practice. */
+/** Rows a due window reads at a time; it reads on until it has them all. */
 const WINDOW_LIMIT = 500;
 /** The side panel shows five rows, then the rest a page at a time. */
 const SIDE_PANEL_PAGE = 20;
@@ -128,12 +130,22 @@ export function useCalendarOpenTasks() {
       'calendar.tasks.surface': 'sidebar',
     }
   );
-  const tasks = createMemo<CalendarTaskItem[]>((previous) => {
-    const current = context();
-    if (!current) return [];
-    if (query.isLoading) return previous;
-    return calendarTasksOf(query.data?.entities ?? [], current);
-  }, []);
+  const owned = createMemo<{ userId?: string; tasks: CalendarTaskItem[] }>(
+    (previous) => {
+      const current = context();
+      const id = userId();
+      if (!current) return { tasks: [] };
+      if (query.isLoading) {
+        return previous.userId === id ? previous : { userId: id, tasks: [] };
+      }
+      return {
+        userId: id,
+        tasks: calendarTasksOf(query.data?.entities ?? [], current),
+      };
+    },
+    { tasks: [] }
+  );
+  const tasks = () => owned().tasks;
   return {
     tasks,
     loading: () => query.isPending && tasks().length === 0,
@@ -177,20 +189,28 @@ function useDueWindowQuery(
       };
     }
   );
+  const state = () =>
+    context() === undefined ? undefined : dueWindowState(query);
+  const failed = () => state() === 'failed';
+  createEffect(() => {
+    if (state() === 'more' && !query.isFetching)
+      fireAndForget(query.fetchNextPage(), 'calendar.tasks');
+  });
   const tasks = createMemo<CalendarTaskItem[] | undefined>(() => {
     const current = context();
-    if (!current || query.isPending || query.isPlaceholderData) return;
+    if (!current || state() !== 'ready') return;
     return calendarTasksOf(query.data?.entities ?? [], current).filter(
       (task) => !task.canceled
     );
   });
-  return { context, query, tasks };
+  return { context, tasks, failed };
 }
 
 /**
  * My tasks due on the days of a calendar page, for their due flags. Pages
  * read the shared windows covering them, so neighbouring pages reuse one
- * read. Nothing shows until every window covering the page has answered.
+ * read. Nothing shows until every window covering the page has answered in
+ * full, every page of it.
  */
 export function useCalendarTaskDues(
   range: Accessor<CalendarTaskRange | undefined>,
@@ -212,7 +232,9 @@ export function useCalendarTaskDues(
     useDueWindowQuery(window, userId)
   );
   const active = () => reads.filter((read) => read.context() !== undefined);
-  const pending = () => active().some((read) => read.tasks() === undefined);
+  const failed = () => active().some((read) => read.failed());
+  const pending = () =>
+    !failed() && active().some((read) => read.tasks() === undefined);
   usePending('calendar.tasks.load', pending, {
     'calendar.tasks.surface': surface,
   });
@@ -228,5 +250,5 @@ export function useCalendarTaskDues(
     }
     return tasksDueIn([...byId.values()], current);
   });
-  return { tasks, pending };
+  return { tasks, pending, failed };
 }
