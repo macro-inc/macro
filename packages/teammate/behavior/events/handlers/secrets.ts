@@ -6,42 +6,69 @@ import {
   checkAccessRequests,
   decidedNote,
   decidedWake,
+  keepPolling,
 } from '../../capabilities/secrets/access.ts';
 import { logStream, pollSchedule } from '../../capabilities/secrets/config.ts';
 import type { Needs } from '../../capabilities/secrets/index.ts';
+import {
+  answeredNote,
+  answeredWake,
+  checkCredentialRequests,
+} from '../../capabilities/secrets/requests.ts';
 import { errorClass } from '../../context/log.ts';
 import type { Hook } from './prompt.ts';
 
-/** Asks about pending requests, logging (never throwing) when the vault can't be asked. */
-const checked = (context: Needs) =>
-  checkAccessRequests(context).catch(async (error: unknown) => {
+/** Logs a check the vault couldn't answer; it never throws. */
+const failed =
+  (context: Needs, op: string) =>
+  async (error: unknown): Promise<never[]> => {
     await context.log.event(logStream, {
-      op: 'access',
+      op,
       outcome: 'check failed',
       error: errorClass(error),
     });
     return [];
-  });
+  };
 
-/** The poll schedule fired: a decision wakes the agent, once, with what was decided. */
+/**
+ * Asks about pending access requests and open request cards, then polls
+ * while any still waits. Logs, never throws, when the vault can't be asked.
+ */
+const checked = async (context: Needs) => {
+  const [decided, answered] = await Promise.all([
+    checkAccessRequests(context).catch(failed(context, 'access')),
+    checkCredentialRequests(context).catch(
+      failed(context, 'credential_request')
+    ),
+  ]);
+  await keepPolling(context).catch(failed(context, 'polling'));
+  return { decided, answered };
+};
+
+/** The poll schedule fired: a decision or an answer wakes the agent, once, with what came of it. */
 export const pollAccess = async (
   fired: Fired,
   context: Needs & { readonly wake: Wake }
 ): Promise<void> => {
   if (fired.name !== pollSchedule) return;
-  const resolved = await checked(context);
-  if (resolved.length === 0) return;
+  const { decided, answered } = await checked(context);
+  const request = [
+    ...(decided.length === 0 ? [] : [decidedWake(decided)]),
+    ...(answered.length === 0 ? [] : [answeredWake(answered)]),
+  ].join('\n\n');
+  if (request === '') return;
   // The firing doesn't wait on the agent's work.
-  void context.wake(decidedWake(resolved));
+  void context.wake(request);
 };
 
-/** Every wake asks too, and is told what was decided since. */
+/** Every wake asks too, and is told what was decided or answered since. */
 export const noteAccess = async (
   { add }: Pick<Hook, 'add'>,
   context: Needs
 ): Promise<void> => {
-  const resolved = await checked(context);
-  if (resolved.length > 0) add(decidedNote(resolved));
+  const { decided, answered } = await checked(context);
+  if (decided.length > 0) add(decidedNote(decided));
+  if (answered.length > 0) add(answeredNote(answered));
 };
 
 /**

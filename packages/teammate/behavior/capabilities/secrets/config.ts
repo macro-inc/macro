@@ -6,10 +6,13 @@ export const owner = 'secrets';
 /** Access requests still waiting on the owner, in the run bucket. */
 export const pendingFile = 'pending.json';
 
+/** Request cards still open (`requestFromPeople`), in the run bucket. */
+export const requestsFile = 'requests.json';
+
 /** The log stream every vault call is recorded in: opaque ids and outcomes, never names or values. */
 export const logStream = 'secrets';
 
-/** The schedule that asks the vault about pending requests while there are any. */
+/** The schedule that asks the vault about pending access requests and open request cards while there are any. */
 export const pollSchedule = 'secrets-access';
 export const pollEvery = '5m';
 

@@ -205,6 +205,30 @@ export const AccessRequestState = z.object({
 });
 export type AccessRequestState = z.infer<typeof AccessRequestState>;
 
+/** What a person is asked for in a request card. */
+export const CredentialNeed = z.enum(['login', 'card', 'code', 'api_key']);
+export type CredentialNeed = z.infer<typeof CredentialNeed>;
+
+/**
+ * A request card's state (`/credential-requests`): open, answered with an
+ * item (its handle only, never a value), waiting on the item's reviewers,
+ * declined or expired.
+ */
+export const CredentialRequestState = z.object({
+  requestId: z.string(),
+  status: z.enum(['open', 'answered', 'pending_review', 'declined', 'expired']),
+  item: z
+    .object({
+      teamId: z.string(),
+      itemId: z.string(),
+      kind: ItemKind,
+      version: z.number().int(),
+    })
+    .nullable(),
+  expiresAt: z.string(),
+});
+export type CredentialRequestState = z.infer<typeof CredentialRequestState>;
+
 /** Every code the vault refuses an agent with: exactly the SDK's, which the type checks both ways. */
 export const ErrorCode = z.enum({
   unauthorized: 'unauthorized',

@@ -11,6 +11,7 @@ import { logStream, owner, pendingFile } from './config.ts';
 import decidedNoteText from './decided-note.md' with { type: 'text' };
 import decidedWakeText from './decided-wake.md' with { type: 'text' };
 import type { SecretsPorts } from './ports.ts';
+import { readAsked } from './requests.ts';
 import type { Answer } from './vault.ts';
 import type { AccessRequestState } from './wire.ts';
 
@@ -130,18 +131,16 @@ export const decidedNote = (resolved: readonly Resolved[]): string =>
   fill(decidedNoteText, { decisions: lines(resolved) });
 
 /**
- * Asks the vault about every pending request, keeps the ones still waiting,
- * and polls while there are any. Returns the ones that were decided.
+ * Asks the vault about every pending request and keeps the ones still
+ * waiting. Returns the ones that were decided. Polling is the caller's
+ * (`keepPolling`).
  */
 export const checkAccessRequests = async (
   context: Files & Pick<Base, 'log'> & { readonly secrets: SecretsPorts }
 ): Promise<Resolved[]> => {
-  const { vault, polling } = context.secrets;
+  const { vault } = context.secrets;
   const pending = await readPending(context);
-  if (pending.length === 0) {
-    await polling.stop();
-    return [];
-  }
+  if (pending.length === 0) return [];
   const answers = new Map(
     await Promise.all(
       pending.map(
@@ -152,7 +151,6 @@ export const checkAccessRequests = async (
   );
   const { waiting, resolved } = settle(pending, answers);
   await writePending(context, waiting);
-  await (waiting.length === 0 ? polling.stop() : polling.ensure());
   for (const { pending: request, outcome } of resolved)
     await context.log.event(logStream, {
       op: 'access',
@@ -161,4 +159,19 @@ export const checkAccessRequests = async (
       outcome,
     });
   return resolved;
+};
+
+/**
+ * Polls the vault while an access request or a request card waits, and
+ * stops once nothing does.
+ */
+export const keepPolling = async (
+  context: Files & { readonly secrets: Pick<SecretsPorts, 'polling'> }
+): Promise<void> => {
+  const waiting =
+    (await readPending(context)).length > 0 ||
+    (await readAsked(context)).length > 0;
+  await (waiting
+    ? context.secrets.polling.ensure()
+    : context.secrets.polling.stop());
 };
