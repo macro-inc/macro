@@ -2,10 +2,11 @@
  * @vitest-environment jsdom
  */
 
+import { CURSOR_MODELS } from '@core/component/AI/constant/cursor-models.fixture';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CursorConnectPage } from './CursorConnectPage';
-import { chooseModelOption } from './tests/select-helpers';
+import { chooseModelOption, modelOptions } from './tests/select-helpers';
 
 vi.mock('@ui', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@ui')>()),
@@ -191,6 +192,43 @@ describe('CursorConnectPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it('suggests Cursor models by release channel and saves the Cursor id', async () => {
+    const standIn = mocks.models.data;
+    mocks.models.data = CURSOR_MODELS as unknown as typeof standIn;
+    mocks.status.data = {
+      registered: true,
+      defaultModelId: 'claude-opus-4-8',
+      defaultEffort: null,
+      updatedAt: '2026-08-27T12:00:00Z',
+    };
+    try {
+      render(() => <CursorConnectPage onClose={vi.fn()} />);
+      const trigger = screen.getByLabelText('Default model');
+      expect(
+        modelOptions(trigger)
+          .getAllByRole('menuitem')
+          .map((row) => row.textContent)
+      ).toEqual([
+        'Auto',
+        'Claude Opus 5',
+        'Claude Sonnet 5',
+        'GPT-5.6 Sol',
+        'Claude Fable 5.1',
+        'Claude Haiku 4.5',
+        'GPT-5.6 Luna',
+        'More models',
+      ]);
+      chooseModelOption(trigger, 'Claude Opus 5');
+      await waitFor(() =>
+        expect(mocks.setDefaultModel).toHaveBeenCalledWith({
+          modelId: 'claude-opus-5',
+        })
+      );
+    } finally {
+      mocks.models.data = standIn;
+    }
   });
 
   it('offers the effort stops of the default model and saves an effort with it', async () => {
