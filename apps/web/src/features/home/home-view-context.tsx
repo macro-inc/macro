@@ -261,6 +261,11 @@ export const [HomeViewProvider, useHomeView] = createAssertedContextProvider<
         homePreviewTargetNavigation(target)
       )
     ) {
+      // Following the keyboard onto the item already shown (Home on the first
+      // row) changes nothing. Asking again locates it afresh, as a click
+      // does, and the preview then sends a focus move inside it to the page:
+      // n in a thread whose Reply had focus dropped the keyboard.
+      if (yieldOptions?.keepActive) return true;
       setPreviewNavigationRequest((count) => count + 1);
       return true;
     }

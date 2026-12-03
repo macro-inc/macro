@@ -114,3 +114,22 @@ describe('an item another split already shows', () => {
     );
   });
 });
+
+describe('the item the preview already shows', () => {
+  it('stays as it is when the keyboard lands on it again', () => {
+    const { view, setParams } = mount();
+    setParams({ documentType: 'md', documentId: 'doc-a' });
+    // Home on the first row, already highlighted, follows that row again.
+    view.openPreview(doc('doc-a'));
+    expect(view.previewNavigationRequest()).toBe(0);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('is located again for a click or Enter', () => {
+    const { view, setParams } = mount();
+    setParams({ documentType: 'md', documentId: 'doc-a' });
+    view.openPreview(doc('doc-a'), { activate: true });
+    expect(view.previewNavigationRequest()).toBe(1);
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+});
