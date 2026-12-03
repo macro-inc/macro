@@ -157,5 +157,7 @@ export default {
   inputPlanLabel: 'Length to log or time to plan',
   planRow: 'Plan {{span}}',
   planRowHint: 'Enter',
+  planAction: 'Plan',
+  planStart: 'Start',
   planTimeRow: 'Plan time…',
 };

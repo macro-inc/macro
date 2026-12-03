@@ -122,6 +122,44 @@ type Span =
     }
   | { kind: 'refused'; reason: PlanUnreadReason };
 
+/** Why a span can't be planned, by the server's rules; nothing when it can. */
+function spanRefusal(
+  start: Date,
+  end: Date,
+  now: Date
+): PlanUnreadReason | undefined {
+  const minutes = Math.round((end.getTime() - start.getTime()) / 60_000);
+  if (minutes < 1) return 'endBeforeStart';
+  if (minutes > MAX_ENTRY_MINUTES) return 'tooLong';
+  if (end.getTime() <= now.getTime()) return 'passed';
+  if (start > addMonths(now, LATEST_PLAN_MONTHS_AHEAD)) return 'tooFar';
+  return undefined;
+}
+
+/** A span picked as fields: what it plans, or why it can't. */
+export type PickedPlanSpan =
+  | { kind: 'span'; start: Date; end: Date }
+  | { kind: 'refused'; reason: PlanUnreadReason };
+
+/**
+ * The span a day (`YYYY-MM-DD`), a start time (`HH:mm`) and a length name, by
+ * the same rules as a typed one.
+ */
+export function pickedPlanSpan(
+  day: string,
+  time: string,
+  minutes: number,
+  now: Date
+): PickedPlanSpan {
+  const start = instantAtWallClock(`${day}T${time}:00`);
+  if (!start) return { kind: 'refused', reason: 'skipped' };
+  const end = new Date(start.getTime() + minutes * 60_000);
+  const refusal = spanRefusal(start, end, now);
+  return refusal
+    ? { kind: 'refused', reason: refusal }
+    : { kind: 'span', start, end };
+}
+
 function spanOf(
   reading: Extract<NaturalTimeOutcome, { outcome: 'read' }>,
   now: Date
@@ -140,15 +178,8 @@ function spanOf(
       : new Date(start.getTime() + DEFAULT_PLAN_MINUTES * 60_000);
   if (!end) return { kind: 'refused', reason: 'skipped' };
   const minutes = Math.round((end.getTime() - start.getTime()) / 60_000);
-  if (minutes < 1) return { kind: 'refused', reason: 'endBeforeStart' };
-  if (minutes > MAX_ENTRY_MINUTES)
-    return { kind: 'refused', reason: 'tooLong' };
-  if (end.getTime() <= now.getTime()) {
-    return { kind: 'refused', reason: 'passed' };
-  }
-  if (start > addMonths(now, LATEST_PLAN_MONTHS_AHEAD)) {
-    return { kind: 'refused', reason: 'tooFar' };
-  }
+  const refusal = spanRefusal(start, end, now);
+  if (refusal) return { kind: 'refused', reason: refusal };
   return {
     kind: 'span',
     start,

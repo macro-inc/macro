@@ -9,7 +9,7 @@ import {
   it,
   vi,
 } from 'vitest';
-import { readPlanPhrase } from './plan-phrase';
+import { pickedPlanSpan, readPlanPhrase } from './plan-phrase';
 
 let reader: NaturalTimeWasmModule;
 
@@ -150,5 +150,41 @@ describe('readPlanPhrase in New York', () => {
     expect(planned('tue 2pm 45', monday)).toBe('conflict');
     expect(planned('tue 2pm 1h every week', monday)).toBe('repeating');
     expect(planned('blue', monday)).toBe('unrecognized');
+  });
+});
+
+describe('pickedPlanSpan in New York', () => {
+  let monday: Date;
+
+  beforeEach(() => {
+    vi.stubEnv('TZ', 'America/New_York');
+    monday = new Date(2026, 11, 7, 10, 0);
+  });
+
+  it('plans the picked day, start and length', () => {
+    expect(pickedPlanSpan('2026-12-08', '14:00', 90, monday)).toEqual({
+      kind: 'span',
+      start: new Date('2026-12-08T19:00:00.000Z'),
+      end: new Date('2026-12-08T20:30:00.000Z'),
+    });
+  });
+
+  it('refuses what a typed span would', () => {
+    expect(pickedPlanSpan('2026-12-07', '08:00', 60, monday)).toEqual({
+      kind: 'refused',
+      reason: 'passed',
+    });
+    expect(pickedPlanSpan('2026-12-08', '14:00', 25 * 60, monday)).toEqual({
+      kind: 'refused',
+      reason: 'tooLong',
+    });
+    expect(pickedPlanSpan('2027-12-08', '14:00', 60, monday)).toEqual({
+      kind: 'refused',
+      reason: 'tooFar',
+    });
+    expect(pickedPlanSpan('2027-03-14', '02:30', 60, monday)).toEqual({
+      kind: 'refused',
+      reason: 'skipped',
+    });
   });
 });

@@ -61,6 +61,7 @@ if (root) {
           minutes={70}
           canEdit
           person={PERSON}
+          planning={false}
           open
           onOpenChange={() => {}}
         />
