@@ -36,6 +36,7 @@ import { wakeHeader } from '../../context/wake-header.ts';
 import type { Work } from '../../contracts.ts';
 import { fill } from '../../prompt/fill.ts';
 import { givenName, known, unknown } from '../identity/prompt.ts';
+import { mention, taskTitle } from '../later/task-text.ts';
 import placedText from './placed.md' with { type: 'text' };
 import placedAsker from './placed-asker.md' with { type: 'text' };
 import rulesText from './rules.md' with { type: 'text' };
@@ -115,7 +116,7 @@ export const askContent = ({
     ...(context.length === 0
       ? []
       : [`Said on the call since you last spoke:\n${context.join('\n')}`]),
-    `${name} [${who}] says to you: ${text}`,
+    `${name} (${mention(who)}) says to you: ${text}`,
   ].join('\n\n');
 
 /** Who the call's brain is, and who it answers to. */
@@ -255,28 +256,26 @@ export const firstMessage = ({
 export const uninvitedNote = (reason: string): string =>
   fill(uninvitedText, { reason });
 
-const labelWords = 6;
-const mostLabel = 48;
-
-/** A few words naming the task, from the task. */
-export const workLabel = (task: string): string =>
-  task.trim().split(/\s+/).slice(0, labelWords).join(' ').slice(0, mostLabel) ||
-  'from a call';
-
 /**
  * Hands work to a run of its own, later, that outlives the call: work done
  * inside the call session dies at hang-up.
  */
 export const handOff = async (
   { work, emit }: { readonly work: Pick<Work, 'start'>; readonly emit: Emit },
-  { task, channelId }: { readonly task: string; readonly channelId?: string }
+  {
+    task,
+    title,
+    channelId,
+  }: {
+    readonly task: string;
+    readonly title: string;
+    readonly channelId?: string;
+  }
 ): Promise<string> => {
+  const label = taskTitle(title);
   try {
-    const { id } = await work.start({
-      task,
-      label: workLabel(task),
-      channelId,
-    });
+    if (label === '') throw new Error('title: empty');
+    const { id } = await work.start({ task, label, channelId });
     emit('brain.hand_off', { task, id });
     return id;
   } catch (error) {
@@ -523,15 +522,23 @@ const callTools = ({
     description:
       'Hand yourself real work (code, signups, research, anything over a minute) to do in a run of its own after this call, which messages the asker when done.',
     shape: {
+      title: z
+        .string()
+        .describe(
+          'The task\'s title: a short imperative about the work, naming people by first name, never an id ("Ask Wolf about leaving calls when alone").'
+        ),
       task: z
         .string()
         .describe(
-          'The task, standing alone: who asked, their words, and what done looks like.'
+          'The task, standing alone: who asked (by name), their words, and what done looks like.'
         ),
     },
-    run: async ({ task }) => {
+    run: async ({ title, task }) => {
       try {
-        const id = await handOff({ work, emit }, { task, channelId: channel });
+        const id = await handOff(
+          { work, emit },
+          { task, title, channelId: channel }
+        );
         return said(`Handed off; it runs on its own as ${id}.`);
       } catch (error) {
         return said(`Hand-off failed: ${error}`, true);
