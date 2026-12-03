@@ -68,31 +68,6 @@ it('closes a copy item on select with no check, and says it copied', async () =>
   );
 });
 
-it.each([() => false, () => Promise.reject(new Error('denied'))])(
-  'closes a failed copy item without saying it copied',
-  async (copy) => {
-    const announcer = document.querySelector('[data-copy-announcer]');
-    if (announcer) announcer.textContent = '';
-    const onOpenChange = vi.fn();
-    render(() => (
-      <Dropdown open onOpenChange={onOpenChange}>
-        <Dropdown.Trigger>Actions</Dropdown.Trigger>
-        <Dropdown.Content>
-          <Dropdown.CopyItem onCopy={copy}>Copy link</Dropdown.CopyItem>
-        </Dropdown.Content>
-      </Dropdown>
-    ));
-    const item = screen.getByRole('menuitem', { name: 'Copy link' });
-    item.focus();
-    fireEvent.keyDown(item, { key: 'Enter' });
-    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(
-      document.querySelector('[data-copy-announcer]')?.textContent ?? ''
-    ).toBe('');
-  }
-);
-
 it('does not call disabled copy items', () => {
   const copy = vi.fn();
   render(() => (

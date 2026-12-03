@@ -94,7 +94,7 @@ it('copies a link that opens the reminded email thread', async () => {
     id: emailThreadRoute.id,
     params: { threadId: 'thread-1' },
   });
-  // The context menu's copy row checks in place.
+  // The context menu closes on copy; only a failure toasts.
   expect(mocks.success).not.toHaveBeenCalled();
 });
 

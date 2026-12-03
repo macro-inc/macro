@@ -34,7 +34,7 @@ function Actions(props: {
     return profile.eventTypes.filter((e) => e.enabled);
   };
 
-  // The menu rows stay open and turn their icon into a check.
+  // The menu rows copy and the menu closes; failures toast.
   const copyLink = async (event?: EventType) => {
     const profile = source.isSuccess ? source.data : undefined;
     if (!profile?.revision) {

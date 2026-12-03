@@ -26,7 +26,7 @@ function ActiveCallLinkContent(props: {
     await navigator.clipboard.writeText(getMeetingUrl(result.data.shareToken));
   }
 
-  /** The menu row stays open and turns its icon into a check. */
+  /** The menu row copies and the menu closes; failures toast. */
   async function copyFromMenu() {
     if (!call.activeCallId()) return false;
     try {
