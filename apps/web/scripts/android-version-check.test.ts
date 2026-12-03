@@ -286,6 +286,25 @@ describe('PR Android version enforcement', () => {
     );
   });
 
+  it.each(['client', 'clients'])(
+    'allows a cache wasm directory move from crates/%s without a bump',
+    (group) => {
+      const previousDir = join('crates', group, 'cache-wasm');
+      write(
+        join(previousDir, 'Cargo.toml'),
+        '[package]\nname = "cache-wasm"\nversion = "0.6.1"\n'
+      );
+      commit();
+      const base = git('rev-parse', 'HEAD');
+      mkdirSync(join(cwd, 'crates', 'clients'), { recursive: true });
+      git('mv', previousDir, 'crates/clients/cache_wasm');
+      commit();
+      expect(checkAndroidVersion({ cwd, base })).toContain(
+        'No Android native changes'
+      );
+    }
+  );
+
   it('rejects a raised Android floor on a PR that skips the release', () => {
     const base = git('rev-parse', 'HEAD');
     write('apps/web/tauri/src-tauri/src/lib.rs', '// changed');

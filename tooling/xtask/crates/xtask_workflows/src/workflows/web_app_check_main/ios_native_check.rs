@@ -179,18 +179,18 @@ fn paths_filter() -> Step<Use> {
 /// count. Fetches the base branch (shallow) for the comparison.
 fn cache_wasm_version_bump() -> Step<Run> {
     Step::new("Detect a client cache wasm version bump")
-        .run(indoc::indoc! {r#"
+        .run(concat!(
+            include_str!("../scripts/ios_native_tree.sh"),
+            indoc::indoc! {r#"
             set -euo pipefail
-            manifest=crates/clients/cache_wasm/Cargo.toml
-            version() { git show "$1:$manifest" 2>/dev/null | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none; }
             # The merge commit's first parent is the main this merge result was
             # built on; a fresh fetch of main could be newer and misattribute
             # its bumps to the PR.
             base_sha=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -1)
             git fetch -q --depth=1 origin "$base_sha"
             echo "base_sha=${base_sha}" >> "$GITHUB_OUTPUT"
-            base=$(version "$base_sha")
-            head=$(version HEAD)
+            base=$(cache_wasm_version "$base_sha")
+            head=$(cache_wasm_version HEAD)
             echo "cache-wasm version: base ${base} (${base_sha:0:10}), merge result ${head}"
             if [[ "$base" != "$head" ]]; then
               echo "bumped=true" >> "$GITHUB_OUTPUT"
@@ -198,7 +198,8 @@ fn cache_wasm_version_bump() -> Step<Run> {
             else
               echo "bumped=false" >> "$GITHUB_OUTPUT"
             fi
-        "#})
+        "#}
+        ))
         .id(CACHE_WASM.id())
         .shell("bash")
 }

@@ -16,7 +16,7 @@
 # version of the client cache wasm package
 # (crates/clients/cache_wasm/Cargo.toml). The app compiles the cache crates
 # natively, and the team bumps that version when a cache change must ship, so
-# the bump — not every edit under crates/clients/cache-* — is the native signal. The
+# the bump — not every edit under crates/clients/cache_* — is the native signal. The
 # release stamps uploaded builds with the hash, the merge gate compares the
 # approved build's stamp against the merge result's, and the drift / head guards
 # compare commits with it. Must match nativeTreeHash() in
@@ -48,7 +48,11 @@ native_tree_hash() {
 # cache_wasm_version <commit>: the `version` of the client cache wasm package
 # at that commit ("none" before the package existed).
 cache_wasm_version() {
-  git show "$1:${CACHE_WASM_MANIFEST}" 2>/dev/null \
+  # Older commits use the package name in either of the former client groups.
+  local previous=${CACHE_WASM_MANIFEST/cache_wasm/cache-wasm}
+  { git show "$1:${CACHE_WASM_MANIFEST}" 2>/dev/null \
+    || git show "$1:$previous" 2>/dev/null \
+    || git show "$1:${previous/clients/client}" 2>/dev/null; } \
     | sed -n 's/^version *= *"\([^"]*\)".*/\1/p' | head -1 | grep . || echo none
 }
 

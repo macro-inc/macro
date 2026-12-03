@@ -23,6 +23,15 @@ import { pathToFileURL } from 'node:url';
 
 export const tauriPath = 'apps/web/tauri';
 export const cacheWasmManifest = 'crates/clients/cache_wasm/Cargo.toml';
+const previousCacheWasmManifest = cacheWasmManifest.replace(
+  'cache_wasm',
+  'cache-wasm'
+);
+const cacheWasmManifests = [
+  cacheWasmManifest,
+  previousCacheWasmManifest,
+  previousCacheWasmManifest.replace('/clients/', '/client/'),
+];
 export const androidExclude =
   /(^|\/)(ios|macos|linux|windows|apple)([_./-]|$)|(^|\/)desktop([./-]|$)|\.(ios|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix\//;
 
@@ -41,15 +50,16 @@ export function gitIn(cwd) {
 /// The `version` of the client cache wasm package at a commit ("none" before
 /// the package existed).
 export function cacheWasmVersion(git, commit) {
-  try {
-    return (
-      git(['show', `${commit}:${cacheWasmManifest}`]).match(
+  for (const manifest of cacheWasmManifests) {
+    try {
+      return git(['show', `${commit}:${manifest}`]).match(
         /^version\s*=\s*"([^"]*)"/m
-      )?.[1] ?? 'none'
-    );
-  } catch {
-    return 'none';
+      )?.[1] ?? 'none';
+    } catch {
+      // This commit may use the other directory spelling.
+    }
   }
+  return 'none';
 }
 
 /// The Android-relevant part of the Tauri tree at a commit: `git ls-tree -r`
