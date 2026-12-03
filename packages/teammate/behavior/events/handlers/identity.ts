@@ -49,6 +49,7 @@ export const ensureIntroduction = async (
   const described = (await readIdentity(context)) !== undefined;
   const set = await schedules.set(introduction, {
     at: isoText(context.clock.now()),
+    internal: true,
     why: "A new agent's first wake: it says hello to its owner.",
     data: {
       wake: introduce(described),

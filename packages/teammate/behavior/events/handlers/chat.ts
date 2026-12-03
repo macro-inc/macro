@@ -120,6 +120,7 @@ const passOn = async (
       };
       const set = await schedules.set(`${fallbackPrefix}${note.id}`, {
         at: isoText(clock.now().add(fallbackAfter)),
+        internal: true,
         why: `whether task ${job.taskId} read message ${message.id}`,
         data: check,
       });
