@@ -465,6 +465,7 @@ fragment SoupAgentSessionFields on GraphqlSoupAgentSession {
 	threadId
 	source
 	visibility
+	ownerFollows
 	status
 	createdAt
 	updatedAt
