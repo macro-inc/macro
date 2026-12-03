@@ -25,11 +25,13 @@ import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import {
   type Accessor,
   type Component,
+  createEffect,
   createMemo,
   createSignal,
   For,
   type JSX,
   Match,
+  on,
   Show,
   Switch,
 } from 'solid-js';
@@ -232,6 +234,7 @@ export function MergeDialog(props: MergeDialogProps) {
   const context = useCrmContext();
   const commands = context.createMergeCommands(props.recordType);
   const valueLabel = context.createPropertyValueLabel();
+  const restoreContact = context.hideContact();
   const copy = COPY[props.recordType];
   const startsFromOne = props.records.length < 2;
   const [step, setStep] = createSignal<Step>(startsFromOne ? 'pick' : 'keep');
@@ -250,6 +253,7 @@ export function MergeDialog(props: MergeDialogProps) {
   >({});
   // A new choice of whom to keep is being reviewed; the review shown stays.
   const [reviewing, setReviewing] = createSignal(false);
+  const [restoring, setRestoring] = createSignal(false);
   const [notice, setNotice] = createSignal<string>();
   // A merge the mutation queue holds (offline, during a cache owner handoff,
   // behind other queued writes) is sent later and runs once. The dialog can
@@ -278,6 +282,18 @@ export function MergeDialog(props: MergeDialogProps) {
   let closedWhileWaiting = false;
   let mergedInto: string | undefined;
   let reviewGeneration = 0;
+  // Each time the dialog opens or closes: a restore answered after the dialog
+  // closed belongs to a review no longer shown.
+  let opening = 0;
+  createEffect(
+    on(
+      () => props.open,
+      () => {
+        opening += 1;
+      },
+      { defer: true }
+    )
+  );
   let shell: HTMLDivElement | undefined;
   let confirmButton: HTMLButtonElement | undefined;
 
@@ -313,14 +329,14 @@ export function MergeDialog(props: MergeDialogProps) {
   };
   const focusStep = () => focusSoon(stepControl);
   /** After a control that had focus goes away, focus returns to the step. */
-  const recoverFocus = () =>
+  const recoverFocus = (fallback = stepControl) =>
     focusSoon(() => {
       const current = document.activeElement;
       return current instanceof HTMLElement &&
         shell?.contains(current) &&
         !current.matches(':disabled')
         ? current
-        : stepControl();
+        : fallback();
     });
   const toStep = (next: Step) => {
     setStep(next);
@@ -333,9 +349,10 @@ export function MergeDialog(props: MergeDialogProps) {
 
   /**
    * Review the merge. `inPlace` reviews a new choice of whom a group keeps
-   * while the review on screen stays.
+   * while the review on screen stays; `focusTarget` takes focus once the
+   * review shows.
    */
-  const load = async (inPlace = false) => {
+  const load = async (inPlace = false, focusTarget = stepControl) => {
     const kept = survivor();
     if (!kept) return;
     const merged = sources();
@@ -355,7 +372,7 @@ export function MergeDialog(props: MergeDialogProps) {
     const shown = step() === 'review' && !inPlace;
     if (!answer.ok) {
       setReview({ t: 'refused', refusal: answer.refusal });
-      if (step() === 'review') focusStep();
+      if (step() === 'review') focusSoon(focusTarget);
       return;
     }
     setAttempted(undefined);
@@ -380,7 +397,7 @@ export function MergeDialog(props: MergeDialogProps) {
       sources: merged,
       requestKey: crypto.randomUUID(),
     });
-    if (shown) focusStep();
+    if (shown) focusSoon(focusTarget);
   };
 
   const openReview = () => {
@@ -390,6 +407,51 @@ export function MergeDialog(props: MergeDialogProps) {
     toStep('review');
     fireAndForget(load(), 'crm');
   };
+
+  const restorePeople = async (
+    people: ArchivedPerson[],
+    button: HTMLElement
+  ) => {
+    if (restoring() || pending()) return;
+    const started = opening;
+    setRestoring(true);
+    setNotice(undefined);
+    const results = await Promise.allSettled(
+      people.map((person) =>
+        restoreContact.mutateAsync({
+          contactId: person.contactId,
+          hidden: false,
+        })
+      )
+    );
+    setRestoring(false);
+    if (!props.open || started !== opening) return;
+    const refused = people.filter(
+      (_, index) => results[index]?.status === 'rejected'
+    );
+    if (refused.length > 0) {
+      setNotice(
+        t('crm.mergeRestoreFailed', {
+          names: joinNames(refused.map((person) => person.name)),
+        })
+      );
+      recoverFocus(() => (button.isConnected ? button : stepControl()));
+    }
+    if (refused.length === people.length) return;
+    // The review that follows still blocks on the people refused, with
+    // Restore for them; that Restore takes focus, as the one pressed would.
+    await load(false, refused.length > 0 ? restoreFor(refused) : stepControl);
+  };
+  const restoreFor = (people: ArchivedPerson[]) => () =>
+    [
+      ...(shell?.querySelectorAll<HTMLElement>(
+        '[data-merge-restore]:not(:disabled)'
+      ) ?? []),
+    ].find((restore) =>
+      restore.dataset.mergeRestore
+        ?.split(' ')
+        .some((id) => people.some((person) => person.contactId === id))
+    ) ?? stepControl();
 
   const keepFor = (group: MergePeopleGroup) =>
     keepPeople()[peopleGroupKey(group)] ?? group.keep;
@@ -647,6 +709,12 @@ export function MergeDialog(props: MergeDialogProps) {
                       copy={copy}
                       records={picked()}
                       peopleMerges={blocked().peopleMerges}
+                      restore={{
+                        restoring: restoring(),
+                        busy: restoring() || pending(),
+                        run: (people, button) =>
+                          fireAndForget(restorePeople(people, button), 'crm'),
+                      }}
                     />
                   )}
                 </Match>
@@ -1438,11 +1506,20 @@ function PeopleGroup(props: {
   );
 }
 
+type ArchivedPerson = { contactId: string; name: string };
+
+type RestorePeople = {
+  restoring: boolean;
+  busy: boolean;
+  run: (people: ArchivedPerson[], button: HTMLElement) => void;
+};
+
 function Blocked(props: {
   block: MergeBlock;
   copy: MergeCopy;
   records: MergeCandidate[];
   peopleMerges?: MergePeopleMerges | null;
+  restore?: RestorePeople;
 }) {
   const nameOf = (id: string) =>
     props.records.find((record) => record.id === id)?.name ?? '';
@@ -1464,6 +1541,7 @@ function Blocked(props: {
             people={people()}
             company={nameOf}
             peopleMerges={props.peopleMerges}
+            restore={props.restore}
           />
         )}
       </Match>
@@ -1474,35 +1552,52 @@ function Blocked(props: {
   );
 }
 
+type PeopleMergeReason = {
+  text: string;
+  archived?: { people: ArchivedPerson[]; names: string };
+};
+
 /** Why the people merges that would resolve a same-address block can't run. */
-function peopleMergeReasons(merges: MergePeopleMerges): string[] {
+function peopleMergeReasons(merges: MergePeopleMerges): PeopleMergeReason[] {
   if (merges.tooManyGroups != null)
     return [
-      t('crm.mergePeopleTooManyGroups', {
-        count: merges.tooManyGroups,
-        max: merges.maxGroups,
-      }),
+      {
+        text: t('crm.mergePeopleTooManyGroups', {
+          count: merges.tooManyGroups,
+          max: merges.maxGroups,
+        }),
+      },
     ];
-  return merges.groups.flatMap((group) => {
-    const named = (ids: string[]) =>
-      joinNames(
-        group.people
-          .filter((person) => ids.includes(person.contactId))
-          .map((person) => person.name || person.addresses[0] || '')
-      );
+  return merges.groups.flatMap((group): PeopleMergeReason[] => {
+    const people = (ids: string[]) =>
+      group.people
+        .filter((person) => ids.includes(person.contactId))
+        .map((person) => ({
+          contactId: person.contactId,
+          name: person.name || person.addresses[0] || '',
+        }));
     return match(group.blocked ?? null)
       .with(null, () => [])
-      .with({ kind: 'archived_people' }, (block) => [
-        t('crm.mergePeopleGroupArchived', { names: named(block.contactIds) }),
-      ])
+      .with({ kind: 'archived_people' }, (block) => {
+        const archived = people(block.contactIds);
+        const names = joinNames(archived.map((person) => person.name));
+        return [
+          {
+            text: t('crm.mergePeopleGroupArchived', { names }),
+            archived: { people: archived, names },
+          },
+        ];
+      })
       .with({ kind: 'too_many_people' }, (block) => [
-        t('crm.mergePeopleGroupTooMany', {
-          count: block.people,
-          max: block.max,
-          address: joinNames(group.addresses),
-        }),
+        {
+          text: t('crm.mergePeopleGroupTooMany', {
+            count: block.people,
+            max: block.max,
+            address: joinNames(group.addresses),
+          }),
+        },
       ])
-      .with({ kind: 'unknown' }, () => [t('crm.mergeBlockedTitle')])
+      .with({ kind: 'unknown' }, () => [{ text: t('crm.mergeBlockedTitle') }])
       .exhaustive();
   });
 }
@@ -1512,6 +1607,7 @@ function SameAddress(props: {
   company: (id: string) => string;
   /** From a server that merges people with their companies. */
   peopleMerges?: MergePeopleMerges | null;
+  restore?: RestorePeople;
 }) {
   return (
     <Refusal title={t('crm.mergeSameAddressTitle')}>
@@ -1522,9 +1618,45 @@ function SameAddress(props: {
         {(merges) => (
           <>
             <p>{t('crm.mergeSameAddressPeopleBlocked')}</p>
-            <ul class="space-y-1">
+            <ul class="space-y-2">
               <For each={peopleMergeReasons(merges())}>
-                {(reason) => <li>{reason}</li>}
+                {(reason) => (
+                  <li class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span class="min-w-0">{reason.text}</span>
+                    <Show
+                      when={
+                        props.restore && reason.archived
+                          ? { restore: props.restore, people: reason.archived }
+                          : undefined
+                      }
+                    >
+                      {(action) => (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={action().restore.busy}
+                          data-merge-restore={action()
+                            .people.people.map((person) => person.contactId)
+                            .join(' ')}
+                          aria-label={t('crm.mergeRestorePeopleLabel', {
+                            names: action().people.names,
+                          })}
+                          onClick={(event) =>
+                            action().restore.run(
+                              action().people.people,
+                              event.currentTarget
+                            )
+                          }
+                        >
+                          <Show when={action().restore.restoring}>
+                            <Spinner size="sm" decorative />
+                          </Show>
+                          {t('crm.mergeRestorePeople')}
+                        </Button>
+                      )}
+                    </Show>
+                  </li>
+                )}
               </For>
             </ul>
           </>
