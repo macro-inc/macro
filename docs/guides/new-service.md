@@ -25,7 +25,8 @@ cautionary example.
 
 ## 1. The crate
 
-- Create `services/<snake_name>/` and add it to `members` in the root
+- Create `services/<snake_name>_service/` (`checks/service_dir_names.py`
+  enforces the suffix) and add it to `members` in the root
   `Cargo.toml`. Third-party dependencies use `{ workspace = true }`; add
   `workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }`.
 - Run `just hakari` (`cargo x deps`) and commit the regenerated

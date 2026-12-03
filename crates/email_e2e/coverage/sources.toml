@@ -134,7 +134,16 @@ file = "crates/email/src/inbound/toolset.rs"
 
 # kind `lambda`: one row per service directory, keyed by its package name.
 [[lambda]]
-glob = "services/email_*_handler"
+glob = "services/email_refresh_service"
+
+[[lambda]]
+glob = "services/email_scheduled_service"
+
+[[lambda]]
+glob = "services/email_sfs_delete_service"
+
+[[lambda]]
+glob = "services/email_suppression_service"
 
 [[lambda]]
 glob = "services/user_link_cleanup_service"
