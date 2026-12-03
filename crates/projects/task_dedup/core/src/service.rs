@@ -7,6 +7,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use embedding::entity::Task;
 use embedding::{Content, EmbeddingModel, KeyedEmbedding, RerankModel, SearchResults, VectorStore};
 use futures::StreamExt;
@@ -71,6 +72,46 @@ struct Candidate {
     vector_score: f64,
 }
 
+/// Duplicate detection operations exposed to callers of the domain service.
+#[async_trait]
+pub trait TaskDuplicateDetection: Send + Sync {
+    /// Lists active duplicate matches for a document.
+    async fn active_duplicates(
+        &self,
+        document_id: &str,
+    ) -> Result<Vec<TaskDuplicate>, TaskDedupError>;
+
+    /// Dismisses matches visible to the caller.
+    async fn dismiss_matches(
+        &self,
+        document_id: &str,
+        match_ids: &[Uuid],
+        dismissed_by: &str,
+    ) -> Result<(), TaskDedupError>;
+
+    /// Ensures that a duplicate match includes the given document.
+    async fn ensure_match_contains(
+        &self,
+        document_id: &str,
+        match_id: Uuid,
+    ) -> Result<(), TaskDedupError>;
+
+    /// Dismisses a match by id.
+    async fn dismiss_match_by_id(&self, match_id: Uuid) -> Result<(), TaskDedupError>;
+
+    /// Finds similar tasks without persisting the draft.
+    async fn similarity_search(
+        &self,
+        owner: &str,
+        team_id: Option<Uuid>,
+        title: &str,
+        markdown: &EmbeddingMarkdown,
+    ) -> Result<Vec<TaskSimilarityResult>, TaskDedupError>;
+
+    /// Detects and records matches for a newly created task.
+    async fn detect_new_task(&self, task: NewTask) -> Result<Vec<String>, TaskDedupError>;
+}
+
 /// Task duplicate detection service.
 ///
 /// Embedding (`E`), vector storage (`V`), and reranking (`R`) are supplied by the
@@ -86,6 +127,57 @@ pub struct TaskDedupService<const DIMS: usize, E, V, R> {
     judge: Arc<dyn TaskDuplicateJudge>,
     notifier: Arc<dyn TaskDedupNotifier>,
     matches: Arc<dyn TaskMatchRepo>,
+}
+
+#[async_trait]
+impl<const DIMS: usize, E, V, R> TaskDuplicateDetection for TaskDedupService<DIMS, E, V, R>
+where
+    E: EmbeddingModel<DIMS> + Send + Sync,
+    V: VectorStore<DIMS, Metadata = String, SearchParameters = TaskSearchParameters> + Send + Sync,
+    V::Error: Into<anyhow::Error>,
+    R: RerankModel<DIMS> + Send + Sync,
+{
+    async fn active_duplicates(
+        &self,
+        document_id: &str,
+    ) -> Result<Vec<TaskDuplicate>, TaskDedupError> {
+        TaskDedupService::active_duplicates(self, document_id).await
+    }
+
+    async fn dismiss_matches(
+        &self,
+        document_id: &str,
+        match_ids: &[Uuid],
+        dismissed_by: &str,
+    ) -> Result<(), TaskDedupError> {
+        TaskDedupService::dismiss_matches(self, document_id, match_ids, dismissed_by).await
+    }
+
+    async fn ensure_match_contains(
+        &self,
+        document_id: &str,
+        match_id: Uuid,
+    ) -> Result<(), TaskDedupError> {
+        TaskDedupService::ensure_match_contains(self, document_id, match_id).await
+    }
+
+    async fn dismiss_match_by_id(&self, match_id: Uuid) -> Result<(), TaskDedupError> {
+        TaskDedupService::dismiss_match_by_id(self, match_id).await
+    }
+
+    async fn similarity_search(
+        &self,
+        owner: &str,
+        team_id: Option<Uuid>,
+        title: &str,
+        markdown: &EmbeddingMarkdown,
+    ) -> Result<Vec<TaskSimilarityResult>, TaskDedupError> {
+        TaskDedupService::similarity_search(self, owner, team_id, title, markdown).await
+    }
+
+    async fn detect_new_task(&self, task: NewTask) -> Result<Vec<String>, TaskDedupError> {
+        TaskDedupService::detect_new_task(self, task).await
+    }
 }
 
 impl<const DIMS: usize, E, V, R> TaskDedupService<DIMS, E, V, R>

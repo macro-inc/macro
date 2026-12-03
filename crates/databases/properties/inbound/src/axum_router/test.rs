@@ -1,7 +1,3 @@
-mod crm_contact_access;
-mod merged_company;
-mod merged_contact;
-
 use entity_access_core::models::TeamRole;
 use std::sync::{Arc, Mutex};
 

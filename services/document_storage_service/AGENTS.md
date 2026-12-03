@@ -139,6 +139,9 @@ threads, pins, recents, notifications, folders, activity.
 - Add a config value or feature-gated behavior: `src/config.rs` → the
   `[features]` table in `Cargo.toml` if it should be independently toggleable.
 
+The server supplies PostgreSQL-backed task duplicate detection to
+`documents_inbound` through the `task_dedup_core` service interface.
+
 ## Checks
 
 - With Postgres and a search index at `SEARCH_TEST_OPENSEARCH_URL`, run

@@ -10,33 +10,26 @@ use axum::{
 };
 use entity_access_core::models::MemberTeamRole;
 use entity_access_core::ports::EntityAccessService;
-use lexical_client::LexicalClient;
+use {entity_access_inbound::axum_extractors::DocumentAccessExtractor, entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2};
+use lexical_client::{LexicalClient, parse_markdown::EmbeddingMarkdown};
+use {macro_authorization_inbound::MacroAuthorizationExtractor, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::UserOrInternal};
 use permissions_types::share_permission::access_level::{OwnerAccessLevel, ViewAccessLevel};
 use serde::{Deserialize, Serialize};
 use shared_types::document::DocumentBasic;
 use shared_types::response::GenericSuccessResponse;
+use task_dedup_core::{
+    models::{NewTask, TaskDedupError, TaskDuplicate, TaskSimilarityResult},
+    service::TaskDuplicateDetection,
+};
 use uuid::Uuid;
-use {
-    entity_access_inbound::axum_extractors::DocumentAccessExtractor,
-    entity_access_inbound::axum_extractors::OptionalMacroUserTeamExtractorV2,
-};
-use {
-    lexical_client::parse_markdown::EmbeddingMarkdown, task_dedup_core::models::NewTask,
-    task_dedup_core::models::TaskDedupError, task_dedup_core::models::TaskDuplicate,
-    task_dedup_core::models::TaskSimilarityResult, task_dedup_outbound::PgTaskDedupService,
-};
-use {
-    macro_authorization_core::ports::MacroAuthorizationService,
-    macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::UserOrInternal,
-};
 
 use super::{DocumentRouterState, Params};
 use documents_core::models::DocumentError;
 use documents_core::ports::DocumentService;
 
 /// Response for duplicate task lookup.
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize)]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskDuplicatesResponse {
     /// Active duplicate matches for the requested task.
@@ -44,7 +37,8 @@ pub struct TaskDuplicatesResponse {
 }
 
 /// Request body for dismissing duplicate matches.
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize)]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DismissTaskDuplicatesRequest {
     /// Match ids to dismiss.
@@ -52,7 +46,8 @@ pub struct DismissTaskDuplicatesRequest {
 }
 
 /// Request body for searching tasks similar to an unsaved draft.
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize)]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSimilaritySearchRequest {
     /// Draft task title.
@@ -66,7 +61,8 @@ pub struct TaskSimilaritySearchRequest {
 }
 
 /// Response for searching tasks similar to an unsaved draft.
-#[derive(Debug, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(Debug, Serialize, Deserialize)]
+#[derive(utoipa::ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskSimilaritySearchResponse {
     /// Existing tasks similar to the draft.
@@ -228,7 +224,7 @@ pub async fn delete_this_duplicate_task_handler<
 /// ([`EmbeddingMarkdown::empty`]); when the fetch fails we keep that and embed
 /// the title alone rather than embed wrong-format text.
 pub fn spawn_task_duplicate_detection(
-    task_dedup_service: Arc<PgTaskDedupService>,
+    task_dedup_service: Arc<dyn TaskDuplicateDetection>,
     lexical_client: Arc<LexicalClient>,
     mut task: NewTask,
 ) {

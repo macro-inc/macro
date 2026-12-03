@@ -15,7 +15,7 @@ use embedding::{
 };
 use uuid::Uuid;
 
-use super::{TaskDedupConfig, TaskDedupService};
+use super::{TaskDedupConfig, TaskDedupService, TaskDuplicateDetection};
 use crate::models::{JudgeResult, NewTask, TaskDedupError, TaskDuplicate, TaskSearchParameters};
 use crate::ports::{TaskDedupNotifier, TaskDuplicateJudge, TaskMatchRepo};
 use lexical_client::parse_markdown::EmbeddingMarkdown;
@@ -777,8 +777,8 @@ async fn similarity_search_filters_ranks_and_persists_nothing() {
         Arc::new(MockMatchRepo::default()),
     );
 
-    let results = h
-        .service
+    let service: &dyn TaskDuplicateDetection = &h.service;
+    let results = service
         .similarity_search(
             "owner",
             None,

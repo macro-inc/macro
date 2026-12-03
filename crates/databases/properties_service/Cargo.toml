@@ -27,3 +27,12 @@ macro_authorization_outbound = {workspace = true,  default-features = true}
 notification_core = {workspace = true, default-features = false}
 properties_core = {workspace = true, features = ["ai_tools"], default-features = true}
 properties_outbound = {workspace = true, default-features = true}
+
+[dev-dependencies]
+anyhow = { workspace = true }
+macro_authorization_inbound = { workspace = true, default-features = false }
+macro_db_migrator = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tower = { workspace = true }
+uuid = { workspace = true }

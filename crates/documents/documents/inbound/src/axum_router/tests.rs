@@ -8,11 +8,12 @@ use axum::{
 };
 use bot_id::NonSystemBotId;
 use document_id::DocumentId;
-use embedding::embedding_provider::openai::TextEmbedding3Small;
+use {entity_access_core::models::AccessError, entity_access_core::models::AccessLevel, entity_access_core::models::BotAccessScope, entity_access_core::models::BotId, entity_access_core::models::BotReceiptScope, entity_access_core::models::CallChannelInfo, entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission, entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole, entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService};
 use entity_kind::Entity;
 use entity_registry_core::NonUserOwners;
 use http_body_util::BodyExt;
-use lexical_client::LexicalClient;
+use lexical_client::{LexicalClient, parse_markdown::EmbeddingMarkdown};
+use {macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER, macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER, macro_authorization_core::models::BotActingUserClaims, macro_authorization_core::models::BotAuthentication, macro_authorization_core::models::BotScope, macro_authorization_inbound::INTERNAL_API_KEY_HEADER, macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER, macro_authorization_core::models::InternalIdentityClaims, macro_authorization_core::models::MacroAuthorizationError, macro_authorization_core::ports::MacroAuthorizationService, macro_authorization_inbound::MacroAuthorizationState, macro_authorization_core::models::MacroUserAuthentication};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId, user_id::MacroUserIdStr};
 use model_owner::{CreationPrincipal, Owner};
 use model_user::UserContext;
@@ -24,37 +25,12 @@ use shared_types::{
 };
 use sqlx::postgres::PgPoolOptions;
 use sync_service_client::SyncServiceClient;
+use task_dedup_core::{
+    models::{NewTask, TaskDedupError, TaskDuplicate, TaskSimilarityResult},
+    service::TaskDuplicateDetection,
+};
 use tower::ServiceExt;
 use uuid::Uuid;
-use {
-    entity_access_core::models::AccessError, entity_access_core::models::AccessLevel,
-    entity_access_core::models::BotAccessScope, entity_access_core::models::BotId,
-    entity_access_core::models::BotReceiptScope, entity_access_core::models::CallChannelInfo,
-    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::EntityPermission,
-    entity_access_core::models::EntityType, entity_access_core::models::MemberTeamRole,
-    entity_access_core::models::RequiredPermission, entity_access_core::models::TeamRole,
-    entity_access_core::models::UserTeamInfo, entity_access_core::ports::EntityAccessService,
-};
-use {
-    macro_authorization_core::models::BotActingUserClaims,
-    macro_authorization_core::models::BotAuthentication,
-    macro_authorization_core::models::BotScope,
-    macro_authorization_core::models::InternalIdentityClaims,
-    macro_authorization_core::models::MacroAuthorizationError,
-    macro_authorization_core::models::MacroUserAuthentication,
-    macro_authorization_core::ports::MacroAuthorizationService,
-    macro_authorization_inbound::BOT_FOR_MACRO_USER_ID_HEADER,
-    macro_authorization_inbound::BOT_SCOPE_HEADER, macro_authorization_inbound::BOT_TOKEN_HEADER,
-    macro_authorization_inbound::INTERNAL_API_KEY_HEADER,
-    macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER,
-    macro_authorization_inbound::MacroAuthorizationState,
-};
-use {
-    task_dedup_core::models::JudgeResult, task_dedup_core::ports::TaskDedupNotifier,
-    task_dedup_core::ports::TaskDuplicateJudge, task_dedup_outbound::PgTaskDedupService,
-    task_dedup_outbound::cohere::CohereReranker, task_dedup_outbound::postgres::PgTaskMatchRepo,
-    task_dedup_outbound::postgres::PgTaskVectorDb,
-};
 
 use super::{
     DocumentRejection, DocumentRouterState, content_uploaded::content_uploaded_handler,
@@ -359,7 +335,9 @@ impl DocumentService for FakeDocumentService {
 
     async fn delete_document(
         &self,
-        _entity_access_receipt: EntityAccessReceipt<entity_access_core::models::OwnerAccessLevel>,
+        _entity_access_receipt: EntityAccessReceipt<
+            entity_access_core::models::OwnerAccessLevel,
+        >,
         _project_id: Option<String>,
     ) -> Result<(), DocumentError> {
         panic!("unexpected delete_document call")
@@ -1024,10 +1002,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     async fn authorize_identity(
         &self,
         jwt: &str,
-    ) -> Result<
-        macro_authorization_core::models::ValidatedCredential,
-        Report<MacroAuthorizationError>,
-    > {
+    ) -> Result<macro_authorization_core::models::ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)
@@ -1102,21 +1077,50 @@ fn user_context(user_id: &str) -> UserContext {
     }
 }
 
-struct FakeTaskDuplicateJudge;
+struct UnexpectedTaskDedup;
 
 #[async_trait]
-impl TaskDuplicateJudge for FakeTaskDuplicateJudge {
-    async fn judge(&self, _left: &str, _right: &str) -> JudgeResult {
-        panic!("unexpected task duplicate judge call")
+impl TaskDuplicateDetection for UnexpectedTaskDedup {
+    async fn active_duplicates(
+        &self,
+        _document_id: &str,
+    ) -> Result<Vec<TaskDuplicate>, TaskDedupError> {
+        panic!("unexpected duplicate lookup")
     }
-}
 
-struct FakeTaskDedupNotifier;
+    async fn dismiss_matches(
+        &self,
+        _document_id: &str,
+        _match_ids: &[Uuid],
+        _dismissed_by: &str,
+    ) -> Result<(), TaskDedupError> {
+        panic!("unexpected duplicate dismissal")
+    }
 
-#[async_trait]
-impl TaskDedupNotifier for FakeTaskDedupNotifier {
-    async fn notify_matches_updated(&self, _document_id: &str) -> anyhow::Result<()> {
-        panic!("unexpected task dedup notifier call")
+    async fn ensure_match_contains(
+        &self,
+        _document_id: &str,
+        _match_id: Uuid,
+    ) -> Result<(), TaskDedupError> {
+        panic!("unexpected duplicate match validation")
+    }
+
+    async fn dismiss_match_by_id(&self, _match_id: Uuid) -> Result<(), TaskDedupError> {
+        panic!("unexpected duplicate dismissal by id")
+    }
+
+    async fn similarity_search(
+        &self,
+        _owner: &str,
+        _team_id: Option<Uuid>,
+        _title: &str,
+        _markdown: &EmbeddingMarkdown,
+    ) -> Result<Vec<TaskSimilarityResult>, TaskDedupError> {
+        panic!("unexpected task similarity search")
+    }
+
+    async fn detect_new_task(&self, _task: NewTask) -> Result<Vec<String>, TaskDedupError> {
+        panic!("unexpected duplicate detection")
     }
 }
 
@@ -1190,14 +1194,6 @@ fn test_state(
         "unused-internal-key".to_string(),
         "http://localhost/lexical".to_string(),
     ));
-    let task_dedup_service = Arc::new(PgTaskDedupService::new(
-        TextEmbedding3Small::new("unused-openai-key"),
-        PgTaskVectorDb::new(pool.clone()),
-        CohereReranker::new("unused-cohere-key"),
-        Arc::new(FakeTaskDuplicateJudge),
-        Arc::new(FakeTaskDedupNotifier),
-        Arc::new(PgTaskMatchRepo::new(pool.clone())),
-    ));
     let creator = DocumentCreator::new(
         document_service.clone(),
         LexicalSyncMarkdownInitializer::new(
@@ -1215,7 +1211,7 @@ fn test_state(
         access_service: Arc::new(access_service.clone()),
         authorization_state: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         pool,
-        task_dedup_service,
+        task_dedup_service: Arc::new(UnexpectedTaskDedup),
         lexical_client,
         creator,
         #[cfg(feature = "ai_tools")]
@@ -2441,8 +2437,8 @@ async fn missing_email_attachment_is_a_coded_not_found() {
 /// the path is the same either way, so the handler reads the body.
 #[tokio::test]
 async fn a_scoped_session_edits_a_document_but_not_its_sharing() {
-    use agent_attribution::scope::SessionScope;
     use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
+    use agent_attribution::scope::SessionScope;
 
     let (router, documents, _, _) = test_router();
     let edit = |body: Value| {

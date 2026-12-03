@@ -26,6 +26,9 @@ serve it, not the ~100 crates that depend on `properties`.
 
 - `cargo test -p properties_inbound` (uses `properties_core`'s dev-only `mock` feature).
 
+The PostgreSQL contact access and merged-id router tests live in
+`properties_service` (test target `properties_access`).
+
 ## Tool contracts
 
 - AI property/tag adapters omit legacy chat targets; this does not change

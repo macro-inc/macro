@@ -1,9 +1,20 @@
 //! A merged contact's old id through the real HTTP routes, CRM access checks
 //! and storage.
-use super::crm_contact_access::{contact_router, insert_user};
-use super::*;
+use axum::{
+    Router,
+    body::Body,
+    http::{Request, StatusCode, header},
+};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
+use tower::ServiceExt;
+use uuid::Uuid;
+
+use super::{
+    bearer_request,
+    crm_contact_access::{contact_router, insert_user},
+    response_body,
+};
 
 const OWNER: &str = "macro|owner@example.com";
 const OUTSIDER: &str = "macro|outsider@example.com";

@@ -8,9 +8,9 @@ LLM.
 
 ## Start here
 
-- `src/lib.rs`: `TaskDedupService<Embedder, VectorDb, Judge>` and the
-  production `TaskDedup` type alias (OpenAI embeddings + Postgres/pgvector +
-  Cohere reranker).
+- `core/src/service.rs` exports the `TaskDuplicateDetection` interface used
+  by the document router. The document storage service supplies OpenAI
+  embeddings, Postgres/pgvector and the Cohere reranker.
 - `core/src/service.rs`: the duplicate-detection workflow, generic over the
   embedding, vector-db, and judge ports.
 - `outbound/src/{cohere,connection_gateway,judge,postgres}.rs`: concrete
@@ -34,7 +34,7 @@ LLM.
 
 - Add a judge or embedding provider: implement the matching port in
   `core/src/ports.rs` → new `outbound/src/<provider>.rs` → wire into the
-  `TaskDedup` alias in `src/lib.rs`.
+  document storage service.
 - Add an eval case: drop a file under `tests/eval/cases/` (auto-discovered by
   `cli/tests/eval/main.rs`) → `just crates/projects/task_dedup/eval [name]`.
 
