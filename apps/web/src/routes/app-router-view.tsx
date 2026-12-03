@@ -103,6 +103,7 @@ import {
   accountManagerRoute,
   activityRoute,
   agentChatsRoute,
+  agentDmsRoute,
   agentScreenRoute,
   agentSetupDoneRoute,
   agentSetupRoute,
@@ -383,6 +384,11 @@ export function appRouteElements(): JSX.Element {
         />
         <Route
           definition={agentChatsRoute}
+          component={AgentsRouteView}
+          loading={AgentsViewSkeleton}
+        />
+        <Route
+          definition={agentDmsRoute}
           component={AgentsRouteView}
           loading={AgentsViewSkeleton}
         />

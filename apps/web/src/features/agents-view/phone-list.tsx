@@ -9,7 +9,15 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import { isSessionArchived } from '@service-agent-harness/session-archive';
 import { Button, EmptyStatePanel } from '@ui';
-import { createEffect, createMemo, For, on, Show } from 'solid-js';
+import {
+  children,
+  createEffect,
+  createMemo,
+  For,
+  type JSX,
+  on,
+  Show,
+} from 'solid-js';
 import { AgentBubble } from './components/agent-bubble/agent-bubble';
 import { ConversationSkeleton } from './components/conversation-skeleton/conversation-skeleton';
 import { PhoneListSection } from './components/phone-list-section';
@@ -77,7 +85,10 @@ export function PhoneAgentsList(props: {
   onFocusComposer: () => void;
   scrollTop?: number;
   onScrollTopChange?: (top: number) => void;
+  /** The team's agent teammates, above the conversations. */
+  teammates?: JSX.Element;
 }) {
+  const teammates = children(() => props.teammates);
   let scroller: HTMLDivElement | undefined;
   // The workspace owns offsets because management pages unmount this collection.
   createEffect(
@@ -216,6 +227,7 @@ export function PhoneAgentsList(props: {
                 </div>
               </Show>
               <div class="flex min-h-0 flex-1 flex-col gap-3 px-3">
+                <Show when={!props.archived}>{teammates()}</Show>
                 <Show
                   when={
                     !props.archived &&

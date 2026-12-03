@@ -29,6 +29,8 @@ export * from './accountManagerGrantClaimedAt';
 export * from './accountManagerGrantExpiresAt';
 export * from './accountManagerGrantLastUsedAt';
 export * from './accountManagerGrantStatus';
+export * from './accountManagerPair';
+export * from './accountManagerPairGrant';
 export * from './accountManagerRole';
 export * from './accountManagersList';
 export * from './activeCallSummary';

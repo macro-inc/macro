@@ -69,7 +69,7 @@ export const makeMarkReadAction = () => {
 
     const results = await Promise.allSettled(
       targets.map((entity) =>
-        markSeenMutation.mutateAsync({ threadId: entity.id })
+        markSeenMutation.mutateAsync({ threadId: entity.id, unread: true })
       )
     );
 
