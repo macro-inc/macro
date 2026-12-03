@@ -26,6 +26,7 @@ import {
 } from './graphql/flag';
 import { mapCalendarOccurrence, mapCalendarSyncStatus } from './graphql/map';
 import { fetchUncached } from './graphql/network';
+import { CALENDAR_CACHE_CHANGES } from './graphql/range';
 import {
   calendarCacheAnswered,
   recordCalendarDirectAnswer,
@@ -626,8 +627,11 @@ export function useCalendarOccurrencesQuery(
     const queryKey = calendarKeys.occurrences(userId ?? '', range)._ctx.graphql
       .queryKey;
     onCleanup(
-      subscribeToVisibleCacheChanges(host, (refreshAgain) =>
-        refreshViewport(activeQueryClient, host, queryKey, refreshAgain)
+      subscribeToVisibleCacheChanges(
+        host,
+        (refreshAgain) =>
+          refreshViewport(activeQueryClient, host, queryKey, refreshAgain),
+        CALENDAR_CACHE_CHANGES
       )
     );
   });

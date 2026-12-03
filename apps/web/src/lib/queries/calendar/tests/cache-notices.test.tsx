@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { type Accessor, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useVisibleCalendarsQuery } from '../calendars';
 import { markCalendarCacheAnswered } from '../graphql/readiness';
 import {
   type CalendarChangesPage,
@@ -35,6 +36,7 @@ import {
 
 const mocks = vi.hoisted(() => ({
   directPage: vi.fn(),
+  soupQuery: vi.fn(),
 }));
 
 let cacheHost: Accessor<CacheHost | undefined>;
@@ -54,7 +56,7 @@ vi.mock('@service-email/client', () => ({
   emailClient: { listCalendars: vi.fn(), deleteCalendarEvent: vi.fn() },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupClient: () => ({ query: vi.fn() }),
+  getGraphqlSoupClient: () => ({ query: mocks.soupQuery }),
   subscribeGraphqlSoupReconnected: () => () => {},
 }));
 vi.mock('@core/cross-tab/tab-leader', () => ({
@@ -137,7 +139,8 @@ const wait = (ms: number) =>
 
 /**
  * A cache host for the week. Like the engine's, its every commit tells
- * listeners of a change, even one that changes nothing.
+ * listeners of a change, even one that changes nothing, and a hydration
+ * reaches only the listeners that asked for hydrations.
  */
 function weekHost({
   readWeek,
@@ -148,13 +151,27 @@ function weekHost({
   records?: Occurrence[];
   selecting?: () => Promise<void>;
 }) {
-  let listener: Parameters<CacheHost['onCacheChanged']>[0] | undefined;
+  const listeners = new Map<
+    Parameters<CacheHost['onCacheChanged']>[0],
+    boolean
+  >();
   let revision = 1;
-  const notify = () => {
+  const advance = () => {
     revision += 1;
-    const next = parseCacheRevision(String(revision));
-    listener?.(next);
+    return parseCacheRevision(String(revision));
+  };
+  const notify = () => {
+    const next = advance();
+    for (const listener of listeners.keys()) listener(next);
     return next;
+  };
+  /** A background page of documents, as Soup's backfill hydrates. */
+  const hydrate = () => {
+    const next = advance();
+    for (const [listener, hearsHydrations] of listeners) {
+      if (hearsHydrations)
+        listener(next, { searchChangedBuckets: ['document'] });
+    }
   };
   const host = {
     calendarRange: vi.fn(async (args: { startMs: number }) =>
@@ -175,16 +192,19 @@ function weekHost({
       revision: notify(),
       changed: [],
     })),
-    onCacheChanged: (next: typeof listener) => {
-      listener = next;
+    onCacheChanged: (
+      listener: Parameters<CacheHost['onCacheChanged']>[0],
+      options?: Parameters<CacheHost['onCacheChanged']>[1]
+    ) => {
+      listeners.set(listener, options?.includeHydration ?? false);
       return () => {
-        listener = undefined;
+        listeners.delete(listener);
       };
     },
   } as unknown as CacheHost;
   markCalendarCacheAnswered(host);
   cacheHost = () => host;
-  return { host, notify };
+  return { host, notify, hydrate };
 }
 
 /** A sync controller for `host` that knows of a change the cache lacks. */
@@ -755,5 +775,59 @@ describe('a cache change notice', () => {
       reads: 2,
       data: updatedData,
     });
+  });
+});
+
+// Soup's backfill hydrates a page of documents every few seconds on a fresh
+// cache; calendar records never arrive that way.
+describe('a hydration', () => {
+  it('leaves the week alone, and a commit after it still reads it', async () => {
+    let reads = 0;
+    const { host, notify, hydrate } = weekHost({
+      readWeek: async () => {
+        reads += 1;
+        return week([updatedOccurrence]);
+      },
+    });
+    setActiveCalendarSyncController(caughtUpController(host));
+
+    const query = useWeek();
+    await vi.advanceTimersByTimeAsync(600);
+    expect({ reads, data: query.data }).toEqual({
+      reads: 1,
+      data: updatedData,
+    });
+
+    hydrate();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(reads).toBe(1);
+
+    notify();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(reads).toBe(2);
+  });
+
+  it('leaves the calendar list alone, and a write after it still reads it', async () => {
+    const { notify, hydrate } = weekHost({ readWeek: async () => week([]) });
+    mocks.soupQuery.mockReturnValue({
+      toPromise: async () => ({
+        data: { user: { id: 'user-1', calendars: [] } },
+      }),
+    });
+
+    const list = renderHook(() => useVisibleCalendarsQuery());
+    await vi.advanceTimersByTimeAsync(600);
+    expect({
+      reads: mocks.soupQuery.mock.calls.length,
+      data: list.data,
+    }).toEqual({ reads: 1, data: [] });
+
+    hydrate();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.soupQuery).toHaveBeenCalledTimes(1);
+
+    notify();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(mocks.soupQuery).toHaveBeenCalledTimes(2);
   });
 });
