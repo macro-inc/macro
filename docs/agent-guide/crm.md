@@ -480,11 +480,13 @@ and tablet.
 
 Their information panel is the same floating bubble. On a pane at least 960px
 wide it opens beside the record on each visit and the overview pads so the
-bubble does not cover it; clicks on the record leave it open. Narrower panes
-keep it closed until the toggle, and then it covers the record until a click
+bubble does not cover it; clicks on the record leave it open. When another
+split narrows the pane below 960px the bubble closes, and it opens again when
+the pane widens. Narrower panes keep it closed until the toggle, and then it
+covers the record until a click
 outside or the toggle dismisses it. Touch uses the bottom drawer. The open
 state is not restored on a later visit.
-It copies the record's direct URL and shows a confirmation toast; this is also
+It copies the record's direct URL and its icon turns into a check (no toast); this is also
 available in the embedded company and contact breadcrumb header.
 
 The Team, Emails, Files, Tasks, Projects, and Calls views share a compact
@@ -1094,9 +1096,8 @@ thread exceptions; older inlined readers ignore them.
 
 Open a thread from your contributed mailbox and choose **Exclude thread from CRM**
 beside sharing in its menu (the title menu on desktop, the thread menu on phone).
-The desktop header also has an exclusion icon immediately before the reminder
-bell; an excluded thread offers **Remove from excluded threads**, even after
-mailbox sharing is turned off. Both surfaces disable exclusion with a reason for another member’s thread, an unshared
+An excluded thread offers **Remove from excluded threads** there, even after
+mailbox sharing is turned off. The menu disables exclusion with a reason for another member’s thread, an unshared
 mailbox, or unavailable privacy state. The phone header keeps its existing
 title and Info controls. This stops
 sharing your copy through CRM, including mail already contributed, on the next
@@ -1119,7 +1120,7 @@ existing interaction dates remain; later population recomputes dates from
 eligible history. Labels and folders are not supported yet.
 
 Members denied CRM viewing can still manage their own mailbox consent and
-exclude or restore their own threads from the email header and the excluded-thread
+exclude or restore their own threads from the email thread menu and the excluded-thread
 list in CRM settings. The list uses owner-scoped email references, so a member can
 open and remove an exclusion without fetching CRM record, company, or contact data.
 Viewing access does not authorize changes to another member's contribution.

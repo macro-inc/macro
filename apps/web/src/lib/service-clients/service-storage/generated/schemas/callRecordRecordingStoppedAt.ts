@@ -7,6 +7,6 @@
 
 /**
  * When the call's owner stopped its recording partway through, if they
-did. The recording and transcript end there.
+did and it stayed stopped. The recording and transcript end there.
  */
 export type CallRecordRecordingStoppedAt = string | null;

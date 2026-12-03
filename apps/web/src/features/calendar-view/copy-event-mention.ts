@@ -74,12 +74,18 @@ export async function copyCalendarEventMentionTarget(
   return written;
 }
 
-/** Copy a calendar-grid event, pinning the instance when it repeats. */
+/**
+ * Copy a calendar-grid event, pinning the instance when it repeats, from the
+ * event panel's Copy event button, which confirms success in place.
+ */
 export async function copyCalendarEventMention(event: CalendarEvent) {
-  if (event.teamProjection) return;
-  await copyCalendarEventMentionTarget({
-    eventId: event.eventId,
-    title: event.title,
-    occurrenceKey: isRecurring(event) ? event.occurrenceKey : undefined,
-  });
+  if (event.teamProjection) return false;
+  return copyCalendarEventMentionTarget(
+    {
+      eventId: event.eventId,
+      title: event.title,
+      occurrenceKey: isRecurring(event) ? event.occurrenceKey : undefined,
+    },
+    { silent: true }
+  );
 }

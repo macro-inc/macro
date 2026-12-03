@@ -5,6 +5,7 @@ import CornersIn from '@icon/system/regular/corners-in.svg';
 import CornersOut from '@icon/system/regular/corners-out.svg';
 import DotsThree from '@icon/system/regular/dots-three-vertical.svg';
 import Keyboard from '@icon/system/regular/keyboard.svg';
+import Record from '@icon/system/regular/record.svg';
 import LayoutIcon from '@icon/system/regular/sidebar-simple.svg';
 import Stop from '@icon/system/regular/stop.svg';
 import UsersSlash from '@icon/system/regular/users-slash.svg';
@@ -390,6 +391,17 @@ function StopRecording(props: { canStop: boolean; onSelect: () => void }) {
     </Show>
   );
 }
+/** The call owner's Resume recording, shown only while they may resume it. */
+function ResumeRecording(props: { canResume: boolean; onSelect: () => void }) {
+  return (
+    <Show when={props.canResume}>
+      <Dropdown.Item onSelect={props.onSelect}>
+        <Record class="size-4" />
+        <span class="flex-1">{t('calls.resumeRecording')}</span>
+      </Dropdown.Item>
+    </Show>
+  );
+}
 export const CallMoreMenu = {
   Root,
   Layout,
@@ -398,4 +410,5 @@ export const CallMoreMenu = {
   Shortcuts,
   Reactions,
   StopRecording,
+  ResumeRecording,
 };

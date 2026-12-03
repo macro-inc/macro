@@ -868,37 +868,77 @@ unaffected. Check that nothing is published before consent with
 `chrome://webrtc-internals` or the participant list's microphone state on a
 second client.
 
-### Stopping a call's recording
+### Stopping and resuming a call's recording
 
-While a recorded call runs, its owner can stop the recording for the rest of
-the call: click or tap the **Recording** pill in the call stage (for the owner
-it is a button, "Recording, stop recording"; desktop shows a Stop recording
+While a recorded call runs, its owner can stop the recording until they resume
+it: click or tap the **Recording** pill in the call stage (for the owner it is
+a button, "Recording, stop recording"; desktop shows a Stop recording
 tooltip), or **Stop recording** in the desktop call **More** menu (phones have
 no More menu, so the pill is their way), then confirm. Nobody else gets the
 action, and their pill stays a plain status (join responses carry
 `canStopRecording`, true only for the owner while the call is recorded).
 `POST /call/record/{call_id}/recording/stop` (owner only; programs get 403; 404 once
-the call ended; 409 for an unrecorded call; repeating it answers with the first
-stop) stores `calls.recording_stopped_at`, stops the egress, cancels the
-transcription agent's LiveKit dispatch and disconnects the agent, and refuses
-anything after: a recorder attached later is stopped, and transcript segments
-that end after the stop are dropped. What was recorded is kept: the egress file
-lands on the live call and moves to its record at archive (`call.recording_ready`
-is published then), the earlier transcript stays, and the summary is written
-from it when the call ends. Everyone in the call learns it live: the room's
-metadata becomes `{"recordingStopped":true}` (guests and later joiners too)
-and Macro participants get the `call_recording_stopped` socket event; the pill
-reads **Recording stopped** briefly and goes away. A stop also lifts the
-consent gate: an open consent notice closes, nothing is published for the
-participant, and they turn on what they want without being asked. Later
-joiners get `recordingEnabled: false` and `consentRequired: false`, so they see
-no pill and no notice. The record keeps `recordingStoppedAt`.
+the call ended; 409 for an unrecorded call; repeating it answers with the same
+stop) stores `calls.recording_stopped_at`, ends the recorded stretch (the first
+stop stores the stretch from the call's start as part 0 in
+`call_recording_parts`), stops its egress, cancels the transcription agent's
+LiveKit dispatch and disconnects the agent, and refuses anything after: a
+recorder attached later is stopped, and transcript segments said outside a
+recorded stretch are dropped. What was recorded is kept: each egress file lands
+on its part (part 0's also on the call's own row, as for a call never stopped),
+the earlier transcript stays, and the summary is written from every part's
+transcript when the call ends. Everyone in the call learns it live: the room's
+metadata becomes `{"recordingStopped":true}` (guests and later joiners too) and
+Macro participants get the `call_recording_stopped` socket event. A stop lifts
+the consent gate: an open consent notice closes, nothing is published for the
+participant, and they turn on what they want without being asked. Later joiners
+get `recordingEnabled: false`, `consentRequired: false` and
+`recordingStopped: true`.
 
-The backend-free regression is the full call host:
-`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts`
-(`?recording=owner` for the owner, otherwise a participant; `recordingStop=fail`;
-`STOP_RECORDING_SCREENSHOT_DIR` saves screenshots). A real stop needs a local
-stack with Doppler (real LiveKit) and a recording bucket.
+Stopped, the owner's pill stays as **Recording stopped**, a button
+("Recording stopped, resume recording"; desktop shows a Resume recording
+tooltip), and the desktop More menu offers **Resume recording** instead of
+Stop recording; the owner joining a stopped call gets `canResumeRecording`.
+Everyone else's pill reads Recording stopped briefly and goes away. Resuming
+has no confirm. `POST /call/record/{call_id}/recording/resume` (owner only;
+programs 403; 404 once the call ended; 409 for an unrecorded call or one never
+stopped; repeating it answers with the same resume and starts nothing new)
+clears `recording_stopped_at`, starts a new part, tells the room first
+(`{"recordingStopped":false,"consentRequired":<owner asks>}` and the
+`call_recording_resumed` socket event, which carries `consent_required`), and
+then starts a new egress for the part and dispatches the transcription agent
+again. What was said while it was stopped is a gap: the transcript drops it,
+and the record lists `recordingParts` (each with times and its own
+`recordingUrl`). Stop and resume can repeat; each holds the call's recording
+while it runs, and one sent meanwhile gets 409. Every pill goes back to
+**Recording**.
+
+When the owner asks people to agree, a resume asks again everyone who never
+agreed in this call (including people who joined while it was stopped): their
+microphone, camera and screen share go off as the announcement arrives, and the
+consent notice opens; Agree turns back on what they had on, and someone who
+agreed earlier in the call isn't asked. The recorder and agent start only after
+the announcement and take seconds to join, so the remaining window is a client
+that hasn't processed the room update by then (a backgrounded or throttled tab,
+a dropped connection). `call_action` records `recording_consent_asked_again`.
+
+The record page plays a recording that was stopped and resumed one part at a
+time in the same player: **Part 1**, **Part 2** … tabs under the video (their
+tooltips give each part's times) switch parts, and a part that ends plays the
+next. The transcript keeps one timeline across parts, with a **Recording paused
+10:15–10:20** line where each gap was; choosing a transcript row or chat
+timestamp in another part switches to it. The header's Download saves part 0
+(the call's own recording); `GET /call/record/{id}/recording?part=N` reads any
+part.
+
+The backend-free regressions are the full call host:
+`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`
+(`?recording=owner` for the owner, otherwise a participant; `stopped=true`
+joins a stopped call; `recordingStop=fail`, `recordingResume=fail`; the
+`fixture-recording-stopped` and `fixture-recording-resumed` window events are
+the owner acting elsewhere; `STOP_RECORDING_SCREENSHOT_DIR` and
+`RESUME_RECORDING_SCREENSHOT_DIR` save screenshots). A real stop or resume
+needs a local stack with Doppler (real LiveKit) and a recording bucket.
 
 ### Programs in calls
 
