@@ -267,7 +267,7 @@ Finishing onboarding after joining opens Home, never the invite again: the
 app shell sends a first-run user to onboarding with the page the split
 router shows as `?next`, not Solid Router's location, which can still be the
 invite; once the location shows that page, its query (a lifecycle email's
-`?step`) is kept too (`components/app/first-run-from-invite.test.tsx`).
+`?step`) is kept too.
 Someone who opens the link of the team they're already on is told so instead
 of being asked to join; the page reads their team itself first, so neither a
 cached team nor a read another view started hides **Join Team**, and offline
@@ -625,8 +625,7 @@ per-mode theme selectors. Light or Dark shows its own theme selector. Each selec
 retains theme search, editing, copying, custom theme creation, and importing
 themes from the clipboard. The pencil beside a theme pill opens the inline theme
 editor under that row: a custom theme is edited in place, a default theme opens
-as a `<name> copy` fork. `features/settings/Appearance.test.tsx` covers opening
-it for both default themes, whose hex grays once crashed the editor's color pickers.
+as a `<name> copy` fork.
 
 The default Macro Dark theme uses a neutral `#0E0E0E` outer background and
 `#121212` inset content panels. The app rail follows the outer background;

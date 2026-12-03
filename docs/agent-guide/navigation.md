@@ -2216,8 +2216,7 @@ toast and leaves its own split active,
 so the view keeps its keys: the arrows and `j`/`k` in the Notifications, Home,
 Chat and Mail lists (Mail with its reading pane), stepping to the next or
 previous thread from a Mail thread or task from the Tasks view (`j`/`k` or the
-header's arrows), and moving on from a done
-(`createPreviewSelectionGuard.focus.test.tsx`). From an open thread or task,
+header's arrows), and moving on from a done. From an open thread or task,
 the next step the same way moves past that item, as the lists' cursors do
 (`use-list-detail-navigation.test.ts`). Back and Forward skip such entries, as
 above.

@@ -363,8 +363,7 @@ restoration and preserve entity deduplication and native dock stack restoration;
 either pane, keeping the other pane's detail and history independent.
 Resolve collection-provider ownership from the committed router entry before
 mounting its outlet; the layout's mount metadata can still describe the previous
-view. `split-layout/tests/SplitPanel-collection-navigation.test.tsx` covers CRM
-to Calls, history, and split reuse while that mirror is stale.
+view during CRM-to-Calls navigation, history traversal, and split reuse.
 
 A database's table tabs take Tab and the number keys only from the database
 pane: Tab on a selected cell still moves to the next cell and leaves the table
@@ -984,8 +983,7 @@ their view tabs from `createViewControls`;
 provides `ColumnMenuContext` on touch, so `DatabaseColumnHeader` draws its menu
 as `ColumnMenuDrawer`, where Change type opens in the same sheet; a CRM
 pipeline's page (`PipelineDatabaseEditor`) wraps its records in it too, and
-embedded grids provide none and keep the dropdown. `column-menu-drawer.test.tsx` drives
-the real header through that sheet.
+embedded grids provide none and keep the dropdown.
 A touch menu item that opens a dialog, starts a rename or switches tables does
 so from the menu's `onCloseAutoFocus`: a Kobalte menu closing over an open
 dialog leaves `body` with `pointer-events: none`. The database block pads
@@ -1616,7 +1614,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   Email's wide search uses all of them. It registers the
   split's Escape that clears a search from the list; keep a view's own Escape
   steps (leaving a tab) conditional on no search, and selection clearing at
-  `HOTKEY_PRIORITY_HIGH` so it runs first. Covered by `ListHeader.test.tsx` and the browser test below.
+  `HOTKEY_PRIORITY_HIGH` so it runs first. See `list-search.browser.e2e.ts`.
   A sidebar that is its own list uses `ViewSidebar.Search` in the header's
   search slot: the same keys (`list-search-keys.ts`), with `focusResults`
   pointing at the sidebar's list, and an emptied field collapses through the
@@ -1630,8 +1628,7 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   (`[data-view-shell-aside]`, through `ownsEscape`), so the preview or
   conversation beside it keeps its own Escape. Home, Chat and Agents use it;
   Agents' list keys answer only while focus is in its sidebar, because its
-  session pane shares the split's hotkey scope. Covered by
-  `ViewSidebar.test.tsx` and `AgentsSidebar.test.tsx`.
+  session pane shares the split's hotkey scope. See `AgentsSidebar.test.tsx`.
 - Keep desktop headers on the shared `ListHeader` / `HeaderActionGroup` pattern: view `Tabs` as pills after the title, semantic islands with 8px gaps on the right, fully rounded frames, New then expandable Search; retain `md` sizing for New and Search. Keep a bar at one height: detail-header islands and view `Tabs` use `sm`/`icon-sm` (28px controls), and list-header islands and Tabs (any header with New or Search) use `md`/`icon-md` (32px) to match New and Search. A labelled action outside an island is 32px, so in a detail header give it `grouped` inside a `HeaderActionGroup`. Change desktop headers in desktop views; never edit a mobile view for a desktop change ([mobile rule](../../.agents/rules/web/mobile.md#detection-and-input)). Compose ButtonGroup actions with explicit `ButtonGroup.Button` segments; use `variant="secondary" finish="raised"` on action frames. Standalone Buttons do not inherit group styling. Pick each control by role from the [design system rule](../../.agents/rules/web/design-system.md); see [UI conventions](../../docs/agent-guide/ui-conventions.md#top-bars). Never use recessed/inset backgrounds in headers.
 - Use the card-first unified model selector in every agent composer, including Home, new chats, inline and standalone sessions, and universal-input AI drafts. Reuse it for routine agent/model targets. Keep host preference and session mutation ownership; Thinking and Speed edit the card, while the name opens model selection. Retain old pickers and EffortSelector unwired for reference.
 - Render GitHub comment and PR description bodies, and a GitHub `<system_notification>` card's body in agent transcripts, through `normalizeGithubMarkdown` (`@macro-inc/lexical-core`), not ad hoc HTML stripping; `<details>` renders as a native collapsible section in `StaticMarkdown`. The backend-free desktop/phone regression over CodeRabbit-shaped comments is
@@ -1738,9 +1735,8 @@ resolved session ID; keep the existing `AgentSessionProvider` subscription to
   in-app navigation into it) mounts before Solid Router's location shows it,
   so `useSearchParams` first returns the previous route's query. Never act on
   a missing parameter until the location shows the route, as
-  `EmailLinkCallback` and `TeamInviteAcceptance` do
-  (`features/auth/tests/inbox-link-deep-link.test.tsx`,
-  `features/team-invitations/invite-after-sign-in.test.tsx`). App chrome that
+  `EmailLinkCallback` and `TeamInviteAcceptance` do. The email path is covered
+  by `features/auth/tests/inbox-link-deep-link.test.tsx`. App chrome that
   needs the page being shown reads the split router
   (`router.layoutHref(router.layoutSnapshot())`), not `useLocation`; that
   address drops query the route doesn't encode, so `useFirstRunSetup` keeps
