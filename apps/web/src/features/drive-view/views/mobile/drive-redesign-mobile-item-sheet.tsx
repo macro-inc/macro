@@ -20,7 +20,7 @@ import PencilIcon from '@icon/system/regular/pencil-line.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import { Button } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 import { driveKindLabel } from '../../components/redesign/kind-label';
 import { useDriveView } from '../../context/drive-context';
 import { useDriveRedesign } from '../../context/drive-redesign-context';
@@ -28,13 +28,13 @@ import { driveItemKind, renameSelectionRange } from '../../core/drive-items';
 
 /**
  * What the sheet shows for its item: the action list, or the rename form,
- * idle or saving. A rename belongs to the item it started on, so a sheet
- * reopened on another item shows its actions.
+ * idle or saving. A rename belongs to the opening of the sheet and the item
+ * it started on, so a sheet dismissed and opened again shows its actions.
  */
 type ItemSheetMode =
   | { kind: 'actions' }
-  | { kind: 'renaming'; entityId: string; draft: string }
-  | { kind: 'saving'; entityId: string; draft: string };
+  | { kind: 'renaming'; opening: object; entityId: string; draft: string }
+  | { kind: 'saving'; opening: object; entityId: string; draft: string };
 
 const ACTIONS_MODE: ItemSheetMode = { kind: 'actions' };
 
@@ -53,11 +53,18 @@ export function DriveRedesignMobileItemSheet(props: {
   const [storedMode, setMode] = createSignal<ItemSheetMode>(ACTIONS_MODE);
   let renameInputRef: HTMLInputElement | undefined;
 
+  // A new token each time the sheet opens, kept while it stays open.
+  const opening = createMemo<object | undefined>((previous) =>
+    props.entity ? (previous ?? {}) : undefined
+  );
+
+  const isCurrent = (current: ItemSheetMode) =>
+    current.kind === 'actions' ||
+    (current.opening === opening() && current.entityId === props.entity?.id);
+
   const mode = (): ItemSheetMode => {
     const current = storedMode();
-    if (current.kind === 'actions') return current;
-    if (current.entityId !== props.entity?.id) return ACTIONS_MODE;
-    return current;
+    return isCurrent(current) ? current : ACTIONS_MODE;
   };
 
   const draftName = () => {
@@ -69,13 +76,19 @@ export function DriveRedesignMobileItemSheet(props: {
 
   const startRename = () => {
     const current = props.entity;
-    if (!current) return;
+    const token = opening();
+    if (!current || !token) return;
     // Register the focus watcher BEFORE mounting the rename input so Solid's
     // synchronous render effect doesn't beat the observer on iOS.
     triggerFocusNewElement('[data-drive-mobile-rename-input]', {
       touchOnly: false,
     });
-    setMode({ kind: 'renaming', entityId: current.id, draft: current.name });
+    setMode({
+      kind: 'renaming',
+      opening: token,
+      entityId: current.id,
+      draft: current.name,
+    });
     requestAnimationFrame(() => {
       if (!renameInputRef) return;
       const range = renameSelectionRange(
@@ -101,7 +114,8 @@ export function DriveRedesignMobileItemSheet(props: {
     setMode(ACTIONS_MODE);
   };
 
-  // Saving returns to the form if the rename throws, so it can be retried.
+  // A failed save returns to the form so it can be retried. A save that ends
+  // after the sheet was dismissed or moved on leaves the sheet alone.
   const commitRename = async () => {
     const current = props.entity;
     const editing = mode();
@@ -111,13 +125,20 @@ export function DriveRedesignMobileItemSheet(props: {
       setMode(ACTIONS_MODE);
       return;
     }
-    setMode({ ...editing, kind: 'saving' });
+    const saving: ItemSheetMode = { ...editing, kind: 'saving' };
+    setMode(saving);
+    const stillSaving = () => storedMode() === saving && isCurrent(saving);
     try {
-      await host.renameEntityInline(current, trimmed);
+      const saved = await host.renameEntityInline(current, trimmed);
+      if (!stillSaving()) return;
+      if (!saved) {
+        setMode(editing);
+        return;
+      }
       setMode(ACTIONS_MODE);
       props.onClose();
     } catch (error) {
-      setMode(editing);
+      if (stillSaving()) setMode(editing);
       throw error;
     }
   };
