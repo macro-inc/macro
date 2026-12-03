@@ -1,0 +1,19 @@
+apps/web/src/features/agents-view/views/model-selector/desktop-model-selector.tsx
+  s_2a1e7bb130dfd2::t_78bb4d2ef2180a 68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7420b8165483e74685c2d83db6e3be10ed81ddda",
+  "prompts": {},
+  "sessions": {
+    "s_2a1e7bb130dfd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d017431-8770-4407-8d25-b333c16361e8",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
