@@ -2,8 +2,10 @@
 //! notices, and a provider to forward to.
 
 use std::future::Future;
+use std::pin::Pin;
 use std::time::Duration;
 
+use agent_wake::WakeId;
 use bytes::Bytes;
 use futures::stream::BoxStream;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -136,4 +138,31 @@ pub trait ProviderWire: Send + Sync + 'static {
         &self,
         call: ProviderCall,
     ) -> impl Future<Output = Result<WireResponse, WireError>> + Send;
+}
+
+/// The ledger of a teammate's wakes, which a brain call names in
+/// `agent_wake::WAKE_HEADER`: each call is stamped as it starts and again as
+/// its answer ends, by the host's clock, so the runtime's finish finds the
+/// wake. Object-safe, so one ledger serves every provider's gateway.
+pub trait WakeStamps: Send + Sync + 'static {
+    /// Record that `caller`'s `wake` is calling its brain now. Never fails
+    /// the call: a failure is the host's to log.
+    fn stamp(
+        &self,
+        wake: WakeId,
+        caller: BrainCaller,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
+}
+
+/// A host that keeps no wakes.
+pub struct NoWakeStamps;
+
+impl WakeStamps for NoWakeStamps {
+    fn stamp(
+        &self,
+        _wake: WakeId,
+        _caller: BrainCaller,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        Box::pin(std::future::ready(()))
+    }
 }

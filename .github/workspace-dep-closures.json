@@ -2892,6 +2892,7 @@
     ],
     "brain_gateway": [
       "crates/agent",
+      "crates/agent_wake",
       "crates/ai_toolset",
       "crates/ai_usage",
       "crates/attachment",

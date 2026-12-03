@@ -1668,6 +1668,10 @@ pub async fn run() -> anyhow::Result<()> {
             tasks: brain_tasks.clone(),
         },
     );
+    // Teammates' wakes, stamped by every brain gateway on each brain call.
+    let teammate_wakes = teammates::wakes(pool.clone());
+    let brain_wakes: Arc<dyn brain_gateway::domain::ports::WakeStamps> =
+        Arc::new(brain_gateways::LedgerWakes(teammate_wakes.clone()));
     let openai_brain = brain_gateway::inbound::axum_router::openai_router(
         brain_gateway::domain::service::BrainGateway::new(
             brain_gateway::outbound::openai::OpenaiWire::new(
@@ -1677,6 +1681,7 @@ pub async fn run() -> anyhow::Result<()> {
             brain_gateways::AccessCallers(thinking_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
+            brain_wakes.clone(),
             brain_tasks.clone(),
         ),
     );
@@ -1695,6 +1700,7 @@ pub async fn run() -> anyhow::Result<()> {
             brain_gateways::AccessCallers(thinking_access.clone()),
             Arc::new(brain_gateways::ScreenNoticeSource(Arc::clone(&screens))),
             recorder.clone(),
+            brain_wakes.clone(),
             brain_tasks.clone(),
         ),
     );
@@ -1706,9 +1712,7 @@ pub async fn run() -> anyhow::Result<()> {
         config.firework_api_key.as_ref(),
         brain_tasks.clone(),
     )?;
-    // Teammates' wakes, stamped by the gateway on each brain call, and their
-    // work log, with a worker that logs take-overs.
-    let teammate_wakes = teammates::wakes(pool.clone());
+    // Teammates' work log, with a worker that logs take-overs.
     let teammate_teams = teammates::HarnessTeams::new(pool.clone(), Arc::clone(&entity_access));
     let teammate_work_log = teammates::work_log(
         pool.clone(),
