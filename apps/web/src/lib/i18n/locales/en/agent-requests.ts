@@ -29,6 +29,7 @@ export default {
   someone: 'Someone',
   answerForbidden: 'You can’t answer this request',
   answerFailed: 'Couldn’t answer the request. Try again.',
+  answerSettled: 'This request was already answered, declined or has expired.',
   pickerTitle: 'Choose from your vault',
   pickerHint: 'The agent gets the item you pick. Its value never appears here.',
   pickerLoading: 'Loading your vault…',

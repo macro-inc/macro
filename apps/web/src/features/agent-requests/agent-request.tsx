@@ -3,12 +3,13 @@ import { toast } from '@core/component/Toast/Toast';
 import { UserIcon } from '@core/component/UserIcon';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { isCurrentQueryAccount } from '@queries/auth/account-scope';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import { getBotDisplayName } from '@queries/messages/message-sender';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
-import { err, ok } from 'neverthrow';
+import { err, ok, type Result } from 'neverthrow';
 import { createMemo, onCleanup, Show } from 'solid-js';
 import { passwordKeys } from '../passwords/queries/keys';
 import {
@@ -19,8 +20,9 @@ import {
   type AgentRequestsContext,
   AgentRequestsProvider,
   type Read,
+  type RequestFailure,
 } from './context/agent-requests-context';
-import type { AgentRequestEvent } from './core/request';
+import type { AgentRequestEvent, CredentialRequestState } from './core/request';
 import {
   agentRequestKeys,
   createCredentialRequestClient,
@@ -88,6 +90,20 @@ function createAppAgentRequestsContext(
   const vault = createPasswordSource(scope.teamId, source);
   const stateKey = (requestId: string) =>
     agentRequestKeys.state(scope.key, requestId).queryKey;
+  // The answer's state replaces the card's; a request someone settled
+  // meanwhile is read again, so the card shows how.
+  const settle = (
+    requestId: string,
+    result: Result<CredentialRequestState, RequestFailure>
+  ) => {
+    if (result.isOk())
+      queryClient.setQueryData(stateKey(requestId), result.value);
+    else if (result.error === 'conflict')
+      fireAndForget(
+        queryClient.invalidateQueries({ queryKey: stateKey(requestId) }),
+        'agent-requests.reread'
+      );
+  };
   return {
     createRequestState(requestId) {
       const query = useQuery(() =>
@@ -104,14 +120,12 @@ function createAppAgentRequestsContext(
     },
     async answer(requestId, itemId) {
       const result = await requests.answer(requestId, itemId);
-      if (result.isOk())
-        queryClient.setQueryData(stateKey(requestId), result.value);
+      settle(requestId, result);
       return result;
     },
     async decline(requestId) {
       const result = await requests.decline(requestId);
-      if (result.isOk())
-        queryClient.setQueryData(stateKey(requestId), result.value);
+      settle(requestId, result);
       return result;
     },
     async createItem(draft, operationId) {

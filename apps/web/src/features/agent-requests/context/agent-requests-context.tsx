@@ -14,7 +14,13 @@ import type { CredentialRequestState } from '../core/request';
  * server's 403). `gone`: the request no longer exists. `failed`: anything
  * else, worth trying again.
  */
-export type RequestFailure = 'forbidden' | 'gone' | 'failed';
+/**
+ * Why an answer or a decline didn't land: not the viewer's to answer (or the
+ * agent is no longer on the team), gone, already settled (answered with
+ * another item, declined or expired: the card reads its state again), or
+ * anything else.
+ */
+export type RequestFailure = 'forbidden' | 'gone' | 'conflict' | 'failed';
 
 /** A read made under the consuming owner. */
 export type Read<T> =

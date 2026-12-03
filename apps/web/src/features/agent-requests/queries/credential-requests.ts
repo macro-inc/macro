@@ -70,6 +70,7 @@ export function createCredentialRequestClient(
           .returnType<RequestFailure>()
           .with('FORBIDDEN', () => 'forbidden')
           .with('NOT_FOUND', 'GONE', () => 'gone')
+          .with('CONFLICT', () => 'conflict')
           .otherwise(() => 'failed')
       );
     const state = decodeCredentialRequestState(response.value);

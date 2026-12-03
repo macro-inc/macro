@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { type Accessor, createEffect, createSignal, onCleanup } from 'solid-js';
+import { match } from 'ts-pattern';
 import type {
   AgentRequestsContext,
   RequestFailure,
@@ -57,9 +58,11 @@ export function createRequestCard(
 
   function failed(failure: RequestFailure) {
     context.showFailure(
-      failure === 'forbidden'
-        ? t('agentRequests.answerForbidden')
-        : t('agentRequests.answerFailed')
+      match(failure)
+        .with('forbidden', () => t('agentRequests.answerForbidden'))
+        .with('conflict', () => t('agentRequests.answerSettled'))
+        .with('gone', 'failed', () => t('agentRequests.answerFailed'))
+        .exhaustive()
     );
   }
 
