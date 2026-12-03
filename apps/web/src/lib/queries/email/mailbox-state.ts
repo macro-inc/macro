@@ -29,11 +29,11 @@ import {
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
+import { shownGraphqlSoupRecord } from '../soup/graphql/active-queries';
 import {
-  getActiveGraphqlSoupRevalidations,
-  refreshActiveGraphqlSoupQueries,
-  shownGraphqlSoupRecord,
-} from '../soup/graphql/active-queries';
+  getEmailListRevalidations,
+  refreshEmailLists,
+} from './list-revalidations';
 import {
   EMAIL_TRASH_HOLD_MS,
   emailTrashHoldsOf,
@@ -235,9 +235,9 @@ async function setEmailMailboxFolderState(
     // the Trash's own prediction takes their Mail membership away.
     if (shown && restorePoint && host)
       await keepTrashRestorePoint(host, restorePoint, input.threadIds, shown);
-    const revalidations = getActiveGraphqlSoupRevalidations(client, {
-      unmaintainedOnly: true,
-    }).filter(({ document }) => mailListDocuments.has(document));
+    const revalidations = getEmailListRevalidations(client).filter(
+      ({ document }) => mailListDocuments.has(document)
+    );
     const restored =
       restoring && restorePoint
         ? restorePrediction(input.threadIds, restorePoint)
@@ -315,10 +315,7 @@ async function setEmailMailboxFolderState(
       releaseHeld?.();
       // Nor does it read the lists after: read those a Trash left to it.
       if (rereads?.took())
-        fireAndForget(
-          refreshActiveGraphqlSoupQueries({ unmaintainedOnly: true }),
-          'email.trash.reread'
-        );
+        fireAndForget(refreshEmailLists(), 'email.trash.reread');
     }
   }
 }

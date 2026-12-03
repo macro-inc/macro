@@ -148,6 +148,9 @@ export function getActiveGraphqlSoupRevalidations(
   options: {
     unmaintainedOnly?: boolean | ((query: QueryRevalidation) => boolean);
     where?: (filters: unknown) => boolean;
+    /** Leaves out sources whose filters match; one that declares no filters
+     * stays, since nothing says what it lists. */
+    skipWhere?: (filters: unknown) => boolean;
   } = {}
 ): QueryRevalidation[] {
   // Asked for by a write: lists that mount after it read the server again.
@@ -158,6 +161,12 @@ export function getActiveGraphqlSoupRevalidations(
     const maintained = options.unmaintainedOnly && source.cacheMaintained?.();
     if (maintained && options.unmaintainedOnly === true) continue;
     if (options.where && (!source.filters || !options.where(source.filters())))
+      continue;
+    if (
+      options.skipWhere &&
+      source.filters &&
+      options.skipWhere(source.filters())
+    )
       continue;
     for (const query of source.queries()) {
       if (
