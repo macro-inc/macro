@@ -11,7 +11,7 @@ database deletion (`databases`).
 ## Boundaries
 
 - Depends on: `sqlx` (error codes), `tokio-retry` (jittered backoff).
-- Used by: `crates/macro_db/macro_db_client`, `crates/databases/databases` (outbound), `crates/databases/database_syncs` (outbound).
+- Used by: `crates/macro_db/macro_db_client`, `crates/databases/databases` (outbound).
 
 ## Checks
 

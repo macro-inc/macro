@@ -301,6 +301,22 @@ deny = [
     "whatsmeow",                 # Span hierarchy and JID-redaction tests only
     "worker_rs_otel",             # Cloudflare/WASM OpenTelemetry integration
     "workspace-hack",             # cargo-hakari generated crate
+      "agent_egress_core",         # Span tests of `agent_egress` (dev-dependency)
+    "agent_harness_core",        # Span tests of `agent_harness` (dev-dependency)
+    "agent_inmem_core",          # Span tests of `agent_inmem` (dev-dependency)
+    "calendar_events_outbound",  # Span tests of `calendar_events` (dev-dependency)
+    "channels_outbound",         # Span tests of `channels` (dev-dependency)
+    "database_syncs_outbound",   # Span tests of `database_syncs` (dev-dependency)
+    "email_core",                # Span tests of `email` (dev-dependency and its test-utils feature)
+    "email_outbound",            # Span tests of `email` (dev-dependency)
+    "granola_sync_outbound",     # Span tests of `granola_sync` (dev-dependency)
+    "hosted_runtimes_core",      # Span tests of `hosted_runtimes` (dev-dependency)
+    "hosted_runtimes_outbound",  # Span tests of `hosted_runtimes` (dev-dependency)
+    "import_core",               # Span tests of `import` (dev-dependency)
+    "import_inbound",            # Span tests of `import` (dev-dependency)
+    "scheduled_action_core",     # Span tests of `scheduled_action` (dev-dependency and its test-utils feature)
+    "universal_input_core",      # Span tests of `universal_input` (dev-dependency and its test-utils feature)
+    "webhook_core",              # Span tests of `webhook` (dev-dependency)
   ], reason = "Use macro_entrypoint for tracing setup in workspace crates" },
 ]
 

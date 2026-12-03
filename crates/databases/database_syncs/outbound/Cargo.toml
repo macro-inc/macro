@@ -18,7 +18,6 @@ import_notion = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
-pg_conflict_retry = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

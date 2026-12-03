@@ -24,7 +24,6 @@ tokio = { workspace = true, features = ["rt", "sync", "time"], optional = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }
 zeroize = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
 
 [dev-dependencies]
 agent-client-protocol = { workspace = true }

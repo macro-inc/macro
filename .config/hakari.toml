@@ -47,6 +47,9 @@ workspace-members = [
     # Standalone protocol library. Until a deployable service consumes it,
     # ACP's schema features must not alter unrelated service build/codegen closures.
     "agent_runtime_protocol",
+    # Its split core: agent_fold reads the protocol's types, so it is in the
+    # browser fold's chain and must stay wasm-safe too.
+    "agent_runtime_protocol_core",
     "xtask",
     # xtask command crates: dev-only automation split out of xtask so each
     # `cargo x <cmd>` compiles only its own dependency set.

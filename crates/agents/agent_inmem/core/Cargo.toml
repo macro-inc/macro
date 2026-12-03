@@ -48,7 +48,6 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 
 [dev-dependencies]
-agent_fold = { workspace = true, default-features = true }
 agent_fold_core = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 feature_flags = { workspace = true }

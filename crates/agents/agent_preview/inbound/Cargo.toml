@@ -18,7 +18,7 @@ macro_authorization = { workspace = true, features = ["axum"] }
 macro_tower_layers = { workspace = true }
 rmcp = { workspace = true, features = ["transport-streamable-http-server"] }
 rootcause = { workspace = true }
-russh = { version = "0.65.1", default-features = false, features = ["ring"] }
+russh = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -34,7 +34,7 @@ agent_preview_outbound = { workspace = true, default-features = false }
 bytes = { workspace = true }
 futures-util = "0.3"
 macro_user_id = { workspace = true }
-tempfile = "3"
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = { workspace = true }
 tower = { workspace = true }

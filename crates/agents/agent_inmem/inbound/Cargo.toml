@@ -6,7 +6,6 @@ version = "0.1.0"
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
-agent_api_keys = { workspace = true }
 agent_code_mode = { workspace = true }
 agent_egress = { workspace = true }
 agent_inmem_core = { workspace = true, default-features = false }

@@ -750,7 +750,6 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
- "uuid",
  "workspace-hack",
 ]
 
@@ -1056,7 +1055,6 @@ dependencies = [
  "async-trait",
  "axum",
  "bot_id",
- "bots",
  "bots_core",
  "channels_core",
  "chrono",
@@ -1065,7 +1063,6 @@ dependencies = [
  "codex_connection_core",
  "cursor_cloud_agents_core",
  "dashmap",
- "entity_access",
  "entity_access_core",
  "entity_kind",
  "feature_flags",
@@ -1073,10 +1070,8 @@ dependencies = [
  "futures",
  "genai_telemetry",
  "harness_id",
- "harnesses",
  "jev_classifier_core",
  "macro_env",
- "macro_event_broker",
  "macro_user_id",
  "macro_uuid",
  "messages_core",
@@ -1497,7 +1492,6 @@ dependencies = [
  "agent-client-protocol",
  "agent_api_keys_core",
  "agent_code_mode_core",
- "agent_fold",
  "agent_fold_core",
  "agent_loop",
  "agent_runtime_protocol_core",
@@ -1551,7 +1545,6 @@ dependencies = [
 name = "agent_inmem_inbound"
 version = "0.1.0"
 dependencies = [
- "agent_api_keys",
  "agent_code_mode",
  "agent_egress",
  "agent_inmem_core",
@@ -1778,7 +1771,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tower 0.5.3",
@@ -1956,7 +1948,6 @@ dependencies = [
  "tokio",
  "tracing",
  "utoipa",
- "workspace-hack",
  "zeroize",
 ]
 
@@ -2170,7 +2161,6 @@ dependencies = [
 name = "agent_session_realtime_core"
 version = "0.1.0"
 dependencies = [
- "agent_runtime_protocol",
  "agent_runtime_protocol_core",
  "agent_session_core",
  "broadcast",
@@ -9180,7 +9170,6 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "opentelemetry",
- "pg_conflict_retry",
  "rootcause",
  "serde",
  "serde_json",
@@ -27808,7 +27797,6 @@ dependencies = [
  "chrono",
  "entity_templates",
  "macro_uuid",
- "properties_types",
  "rootcause",
  "serde",
  "serde_json",
@@ -30463,10 +30451,8 @@ dependencies = [
 name = "webhook_core"
 version = "0.1.0"
 dependencies = [
- "agent_fold",
  "agent_fold_core",
  "agent_mail_events",
- "agent_runtime_protocol",
  "agent_runtime_protocol_core",
  "agent_session_core",
  "agent_trigger_core",

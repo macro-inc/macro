@@ -12,7 +12,7 @@ async-trait = { workspace = true }
 chrono = { workspace = true }
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }
-russh = { version = "0.65.1", default-features = false, features = ["ring"] }
+russh = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true, features = ["net", "io-util", "sync", "time", "process"] }
 tracing = { workspace = true }
@@ -29,7 +29,7 @@ http-body-util = { workspace = true }
 hyper = { workspace = true, features = ["client", "http1"] }
 hyper-util = { workspace = true }
 macro_db_migrator = { workspace = true }
-tempfile = "3"
+tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite = { workspace = true }
 tokio-util = { workspace = true, features = ["rt"] }

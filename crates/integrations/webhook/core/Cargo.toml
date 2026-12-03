@@ -52,9 +52,7 @@ utoipa = { workspace = true, optional = true }
 uuid = { workspace = true, optional = true }
 
 [dev-dependencies]
-agent_fold = { workspace = true, default-features = true }
 agent_fold_core = { workspace = true, default-features = false }
-agent_runtime_protocol = { workspace = true }
 agent_runtime_protocol_core = { workspace = true }
 agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }

@@ -12,7 +12,8 @@ note: |-
 ignores:
   - crates/agents/agent_api_keys/core/src/funding.rs
   - services/agent_harness_service/src/lib.rs
-  - crates/agents/agent_inmem/src/testing.rs
+  - crates/agents/agent_inmem/core/src/testing.rs
+  - crates/agents/agent_harness/core/src/testing/bench.rs
   - '**/test.rs'
   - '**/tests.rs'
   - '**/test/**'

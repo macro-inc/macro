@@ -14,7 +14,6 @@ tokio-retry = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-agent_runtime_protocol = { workspace = true, default-features = true }
 agent_runtime_protocol_core = { workspace = true }
 agent_session_core = { workspace = true, default-features = false, features = ["test-utils"] }
 chrono = { workspace = true }

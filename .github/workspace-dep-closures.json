@@ -2387,8 +2387,7 @@
       "crates/types/cowlike",
       "crates/types/macro_user_id",
       "crates/types/macro_uuid",
-      "crates/types/non_empty",
-      "crates/workspace-hack"
+      "crates/types/non_empty"
     ],
     "agent_fold_inbound": [
       "crates/agents/agent_fold/core",
@@ -5055,9 +5054,7 @@
       "crates/accounts/teams/core",
       "crates/accounts/teams/inbound",
       "crates/accounts/teams/outbound",
-      "crates/agents/agent_api_keys",
       "crates/agents/agent_api_keys/core",
-      "crates/agents/agent_api_keys/outbound",
       "crates/agents/agent_code_mode",
       "crates/agents/agent_code_mode/core",
       "crates/agents/agent_code_mode/inbound",
@@ -5085,7 +5082,6 @@
       "crates/agents/bots/outbound",
       "crates/agents/code_execution/core",
       "crates/agents/code_mode_assets",
-      "crates/agents/cursor_api_key",
       "crates/agents/dynamic_ui",
       "crates/agents/harnessd_protocol",
       "crates/agents/harnesses",
@@ -6312,8 +6308,7 @@
     ],
     "agent_runtime_protocol_core": [
       "crates/agents/agent_runtime_protocol/core",
-      "crates/types/macro_uuid",
-      "crates/workspace-hack"
+      "crates/types/macro_uuid"
     ],
     "agent_runtime_protocol_outbound": [
       "crates/agents/agent_runtime_protocol/core",
@@ -47572,8 +47567,7 @@
       "crates/types/cowlike",
       "crates/types/macro_user_id",
       "crates/types/macro_uuid",
-      "crates/types/non_empty",
-      "crates/workspace-hack"
+      "crates/types/non_empty"
     ],
     "ai_engine_wasm": [
       "crates/engines/ai_engine_wasm",

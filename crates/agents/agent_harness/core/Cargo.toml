@@ -66,12 +66,8 @@ agent_runtime_protocol = { workspace = true, default-features = true }
 agent_fold = { workspace = true, default-features = true, features = ["test-utils"] }
 agent_session = { workspace = true, default-features = true, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
-bots = { workspace = true, features = ["test-utils"] }
-entity_access = { workspace = true, default-features = true }
 harness_id = { workspace = true, features = ["test-utils"] }
-harnesses = { workspace = true, features = ["test-utils"] }
 macro_env = { workspace = true }
-macro_event_broker = { workspace = true, default-features = true, features = ["outbound"] }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 tracing-opentelemetry = { workspace = true }
