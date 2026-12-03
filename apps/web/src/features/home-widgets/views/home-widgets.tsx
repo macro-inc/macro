@@ -46,16 +46,19 @@ import {
   DragOverlay,
 } from '@thisbeyond/solid-dnd';
 import { Button, Card, cn, Dropdown } from '@ui';
-import { createSignal, For, Match, Show, Switch } from 'solid-js';
+import { createSignal, For, Index, Match, Show, Switch } from 'solid-js';
 import {
   DESKTOP_WIDGET_MAX_HEIGHT,
   moveWidget,
   WIDGET_READY_TIMEOUT_MS,
 } from '../core/home-widgets';
 import {
+  backdropRows,
   GRID_COLUMNS,
   GRID_GAP_PX,
+  GRID_ROW_PX,
   GRID_UNIT_PX,
+  gridBreakout,
   gridLanding,
   placeWidget,
   resizeByKey,
@@ -514,7 +517,30 @@ function WidgetList() {
   // Warms the name cache the owners' display names read.
   useUserNames({ userIds: () => list().map((widget) => widget.ownerId) });
 
+  const [section, setSection] = createSignal<HTMLElement>();
   const [grid, setGrid] = createSignal<HTMLElement>();
+  const gridSize = createElementSize(grid);
+  // The pane that scrolls Home, and the composer column the widgets sit in:
+  // the grid takes the pane's room, centred on the column.
+  const pane = () =>
+    getScrollParentElement(section()?.parentElement ?? null) ?? undefined;
+  const column = () => section()?.parentElement ?? undefined;
+  const paneSize = createElementSize(pane);
+  const columnSize = createElementSize(column);
+  const breakout = () => {
+    const paneElement = pane();
+    const columnElement = column();
+    // Read the sizes so a resize of either lays the grid out again.
+    if (!paneElement || !columnElement || !paneSize.width || !columnSize.width)
+      return undefined;
+    const style = getComputedStyle(paneElement);
+    const room =
+      paneElement.clientWidth -
+      Number.parseFloat(style.paddingLeft) -
+      Number.parseFloat(style.paddingRight);
+    return gridBreakout(columnElement.clientWidth, Math.floor(room));
+  };
+  const [resizing, setResizing] = createSignal(false);
   // While a widget is dragged or resized, its live pages take no pointer, so
   // a frame under the pointer can't swallow the drag's moves.
   const [busy, setBusy] = createSignal(false);
@@ -604,8 +630,17 @@ function WidgetList() {
 
   return (
     <section
+      ref={setSection}
       aria-label={t('homeWidgets.title')}
       class="flex min-w-0 flex-col gap-2"
+      style={
+        breakout()
+          ? {
+              width: `${breakout()?.width}px`,
+              'margin-left': `${breakout()?.offset}px`,
+            }
+          : {}
+      }
       data-home-widgets=""
     >
       <DragDropProvider
@@ -634,6 +669,29 @@ function WidgetList() {
           }}
           data-home-widget-grid=""
         >
+          {/* While a widget moves or resizes, the cells it can take show behind it. */}
+          <Show when={drag.preview() || resizing()}>
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-x-0 top-0 grid"
+              style={{
+                'grid-template-columns': `repeat(${GRID_COLUMNS}, minmax(0, 1fr))`,
+                'grid-auto-rows': `${GRID_ROW_PX - GRID_GAP_PX}px`,
+                gap: `${GRID_GAP_PX}px`,
+              }}
+              data-home-widget-cells=""
+            >
+              <Index
+                each={Array.from({
+                  length: backdropRows(gridSize.height ?? 0) * GRID_COLUMNS,
+                })}
+              >
+                {() => (
+                  <div class="rounded-lg border border-dashed border-ink-muted/40 bg-ink/3" />
+                )}
+              </Index>
+            </div>
+          </Show>
           <For each={list()}>
             {(widget, index) => (
               <GridCell
@@ -643,7 +701,10 @@ function WidgetList() {
                 grid={grid}
                 canDrag={() => list().length > 1 && !reorder.isPending}
                 onDragStart={startDrag}
-                onBusy={setBusy}
+                onBusy={(busy) => {
+                  setResizing(busy);
+                  setBusy(busy);
+                }}
                 actions={actions}
               />
             )}

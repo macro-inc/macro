@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  backdropRows,
   GRID_GAP_PX,
   GRID_ROW_PX,
+  gridBreakout,
   gridLanding,
   placeWidget,
   resizeByKey,
@@ -136,5 +138,24 @@ describe('placeWidget', () => {
   it('keeps the order for an unknown widget', () => {
     expect(placeWidget(['a', 'b'], 'z', 'a', 'before')).toEqual(['a', 'b']);
     expect(placeWidget(['a', 'b'], 'a', 'z', 'before')).toEqual(['a', 'b']);
+  });
+});
+
+describe('gridBreakout', () => {
+  it('widens to the pane, up to the cap, centred on the column', () => {
+    expect(gridBreakout(720, 1000)).toEqual({ width: 1000, offset: -140 });
+    expect(gridBreakout(720, 2000)).toEqual({ width: 1200, offset: -240 });
+  });
+
+  it('never narrows below the column', () => {
+    expect(gridBreakout(600, 500)).toEqual({ width: 600, offset: 0 });
+  });
+});
+
+describe('backdropRows', () => {
+  it('covers the grid and one row more', () => {
+    expect(backdropRows(0)).toBe(2);
+    expect(backdropRows(GRID_ROW_PX * 3)).toBe(4);
+    expect(backdropRows(GRID_ROW_PX * 3 + 1)).toBe(5);
   });
 });

@@ -57,6 +57,27 @@ export function widgetColumns(size: WidgetSize | undefined): number {
   return size?.columns ?? DEFAULT_WIDGET_COLUMNS;
 }
 
+/** The widest the grid gets: wider than Home's composer column. */
+export const MAX_GRID_WIDTH_PX = 1200;
+
+/**
+ * How the grid breaks out of a narrower column centred in a pane: its width
+ * (the pane's room, up to `MAX_GRID_WIDTH_PX`, never narrower than the
+ * column) and the left offset that keeps it centred on the column.
+ */
+export function gridBreakout(
+  columnWidth: number,
+  paneWidth: number
+): { width: number; offset: number } {
+  const width = Math.max(columnWidth, Math.min(MAX_GRID_WIDTH_PX, paneWidth));
+  return { width, offset: (columnWidth - width) / 2 };
+}
+
+/** How many rows of cells to draw behind the grid: its rows and one more. */
+export function backdropRows(gridHeight: number): number {
+  return Math.max(MIN_WIDGET_ROWS, Math.ceil(gridHeight / GRID_ROW_PX) + 1);
+}
+
 /** The size a widget starts a resize at: its own, or what it shows now. */
 export function startingSize(
   size: WidgetSize | undefined,
