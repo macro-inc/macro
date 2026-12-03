@@ -314,6 +314,14 @@ export function CrmWorkspaceView(props: {
   const [importing, setImporting] = createSignal(false);
   const active = () => view.activeTab() ?? 'active';
   const peopleActive = () => active() === 'people';
+  // Every tab shares one selection, but a selection belongs to the list it was made in.
+  let selectionTab = active();
+  createEffect(() => {
+    const tab = active();
+    if (tab === selectionTab) return;
+    selectionTab = tab;
+    view.soup.selection.clear();
+  });
   const activityTab = () => {
     const tab = active();
     return isCrmActivityTab(tab) ? tab : undefined;

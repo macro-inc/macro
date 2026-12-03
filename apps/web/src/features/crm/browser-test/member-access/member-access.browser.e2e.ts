@@ -235,3 +235,38 @@ test('a cold deep link waits for proof and an allowed view survives a transient 
   await expect(page.getByText("You don't have access to CRM")).toHaveCount(0);
   expect(proofs).toBe(3); // Boot plus one bounded retry of the explicit refresh.
 });
+
+test('another list clears the selection made in the one left', async ({
+  context,
+  page,
+}, info) => {
+  await context.route('**/fixture-authority', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: {
+        'x-macro-crm-access': '00000000-0000-7000-8000-000000000001:allowed',
+      },
+      body: '{}',
+    })
+  );
+  await openFixture(page, '/');
+  await expect(page.getByText('Private record content')).toBeVisible();
+  const navigation =
+    info.project.name === 'phone'
+      ? page.getByRole('navigation', { name: 'CRM views' })
+      : page.locator('aside[data-view-sidebar]');
+  const select = page.getByRole('button', { name: 'Select two companies' });
+  await select.click();
+  await expect(page.getByText('2 selected')).toBeVisible();
+  await navigation
+    .getByRole('button', { name: 'Companies', exact: true })
+    .click();
+  await expect(page.getByText('2 selected')).toBeVisible();
+  await navigation.getByRole('button', { name: 'People', exact: true }).click();
+  await expect(page.getByText('2 selected')).toHaveCount(0);
+  await select.click();
+  await navigation
+    .getByRole('button', { name: 'Companies', exact: true })
+    .click();
+  await expect(page.getByText('2 selected')).toHaveCount(0);
+});

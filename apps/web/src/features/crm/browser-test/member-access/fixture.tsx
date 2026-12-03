@@ -16,6 +16,8 @@ import {
   openRecord,
   recordDisposals,
   recordMounts,
+  selectedIds,
+  setSelectedIds,
 } from './workspace-adapters';
 
 applyTheme('macro-light');
@@ -47,6 +49,12 @@ function Fixture() {
           Open shared pipeline
         </Button>
         <Button onClick={openRecord}>Open record route</Button>
+        <Button onClick={() => setSelectedIds(['company-a', 'company-b'])}>
+          Select two companies
+        </Button>
+        <Show when={selectedIds().length > 0}>
+          <p>{selectedIds().length} selected</p>
+        </Show>
         <Show when={failed()}>
           <p role="alert">Access could not be refreshed</p>
         </Show>
