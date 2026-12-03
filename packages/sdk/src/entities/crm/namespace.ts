@@ -38,7 +38,7 @@ import { PipelineNamespace } from './pipelines';
  *
  * An organization that mails from several domains (a school's `.edu` and `.com`) is one company: add each further domain to it with `company.addDomain` instead of creating a company for it, and `removeDomain` one added by mistake. `addDomain` refuses a domain another company of the team already tracks.
  *
- * A company has no deal fields of its own: setting its old Stage, Owner or Revenue properties is refused. A deal's stage, owner and revenue live on its pipeline entry.
+ * A company has no deal fields of its own: its `properties()` leave out the old Stage, Owner and Revenue, and setting them is refused. A deal's stage, owner and revenue live on its pipeline entry; `crm.pipelines.entriesFor` finds a company's.
  *
  * Companies and contacts both take the team's custom properties, such as a phone number: create the definition once with `properties.create` (scope `team`), then call `setProperty` on each company or contact and read them back with `properties()`. A person's LinkedIn profile is the contact's own field, not a property: read it with `contact.linkedinUrl()` and set it with `contact.setLinkedinUrl(url)`.
  */
