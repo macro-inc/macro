@@ -170,7 +170,10 @@ export function DriveList() {
     }
   }
 
-  const keyboard = driveListKeyboard(grid);
+  const keyboard = driveListKeyboard(
+    grid,
+    () => list.focus.key() !== undefined
+  );
 
   const interactions = useListInteractions({
     controller: list,

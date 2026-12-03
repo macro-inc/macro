@@ -8,7 +8,10 @@ import type { ListInteractionNavigationEvent } from '@app/components/list';
  * a selection checkbox that a click left focused still leaves Enter to the
  * list.
  */
-export function driveListKeyboard(grid: () => HTMLElement | undefined) {
+export function driveListKeyboard(
+  grid: () => HTMLElement | undefined,
+  highlighted: () => boolean
+) {
   return {
     shouldHandleKeyEvent(event: KeyboardEvent | undefined) {
       const target = event?.target;
@@ -19,8 +22,9 @@ export function driveListKeyboard(grid: () => HTMLElement | undefined) {
     },
     followHighlight<TItem>(event: ListInteractionNavigationEvent<TItem>) {
       // The keyboard follows the highlight, so Enter opens the file it lands
-      // on, not the button that had focus.
-      if (event.result) grid()?.focus({ preventScroll: true });
+      // on, not the button that had focus, even when an arrow at either end
+      // of the list leaves the highlight where it was.
+      if (event.result || highlighted()) grid()?.focus({ preventScroll: true });
     },
   };
 }

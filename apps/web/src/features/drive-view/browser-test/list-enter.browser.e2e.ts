@@ -66,6 +66,20 @@ test('after a tab is clicked, Down moves into the list and Enter opens the file 
   await expect(location).toHaveText('tab:recent');
 });
 
+test('after a tab is clicked, an arrow at the end of the list still moves into it', async ({
+  page,
+}) => {
+  const { grid, opened } = await open(page);
+
+  await page.getByRole('button', { name: 'Recent' }).click();
+  await page.keyboard.press('ArrowUp');
+  await expect(grid).toBeFocused();
+  await expect(grid).toHaveAttribute('aria-activedescendant', 'Budget 2026');
+
+  await page.keyboard.press('Enter');
+  await expect(opened).toHaveText('Budget 2026');
+});
+
 test('Enter on a tab or a folder selects it, as a click does', async ({
   page,
 }) => {

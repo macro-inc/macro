@@ -90,7 +90,10 @@ function Fixture() {
       ),
   });
   list.focus.set(FILES[0]);
-  const keyboard = driveListKeyboard(grid);
+  const keyboard = driveListKeyboard(
+    grid,
+    () => list.focus.key() !== undefined
+  );
   useListInteractions({
     controller: list,
     scopeId,
