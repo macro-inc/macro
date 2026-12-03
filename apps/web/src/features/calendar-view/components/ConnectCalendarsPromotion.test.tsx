@@ -253,6 +253,16 @@ describe('ConnectCalendarsPromotion', () => {
     expect(
       screen.queryByRole('button', { name: 'Turn on calendar' })
     ).toBeNull();
+    host.accounts = [account('me@example.com', 'enable')];
+    host.bump();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on calendar' }));
+    expect(host.startAddInbox).toHaveBeenCalledWith({
+      scopes: 'calendar',
+      provider: 'GMAIL',
+      reconnectLinkId: 'link:me@example.com',
+      emailAddress: 'me@example.com',
+      purpose: 'calendar',
+    });
   });
 
   it('shows nothing while accounts load on a first visit', () => {
