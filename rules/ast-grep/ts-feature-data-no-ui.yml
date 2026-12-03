@@ -11,6 +11,7 @@ note: |-
   with fake clients and controllers with fake capabilities; neither imports
   rendering code, including block-agent’s `ui/` and `component/` layers.
 files:
+  - apps/web/src/features/agent-creator/primitives/**
   - apps/web/src/features/time-tracking/queries/**
   - apps/web/src/features/time-tracking/primitives/**
   - apps/web/src/features/task-templates/queries/**
@@ -39,11 +40,9 @@ files:
   - apps/web/src/features/agent-activity/queries/**
   - apps/web/src/features/agent-dms/queries/**
   - apps/web/src/features/agent-conversations/queries/**
-  - apps/web/src/features/local-runtime/queries/**
   - apps/web/src/features/agent-activity/primitives/**
   - apps/web/src/features/agent-dms/primitives/**
   - apps/web/src/features/agent-conversations/primitives/**
-  - apps/web/src/features/local-runtime/primitives/**
   - apps/web/src/features/agent-interactions/queries/**
   - apps/web/src/features/agent-interactions/primitives/**
   - apps/web/src/features/billing-lab/queries/**
@@ -105,6 +104,9 @@ files:
   - apps/web/src/features/auth/queries/**
   - apps/web/src/features/block-form/queries/**
   - apps/web/src/features/block-form/primitives/**
+  - apps/web/src/features/block-video/queries/**
+  - apps/web/src/features/block-video/primitives/**
+  - apps/web/src/features/prompt-block/primitives/**
 rule:
   kind: string
   regex: ^['"](solid-js/web|@ui|@components/|(\.\./)+(components|views|ui|component)(/|['"]))

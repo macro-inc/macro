@@ -19,7 +19,10 @@ Databases open at
 they open inline at `/app/drive/database/<uuid>` with Drive's sidebar in place.
 `?tableId=<uuid>&viewId=<uuid>` (what the SDK's table and view `webUrl()` hand out)
 opens that table and view over the viewer's remembered tab; without `viewId` the
-table opens on its remembered view.
+table opens on its remembered view. Adding `&rowId=<uuid>` shows that row where
+it sits in the table, highlighted (opened as a record when the view does not
+show it, as a related-record link does); a row that no longer exists leaves the
+table open. The route consumes these keys, so a reload does not reopen the row.
 A database contains tables; records belong to a table and
 its properties describe each record. The database name in the split header is a
 static label until edited. Double-click it or choose **Rename** in Database actions
@@ -215,7 +218,7 @@ The current type has a checkmark in **Change type**; selecting it leaves the col
 
 The header arrow menu groups schema and view actions. **Change type** checks the
 column's values against Text, Number, Percentage, Select, Multi-select, Date, Time range,
-Checkbox, URL, People, Documents, Tasks, and relations to tables in this database
+Checkbox, URL, People, Documents, Tasks, Projects, and relations to tables in this database
 (**Related table**) or in any other database you can see (**Other databases**, one
 submenu per database, by name), showing
 "Checking values…" meanwhile, then lists only the types the column can become (a
@@ -274,8 +277,15 @@ text. Choosing Text explicitly disables inference. Populated columns never infer
 new type. Reference cells use Macro’s native mention menu, limited to the selected
 kind (for example, People shows users, Tasks shows tasks). Arrow keys navigate and
 Enter chooses; Escape returns without changing the value. Delete clears a selected
-reference cell. Click a populated document/file reference (or press Enter) to open
-it in another split while keeping the database open. On touch, tapping uses the
+reference cell. A Projects cell (Task Projects, entity `INITIATIVE`; `PROJECT` is a
+Drive folder) picks with a task's Project field picker instead, opening straight
+into its search with nothing typed in the cell (a key typed on the cell starts the
+search); a phone opens it as a picker sheet. Choosing a project saves at once,
+choosing the current one again keeps it, and it cannot create a project. A project
+the viewer cannot open reads `Project unavailable`. No database or pipeline gets a
+Projects column by itself: someone adds it. Click a populated document/file or
+project reference (or press Enter) to open it in another split while keeping the
+database open; nothing opens for a project the viewer cannot open. On touch, tapping uses the
 app's normal forward navigation. Right-click a populated editable reference to
 choose a replacement; F2 also opens the picker, and Escape cancels. Empty
 references still open the picker on click. Read-only references can be opened but

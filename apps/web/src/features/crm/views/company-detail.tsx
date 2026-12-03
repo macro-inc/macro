@@ -14,6 +14,7 @@ import {
 import { CompanyDiscussionSection } from '../company-discussion-section';
 import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListSkeleton } from '../components/list-state';
+import { RecordLayout } from '../components/record-layout';
 import { RecordOverview } from '../components/record-overview';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmContact as CompanyContact } from '../core/contact';
@@ -29,6 +30,7 @@ import { CompanyHeader } from './company-header';
 import { CompanyListsSection } from './company-list-membership';
 import { CompanyPropertiesSection } from './company-properties-section';
 import { CompanySharingSection } from './company-sharing-section';
+import { CompanyRecentEmails } from './recent-emails';
 import {
   RecordCallsSection,
   RecordFilesSection,
@@ -40,8 +42,8 @@ import { useCompanyQuery } from './use-crm';
 /**
  * Root of the company detail view, laid out like a project: the host's top
  * tab row picks the section, Overview shows the company with its description and
- * discussion, and the other sections list its team, emails, files, tasks and
- * calls. Properties, sharing, and references open in the floating
+ * discussion, and the other sections list its team, emails, files, tasks,
+ * projects and calls. Properties, sharing, and references open in the floating
  * information panel.
  */
 type CompanyProps = {
@@ -50,6 +52,7 @@ type CompanyProps = {
   headerToggle?: boolean;
   onOpenContact?: (contact: CompanyContact) => void;
   onOpenPipeline?: (pipelineId: string) => void;
+  onShowEmails?: () => void;
   /** Shows the company `companyId` was merged into, under its own id. */
   onMerged?: (survivorId: string) => void;
 };
@@ -124,11 +127,7 @@ function CompanyContent(props: CompanyProps) {
   );
 
   return (
-    <SidePanel.Layout
-      headerToggle={props.headerToggle}
-      floating
-      defaultOpen={false}
-    >
+    <RecordLayout headerToggle={props.headerToggle}>
       <div class="flex size-full min-h-0 min-w-0 flex-col">
         <div class="min-h-0 min-w-0 flex-1">
           <Switch>
@@ -139,7 +138,14 @@ function CompanyContent(props: CompanyProps) {
                   record={{ type: 'company', id: props.companyId }}
                   onOpenPipeline={props.onOpenPipeline}
                 />
-                <CompanyDiscussionSection companyId={props.companyId} />
+                <CompanyRecentEmails
+                  company={company()}
+                  onViewAll={props.onShowEmails}
+                />
+                <CompanyDiscussionSection
+                  companyId={props.companyId}
+                  headerReady={!query.isPending}
+                />
               </RecordOverview>
             </Match>
             <Match when={section() === 'team'}>
@@ -161,6 +167,16 @@ function CompanyContent(props: CompanyProps) {
                   fallback={<CrmListSkeleton label="Loading tasks" />}
                 >
                   {(current) => <context.RecordTasks scope={current()} />}
+                </Show>
+              </Suspense>
+            </Match>
+            <Match when={section() === 'projects'}>
+              <Suspense fallback={<CrmListSkeleton label="Loading projects" />}>
+                <Show
+                  when={scope()}
+                  fallback={<CrmListSkeleton label="Loading projects" />}
+                >
+                  {(current) => <context.RecordProjects scope={current()} />}
                 </Show>
               </Suspense>
             </Match>
@@ -209,6 +225,6 @@ function CompanyContent(props: CompanyProps) {
       >
         <RecordReferencesSection scope={scope()} />
       </SidePanel.Section>
-    </SidePanel.Layout>
+    </RecordLayout>
   );
 }

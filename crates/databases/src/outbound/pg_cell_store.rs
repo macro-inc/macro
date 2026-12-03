@@ -82,6 +82,16 @@ pub enum PgCellStoreError {
     MissingImportFingerprint(TableId),
 }
 
+impl PgCellStoreError {
+    /// Whether Postgres aborted the batch to break a deadlock or a
+    /// serialization conflict, so running it again may succeed: found
+    /// anywhere in the error's cause chain, whichever adapter (properties,
+    /// repository, cells) wrapped it.
+    fn is_conflict(&self) -> bool {
+        pg_conflict_retry::caused_by_conflict(self)
+    }
+}
+
 /// The unique index on a table's view names.
 const VIEW_NAME_CONSTRAINT: &str = "database_views_table_name_key";
 /// The primary key of `database_views`.
@@ -191,16 +201,26 @@ where
         Ok(cells)
     }
 
-    #[tracing::instrument(err, skip(self, writes), fields(writes = writes.writes.len()))]
+    #[tracing::instrument(
+        err,
+        skip(self, writes),
+        fields(writes = writes.writes.len(), conflict_retries = tracing::field::Empty)
+    )]
     async fn apply_writes(&self, writes: &Writes) -> Result<WritesOutcome, Self::Error> {
-        // Returning before the commit drops the transaction, which rolls
-        // everything back.
-        let mut transaction = self.pool.begin().await?;
-
-        if !rows::lock_live_database(&mut transaction, writes.database_id).await? {
-            return Ok(missing_database(writes));
+        // A table delete cascades through the table's rows, views and sync,
+        // and can cross another delete's cascade; a deadlock Postgres
+        // resolves against it is tried again. Other batches run once.
+        let deletes_a_table = writes
+            .writes
+            .iter()
+            .any(|write| matches!(write, Write::DeleteTable { .. }));
+        if !deletes_a_table {
+            return self.apply_writes_once(writes).await;
         }
-        self.apply_in(transaction, writes).await
+        pg_conflict_retry::retry_conflicts(PgCellStoreError::is_conflict, || {
+            self.apply_writes_once(writes)
+        })
+        .await
     }
 }
 
@@ -221,6 +241,18 @@ where
         + Sync
         + 'static,
 {
+    /// One attempt at a batch, in its own transaction.
+    async fn apply_writes_once(&self, writes: &Writes) -> Result<WritesOutcome, PgCellStoreError> {
+        // Returning before the commit drops the transaction, which rolls
+        // everything back.
+        let mut transaction = self.pool.begin().await?;
+
+        if !rows::lock_live_database(&mut transaction, writes.database_id).await? {
+            return Ok(missing_database(writes));
+        }
+        self.apply_in(transaction, writes).await
+    }
+
     /// Commit a core storage batch; the app wrapper takes its entity lock first.
     async fn apply_in(
         &self,

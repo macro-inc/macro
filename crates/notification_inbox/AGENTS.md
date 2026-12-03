@@ -5,7 +5,8 @@
 The unified notifications inbox: the viewer's pending notifications grouped
 by the entity they are filed under and cut into rows (one per channel thread,
 channel top level, entity's comments, email thread, task, pull request, request,
-agent session, runtime or team-scoped vault access request). Built on the shared feed layer, `crates/attention_feed`.
+agent session, runtime, team-scoped vault access request, or change to the
+viewer's CRM email sharing). Built on the shared feed layer, `crates/attention_feed`.
 
 ## Start here
 

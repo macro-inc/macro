@@ -11,34 +11,38 @@ import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import BellIcon from '@icon/system/regular/bell.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
+import type { AgentSessionNotificationKind } from '@service-notification/generated/schemas/agentSessionNotificationKind';
 import type { ChannelNotificationKind } from '@service-notification/generated/schemas/channelNotificationKind';
 import { InlineCheckbox, SingleSelectCheck } from '@ui';
 import { createSignal, For, onCleanup, Show, untrack } from 'solid-js';
 import { openCustomNotificationSettings } from '../CustomNotificationSettingsDialog';
 import {
-  CHANNEL_NOTIFICATION_KINDS,
   type NotificationPreset,
   sameKinds,
 } from '../core/channel-notification-settings';
+import {
+  isAgentSessionKind,
+  isChannelKind,
+  kindsFor,
+  type NotificationSettingKind,
+  type NotificationSettingsSubject,
+} from '../core/notification-kinds';
 import {
   notificationKindLabel,
   presetLabel,
   presetSummary,
 } from './notification-settings-labels';
 
-export type NotificationSettingsMenuProps = {
+type SharedMenuProps = {
   preset: NotificationPreset;
-  /** The kinds the target notifies for now. */
-  enabled: ReadonlySet<ChannelNotificationKind>;
   /** Where an inheriting channel's settings come from: "Inherited from Engineering". */
   hint?: string;
   /** Where the settings Custom shows come from; a section's are its own, so it has none. */
   source?: string;
-  /** The channel or section, named in the custom settings dialog. */
+  /** The channel, section or session, named in the custom settings dialog. */
   targetName: string;
   disabled?: boolean;
   onPreset: (preset: Exclude<NotificationPreset, 'custom'>) => void;
-  onSetKinds: (kinds: ReadonlySet<ChannelNotificationKind>) => void;
   /**
    * Use section default, which drops the channel's own settings; present
    * when it has some and sits in a section. `description` says what it gives.
@@ -49,15 +53,52 @@ export type NotificationSettingsMenuProps = {
   onActionComplete?: () => void;
 };
 
+export type ChannelSettingsMenuProps = SharedMenuProps & {
+  subject?: 'channel';
+  /** The kinds the target notifies for now. */
+  enabled: ReadonlySet<ChannelNotificationKind>;
+  onSetKinds: (kinds: ReadonlySet<ChannelNotificationKind>) => void;
+};
+
+export type AgentSessionSettingsMenuProps = SharedMenuProps & {
+  subject: 'agent_session';
+  enabled: ReadonlySet<AgentSessionNotificationKind>;
+  onSetKinds: (kinds: ReadonlySet<AgentSessionNotificationKind>) => void;
+};
+
+/** A channel's or section's settings, or one agent session's, each with its own kinds. */
+export type NotificationSettingsMenuProps =
+  | ChannelSettingsMenuProps
+  | AgentSessionSettingsMenuProps;
+
+function subjectOf(
+  props: NotificationSettingsMenuProps
+): NotificationSettingsSubject {
+  return props.subject ?? 'channel';
+}
+
+/** Hand the menu's chosen kinds to the subject's own setter. */
+function kindSaver(
+  props: NotificationSettingsMenuProps
+): (kinds: ReadonlySet<NotificationSettingKind>) => void {
+  if (props.subject === 'agent_session') {
+    const save = props.onSetKinds;
+    return (kinds) => save(new Set([...kinds].filter(isAgentSessionKind)));
+  }
+  const save = props.onSetKinds;
+  return (kinds) => save(new Set([...kinds].filter(isChannelKind)));
+}
+
 const PRESETS = ['all', 'involving', 'custom', 'nothing'] as const;
 
 /** The current preset, shown after "Notification settings" on a phone row. */
 export function NotificationSettingsSummary(props: {
   preset: NotificationPreset;
+  subject?: NotificationSettingsSubject;
 }) {
   return (
     <span class="ml-auto truncate text-sm text-ink-muted">
-      {presetSummary(props.preset)}
+      {presetSummary(props.preset, props.subject)}
     </span>
   );
 }
@@ -82,10 +123,11 @@ export function NotificationSettingsMenu(props: NotificationSettingsMenuProps) {
     props.onActionComplete?.();
     if (preset === 'custom') {
       openCustomNotificationSettings({
+        subject: subjectOf(props),
         targetName: props.targetName,
         enabled: props.enabled,
         source: props.source,
-        onSave: props.onSetKinds,
+        onSave: kindSaver(props),
       });
     } else {
       props.onPreset(preset);
@@ -98,7 +140,7 @@ export function NotificationSettingsMenu(props: NotificationSettingsMenuProps) {
         text={
           <LabelWithDescription
             label={t('channelSections.notificationSettings')}
-            description={presetSummary(props.preset)}
+            description={presetSummary(props.preset, subjectOf(props))}
           />
         }
         icon={BellIcon}
@@ -148,7 +190,7 @@ export function NotificationSettingsMenu(props: NotificationSettingsMenuProps) {
                   onSelect={() => choose(preset)}
                 >
                   <span class="min-w-0 flex-1 truncate">
-                    {presetLabel(preset)}
+                    {presetLabel(preset, subjectOf(props))}
                   </span>
                   <SingleSelectCheck active={props.preset === preset} />
                 </ContextMenu.RadioItem>
@@ -161,7 +203,7 @@ export function NotificationSettingsMenu(props: NotificationSettingsMenuProps) {
   );
 }
 
-/** The six kinds as toggling rows, under where the settings come from. */
+/** The subject's kinds as toggling rows, under where the settings come from. */
 function CustomSettingsPage(
   props: NotificationSettingsMenuProps & { onBack: () => void }
 ) {
@@ -169,12 +211,16 @@ function CustomSettingsPage(
   // save is captured at mount: closing the sheet tears down the props' owners,
   // so the cleanup must not read them.
   const saveOnLeave = untrack(() => props.saveCustomOnLeave === true);
-  const save = untrack(() => props.onSetKinds);
-  const initial = untrack(() => new Set(props.enabled));
-  const [draft, setDraft] = createSignal<ChannelNotificationKind[]>(
-    CHANNEL_NOTIFICATION_KINDS.filter((kind) => initial.has(kind))
+  const save = untrack(() => kindSaver(props));
+  const kinds = untrack(() => kindsFor(subjectOf(props)));
+  const initial = untrack(
+    () => new Set<NotificationSettingKind>(props.enabled)
   );
-  const shown = () => (saveOnLeave ? new Set(draft()) : props.enabled);
+  const [draft, setDraft] = createSignal<NotificationSettingKind[]>(
+    kinds.filter((kind) => initial.has(kind))
+  );
+  const shown = (): ReadonlySet<NotificationSettingKind> =>
+    saveOnLeave ? new Set(draft()) : props.enabled;
 
   let saved = false;
   const saveDraft = () => {
@@ -188,14 +234,14 @@ function CustomSettingsPage(
     if (saveOnLeave && !saved) queueMicrotask(saveDraft);
   });
 
-  const toggle = (kind: ChannelNotificationKind) => {
-    const kinds = new Set(shown());
-    if (kinds.has(kind)) kinds.delete(kind);
-    else kinds.add(kind);
+  const toggle = (kind: NotificationSettingKind) => {
+    const next = new Set(shown());
+    if (next.has(kind)) next.delete(kind);
+    else next.add(kind);
     if (saveOnLeave) {
-      setDraft(CHANNEL_NOTIFICATION_KINDS.filter((each) => kinds.has(each)));
+      setDraft(kinds.filter((each) => next.has(each)));
     } else {
-      props.onSetKinds(kinds);
+      kindSaver(props)(next);
     }
   };
 
@@ -216,7 +262,7 @@ function CustomSettingsPage(
           <div class="px-4 py-2 text-sm text-ink-muted">{source()}</div>
         )}
       </Show>
-      <For each={CHANNEL_NOTIFICATION_KINDS}>
+      <For each={kinds}>
         {(kind) => (
           <MobileDrawer.Item
             type="button"
@@ -237,7 +283,7 @@ function CustomSettingsPage(
 
 /**
  * Phone drill-in pages inside a host drawer: Use section default and the
- * four choices, and the six kinds as checkboxes for Custom settings.
+ * four choices, and the subject's kinds as checkboxes for Custom settings.
  */
 export function NotificationSettingsPage(
   props: NotificationSettingsMenuProps & { onBack: () => void }
@@ -292,7 +338,9 @@ export function NotificationSettingsPage(
                     : finish(() => props.onPreset(preset))
                 }
               >
-                <span class="min-w-0 flex-1">{presetLabel(preset)}</span>
+                <span class="min-w-0 flex-1">
+                  {presetLabel(preset, subjectOf(props))}
+                </span>
                 <Show when={props.preset === preset}>
                   <CheckIcon class="ml-auto size-4 shrink-0" />
                 </Show>

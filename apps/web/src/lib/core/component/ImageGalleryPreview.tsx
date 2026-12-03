@@ -106,8 +106,7 @@ export const ImageGalleryPreview: Component<ImageGalleryPreviewProps> = (
     const url = getImageUrl(id);
     return copyImageToClipboard(
       () => platformFetch(url).then((r) => r.blob()),
-      url,
-      { silent: true }
+      url
     );
   };
 

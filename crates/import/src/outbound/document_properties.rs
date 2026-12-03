@@ -107,9 +107,10 @@ impl<P: PropertiesService> DocumentPropertiesApplicator<P> {
                 .add_entity_property_option(access, definition.id, option_id)
                 .await
             {
+                // The label is never logged: a tag can name a person.
                 tracing::warn!(
                     document_id,
-                    label,
+                    tag = index,
                     error = ?error,
                     "failed to attach imported document tag"
                 );
@@ -211,6 +212,7 @@ impl<P: PropertiesService> DocumentPropertiesApplicator<P> {
                 Ok(value) => Some(SetPropertyValue::Date {
                     value,
                     has_time: false,
+                    time_zone: None,
                 }),
                 Err(error) => {
                     tracing::warn!(
@@ -322,7 +324,6 @@ impl<P: PropertiesService> DocumentPropertiesApplicator<P> {
                 document_id,
                 property_definition_id = %definition.id,
                 property = %definition.display_name,
-                label,
                 "skipping imported value absent from system property options"
             );
             return None;
@@ -358,9 +359,9 @@ impl<P: PropertiesService> DocumentPropertiesApplicator<P> {
                     options.push(option);
                     Some(id)
                 } else {
+                    // The label is never logged: a tag can name a person.
                     tracing::warn!(
                         document_id,
-                        label,
                         error = ?error,
                         "failed to create imported property option"
                     );

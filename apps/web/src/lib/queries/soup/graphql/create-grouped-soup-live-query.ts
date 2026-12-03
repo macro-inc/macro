@@ -1,6 +1,8 @@
 import { createUrqlInfiniteQuery, createUrqlQuery } from '@app/lib/urql-solid';
+import { whileReading } from '@app/lib/urql-solid/paged-network-revalidation';
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import type { OperationResult } from '@urql/core';
 import {
   type Accessor,
@@ -30,13 +32,14 @@ import {
 import { registerGroupedSoupContinuation } from '../grouped/graphql-operation-registry';
 import { registerGraphqlSoupRevalidations } from './active-queries';
 import { createPredicateQuery } from './create-predicate-query';
-import { crmExternalWriteTypes } from './external-write-scope';
+import { soupExternalWriteTypes } from './external-write-scope';
 import {
   mergeGroupedSoupBins,
   projectLocalGroupedSoup,
 } from './grouped-local-projection';
 import { createGroupedPageEvidence } from './grouped-page-evidence';
 import { soupItemKey, soupReconciliationBaseline } from './reconciliation';
+import { serverSnapshot, shareServerRows } from './server-snapshot';
 
 /** Paging capabilities; rows for all loaded groups are owned by the parent source. */
 export type GroupedSoupPaging = {
@@ -51,9 +54,6 @@ type Options = {
   enabled: boolean;
   networkPaused?: boolean;
   keepPreviousData?: boolean;
-  onInitialResult(
-    result: OperationResult<GroupSoupQuery, GroupSoupQueryVariables>
-  ): void;
 };
 
 /** One owner for grouped server pages and their maintained local membership. */
@@ -79,7 +79,10 @@ export function createGroupedSoupLiveQuery(
   const scope = () => JSON.stringify([input(), generation()]);
   const initialEvidence = createGroupedPageEvidence(scope);
   let initialResultScope: string | undefined;
-  let refreshContinuations = (_data: GroupSoupQuery) => {};
+  let refreshContinuations = (
+    _data: GroupSoupQuery,
+    _trace?: TraceContext
+  ) => {};
   const query = createUrqlQuery<
     GroupSoupQuery,
     GroupSoupQueryVariables,
@@ -92,7 +95,7 @@ export function createGroupedSoupLiveQuery(
       query: GroupSoupDocument,
       client: getGraphqlSoupClient(),
       context: {
-        externalCacheWriteTypes: crmExternalWriteTypes(
+        externalCacheWriteTypes: soupExternalWriteTypes(
           queryInput?.initial?.filters
         ),
       },
@@ -115,11 +118,13 @@ export function createGroupedSoupLiveQuery(
             initialResultScope === resultScope &&
             normalizedCacheResultMetadata(result)?.source === 'live-network'
           )
-            refreshContinuations(result.data);
+            refreshContinuations(
+              result.data,
+              result.operation.context[TRACE_PARENT_CONTEXT_KEY]
+            );
           initialResultScope = resultScope;
         }
         initialEvidence.accept(result, 0, requestScope);
-        queryOptions.onInitialResult(result);
       },
       select: (data: GroupSoupQuery) => ({
         inputKey: JSON.stringify(queryInput),
@@ -170,7 +175,7 @@ export function createGroupedSoupLiveQuery(
         client: getGraphqlSoupClient(),
         initialPageParam: cursor,
         context: {
-          externalCacheWriteTypes: crmExternalWriteTypes(
+          externalCacheWriteTypes: soupExternalWriteTypes(
             initial.initial?.filters
           ),
         },
@@ -197,15 +202,19 @@ export function createGroupedSoupLiveQuery(
         select: ({ pages, pageParams }) => ({ pages: () => pages, pageParams }),
       }));
       onCleanup(
-        registerGraphqlSoupRevalidations(() =>
-          continued.isEnabled
-            ? [...new Set([cursor, ...(continued.data?.pageParams ?? [])])].map(
-                (cursor) => ({
+        registerGraphqlSoupRevalidations(
+          () =>
+            continued.isEnabled
+              ? [
+                  ...new Set([cursor, ...(continued.data?.pageParams ?? [])]),
+                ].map((cursor) => ({
                   document: GroupSoupDocument,
                   variables: { input: continuationInput(cursor) },
-                })
-              )
-            : []
+                }))
+              : [],
+          undefined,
+          undefined,
+          () => initial.initial?.filters
         )
       );
       createComputed(() => {
@@ -262,12 +271,15 @@ export function createGroupedSoupLiveQuery(
   async function replaceContinuation(
     key: string,
     previous: ReturnType<typeof createContinuation>,
-    refresh: Refresh
+    refresh: Refresh,
+    trace?: TraceContext
   ) {
     const replacement = refresh.continuation;
     const current = () =>
       refreshes().get(key) === refresh && continuations().get(key) === previous;
-    const span = Telemetry.span('graphql_cache.soup_grouped_refresh');
+    const startSpan = () =>
+      Telemetry.span('graphql_cache.soup_grouped_refresh');
+    const span = trace ? trace.run(startSpan) : startSpan();
     span.setAttr('grouping.refresh_outcome', 'cancelled');
     return span.run(async () => {
       try {
@@ -279,12 +291,14 @@ export function createGroupedSoupLiveQuery(
         if (!current()) return;
         const pageCount = Math.max(1, previous.query.data?.pages().length ?? 0);
         span.setAttr('grouping.page_count', pageCount);
-        await replacement.activate();
+        await span.run(() => replacement.activate());
         if (!current()) return;
         if (replacement.query.error) throw replacement.query.error;
         for (let page = 1; page < pageCount; page += 1) {
           if (!replacement.query.hasNextPage) break;
-          await replacement.query.fetchNextPage({ throwOnError: true });
+          await span.run(() =>
+            replacement.query.fetchNextPage({ throwOnError: true })
+          );
           if (!current()) return;
         }
         if (!replacement.query.data || !replacement.query.isEnabled) return;
@@ -313,7 +327,7 @@ export function createGroupedSoupLiveQuery(
       }
     });
   }
-  refreshContinuations = (data) => {
+  refreshContinuations = (data, trace) => {
     const initial = input();
     if (!initial || !options().enabled || options().networkPaused) return;
     setRefreshErrors(new Map());
@@ -336,7 +350,7 @@ export function createGroupedSoupLiveQuery(
         done: Promise.resolve(),
       };
       setRefreshes((previous) => new Map(previous).set(key, refresh));
-      refresh.done = replaceContinuation(key, previous, refresh);
+      refresh.done = replaceContinuation(key, previous, refresh, trace);
       fireAndForget(refresh.done, 'soup-grouped-refresh');
     }
   };
@@ -360,15 +374,20 @@ export function createGroupedSoupLiveQuery(
   );
   onCleanup(resetContinuations);
 
-  const serverPages = createMemo(() => {
+  // Immutable snapshots, which keep each unchanged row's object across
+  // results, so the projection maps only the rows that changed.
+  const serverPages = createMemo((previous: GroupSoupQuery[] | undefined) => {
     const initial = currentInitial();
     if (!initial) return [];
-    return [
+    const pages = [
       initial,
       ...[...continuations().values()].flatMap(
         (continuation) => continuation.query.data?.pages() ?? []
       ),
-    ].filter((page) => page.user.id === initial.user.id);
+    ]
+      .filter((page) => page.user.id === initial.user.id)
+      .map(serverSnapshot);
+    return shareServerRows(pages, previous);
   });
   const baseline = createMemo(() => {
     const initial = initialEvidence.data();
@@ -498,24 +517,35 @@ export function createGroupedSoupLiveQuery(
   return {
     query,
     paging,
-    refresh: async () => {
+    refresh: async (trace?: TraceContext) => {
       const requestScope = continuationScope();
-      await query.refetch({
-        requestPolicy: 'network-only',
-        throwOnError: true,
-      });
-      while (continuationScope() === requestScope && refreshes().size) {
-        await Promise.all(
-          [...refreshes().values()].map((refresh) => refresh.done)
-        );
+      const reread = trace && whileReading(trace);
+      try {
+        await query.refetch({
+          requestPolicy: 'network-only',
+          throwOnError: true,
+          ...(reread
+            ? { context: { [TRACE_PARENT_CONTEXT_KEY]: reread.context } }
+            : {}),
+        });
+        while (continuationScope() === requestScope && refreshes().size) {
+          await Promise.all(
+            [...refreshes().values()].map((refresh) => refresh.done)
+          );
+        }
+        if (continuationScope() !== requestScope) return;
+        const error = refreshErrors().values().next().value;
+        if (error) throw error;
+      } finally {
+        reread?.end();
       }
-      if (continuationScope() !== requestScope) return;
-      const error = refreshErrors().values().next().value;
-      if (error) throw error;
     },
-    data: createMemo((): GroupSoupQuery | undefined => {
+    data: createMemo((previous: GroupSoupQuery | undefined) => {
       const initial = currentInitial();
-      if (!initial) return query.data?.data;
+      if (!initial) {
+        const data = query.data && serverSnapshot(query.data.data);
+        return data && shareServerRows(data, previous);
+      }
       return {
         ...initial,
         user: {

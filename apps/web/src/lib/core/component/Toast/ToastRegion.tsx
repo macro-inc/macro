@@ -57,8 +57,10 @@ export function ToastRegion() {
       {/*
         Desktop stack, bottom-right. Persistent prompts get their own region
         capped at one visible card. Ordinary notices form an expandable three-card stack. Background imports, upload progress, then background work, sit nearest the corner.
+        Tablets get this stack too; it stays above their floating bottom
+        chrome (a thread's reply and navigation bar), as the phone stack does.
       */}
-      <div class="fixed bottom-5 right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4">
+      <div class="fixed bottom-5 touch:bottom-[max(1.25rem,calc(var(--mobile-content-inset-bottom,0px)+12px))] right-5 m-0 w-[380px] max-w-[calc(100vw-32px)] list-none outline-none pointer-events-none z-toast-region flex flex-col items-stretch gap-4">
         <Toast.Region
           class="macro-toast-region"
           regionId="reminder-region"

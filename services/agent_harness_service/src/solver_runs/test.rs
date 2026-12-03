@@ -336,14 +336,14 @@ async fn an_ended_run_frees_the_agent_for_the_next_one(pool: PgPool) -> anyhow::
     let run = started(&runs, &who).await;
 
     // Another agent can't end it.
-    runs.end(run, &agent(OTHER_AGENT)).await?;
+    runs.end(run, &agent(OTHER_AGENT), None).await?;
     assert_eq!(
         runs.start(&who).await?,
         RunStart::BudgetExceeded(BudgetLimit::Concurrent)
     );
 
-    runs.end(run, &who).await?;
-    runs.end(run, &who).await?;
+    runs.end(run, &who, None).await?;
+    runs.end(run, &who, None).await?;
     // Ended, not expired and not used up: said as it is.
     assert_eq!(
         runs.take_model_call(run, &who).await?,

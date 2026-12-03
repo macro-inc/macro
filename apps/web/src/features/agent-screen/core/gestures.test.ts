@@ -414,10 +414,39 @@ describe('touch while watching', () => {
         },
       },
     ];
-    const zoomedIn = run([...tap(0), ...tap(150)], WATCHING).context;
+    const doubleTap = run([...tap(0), ...tap(150)], WATCHING);
+    // The first tap offers to take over; the viewer waits to see it isn't a double tap.
+    expect(doubleTap.effects.map((effect) => effect.type)).toEqual([
+      'watcherTap',
+      'viewport',
+    ]);
+    const zoomedIn = doubleTap.context;
     expect(zoomedIn.viewport.zoom).toBe(2.5);
     const back = run([...tap(0), ...tap(150)], zoomedIn).context;
     expect(back.viewport).toEqual(FIT_VIEWPORT);
+  });
+});
+
+describe('a tap in view mode', () => {
+  const tap: GestureEvent[] = [
+    {
+      type: 'down',
+      pointer: { id: 1, kind: 'touch', x: 480, y: 270, buttons: 1, time: 0 },
+    },
+    {
+      type: 'up',
+      pointer: { id: 1, kind: 'touch', x: 480, y: 270, buttons: 0, time: 40 },
+    },
+  ];
+
+  it('offers a watcher to take over', () => {
+    expect(run(tap, WATCHING).effects).toEqual([
+      { type: 'watcherTap', pointer: 'touch' },
+    ]);
+  });
+
+  it('is nothing for a driver who picked view mode', () => {
+    expect(run(tap, { ...DRIVING, touchMode: 'view' }).effects).toEqual([]);
   });
 });
 
@@ -473,7 +502,7 @@ describe('mouse', () => {
     ]);
   });
 
-  it('sends nothing while watching', () => {
+  it('sends nothing while watching; a click there offers to take over', () => {
     const { effects } = run(
       [
         {
@@ -491,7 +520,61 @@ describe('mouse', () => {
       ],
       WATCHING
     );
-    expect(effects).toEqual([]);
+    expect(effects).toEqual([{ type: 'watcherTap', pointer: 'mouse' }]);
+  });
+
+  it('a watcher dragging the zoomed view, or right-clicking, is not asking to take over', () => {
+    const { effects } = run(
+      [
+        {
+          type: 'down',
+          pointer: { id: 1, kind: 'mouse', x: 10, y: 10, buttons: 1, time: 0 },
+        },
+        {
+          type: 'move',
+          pointer: { id: 1, kind: 'mouse', x: 60, y: 10, buttons: 1, time: 10 },
+        },
+        {
+          type: 'up',
+          pointer: { id: 1, kind: 'mouse', x: 60, y: 10, buttons: 0, time: 20 },
+        },
+        {
+          type: 'down',
+          pointer: { id: 2, kind: 'mouse', x: 10, y: 10, buttons: 2, time: 30 },
+        },
+        {
+          type: 'up',
+          pointer: { id: 2, kind: 'mouse', x: 10, y: 10, buttons: 0, time: 40 },
+        },
+      ],
+      { ...WATCHING, viewport: { zoom: 2, panX: 0, panY: 0 } }
+    );
+    expect(effects.map((effect) => effect.type)).toEqual(['viewport']);
+  });
+
+  it('a watcher who drags the view away and back before letting go has panned, not clicked', () => {
+    const { effects } = run(
+      [
+        {
+          type: 'down',
+          pointer: { id: 1, kind: 'mouse', x: 10, y: 10, buttons: 1, time: 0 },
+        },
+        {
+          type: 'move',
+          pointer: { id: 1, kind: 'mouse', x: 60, y: 10, buttons: 1, time: 10 },
+        },
+        {
+          type: 'move',
+          pointer: { id: 1, kind: 'mouse', x: 12, y: 10, buttons: 1, time: 20 },
+        },
+        {
+          type: 'up',
+          pointer: { id: 1, kind: 'mouse', x: 12, y: 10, buttons: 0, time: 30 },
+        },
+      ],
+      { ...WATCHING, viewport: { zoom: 2, panX: 0, panY: 0 } }
+    );
+    expect(effects.some((effect) => effect.type === 'watcherTap')).toBe(false);
   });
 });
 

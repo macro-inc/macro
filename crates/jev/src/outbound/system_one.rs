@@ -112,6 +112,13 @@ impl SystemOneJev {
         if api_key.is_empty() {
             return Err(SystemOneConfigError::EmptyApiKey);
         }
+        // Fail at startup on a base URL a request could never reach, such as
+        // an override written without its scheme.
+        let reachable = reqwest::Url::parse(&endpoint)
+            .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some());
+        if !reachable {
+            return Err(SystemOneConfigError::InvalidBaseUrl(endpoint));
+        }
         Ok(Self {
             client: Client::builder().timeout(REQUEST_TIMEOUT).build()?,
             endpoint,
@@ -184,6 +191,9 @@ pub enum SystemOneConfigError {
     /// The Cloudflare account id is blank.
     #[error("CLOUDFLARE_ACCOUNT_ID must not be empty")]
     EmptyAccountId,
+    /// The API base is not an absolute http(s) URL with a host.
+    #[error("the System One endpoint {0} is not an absolute http(s) URL")]
+    InvalidBaseUrl(String),
     /// The HTTP client could not be constructed.
     #[error(transparent)]
     HttpClient(#[from] reqwest::Error),

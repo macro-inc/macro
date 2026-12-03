@@ -64,7 +64,11 @@ export function CopyFeedback(props: {
   children: JSX.Element;
 }) {
   return (
-    <span class="relative inline-flex shrink-0" aria-hidden="true">
+    <span
+      class="relative inline-flex shrink-0"
+      aria-hidden="true"
+      data-copy-feedback-root
+    >
       <span
         class={cn(
           'inline-flex transition-[opacity,filter] duration-150 motion-reduce:transition-none',

@@ -18,12 +18,15 @@ export function RoutineSuggestionsDialog(props: {
   /** AI's suggestions are still arriving. */
   generating: boolean;
   onSeeAll(): void;
+  /** Where focus goes once it closes: the dialog has no trigger to return to. */
+  onCloseAutoFocus(event: Event): void;
   children: JSX.Element;
 }) {
   return (
     <Dialog
       open={props.open}
       onOpenChange={props.onOpenChange}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       class="w-[860px]"
       animate
     >

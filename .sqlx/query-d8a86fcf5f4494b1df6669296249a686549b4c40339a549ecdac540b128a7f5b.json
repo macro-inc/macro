@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT agent.user_id, agent.team_id, agent.created_by,\n                   agent.persona_seed AS \"persona_seed: sqlx::types::Json<PersonaSeed>\",\n                   agent.created_at, agent.first_online_at, agent.browser_proxy_country,\n                   activity.line AS \"activity_line?\",\n                   activity.kind AS \"activity_kind?: ActivityKind\",\n                   activity.updated_at AS \"activity_at?\"\n            FROM team_agents agent\n            LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id\n            WHERE agent.user_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "created_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "persona_seed: sqlx::types::Json<PersonaSeed>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "first_online_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "browser_proxy_country",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "activity_line?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "activity_kind?: ActivityKind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "activity_at?",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d8a86fcf5f4494b1df6669296249a686549b4c40339a549ecdac540b128a7f5b"
+}

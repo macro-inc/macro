@@ -31,6 +31,7 @@ import {
   policyActor,
   policyTime,
 } from '../components/email-policy-rules';
+import { RemovalConfirmDialog } from '../components/mailbox-removal';
 import { useCrmContext } from '../context/crm-context';
 import type { EmailPolicySource } from '../context/email-policy';
 import type {
@@ -38,11 +39,13 @@ import type {
   MailboxDomainConflict,
 } from '../core/email-privacy';
 import { createEmailPolicySettings } from '../primitives/email-policy-settings';
+import { createRemovalPrompt } from '../primitives/mailbox-removal';
 import {
   EmailPolicyNotices,
   type EmailPolicyPage,
   EmailPolicyPages,
 } from './email-policy-pages';
+import { removalNotices } from './shared/mailbox-removal';
 
 type PrivacySource = ReturnType<
   ReturnType<typeof useCrmContext>['createEmailPrivacy']
@@ -367,6 +370,11 @@ function ConnectEmailButton(props: { onConnectEmail?: () => void }) {
 
 function LegacyEmailPrivacySettings(props: {
   onOptIn?: () => void;
+  /** Sharing stopped; `returnFocus` is where focus goes after what follows. */
+  onStopped?: (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => void;
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
   onOpenCompany?: () => void;
@@ -377,6 +385,7 @@ function LegacyEmailPrivacySettings(props: {
   const source = props.source;
   const settings = () =>
     source.query.isSuccess ? source.query.data : undefined;
+  let consentButton: HTMLButtonElement | undefined;
   return (
     <Show
       when={settings()}
@@ -421,6 +430,7 @@ function LegacyEmailPrivacySettings(props: {
                 <ConnectEmailButton onConnectEmail={props.onConnectEmail} />
               </Show>
               <Button
+                ref={consentButton}
                 variant={settings()?.enabled ? 'secondary' : 'primary'}
                 size="sm"
                 disabled={
@@ -430,13 +440,19 @@ function LegacyEmailPrivacySettings(props: {
                 }
                 onClick={() => {
                   if (!settings()?.enabled && props.policyUnavailable) return;
+                  const linkId = settings()?.mailboxLinkId;
                   source.update.mutate(
                     {
                       action: 'set_consent',
                       enabled: !settings()?.enabled,
-                      link_id: settings()?.mailboxLinkId,
+                      link_id: linkId,
                     },
-                    { onSuccess: (data) => data.enabled && props.onOptIn?.() }
+                    {
+                      onSuccess: (data) =>
+                        data.enabled
+                          ? props.onOptIn?.()
+                          : props.onStopped?.(linkId, () => consentButton),
+                    }
                   );
                 }}
               >
@@ -463,6 +479,11 @@ function LegacyEmailPrivacySettings(props: {
 
 type PrivacySettingsProps = {
   onOptIn?: () => void;
+  /** Sharing stopped from this mailbox; `returnFocus` is where focus goes after what follows. */
+  onStopped?: (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => void;
   /** Called before the add-inbox flow opens, so a host dialog can step aside. */
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
@@ -480,6 +501,7 @@ function SelectiveEmailPrivacy(
   const exclusions = useFeatureFlag(enableCrmThreadExclusions);
   const flag = useFeatureFlag(enableCrmSelectiveEmailContribution);
   const [page, setPage] = createSignal<EmailPolicyPage>('overview');
+  let stoppedBack: HTMLButtonElement | undefined;
   const settings = createEmailPolicySettings(
     props.policySource,
     () => !!flag().enabled,
@@ -504,11 +526,18 @@ function SelectiveEmailPrivacy(
       fireAndForget(settings.loadHistory(), 'crm');
   };
   onMount(() => fireAndForget(settings.loadHistory(), 'crm'));
-  const stop = () =>
+  const stop = () => {
+    const linkId = policy()?.link_id;
     props.source.update.mutate(
       { action: 'set_consent', enabled: false },
-      { onSuccess: () => setPage('stopped') }
+      {
+        onSuccess: () => {
+          setPage('stopped');
+          props.onStopped?.(linkId, () => stoppedBack);
+        },
+      }
     );
+  };
   const attribution = () =>
     settings.state.history.find(
       (event) =>
@@ -696,6 +725,9 @@ function SelectiveEmailPrivacy(
           page={page()}
           go={go}
           stop={stop}
+          stoppedBack={(element) => {
+            stoppedBack = element;
+          }}
         />
       }
     >
@@ -715,59 +747,96 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
   const legacy = () => (
     <LegacyEmailPrivacySettings
       {...props}
+      onStopped={offerRemoval}
       source={source}
       policyUnavailable={policySource.query.isError && !policy()}
     />
   );
   const renderOverview = (content: JSX.Element) =>
     props.renderOverview ? props.renderOverview(content) : content;
+  const removal = context.createMailboxRemoval();
+  const prompt = createRemovalPrompt(
+    removal,
+    removalNotices(context.feedback, 'own')
+  );
+  let removalOpener: (() => HTMLElement | undefined) | undefined;
+  const offerRemoval = (
+    linkId: string | null | undefined,
+    returnFocus: () => HTMLElement | undefined
+  ) => {
+    if (!linkId) return;
+    removalOpener = returnFocus;
+    fireAndForget(prompt.offer(linkId), 'crm');
+  };
   return (
-    <Switch>
-      <Match
-        when={
-          flag().loading ||
-          (policySource.query.isPending && !policySource.query.isError)
+    <>
+      <RemovalConfirmDialog
+        audience="own"
+        open={
+          prompt.state.phase === 'confirm' || prompt.state.phase === 'removing'
         }
-      >
-        {renderOverview(
-          <p role="status" class="text-sm text-ink-muted">
-            {t('crm.privacyLoading')}
-          </p>
-        )}
-      </Match>
-      <Match when={policySource.query.isError && !policy()}>
-        {renderOverview(
-          <>
-            <p role="alert" class="text-sm text-failure">
-              {t('crm.privacyLoadFailed')}
+        pending={prompt.state.phase === 'removing'}
+        mailbox={prompt.state.preview?.mailbox.email ?? ''}
+        companies={prompt.state.preview?.companies ?? 0}
+        contacts={prompt.state.preview?.contacts ?? 0}
+        archivedCompanies={prompt.state.preview?.archivedCompanies ?? 0}
+        sharing={false}
+        changed={prompt.state.changed}
+        unconfirmed={prompt.state.unconfirmed}
+        onConfirm={() => fireAndForget(prompt.confirm(), 'crm')}
+        onDismiss={prompt.dismiss}
+        returnFocus={() => removalOpener?.()}
+      />
+      <Switch>
+        <Match
+          when={
+            flag().loading ||
+            (policySource.query.isPending && !policySource.query.isError)
+          }
+        >
+          {renderOverview(
+            <p role="status" class="text-sm text-ink-muted">
+              {t('crm.privacyLoading')}
             </p>
-            <Button
-              variant="ghost"
-              onClick={() => fireAndForget(policySource.query.refetch(), 'crm')}
-            >
-              {t('crm.privacyRetry')}
-            </Button>
-            {legacy()}
-          </>
-        )}
-      </Match>
-      <Match when={!flag().enabled && policy()?.mode !== 'selected'}>
-        {renderOverview(legacy())}
-      </Match>
-      <Match when={policySource.scope()}>
-        {(scope) => (
-          <Show when={scope()} keyed>
-            {(_scope) => (
-              <SelectiveEmailPrivacy
-                {...props}
-                source={source}
-                policySource={policySource}
-              />
-            )}
-          </Show>
-        )}
-      </Match>
-    </Switch>
+          )}
+        </Match>
+        <Match when={policySource.query.isError && !policy()}>
+          {renderOverview(
+            <>
+              <p role="alert" class="text-sm text-failure">
+                {t('crm.privacyLoadFailed')}
+              </p>
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  fireAndForget(policySource.query.refetch(), 'crm')
+                }
+              >
+                {t('crm.privacyRetry')}
+              </Button>
+              {legacy()}
+            </>
+          )}
+        </Match>
+        <Match when={!flag().enabled && policy()?.mode !== 'selected'}>
+          {renderOverview(legacy())}
+        </Match>
+        <Match when={policySource.scope()}>
+          {(scope) => (
+            <Show when={scope()} keyed>
+              {(_scope) => (
+                <SelectiveEmailPrivacy
+                  {...props}
+                  onStopped={offerRemoval}
+                  source={source}
+                  policySource={policySource}
+                />
+              )}
+            </Show>
+          )}
+        </Match>
+      </Switch>
+    </>
   );
 }
 

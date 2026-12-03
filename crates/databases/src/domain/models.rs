@@ -304,6 +304,34 @@ pub struct RowRef {
     pub position: Position,
 }
 
+/// How many rows an entity lists as referencing it; a project named by more
+/// lists the first ones the viewer can read.
+pub const MAX_REFERENCING_ROWS: usize = 200;
+
+/// How many referencing rows are read for each entity before access is
+/// checked, so rows of databases the viewer cannot read rarely crowd out
+/// the [`MAX_REFERENCING_ROWS`] it can.
+pub const MAX_REFERENCING_CANDIDATES: u16 = 2_000;
+
+/// A row of a live database whose cell, in a column of its table, references
+/// an entity (a project, say): what the entity lists as Referenced by.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReferencingRow {
+    /// The referenced entity's id, as the cell holds it.
+    pub referenced_id: String,
+    /// The row.
+    pub row_id: RowId,
+    /// The row's table.
+    pub table_id: TableId,
+    /// The table's database.
+    pub database_id: DatabaseId,
+    /// The database's name.
+    pub database_name: String,
+    /// The row's title when its first column holds text; `None` when that
+    /// cell is empty or holds another kind of value.
+    pub title: Option<String>,
+}
+
 /// What a new database starts with: one table whose only column, a text
 /// column that infers its type from its first value, holds each row's title.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1183,6 +1211,25 @@ pub enum DatabaseError {
     /// Persistence failure.
     #[error("repository error: {0}")]
     Repo(rootcause::Report),
+}
+
+impl DatabaseError {
+    /// What kind of failure this is, for telemetry: unlike its message, it
+    /// never quotes a cell's value, such as a refused URL or label.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            DatabaseError::RowInUse => "row_in_use",
+            DatabaseError::OptionInUse => "option_in_use",
+            DatabaseError::NotFound => "not_found",
+            DatabaseError::Unauthorized => "unauthorized",
+            DatabaseError::InvalidAppearance(_) => "invalid_appearance",
+            DatabaseError::InvalidSchemaOperation(_) => "invalid_schema_operation",
+            DatabaseError::InvalidSharing(_) => "invalid_sharing",
+            DatabaseError::VersionConflict => "version_conflict",
+            DatabaseError::InvalidOp(_) => "invalid_op",
+            DatabaseError::Repo(_) => "repo",
+        }
+    }
 }
 
 impl From<SchemaError> for DatabaseError {

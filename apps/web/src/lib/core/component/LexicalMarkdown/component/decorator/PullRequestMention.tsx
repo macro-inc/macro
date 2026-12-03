@@ -286,7 +286,7 @@ async function copyPullRequestUrl(url: string): Promise<boolean> {
     toast.failure(t('entityActions.toastGithubLinkCopyFailed'));
     return false;
   }
-  toast.success(t('entityActions.toastGithubLinkCopied'));
+  // The card's CopyButton confirms success in place.
   return true;
 }
 

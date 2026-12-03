@@ -62,9 +62,37 @@
       "inputs": ["find messages sent by Avery", "search channels from Avery"]
     },
     {
-      "id": "unsupported-sender",
-      "expect": { "intent": "search", "search_type": "Documents", "query": "from Morgan" },
+      "id": "document-author",
+      "expect": { "intent": "search", "search_type": "Documents", "author": ["morgan@example.com"], "query": "" },
       "inputs": ["find documents from Morgan"]
+    },
+    {
+      "id": "document-author-described",
+      "expect": { "intent": "search", "search_type": "Documents", "author": ["morgan@example.com"], "query": "retry policy" },
+      "inputs": [
+        "find me the retry policy doc Morgan shared with me last month",
+        "look for Morgan's retry policy document from last Tuesday"
+      ]
+    },
+    {
+      "id": "tasks-assigned-to-me",
+      "expect": { "intent": "search", "search_type": "Tasks", "assignees": ["me"], "query": "" },
+      "inputs": ["show tasks assigned to me", "find the tasks that are assigned to me"]
+    },
+    {
+      "id": "first-person-people",
+      "expect": { "intent": "search", "search_type": "Documents", "author": ["me"], "query": "onboarding survey" },
+      "inputs": ["find my notes on the onboarding survey"]
+    },
+    {
+      "id": "tasks-i-created",
+      "expect": { "intent": "search", "search_type": "Tasks", "created_by": ["me"], "query": "android" },
+      "inputs": ["show the tasks I created about android"]
+    },
+    {
+      "id": "keyword-run",
+      "expect": { "intent": "search" },
+      "inputs": ["quarterly budget forecast spreadsheet", "android onboarding flow redesign feedback"]
     }
   ]
 }

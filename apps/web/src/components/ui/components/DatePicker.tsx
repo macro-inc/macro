@@ -1,3 +1,4 @@
+import { formatLocale, t } from '@app/lib/i18n';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import { Popover } from '@kobalte/core/popover';
 import { mergeRefs } from '@solid-primitives/refs';
@@ -59,14 +60,19 @@ export function DatePicker(props: DatePickerProps) {
   let content: HTMLDivElement | undefined;
   const valueId = createUniqueId();
   const selected = createMemo(() => parseDateValue(local.value));
-  const format = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  const format = createMemo(
+    () =>
+      new Intl.DateTimeFormat(formatLocale(), {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+  );
   const displayValue = () => {
     const date = selected();
-    return date ? format.format(date) : (local.placeholder ?? 'Select date');
+    return date
+      ? format().format(date)
+      : (local.placeholder ?? t('common.selectDate'));
   };
   const disabledDate = (date: Date) => {
     const value = formatDateValue(date);
@@ -106,7 +112,7 @@ export function DatePicker(props: DatePickerProps) {
         disabled={local.disabled}
         data-date-picker
         form={local.form}
-        aria-label={local['aria-label'] ?? 'Choose date'}
+        aria-label={local['aria-label'] ?? t('common.chooseDate')}
         aria-describedby={[local['aria-describedby'], valueId]
           .filter(Boolean)
           .join(' ')}
@@ -180,7 +186,7 @@ export function DatePicker(props: DatePickerProps) {
           }}
         >
           <Popover.Title class="sr-only">
-            {local['aria-label'] ?? 'Choose date'}
+            {local['aria-label'] ?? t('common.chooseDate')}
           </Popover.Title>
           <Calendar
             class="touch:[&_[data-corvu-calendar-celltrigger]]:size-9 touch:[&_[data-corvu-calendar-nav]]:size-9"
@@ -199,7 +205,7 @@ export function DatePicker(props: DatePickerProps) {
               disabled={disabledDate(new Date())}
               onClick={() => choose(formatDateValue(new Date()))}
             >
-              Today
+              {t('common.today')}
             </Button>
             <Show when={!local.required}>
               <Button
@@ -208,7 +214,7 @@ export function DatePicker(props: DatePickerProps) {
                 disabled={!selected()}
                 onClick={() => choose('')}
               >
-                Clear
+                {t('common.clear')}
               </Button>
             </Show>
           </div>

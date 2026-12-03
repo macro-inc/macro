@@ -82,7 +82,7 @@ impl From<ColumnKind> for CastKind {
 }
 
 /// The types a column is offered to change to, in menu order.
-pub const TARGETS: [ColumnKind; 12] = [
+pub const TARGETS: [ColumnKind; 13] = [
     ColumnKind::Text,
     ColumnKind::Number,
     ColumnKind::Percentage,
@@ -102,6 +102,10 @@ pub const TARGETS: [ColumnKind; 12] = [
     },
     ColumnKind::Entity {
         target: EntityKind::Task,
+        multi: false,
+    },
+    ColumnKind::Entity {
+        target: EntityKind::Initiative,
         multi: false,
     },
 ];

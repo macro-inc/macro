@@ -1,5 +1,10 @@
-import { clause, compileClause, confine } from '@app/features/soup/filters';
-import type { SoupAstItemsQueryArgs } from '@queries/soup/items';
+import {
+  clause,
+  compileGraphqlClause,
+  confine,
+  graphqlFiltersFromFacetTrees,
+} from '@app/features/soup/filters';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 
 const CHANNEL_THREADS_PAGE_SIZE = 20;
 
@@ -8,10 +13,11 @@ const CHANNEL_THREADS_PAGE_SIZE = 20;
  * they sent that nobody has answered. With a channel id, only that
  * conversation's threads; without one, across every conversation.
  */
-export function channelThreadsQueryArgs(
+export function channelThreadsSoupInput(
   userId: string,
-  channelId: string | undefined
-): SoupAstItemsQueryArgs {
+  channelId: string | undefined,
+  limit = CHANNEL_THREADS_PAGE_SIZE
+): SoupInitialInput {
   const involved = clause.and(
     clause.eq('channelThreadParticipantId', userId),
     clause.not(
@@ -22,16 +28,20 @@ export function channelThreadsQueryArgs(
     )
   );
   return {
-    params: {
-      limit: CHANNEL_THREADS_PAGE_SIZE,
-      sort_method: 'updated_at',
-    },
-    body: compileClause(
-      confine({
-        cthf: channelId
-          ? clause.and(clause.eq('channelThreadChannelId', channelId), involved)
-          : involved,
-      })
+    limit,
+    expand: true,
+    sortMethod: 'UPDATED_AT',
+    filters: graphqlFiltersFromFacetTrees(
+      compileGraphqlClause(
+        confine({
+          cthf: channelId
+            ? clause.and(
+                clause.eq('channelThreadChannelId', channelId),
+                involved
+              )
+            : involved,
+        })
+      )
     ),
   };
 }

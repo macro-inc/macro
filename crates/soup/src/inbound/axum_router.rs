@@ -83,6 +83,9 @@ pub struct GroupedSoupCursorParams {
 #[cfg(test)]
 mod tests;
 
+/// Largest page a client may ask for.
+const MAX_PAGE_LIMIT: u16 = 500;
+
 /// Query parameters shared by soup endpoints.
 #[derive(Debug, Default, serde::Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
@@ -183,6 +186,7 @@ impl SoupApiSort {
                 DynamicSort::Property {
                     property_definition_id: property.ok_or(SoupHandlerErr::Expand)?,
                     direction,
+                    whole_days_in: None,
                 },
                 filters,
             )),
@@ -234,6 +238,7 @@ impl GroupedSoupSort {
             return Ok(DynamicSort::Property {
                 property_definition_id: property.ok_or(SoupHandlerErr::Expand)?,
                 direction: direction.map(Into::into).unwrap_or_default(),
+                whole_days_in: None,
             });
         }
         if property.is_some() {
@@ -710,7 +715,7 @@ where
                         Some(true) | None => SoupType::Expanded,
                         Some(false) => SoupType::UnExpanded,
                     },
-                    limit: params.limit.unwrap_or(20),
+                    limit: params.limit.unwrap_or(20).clamp(1, MAX_PAGE_LIMIT),
                     cursor,
                     sort_direction,
                     user: macro_user_id,
@@ -1589,6 +1594,8 @@ impl ApiEntityFilterAst {
             properties_filter,
             initiative_filter,
             database_row_filter: None,
+            database_filter: None,
+            form_filter: None,
         })
     }
 }

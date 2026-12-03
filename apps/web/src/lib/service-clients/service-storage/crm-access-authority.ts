@@ -82,7 +82,10 @@ function memoryAuthority(
 
 /** Detect rare access transitions; ordinary requests and cache reads never await this. */
 export function createCrmAccessAuthority(options: Options) {
-  const [state, setState] = createSignal<CrmAccessState>('pending');
+  const [state, setAccessState] = createSignal<CrmAccessState>('pending');
+  // The account whose access was last proven allowed. A re-check that is
+  // pending or fails keeps it; only a proven denial or another account ends it.
+  const [provenAccount, setProvenAccount] = createSignal<string>();
   let account: string | undefined;
   let loginEpoch = 0;
   let session = Symbol();
@@ -114,6 +117,12 @@ export function createCrmAccessAuthority(options: Options) {
   // committed against it makes a generation of it valid here again.
   let pausedFrom: CacheAuthority | undefined;
   const retiredWhilePaused = new Set<string>();
+
+  function setState(next: CrmAccessState) {
+    setAccessState(next);
+    if (next === 'allowed') setProvenAccount(account);
+    else if (next === 'denied') setProvenAccount(undefined);
+  }
 
   function observe(next: CacheAuthority, retryRetirement = false) {
     if (retiredWhilePaused.has(next.generation)) return;
@@ -336,6 +345,8 @@ export function createCrmAccessAuthority(options: Options) {
   return {
     state,
     allowed: () => state() === 'allowed',
+    /** Allowed once proven for this account, through later re-checks, until a proven denial. */
+    provenAllowed: () => provenAccount() !== undefined,
     account: () => account,
     snapshot: () => observed ?? owner.snapshot(),
     initialize() {
@@ -382,6 +393,7 @@ export function createCrmAccessAuthority(options: Options) {
         observed = undefined;
       }
       account = next;
+      if (!sameAccount) setProvenAccount(undefined);
       if (earlyAccess) setState('pending');
       earlyAccess = undefined;
       loginEpoch = epoch;
@@ -422,7 +434,8 @@ let configured: Options = {
   },
   retire: async () => {},
 };
-// Native CRM email lists can restore REST pages independently of owner startup.
+// Native CRM email lists can restore from native Soup persistence independently
+// of owner startup.
 // Web's persisted CRM reads observe the owner before their ready handshake.
 const allowEarlyAccess = !isTauri();
 export const crmAccessAuthority = createCrmAccessAuthority({

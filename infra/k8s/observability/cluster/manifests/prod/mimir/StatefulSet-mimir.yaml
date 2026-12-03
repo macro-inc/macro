@@ -14,7 +14,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 50e9dd54ed115e1d9ecaf38867addd76fed1e08bf03bd26025ed5b39714b2c52
+        checksum/config: a46de4ddfddc3840d233b5f9459f8f7d7b4e56d6b9068df69a7bf69ac304ebb0
       labels:
         app.kubernetes.io/instance: mimir
         app.kubernetes.io/name: mimir
@@ -71,6 +71,8 @@ spec:
               name: data
             - mountPath: /tmp
               name: tmp
+            - mountPath: /rules/anonymous
+              name: rules
       securityContext:
         fsGroup: 10001
         fsGroupChangePolicy: OnRootMismatch
@@ -96,6 +98,9 @@ spec:
           name: config
         - emptyDir: {}
           name: tmp
+        - configMap:
+            name: mimir-rules
+          name: rules
   volumeClaimTemplates:
     - metadata:
         name: data

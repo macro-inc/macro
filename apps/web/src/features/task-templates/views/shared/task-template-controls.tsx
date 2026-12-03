@@ -12,7 +12,7 @@ import {
   Show,
 } from 'solid-js';
 import type { TaskComposerController } from '../../../task-composer/primitives/task-composer';
-import { TemplatePicker } from '../../components/template-picker';
+import { TemplatePicker } from '../../../templates/components/template-picker';
 import {
   createTemplateControls,
   createTemplateDeletion,
@@ -144,13 +144,15 @@ export function useTaskTemplateControls(props: {
         props.composer.templateSelection().kind !== 'none'),
   });
   const templates = createMemo(() =>
-    (query.isSuccess ? query.data : []).map((template) =>
-      taskTemplateForComposer(template, props.composer.templateProperties())
-    )
+    props.composer.definitionsReady()
+      ? (query.isSuccess ? query.data : []).map((template) =>
+          taskTemplateForComposer(template, props.composer.templateProperties())
+        )
+      : []
   );
   const items = createMemo(controls.items);
   const pickerProps = () => ({
-    loading: query.isPending,
+    loading: query.isPending || !props.composer.definitionsReady(),
     error: query.isError,
     selectedKey: controls.selectedKey(),
     selectedLabel: controls.selectedLabel(),

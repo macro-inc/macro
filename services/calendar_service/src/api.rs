@@ -84,6 +84,14 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
             state.calendar_team_service.clone(),
             state.authorization_state.clone(),
         ),
+    )
+    .merge(
+        calendar_events::inbound::time_zone_router::time_zone_router(
+            calendar_events::inbound::time_zone_router::CalendarTimeZoneRouterState::new(
+                state.calendar_service.clone(),
+                state.authorization_state.clone(),
+            ),
+        ),
     );
     // Calendar mutations follow the calendar sync kill switch: without sync a
     // provider write would never be reflected locally.

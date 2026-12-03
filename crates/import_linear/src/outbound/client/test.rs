@@ -121,3 +121,58 @@ async fn an_inventory_needs_a_connection_with_api_access() {
             .all(|call| call.url == "https://api.linear.app/graphql")
     );
 }
+
+/// Initiatives are optional: whether Linear refuses the field on a 200 or a
+/// 400, the import goes on without them and says so. The same refusal on a
+/// required read fails the import.
+#[tokio::test(start_paused = true)]
+async fn an_unavailable_initiatives_field_is_optional_on_any_status() {
+    let unknown_field =
+        json!({"errors":[{"message":"Cannot query field \"initiatives\" on type \"Query\"."}]});
+    for status in [http::StatusCode::OK, http::StatusCode::BAD_REQUEST] {
+        let (_, service) = support::connected(
+            "linear",
+            vec![
+                support::ok(
+                    json!({"data":{"teams":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}),
+                ),
+                support::ok(
+                    json!({"data":{"projects":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}),
+                ),
+                support::answer(status, unknown_field.clone()),
+                support::ok(
+                    json!({"data":{"users":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}),
+                ),
+                support::ok(
+                    json!({"data":{"cycles":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}),
+                ),
+                support::ok(
+                    json!({"data":{"issues":{"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}),
+                ),
+            ],
+        );
+        let inventory = LinearConnections::new(service)
+            .inventory(&support::user(), &|_, _| {})
+            .await
+            .unwrap();
+        assert_eq!(
+            inventory.warnings,
+            ["Initiatives are unavailable to this connection."],
+            "{status}"
+        );
+    }
+
+    let (_, service) = support::connected(
+        "linear",
+        vec![support::answer(
+            http::StatusCode::BAD_REQUEST,
+            unknown_field,
+        )],
+    );
+    assert!(matches!(
+        LinearConnections::new(service)
+            .inventory(&support::user(), &|_, _| {})
+            .await,
+        Err(TrackerError::Upstream { status: 400, .. })
+    ));
+}

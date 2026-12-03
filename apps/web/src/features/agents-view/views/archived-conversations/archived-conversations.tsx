@@ -20,6 +20,7 @@ import {
   selectRecentAgentConversations,
 } from '../../core/recent-conversations';
 import { createConversationList } from '../../primitives/conversation-list';
+import { focusConversationRow } from '../shared/conversation-row/focus-conversation-row';
 import { ArchivedConversationRow } from './archived-conversation-row';
 
 export function ArchivedConversations(props: {
@@ -72,7 +73,12 @@ export function ArchivedConversations(props: {
     getKey: (row) => row.id,
     isSelectable: () => false,
   });
-  const list = toEntityActionListState({ controller, getEntity: (row) => row });
+  let root: HTMLElement | undefined;
+  const list = toEntityActionListState({
+    controller,
+    getEntity: (row) => row,
+    restoreFocus: (id) => focusConversationRow(root, id),
+  });
   const onScroll = (event: Event & { currentTarget: HTMLElement }) => {
     listState.loadMoreNearEnd(event.currentTarget);
   };
@@ -80,7 +86,9 @@ export function ArchivedConversations(props: {
   return (
     <MaybeSoupEntityActionDrawerManager>
       <section
-        class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 py-4"
+        ref={root}
+        tabIndex={-1}
+        class="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-6 py-4 outline-none"
         aria-label={t('viewMenus.archived')}
         onScroll={onScroll}
       >

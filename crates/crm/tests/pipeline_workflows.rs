@@ -6,7 +6,9 @@ use crm::domain::{
     auth::CrmTeamReceipt,
     model::CrmError,
     pipeline_workflows::*,
-    pipelines::{PipelineError, PipelineRecordType, PipelineServiceImpl, PipelineSharing},
+    pipelines::{
+        PipelineError, PipelineRecordType, PipelineService, PipelineServiceImpl, PipelineSharing,
+    },
     service::CrmServiceImpl,
     stages::*,
 };
@@ -20,7 +22,7 @@ use databases::outbound::{
 };
 use databases::wiring::{PgDatabasesService, build_service};
 use entity_access::{
-    domain::{models::*, service::EntityAccessServiceImpl},
+    domain::{models::*, ports::EntityAccessService, service::EntityAccessServiceImpl},
     outbound::PgAccessRepository,
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -1109,3 +1111,21 @@ async fn a_tracked_pipeline_still_requires_a_record(pool: PgPool) {
 #[cfg(feature = "inbound")]
 #[path = "pipeline_workflows/http.rs"]
 mod http;
+
+#[path = "pipeline_workflows/member_access.rs"]
+mod member_access;
+
+#[path = "pipeline_workflows/imports.rs"]
+mod imports;
+
+#[path = "pipeline_workflows/record_imports.rs"]
+mod record_imports;
+
+#[path = "pipeline_workflows/record_resolves.rs"]
+mod record_resolves;
+
+#[path = "pipeline_workflows/record_import_team.rs"]
+mod record_import_team;
+
+#[path = "pipeline_workflows/import_membership.rs"]
+mod import_membership;
