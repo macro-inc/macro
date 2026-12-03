@@ -195,3 +195,99 @@ async fn a_linked_deal_whose_linked_pipeline_is_gone_is_unavailable(pool: PgPool
     );
     assert!(crm.entries.lock().unwrap().is_empty(), "never made again");
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_linked_deal_of_a_user_who_moved_mid_write_is_a_team_change(pool: PgPool) {
+    let team = Uuid::now_v7();
+    let mate = teammate(&pool, "hubspot-moved-deal-holder", team).await;
+    let owner = teammate(&pool, "hubspot-moved-deal", team).await;
+    let crm = crm_for(team, &[&mate, &owner]);
+    let inventory = portal("hubspot-moved-deal@example.com");
+    // A teammate imported the pipeline and a deal entry in it for the team,
+    // and both are still in CRM.
+    plan(&pool, inventory.clone(), crm.clone(), &mate).await;
+    let repo = PgImportRepo::new(pool.clone()).for_source(ImportSource::Hubspot);
+    let (pipeline, entry) = (Uuid::now_v7(), Uuid::now_v7());
+    crm.pipelines
+        .lock()
+        .unwrap()
+        .push((pipeline, "Sales Pipeline".into(), Vec::new()));
+    for (key, entity_id, entity_type) in [
+        ("pipeline:default", pipeline, "crm_pipeline"),
+        ("deal:30", entry, "database_row"),
+    ] {
+        let theirs = row_id(&pool, &mate, key).await;
+        repo.claim_importing(&mate, &[theirs], &[theirs], Some(team))
+            .await
+            .unwrap();
+        repo.mark_imported(
+            &mate,
+            theirs,
+            &entity_id.to_string(),
+            entity_type,
+            Some(team),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    }
+    let planned = plan(&pool, inventory, crm.clone(), &owner).await;
+    crm.entries.lock().unwrap().push((
+        entry,
+        pipeline,
+        NewDealEntry {
+            company: Uuid::now_v7(),
+            name: "Deal 30".into(),
+            stage: None,
+            outcome: DealOutcome::Won,
+            amount: None,
+            currency: None,
+            close_date: None,
+            owner: None,
+            link: "https://app.hubspot.com/contacts/248109388/record/0-3/30".into(),
+        },
+    ));
+    // The owner leaves the pipeline out, so the deal finds it through the
+    // team's copy, and moves to another team while the write makes Acme:
+    // after the write read its team, before the deal is linked.
+    let paused = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    crm.pauses
+        .lock()
+        .unwrap()
+        .insert("Acme".into(), paused.clone());
+    let elsewhere = Uuid::now_v7();
+    teammate(&pool, "hubspot-moved-deal-elsewhere", elsewhere).await;
+    let choices = NotionWriteChoices {
+        excluded: vec![row_id(&pool, &owner, "pipeline:default").await],
+        ..NotionWriteChoices::default()
+    };
+    let moved = async {
+        paused.0.notified().await;
+        sqlx::query!(
+            "UPDATE team_user SET team_id = $1 WHERE user_id = $2",
+            elsewhere,
+            owner.as_ref()
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        crm.memberships
+            .lock()
+            .unwrap()
+            .insert(owner.as_ref().to_owned(), elsewhere);
+        paused.1.notify_one();
+    };
+    tokio::join!(finish(planned, &owner, choices), moved);
+
+    // The deal is refused as a team change, not as a missing pipeline.
+    let deal = repo
+        .get(&owner, row_id(&pool, &owner, "deal:30").await)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(deal.status, ImportStatus::Staged, "{deal:?}");
+    assert_eq!(
+        deal.last_error.as_deref(),
+        Some(ImportError::CrmTeamChanged.to_string().as_str())
+    );
+}

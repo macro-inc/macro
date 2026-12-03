@@ -678,7 +678,7 @@ where
             CrmObject::Contact { .. } => CrmTarget::Contact(id),
             CrmObject::Deal(deal) => CrmTarget::DealEntry {
                 pipeline: self
-                    .recorded_pipeline(user, &deal.pipeline, targets)
+                    .recorded_pipeline(user, team, &deal.pipeline, targets)
                     .await?,
                 entry: id,
             },
@@ -703,26 +703,36 @@ where
     }
 
     /// The pipeline a recorded deal entry was made in: the one this import
-    /// took for `key`, else the team's copy of it, which may since have gone
+    /// took for `key`, else `team`'s copy of it, which may since have gone
     /// (its entry is then unavailable, not waiting for an import).
     async fn recorded_pipeline(
         &self,
         user: &MacroUserIdStr<'static>,
+        team: Uuid,
         key: &str,
         targets: &mut HashMap<String, Uuid>,
     ) -> Result<Uuid> {
         if let Some(pipeline) = self.linked_target(user, key, targets).await? {
             return Ok(pipeline);
         }
-        self.repo
+        let copy = self
+            .repo
             .team_copies(user, &[key.to_owned()])
             .await?
             .into_iter()
-            .filter(|copy| copy.status == ImportStatus::Imported)
-            .find_map(|copy| copy.entity_id?.parse().ok())
-            .ok_or(ImportError::NotReady(
-                "Its pipeline has not been imported. Plan again to retry this deal.",
-            ))
+            .filter(|copy| copy.status == ImportStatus::Imported && copy.team_id == Some(team))
+            .find_map(|copy| copy.entity_id?.parse().ok());
+        if let Some(pipeline) = copy {
+            return Ok(pipeline);
+        }
+        // The copies are read in the user's current team: one who left the
+        // staged team meanwhile finds none there, a team change.
+        if self.repo.user_team_id(user).await? != Some(team) {
+            return Err(ImportError::CrmTeamChanged);
+        }
+        Err(ImportError::NotReady(
+            "Its pipeline has not been imported. Plan again to retry this deal.",
+        ))
     }
 
     /// The CRM record `key` became. One a teammate's write linked after this
