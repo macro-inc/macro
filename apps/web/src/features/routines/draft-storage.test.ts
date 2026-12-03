@@ -75,12 +75,11 @@ describe('routine composer storage', () => {
     saveRoutineComposerDraft(draft);
     saveRoutineComposerDraft({ ...draft, name: 'From a template', template });
 
-    expect(loadRoutineComposerDraft('template-1')).toMatchObject({
-      name: 'From a template',
-      template,
-    });
+    expect(
+      loadRoutineComposerDraft({ templateId: 'template-1' })
+    ).toMatchObject({ name: 'From a template', template });
     expect(loadRoutineComposerDraft()).toEqual({ ...draft, apps: [] });
-    expect(loadRoutineComposerDraft('template-2')).toBeNull();
+    expect(loadRoutineComposerDraft({ templateId: 'template-2' })).toBeNull();
 
     // The template shared again since: its draft starts over.
     const reshared = {
@@ -92,6 +91,39 @@ describe('routine composer storage', () => {
     expect(loadTemplateComposerDraft({ ...reshared, template })).toMatchObject({
       name: 'From a template',
     });
+  });
+
+  it('keeps a routine’s update apart, and drops it once a newer version is offered', () => {
+    const template = {
+      id: 'template-1',
+      author: 'macro|ana@example.com',
+      updatedAt: '2026-09-20T10:00:00Z',
+      references: [],
+    };
+    const update = { routineId: 'routine-1', version: 3 };
+    saveRoutineComposerDraft({ ...draft, name: 'New from it', template });
+    saveRoutineComposerDraft({
+      ...draft,
+      id: 'routine-1',
+      name: 'Updated',
+      template: { ...template, version: 3 },
+    });
+
+    expect(
+      loadRoutineComposerDraft({ templateId: 'template-1', update })?.name
+    ).toBe('Updated');
+    expect(loadRoutineComposerDraft({ templateId: 'template-1' })?.name).toBe(
+      'New from it'
+    );
+    expect(
+      loadRoutineComposerDraft({
+        templateId: 'template-1',
+        update: { routineId: 'routine-1', version: 4 },
+      })
+    ).toBeNull();
+    expect(
+      loadRoutineComposerDraft({ templateId: 'template-1', update })
+    ).toBeNull();
   });
 
   it('keeps an agent still to pick in a routine from a template', () => {

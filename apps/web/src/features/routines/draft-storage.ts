@@ -1,3 +1,4 @@
+import { deepEqual } from '@core/util/compareUtils';
 import type { RoutineSubRoutine } from '@service-scheduled-action/generated/schemas';
 import { z } from 'zod';
 import { APPEARANCE_COLORS } from '../entity-appearance/core/appearance';
@@ -9,13 +10,37 @@ import { routineTriggerSchema } from './core/routine-triggers';
 const STORAGE_KEY = 'routine-composer-draft';
 
 /**
- * Where a draft is kept: a new routine's in one place, and a shared
- * template's opened as a new routine under the template's id, so neither
- * overwrites the other and a plain new routine never comes back as one made
- * from a template.
+ * Which draft: none for a new routine's, a shared template's opened as a
+ * new routine, or a template's new version opened to update the routine
+ * that was made from it.
  */
-function storageKey(templateId: string | undefined) {
-  return templateId ? `${STORAGE_KEY}:template:${templateId}` : STORAGE_KEY;
+export type RoutineDraftSlot = {
+  templateId: string;
+  update?: { routineId: string; version: number };
+};
+
+/** The slot a draft belongs in. */
+export function draftSlot(draft: ScheduleDraft): RoutineDraftSlot | undefined {
+  const template = draft.template;
+  if (!template) return undefined;
+  if (template.version === undefined || !draft.id)
+    return { templateId: template.id };
+  return {
+    templateId: template.id,
+    update: { routineId: draft.id, version: template.version },
+  };
+}
+
+/**
+ * Where a draft is kept: a new routine's in one place, a shared template's
+ * opened as a new routine under the template's id, and a routine's update
+ * under the routine's id, so none overwrites another and a plain new routine
+ * never comes back as one made from a template.
+ */
+function storageKey(slot: RoutineDraftSlot | undefined) {
+  if (!slot) return STORAGE_KEY;
+  if (slot.update) return `${STORAGE_KEY}:update:${slot.update.routineId}`;
+  return `${STORAGE_KEY}:template:${slot.templateId}`;
 }
 // A new routine is built on its own page, which someone may leave and come
 // back to; its draft lasts a day, and logging out clears it.
@@ -107,6 +132,7 @@ const draftFields = {
           })
         )
         .max(200),
+      version: z.number().int().nonnegative().optional(),
     })
     .optional(),
   dangerouslyOperateAsUser: z.boolean().optional(),
@@ -160,43 +186,43 @@ const storedDraftSchema = z.object({
 export function saveRoutineComposerDraft(draft: ScheduleDraft): void {
   try {
     const payload = { draft, timestamp: Date.now() };
-    localStorage.setItem(
-      storageKey(draft.template?.id),
-      JSON.stringify(payload)
-    );
+    localStorage.setItem(storageKey(draftSlot(draft)), JSON.stringify(payload));
   } catch (error) {
     console.warn('Failed to save routine composer draft:', error);
   }
 }
 
-/** A new routine's draft, or with `templateId` the one opened from that template. */
+/**
+ * A new routine's draft, or with `slot` the one opened from that template or
+ * updating that routine. An update's draft for an older version is dropped.
+ */
 export function loadRoutineComposerDraft(
-  templateId?: string
+  slot?: RoutineDraftSlot
 ): ScheduleDraft | null {
   try {
-    const stored = localStorage.getItem(storageKey(templateId));
+    const stored = localStorage.getItem(storageKey(slot));
     if (!stored) return null;
 
     const payload = storedDraftSchema.safeParse(JSON.parse(stored));
     if (
       !payload.success ||
       Date.now() - payload.data.timestamp > EXPIRY_TIME_MS ||
-      payload.data.draft.template?.id !== templateId
+      !deepEqual(draftSlot(payload.data.draft), slot)
     ) {
-      clearRoutineComposerDraft(templateId);
+      clearRoutineComposerDraft(slot);
       return null;
     }
     return payload.data.draft;
   } catch (error) {
     console.warn('Failed to load routine composer draft:', error);
-    clearRoutineComposerDraft(templateId);
+    clearRoutineComposerDraft(slot);
     return null;
   }
 }
 
-export function clearRoutineComposerDraft(templateId?: string): void {
+export function clearRoutineComposerDraft(slot?: RoutineDraftSlot): void {
   try {
-    localStorage.removeItem(storageKey(templateId));
+    localStorage.removeItem(storageKey(slot));
   } catch (error) {
     console.warn('Failed to clear routine composer draft:', error);
   }
@@ -209,7 +235,7 @@ export function clearRoutineComposerDraft(templateId?: string): void {
 export function loadTemplateComposerDraft(
   template: ScheduleDraft
 ): ScheduleDraft {
-  const saved = loadRoutineComposerDraft(template.template?.id);
+  const saved = loadRoutineComposerDraft(draftSlot(template));
   return saved && saved.template?.updatedAt === template.template?.updatedAt
     ? saved
     : template;
