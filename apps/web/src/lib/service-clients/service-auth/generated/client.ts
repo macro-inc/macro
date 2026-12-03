@@ -6939,6 +6939,93 @@ export const createTeamAgent = async (
 };
 
 /**
+ * @summary The calling agent changes its own name, picture (a drawn portrait's look
+or an uploaded image) or job description, with its own credential; each
+is checked as at invite, and the change shows wherever Macro shows the
+agent, as an admin's edit does. Only its own record: 404 for an account
+that isn't an agent of its team. Answers with the agent as the list shows
+it.
+ */
+export type updateOwnTeamAgentResponse200 = {
+  data: TeamAgent;
+  status: 200;
+};
+
+export type updateOwnTeamAgentResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateOwnTeamAgentResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type updateOwnTeamAgentResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type updateOwnTeamAgentResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateOwnTeamAgentResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type updateOwnTeamAgentResponse502 = {
+  data: ErrorResponse;
+  status: 502;
+};
+
+export type updateOwnTeamAgentResponseSuccess =
+  updateOwnTeamAgentResponse200 & {
+    headers: Headers;
+  };
+export type updateOwnTeamAgentResponseError = (
+  | updateOwnTeamAgentResponse400
+  | updateOwnTeamAgentResponse401
+  | updateOwnTeamAgentResponse403
+  | updateOwnTeamAgentResponse404
+  | updateOwnTeamAgentResponse500
+  | updateOwnTeamAgentResponse502
+) & {
+  headers: Headers;
+};
+
+export type updateOwnTeamAgentResponse =
+  | updateOwnTeamAgentResponseSuccess
+  | updateOwnTeamAgentResponseError;
+
+export const getUpdateOwnTeamAgentUrl = () => {
+  return `/team_agents/me`;
+};
+
+export const updateOwnTeamAgent = async (
+  updateTeamAgent: UpdateTeamAgent,
+  options?: RequestInit
+): Promise<updateOwnTeamAgentResponse> => {
+  const res = await fetch(getUpdateOwnTeamAgentUrl(), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateTeamAgent),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateOwnTeamAgentResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateOwnTeamAgentResponse;
+};
+
+/**
  * @summary The calling agent reports that it is online, with its own credential.
 The first report makes it `running` and tells its inviter it is ready;
 later ones change nothing. 404 for an account that isn't an agent of its

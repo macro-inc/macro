@@ -397,6 +397,7 @@ export * from './updateTeamAgentAvatarUrl';
 export * from './updateTeamAgentJobDescription';
 export * from './updateTeamAgentName';
 export * from './updateTeamAgentPortrait';
+export * from './updateTeamAgentVoice';
 export * from './upstreamErrorCode';
 export * from './upstreamErrorResponse';
 export * from './usagePoint';

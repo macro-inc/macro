@@ -1,3 +1,7 @@
+import type {
+  PortraitBackground,
+  PortraitColour,
+} from '../../../generated/auth/types.gen';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { StaticImage } from '../images/image';
@@ -23,6 +27,57 @@ export interface UpdateMeOptions {
    * user; a faster call fails with 429.
    */
   profilePicture?: StaticImage;
+}
+
+/** The look an agent teammate's generated face is drawn from. */
+export interface AgentPortraitLook {
+  colour: PortraitColour;
+  background: PortraitBackground;
+}
+
+/** What an agent teammate changes on its own profile; what is left out stays. */
+export interface UpdateAgentProfileOptions {
+  /** Display name. */
+  name?: string;
+  /** What the agent is responsible for; may be empty. */
+  jobDescription?: string;
+  /**
+   * Its new picture, from {@link MeNamespace.uploadProfilePicture}; `null`
+   * removes it.
+   */
+  picture?: StaticImage | null;
+  /**
+   * The look `picture` was drawn from, when it is a generated portrait.
+   * Only with `picture`; a picture without one has no look.
+   */
+  portrait?: AgentPortraitLook;
+  /**
+   * Its call voice, a `model` from {@link MeNamespace.agentVoices} such as
+   * `aura-2-thalia-en`; its next call speaks with it.
+   */
+  voice?: string;
+}
+
+/** An agent teammate's profile, as Macro shows it after a change. */
+export interface AgentProfile {
+  name: string;
+  jobDescription: string;
+  /** The look its face is drawn from; none for an uploaded picture. */
+  portrait?: AgentPortraitLook;
+}
+
+/** A voice an agent teammate can speak with on calls. */
+export interface AgentVoiceOption {
+  /** What {@link UpdateAgentProfileOptions.voice} takes, `aura-2-<voice>-<language>`. */
+  model: string;
+  /** The provider's name for the voice. */
+  name: string;
+  /** The provider's accent label. */
+  accent: string;
+  /** Gender and character tags. */
+  tags: string[];
+  /** Languages it speaks. */
+  languages: string[];
 }
 
 /**
@@ -116,6 +171,71 @@ export class MeNamespace {
         }),
       );
     }
+  }
+
+  /**
+   * Change an agent teammate's own profile: its name, picture, job
+   * description or call voice, at least one. Only for an agent teammate
+   * calling with its own key, and only its own record; anyone else is
+   * refused (`MacroNotFoundError`). Everyone sees the new name and picture
+   * at once; the agent's next call speaks with the new voice.
+   *
+   * @example
+   * const face = await macro.me.uploadProfilePicture(png, {
+   *   fileName: 'face.png',
+   *   contentType: 'image/png',
+   * });
+   * await macro.me.updateAgentProfile({
+   *   picture: face,
+   *   portrait: { colour: 'teal', background: 'dunes' },
+   * });
+   *
+   * @write
+   * @idempotent
+   * @mcp-exclude Only an agent teammate's own runtime changes its profile.
+   */
+  async updateAgentProfile(
+    options: UpdateAgentProfileOptions,
+  ): Promise<AgentProfile> {
+    const agent = unwrap(
+      await this.client.auth.updateOwnTeamAgent({
+        body: {
+          name: options.name,
+          jobDescription: options.jobDescription,
+          ...(options.picture === undefined
+            ? {}
+            : { avatarUrl: options.picture?.url ?? null }),
+          ...(options.portrait === undefined
+            ? {}
+            : { portrait: options.portrait }),
+          voice: options.voice,
+        },
+      }),
+    );
+    return {
+      name: agent.name,
+      jobDescription: agent.jobDescription,
+      ...(agent.portrait ? { portrait: agent.portrait } : {}),
+    };
+  }
+
+  /**
+   * The voices an agent teammate can speak with on calls, for an agent
+   * choosing its own (or a team admin).
+   *
+   * @readonly
+   * @mcp-exclude Only an agent teammate's own runtime picks its voice.
+   */
+  async agentVoices(): Promise<AgentVoiceOption[]> {
+    return unwrap(await this.client.agentHarness.getAgentVoices()).map(
+      (voice) => ({
+        model: voice.model,
+        name: voice.name,
+        accent: voice.accent,
+        tags: voice.tags,
+        languages: voice.languages,
+      }),
+    );
   }
 
   /**
