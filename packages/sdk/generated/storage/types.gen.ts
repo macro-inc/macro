@@ -35953,7 +35953,7 @@ export type GetOutsideTeamPeopleData = {
 
 export type GetOutsideTeamPeopleErrors = {
     /**
-     * Not a task or project
+     * Not a document or project
      */
     400: unknown;
     /**

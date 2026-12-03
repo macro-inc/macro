@@ -20052,7 +20052,7 @@
     "/entity/{entity_type}/{entity_id}/outside_team_people": {
       "get": {
         "tags": ["entity::get_outside_team_people"],
-        "summary": "List the people outside the caller's team who can already open a task or\nproject the caller can edit: those it is shared with by name, and the\nmembers of channels it is shared into that the caller is in.",
+        "summary": "List the people outside the caller's team who can already open a document\n(such as a task) or project the caller can edit: those it is shared with by name, and the\nmembers of channels it is shared into that the caller is in.",
         "operationId": "get_outside_team_people",
         "parameters": [
           {
@@ -20086,7 +20086,7 @@
             }
           },
           "400": {
-            "description": "Not a task or project"
+            "description": "Not a document or project"
           },
           "401": {
             "description": "The caller cannot edit the entity"

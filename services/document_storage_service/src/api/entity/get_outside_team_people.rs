@@ -17,8 +17,8 @@ pub struct OutsideTeamPeopleResponse {
     pub user_ids: Vec<MacroUserIdStr<'static>>,
 }
 
-/// List the people outside the caller's team who can already open a task or
-/// project the caller can edit: those it is shared with by name, and the
+/// List the people outside the caller's team who can already open a document
+/// (such as a task) or project the caller can edit: those it is shared with by name, and the
 /// members of channels it is shared into that the caller is in.
 #[utoipa::path(
     get,
@@ -30,7 +30,7 @@ pub struct OutsideTeamPeopleResponse {
     ),
     responses(
         (status = 200, body = OutsideTeamPeopleResponse),
-        (status = 400, description = "Not a task or project"),
+        (status = 400, description = "Not a document or project"),
         (status = 401, description = "The caller cannot edit the entity"),
         (status = 404, description = "Entity not found"),
     )

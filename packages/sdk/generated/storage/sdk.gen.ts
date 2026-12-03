@@ -3615,8 +3615,8 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * List the people outside the caller's team who can already open a task or
-     * project the caller can edit: those it is shared with by name, and the
+     * List the people outside the caller's team who can already open a document
+     * (such as a task) or project the caller can edit: those it is shared with by name, and the
      * members of channels it is shared into that the caller is in.
      */
     public getOutsideTeamPeople<ThrowOnError extends boolean = false>(options: Options<GetOutsideTeamPeopleData, ThrowOnError>): RequestResult<GetOutsideTeamPeopleResponses, GetOutsideTeamPeopleErrors, ThrowOnError> {

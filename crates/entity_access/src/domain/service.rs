@@ -1466,7 +1466,7 @@ impl<R: AccessRepository> crate::domain::ports::OutsideTeamPeopleLookup
             EntityType::Document | EntityType::Initiative => {}
             _ => {
                 return Err(AccessError::BadRequest(
-                    "only tasks and projects list people outside the team",
+                    "only documents and projects list people outside the team",
                 ));
             }
         }

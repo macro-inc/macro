@@ -53,8 +53,10 @@ export function useOutsideTeamPeople(
       queryReadyGate(query) ? query.data : undefined,
     /**
      * Whether `ids` is fresh or was read since this mount, not an older answer
-     * that a refetch, after a grant made elsewhere, is about to replace.
+     * that a refetch, after a grant made elsewhere, is about to replace or
+     * failed to.
      */
-    current: () => !query.isStale || query.isFetchedAfterMount,
+    current: () =>
+      query.isSuccess && (!query.isStale || query.isFetchedAfterMount),
   };
 }
