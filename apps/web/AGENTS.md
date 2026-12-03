@@ -1386,7 +1386,11 @@ stays cut off.
   `name`, `snippet` and `sortTs`;
   restore through the provider-neutral thread-state mutation. The cache cannot
   keep their membership current, so read-state writes pass them as unmaintained
-  revalidations, and provider sync events, settled Outlook operations, inbox
+  revalidations (Mail's folder and read-state writes read again only the
+  unmaintained lists that can hold an email thread, `getEmailListRevalidations`
+  in `queries/email/list-revalidations.ts`: a list whose filters rule threads
+  out, such as project recents, never changes with them, and each rewrite of
+  it holds the cache's queue in front of the next Trash or Undo), and provider sync events, settled Outlook operations, inbox
   backfill and inbox removal call `revalidateMailFolderLists`. Preserve newer selections when a
   pending folder restore finishes. A Trash hides its threads from the other
   Mail lists (`holdEmailTrash`, `queries/email/trash-visibility.ts`) while the
@@ -1397,7 +1401,25 @@ stays cut off.
   thread it can predict back, show them once the restore's prediction is in
   the cache's queue (the last batch's `onEnqueued`): a list evaluation made
   before it still has the Trash's own prediction and would drop the row
-  again. Undo also
+  again. A thread whose Trash the cache has not queued yet at Undo is still
+  in the cache's lists, so it shows at once (`showEmailUndo`), and a Mail
+  list keeps an earlier evaluation that has it (`heldOver` in
+  `create-soup-live-query.ts`) while a later one, made before the restore's
+  prediction is in, leaves it out (`unqueuedRestoreKeys`). Never build a
+  row in Mail code for a thread the cache's lists leave out: membership and
+  order come from the cache's evaluation. An Undo sends each restore batch
+  under the uuid of the Trash batch it undoes when that Trash went through
+  the queue (`replaceTrash`), so the queue replaces a Trash it has not sent
+  and the Trash never reaches the server; one already sent keeps the restore
+  queued behind it. Since a Trash and its restore can then share a uuid,
+  holds, the restore's refusal and answer observers and the re-read handoff
+  match their own write by uuid and queue transaction (`emailFolderWrite`;
+  the queue's `onEnqueued` and `onEmailTrashAcknowledged` carry the
+  transaction). Undo keeps its intent on the device until its restore is
+  sent (`rememberEmailUndo`, `queries/email/undo-intents.ts`: Trash uuids,
+  thread ids, whether each was queued, never content), and the outbox's
+  start for the account replays one a closed tab left (`replayEmailUndos`).
+  Undo also
   predicts each thread back as it was: the Trash keeps the fields its answer
   replaces (`EmailTrashRestoreFields`) before it is sent, and predicts them
   less what the Mail projection reads as a sort cleared (an empty inbox time,
@@ -1438,7 +1460,9 @@ stays cut off.
   itself. While it
   holds a thread, a server page that omits it never takes a cached Mail list
   away from a local evaluation that shows it (`displayLocalProjection` and
-  `networkIsAuthoritative` in `create-soup-live-query.ts`); a server page that
+  `networkIsAuthoritative` in `create-soup-live-query.ts`), even when the page
+  also leaves out another thread the evaluation was built against: the
+  evaluation stands until the cache evaluates the list against that page; a server page that
   lists it never wins over an evaluation that does not, since that page can
   predate the Trash. With no restore hold both behave as before. The Trash's
   realtime `GraphqlCacheDeletion` of a held thread, which can reach the cache

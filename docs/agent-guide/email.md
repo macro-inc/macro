@@ -857,6 +857,9 @@ assistant adding or removing the SPAM label does the same.
 Gmail restores update the canonical preview and ordering immediately, before the
 queued provider write completes.
 Trash, Undo and folder restores use the same bounded GraphQL mailbox mutation.
+Undo of a Trash the cache has not sent yet cancels it, so it never reaches the
+provider. An Undo whose tab closes before its restore is queued restores the
+threads the next time the app starts for that account.
 Each thread has its own write acknowledgement and Mail row. A committed write
 whose row cannot be loaded keeps its acknowledgement and reads the thread by ID
 within a fixed time budget. The durable queue can settle and retry that read
