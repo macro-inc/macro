@@ -19,7 +19,7 @@ Lists follow. Record-detail tabs keep their unprefixed names.
 There are no built-in company views or Board/List layout. Companies and People
 are plain soup lists with the shared pagination. Existing personal/team saved
 views stay in the toolbar's Views menu.
-The Companies list starts with the Customers `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows.
+The Companies list starts with the Customers `TutorialRow` (from `features/video-tutorials`) once that video is in its catalog; it sits outside the virtualized rows. Its buttons carry `data-owns-enter`, as every tutorial entry's do, so Enter on one plays or dismisses the tutorial instead of opening the selected company.
 
 Opening a company or contact row in Companies or People clears its blue unread
 dot, including desktop preview activation, keyboard opening, and phone navigation.
@@ -46,7 +46,8 @@ The selected Customers list is stored on the pane as `sN.crm.tab`. People uses
 omits the key. A pipeline has its own path, `/app/companies/pipeline/<uuid>`;
 older `sN.crm.tab=pipeline:<uuid>` URLs and shared `crmView` links that show a
 pipeline redirect there. Choosing Companies, People, an activity tab, a pipeline,
-or a list updates the URL, and browser Back and Forward restore it.
+or a list updates the URL, and browser Back and Forward restore it. The tabs share
+one list selection, so moving to another tab clears it and its selection toolbar.
 Ordinary sidebar and Go To navigation also resumes Customers' last location and
 captured entry state within the current account session, including an open
 pipeline or record. Direct links and new-split actions keep their requested
@@ -126,7 +127,13 @@ newest interaction, the next click reverses it, and the arrow turns up. Only
 the sorted column shows its arrow; another sortable header shows it on hover
 or keyboard focus. Enter on a header reached by keyboard sorts like Space
 instead of opening the list's highlighted row; after a mouse click focus
-returns to the list. Companies, People and lists share one sort, kept when one
+returns to the list. The same holds for Customers' own controls reached by
+keyboard: a sidebar view or section, New, the Views, Display and Visibility
+menus, Close settings and the selection toolbar's Merge. Enter presses them
+as Space does, and a sidebar view picked with the mouse focuses the list
+again. Enter on the sidebar toggle, the header search, Filter, Sort, Group,
+the connector import card, or the selection toolbar's Actions and Clear
+still opens the highlighted row. Companies, People and lists share one sort, kept when one
 of them is picked in the sidebar (even the open one); applying a saved or
 default view sets its own. Names
 are ordered on the server (case-insensitive, accents with their letter): a
@@ -187,8 +194,23 @@ teammate's email sharing names a merged company, Keep sharing the same mail or
 Stop sharing it (Keep is unavailable when it wouldn't fit); that teammate then
 gets one "Your CRM email sharing changed" row in Notifications, under Email,
 naming no company, count or person, which opens Settings → CRM. People under
-different companies with the same address block the merge, archived ones
-included. A review that changed before the confirm is fetched again with a
+different companies with the same address are merged in the same merge: the
+review's "People in more than one of these companies" section shows one card
+per group (people linked by a shared address), its address, a choice of whom
+to keep (by default the person under the company being kept) and that people
+merge's own review (addresses afterwards, what moves to the person kept,
+values that differ, and Keep or Stop for teammates' sharing that names a
+person merged away). Choosing someone else reviews again in place, and Merge
+waits for it. One confirm merges the companies and every group in one
+transaction, each group a people merge of its own in the merge log (aliases,
+Activity, notification refiling); a teammate whose rules changed gets one
+notice, about companies if a company rule of theirs changed. A group with an
+archived person, more than 11 people, or more than 50 groups keeps the block,
+which says which; an archived person's line has Restore, which restores them
+and reviews again (a refused restore says so and keeps the block). The API keeps
+`blocked: same_address_people` beside `peopleMerges`, so an older client still
+shows the block; a commit resolves it by naming one people merge per group
+(`people`), and `keepPeople` on the preview chooses whom each keeps. A review that changed before the confirm is fetched again with a
 notice; when the merge flag couldn't be read, the review stays open with a
 "try again" notice (or Try again, if the review itself hit it). A review that
 gets no answer (a dropped connection) says it couldn't load and offers Try
@@ -202,13 +224,19 @@ merge still runs once, and its toast (or, if it is refused, a failure toast)
 comes when it answers. Outside phone sheets, keyboard focus stays in the dialog
 as the steps change: the search, the record kept, Try again or Close, a ready
 review's Back (never the merge itself), and the merge when its review stays for
-another try. When the dialog closes, the list's focus and the keyboard return to
-the row of the record that stays after a merge, or else to the row the merge
-was opened from. The dialog
+another try, or Restore when a restore is refused. Tab stops once in each
+radio group, on its checked choice, also when it wraps. When a merge opened
+from the selection toolbar closes without merging, focus returns to the
+toolbar's Merge; otherwise the list's focus and the keyboard return to the row
+of the record that stays after a merge, or else to the row the merge was
+opened from. The dialog
 closes as soon as the server has merged, and lists read again behind it. After
 the merge a toast offers Open, the merged companies' old links and
 chips open the company that stays, and its Activity section (side panel) shows
-one "merged … into this" entry with the team-visible values it dropped.
+one "merged … into this" entry with the team-visible values it dropped. A
+merged record whose name the record kept or another merged record shares is
+named with the first detail none of them shares (a company's primary domain; a
+person's primary address, then company), written into the entry at merge time.
 Notifications about a merged company, such as a mention in its Discussion,
 stay in Notifications as notifications about the company that stays and open
 it at their message. The same
@@ -230,7 +258,8 @@ people were merged. Someone under another company with a work address,
 or no address, blocks it; the block lists each of them with their company.
 After the merge a toast offers Open, and the merged people's old links open the
 person who stays, as do their notifications, listed in Notifications under the
-person who stays. The routes take `recordType: "contact"`, and the SDK has
+person who stays. The person kept shows the merge in their Activity section, as
+a company does. The routes take `recordType: "contact"`, and the SDK has
 `crm.merges.previewContacts` and `mergeContacts`. Verify with two throwaway
 contacts on desktop and at phone width: the person who stays has every
 address, pipeline entry, task reference and discussion message.
@@ -589,8 +618,8 @@ Files also includes attachments of emails with its address. Contacts without an
 email still list their associated non-task files; they send no email-attachment
 participant filter. Verify both an empty list and linked files on desktop and phone.
 Tasks and projects created from
-a contact also reference its company. The side panel contains References, with no
-empty Sharing section.
+a contact also reference its company. The side panel contains Activity and
+References, with no empty Sharing section.
 
 In workspace activity and a company or contact's embedded sections, clicking a
 Task, Email, Note, Call, or file opens its authorized detail inside Customers.
@@ -947,8 +976,9 @@ only that member's mailbox. Domains include subdomains;
 a blocked participant in To/Cc/Bcc or the sender excludes the whole thread.
 Blocking hides previously shared matching threads on subsequent CRM reads.
 Another teammate's permitted copy may still appear when only a personal block
-applies. **Stop sharing my emails** withdraws that mailbox's contributions.
-Company/contact records, references, pipelines and archive state remain intact.
+applies. **Stop sharing my emails** withdraws that mailbox's contributions and
+then offers to remove what only it added (below); with **Keep**, company/contact
+records, references, pipelines and archive state remain intact.
 Both **Team** and **Me** email tabs honor consent and exclusions; normal inbox
 access remains available.
 
@@ -1006,6 +1036,50 @@ flow, and disabled sources must not leave it waiting once metadata is ready.
 Traces hold opaque record ids and section categories, never names or addresses.
 Metadata errors may cancel the detail flow when the outer error panel replaces it.
 
+### Remove what a mailbox added
+
+After **Stop sharing my emails** succeeds, the member is asked **Also remove the
+N companies and M people only your mailbox added?** with **Remove** and
+**Keep**; nothing is asked when the counts are zero. A person qualifies when
+every source of theirs is that mailbox, a company when all of its people
+qualify; a record anyone edited, commented on, put in a pipeline or created by
+hand stays, as does a company someone turned **Email sync** off for, and a kept
+company keeps its people. Only an admin or owner can lift an archived company's
+exclusion, so archived companies qualify only for their removals; archived
+people without a company qualify for anyone.
+**Remove** sends the preview's revision; if the records changed since, the
+dialog shows the new counts with **What this mailbox added changed since you
+were asked.** and removes nothing until confirmed again. A removal whose answer
+was lost retries with the same request key, so it never removes twice, even
+once the removal left the mailbox unlisted. A member
+denied CRM access is not asked.
+
+Owners and admins get **Shared mailboxes** in **Settings > CRM**: every mailbox
+that shares or once shared, each with **Shares with CRM** or **Stopped
+sharing**, and a ⋯ (a sheet on phones) holding **Remove what this mailbox
+added…**. Its confirm names the mailbox, has no **Keep**, and adds **This also
+stops sharing from this mailbox.** only while it still shares; removing then
+stops it and sends its owner a notification that opens **Settings > CRM**. When
+the removal takes archived companies, either confirm adds **This includes N
+archived companies. Mail from their domains can add them again.**; a restore
+brings them back archived, with **Email sync** off.
+
+Removed records sit in **Trash** in **Settings > CRM** for 30 days (members see
+their own removals, admins every one), then `deleted_item_poller` deletes them.
+**View** lists a removal's companies (with their people counted on them) and
+people without a company, archived ones only to admins, and says how many
+records it doesn't list; **Restore** brings one back, **Restore all** the rest,
+listed or not.
+Anything CRM has again by domain or address is not restored: it leaves the
+Trash with the rest, and the toast counts it. Sharing again leaves the Trash alone. Removal never
+changes the blacklists. The SDK has the same through `crm.sharedMailboxes`
+and `crm.trash`.
+
+Verify with `bunx playwright test --config src/features/crm/browser-test/privacy/playwright.config.ts removal.browser.e2e.ts`
+from `apps/web` (desktop and phone, in-memory removals; CI doesn't run it). On a
+local stack, seed sources for a mailbox, stop sharing, remove, and restore one
+company and then all; use made-up `example.*` domains and never a real mailbox.
+
 ### Exclude one thread from CRM
 
 These controls require `enable-crm-thread-exclusions`, off by default everywhere.
@@ -1050,9 +1124,23 @@ Viewing access does not authorize changes to another member's contribution.
 Existing and new members start with CRM access. An admin or owner can patch a
 team with `member_crm_access: { user_id, enabled }`; ordinary members cannot
 change this setting, and admins and owners cannot be denied. Mailbox contribution
-consent stays unchanged. Denied members have no Customers entry in desktop navigation,
-Go To hotkeys, or the mobile dock. Company/contact search, Quick Access, user-card
-actions, and the Customer / Contact picker retire immediately when access is revoked.
+consent stays unchanged. A denied member keeps the Customers entry (desktop navigation,
+Go To hotkeys, the mobile dock and its More sheet) only while `GET /crm/pipelines` lists
+a pipeline granted to them directly or through a DM or channel; without one there is
+no entry (`useCustomersEntry`, `features/crm/customers-entry.ts`). The list is read
+only while access is denied, and again on focus and reconnect: sharing or unsharing a
+pipeline sends the recipient no event, so the entry follows at their next focus,
+reconnect, or change of access (which refetches every active query). Customers' default tab, with no record, item or settings
+open, then replaces its history entry with the pipeline the member opened last
+(remembered per person in this browser), else the first listed, and shows the
+loading skeleton instead of the access-denied screen while the list or the signed-in
+person loads. A URL that
+names People, a list, an activity feed or a record keeps the access-denied state,
+and a default saved view waits for the access proof and does not apply while access
+is denied. A linked pipeline the
+cached list lacks is read again once before it reads as unavailable. Company/contact
+search, Quick Access, user-card actions, and the Customer / Contact picker retire
+immediately when access is revoked.
 Preference mutations return 503 while the deployment
 rollout is disabled; existing access checks continue to enforce stored denials.
 In team settings, admins and owners find **CRM access** in each person's ⋯

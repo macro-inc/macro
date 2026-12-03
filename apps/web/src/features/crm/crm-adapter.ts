@@ -22,6 +22,7 @@ import { emailToMacroId, getInitialsFromName } from '@core/user';
 import { idToEmail } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazy } from '@core/util/lazy';
+import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import type { EntityData } from '@entity';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
@@ -43,6 +44,7 @@ import {
 } from '@service-storage/crm-access-authority';
 import { crmEmailPolicyClient } from '@service-storage/crm-email-policy';
 import { crmEmailPrivacyClient } from '@service-storage/crm-email-privacy';
+import { crmMailboxRemovalClient } from '@service-storage/crm-mailbox-removal';
 import {
   getGraphqlSoupClient,
   hasGraphqlCacheHost,
@@ -71,6 +73,7 @@ import {
 } from './navigation-adapter';
 import { PipelineDatabaseEditor, PipelineShare } from './pipeline-adapter';
 import { createCrmPipelineEntries } from './pipeline-entries-adapter';
+import { createLastPipeline } from './primitives/last-pipeline';
 import { createCrmPermissions } from './primitives/team-config';
 import { useCrmActivityQuery } from './queries/activity';
 import { crmActivityItemMatches } from './queries/activity-options';
@@ -101,6 +104,7 @@ import { createEmailPolicySource } from './queries/email-policy';
 import { createEmailPrivacySource } from './queries/email-privacy';
 import { fetchCrmExportCompanies } from './queries/export';
 import { useCrmLists } from './queries/lists';
+import { createMailboxRemovalSource } from './queries/mailbox-removal';
 import { createMergeCommands } from './queries/merges';
 import { createPipelineEntriesQuery } from './queries/pipeline-entries';
 import { createPipelineTransfer } from './queries/pipeline-transfer';
@@ -225,6 +229,8 @@ function withReadyGate<T>(query: CrmQuery<T>): CrmQuery<T> {
 }
 
 /** Only this app-facing adapter constructs production capabilities. */
+const LAST_PIPELINE = createUserScopedStorage('macro:crm:last-pipeline');
+
 export function createAppCrmContext(): CrmContext {
   const deps = {
     client: useQueryClient(),
@@ -258,6 +264,14 @@ export function createAppCrmContext(): CrmContext {
         userId
       );
     },
+    createMailboxRemoval: () => {
+      const team = useCurrentTeamQuery();
+      return createMailboxRemovalSource(
+        { ...deps, removals: crmMailboxRemovalClient },
+        () => (team.isSuccess ? team.data?.team.id : undefined),
+        userId
+      );
+    },
     connectMailbox: () => openAddInboxDialog(),
     createEmailPrivacy: () => {
       const team = useCurrentTeamQuery();
@@ -275,6 +289,7 @@ export function createAppCrmContext(): CrmContext {
       }));
     },
     createPipelines: (teamId) => createPipelinesSource(deps, teamId),
+    createLastPipeline: () => createLastPipeline(userId, LAST_PIPELINE),
     PipelineEditor: PipelineDatabaseEditor,
     PipelineEntries: createCrmPipelineEntries({
       graphql: getGraphqlSoupClient,

@@ -574,7 +574,10 @@ default for its calendars; a child color overrides it. Click a color dot to open
 the theme-matched picker: drag the color field and hue slider, choose a named
 swatch, or enter a three- or six-digit hex value. Arrow keys adjust the focused
 color field (Shift makes larger steps). A drag or key press saves once, on
-release. **Reset to default** clears the override. A calendar's own color is
+release. **Reset to default** clears the override. Events fill with a color
+the person picked (the calendar's own or the account default) exactly, with
+white text where it contrasts more than dark; a provider's color is evened out to a bounded
+lightness and stronger chroma under dark text. A calendar's own color is
 saved for the person's account (`calendar_color_preferences`, `PUT
 /calendar/calendars/{id}/color`, GraphQL `setCalendarColor`), so it follows them
 to every device, and each viewer of a delegated inbox picks their own; the calendar
@@ -622,8 +625,9 @@ the section when there is no overflow. Phone booking links stay in the navigatio
 The first sidebar, drawer, or Scheduling mount after a
 primary writable calendar connects sets up the default personal booking link
 (`usePersonalBookingProfile`). Until then the dropdown and drawer offer
-`Connect calendar` instead of links, the workspace's personal Booking links tab
-shows `Connect your calendar` with no New or Create with agent, and the scheduling
+`Connect calendar` instead of links, the workspace's personal Booking links,
+Availability and Booking page tabs show `Connect your calendar`
+(`ConnectCalendarPrompt`) with no New or Create with agent, and the scheduling
 service refuses to save a first personal profile. A profile saved earlier keeps
 its links and keeps saving. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
@@ -632,6 +636,12 @@ and time before entering attendee details. Date & time and Your details steps
 show progress; the event summary and selected time stay visible. Choose another
 time preserves attendee input. Event booking pages do not show an All meetings
 link back to the profile chooser.
+A booking page whose profile read fails on the network or with a 5xx reads it
+again up to three times (after 1, 2 and 4 seconds) while showing `Loading booking
+page…`, then says `We could not load this booking page.` with **Try again**. A link
+the server refuses (no such page, or not an id) says `This booking page is
+unavailable.` at once, without Try again; a rate limit offers Try again without
+retrying by itself. The private receipt reads the same way.
 The private confirmation shows the meeting, date, timezone, location, and guest.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to
@@ -805,7 +815,11 @@ restoring labels whenever they fit. It collapses Search to its expanding icon,
 view tabs to a menu, and New to + before shortening the month title and dropping
 the year. Today keeps its label until the narrowest fallback, where it shows the
 date number. These decisions follow content fit, not fixed pane breakpoints.
-The loading header uses the same month-title shortening before its last fallback.
+The title keeps the width of the year's longest month at each length, so paging
+between months never changes which labels fit or moves the grid. When even the
+shortest labels don't fit, the view menu, New and Search wrap to a second row
+that ends at the right edge. The loading header collapses the same labels,
+Search included, so it shows the same title and rows.
 Booking links remain in the sidebar. Search adds no lane while its feature flag
 is off. When its inline field fits, Search stays expanded in the same row.
 Click Search or press Cmd/Ctrl+F to expand and focus the wider inline search field.
@@ -1047,6 +1061,13 @@ event, and a click on empty time with either editor open closes only the editor,
 the details, and the third starts an event. CI runs it (`just test-calendar-details-browser`
 in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
 stands in for those queries, so give it every export and callback argument the components use.
+
+The same command runs the desktop header's case (`browser-test/header/`, its own
+Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
+sidebar open or closed, the whole month and year sit on one row; paging through a
+year at narrow pane widths never changes the header's rows or height or moves the
+grid; and the loading skeleton shows the header's title and takes as many rows,
+except within 8px of where the header changes either.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,

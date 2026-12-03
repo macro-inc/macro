@@ -205,6 +205,12 @@ function ContactContent(props: ContactProps) {
           />
         )}
       />
+      <Suspense>
+        <context.RecordActivity
+          record={{ type: 'contact', id: props.contactId }}
+          order={RECORD_PANEL_ORDER.activity}
+        />
+      </Suspense>
       <SidePanel.Section
         id="contact-references"
         title="References"

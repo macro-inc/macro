@@ -12,7 +12,7 @@ use tower::ServiceExt;
 
 use super::*;
 use crate::domain::models::BrainCaller;
-use crate::domain::ports::{CallerRefusal, ClaimedNotice};
+use crate::domain::ports::{CallerRefusal, ClaimedNotice, WakeStamps};
 use crate::outbound::openai::OpenaiWire;
 
 const AGENT: &str = "macro|sam-rivera-abc123@agents.macro.invalid";
@@ -53,6 +53,7 @@ impl BrainCallers for Callers {
         Ok(BrainCaller {
             agent: agent(),
             team_id: TEAM,
+            payer: agent(),
             telemetry_id: "agent-telemetry".to_owned(),
         })
     }
@@ -101,6 +102,24 @@ impl Notices {
         if let Some(settled) = self.settled.lock().unwrap().as_ref() {
             settled.send((delivered, claims)).unwrap();
         }
+    }
+}
+
+/// Every wake stamp, with the agent and team it was for.
+type Stamped =
+    tokio::sync::mpsc::UnboundedSender<(agent_wake::WakeId, MacroUserIdStr<'static>, uuid::Uuid)>;
+
+/// Reports each stamp.
+struct Wakes(Stamped);
+
+impl WakeStamps for Wakes {
+    fn stamp(
+        &self,
+        wake: agent_wake::WakeId,
+        caller: BrainCaller,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+        self.0.send((wake, caller.agent, caller.team_id)).unwrap();
+        Box::pin(std::future::ready(()))
     }
 }
 
@@ -305,6 +324,11 @@ struct Rig {
     tracking: Arc<Tracking>,
     notices: Arc<Notices>,
     settled: tokio::sync::mpsc::UnboundedReceiver<(bool, Vec<u32>)>,
+    stamps: tokio::sync::mpsc::UnboundedReceiver<(
+        agent_wake::WakeId,
+        MacroUserIdStr<'static>,
+        uuid::Uuid,
+    )>,
 }
 
 async fn rig(answer: Answer, refusal: Option<CallerRefusal>, pending: Vec<u32>) -> Rig {
@@ -321,6 +345,7 @@ async fn rig(answer: Answer, refusal: Option<CallerRefusal>, pending: Vec<u32>) 
         claimed: Mutex::new(0),
         settled: Mutex::new(Some(settled_sender)),
     });
+    let (stamped, stamps) = tokio::sync::mpsc::unbounded_channel();
     let gateway = BrainGateway::new(
         OpenaiWire::new(&url, MACRO_KEY).unwrap(),
         Callers { refusal },
@@ -329,6 +354,7 @@ async fn rig(answer: Answer, refusal: Option<CallerRefusal>, pending: Vec<u32>) 
             events,
             tracking: tracking.clone(),
         }),
+        Arc::new(Wakes(stamped)),
         tokio_util::task::TaskTracker::new(),
     );
     Rig {
@@ -339,6 +365,7 @@ async fn rig(answer: Answer, refusal: Option<CallerRefusal>, pending: Vec<u32>) 
         tracking,
         notices,
         settled,
+        stamps,
     }
 }
 
@@ -410,6 +437,7 @@ async fn a_stream_passes_through_unchanged_and_bills_its_usage_against_the_agent
     let event = rig.usage.recv().await.unwrap();
     assert_eq!(event.model, "gpt-6.2-sol");
     assert_eq!(event.user, agent());
+    assert_eq!(event.agent_user_id, Some(agent()));
     assert_eq!(
         event.amount,
         UsageAmount::Tokens {
@@ -467,6 +495,67 @@ async fn a_whole_answer_bills_its_usage_and_journals_under_the_invocation() {
     );
     // No tools offered: not the main loop, so no notices were claimed.
     assert_eq!(*rig.notices.claimed.lock().unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_call_naming_its_wake_stamps_the_wake_as_it_starts_and_as_its_answer_ends() {
+    let mut rig = rig(Answer::Normal, None, Vec::new()).await;
+    let wake = uuid::Uuid::now_v7();
+
+    let response = rig
+        .router
+        .clone()
+        .oneshot(
+            post()
+                .header(agent_wake::WAKE_HEADER, wake.to_string())
+                .body(Body::from(streaming_body().to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let (status, _, _) = read(response).await;
+
+    assert_eq!(status, StatusCode::OK);
+    for _ in 0..2 {
+        assert_eq!(
+            rig.stamps.recv().await.unwrap(),
+            (agent_wake::WakeId(wake), agent(), TEAM)
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_call_naming_no_wake_stamps_none_and_a_bad_wake_header_is_refused_unsent() {
+    let mut rig = rig(Answer::Normal, None, Vec::new()).await;
+
+    let response = rig
+        .router
+        .clone()
+        .oneshot(request(streaming_body()))
+        .await
+        .unwrap();
+    assert_eq!(read(response).await.0, StatusCode::OK);
+    rig.usage.recv().await.unwrap();
+
+    let response = rig
+        .router
+        .clone()
+        .oneshot(
+            post()
+                .header(agent_wake::WAKE_HEADER, uuid::Uuid::new_v4().to_string())
+                .body(Body::from(streaming_body().to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let (status, error) = error_of(response).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        error["error"]["message"],
+        "x-macro-agent-session-id names no wake: send a UUIDv7 from the last day, or no header"
+    );
+    assert_eq!(rig.seen.lock().unwrap().len(), 1);
+    assert!(rig.stamps.try_recv().is_err());
 }
 
 #[tokio::test]
@@ -799,6 +888,14 @@ struct GeminiRig {
 }
 
 async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig {
+    refusing_gemini_rig(gemini_4_key, pending, None).await
+}
+
+async fn refusing_gemini_rig(
+    gemini_4_key: Option<&str>,
+    pending: Vec<u32>,
+    refusal: Option<CallerRefusal>,
+) -> GeminiRig {
     let (url, seen) = fake_gemini().await;
     let (events, usage) = tokio::sync::mpsc::unbounded_channel();
     let (finals, _) = tokio::sync::mpsc::unbounded_channel();
@@ -810,7 +907,7 @@ async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig 
             gemini_4_key.map(|key| (url.as_str(), key)),
         )
         .unwrap(),
-        Callers { refusal: None },
+        Callers { refusal },
         Arc::new(Notices {
             pending: Mutex::new(pending),
             claimed: Mutex::new(0),
@@ -823,6 +920,7 @@ async fn gemini_rig(gemini_4_key: Option<&str>, pending: Vec<u32>) -> GeminiRig 
                 finals,
             }),
         }),
+        Arc::new(crate::domain::ports::NoWakeStamps),
         tokio_util::task::TaskTracker::new(),
     );
     GeminiRig {
@@ -1072,4 +1170,88 @@ async fn neons_refusals_keep_googles_words_inside_macro() {
     assert_eq!(hydrogen.status(), StatusCode::TOO_MANY_REQUESTS);
     let (_, error) = error_of(hydrogen).await;
     assert_eq!(error["error"]["status"], "RESOURCE_EXHAUSTED");
+}
+
+const OUT_OF_CREDITS: CallerRefusal = CallerRefusal::OutOfAiCredits {
+    message: "You've used this period's included AI.",
+};
+
+/// The refusal contract a runtime relies on (`contract/refusals.json`).
+fn refusal_contract() -> Value {
+    serde_json::from_str(include_str!("../../../contract/refusals.json")).unwrap()
+}
+
+#[test]
+fn the_refusal_contract_names_every_refusal_code_and_the_header() {
+    let contract = refusal_contract();
+    assert_eq!(contract["header"], crate::domain::rejection::REFUSAL_HEADER);
+    assert_eq!(
+        contract["codes"],
+        json!([crate::domain::rejection::RefusalCode::OutOfAiCredits.as_str()])
+    );
+}
+
+#[tokio::test]
+async fn an_agent_whose_payer_is_out_of_credits_gets_the_code_on_openai() {
+    let rig = rig(Answer::Normal, Some(OUT_OF_CREDITS), Vec::new()).await;
+    let response = rig
+        .router
+        .clone()
+        .oneshot(request(streaming_body()))
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let (status, body) = error_of(response).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["type"], "permission_error");
+    assert_eq!(body["error"]["code"], "out_of_ai_credits");
+    assert_eq!(
+        body["error"]["message"],
+        "out_of_ai_credits: You've used this period's included AI."
+    );
+    assert_eq!(
+        body,
+        refusal_contract()["outOfAiCredits"]["bodies"]["openai"]
+    );
+    assert!(rig.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn an_agent_whose_payer_is_out_of_credits_gets_the_code_on_google() {
+    let rig = refusing_gemini_rig(Some("gemini-4-key"), Vec::new(), Some(OUT_OF_CREDITS)).await;
+    let response = rig
+        .router
+        .clone()
+        .oneshot(gemini_request(
+            "/brain/google/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
+            &gemini_body(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");
+    let (status, body) = error_of(response).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(body["error"]["status"], "PERMISSION_DENIED");
+    assert_eq!(body["error"]["code"], 403);
+    assert_eq!(
+        body["error"]["message"],
+        "out_of_ai_credits: You've used this period's included AI."
+    );
+    assert_eq!(
+        body,
+        refusal_contract()["outOfAiCredits"]["bodies"]["google"]
+    );
+    assert!(rig.seen.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn other_refusals_carry_no_refusal_code() {
+    let rig = rig(Answer::Normal, Some(CallerRefusal::Forbidden), Vec::new()).await;
+    let response = rig
+        .router
+        .clone()
+        .oneshot(request(streaming_body()))
+        .await
+        .unwrap();
+    assert!(response.headers().get("x-macro-refusal").is_none());
 }

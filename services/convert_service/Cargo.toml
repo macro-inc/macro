@@ -31,7 +31,6 @@ macro_authorization = { path = "../../crates/macro_authorization", features = [
 macro_aws_config = { path = "../../crates/macro_aws_config", features = ["s3"] }
 macro_cors = { path = "../../crates/macro_cors" }
 macro_config = { path = "../../crates/macro_config" }
-macro_db_client = { path = "../../crates/macro_db_client" }
 macro_entrypoint = { path = "../../crates/macro_entrypoint" }
 macro_env = { path = "../../crates/macro_env" }
 macro_env_var = { path = "../../crates/macro_env_var" }
@@ -39,6 +38,7 @@ macro_middleware = { path = "../../crates/macro_middleware", default-features = 
 macro_queues = { path = "../../crates/macro_queues" }
 macro_uuid = { path = "../../crates/macro_uuid" }
 model = { path = "../../crates/model" }
+model_owner = { path = "../../crates/model_owner" }
 s3_key = { path = "../../crates/s3_key" }
 nix = { version = "0.29.0", features = ["process", "signal"] }
 rs-libreoffice-bindings = { git = "https://github.com/macro-inc/rs-libreoffice-bindings", rev = "056a40ddfac1d9650be30b9f0b4b934e9266c7dc" }
@@ -58,6 +58,7 @@ zip = { workspace = true, features = ["bzip2"] }
 workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
 
 [dev-dependencies]
+macro_db_migrator = { path = "../../crates/macro_db_migrator" }
 aws-sdk-s3 = { workspace = true }
 docx_engine = { path = "../../crates/docx_engine" }
 opentelemetry = { workspace = true, features = ["trace"] }
@@ -66,3 +67,7 @@ pptx_engine = { path = "../../crates/pptx_engine" }
 tempfile = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Named only in `#[sqlx::test(migrator = "...")]` strings.
+ignored = ["macro_db_migrator"]

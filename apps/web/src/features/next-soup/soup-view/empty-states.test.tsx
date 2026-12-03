@@ -20,6 +20,7 @@ const VALUES: SearchOperatorValues = {
   people: [{ id: 'u1', email: 'pine.martin@example.com', name: 'Pine Martin' }],
   tags: [],
   inboxes: [],
+  ownInboxes: [],
   channels: [{ id: 'c1', name: 'launchpad' }],
 };
 const view = vi.hoisted(() => ({

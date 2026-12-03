@@ -1,11 +1,10 @@
 import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { SearchBar } from '@app/components/view-shell/SearchBar';
-import { AGENT_CREATOR_CONTENT } from '@app/features/agent-creator/agent-creator-content';
+import { agentCreatorContent } from '@app/features/agent-creator/agent-creator-content';
 import { isUpgrade } from '@app/features/paywall/plans';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import { toast } from '@core/component/Toast/Toast';
 import { enableCrmMemberAccessChanges } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -39,7 +38,6 @@ import {
   useToggleAutoJoinDomainMutation,
   useToggleNonAdminInvitesMutation,
 } from '@queries/team/teams';
-import { useRemoveTeamAgentMutation } from '@queries/team-agents/team-agents';
 import type { PaidPlan } from '@service-auth/ai-billing-types';
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
 import type { TeamInviteDetails } from '@service-auth/generated/schemas/teamInviteDetails';
@@ -57,6 +55,7 @@ import {
   mapArray,
   Show,
 } from 'solid-js';
+import { AgentConnectionsDialog } from './components/agent-connections-dialog';
 import { AgentVoiceDialog } from './components/agent-voice-dialog';
 import { TeamAgentRow } from './components/team-agent-row';
 import { TeamInviteRow } from './components/team-invite-row';
@@ -89,6 +88,7 @@ import {
   TeamAgentMenu as MobileTeamAgentMenu,
   TeamMemberMenu as MobileTeamMemberMenu,
 } from './views/mobile/team-member-menu';
+import { RemoveTeamAgentDialog } from './views/remove-team-agent';
 import {
   type RemovalLock,
   type RoleLock,
@@ -97,7 +97,6 @@ import {
   type TeamAgentMenuProps,
   type TeamMemberMenuProps,
 } from './views/shared/team-member-menu';
-import { TeamAgentClaude } from './views/team-agent-claude';
 import { TeamAgentMenu, TeamMemberMenu } from './views/team-member-menu';
 
 /**
@@ -340,15 +339,12 @@ export function TeamMembers(props: { team: TeamSummary }) {
     createSignal<TeamInviteDetails | null>(null);
   const [showInviteModal, setShowInviteModal] = createSignal(false);
   const layout = useSplitLayout();
-  const [agentToRemove, setAgentToRemove] = createSignal<TeamAgent | null>(
-    null
-  );
+  const [agentToRemove, setAgentToRemove] = createSignal<TeamAgent>();
 
   // Agent teammates: listed with their status once the flag is on. Loading
   // is not on, and off leaves the roster exactly as it was.
   const canInviteAgents = useCanInviteAgents(isAdminOrOwner);
   const { enabled: agentsOn, agents } = useTeamAgents(() => props.team.id);
-  const removeAgentMutation = useRemoveTeamAgentMutation();
   const agentUserIds = () => agents().map((agent) => agent.userId);
   // The step a new agent's computer is on, read while one is being set up
   // or has failed; any member can read the team's computers.
@@ -374,6 +370,16 @@ export function TeamMembers(props: { team: TeamSummary }) {
   createEffect(() => {
     if (!canChangeVoice()) setVoiceAgent(undefined);
   });
+  // An agent's connections are managed by the person who invited it; the
+  // server enforces it and answers 404 to anyone else.
+  const canManageConnections = (agent: TeamAgent) =>
+    agentsOn() && !!agent.createdBy && agent.createdBy === userId();
+  const [connectionsAgent, setConnectionsAgent] = createSignal<TeamAgent>();
+  // The dialog shows only while the viewer still manages the agent.
+  const managedConnectionsAgent = () => {
+    const agent = connectionsAgent();
+    return agent && canManageConnections(agent) ? agent : undefined;
+  };
 
   const members = createMemo(() =>
     sortTeamMembers(teamQuery.data?.members ?? [])
@@ -505,20 +511,6 @@ export function TeamMembers(props: { team: TeamSummary }) {
     };
   };
 
-  const handleRemoveAgent = () => {
-    const agent = agentToRemove();
-    if (!props.team.id || !agent) return;
-
-    removeAgentMutation.mutate(
-      { teamId: props.team.id, userId: agent.userId },
-      {
-        onSuccess: () => setAgentToRemove(null),
-        onError: () =>
-          toast.failure(t('teamAgents.removeFailed', { name: agent.name })),
-      }
-    );
-  };
-
   const handleCancelInvite = () => {
     const invite = showCancelInviteModal();
     if (!props.team.id || !invite) return;
@@ -564,7 +556,7 @@ export function TeamMembers(props: { team: TeamSummary }) {
                     variant="secondary"
                     class="text-[15px]"
                     onClick={() =>
-                      layout.replaceOrInsertSplit(AGENT_CREATOR_CONTENT)
+                      layout.replaceOrInsertSplit(agentCreatorContent())
                     }
                   >
                     <PlusIcon class="size-4" />
@@ -695,6 +687,11 @@ export function TeamMembers(props: { team: TeamSummary }) {
                               ? { userId: agent.userId, name: agent.name }
                               : undefined
                           }
+                          onConnections={
+                            canManageConnections(agent)
+                              ? () => setConnectionsAgent(agent)
+                              : undefined
+                          }
                           onRemove={
                             isAdminOrOwner()
                               ? () => setAgentToRemove(agent)
@@ -715,11 +712,6 @@ export function TeamMembers(props: { team: TeamSummary }) {
                           : undefined
                       }
                       retrying={retryAgent.pending()}
-                      claude={
-                        isAdminOrOwner() ? (
-                          <TeamAgentClaude agent={agent} />
-                        ) : undefined
-                      }
                     />
                   )}
                 </For>
@@ -801,17 +793,9 @@ export function TeamMembers(props: { team: TeamSummary }) {
         </Show>
       </SettingsPage>
 
-      <ConfirmDialog
-        open={!!agentToRemove()}
-        onOpenChange={(open) => !open && setAgentToRemove(null)}
-        title={t('teamAgents.removeTitle', {
-          name: agentToRemove()?.name ?? '',
-        })}
-        tone="danger"
-        confirmLabel={t('teamAgents.removeConfirm')}
-        pending={removeAgentMutation.isPending}
-        onConfirm={handleRemoveAgent}
-        body={t('teamAgents.removeBody')}
+      <RemoveTeamAgentDialog
+        agent={agentToRemove()}
+        onClose={() => setAgentToRemove(undefined)}
       />
       <ConfirmDialog
         open={!!showCancelInviteModal()}
@@ -834,6 +818,10 @@ export function TeamMembers(props: { team: TeamSummary }) {
         teamId={props.team.id}
         agent={canChangeVoice() ? voiceAgent() : undefined}
         onClose={() => setVoiceAgent(undefined)}
+      />
+      <AgentConnectionsDialog
+        agent={managedConnectionsAgent()}
+        onClose={() => setConnectionsAgent(undefined)}
       />
       <InviteToTeamDialog
         teamId={props.team.id}

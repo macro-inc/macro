@@ -185,17 +185,20 @@ function searchPeopleOperators(text: string): SearchPersonNamed[] {
         return value.kind === 'file-type' ? ['doc'] : [];
       })
     );
-  // As the reader decides, `from:` names a sender while the other operators
-  // leave channels or calls to search, with or without a `type:`; a `type:`
-  // naming email keeps it Mail's, which takes a name.
+  // As the reader decides, `from:` names a sender or organizer while the
+  // other operators leave channels, calls or calendar events to search, with
+  // or without a `type:`; a `type:` naming email keeps it Mail's, which takes
+  // a name.
   const reached = searchOperatorIndexes(
-    readSearchOperators(terms.filter((term) => !/^from:/i.test(term)))
+    readSearchOperators(terms.filter((term) => !/^-?from:/i.test(term)))
   );
   const senders =
     !types.includes('email') &&
-    (reached.includes('channels') || reached.includes('calls'));
+    (reached.includes('channels') ||
+      reached.includes('calls') ||
+      reached.includes('calendar'));
   return terms.flatMap((term) => {
-    const parsed = /^(from|assignee|author):(.+)$/i.exec(term);
+    const parsed = /^-?(from|assignee|author):(.+)$/i.exec(term);
     if (!parsed) return [];
     const name = (parsed[1] ?? '').toLowerCase();
     const value = (parsed[2] ?? '').replaceAll('"', '');

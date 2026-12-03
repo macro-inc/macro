@@ -7,8 +7,8 @@
 import type { CrmEmailSharingChangeReason } from './crmEmailSharingChangeReason';
 
 /**
- * Metadata for a notice that the recipient's CRM email sharing rules
-changed because of a teammate's action. It names no company, count or
+ * Metadata for a notice that the recipient's CRM email sharing changed
+because of a teammate's action. It names no company, count or
 person: the recipient may not be able to see them, and their rules show
 what changed.
  */

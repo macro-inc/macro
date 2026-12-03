@@ -9,12 +9,14 @@ import { t } from '@app/lib/i18n';
 import { type PaneId, SplitRouter } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
+import { SplitHeaderLeft } from '@components/app/split-layout/components/SplitHeader';
 import {
   SplitLayoutContext,
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
+import { createListReturns } from '@components/app/split-layout/list-return';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { EmailLinksContextProvider } from '@core/context/emailLinks';
@@ -67,6 +69,8 @@ declare global {
     __inboxSeen: string[];
     /** Each claim another pane was brought up for, in order. */
     __inboxActivated: string[];
+    /** Presses the app rail button of the view the split shows. */
+    __pressRail: () => boolean;
   }
 }
 window.__inboxDone = [];
@@ -391,6 +395,33 @@ const ROUTER = {
   },
 } as unknown as SplitRouter;
 
+/**
+ * Stands in for the block a row previews: its title in the preview's top bar,
+ * as a real block contributes it, and a body naming what it shows.
+ */
+function StandInBlock(props: { id: string }) {
+  return (
+    <>
+      <SplitHeaderLeft>
+        <span class="truncate text-sm font-semibold">{props.id}</span>
+      </SplitHeaderLeft>
+      <div data-preview-stand-in={props.id} class="p-4 text-sm">
+        Preview of {props.id}
+      </div>
+    </>
+  );
+}
+
+const ORCHESTRATOR = {
+  createBlockInstance: (type: string, id: string) => ({
+    key: `${type}:${id}`,
+    type,
+    id,
+    element: () => <StandInBlock id={id} />,
+  }),
+  getBlockHandle: async () => undefined,
+} as unknown as BlockOrchestrator;
+
 function UndoButton() {
   const { undo } = useMutationUndoContext();
   return (
@@ -441,8 +472,11 @@ function Fixture() {
     layoutRefs: {},
   } as unknown as SplitPanelContextType;
   // The preview guard registers what it shows; the fixture opens nothing.
+  const listReturns = createListReturns();
+  window.__pressRail = () => listReturns.returnToList('notifications-split');
   const layout = {
     manager: {
+      listReturns,
       registerOpenViews: () => () => {},
       findOpenView: () => undefined,
       splits: () => [],
@@ -500,7 +534,7 @@ render(
             notificationSource={
               { mutedEntities: () => [] } as unknown as NotificationSource
             }
-            blockOrchestrator={{} as BlockOrchestrator}
+            blockOrchestrator={ORCHESTRATOR}
           >
             <EntityProvider>
               <UserContextProvider>

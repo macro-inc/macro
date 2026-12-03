@@ -191,6 +191,7 @@ export function ReviewsList(props: ReviewsListProps) {
     scopeId: panel.splitHotkeyScope,
     enabled: panel.isPanelActive,
     scrollHandle,
+    element: listElement,
     activation: {
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
       alternateDescription: 'Open in new split',

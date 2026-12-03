@@ -2987,6 +2987,7 @@ type PropertyWrite = (CreationPrincipal, uuid::Uuid, Option<SetPropertyValue>);
 #[derive(Default, Clone)]
 struct RecordingTaskPropertiesPort {
     writes: Arc<Mutex<Vec<PropertyWrite>>>,
+    fail_on: Option<uuid::Uuid>,
 }
 
 impl TaskPropertiesPort for RecordingTaskPropertiesPort {
@@ -3015,6 +3016,9 @@ impl TaskPropertiesPort for RecordingTaskPropertiesPort {
             .lock()
             .unwrap()
             .push((principal.clone(), property_definition_id, value));
+        if self.fail_on == Some(property_definition_id) {
+            anyhow::bail!("property write failed");
+        }
         Ok(())
     }
 
@@ -4300,4 +4304,51 @@ async fn appearance_records_team_and_channel_bot_attribution() {
             .await
             .unwrap();
     }
+}
+
+#[tokio::test]
+async fn strict_task_properties_report_failed_blank_pins_and_invalid_ids() {
+    let empty = uuid::Uuid::now_v7();
+    let properties = RecordingTaskPropertiesPort {
+        fail_on: Some(empty),
+        ..Default::default()
+    };
+    let service = DocumentServiceImpl::new(
+        make_mock_repo(),
+        test_cloudfront_config(),
+        sync_service_client::SyncServiceClient::new(
+            "test-sync-key".to_string(),
+            "http://sync-service.test".to_string(),
+        ),
+        TestUploadUrlPort,
+        properties.clone(),
+        TestConnectionService::default(),
+        TestEntityAccessManagementService::default(),
+        TestForeignEntityService::default(),
+        TestEventBroker::default(),
+    );
+    let principal = CreationPrincipal::User(test_user());
+    let mut request = CreateTaskRequest {
+        task_name: "Template task".to_string(),
+        markdown: None,
+        project_id: None,
+        team_id: None,
+        property_values: Some(vec![]),
+        pinned_property_definition_ids: Some(vec![empty.to_string()]),
+        share_with_team: false,
+    };
+    let result =
+        crate::domain::ports::create::DocumentCreationService::apply_task_properties_strict(
+            &service, &principal, "task-1", &request,
+        )
+        .await;
+    assert!(matches!(result, Err(DocumentError::Internal(_))));
+    assert_eq!(properties.writes.lock().unwrap().len(), 1);
+    request.pinned_property_definition_ids = Some(vec!["bad-id".to_string()]);
+    let result =
+        crate::domain::ports::create::DocumentCreationService::apply_task_properties_strict(
+            &service, &principal, "task-1", &request,
+        )
+        .await;
+    assert!(matches!(result, Err(DocumentError::BadRequest(_))));
 }

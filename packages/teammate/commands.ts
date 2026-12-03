@@ -44,6 +44,7 @@ import { gitCommand } from './behavior/capabilities/heartbeat/repository.ts';
 import { markHealthy } from './behavior/capabilities/heartbeat/restart.ts';
 import { ensureSchedules } from './behavior/capabilities/heartbeat/schedules.ts';
 import { readPrinciples } from './behavior/capabilities/identity/principles.ts';
+import { resetSteer } from './behavior/capabilities/steer/context.ts';
 import { macroKey } from './behavior/context/index.ts';
 import { reportRuntimeReady } from './behavior/context/runtime-maintenance.ts';
 import {
@@ -66,6 +67,7 @@ import {
   resultFlag,
   sandboxProgram,
   scripts,
+  steer,
   warmScripts,
   wiring,
 } from './index.ts';
@@ -113,10 +115,17 @@ const run = async (): Promise<void> => {
   // Everything the agent needs to run is checked before anything starts,
   // including the files it tells its launcher through (`launcherFiles`): a
   // healthy boot, or a restart onto code it landed.
-  const files = launcherFiles();
+  const files = await launcherFiles();
   // Wakes are traces of their own: the event loop starts in this context,
   // outside the start's span.
   const outsideStart = Telemetry.captureContext();
+  // The script checker, built and warmed on its own thread in a trace of
+  // its own, so the first wake's first script (a new agent's hello) is
+  // checked warm. It starts once the online report is answered, so it
+  // never takes the computer's few CPUs from that report (the rest of the
+  // start and the first wake overlap it); after a healthy boot if presence
+  // never opened. Nothing waits for it.
+  const warm = () => void outsideStart.run(() => warmScripts());
   const { running } = await startOrExit(
     () =>
       traceStart(
@@ -160,9 +169,12 @@ const run = async (): Promise<void> => {
           process.on('SIGTERM', () => {
             // An orderly stop is on record first, so the next boot is a
             // restart, not a crash, and work it cuts off is told apart.
-            void assistant.decorations.boot
-              .stopping()
-              .catch(() => undefined)
+            // The status line says idle too, a few seconds at most, so a
+            // "working" line doesn't outlive the process.
+            void Promise.all([
+              assistant.decorations.boot.stopping().catch(() => undefined),
+              assistant.decorations.status.stopping().catch(() => undefined),
+            ])
               .then(() => Telemetry.flush())
               .finally(() => process.exit(exitCodes.stopped));
           });
@@ -170,8 +182,8 @@ const run = async (): Promise<void> => {
           // Running and its inviter hears it is ready.
           const online = reportsOnline({
             post: () =>
-              startContext.run(() =>
-                Telemetry.span(
+              startContext.run(async () => {
+                const status = await Telemetry.span(
                   'agent.online.report',
                   { kind: 'client' },
                   async (span) => {
@@ -186,8 +198,11 @@ const run = async (): Promise<void> => {
                     span.setAttr('http.response.status_code', status);
                     return status;
                   }
-                )
-              ),
+                );
+                // Answered, taken or not: the checker no longer competes with it.
+                warm();
+                return status;
+              }),
             log: (entry) => void base.log.event(presenceLog, entry),
           });
           // The agent shows online in Macro for as long as it runs.
@@ -217,6 +232,8 @@ const run = async (): Promise<void> => {
           await phase('agent.start.introduction', () =>
             ensureIntroduction(base, assistant.decorations.schedules)
           );
+          // No wake of an earlier process runs any more: its records go (a job's notes stay for its next run), before any wake starts.
+          await phase('agent.start.steer', () => resetSteer(steer));
           const systemPrompt = await phase('agent.start.charter', async () =>
             charter({
               principles: await readPrinciples(base),
@@ -240,17 +257,19 @@ const run = async (): Promise<void> => {
             });
             await reportRuntimeReady();
           });
-          // The script checker, built and warmed on its own thread after the
-          // start, in a trace of its own: so the agent's first script is
-          // checked warm, and nothing waits for it.
-          void outsideStart.run(() => warmScripts());
+          // Warmed by now if presence opened; if not, from here.
+          warm();
           // Wrapped, so the start's span ends here instead of awaiting the loop.
           return { running: started };
         },
         [
           { name: 'agent.start.load', end: loadedAt },
           { name: 'agent.start.telemetry', start: loadedAt, end: telemetryAt },
-        ]
+        ],
+        // Keys of agent.json this runtime ignores: a newer template's, or a typo.
+        base.config.unknownSettings.length === 0
+          ? {}
+          : { 'settings.unknown_keys': base.config.unknownSettings.join(',') }
       ),
     {
       flush: () => Telemetry.flush(),

@@ -11,7 +11,7 @@ export const UPLOAD_EXTRACTOR_LAMBDA_TIMEOUT_SECONDS = 900;
 const UPLOAD_EXTRACTOR_EPHEMERAL_STORAGE_MB = 10_240;
 const LAMBDA_BASE_NAME = 'upload_extractor_lambda_handler';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${LAMBDA_BASE_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/upload_extractor_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${LAMBDA_BASE_NAME}/bootstrap.zip`;
 
 export type UploadExtractorLambdaHandlerEnvVars = {

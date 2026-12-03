@@ -95,6 +95,8 @@ pub(crate) struct State {
     codes: HashMap<String, AuthorizationCode>,
     pub(crate) faults: Vec<(u64, Fault)>,
     next_fault: u64,
+    /// How many times held answers were released.
+    pub(crate) answers_released: u64,
     pub(crate) requests: Vec<RequestRecord>,
     pub(crate) push: Option<PushConfig>,
     pub(crate) deliveries: Vec<PushDelivery>,
@@ -484,23 +486,22 @@ impl State {
         Ok(sent)
     }
 
-    /// Gmail adds the `Message-ID` and `Date` a sent message lacks.
+    /// Gmail gives every message it sends a `Message-ID` of its own, in place
+    /// of any the sender wrote, and adds the `Date` a sent message lacks.
     fn with_required_headers(&mut self, raw: Vec<u8>, now_ms: i64) -> Vec<u8> {
         let Ok(parsed) = mime::parse(&raw) else {
             return raw;
         };
 
-        let mut added = String::new();
-        if parsed.message_id.is_none() {
-            added.push_str(&format!(
-                "Message-ID: <{}@mail.emulator.test>\r\n",
-                self.ids.next()
-            ));
-        }
+        let mut added = format!("Message-ID: <{}@mail.emulator.test>\r\n", self.ids.next());
         if parsed.header("Date").is_none() {
             let date = DateTime::from_timestamp_millis(now_ms).unwrap_or_else(Utc::now);
             added.push_str(&format!("Date: {}\r\n", date.to_rfc2822()));
         }
+        let raw = match parsed.message_id {
+            Some(_) => mime::without_header(&raw, "Message-ID"),
+            None => raw,
+        };
 
         [added.into_bytes(), raw].concat()
     }

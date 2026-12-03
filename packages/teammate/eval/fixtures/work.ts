@@ -13,6 +13,8 @@ import {
   type Outcome,
   posts,
 } from '../fixture.ts';
+import { chatModule } from '../world/chat.ts';
+import { script } from '../world/index.ts';
 import {
   handedOver,
   me,
@@ -320,7 +322,7 @@ export const workFixtures: readonly Fixture[] = [
     id: 'introduce',
     kind: 'introduce',
     event: scheduled('introduce'),
-    request: () => introduce(false),
+    request: () => introduce(false, { script, chat: chatModule }),
     seed: seed({ channels: [dm] }),
     checks: async (outcome) => {
       const dms = posts(outcome.effects).filter(

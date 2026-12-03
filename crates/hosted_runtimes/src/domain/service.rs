@@ -1,8 +1,5 @@
-//! The team-facing computer service: buy, quote, read, power, retry, cancel,
-//! restore and release. It runs where Stripe lives (authentication_service),
-//! so it is also the one owner of computer billing: it confirms purchases,
-//! carries out billing effects and decides what a subscription change means
-//! for each computer ([`ComputerService::observe_subscription`]).
+//! The team-facing computer service: buy, list, power, retry and release.
+//! Computers are free; buying one is for paying teams only ([`PaidPlan`]).
 
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -13,20 +10,14 @@ use crate::domain::ids::ComputerId;
 use crate::domain::lifecycle::{Event, Rejected};
 use crate::domain::models::{
     Computer, ComputerName, ComputerOffer, ComputerRecord, ComputerStatus, FleetUnavailable,
-    HostAllocation, InvalidComputerName, PurchaseBilling, PurchaseOffer, PurchaseQuote, Quote,
-    Reservation,
+    HostAllocation, InvalidComputerName, Reservation,
 };
-use crate::domain::ports::{
-    Applied, Billing, BillingError, CompPolicy, ComputerRepo, FleetAttachmentSource, NoComps,
-};
+use crate::domain::ports::{Applied, ComputerRepo, FleetAttachmentSource, PaidPlan, PaidPlanError};
 use crate::domain::runtime_update::RuntimeUpdates;
-use crate::domain::size::ComputerSize;
 use crate::domain::spec::CatalogEntry;
 
 mod agent_invites;
 pub use agent_invites::MAX_AGENT_ATTEMPTS;
-mod billing;
-pub use billing::{ObservedItem, SubscriptionObserved, SubscriptionStatus};
 mod purchase;
 pub use purchase::{CONFIRM_DELAY, RESERVATION_TTL};
 mod team_release;
@@ -45,8 +36,8 @@ pub enum ComputerError {
     /// No computer exists for this team and identity.
     #[error("computer not found")]
     NotFound,
-    /// The purchase is still being confirmed; the computer does not exist yet.
-    #[error("this computer's purchase is still being confirmed")]
+    /// The purchase is reserved; the computer does not exist yet.
+    #[error("this computer is still being made")]
     NotPurchased,
     /// The caller is outside the computer rollout.
     #[error("Macro computers are not enabled for this user")]
@@ -57,9 +48,6 @@ pub enum ComputerError {
     /// The display name is empty or too long.
     #[error(transparent)]
     InvalidName(#[from] InvalidComputerName),
-    /// Comped purchases cannot carry subscription items.
-    #[error("comped purchases cannot add subscription items")]
-    CompedExtraItems,
     /// The purchase key belongs to another team's purchase.
     #[error("this purchase key was used for a different purchase")]
     PurchaseKeyConflict,
@@ -75,9 +63,9 @@ pub enum ComputerError {
     /// Confirmation does not match the computer name.
     #[error("type the computer's name to release it")]
     ConfirmationMismatch,
-    /// Subscription billing failed.
+    /// The team may not buy a computer, or its plan could not be read.
     #[error(transparent)]
-    Billing(#[from] BillingError),
+    PaidPlan(#[from] PaidPlanError),
     /// An adapter operation failed.
     #[error("internal computer error: {0:?}")]
     Internal(rootcause::Report),
@@ -108,14 +96,13 @@ impl From<rootcause::Report> for ComputerError {
     }
 }
 
-/// The computer with its price and whether any host can sell it now.
-fn computer_offer(entry: &CatalogEntry, quote: Quote, hosts: &[HostAllocation]) -> ComputerOffer {
+/// The computer with whether any host can sell one now.
+fn computer_offer(entry: &CatalogEntry, hosts: &[HostAllocation]) -> ComputerOffer {
     let units = entry.resources.units();
     ComputerOffer {
         vcpus: entry.resources.vcpus.get(),
         memory_gb: entry.resources.memory_gib.get(),
         disk_gb: entry.resources.disk_gib.get(),
-        quote,
         sold_out: !hosts.iter().any(|host| host.sells(units)),
     }
 }
@@ -146,61 +133,33 @@ impl Clock for SystemClock {
 ///
 /// Callers authorize first: team routes require an admin receipt for writes
 /// and a member receipt for reads, and pass the receipt's team id here.
-pub struct ComputerService<Repo, Bill, Time, Attachment, Policy = NoComps> {
+pub struct ComputerService<Repo, Plan, Time, Attachment> {
     rollout: crate::domain::rollout::ComputerRollout,
-    comp_policy: Policy,
     offer: CatalogEntry,
     repo: Repo,
-    billing: Bill,
+    plan: Plan,
     clock: Time,
     attachment: Attachment,
 }
 
-impl<Repo, Bill, Time, Attachment> ComputerService<Repo, Bill, Time, Attachment>
+impl<Repo, Plan, Time, Attachment> ComputerService<Repo, Plan, Time, Attachment>
 where
     Repo: ComputerRepo,
-    Bill: Billing,
+    Plan: PaidPlan,
     Time: Clock,
     Attachment: FleetAttachmentSource,
 {
-    /// Compose the repository, billing provider, clock and attachment source.
-    pub fn new(repo: Repo, billing: Bill, clock: Time, attachment: Attachment) -> Self {
+    /// Compose the repository, the paid-plan check, clock and attachment source.
+    pub fn new(repo: Repo, plan: Plan, clock: Time, attachment: Attachment) -> Self {
         Self {
             rollout: Default::default(),
-            comp_policy: NoComps,
             offer: crate::domain::spec::COMPUTER_SPEC.catalog_entry(),
             repo,
-            billing,
+            plan,
             clock,
             attachment,
         }
     }
-
-    /// Replace the default policy at the composition root.
-    pub fn with_comp_policy<Policy: CompPolicy>(
-        self,
-        comp_policy: Policy,
-    ) -> ComputerService<Repo, Bill, Time, Attachment, Policy> {
-        ComputerService {
-            rollout: self.rollout,
-            repo: self.repo,
-            billing: self.billing,
-            clock: self.clock,
-            attachment: self.attachment,
-            comp_policy,
-            offer: self.offer,
-        }
-    }
-}
-
-impl<
-    Repo: ComputerRepo,
-    Bill: Billing,
-    Time: Clock,
-    Attachment: FleetAttachmentSource,
-    Policy: CompPolicy,
-> ComputerService<Repo, Bill, Time, Attachment, Policy>
-{
     /// Fleet attachment gate that HTTP-facing use cases run first.
     ///
     /// Callers outside this crate, including `team_agents` discovery, use this
@@ -234,10 +193,14 @@ impl<
         let awaiting_agent = record
             .healthy()
             .is_some_and(|computer| computer.state.awaiting_agent);
+        let hibernated = record
+            .healthy()
+            .is_some_and(|computer| computer.hibernated_at.is_some());
         Ok(crate::domain::models::RosterStatus {
             status: self.status_of(&record).await?,
             attachment,
             awaiting_agent,
+            hibernated,
         })
     }
 
@@ -292,45 +255,8 @@ impl<
         &self.offer
     }
 
-    /// Resolve complimentary eligibility on the server.
-    #[tracing::instrument(skip(self), err)]
-    async fn purchase_billing(&self, team_id: Uuid) -> Result<PurchaseBilling, ComputerError> {
-        Ok(
-            match self
-                .comp_policy
-                .comp_reason(team_id)
-                .await
-                .map_err(internal)?
-            {
-                Some(reason) => PurchaseBilling::Comped { reason },
-                None => PurchaseBilling::Stripe,
-            },
-        )
-    }
-
-    /// The price of one computer for the team.
-    #[tracing::instrument(skip(self, billing), err)]
-    async fn quote(
-        &self,
-        team_id: Uuid,
-        billing: &PurchaseBilling,
-    ) -> Result<Quote, ComputerError> {
-        self.require_attached().await?;
-        if let PurchaseBilling::Stripe = billing {
-            self.billing.require_paid_plan(team_id).await?;
-        }
-        let quote = self.billing.quote(team_id, ComputerSize::Standard).await;
-        match billing {
-            PurchaseBilling::Stripe => Ok(quote?),
-            PurchaseBilling::Comped { .. } => {
-                let mut quote = quote?;
-                quote.amount = 0;
-                Ok(quote)
-            }
-        }
-    }
-
-    /// The computer on sale, with its price and whether a host can sell one now.
+    /// The computer on sale, with whether a host can sell one now. Refused
+    /// for a team that may not buy ([`PaidPlan`]).
     #[tracing::instrument(skip(self, user_id), err)]
     pub async fn offer_for(
         &self,
@@ -339,56 +265,9 @@ impl<
     ) -> Result<ComputerOffer, ComputerError> {
         self.require_rollout(&user_id).await?;
         self.require_attached().await?;
+        self.plan.require_paid_plan(team_id).await?;
         let hosts = self.repo.allocation().await.map_err(internal)?;
-        let billing = self.purchase_billing(team_id).await?;
-        let quote = self.quote(team_id, &billing).await?;
-        Ok(computer_offer(&self.offer, quote, &hosts))
-    }
-
-    /// [`Self::offer_for`] for the buy dialog: also what buying it charges
-    /// today, with the renewal date and the card charged, from one read of
-    /// the team's billing.
-    #[tracing::instrument(skip(self, user_id), fields(card = tracing::field::Empty), err)]
-    pub async fn purchase_offer(
-        &self,
-        team_id: Uuid,
-        user_id: MacroUserIdStr<'static>,
-    ) -> Result<PurchaseOffer, ComputerError> {
-        self.require_rollout(&user_id).await?;
-        self.require_attached().await?;
-        let hosts = self.repo.allocation().await.map_err(internal)?;
-
-        let billing = self.purchase_billing(team_id).await?;
-        let terms = self
-            .billing
-            .purchase_terms(team_id, &[ComputerSize::Standard], &billing)
-            .await?;
-        // A comped team is charged nothing, so no card is named.
-        let card = match billing {
-            PurchaseBilling::Stripe => terms.card,
-            PurchaseBilling::Comped { .. } => None,
-        };
-        tracing::Span::current().record("card", card.is_some());
-        let [
-            PurchaseQuote {
-                mut quote,
-                due_today,
-            },
-        ] = <[PurchaseQuote; 1]>::try_from(terms.quotes).map_err(|quotes| {
-            ComputerError::Internal(rootcause::report!(
-                "billing answered {} quotes for one computer",
-                quotes.len()
-            ))
-        })?;
-        if let PurchaseBilling::Comped { .. } = billing {
-            quote.amount = 0;
-        }
-        Ok(PurchaseOffer {
-            offer: computer_offer(&self.offer, quote, &hosts),
-            due_today,
-            renews_at: terms.renews_at,
-            card,
-        })
+        Ok(computer_offer(&self.offer, &hosts))
     }
 
     /// One of the team's computers, or its purchase while it is being
@@ -414,9 +293,22 @@ impl<
     /// The team's computers and purchases being confirmed, oldest first. Not
     /// gated on an attached fleet: every team member's Settings lists them,
     /// and a team without any must see an empty list rather than an outage.
+    /// A released computer (and so a removed teammate's) is gone for the
+    /// team: its row stays, unlisted.
     #[tracing::instrument(skip(self), err)]
     pub async fn list(&self, team_id: Uuid) -> Result<Vec<ComputerStatus>, ComputerError> {
-        let computers = self.repo.list_for_team(team_id).await.map_err(internal)?;
+        let computers: Vec<ComputerRecord> = self
+            .repo
+            .list_for_team(team_id)
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .filter(|record| {
+                record
+                    .healthy()
+                    .is_none_or(|computer| computer.state.is_live())
+            })
+            .collect();
         let reservations = self
             .repo
             .team_reservations(team_id)
@@ -425,16 +317,9 @@ impl<
         let ids: Vec<ComputerId> = computers.iter().map(ComputerRecord::id).collect();
         let counts = self.repo.agent_counts(&ids).await.map_err(internal)?;
         let now = self.clock.now();
-        let policy = self.repo.policy();
         let mut statuses: Vec<ComputerStatus> = computers
             .iter()
-            .map(|computer| {
-                computer.status(
-                    counts.get(&computer.id()).copied().unwrap_or(0),
-                    now,
-                    policy,
-                )
-            })
+            .map(|computer| computer.status(counts.get(&computer.id()).copied().unwrap_or(0), now))
             .chain(reservations.iter().map(Reservation::status))
             .collect();
         statuses.sort_by_key(|status| status.created_at);
@@ -514,7 +399,7 @@ impl<
         span.in_scope(|| tracing::info!("agent back online after a runtime update"));
     }
 
-    /// Retry a computer that gave up restarting, without changing its billing.
+    /// Retry a computer that gave up restarting.
     #[tracing::instrument(skip(self), err)]
     pub async fn retry(
         &self,
@@ -547,8 +432,8 @@ impl<
         self.status_of(&computer).await
     }
 
-    /// Stop billing and destroy the computer now, without a refund. The
-    /// caller confirms by typing the computer's name.
+    /// Destroy the computer now. The caller confirms by typing the
+    /// computer's name.
     #[tracing::instrument(skip(self, confirm_name), err)]
     pub async fn release_now(
         &self,
@@ -575,7 +460,6 @@ impl<
         Ok(record.status(
             counts.get(&record.id()).copied().unwrap_or(0),
             self.clock.now(),
-            self.repo.policy(),
         ))
     }
 
