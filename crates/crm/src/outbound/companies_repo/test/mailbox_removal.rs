@@ -611,11 +611,11 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
             .await,
         Err(RemovalError::PermissionRequired)
     ));
-    assert!(
-        repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
-            .await
-            .unwrap()
-    );
+    let stop = repo
+        .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
+        .await
+        .unwrap()
+        .expect("Sam was sharing");
     let consent = sqlx::query!(
         "SELECT enabled, selected_enabled FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
         TEAM,
@@ -626,7 +626,7 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     .unwrap();
     assert!(!consent.enabled && !consent.selected_enabled);
     let history = sqlx::query!(
-        "SELECT action, actor_kind, link_id FROM crm_email_policy_audit WHERE team_id = $1 AND user_id = $2",
+        "SELECT event_id, action, actor_kind, link_id FROM crm_email_policy_audit WHERE team_id = $1 AND user_id = $2",
         TEAM,
         SAM,
     )
@@ -636,18 +636,19 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     assert_eq!(history.len(), 1);
     assert_eq!(
         (
+            history[0].event_id,
             history[0].action.as_str(),
             history[0].actor_kind.as_str(),
             history[0].link_id
         ),
-        ("stopped_by_admin", "system", SAM_MAILBOX)
+        (stop, "stopped_by_admin", "system", SAM_MAILBOX)
     );
     // Nothing left to stop.
     assert!(
-        !repo
-            .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
+        repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
             .await
             .unwrap()
+            .is_none()
     );
 
     // A retry whose removal committed before Sam shared again stops nothing.
@@ -676,10 +677,10 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     .await
     .unwrap();
     assert!(
-        !repo
-            .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), key)
+        repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox(), key)
             .await
             .unwrap()
+            .is_none()
     );
     let sharing = sqlx::query_scalar!(
         "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
@@ -690,6 +691,91 @@ async fn an_admin_stops_sharing_and_the_members_history_says_so(pool: PgPool) {
     .await
     .unwrap();
     assert!(sharing);
+}
+
+async fn share(pool: &PgPool, enabled: bool) {
+    sqlx::query!(
+        "UPDATE crm_email_consent SET enabled = $3 WHERE team_id = $1 AND user_id = $2",
+        TEAM,
+        SAM,
+        enabled,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn admin_removal(repo: &CompaniesRepositoryImpl) -> Uuid {
+    repo.remove(
+        &scope(ADMIN, true),
+        &sams_mailbox(),
+        &command(repo, SAM_MAILBOX, true).await,
+    )
+    .await
+    .unwrap()
+    .removal_id
+    .expect("Sam's mailbox added records only it holds")
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn every_removal_after_an_admin_stop_answers_to_that_stop(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    share(&pool, true).await;
+    let stop = repo
+        .stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
+        .await
+        .unwrap()
+        .expect("Sam was sharing");
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &sams_mailbox())
+            .await
+            .unwrap(),
+        Some(stop)
+    );
+    // A removal and a Restore leave the sharing as the stop left it, so the
+    // owner's counts stay keyed to the stop and go out once.
+    let removal = admin_removal(&repo).await;
+    repo.restore(&scope(ADMIN, true), removal, None)
+        .await
+        .unwrap();
+    admin_removal(&repo).await;
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &sams_mailbox())
+            .await
+            .unwrap(),
+        Some(stop)
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn an_admin_stop_stands_only_until_the_owner_shares_again(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &sams_mailbox())
+            .await
+            .unwrap(),
+        None
+    );
+    share(&pool, true).await;
+    repo.stop_sharing(&scope(ADMIN, true), &sams_mailbox(), Uuid::now_v7())
+        .await
+        .unwrap()
+        .expect("Sam was sharing");
+    // The older Settings toggle, which writes no history entry.
+    share(&pool, true).await;
+    share(&pool, false).await;
+    assert_eq!(
+        repo.standing_admin_stop(TEAM, &sams_mailbox())
+            .await
+            .unwrap(),
+        None
+    );
 }
 
 #[sqlx::test(

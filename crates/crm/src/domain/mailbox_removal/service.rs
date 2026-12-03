@@ -44,24 +44,24 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Clone + Send + Sync + 'sta
     ) -> impl Future<Output = Result<QualifiedRecords, RemovalError>> + Send;
 
     /// Stop the mailbox sharing with the team, on an admin's request, and
-    /// record it in its owner's sharing history. False when it had already
-    /// stopped, or when the request key already made a removal: a retry
-    /// leaves sharing that started again since alone.
+    /// record it in its owner's sharing history: the id of that entry. None
+    /// when it had already stopped, or when the request key already made a
+    /// removal: a retry leaves sharing that started again since alone.
     fn stop_sharing(
         &self,
         scope: &RemovalScope,
         mailbox: &SharedMailbox,
         request_key: Uuid,
-    ) -> impl Future<Output = Result<bool, RemovalError>> + Send;
+    ) -> impl Future<Output = Result<Option<Uuid>, RemovalError>> + Send;
 
-    /// Whether its owner's latest change to their sharing is an admin's stop
-    /// of this mailbox. A removal after that stop still owes the owner word
-    /// of what it moved to the Trash.
-    fn stopped_by_admin(
+    /// The sharing history entry of an admin's stop of the mailbox, while its
+    /// owner's sharing has not changed since: a removal after that stop still
+    /// owes the owner word of what it moved to the Trash.
+    fn standing_admin_stop(
         &self,
         team_id: Uuid,
         mailbox: &SharedMailbox,
-    ) -> impl Future<Output = Result<bool, RemovalError>> + Send;
+    ) -> impl Future<Output = Result<Option<Uuid>, RemovalError>> + Send;
 
     /// Remove what only the mailbox added, if it still matches the
     /// command's revision, and keep a copy in the Trash.
@@ -112,7 +112,7 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Clone + Send + Sync + 'sta
 pub trait RemovalNotices: Send + Sync {
     /// Tell `member` their mailbox stopped sharing with `team_id`, and what
     /// the removal after it moved to the Trash. `key` makes one notice per
-    /// request however often it is sent.
+    /// key however often it is sent.
     async fn sharing_stopped(&self, team_id: Uuid, member: &str, key: Uuid, trashed: TrashedCounts);
 }
 
@@ -339,17 +339,18 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
         let (stopped_sharing, committed) = tokio::spawn(
             async move {
                 let span = tracing::Span::current();
-                let mut stopped_sharing = false;
+                let mut stop = None;
                 if mailbox.sharing {
                     // Its own transaction, so the removal after it never holds
                     // the team's privacy lock around a bulk delete. If the
                     // removal fails, sharing stays stopped and the admin can
                     // try again.
-                    stopped_sharing = repository
+                    stop = repository
                         .stop_sharing(&scope, &mailbox, command.request_key)
                         .await?;
                     mailbox.sharing = false;
                 }
+                let stopped_sharing = stop.is_some();
                 span.record("stopped_sharing", stopped_sharing);
                 let committed = repository.remove(&scope, &mailbox, &command).await;
                 let Some(notices) = notices else {
@@ -362,29 +363,29 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
                     },
                     _ => TrashedCounts::default(),
                 };
+                let counted = trashed != TrashedCounts::default();
                 // After the removal, so the notice says what it moved to the
                 // Trash; a failed one still tells the owner sharing stopped.
-                // A retry after the counts changed stops nothing, but still
-                // owes the owner the counts of the stop its first try made.
-                let owed = stopped_sharing
-                    || (scope.admin
-                        && trashed != TrashedCounts::default()
-                        && repository
-                            .stopped_by_admin(scope.team_id, &mailbox)
-                            .await
-                            .unwrap_or_else(|error| {
-                                tracing::warn!(error = ?error, "could not tell whether a removal owes its owner a notice");
-                                false
-                            }));
-                span.record("notified", owed);
-                if owed {
+                // What follows a stop goes under the stop's own entry,
+                // whichever removal sends it: the retry after the counts
+                // changed tells the owner once, and a removal after a Restore
+                // tells them nothing again.
+                let key = match stop {
+                    Some(stop) if counted => Some(stop),
+                    Some(_) => Some(command.request_key),
+                    None if counted && scope.admin => repository
+                        .standing_admin_stop(scope.team_id, &mailbox)
+                        .await
+                        .unwrap_or_else(|error| {
+                            tracing::warn!(error = ?error, "could not tell whether a removal owes its owner a notice");
+                            None
+                        }),
+                    None => None,
+                };
+                span.record("notified", key.is_some());
+                if let Some(key) = key {
                     notices
-                        .sharing_stopped(
-                            scope.team_id,
-                            &mailbox.user_id,
-                            command.request_key,
-                            trashed,
-                        )
+                        .sharing_stopped(scope.team_id, &mailbox.user_id, key, trashed)
                         .await;
                 }
                 Ok::<_, RemovalError>((stopped_sharing, committed))

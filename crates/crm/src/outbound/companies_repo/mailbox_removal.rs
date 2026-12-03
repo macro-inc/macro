@@ -478,19 +478,25 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team_id, link_id = %mailbox.link_id), err)]
-    async fn stopped_by_admin(
+    async fn standing_admin_stop(
         &self,
         team_id: Uuid,
         mailbox: &SharedMailbox,
-    ) -> Result<bool, RemovalError> {
-        // The changes that turn sharing on or off; merges and live target
-        // changes only reshape what an active policy shares.
-        let latest = sqlx::query_scalar!(
-            r#"SELECT action = 'stopped_by_admin' AND link_id = $3 AS "stopped!"
-               FROM crm_email_policy_audit
-               WHERE team_id = $1 AND user_id = $2
-                 AND action IN ('rules_activated', 'all_mail_enabled', 'withdrawn', 'mailbox_revoked', 'stopped_by_admin')
-               ORDER BY event_id DESC
+    ) -> Result<Option<Uuid>, RemovalError> {
+        // The consent's version moves on every change to its sharing,
+        // including the older Settings toggle that writes no history entry,
+        // so a stop at the current version is the sharing as it stands.
+        sqlx::query_scalar!(
+            r#"SELECT a.event_id
+               FROM crm_email_consent c
+               JOIN crm_email_policy_audit a
+                 ON a.team_id = c.team_id AND a.user_id = c.user_id
+                AND a.link_id = c.link_id
+                AND a.consent_incarnation IS NOT DISTINCT FROM c.consent_incarnation
+                AND a.policy_version = c.policy_version
+               WHERE c.team_id = $1 AND c.user_id = $2 AND c.link_id = $3
+                 AND a.action = 'stopped_by_admin'
+               ORDER BY a.event_id DESC
                LIMIT 1"#,
             team_id,
             mailbox.user_id,
@@ -498,8 +504,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         )
         .fetch_optional(&self.pool)
         .await
-        .map_err(db)?;
-        Ok(latest.unwrap_or(false))
+        .map_err(db)
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %scope.team_id, link_id = %mailbox.link_id), err)]
@@ -508,7 +513,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         scope: &RemovalScope,
         mailbox: &SharedMailbox,
         request_key: Uuid,
-    ) -> Result<bool, RemovalError> {
+    ) -> Result<Option<Uuid>, RemovalError> {
         let mut tx = self.pool.begin().await.map_err(db)?;
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
             .execute(&mut *tx)
@@ -537,7 +542,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .map_err(db)?;
         if replayed {
             tx.commit().await.map_err(db)?;
-            return Ok(false);
+            return Ok(None);
         }
         let Some(stopped) = sqlx::query!(
             r#"UPDATE crm_email_consent SET enabled = FALSE, selected_enabled = FALSE
@@ -552,7 +557,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .map_err(db)?
         else {
             tx.commit().await.map_err(db)?;
-            return Ok(false);
+            return Ok(None);
         };
         // What the member's own Stop cancels: unfinished history.
         sqlx::query!(
@@ -576,6 +581,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .map_err(|e| RemovalError::Crm(CrmError::StorageLayerError(e.into())))?;
         let actor = serde_json::to_value(EmailPolicyActorKind::System)
             .map_err(|e| RemovalError::Crm(CrmError::StorageLayerError(e.into())))?;
+        let event_id = Uuid::now_v7();
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_audit
                (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
@@ -583,7 +589,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $9, $10)"#,
             scope.team_id,
             mailbox.user_id,
-            Uuid::now_v7(),
+            event_id,
             stopped.link_id,
             stopped.consent_incarnation,
             stopped.policy_version,
@@ -596,7 +602,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .await
         .map_err(db)?;
         tx.commit().await.map_err(db)?;
-        Ok(true)
+        Ok(Some(event_id))
     }
 
     #[tracing::instrument(

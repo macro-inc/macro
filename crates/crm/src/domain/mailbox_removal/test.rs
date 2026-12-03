@@ -20,6 +20,9 @@ fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
+/// The sharing history entry of an admin's stop.
+const STOP: Uuid = Uuid::from_u128(13);
+
 fn mailbox(owner: &str, sharing: bool) -> SharedMailbox {
     SharedMailbox {
         link_id: id(7),
@@ -88,8 +91,9 @@ struct Repo {
     replay_owner: Option<String>,
     /// The removal fails after sharing stopped.
     fail_remove: bool,
-    /// The owner's latest sharing change is an admin's stop of the mailbox.
-    stopped_by_admin: bool,
+    /// An admin's stop of the mailbox its owner's sharing has not changed
+    /// since.
+    standing_stop: Option<Uuid>,
     /// The removal says it started, then waits to be resumed.
     gate: Option<(tokio::sync::Notify, tokio::sync::Notify)>,
     calls: Mutex<Vec<String>>,
@@ -144,19 +148,19 @@ impl MailboxRemovalRepository for Arc<Repo> {
         scope: &RemovalScope,
         mailbox: &SharedMailbox,
         _: Uuid,
-    ) -> Result<bool, RemovalError> {
+    ) -> Result<Option<Uuid>, RemovalError> {
         assert!(scope.admin);
         self.log(format!("stop {}", mailbox.user_id));
-        Ok(true)
+        Ok(Some(STOP))
     }
 
-    async fn stopped_by_admin(
+    async fn standing_admin_stop(
         &self,
         _: Uuid,
         mailbox: &SharedMailbox,
-    ) -> Result<bool, RemovalError> {
-        self.log(format!("stopped by admin {}", mailbox.user_id));
-        Ok(self.stopped_by_admin)
+    ) -> Result<Option<Uuid>, RemovalError> {
+        self.log(format!("standing stop {}", mailbox.user_id));
+        Ok(self.standing_stop)
     }
 
     async fn remove(
@@ -235,13 +239,18 @@ impl MailboxRemovalRepository for Arc<Repo> {
 }
 
 #[derive(Default)]
-struct Notices(Mutex<Vec<String>>, Mutex<Vec<TrashedCounts>>);
+struct Notices(
+    Mutex<Vec<String>>,
+    Mutex<Vec<TrashedCounts>>,
+    Mutex<Vec<Uuid>>,
+);
 
 #[async_trait::async_trait]
 impl RemovalNotices for Notices {
-    async fn sharing_stopped(&self, _: Uuid, member: &str, _: Uuid, trashed: TrashedCounts) {
+    async fn sharing_stopped(&self, _: Uuid, member: &str, key: Uuid, trashed: TrashedCounts) {
         self.0.lock().unwrap().push(member.to_owned());
         self.1.lock().unwrap().push(trashed);
+        self.2.lock().unwrap().push(key);
     }
 }
 
@@ -410,6 +419,7 @@ async fn an_admin_stops_a_sharing_mailbox_first_and_tells_its_owner() {
             contacts: 2
         }]
     );
+    assert_eq!(*notices.2.lock().unwrap(), [STOP]);
 }
 
 #[tokio::test]
@@ -429,14 +439,16 @@ async fn a_failed_removal_still_tells_the_owner_their_sharing_stopped() {
     );
     assert_eq!(*notices.0.lock().unwrap(), [MEMBER]);
     assert_eq!(*notices.1.lock().unwrap(), [TrashedCounts::default()]);
+    // The counts that follow go under the stop's entry, not this request.
+    assert_eq!(*notices.2.lock().unwrap(), [command().request_key]);
 }
 
 #[tokio::test]
 async fn a_retry_after_an_admin_stop_tells_the_owner_what_went_to_the_trash() {
-    for (stopped_by_admin, told) in [(true, vec![MEMBER]), (false, vec![])] {
+    for (standing_stop, told) in [(Some(STOP), vec![MEMBER]), (None, vec![])] {
         let repo = Arc::new(Repo {
             mailbox: Some(mailbox(MEMBER, false)),
-            stopped_by_admin,
+            standing_stop,
             ..Repo::default()
         });
         let notices = Arc::new(Notices::default());
@@ -450,11 +462,11 @@ async fn a_retry_after_an_admin_stop_tells_the_owner_what_went_to_the_trash() {
             repo.calls(),
             [
                 format!("remove as {ADMIN}"),
-                format!("stopped by admin {MEMBER}")
+                format!("standing stop {MEMBER}")
             ]
         );
         assert_eq!(*notices.0.lock().unwrap(), told);
-        if stopped_by_admin {
+        if standing_stop.is_some() {
             assert_eq!(
                 *notices.1.lock().unwrap(),
                 [TrashedCounts {
@@ -462,6 +474,9 @@ async fn a_retry_after_an_admin_stop_tells_the_owner_what_went_to_the_trash() {
                     contacts: 2
                 }]
             );
+            // One notice per stop: a stop whose own removal went through, or
+            // an earlier retry, already sent this one.
+            assert_eq!(*notices.2.lock().unwrap(), [STOP]);
         }
     }
 }
@@ -502,6 +517,7 @@ async fn a_dropped_request_still_removes_and_tells_the_owner() {
             contacts: 2
         }]
     );
+    assert_eq!(*notices.2.lock().unwrap(), [STOP]);
     assert_eq!(
         repo.calls(),
         [
