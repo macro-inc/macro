@@ -1408,6 +1408,11 @@ test("a member's ⋯ holds their plan, role, CRM access and Remove", async ({
   const plans = await openRowMenu(page, testInfo, 'sam@example.com');
   await rowChoice(plans, testInfo, /^Max/).click();
   await expect(plans).toBeHidden();
+  // Moving a seat up charges the team's card today, so it asks first.
+  const raise = page.getByRole('dialog').filter({ hasText: 'Move to Max' });
+  await expect(raise).toContainText('sam@example.com');
+  expect(backend.planMoves).toEqual([]);
+  await raise.getByRole('button', { name: 'Move to Max' }).click();
   await expect
     .poll(() => backend.planMoves)
     .toEqual([{ userId: MEMBER, plan: 'max' }]);
