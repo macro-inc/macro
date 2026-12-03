@@ -860,13 +860,13 @@ included, and reads a day whose times failed in German, and a browser in a langu
 its screenshots. On gab-dev run it under `tests/view-parity/isolated-network.sh ""`:
 `bunx playwright test --config src/features/scheduling/browser-test/playwright.config.ts`.
 
-A form's Preview has a backend-free browser regression over the form fixture
-(`/src/features/block-form/browser-test/index.html`, the real respond view over
-the mock form context; `?form=plain` drops the booking step): when the booking
-step's times fail, the picker's Try again is the only one and reads the day
-again, and the preview's own restart reads Start over, there and on Preview
-complete, and returns to an empty first page. `FORM_SCREENSHOT_DIR` saves its
-screenshots: `bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
+A form's Preview has a backend-free browser regression
+(`/src/features/block-form/browser-test/index.html`: the real respond view over
+the mock form context; `?form=plain` has no booking step): when a day's times
+fail, the picker's Try again is the only one and reloads the day, and the
+preview's Start over, there and on Preview complete, returns to an empty first
+page. `FORM_SCREENSHOT_DIR` saves its screenshots:
+`bunx playwright test --config src/features/block-form/browser-test/playwright.config.ts`.
 
 Email invitation cards have a backend-free desktop/phone regression for long
 descriptions wrapping inside the card, collapsed and expanded, the guest row

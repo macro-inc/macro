@@ -6,10 +6,7 @@ const screenshots = process.env.FORM_SCREENSHOT_DIR;
 
 async function capture(page: Page, name: string) {
   if (screenshots)
-    await page.screenshot({
-      path: path.join(screenshots, `${name}.png`),
-      fullPage: true,
-    });
+    await page.screenshot({ path: path.join(screenshots, `${name}.png`) });
 }
 
 async function answerName(page: Page) {
@@ -35,7 +32,7 @@ for (const viewport of [
 
     await page.getByRole('button', { name: 'Fail loading times' }).click();
     await page.getByRole('button', { name: 'Next month' }).click();
-    await page.getByRole('button', { name: /\b15, \d{4}$/ }).click();
+    await page.getByLabel(/\b15, \d{4}$/).click();
     await expect(page.getByRole('alert')).toHaveText(
       'Availability could not be loaded. Please retry or contact the host.'
     );
