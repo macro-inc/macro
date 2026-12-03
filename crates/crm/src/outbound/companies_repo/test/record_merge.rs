@@ -34,8 +34,9 @@ use crate::domain::model::CrmError;
 use crate::domain::pipeline_workflows::*;
 use crate::domain::pipelines::{PipelineRecordType, PipelineServiceImpl, PipelineSharing};
 use crate::domain::record_merge::{
-    MAX_PEOPLE_MERGES, MergeBlock, MergeCommand, MergeError, MergePreview, MergeRecordType,
-    MergeScope, MergeTargets, PeopleGroupBlock, PeopleMergeChoice, SharingRulesChoice,
+    DroppedLinkedin, LinkedinConflict, MAX_PEOPLE_MERGES, MergeBlock, MergeCommand, MergeError,
+    MergePreview, MergeRecordType, MergeScope, MergeTargets, PeopleGroupBlock, PeopleMergeChoice,
+    SharingRulesChoice,
     service::{RecordMergeRepository, SharingOwner},
 };
 use crate::domain::service::CrmServiceImpl;
@@ -2266,6 +2267,77 @@ async fn a_contact_that_stays_without_an_address_takes_the_oldest_it_gains(pool:
         world.addresses(stays).await,
         ["pat@home.example.com", "pat@mail.example.com"].map(String::from)
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_person_kept_without_linkedin_takes_a_merged_persons_and_the_review_shows_the_other(
+    pool: PgPool,
+) {
+    let world = World::new(pool.clone()).await;
+    let stays = world
+        .contact(None, Some("Pat"), &["pat@home.example.com"], 1)
+        .await;
+    let first = world
+        .contact(None, Some("Pat"), &["pat2@home.example.com"], 1)
+        .await;
+    let second = world
+        .contact(None, Some("Pat"), &["pat3@home.example.com"], 1)
+        .await;
+    for (contact, url) in [
+        (first, "https://www.linkedin.com/in/pat"),
+        (second, "https://www.linkedin.com/in/pat-2"),
+    ] {
+        sqlx::query("UPDATE crm_contacts SET linkedin_url = $2 WHERE id = $1")
+            .bind(contact)
+            .bind(url)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let merge = contact_targets(stays, &[second, first]);
+
+    let preview = world
+        .merges
+        .preview(&world.scope(), &merge, &[])
+        .await
+        .unwrap();
+    assert_eq!(
+        preview.linkedin_conflict,
+        Some(LinkedinConflict {
+            kept: "https://www.linkedin.com/in/pat".into(),
+            dropped: vec![DroppedLinkedin {
+                record_id: second,
+                url: "https://www.linkedin.com/in/pat-2".into(),
+            }],
+        })
+    );
+
+    let command = reviewed_command(&world, &merge).await;
+    sqlx::query("UPDATE crm_contacts SET linkedin_url = NULL WHERE id = $1")
+        .bind(first)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(
+        matches!(
+            world.merges.commit(&world.scope(), &command).await,
+            Err(MergeError::PreviewStale)
+        ),
+        "a link changed after the review is not merged as it was shown"
+    );
+
+    sqlx::query(
+        "UPDATE crm_contacts SET linkedin_url = 'https://www.linkedin.com/in/pat' WHERE id = $1",
+    )
+    .bind(first)
+    .execute(&pool)
+    .await
+    .unwrap();
+    world.merge(&merge, SharingRulesChoice::Keep).await.unwrap();
+    let kept: Option<String> = world
+        .scalar("SELECT linkedin_url FROM crm_contacts WHERE id = $1", stays)
+        .await;
+    assert_eq!(kept.as_deref(), Some("https://www.linkedin.com/in/pat"));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
