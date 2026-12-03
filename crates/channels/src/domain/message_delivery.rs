@@ -8,6 +8,7 @@ use super::{
     ports::{
         AgentCreations, ChannelEventDispatcher, ChannelReferenceSharePermissions, ChannelRepo,
     },
+    reference_sharing::shared_by_posting,
 };
 use bot_id::BotId;
 use chrono::{DateTime, Utc};
@@ -332,6 +333,7 @@ where
                 .chain(mentions.iter().filter_map(|mention| {
                     ReferencedShareItem::from_raw(mention.entity_id.clone(), &mention.entity_type)
                 }))
+                .filter(|item| shared_by_posting(item.entity_type()))
                 .collect::<Vec<_>>();
             if !items.is_empty() {
                 // A person shares what they link. A bot shares, as the person

@@ -53,5 +53,24 @@ pub(crate) fn grant_level(
     }
 }
 
+/// Whether linking an item in a posted or edited channel message shares it
+/// with the channel. An email thread never is: posting one, as a card,
+/// mention, or attachment, leaves the channel without access. Sharing a thread
+/// stays an explicit act (`POST /channels/{channel_id}/shares`).
+pub(crate) fn shared_by_posting(item_type: ReferencedShareItemType) -> bool {
+    match item_type {
+        ReferencedShareItemType::EmailThread => false,
+        ReferencedShareItemType::AgentSession
+        | ReferencedShareItemType::Database
+        | ReferencedShareItemType::Document
+        | ReferencedShareItemType::Chat
+        | ReferencedShareItemType::Project
+        | ReferencedShareItemType::Call
+        | ReferencedShareItemType::CalendarEvent
+        | ReferencedShareItemType::Form
+        | ReferencedShareItemType::ExternalChat => true,
+    }
+}
+
 #[cfg(test)]
 mod test;

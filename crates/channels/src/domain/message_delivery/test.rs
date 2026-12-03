@@ -678,3 +678,114 @@ async fn an_agent_post_for_nobody_shares_nothing() {
 
     assert!(log.shares.lock().unwrap().is_empty());
 }
+
+const EMAIL_THREAD: Uuid = Uuid::from_u128(5);
+
+#[tokio::test]
+async fn a_person_posting_an_email_thread_shares_only_the_document() {
+    let log = Log::default();
+    let delivery = ChannelMessageDelivery::new(
+        repo(),
+        log.clone(),
+        log.clone(),
+        log.clone(),
+        Creations::default(),
+    );
+    let mut posted = message();
+    posted.attachments.push(MessageAttachment {
+        id: Uuid::from_u128(6),
+        entity_type: "email".into(),
+        entity_id: EMAIL_THREAD.to_string(),
+        width: None,
+        height: None,
+        created_at: Utc::now(),
+    });
+    let mentions = ["thread", "email", "email_thread"]
+        .into_iter()
+        .map(|entity_type| SimpleMention {
+            entity_type: entity_type.into(),
+            entity_id: EMAIL_THREAD.to_string(),
+        })
+        .collect();
+
+    let _ = delivery
+        .publish(event(MessageChange::Posted {
+            notification_policy: Default::default(),
+            message: posted,
+            mentions,
+        }))
+        .await;
+
+    assert_eq!(
+        *log.shares.lock().unwrap(),
+        [(SENDER.to_owned(), vec![DOCUMENT.to_string()])]
+    );
+}
+
+#[tokio::test]
+async fn a_person_posting_only_an_email_thread_shares_nothing() {
+    let log = Log::default();
+    let delivery = ChannelMessageDelivery::new(
+        repo(),
+        log.clone(),
+        log.clone(),
+        log.clone(),
+        Creations::default(),
+    );
+
+    delivery
+        .publish(event(MessageChange::Posted {
+            notification_policy: Default::default(),
+            message: Message {
+                attachments: vec![],
+                ..message()
+            },
+            mentions: vec![SimpleMention {
+                entity_type: "thread".into(),
+                entity_id: EMAIL_THREAD.to_string(),
+            }],
+        }))
+        .await
+        .unwrap();
+
+    assert!(log.shares.lock().unwrap().is_empty());
+}
+
+/// A bot's mentions are extracted from the cards in its Markdown, so this
+/// covers an email card in an agent's reply.
+#[tokio::test(start_paused = true)]
+async fn an_agent_never_shares_an_email_thread_it_cards() {
+    let log = Log::default();
+    let creations = asked_and(
+        BotId::TEST_A,
+        vec![
+            document(DOCUMENT),
+            ReferencedShareItem::new(
+                EMAIL_THREAD.to_string(),
+                ReferencedShareItemType::EmailThread,
+            ),
+        ],
+    );
+    let delivery = ChannelMessageDelivery::new(
+        repo(),
+        log.clone(),
+        log.clone(),
+        log.clone(),
+        creations.clone(),
+    );
+    let mut post = agent_post(Some(MEMBER));
+    if let MessageChange::Posted { mentions, .. } = &mut post.change {
+        *mentions = vec![SimpleMention {
+            entity_type: "thread".into(),
+            entity_id: EMAIL_THREAD.to_string(),
+        }];
+    }
+
+    let _ = delivery.publish(post).await;
+    tokio::time::sleep(Duration::from_secs(60)).await;
+
+    assert_eq!(
+        *log.shares.lock().unwrap(),
+        [(MEMBER.to_owned(), vec![DOCUMENT.to_string()])]
+    );
+}
