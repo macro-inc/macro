@@ -1,4 +1,5 @@
 import { startUiOperation } from '@app/observability/ui-operation';
+import { selectionChannel } from '@core/component/AI/constant/model-channels';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createMemo, mergeProps, Show } from 'solid-js';
@@ -11,6 +12,14 @@ import {
 } from './components/unified-model-selector/root';
 import { MobileModelSelector } from './views/mobile/model-selector';
 import { DesktopModelSelector } from './views/model-selector/desktop-model-selector';
+
+/** A channel pick records the channel, and the model id stays the picked value. */
+function pickAttributes(id: string): Record<string, string> {
+  const channel = selectionChannel(id);
+  return channel
+    ? { 'model.id': id, 'model.channel': channel }
+    : { 'model.id': id };
+}
 
 /** Hosts still own preferences and mutations; this boundary owns selection telemetry. */
 export function UnifiedModelSelector(props: {
@@ -74,14 +83,14 @@ export function UnifiedModelSelector(props: {
     onModel: (id: string) =>
       track(
         'agents.model_selector.pick',
-        { 'model.id': id },
+        pickAttributes(id),
         () => props.state.onModel(id),
         () => recentModels().remember(id)
       ),
     onSuggestedModel: (id: string) =>
       track(
         'agents.model_selector.pick',
-        { 'model.id': id },
+        pickAttributes(id),
         () => (props.state.onSuggestedModel ?? props.state.onModel)(id),
         () => recentModels().remember(id)
       ),

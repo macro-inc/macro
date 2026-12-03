@@ -1,3 +1,7 @@
+import {
+  resolveSelection,
+  selectionForModel,
+} from '@core/component/AI/constant/model-channels';
 import { modelLabel } from '@core/component/AI/constant/model-label';
 import { createMemo } from 'solid-js';
 import { MACRO_PERSONA_ID, type RosterAgent } from '../core/roster';
@@ -8,7 +12,14 @@ import { createComposerModels } from '../queries/composer-models';
 export function AgentModelPicker(props: {
   agents: RosterAgent[];
   selected?: RosterAgent;
+  /** The host's choice: a release channel (`channel:<id>`) or a model id. */
   modelOverride?: string;
+  /**
+   * Hand back the model a picked channel stands for now instead of the
+   * channel, for choices saved where nothing resolves a channel later
+   * (routine targets run on the server).
+   */
+  resolveChannels?: boolean;
   loading: boolean;
   onSelect: (agent: RosterAgent, model?: string) => void;
   onConnect: (agent: RosterAgent) => void;
@@ -35,16 +46,31 @@ export function AgentModelPicker(props: {
     )
   );
 
+  /** The concrete model the choice runs on now, for the trigger's name and logo. */
+  const model = () =>
+    resolveSelection(props.modelOverride, selectedCatalog.models()) ??
+    props.selected?.defaultModel ??
+    selectedCatalog.currentModel();
+  // A host that saves resolved ids never holds a channel, so its newest
+  // release reads as the row of the channel it was picked from.
+  const selection = () => {
+    if (props.modelOverride && !props.resolveChannels)
+      return props.modelOverride;
+    const current = model();
+    // Read against the selected agent's own list (Cursor's for Cursor).
+    return current ? selectionForModel(current, models()) : undefined;
+  };
+  const picked = (choice: string, catalog: readonly { id: string }[]) =>
+    props.resolveChannels ? resolveSelection(choice, catalog) : choice;
+
   return (
     <UnifiedModelSelector
       state={{
         agent: props.selected,
         showModelLabel: true,
         agents: props.agents.filter((agent) => agent.id !== MACRO_PERSONA_ID),
-        model:
-          props.modelOverride ??
-          props.selected?.defaultModel ??
-          selectedCatalog.currentModel(),
+        model: model(),
+        selection: selection(),
         models: models(),
         suggestedModels: suggestedModels(),
         suggestedSelected: props.selected?.id === MACRO_PERSONA_ID,
@@ -52,14 +78,19 @@ export function AgentModelPicker(props: {
           (macro() ?? props.selected)?.unavailableReason
         ),
         loading: props.loading,
-        onModel: (model) => {
-          if (!props.selected) return false;
+        onModel: (choice) => {
+          const model = picked(choice, selectedCatalog.models());
+          if (!props.selected || !model) return false;
           props.onSelect(props.selected, model);
           return true;
         },
-        onSuggestedModel: (model) => {
+        onSuggestedModel: (choice) => {
           const agent = macro() ?? props.selected;
-          if (!agent || agent.unavailableReason) return false;
+          const model = picked(
+            choice,
+            macro() ? macroCatalog.models() : selectedCatalog.models()
+          );
+          if (!agent || agent.unavailableReason || !model) return false;
           props.onSelect(agent, model);
           return true;
         },

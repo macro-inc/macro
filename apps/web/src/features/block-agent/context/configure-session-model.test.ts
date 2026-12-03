@@ -50,6 +50,14 @@ const flush = async () => {
   for (let i = 0; i < 12; i++) await Promise.resolve();
 };
 
+it('refuses a model release channel the backend cannot resolve', async () => {
+  const f = fixture();
+  await expect(
+    configureSessionModel(f.session, 'channel:astra', selection)
+  ).rejects.toThrow();
+  expect(f.issue).not.toHaveBeenCalled();
+});
+
 describe('combined model and effort selection', () => {
   it('can confirm effort without changing the runtime model', async () => {
     const f = fixture();

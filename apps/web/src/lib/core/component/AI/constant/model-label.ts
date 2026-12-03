@@ -49,21 +49,32 @@ function formatToken(token: string): string {
 }
 
 /**
+ * The words of a model id: the vendor prefix goes and the rest splits on
+ * `-`, `_` and spaces, so `anthropic/claude-haiku-4-5` reads as `claude`,
+ * `haiku`, `4`, `5`. A pinned release date ("claude-3-7-sonnet-20250219",
+ * "gpt-6-astra-2026-05-01") is plumbing and is dropped.
+ */
+export function modelIdTokens(id: string): string[] {
+  const tokens = id
+    .trim()
+    .replace(/^[\w.-]+\//, '')
+    .replace(/[-_]\d{4}-\d{2}-\d{2}$/, '')
+    .split(/[-_\s]+/)
+    .filter(Boolean);
+  if (tokens.length > 1 && /^\d{6,}$/.test(tokens.at(-1) ?? '')) tokens.pop();
+  return tokens;
+}
+
+/**
  * A slug nobody has a name for, read as a name: `anthropic/claude-sonnet-3.8`
  * becomes "Sonnet 3.8" and `openai/gpt-5-mini` becomes "GPT-5 mini". The
  * vendor prefix goes because the provider logo beside the label already says
  * it, and split version parts (`haiku-4-5`) rejoin as one number.
  */
 function humanizeModelId(id: string): string {
-  const tokens = id
-    .trim()
-    .replace(/^[\w.-]+\//, '')
-    .split(/[-_\s]+/)
-    .filter(Boolean);
+  const tokens = modelIdTokens(id);
   if (tokens.length > 1 && tokens[0]?.toLowerCase() === 'claude')
     tokens.shift();
-  // A pinned release date ("claude-3-7-sonnet-20250219") is plumbing.
-  if (tokens.length > 1 && /^\d{6,}$/.test(tokens.at(-1) ?? '')) tokens.pop();
   if (tokens.length === 0) return id;
 
   return tokens.reduce((label, token, index) => {

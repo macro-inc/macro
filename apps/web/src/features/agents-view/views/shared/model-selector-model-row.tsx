@@ -36,7 +36,10 @@ export function ModelSelectorModelRow(props: {
       <div class="flex items-center gap-0.5 text-ink-extra-muted">
         <span>{t('agentControls.model')}</span>
         <Show
-          when={state.model !== state.agent?.defaultModel && state.onKeepModel}
+          when={
+            (state.modelKept || state.model !== state.agent?.defaultModel) &&
+            state.onKeepModel
+          }
         >
           <Button
             variant="ghost"

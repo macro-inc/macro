@@ -1302,12 +1302,13 @@ it('keeps the list composer expanded across model selection and dismisses an orp
   fireEvent.focusOut(input, { relatedTarget: search });
   fireEvent.pointerDown(search);
   expect(surface.hasAttribute('data-composer-expanded')).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sonnet 5.5 latest' }));
   expect(open()).toBe(false);
   expect(scopeOpen()).toBe(true);
   expect(surface.hasAttribute('data-composer-expanded')).toBe(true);
   await waitFor(() => expect(scopeOpen()).toBe(false));
-  expect(model()).toBe('anthropic/claude-sonnet-5-5');
+  // A Suggested row follows its channel.
+  expect(model()).toBe('channel:sonnet');
   await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
   expect(surface.hasAttribute('data-composer-expanded')).toBe(false);
   expect(screen.getByTestId('editor')).toBe(input);

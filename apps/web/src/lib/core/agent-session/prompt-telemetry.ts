@@ -123,6 +123,8 @@ export type PromptCreate = {
   warmClaim: WarmClaim;
   /** A model was named for the create. */
   modelOverride: boolean;
+  /** The release channel the named model was picked through. */
+  modelChannel?: string;
   /**
    * The model catalog was still loading, so the create silently ran on the
    * persona's default instead of the composer's choice.
@@ -528,10 +530,12 @@ function start(
     span.setAttr('agent.prompt.new_session', options.newSession);
     span.setAttr('agent.prompt.submit_surface', surface);
     if (options.create) {
-      const { warmClaim, modelOverride, modelFallback, effort } =
+      const { warmClaim, modelOverride, modelChannel, modelFallback, effort } =
         options.create;
       span.setAttr('agent.prompt.warm_claim', warmClaim);
       span.setAttr('agent.prompt.model_override_set', modelOverride);
+      if (modelChannel !== undefined)
+        span.setAttr('agent.prompt.model_channel', modelChannel);
       span.setAttr('agent.prompt.model_fallback', modelFallback);
       span.setAttr('agent.prompt.effort_override', effort !== undefined);
       if (effort !== undefined) span.setAttr('agent.prompt.effort', effort);

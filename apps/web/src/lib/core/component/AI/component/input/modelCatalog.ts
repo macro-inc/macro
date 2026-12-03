@@ -1,3 +1,4 @@
+import { channelChoices } from '../../constant/model-channels';
 import { modelProvider } from '../ProviderIcon';
 
 export type CatalogModelOption = {
@@ -11,6 +12,11 @@ export type CatalogModelOption = {
   group?: string;
   /** Listed but not selectable on the user's plan; choosing it calls `onLocked`. */
   locked?: boolean;
+  /**
+   * For a row that follows a release channel (its `id` is `channel:<id>`),
+   * the model it stands for now: the row's logo and capabilities.
+   */
+  resolved?: string;
 };
 
 export type ModelProviderGroup = {
@@ -115,32 +121,20 @@ export function modelProviderLabel(option: CatalogModelOption): string {
 }
 
 /**
- * Auto, then flagship choices, followed by Gemini. Prefer the base model over effort/speed
- * variants; every other variant remains in its provider's section. Include
- * suggested choices in provider groups when building the complete catalog.
+ * Auto, then the newest model of each release channel (Opus, Sonnet, GPT
+ * Astra, ...) in this catalog; variants and older releases stay in their
+ * provider's section. Include suggested choices in provider groups when
+ * building the complete catalog.
  */
 export function buildModelCatalog(
   options: readonly CatalogModelOption[],
   includeSuggested = false
 ): ModelCatalog {
-  const frontierPatterns = [
-    /^auto$/i,
-    /^(?:claude[ -])?opus[ -]5[.-]5(?:$|[ -])/i,
-    /^(?:claude[ -])?sonnet[ -]5[.-]5(?:$|[ -])/i,
-    /^(?:gpt[ -]\d+(?:\.\d+)?[ -])?sol(?:$|[ -])|^gpt[ -]5\.6(?:[ -]sol)?(?:$|[ -](?:high|medium|low|fast)\b)/i,
-    /^(?:gpt[ -]\d+(?:\.\d+)?[ -])?astra(?:$|[ -])/i,
-    /^gemini\b/i,
+  const auto = options.find((option) => /^auto$/i.test(option.label));
+  const frontier = [
+    ...(auto ? [auto] : []),
+    ...channelChoices(options).map((choice) => choice.latest),
   ];
-  const frontier: CatalogModelOption[] = [];
-  for (const pattern of frontierPatterns) {
-    const candidates = options.filter((option) => pattern.test(option.label));
-    const base = candidates.find(
-      (option) => !/\b(high|medium|low|fast|thinking|max)\b/i.test(option.label)
-    );
-    const choice = base ?? candidates[0];
-    if (choice && !frontier.some((option) => option.id === choice.id))
-      frontier.push(choice);
-  }
   const frontierIds = new Set(frontier.map((option) => option.id));
   const providers: ModelProviderGroup[] = [];
   for (const option of options) {
