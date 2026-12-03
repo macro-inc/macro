@@ -2,6 +2,86 @@ use std::collections::BTreeMap;
 
 use super::*;
 
+fn aps() -> ApiBase {
+    ApiBase::from_override(None).unwrap()
+}
+
+#[test]
+fn the_base_is_autodesk_unless_overridden() {
+    assert_eq!(
+        aps().endpoint(&[]).as_str(),
+        "https://developer.api.autodesk.com/"
+    );
+    let mock = ApiBase::from_override(Some("http://127.0.0.1:4010")).unwrap();
+    assert_eq!(
+        mock.endpoint(&["project", "v1", "hubs"]).as_str(),
+        "http://127.0.0.1:4010/project/v1/hubs"
+    );
+}
+
+#[test]
+fn a_base_path_prefixes_every_request() {
+    let mock = ApiBase::parse("http://127.0.0.1:4010/aps/").unwrap();
+    assert_eq!(
+        mock.endpoint(&["project", "v1", "hubs"]).as_str(),
+        "http://127.0.0.1:4010/aps/project/v1/hubs"
+    );
+}
+
+#[test]
+fn each_segment_is_encoded_on_its_own() {
+    let url = aps().endpoint(&[
+        "data",
+        "v1",
+        "projects",
+        "b.1",
+        "folders",
+        "urn:adsk.wipprod:fs.folder:co.x?version=1",
+        "contents",
+    ]);
+    assert_eq!(
+        url.path(),
+        "/data/v1/projects/b.1/folders/urn:adsk.wipprod:fs.folder:co.x%3Fversion=1/contents"
+    );
+    let object = aps().endpoint(&["oss", "v2", "buckets", "b", "objects", "dir/a b.f3d"]);
+    assert_eq!(object.path(), "/oss/v2/buckets/b/objects/dir%2Fa%20b.f3d");
+}
+
+#[test]
+fn a_base_must_be_plain_http_or_https() {
+    let with_credentials = ["https://name:secret", "aps.example"].join("@");
+    for raw in [
+        "ftp://aps.example",
+        "https://aps.example/?q=1",
+        "https://aps.example/#f",
+        with_credentials.as_str(),
+        "/relative",
+        "not a url",
+    ] {
+        assert!(ApiBase::parse(raw).is_err(), "{raw}");
+    }
+}
+
+#[test]
+fn plain_http_is_fetched_only_from_the_base_origin() {
+    let mock = ApiBase::parse("http://127.0.0.1:4010").unwrap();
+    assert!(SignedUrl::parse("http://127.0.0.1:4010/mock-signed-s3/o?sig=1", &mock).is_ok());
+    for other in [
+        "http://127.0.0.1:4011/mock-signed-s3/o",
+        "http://localhost:4010/mock-signed-s3/o",
+        "http://s3.example/o",
+    ] {
+        assert!(SignedUrl::parse(other, &mock).is_err(), "{other}");
+    }
+    // Over https any host is fetched, whatever the base.
+    assert!(SignedUrl::parse("https://s3.example/o", &mock).is_ok());
+    assert!(SignedUrl::parse("https://s3.example/o", &aps()).is_ok());
+    // Autodesk's own https origin never lets plain http through.
+    assert!(SignedUrl::parse("http://developer.api.autodesk.com/o", &aps()).is_err());
+    let with_credentials = ["http://name:secret", "127.0.0.1:4010/o"].join("@");
+    assert!(SignedUrl::parse(&with_credentials, &mock).is_err());
+}
+
 #[test]
 fn node_keys_keep_hubs_and_projects_apart() {
     assert_eq!(NodeId::Hub("b.1".into()).key(), "hub:b.1");
@@ -39,7 +119,7 @@ fn storage_urn_refuses_other_shapes() {
 
 #[test]
 fn signed_urls_are_https_only_and_never_shown() {
-    let url = SignedUrl::parse("https://bucket.s3.amazonaws.com/o?X-Amz-Signature=secret").unwrap();
+    let url = SignedUrl::parse("https://bucket.s3.amazonaws.com/o?X-Amz-Signature=secret", &aps()).unwrap();
     assert_eq!(format!("{url:?}"), "SignedUrl(<redacted>)");
     // Credentials in the authority, joined here so no literal reads as an
     // address.
@@ -50,7 +130,7 @@ fn signed_urls_are_https_only_and_never_shown() {
         "file:///etc/passwd",
         "not a url",
     ] {
-        assert!(SignedUrl::parse(raw).is_err(), "{raw}");
+        assert!(SignedUrl::parse(raw, &aps()).is_err(), "{raw}");
     }
 }
 
@@ -82,6 +162,7 @@ fn complete_and_fallback_answers_fetch_their_url() {
                 ..answer(status)
             },
             100,
+            &aps(),
         )
         .unwrap();
         assert_eq!(parts.len(), 1);
@@ -103,6 +184,7 @@ fn chunks_are_fetched_in_byte_order_not_key_order() {
             ..answer("chunked")
         },
         100,
+        &aps(),
     )
     .unwrap();
     let order: Vec<&str> = parts.iter().map(|part| part.expose().path()).collect();
@@ -118,6 +200,7 @@ fn a_size_over_the_limit_is_refused_before_any_url_is_read() {
             ..answer("complete")
         },
         100,
+        &aps(),
     );
     assert_eq!(refused.unwrap_err(), FusionError::TooLarge);
 }
@@ -130,6 +213,7 @@ fn chunks_past_the_limit_are_refused_without_a_size() {
             ..answer("chunked")
         },
         100,
+        &aps(),
     );
     assert_eq!(refused.unwrap_err(), FusionError::TooLarge);
 }
@@ -176,7 +260,7 @@ fn malformed_answers_are_decode_errors() {
     ];
     for case in cases {
         assert!(
-            matches!(download_parts(&case, 100), Err(FusionError::Decode(_))),
+            matches!(download_parts(&case, 100, &aps()), Err(FusionError::Decode(_))),
             "{case:?}"
         );
     }

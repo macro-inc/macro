@@ -16,6 +16,55 @@ mod test;
 /// cut off while it streams.
 pub const MAX_DOWNLOAD_BYTES: u64 = 100 * 1024 * 1024;
 
+/// Autodesk's API origin, which every APS request is built on unless a
+/// host overrides it.
+pub const DEFAULT_API_BASE: &str = "https://developer.api.autodesk.com";
+
+/// The base every APS request URL is built on: Autodesk's API in production,
+/// or a stand-in a host names (a local vendor mock). It is also the one
+/// origin a signed download may be fetched from over plain `http`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApiBase(url::Url);
+
+impl ApiBase {
+    /// Accept an absolute `http` or `https` URL with a host, no credentials,
+    /// no query and no fragment. A path is kept as a prefix of every request.
+    pub fn parse(raw: &str) -> Result<Self, FusionError> {
+        let invalid = || FusionError::Decode("the APS base is not a plain http(s) URL");
+        let url = url::Url::parse(raw).map_err(|_| invalid())?;
+        if !matches!(url.scheme(), "http" | "https")
+            || url.host_str().is_none()
+            || !url.username().is_empty()
+            || url.password().is_some()
+            || url.query().is_some()
+            || url.fragment().is_some()
+        {
+            return Err(invalid());
+        }
+        Ok(Self(url))
+    }
+
+    /// The base a host's override names, else Autodesk's API.
+    pub fn from_override(raw: Option<&str>) -> Result<Self, FusionError> {
+        Self::parse(raw.unwrap_or(DEFAULT_API_BASE))
+    }
+
+    /// The URL of `segments` under the base, each percent-encoded as one
+    /// path segment (a `/` or `?` inside one stays inside it).
+    pub fn endpoint(&self, segments: &[&str]) -> url::Url {
+        let mut url = self.0.clone();
+        if let Ok(mut path) = url.path_segments_mut() {
+            path.pop_if_empty().extend(segments);
+        }
+        url
+    }
+
+    /// Whether `url` has exactly the base's origin (scheme, host and port).
+    fn same_origin(&self, url: &url::Url) -> bool {
+        url.origin() == self.0.origin()
+    }
+}
+
 /// A hub, project or folder, by its APS id. Hub and project ids are short
 /// (`a.…`, `b.…`) and could repeat across the two kinds, so each kind keeps
 /// its own key space; a folder's id is a URN of its own.
@@ -175,16 +224,23 @@ pub enum FusionError {
 
 /// A signed URL a download answer gave, for a credential-free GET. It is a
 /// bearer secret: `Debug` never shows it and nothing logs it. Only `https`
-/// URLs are accepted.
+/// URLs are accepted, and plain `http` only on exactly the APS base's
+/// origin (a local vendor mock), as Macro Connect's own connector decides.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SignedUrl(url::Url);
 
 impl SignedUrl {
-    /// Accept an absolute `https` URL with a host and no credentials.
-    pub fn parse(raw: &str) -> Result<Self, FusionError> {
+    /// Accept an absolute URL with a host and no credentials, over `https`,
+    /// or over `http` on `base`'s origin.
+    pub fn parse(raw: &str, base: &ApiBase) -> Result<Self, FusionError> {
         let url = url::Url::parse(raw)
             .map_err(|_| FusionError::Decode("a signed download URL is not a URL"))?;
-        if url.scheme() != "https"
+        let scheme = match url.scheme() {
+            "https" => true,
+            "http" => base.same_origin(&url),
+            _ => false,
+        };
+        if !scheme
             || url.host_str().is_none()
             || !url.username().is_empty()
             || url.password().is_some()
@@ -244,6 +300,7 @@ impl std::fmt::Display for SignedDownloadAnswer {
 pub fn download_parts(
     answer: &SignedDownloadAnswer,
     limit: u64,
+    base: &ApiBase,
 ) -> Result<Vec<SignedUrl>, FusionError> {
     if answer.size.is_some_and(|size| size > limit) {
         return Err(FusionError::TooLarge);
@@ -254,7 +311,7 @@ pub fn download_parts(
                 .url
                 .as_deref()
                 .ok_or(FusionError::Decode("a download answer has no url"))?;
-            Ok(vec![SignedUrl::parse(url)?])
+            Ok(vec![SignedUrl::parse(url, base)?])
         }
         "chunked" => {
             let urls = answer
@@ -278,7 +335,7 @@ pub fn download_parts(
                 next = end
                     .checked_add(1)
                     .ok_or(FusionError::Decode("a chunk range is too large"))?;
-                parts.push(SignedUrl::parse(url)?);
+                parts.push(SignedUrl::parse(url, base)?);
             }
             if next > limit {
                 return Err(FusionError::TooLarge);
@@ -309,7 +366,7 @@ fn chunk_range(range: &str) -> Result<(u64, u64), FusionError> {
 }
 
 /// Fetches a signed URL with a plain HTTP client: no Autodesk credentials,
-/// `https` only, no redirects. Object-safe so the reader holds it without a
+/// no redirects, only what [`SignedUrl`] accepted. Object-safe so the reader holds it without a
 /// type parameter.
 #[async_trait]
 pub trait SignedDownload: Send + Sync + 'static {
