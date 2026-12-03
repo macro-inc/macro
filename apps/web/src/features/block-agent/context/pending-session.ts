@@ -36,11 +36,11 @@ import {
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { refreshCreatedAgentSession } from '@queries/agent-session/list-sync';
 import {
   replenishWarmAgentSession,
   takeWarmAgentSession,
 } from '@queries/agent-session/warm';
-import { refetchSoupEntity } from '@queries/soup/normalized-cache';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import type {
   AgentAction,
@@ -264,9 +264,10 @@ export function startPendingSession(
           });
           // A warm claim releases its server reservation before creation answers.
           replenishWarmAgentSession(result.value.session.ownerId);
-          refetchSoupEntity(created, 'agentSession', {
-            refreshGraphql: true,
-          });
+          fireAndForget(
+            refreshCreatedAgentSession(created),
+            'agent-session-lists'
+          );
           // The create already starts the session on `modelOverride`, so only
           // an effort holds the block in preflight. Then adopt the session before
           // issuing the first prompt so that prompt is folded speculatively while
