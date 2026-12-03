@@ -57,12 +57,35 @@ const pipeline: Pipeline = {
   createdAt: '2026-10-01T00:00:00Z',
   trashedAt: null,
 };
-const sharedPipelines = params.has('no-pipelines') ? [] : [pipeline];
+const teamPipeline: Pipeline = {
+  ...pipeline,
+  id: 'team',
+  name: 'Team pipeline',
+  userId: 'teammate',
+  sharing: 'team',
+};
+// With `team-pipeline`, the list starts as an allowed member's and each refresh
+// reads /fixture-pipelines, which a test answers with the ids still listed.
+const servedList = params.has('team-pipeline');
+const [listed, setListed] = createSignal<Pipeline[]>(
+  params.has('no-pipelines')
+    ? []
+    : servedList
+      ? [teamPipeline, pipeline]
+      : [pipeline]
+);
 const pipelines: PipelinesSource = {
-  pipelines: () => sharedPipelines,
+  pipelines: listed,
   loading: () => false,
   error: () => false,
-  refresh: async () => {},
+  refresh: async () => {
+    if (!servedList) return;
+    const response = await fetch('/fixture-pipelines');
+    const ids: string[] = await response.json();
+    setListed(
+      [teamPipeline, pipeline].filter((listed) => ids.includes(listed.id))
+    );
+  },
   create: async () => {
     throw new Error('Read-only fixture');
   },
@@ -71,10 +94,10 @@ const pipelines: PipelinesSource = {
 };
 const PipelineRows: PipelineEditor = (props) => (
   <section
-    data-testid="shared-pipeline"
+    data-testid={`${props.pipeline.id}-pipeline`}
     class="p-6 pt-[max(1.5rem,var(--mobile-content-inset-top,0px))]"
   >
-    <h1 class="text-xl font-semibold">Shared pipeline</h1>
+    <h1 class="text-xl font-semibold">{props.pipeline.name}</h1>
     <table class="mt-4 w-full text-left">
       <thead>
         <tr>
@@ -113,6 +136,7 @@ export function useCrmContext() {
       known: () => true,
       id: () => undefined,
       remember: () => {},
+      forget: () => {},
     }),
     PipelineEditor: PipelineRows,
     PipelineSharing: () => null,

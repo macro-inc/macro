@@ -1,5 +1,11 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Accessor, createEffect, createSignal, on } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  on,
+  untrack,
+} from 'solid-js';
 import type { LastPipeline, PipelinesSource } from '../context/pipelines';
 import { landingPipeline } from '../core/navigation';
 
@@ -10,7 +16,7 @@ type SharedPipelineNavigation = {
   onDefaultTab: Accessor<boolean>;
   /** The pipeline the route names. */
   pipelineId: Accessor<string | undefined>;
-  source: Pick<PipelinesSource, 'pipelines' | 'loading' | 'refresh'>;
+  source: Pick<PipelinesSource, 'pipelines' | 'loading' | 'error' | 'refresh'>;
   lastOpened: LastPipeline;
   /** Shows a pipeline in place of the current location. */
   land(pipelineId: string): void;
@@ -21,26 +27,72 @@ type SharedPipelineNavigation = {
  * opens one of their pipelines instead of the access-denied screen, and a
  * pipeline the cached list lacks is read again once, since nothing tells this
  * client that a pipeline was shared with the viewer.
+ *
+ * A list loaded before access turned denied still holds the team's pipelines,
+ * so it is read again and nothing lands or is remembered until that read
+ * settles.
  */
 export function createSharedPipelineNavigation(
   input: SharedPipelineNavigation
 ) {
+  const [rereading, setRereading] = createSignal(false);
+  const [lookingUp, setLookingUp] = createSignal<string>();
+  let denial = 0;
+  createEffect(
+    on(input.denied, (denied, wasDenied) => {
+      denial += 1;
+      setRereading(false);
+      if (!denied || wasDenied !== false || untrack(input.source.loading))
+        return;
+      const current = denial;
+      setRereading(true);
+      fireAndForget(
+        input.source.refresh().finally(() => {
+          if (current === denial) setRereading(false);
+        }),
+        'crm.pipelines'
+      );
+    })
+  );
+  const listCurrent = () => !(input.denied() && rereading());
+
   const shown = () =>
     input.source
       .pipelines()
       .find((pipeline) => pipeline.id === input.pipelineId());
   createEffect(
     on(
-      () => (input.lastOpened.known() ? shown()?.id : undefined),
+      () =>
+        input.lastOpened.known() && listCurrent() ? shown()?.id : undefined,
       (id) => {
         if (id) input.lastOpened.remember(id);
       }
     )
   );
+  const unopenable = () => {
+    const id = input.lastOpened.id();
+    if (
+      !id ||
+      !input.denied() ||
+      !listCurrent() ||
+      input.source.loading() ||
+      input.source.error() ||
+      lookingUp() === id
+    )
+      return;
+    return input.source.pipelines().some((pipeline) => pipeline.id === id)
+      ? undefined
+      : id;
+  };
+  createEffect(
+    on(unopenable, (id) => {
+      if (id) input.lastOpened.forget();
+    })
+  );
 
   const landsOnPipeline = () => input.denied() && input.onDefaultTab();
   const landing = () =>
-    landsOnPipeline() && input.lastOpened.known()
+    landsOnPipeline() && input.lastOpened.known() && listCurrent()
       ? landingPipeline(input.source.pipelines(), input.lastOpened.id())
       : undefined;
   createEffect(
@@ -52,7 +104,6 @@ export function createSharedPipelineNavigation(
     )
   );
 
-  const [lookingUp, setLookingUp] = createSignal<string>();
   let lookedUp: string | undefined;
   async function lookUp(id: string) {
     setLookingUp(id);
@@ -81,6 +132,7 @@ export function createSharedPipelineNavigation(
       landsOnPipeline() &&
       (input.source.loading() ||
         !input.lastOpened.known() ||
+        !listCurrent() ||
         landing() !== undefined),
     /** The route's pipeline is missing from the list, which is being read again. */
     lookingUp: () => {

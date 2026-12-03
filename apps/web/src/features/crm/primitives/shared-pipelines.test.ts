@@ -43,6 +43,7 @@ function customers(setup: Setup) {
   const [lastOpened, setLastOpened] = createSignal(setup.lastOpened);
   const remembered: string[] = [];
   const landed: string[] = [];
+  const forgotten = { count: 0 };
   const refreshes = { count: 0 };
   return createRoot((dispose) => {
     onTestFinished(dispose);
@@ -53,6 +54,7 @@ function customers(setup: Setup) {
       source: {
         pipelines,
         loading,
+        error: () => false,
         refresh: () => {
           refreshes.count += 1;
           return setup.refresh?.() ?? Promise.resolve();
@@ -65,6 +67,10 @@ function customers(setup: Setup) {
           remembered.push(id);
           setLastOpened(id);
         },
+        forget: () => {
+          forgotten.count += 1;
+          setLastOpened(undefined);
+        },
       },
       land: (id) => {
         landed.push(id);
@@ -76,6 +82,8 @@ function customers(setup: Setup) {
       navigation,
       landed,
       remembered,
+      forgotten,
+      lastOpened,
       refreshes,
       tab,
       setDenied,
@@ -129,15 +137,48 @@ it('waits for the signed-in person before choosing the pipeline to land on', () 
   expect(view.landed).toEqual(['renewals']);
 });
 
-it('lands when access is revoked on the default tab, never on a tab the URL names', () => {
-  const revoked = customers({ denied: false, pipelines: [pipeline('sales')] });
-  expect(revoked.landed).toEqual([]);
-  revoked.setDenied(true);
-  expect(revoked.landed).toEqual(['sales']);
-
+it('never lands on a tab the URL names', () => {
   const people = customers({ tab: 'people', pipelines: [pipeline('sales')] });
   expect(people.landed).toEqual([]);
   expect(people.navigation.landing()).toBe(false);
+});
+
+it('lands after access is revoked with Customers open only once the list is read again', async () => {
+  const reading = Promise.withResolvers<void>();
+  const view = customers({
+    denied: false,
+    pipelines: [pipeline('team'), pipeline('shared')],
+    refresh: () => reading.promise,
+  });
+  view.setDenied(true);
+  expect(view.refreshes.count).toBe(1);
+  expect(view.landed).toEqual([]);
+  expect(view.navigation.landing()).toBe(true);
+  view.setPipelines([pipeline('shared')]);
+  expect(view.landed).toEqual([]);
+  reading.resolve();
+  await reading.promise;
+  expect(view.landed).toEqual(['shared']);
+  expect(view.remembered).toEqual(['shared']);
+});
+
+it('forgets a remembered pipeline that the list read after a revoke no longer holds', async () => {
+  const reading = Promise.withResolvers<void>();
+  const view = customers({
+    denied: false,
+    tab: 'pipeline',
+    pipelineId: 'team',
+    pipelines: [pipeline('team'), pipeline('shared')],
+    refresh: () => reading.promise,
+  });
+  expect(view.remembered).toEqual(['team']);
+  view.setDenied(true);
+  view.setPipelines([pipeline('shared')]);
+  expect(view.forgotten.count).toBe(0);
+  reading.resolve();
+  await reading.promise;
+  expect(view.lastOpened()).toBeUndefined();
+  expect(view.remembered).toEqual(['team']);
 });
 
 it('remembers the pipeline shown, including one opened before the person is known', () => {

@@ -27,6 +27,8 @@ export type LastPipeline = {
   known: Accessor<boolean>;
   id: Accessor<string | undefined>;
   remember(id: string): void;
+  /** Drops the memory, for a pipeline the viewer can no longer open. */
+  forget(): void;
 };
 
 /** Reads and writes one pipeline's entries in bulk, for CSV import and export. */
