@@ -49,13 +49,17 @@ export const Report = z.object({
 });
 export type Report = z.infer<typeof Report>;
 
-/** How a run ended. `blocked` frees the slot until someone answers; `lost` was a restart. */
+/**
+ * How a run ended. `blocked` frees the slot until someone answers; `lost`
+ * was a restart; `paused` was the payer out of AI credits.
+ */
 export const RunOutcome = z.enum([
   'done',
   'failed',
   'timed_out',
   'blocked',
   'lost',
+  'paused',
 ]);
 export type RunOutcome = z.infer<typeof RunOutcome>;
 
@@ -100,6 +104,8 @@ export const Status = z.enum([
   'queued',
   'running',
   'blocked',
+  /** Its run was refused for money: it waits, in its place, until spending is back. */
+  'paused',
   'done',
   'failed',
   'cancelled',
@@ -134,6 +140,8 @@ export const Digest = z.object({
   run: Run.optional(),
   /** Open while the job waits on a person. */
   blocker: Blocker.optional(),
+  /** When its run was refused for AI credits: only while paused. */
+  pausedAt: z.string().optional(),
   /** The messages that answered a blocker, oldest first. */
   answers: z
     .array(z.object({ messageId: z.string(), at: z.string() }))
@@ -533,6 +541,41 @@ export const resumed = (
 };
 
 /**
+ * The run was refused for AI credits: the job waits in its place until
+ * credits are back. The run doesn't count as one of its attempts, and
+ * nothing is said for it: the owner hears it from `budget.ts`, a person who
+ * asked hears the paused line (`events/handlers/paused.ts`).
+ */
+export const paused = (digest: Digest, now: Temporal.Instant): Digest => {
+  expect(digest, 'running');
+  return {
+    ...digest,
+    status: 'paused',
+    attempts: Math.max(0, digest.attempts - 1),
+    pausedAt: iso(now),
+    ...(digest.run === undefined
+      ? {}
+      : { run: { ...digest.run, endedAt: iso(now), outcome: 'paused' } }),
+    updatedAt: iso(now),
+  };
+};
+
+/**
+ * Credits are back (`usage.restored`): a paused job goes back to its own
+ * place in the queue. Every paused job does, whenever the pause began: one
+ * still out of credits is refused once more and pauses again, where a
+ * filter could leave a job paused for good.
+ */
+export const unpaused = (
+  digest: Digest,
+  now: Temporal.Instant
+): Digest | undefined => {
+  if (digest.status !== 'paused') return undefined;
+  const { pausedAt: _, ...rest } = digest;
+  return { ...rest, status: 'queued', updatedAt: iso(now) };
+};
+
+/**
  * Someone answered a running job's open blocker before its run ended: the
  * answer is kept, and the run's end puts the job straight back in line.
  */
@@ -692,6 +735,11 @@ export const statusText = (
         'blocked',
         () =>
           `blocked ${minutesSince(digest.blocker?.at ?? digest.updatedAt, now)} min, waiting on: ${JSON.stringify(digest.blocker?.text ?? '')}`
+      )
+      .with(
+        'paused',
+        () =>
+          `paused ${minutesSince(digest.pausedAt ?? digest.updatedAt, now)} min, out of AI credits; it picks up on its own once credits are back, so don't redo it`
       )
       .with(
         'done',

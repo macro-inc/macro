@@ -184,6 +184,13 @@ export type AccountManagerGrant = {
 export type AccountManagerGrantStatus = 'pending' | 'approved' | 'declined' | 'active' | 'revoked' | 'expired';
 
 /**
+ * Where the caller and one other account stand.
+ */
+export type AccountManagerPair = {
+    grant?: null | AccountManagerGrant;
+};
+
+/**
  * One side of a grant.
  */
 export type AccountManagerRole = 'managed' | 'manager';
@@ -5502,6 +5509,11 @@ export type CreateDatabaseRequest = {
      */
     firstTable?: string | null;
     /**
+     * An id the client mints (UUIDv7) so a retry is safe: a create repeated
+     * with it by the same owner answers the database the first one made.
+     */
+    id?: string | null;
+    /**
      * Display name.
      */
     name: string;
@@ -9886,7 +9898,7 @@ export type EmailPolicyAudit = {
 /**
  * Events in the member-only policy history; records never contain mail content.
  */
-export type EmailPolicyAuditAction = 'rules_activated' | 'all_mail_enabled' | 'withdrawn' | 'mailbox_revoked' | 'live_targets_changed' | 'records_merged';
+export type EmailPolicyAuditAction = 'rules_activated' | 'all_mail_enabled' | 'withdrawn' | 'mailbox_revoked' | 'live_targets_changed' | 'records_merged' | 'stopped_by_admin';
 
 /**
  * One explicit sharing command; member and team never come from the body.
@@ -13831,6 +13843,12 @@ export type HarnessSession = {
      * The user the session belongs to.
      */
     owner_id: string;
+    /**
+     * The agent the daemon runs for the session still holds a Macro
+     * credential the session has since replaced, so its Macro calls fail
+     * until the daemon relaunches it. Absent from older services.
+     */
+    runtime_credential_stale?: boolean;
     /**
      * The session id.
      */
@@ -19443,6 +19461,67 @@ export type RecordEntriesRequest = {
 };
 
 /**
+ * One removal in the Trash.
+ */
+export type RecordRemoval = {
+    /**
+     * Companies still in the Trash.
+     */
+    companies: number;
+    /**
+     * People still in the Trash.
+     */
+    contacts: number;
+    /**
+     * The removal.
+     */
+    id: string;
+    /**
+     * The mailbox whose records it removed; it may be gone since.
+     */
+    linkId: string;
+    /**
+     * That mailbox's address.
+     */
+    mailbox: string;
+    /**
+     * The member the mailbox belongs to.
+     */
+    mailboxUserId: string;
+    /**
+     * When the Trash deletes them for good.
+     */
+    purgeAfter: string;
+    /**
+     * When.
+     */
+    removedAt: string;
+    /**
+     * Who removed them.
+     */
+    removedBy: string;
+};
+
+/**
+ * One removal with the records it holds.
+ */
+export type RecordRemovalDetail = {
+    /**
+     * Its companies, by name, at most [`TRASH_DETAIL_LIMIT`].
+     */
+    companies: Array<RemovedCompany>;
+    /**
+     * Its people outside those companies, by name, at most
+     * [`TRASH_DETAIL_LIMIT`].
+     */
+    contacts: Array<RemovedContact>;
+    /**
+     * The removal.
+     */
+    removal: RecordRemoval;
+};
+
+/**
  * OpenAPI representation of streamed recording bytes.
  */
 export type RecordingBytes = Blob | File;
@@ -19455,6 +19534,107 @@ export type RegisterUploads = {
      * At most 50 descriptors; no duplicate identities in a call.
      */
     descriptors: Array<UploadDescriptor>;
+};
+
+/**
+ * A request to remove what one mailbox alone added.
+ */
+export type RemovalCommand = {
+    /**
+     * The mailbox.
+     */
+    linkId: string;
+    /**
+     * A key the caller chooses once per removal: sending the same request
+     * again returns the first removal instead of removing twice.
+     */
+    requestKey: string;
+    /**
+     * The preview's revision.
+     */
+    revision: string;
+};
+
+/**
+ * Why a removal, a Trash read or a restore was refused.
+ */
+export type RemovalErrorResponse = {
+    /**
+     * A stable code: `removal_permission_required`, `mailbox_unavailable`,
+     * `mailbox_still_sharing`, `removal_preview_stale` (review again),
+     * `removal_request_reused`, `removal_unavailable`, `invalid_request`,
+     * `storage_error`.
+     */
+    code: string;
+    /**
+     * What happened, for people.
+     */
+    message: string;
+};
+
+/**
+ * What a removal did.
+ */
+export type RemovalOutcome = {
+    /**
+     * Removed companies.
+     */
+    companies: Array<string>;
+    /**
+     * Removed people.
+     */
+    contacts: Array<string>;
+    /**
+     * When the Trash deletes them for good.
+     */
+    purgeAfter?: string | null;
+    /**
+     * The removal in the Trash; `None` when the mailbox added nothing that
+     * could go.
+     */
+    removalId?: string | null;
+    /**
+     * Whether this request stopped the mailbox sharing first.
+     */
+    stoppedSharing: boolean;
+};
+
+/**
+ * What removing a mailbox's records would take.
+ */
+export type RemovalPreview = {
+    /**
+     * Archived companies among them. Removing one ends its domains' team
+     * exclusion until it is restored.
+     */
+    archivedCompanies: number;
+    /**
+     * Companies that would be removed.
+     */
+    companies: number;
+    /**
+     * People that would be removed, those of removed companies included.
+     */
+    contacts: number;
+    /**
+     * The mailbox.
+     */
+    mailbox: SharedMailbox;
+    /**
+     * Send it back with the removal; a removal whose records changed since
+     * is refused.
+     */
+    revision: string;
+};
+
+/**
+ * The mailbox whose records a removal would take.
+ */
+export type RemovalPreviewRequest = {
+    /**
+     * The mailbox (`email_links.id`).
+     */
+    linkId: string;
 };
 
 /**
@@ -19493,6 +19673,76 @@ export type RemoveParticipantsRequest = {
      * User ids to remove.
      */
     participants: Array<string>;
+};
+
+/**
+ * A removed company, as it was removed.
+ */
+export type RemovedCompany = {
+    /**
+     * Its people in the same removal, restored with it.
+     */
+    contacts: number;
+    /**
+     * Its first domain.
+     */
+    domain?: string | null;
+    /**
+     * Whether it was archived.
+     */
+    hidden: boolean;
+    /**
+     * Its id, which a restore gives it back.
+     */
+    id: string;
+    /**
+     * Its name, when it had one.
+     */
+    name?: string | null;
+};
+
+/**
+ * A removed person whose company was not removed with them.
+ */
+export type RemovedContact = {
+    /**
+     * The company they were under, which stayed.
+     */
+    companyId?: string | null;
+    /**
+     * Their primary address.
+     */
+    email?: string | null;
+    /**
+     * Whether they were archived.
+     */
+    hidden: boolean;
+    /**
+     * Their id, which a restore gives them back.
+     */
+    id: string;
+    /**
+     * Their name.
+     */
+    name?: string | null;
+};
+
+/**
+ * A record to restore. A company comes back with its people in the
+ * removal, and a person whose company is in the removal with that company.
+ */
+export type RemovedRecord = {
+    /**
+     * Its id.
+     */
+    id: string;
+    type: 'company';
+} | {
+    /**
+     * Their id.
+     */
+    id: string;
+    type: 'contact';
 };
 
 /**
@@ -19719,6 +19969,48 @@ export type ResponseSummary = {
      * Responses saved.
      */
     submitted: number;
+};
+
+/**
+ * What a restore did.
+ */
+export type RestoreOutcome = {
+    /**
+     * Companies still in the Trash.
+     */
+    remainingCompanies: number;
+    /**
+     * People still in the Trash.
+     */
+    remainingContacts: number;
+    /**
+     * Companies back in CRM.
+     */
+    restoredCompanies: Array<string>;
+    /**
+     * People back in CRM.
+     */
+    restoredContacts: Array<string>;
+    /**
+     * Companies left out because a company in CRM has their domain now;
+     * they leave the Trash with their people.
+     */
+    skippedCompanies: number;
+    /**
+     * People left out because someone in CRM has their address now, or
+     * because their company was.
+     */
+    skippedContacts: number;
+};
+
+/**
+ * What to restore from one removal.
+ */
+export type RestoreRequest = {
+    /**
+     * The records to restore; every record of the removal when absent.
+     */
+    records?: Array<RemovedRecord> | null;
 };
 
 /**
@@ -20660,6 +20952,28 @@ export type SharedExternalChatReference = {
 };
 
 /**
+ * A mailbox that shares, or has shared, a member's email with the team's CRM.
+ */
+export type SharedMailbox = {
+    /**
+     * Its address.
+     */
+    email: string;
+    /**
+     * The mailbox (`email_links.id`).
+     */
+    linkId: string;
+    /**
+     * Whether it shares with the team now.
+     */
+    sharing: boolean;
+    /**
+     * The member it belongs to.
+     */
+    userId: string;
+};
+
+/**
  * A pipeline in which the record that stays will have more than one entry.
  * Entries are distinct deals, so they stay separate.
  */
@@ -21036,6 +21350,11 @@ export type SoupAgentSessionSoupPropertiesField = {
      * The user-facing name of the session
      */
     name: string;
+    /**
+     * Whether the session's owner follows it: they prompted it from the
+     * session itself, which lists a hidden session for them.
+     */
+    ownerFollows: boolean;
     /**
      * Who the session belongs to
      */
@@ -26829,6 +27148,33 @@ export type RequestAccountManagerResponses = {
 
 export type RequestAccountManagerResponse = RequestAccountManagerResponses[keyof RequestAccountManagerResponses];
 
+export type GetAccountManagerPairData = {
+    body?: never;
+    path: {
+        /**
+         * The other account (`macro|...`).
+         */
+        counterparty_id: string;
+    };
+    query?: never;
+    url: '/account-managers/with/{counterparty_id}';
+};
+
+export type GetAccountManagerPairErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetAccountManagerPairError = GetAccountManagerPairErrors[keyof GetAccountManagerPairErrors];
+
+export type GetAccountManagerPairResponses = {
+    200: AccountManagerPair;
+};
+
+export type GetAccountManagerPairResponse = GetAccountManagerPairResponses[keyof GetAccountManagerPairResponses];
+
 export type RevokeAccountManagerGrantData = {
     body?: never;
     path: {
@@ -31119,6 +31465,49 @@ export type ListCrmExcludedEmailThreadsResponses = {
 
 export type ListCrmExcludedEmailThreadsResponse = ListCrmExcludedEmailThreadsResponses[keyof ListCrmExcludedEmailThreadsResponses];
 
+export type RemoveCrmMailboxRecordsData = {
+    body: RemovalCommand;
+    path?: never;
+    query?: never;
+    url: '/crm/mailbox-removals';
+};
+
+export type RemoveCrmMailboxRecordsErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+    409: RemovalErrorResponse;
+};
+
+export type RemoveCrmMailboxRecordsError = RemoveCrmMailboxRecordsErrors[keyof RemoveCrmMailboxRecordsErrors];
+
+export type RemoveCrmMailboxRecordsResponses = {
+    200: RemovalOutcome;
+};
+
+export type RemoveCrmMailboxRecordsResponse = RemoveCrmMailboxRecordsResponses[keyof RemoveCrmMailboxRecordsResponses];
+
+export type PreviewCrmMailboxRemovalData = {
+    body: RemovalPreviewRequest;
+    path?: never;
+    query?: never;
+    url: '/crm/mailbox-removals/preview';
+};
+
+export type PreviewCrmMailboxRemovalErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+};
+
+export type PreviewCrmMailboxRemovalError = PreviewCrmMailboxRemovalErrors[keyof PreviewCrmMailboxRemovalErrors];
+
+export type PreviewCrmMailboxRemovalResponses = {
+    200: RemovalPreview;
+};
+
+export type PreviewCrmMailboxRemovalResponse = PreviewCrmMailboxRemovalResponses[keyof PreviewCrmMailboxRemovalResponses];
+
 export type GetCrmMemberAccessData = {
     body?: never;
     path?: never;
@@ -31757,6 +32146,26 @@ export type PutCrmTeamSettingsResponses = {
 
 export type PutCrmTeamSettingsResponse = PutCrmTeamSettingsResponses[keyof PutCrmTeamSettingsResponses];
 
+export type ListCrmSharedMailboxesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/shared-mailboxes';
+};
+
+export type ListCrmSharedMailboxesErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+};
+
+export type ListCrmSharedMailboxesError = ListCrmSharedMailboxesErrors[keyof ListCrmSharedMailboxesErrors];
+
+export type ListCrmSharedMailboxesResponses = {
+    200: Array<SharedMailbox>;
+};
+
+export type ListCrmSharedMailboxesResponse = ListCrmSharedMailboxesResponses[keyof ListCrmSharedMailboxesResponses];
+
 export type ResetCrmTeamStagesData = {
     body?: never;
     path?: never;
@@ -31800,6 +32209,80 @@ export type PutCrmTeamStagesResponses = {
 
 export type PutCrmTeamStagesResponse = PutCrmTeamStagesResponses[keyof PutCrmTeamStagesResponses];
 
+export type ListCrmTrashData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/trash';
+};
+
+export type ListCrmTrashErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+};
+
+export type ListCrmTrashError = ListCrmTrashErrors[keyof ListCrmTrashErrors];
+
+export type ListCrmTrashResponses = {
+    200: Array<RecordRemoval>;
+};
+
+export type ListCrmTrashResponse = ListCrmTrashResponses[keyof ListCrmTrashResponses];
+
+export type GetCrmTrashRemovalData = {
+    body?: never;
+    path: {
+        /**
+         * The removal
+         */
+        removal_id: string;
+    };
+    query?: never;
+    url: '/crm/trash/{removal_id}';
+};
+
+export type GetCrmTrashRemovalErrors = {
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+};
+
+export type GetCrmTrashRemovalError = GetCrmTrashRemovalErrors[keyof GetCrmTrashRemovalErrors];
+
+export type GetCrmTrashRemovalResponses = {
+    200: RecordRemovalDetail;
+};
+
+export type GetCrmTrashRemovalResponse = GetCrmTrashRemovalResponses[keyof GetCrmTrashRemovalResponses];
+
+export type RestoreCrmTrashRecordsData = {
+    body: RestoreRequest;
+    path: {
+        /**
+         * The removal
+         */
+        removal_id: string;
+    };
+    query?: never;
+    url: '/crm/trash/{removal_id}/restore';
+};
+
+export type RestoreCrmTrashRecordsErrors = {
+    400: RemovalErrorResponse;
+    401: ErrorResponse;
+    403: RemovalErrorResponse;
+    404: RemovalErrorResponse;
+    409: RemovalErrorResponse;
+};
+
+export type RestoreCrmTrashRecordsError = RestoreCrmTrashRecordsErrors[keyof RestoreCrmTrashRecordsErrors];
+
+export type RestoreCrmTrashRecordsResponses = {
+    200: RestoreOutcome;
+};
+
+export type RestoreCrmTrashRecordsResponse = RestoreCrmTrashRecordsResponses[keyof RestoreCrmTrashRecordsResponses];
+
 export type ListDatabasesData = {
     body?: never;
     path?: never;
@@ -31836,6 +32319,10 @@ export type CreateDatabaseErrors = {
      * Missing or invalid credentials
      */
     401: ErrorResponse;
+    /**
+     * The id names a database the caller does not own, or one in the trash
+     */
+    403: ErrorResponse;
     500: ErrorResponse;
 };
 

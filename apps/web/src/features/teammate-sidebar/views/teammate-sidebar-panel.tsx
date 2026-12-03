@@ -19,8 +19,8 @@ import {
 /**
  * The sidebar on desktop, built like the left sidebar: docked as a
  * resizable panel at the right of a wide pane, at the width last dragged
- * to, or over the conversation in a narrow one, as the left sidebar's
- * overlay is.
+ * to, or, asked for in a narrow one, over the conversation without a
+ * scrim.
  */
 export function DesktopTeammateSidebar(props: {
   subject: TeammateSubject;
@@ -56,10 +56,11 @@ export function DesktopTeammateSidebar(props: {
               sidebar.setOpen(false);
             }}
           >
+            {/* No scrim: the conversation stays as it is beside it. */}
             <button
               type="button"
               aria-label={t('teammateSidebar.hide')}
-              class="absolute inset-0 bg-modal-overlay"
+              class="absolute inset-0 cursor-default"
               onClick={() => sidebar.setOpen(false)}
             />
             <div

@@ -2,7 +2,9 @@ import type { Woke } from '@macro-inc/muppet/core/agent';
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import type { Clock } from '@macro-inc/muppet/utilities/time';
 import type { Trace } from '../../agent/trace.ts';
+import type { Wakes } from '../../agent/wakes.ts';
 import type { Chat } from '../../capabilities/chat/macro.ts';
+import { deliveryIn, type Receipts } from '../../capabilities/chat/receipts.ts';
 import type { MailLedger } from '../../capabilities/mailbox/arrivals.ts';
 import {
   type MailboxArea,
@@ -12,6 +14,7 @@ import type { Arrival } from '../../capabilities/mailbox/macro.ts';
 import {
   arrivedWake,
   screenedNotice,
+  unansweredNotice,
 } from '../../capabilities/mailbox/prompt.ts';
 import type { Log } from '../../context/log.ts';
 import { trackMaintenanceTask } from '../../context/runtime-maintenance.ts';
@@ -30,6 +33,30 @@ export type Mailing = {
   readonly wake: (request: string) => Promise<Woke>;
   /** DM the owner, with no model turn. */
   readonly tellOwner: (text: string) => Promise<void>;
+  /** The owner's DM, where a turn that answered nobody tells them. */
+  readonly ownerDm: () => Promise<string>;
+  /** What the turn's wake sent, by its own receipts. */
+  readonly receipts: Pick<Receipts, 'of' | 'clear'>;
+  readonly wakes: Pick<Wakes, 'of'>;
+};
+
+/**
+ * Whether the wake that ran for `arrival` sent an email or posted in the
+ * owner's DM, by its own receipts. A wake that never started answered
+ * nobody.
+ */
+const answered = async (
+  arrival: Arrival,
+  { ownerDm, receipts, wakes }: Pick<Mailing, 'ownerDm' | 'receipts' | 'wakes'>
+): Promise<boolean> => {
+  const wakeId = wakes.of(arrival);
+  if (wakeId === undefined) return false;
+  const sent = await receipts.of(wakeId);
+  await receipts.clear(wakeId);
+  return (
+    sent.some(({ kind }) => kind === 'email') ||
+    deliveryIn(sent, await ownerDm()) === 'posted'
+  );
 };
 
 /**
@@ -38,7 +65,9 @@ export type Mailing = {
  * ended. The message must be claimed first.
  *
  * Mail the provider rates a high injection risk wakes no model: the owner is
- * told in a DM that it was screened out, and why.
+ * told in a DM that it was screened out, and why. A turn that ends with no
+ * email sent and nothing said to the owner tells the owner what the agent
+ * made of the mail, so mail never ends in silence.
  */
 export const mailTurn = (arrival: Arrival, context: Mailing): Promise<void> => {
   const { mailLedger, log, clock, trace } = context;
@@ -69,10 +98,16 @@ export const mailTurn = (arrival: Arrival, context: Mailing): Promise<void> => {
         );
       recordOutcome(span, turnSpan, woke);
       span.set('mailbox.turn.result', woke.kind);
+      const silent =
+        woke.kind === 'done' && !(await answered(arrival, context));
+      span.set('mailbox.turn.told_owner', silent);
+      if (silent)
+        await context.tellOwner(unansweredNotice(arrival, woke.reply));
       await log.event(mailboxLog, {
         message_id: messageId,
         injection_risk: injectionRisk,
         result: woke.kind,
+        ...(silent ? { told_owner: 'unanswered' } : {}),
       });
     },
     arrival.traceparent
@@ -94,8 +129,8 @@ export const mailArrived = async (
 export const mailboxHandlers = (sources: ReturnType<typeof mailboxSources>) =>
   behavior<
     MailboxArea &
-      Pick<Mailing, 'log' | 'clock' | 'trace'> & {
-        readonly chat: Pick<Chat, 'dm'>;
+      Pick<Mailing, 'log' | 'clock' | 'trace' | 'receipts' | 'wakes'> & {
+        readonly chat: Pick<Chat, 'dm' | 'dmChannel'>;
         readonly config: { readonly owner: string };
       }
   >()
@@ -110,6 +145,7 @@ export const mailboxHandlers = (sources: ReturnType<typeof mailboxSources>) =>
           tellOwner: async (text) => {
             await context.chat.dm(context.config.owner, text);
           },
+          ownerDm: () => context.chat.dmChannel(context.config.owner),
         });
         if (started === undefined) return;
         void trackMaintenanceTask(() =>

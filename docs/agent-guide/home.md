@@ -11,7 +11,7 @@ touched-by-me recents are not merged in; that merge is desktop Home's Signal
 only, so sent mail and AI chats without notifications appear only on desktop.
 Access requests, grants and removals on a paired machine appear as rows about
 that machine; opening one goes to Settings → Machines with the machine pointed out.
-Signal, including its empty state, starts with the Home tutorial entry (from `features/video-tutorials`) once that video is in its catalog: a `TutorialSidebarItem` in the desktop rail; touch devices show none. It sits outside the virtualized rows, so list keyboard focus skips it.
+Signal, including its empty state, starts with the Home tutorial entry (from `features/video-tutorials`) once that video is in its catalog: a `TutorialSidebarItem` in the desktop rail; touch devices show none. It sits outside the virtualized rows, so list keyboard focus skips it. Enter on it plays or dismisses the tutorial instead of opening the highlighted item; any other button or link beside the item rows (**Filter Home**, **Search Home**, the setup card) also does what a click does, and the arrow keys bring the keyboard back into the list (the list controller's `element` option); a list key pressed in the open preview (on its text or one of its buttons) that can't move the highlight (k or Home on the first row, j or End on the last) leaves the keyboard there, so the preview's own keys keep working. The preview stays as it is too: the keyboard following onto the item it already shows doesn't open that item again (a click or Enter does), which would send the next focus move inside it, such as n from a thread's Reply, to the page.
 
 At 720px or narrower on touch, Notifications fills the pane with floating
 Signal/Noise pills and opens items as standalone pages. Above 720px, including
@@ -208,6 +208,9 @@ preview; alternate activation and Shift-click open a split.
 On desktop, before selecting a row, the main pane shows a centered single-line chat
 composer under “What should we get done in Macro?”. Attachment, text, model, and
 send controls share one row; longer prompts expand the input as needed.
+Enter elsewhere on the screen moves into the composer, except on a focused
+button or link, which answers Enter itself as a click would (**Filter Home**,
+**Search Home**, the tutorial and its **Dismiss**, the composer's own buttons).
 Home uses the shared app font and composer theme tokens; hover states use the same semantic colors as other app surfaces.
 Type in “Type @ to reference / for skills”, use the attachment button for
 attachments and the model menu to choose a model, then press Enter or Send to

@@ -5,7 +5,6 @@ import { isUpgrade } from '@app/features/paywall/plans';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
-import { toast } from '@core/component/Toast/Toast';
 import { enableCrmMemberAccessChanges } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -39,7 +38,6 @@ import {
   useToggleAutoJoinDomainMutation,
   useToggleNonAdminInvitesMutation,
 } from '@queries/team/teams';
-import { useRemoveTeamAgentMutation } from '@queries/team-agents/team-agents';
 import type { PaidPlan } from '@service-auth/ai-billing-types';
 import type { Team as TeamSummary } from '@service-auth/generated/schemas/team';
 import type { TeamInviteDetails } from '@service-auth/generated/schemas/teamInviteDetails';
@@ -90,6 +88,7 @@ import {
   TeamAgentMenu as MobileTeamAgentMenu,
   TeamMemberMenu as MobileTeamMemberMenu,
 } from './views/mobile/team-member-menu';
+import { RemoveTeamAgentDialog } from './views/remove-team-agent';
 import {
   type RemovalLock,
   type RoleLock,
@@ -340,15 +339,12 @@ export function TeamMembers(props: { team: TeamSummary }) {
     createSignal<TeamInviteDetails | null>(null);
   const [showInviteModal, setShowInviteModal] = createSignal(false);
   const layout = useSplitLayout();
-  const [agentToRemove, setAgentToRemove] = createSignal<TeamAgent | null>(
-    null
-  );
+  const [agentToRemove, setAgentToRemove] = createSignal<TeamAgent>();
 
   // Agent teammates: listed with their status once the flag is on. Loading
   // is not on, and off leaves the roster exactly as it was.
   const canInviteAgents = useCanInviteAgents(isAdminOrOwner);
   const { enabled: agentsOn, agents } = useTeamAgents(() => props.team.id);
-  const removeAgentMutation = useRemoveTeamAgentMutation();
   const agentUserIds = () => agents().map((agent) => agent.userId);
   // The step a new agent's computer is on, read while one is being set up
   // or has failed; any member can read the team's computers.
@@ -513,20 +509,6 @@ export function TeamMembers(props: { team: TeamSummary }) {
         });
       },
     };
-  };
-
-  const handleRemoveAgent = () => {
-    const agent = agentToRemove();
-    if (!props.team.id || !agent) return;
-
-    removeAgentMutation.mutate(
-      { teamId: props.team.id, userId: agent.userId },
-      {
-        onSuccess: () => setAgentToRemove(null),
-        onError: () =>
-          toast.failure(t('teamAgents.removeFailed', { name: agent.name })),
-      }
-    );
   };
 
   const handleCancelInvite = () => {
@@ -811,17 +793,9 @@ export function TeamMembers(props: { team: TeamSummary }) {
         </Show>
       </SettingsPage>
 
-      <ConfirmDialog
-        open={!!agentToRemove()}
-        onOpenChange={(open) => !open && setAgentToRemove(null)}
-        title={t('teamAgents.removeTitle', {
-          name: agentToRemove()?.name ?? '',
-        })}
-        tone="danger"
-        confirmLabel={t('teamAgents.removeConfirm')}
-        pending={removeAgentMutation.isPending}
-        onConfirm={handleRemoveAgent}
-        body={t('teamAgents.removeBody')}
+      <RemoveTeamAgentDialog
+        agent={agentToRemove()}
+        onClose={() => setAgentToRemove(undefined)}
       />
       <ConfirmDialog
         open={!!showCancelInviteModal()}

@@ -146,7 +146,7 @@ fn typecheck_runs_lexical_service_check_and_tests() {
         "Typecheck must run lexical-service endpoint tests: {typescript}"
     );
     assert!(
-        typescript.contains("services/lexical-service"),
+        typescript.contains("services/lexical_service"),
         "lexical-service steps must run in the service directory: {typescript}"
     );
 }
@@ -652,12 +652,12 @@ fn every_former_typecheck_step_still_runs() {
         ),
         (
             "Check Lexical Service Types",
-            "services/lexical-service",
+            "services/lexical_service",
             "bun run check",
         ),
         (
             "Test Lexical Service Endpoints",
-            "services/lexical-service",
+            "services/lexical_service",
             "bun test src",
         ),
         (
@@ -667,7 +667,7 @@ fn every_former_typecheck_step_still_runs() {
         ),
         (
             "Check Editing Worker",
-            "services/ai-editing-worker",
+            "services/ai_editing_service",
             "bun run type-check",
         ),
         (

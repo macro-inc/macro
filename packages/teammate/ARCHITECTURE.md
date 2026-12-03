@@ -67,6 +67,11 @@ Each entry has a provider-qualified `model` and a `thinking` level. The
 runtime reads and validates the file at startup, rejecting unknown roles
 or keys. The legacy `agent.json` keys `model` and `thinking` are ignored
 with one startup warning until existing repositories apply migration 01.
+Any other `agent.json` key the runtime doesn't know is ignored too, never a
+reason not to start, since the harness's template can be newer than the
+image's runtime: it is reported as `teammate.settings.unknown_keys`, as
+`settings.unknown_keys` on `agent.start`, and in the heartbeat's
+"Your settings" section.
 The eval can use the same overrides without changing a teammate's
 repository. `bin/agent eval --role-maps arms.json --arms pi,candidate`
 compares the shipped roles with the `candidate` overrides in the JSON

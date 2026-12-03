@@ -119,10 +119,24 @@ export function useMobileNavNavigate(): (id: MobileDockNavId) => void {
   const { openWithSplit, replaceAllSplits } = useSplitLayout();
   const { toggleSettings } = useSettingsState();
   const unifiedNotifications = useUnifiedNotificationsFlag();
+  const foreground = useForegroundMobileView();
 
   return (id) => {
     if (id === 'settings') {
       toggleSettings();
+      return;
+    }
+    // Tapping the current view's button again leaves its open item for its
+    // list, as the rail's second press does on desktop.
+    const split = globalSplitManager()?.activeSplit();
+    // Projects belongs to the Tasks button, as the dock shows it.
+    const shown = foreground() === 'projects' ? 'tasks' : foreground();
+    if (
+      id !== 'search' &&
+      split &&
+      shown === id &&
+      globalSplitManager()?.listReturns.returnToList(split.id)
+    ) {
       return;
     }
     // The bell labelled Notifications opens the unified view when it's on.

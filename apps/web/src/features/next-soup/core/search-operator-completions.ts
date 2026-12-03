@@ -62,6 +62,9 @@ export type SearchOperatorValues = {
   people: readonly SearchOperatorPerson[];
   tags: readonly string[];
   inboxes: readonly string[];
+  /** The addresses of the inboxes the person owns, which `from:me` reads:
+   * an inbox someone shared with them is that person's mail. */
+  ownInboxes: readonly string[];
   channels: readonly SearchOperatorChannel[];
   /** The caller's mail labels' names, where a search's fix can offer one. */
   labels?: readonly string[];
@@ -274,19 +277,19 @@ function operatorTermsBefore(text: string): ReadonlySet<string> {
 
 /**
  * Whether the text already has the operator a person or tag row writes.
- * `from:me` is mail from any of the person's own inboxes, so as a sender it
- * and those addresses name the same person.
+ * `from:me` is mail from any of the inboxes the person owns, so as a sender
+ * it and those addresses name the same person.
  */
 function alreadyWritten(
   insert: string,
   written: ReadonlySet<string>,
-  inboxes: readonly string[]
+  ownInboxes: readonly string[]
 ): boolean {
   const term = operatorTerm(insert);
   if (!term) return false;
   if (written.has(term)) return true;
   if (!term.startsWith('from:')) return false;
-  const own = inboxes.map((inbox) => `from:${inbox.toLowerCase()}`);
+  const own = ownInboxes.map((inbox) => `from:${inbox.toLowerCase()}`);
   if (term === 'from:me') return own.some((address) => written.has(address));
   return own.includes(term) && written.has('from:me');
 }
@@ -559,7 +562,7 @@ export function searchOperatorCompletions(
           types.has(searchOperatorTypeNamed(value) ?? value)
       )
       .with({ kind: 'person' }, { kind: 'named' }, { kind: 'tag' }, (picked) =>
-        alreadyWritten(picked.insert, written, values.inboxes)
+        alreadyWritten(picked.insert, written, values.ownInboxes)
       )
       .otherwise(() => false);
   return rows

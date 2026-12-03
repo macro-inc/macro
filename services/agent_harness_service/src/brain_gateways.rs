@@ -1,14 +1,21 @@
 //! `crates/brain_gateway`'s ports, adapted to this service: agents are
 //! checked by the same [`BrainAccess`] every `/brain/*` route shares (held
 //! while a person drives the agent's computer), and screen notices come
-//! from the computers' [`Screens`].
+//! from the computers' [`Screens`], and each call is stamped on its wake in
+//! the same ledger the Anthropic gateway stamps ([`LedgerWakes`]).
 
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
+use agent_wake::WakeId;
 use brain_gateway::domain::models::BrainCaller;
-use brain_gateway::domain::ports::{BrainCallers, CallerRefusal, ClaimedNotice, ScreenNotices};
+use brain_gateway::domain::ports::{
+    BrainCallers, CallerRefusal, ClaimedNotice, ScreenNotices, WakeStamps,
+};
 use computer_screen::domain::models::NoticeClaim;
 use macro_user_id::user_id::MacroUserIdStr;
+use teammate_billing::domain::models::WakeStamp;
 
 use crate::anthropic_gateway::brain::{BrainAccess, BrainRefusal};
 use crate::computers::screen::Screens;
@@ -25,6 +32,9 @@ impl BrainCallers for AccessCallers {
             .map_err(|refusal| match refusal {
                 BrainRefusal::Unauthenticated => CallerRefusal::Unauthenticated,
                 BrainRefusal::Forbidden => CallerRefusal::Forbidden,
+                BrainRefusal::OutOfAiCredits(reason) => CallerRefusal::OutOfAiCredits {
+                    message: reason.message(),
+                },
                 BrainRefusal::Unavailable => CallerRefusal::Unavailable,
                 BrainRefusal::Held { retry_after } => CallerRefusal::Held { retry_after },
             })?;
@@ -72,5 +82,22 @@ impl ScreenNotices for ScreenNoticeSource {
         if let Err(error) = self.0.notices_returned(&claims).await {
             tracing::warn!(error = ?error, "could not give screen notices back");
         }
+    }
+}
+
+/// Teammates' wakes, stamped through the harness's [`crate::teammates::WakeStamper`].
+pub(crate) struct LedgerWakes(pub(crate) Arc<dyn crate::teammates::WakeStamper>);
+
+impl WakeStamps for LedgerWakes {
+    fn stamp(
+        &self,
+        wake: WakeId,
+        caller: BrainCaller,
+    ) -> Pin<Box<dyn Future<Output = ()> + Send + '_>> {
+        self.0.stamp(WakeStamp {
+            wake,
+            agent: caller.agent,
+            team_id: caller.team_id,
+        })
     }
 }

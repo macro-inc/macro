@@ -1,5 +1,5 @@
 //! Required PR checks for the call transcription agent
-//! (`services/transcription`): its Python unit tests.
+//! (`services/transcription_service`): its Python unit tests.
 
 use gh_workflow::{
     Defaults, Event, Job, Level, Permissions, RunDefaults, Step, Workflow, WorkflowCall,
@@ -11,7 +11,7 @@ use crate::workflows::{runners, steps};
 
 /// Changes that must run the transcriber tests.
 pub const PATHS: &[RepoGlob<'static>] = &[
-    xtask_paths::repo_glob!("services/transcription/**"),
+    xtask_paths::repo_glob!("services/transcription_service/**"),
     xtask_paths::repo_glob!(".github/workflows/code_check_transcription.yml"),
 ];
 
@@ -31,7 +31,7 @@ pub fn code_check_transcription() -> Workflow {
                 .timeout_minutes(15u32)
                 .defaults(
                     Defaults::default().run(RunDefaults::default().working_directory(
-                        xtask_paths::repo_dir!("services/transcription").to_string(),
+                        xtask_paths::repo_dir!("services/transcription_service").to_string(),
                     )),
                 )
                 .add_step(steps::checkout(false, false))

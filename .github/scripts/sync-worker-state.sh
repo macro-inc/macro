@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Compares WORKER_KEY with the version live in ENVIRONMENT and writes `unchanged`
-# and `wait_seconds` to GITHUB_OUTPUT. Run from services/sync-service.
+# and `wait_seconds` to GITHUB_OUTPUT. Run from services/sync_service.
 #
 # The comparison is with what Cloudflare is serving, not the previous push, so a
 # cancelled run or a rollback can't make a change look deployed. Anything it
