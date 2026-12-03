@@ -11,7 +11,7 @@ jobs:
     runs-on: namespace-profile-linux-small
     defaults:
       run:
-        working-directory: services/transcription
+        working-directory: services/transcription_service
     timeout-minutes: 15
     steps:
       - name: Checkout

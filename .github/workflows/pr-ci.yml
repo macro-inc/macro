@@ -492,7 +492,7 @@ jobs:
               - 'services/analytics_proxy_service/**'
               - '.github/workflows/code_check_analytics_proxy.yml'
             transcription:
-              - 'services/transcription/**'
+              - 'services/transcription_service/**'
               - '.github/workflows/code_check_transcription.yml'
             infra:
               - 'infra/**'
