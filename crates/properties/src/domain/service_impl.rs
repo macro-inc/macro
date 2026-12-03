@@ -797,6 +797,14 @@ where
                 "Project status must be Not Started, In Progress, or Completed".to_string(),
             ));
         }
+        if entity_type == EntityType::Task
+            && property_definition_id == SystemPropertyKey::STATUS_UUID
+            && option_ids
+                .iter()
+                .any(|option_id| StatusOption::from_uuid(*option_id).is_none())
+        {
+            return Err(PropertiesErr::TaskStatusActionUnavailable);
+        }
         if !option_ids.is_empty() {
             self.validate_property_options(property_definition_id, &option_ids)
                 .await?;

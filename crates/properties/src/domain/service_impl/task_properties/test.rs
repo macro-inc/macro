@@ -357,3 +357,57 @@ fn disabled_cancel_refuses_even_an_existing_canceled_status() {
         Err(PropertiesErr::TaskStatusActionUnavailable)
     ));
 }
+
+#[tokio::test]
+async fn task_status_writes_reject_unsupported_catalog_options_before_persistence() {
+    for option_id in [
+        Uuid::from_u128(0x00000001_0000_0000_0002_000000000006),
+        Uuid::from_u128(99),
+    ] {
+        let mut repo = MockPropertiesRepo::new();
+        repo.expect_get_document_sub_types().returning(|_| {
+            Box::pin(async {
+                Ok(std::collections::HashMap::from([(
+                    Uuid::from_u128(1),
+                    document_sub_type::DocumentSubType::Task,
+                )]))
+            })
+        });
+        repo.expect_get_property_definition().returning(|_| {
+            Box::pin(async {
+                Ok(Some(
+                    models_properties::service::property_definition::PropertyDefinition {
+                        id: SystemPropertyKey::STATUS_UUID,
+                        owner: models_properties::PropertyOwner::System,
+                        display_name: "Status".into(),
+                        data_type: models_properties::DataType::SelectString,
+                        is_multi_select: false,
+                        specific_entity_type: None,
+                        created_at: chrono::Utc::now(),
+                        updated_at: chrono::Utc::now(),
+                        is_system: true,
+                        is_metadata: false,
+                    },
+                ))
+            })
+        });
+        repo.expect_count_valid_property_options().never();
+        repo.expect_upsert_entity_property().never();
+        let service = PropertiesServiceImpl::new(
+            repo,
+            None::<MockPermissionService>,
+            None::<MockNotificationService>,
+        );
+        let user = MacroUserIdStr::parse_from_str("macro|writer@example.com").unwrap();
+        assert!(matches!(
+            service
+                .set_entity_property(
+                    &task_edit(&user),
+                    SystemPropertyKey::STATUS_UUID,
+                    Some(SetPropertyValue::SelectOption { option_id }),
+                )
+                .await,
+            Err(PropertiesErr::TaskStatusActionUnavailable)
+        ));
+    }
+}

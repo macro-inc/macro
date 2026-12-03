@@ -60,6 +60,8 @@ export function selectablePropertyOptions(
     if (allowed && !allowed.includes(option.id)) return false;
     if (property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.STATUS)
       return true;
+    // A newer server can seed options before this client supports assigning them.
+    if (builtinTaskStatusCategory(option.id) === undefined) return false;
     const metadata = option.status_metadata;
     if (metadata) return metadata.id === option.id && metadata.isSelectable;
     return builtinTaskStatusCategory(option.id) !== undefined;

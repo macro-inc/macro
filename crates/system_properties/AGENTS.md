@@ -45,6 +45,7 @@ for their fixed property catalogs.
 
 ## Gotchas
 
+- Validate the exact source Status snapshot against supported builtin IDs before copying any properties; preserve the source and destination when validation fails.
 - Time logged (`0x16`) is derived: the sum of a task's `time_entry` rows,
   written only by `crates/time_tracking` through `time_logged::write_task_time_logged`
   in its own transaction, under the task's advisory lock, with no property
