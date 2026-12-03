@@ -1,0 +1,204 @@
+import { expect, type Page, test } from '@playwright/test';
+
+const fixture = '/src/components/list/browser-test/list-enter.html';
+
+let pageErrors: string[] = [];
+
+test.afterEach(() => {
+  expect(pageErrors).toEqual([]);
+});
+
+async function open(page: Page, list: string) {
+  pageErrors = [];
+  page.on('pageerror', (error) => pageErrors.push(error.message));
+  await page.goto(`${fixture}?list=${list}`, { waitUntil: 'networkidle' });
+
+  // The first load of a fresh Vite server transforms the app's modules.
+  await expect(page.getByTestId('opened')).toBeAttached({ timeout: 45000 });
+  return {
+    opened: page.getByTestId('opened'),
+    tutorial: page.getByTestId('tutorial'),
+    pressed: page.getByTestId('pressed'),
+  };
+}
+
+const LISTS = [
+  {
+    list: 'tasks',
+    name: 'Tasks',
+    element: (page: Page) => page.getByRole('grid', { name: 'Tasks' }),
+    control: 'All tasks',
+  },
+  {
+    list: 'home',
+    name: 'Home',
+    element: (page: Page) => page.getByRole('grid', { name: 'Home' }),
+    control: 'Filter Home',
+  },
+  {
+    list: 'chat',
+    name: 'Chat',
+    element: (page: Page) => page.getByRole('tree', { name: 'Conversations' }),
+    control: 'Call',
+  },
+  {
+    list: 'reviews',
+    name: 'Reviews',
+    element: (page: Page) => page.getByRole('group', { name: 'Pull requests' }),
+    control: 'Filter reviews',
+  },
+];
+
+for (const { list, name, element, control } of LISTS) {
+  test.describe(name, () => {
+    test('Enter from the list opens the highlighted item', async ({ page }) => {
+      const { opened } = await open(page, list);
+
+      await element(page).focus();
+      await page.keyboard.press('Enter');
+      await expect(opened).toHaveText('Budget 2026');
+    });
+
+    test('Enter on the tutorial plays it, and on its Dismiss dismisses it', async ({
+      page,
+    }) => {
+      const { opened, tutorial } = await open(page, list);
+
+      await page
+        .getByRole('button', { name: /Learn how to use Macro Lists/ })
+        .focus();
+      await page.keyboard.press('Enter');
+      await expect(tutorial).toHaveText('playing');
+
+      await page.getByRole('button', { name: 'Dismiss' }).focus();
+      await page.keyboard.press('Enter');
+      await expect(tutorial).toHaveText('dismissed');
+      await expect(opened).toBeEmpty();
+    });
+
+    test(`Enter and Shift+Enter on ${control} press it, as a click does`, async ({
+      page,
+    }) => {
+      const { opened, pressed } = await open(page, list);
+      const button = page.getByRole('button', { name: control, exact: true });
+
+      await button.focus();
+      await page.keyboard.press('Enter');
+      await expect(pressed).toHaveText(control);
+
+      await page.keyboard.press('Shift+Enter');
+      await expect(opened).toBeEmpty();
+    });
+
+    test(`after a click on ${control}, Down moves into the list and Enter opens the item it lands on`, async ({
+      page,
+    }) => {
+      const { opened } = await open(page, list);
+      await page.getByRole('button', { name: control, exact: true }).click();
+      await page.keyboard.press('ArrowDown');
+      await expect(element(page)).toBeFocused();
+
+      await page.keyboard.press('Enter');
+      await expect(opened).toHaveText('Hiring plan');
+    });
+
+    test('an arrow at the end of the list still moves the keyboard into it', async ({
+      page,
+    }) => {
+      const { opened } = await open(page, list);
+
+      await page.getByRole('button', { name: control, exact: true }).click();
+      await page.keyboard.press('ArrowUp');
+      await expect(element(page)).toBeFocused();
+
+      await page.keyboard.press('Enter');
+      await expect(opened).toHaveText('Budget 2026');
+    });
+  });
+}
+
+for (const list of ['tasks', 'reviews']) {
+  test(`${list}: Enter on a row's checkbox that a click left focused still opens the item`, async ({
+    page,
+  }) => {
+    const { opened } = await open(page, list);
+    const checkbox = page.getByRole('checkbox').first();
+
+    await checkbox.click();
+    await expect(checkbox).toBeFocused();
+    await expect(page.getByTestId('checked')).toHaveText('Budget 2026');
+
+    await page.keyboard.press('Enter');
+    await expect(opened).toHaveText('Budget 2026');
+
+    await page.keyboard.press('Shift+Enter');
+    await expect(opened).toHaveText('Budget 2026 in a new split');
+  });
+}
+
+test('Tasks: Enter on a column header sorts instead of opening the task', async ({
+  page,
+}) => {
+  const { opened } = await open(page, 'tasks');
+
+  await page.getByRole('button', { name: 'Task', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('sorted')).toHaveText('Task');
+  await expect(opened).toBeEmpty();
+});
+
+test("Chat: Enter on a focused row leaves it to the list's highlight", async ({
+  page,
+}) => {
+  const { opened, pressed } = await open(page, 'chat');
+
+  await page.getByRole('treeitem', { name: 'Roadmap' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(opened).toHaveText('Budget 2026');
+  await expect(pressed).toBeEmpty();
+});
+
+test('a list that does not pass its element still takes Enter over a pane control', async ({
+  page,
+}) => {
+  const { opened, pressed } = await open(page, 'plain');
+
+  await page.getByRole('button', { name: 'Filter', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(opened).toHaveText('Budget 2026');
+  await expect(pressed).toBeEmpty();
+});
+
+test.describe('beside the Soup list keys', () => {
+  test('Enter from the list opens the highlighted item', async ({ page }) => {
+    const { opened, tutorial } = await open(page, 'soup');
+
+    await page.getByRole('grid', { name: 'Companies' }).focus();
+    await page.keyboard.press('Enter');
+    await expect(opened).toHaveText('Budget 2026');
+    await expect(tutorial).toBeEmpty();
+  });
+
+  for (const product of ['Docs', 'CRM', 'Calls']) {
+    test(`Enter plays the ${product} tutorial and its Dismiss dismisses it`, async ({
+      page,
+    }) => {
+      const { opened, tutorial } = await open(page, 'soup');
+      const play = page.getByRole('button', {
+        name: new RegExp(`Learn how to use Macro ${product}`),
+      });
+
+      await play.focus();
+      await page.keyboard.press('Enter');
+      await expect(tutorial).toHaveText('playing');
+
+      await page
+        .locator('[class*="group/tutorial"]', { has: play })
+        .getByRole('button', { name: 'Dismiss' })
+        .focus();
+      await page.keyboard.press('Enter');
+      await expect(tutorial).toHaveText('dismissed');
+      await expect(opened).toBeEmpty();
+    });
+  }
+});

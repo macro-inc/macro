@@ -11,7 +11,7 @@ touched-by-me recents are not merged in; that merge is desktop Home's Signal
 only, so sent mail and AI chats without notifications appear only on desktop.
 Access requests, grants and removals on a paired machine appear as rows about
 that machine; opening one goes to Settings → Machines with the machine pointed out.
-Signal, including its empty state, starts with the Home tutorial entry (from `features/video-tutorials`) once that video is in its catalog: a `TutorialSidebarItem` in the desktop rail; touch devices show none. It sits outside the virtualized rows, so list keyboard focus skips it.
+Signal, including its empty state, starts with the Home tutorial entry (from `features/video-tutorials`) once that video is in its catalog: a `TutorialSidebarItem` in the desktop rail; touch devices show none. It sits outside the virtualized rows, so list keyboard focus skips it. Enter on it plays or dismisses the tutorial instead of opening the highlighted item; any other button or link beside the item rows (**Filter Home**, **Search Home**, the setup card) also does what a click does, a row's checkbox a click left focused still leaves Enter to the list, and the arrow keys bring the keyboard back into the list (the list controller's `element` option).
 
 At 720px or narrower on touch, Notifications fills the pane with floating
 Signal/Noise pills and opens items as standalone pages. Above 720px, including

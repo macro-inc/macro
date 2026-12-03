@@ -92,6 +92,20 @@ presses on that row while loading, and allow the next move once rows append.
 When the source has no continuation, the guard should return `true` so normal
 navigation can cross into the next group or section.
 
+### Enter beside the list
+
+Pass `element`, the list's own focusable element (its grid, tree or group), so
+the list shares its split's keys with the controls around it. Enter and
+Shift+Enter then leave a focused button or link to itself, as a click would (a
+sidebar view, a header's Filter or New, a column header, a tutorial, a Try
+again), unless it sits in one of the list's item rows (`role` row, treeitem or
+option, or an `li`), where a checkbox a click left focused still leaves Enter to
+the list. Moving the highlight with the arrows, j/k, Home or End, at either end
+included, brings the keyboard back into `element`, so Enter opens the item the
+highlight lands on. A list's own `activation.shouldHandleKeyEvent` takes
+precedence (Mail, Agents, Notifications); a list without either keeps Enter over
+every control in its scope.
+
 ## Applying the pattern
 
 Inbox's model owns Signal/Noise/All admission, notification enrichment, read
