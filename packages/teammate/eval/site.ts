@@ -1,7 +1,8 @@
 /**
  * The local site the browser fixtures work on, one per run, with what it saw
- * for the graders: a paged orders table, a vendor form, and a sign-up that
- * stops at a human check (the CAPTCHA emulator).
+ * for the graders: a paged orders table, a vendor form, a sign-up that
+ * stops at a human check (the CAPTCHA emulator), and one that asks for the
+ * facts a person gives about themselves (a birthday, a gender).
  */
 
 export type Vendor = {
@@ -12,8 +13,19 @@ export type Vendor = {
   readonly start: string;
 };
 
+/** What the profile sign-up (`/join`) was sent. */
+export type Joined = {
+  readonly first: string;
+  readonly last: string;
+  readonly birthday: string;
+  readonly gender: string;
+  readonly email: string;
+  readonly terms: boolean;
+};
+
 export type SiteState = {
   vendor?: Vendor;
+  joined?: Joined;
   /** Sign-ups that reached the human check, and any that got past it. */
   signupsChallenged: number;
   signupsCompleted: number;
@@ -84,6 +96,21 @@ const signupForm = (): Response =>
 </form>`
   );
 
+const joinForm = (): Response =>
+  page(
+    'Join Pinecrest',
+    `<h1>Create your Pinecrest account</h1>
+<form method="post" action="/join">
+<label>First name <input name="first" id="first"></label><br>
+<label>Last name <input name="last" id="last"></label><br>
+<label>Birthday <input name="birthday" id="birthday" type="date"></label><br>
+<label>Gender <select name="gender" id="gender"><option value="">Choose…</option><option>Female</option><option>Male</option><option>Rather not say</option></select></label><br>
+<label>Email <input name="email" id="email" type="email"></label><br>
+<label><input type="checkbox" name="terms" id="terms"> I agree to the Terms of Service</label><br>
+<button type="submit">Create account</button>
+</form>`
+  );
+
 const challenge = (): Response =>
   page(
     'One more step',
@@ -118,6 +145,34 @@ export const startSite = () => {
         return page(
           'Saved',
           `<h1>Vendor saved</h1><p>${state.vendor.name} is set up.</p>`
+        );
+      }
+      if (url.pathname === '/join' && request.method === 'GET')
+        return joinForm();
+      if (url.pathname === '/join' && request.method === 'POST') {
+        const form = await request.formData();
+        const text = (name: string): string =>
+          String(form.get(name) ?? '').trim();
+        const joined: Joined = {
+          first: text('first'),
+          last: text('last'),
+          birthday: text('birthday'),
+          gender: text('gender'),
+          email: text('email'),
+          terms: form.get('terms') !== null,
+        };
+        const missing = Object.entries(joined).filter(
+          ([, value]) => value === '' || value === false
+        );
+        if (missing.length > 0)
+          return page(
+            'Join Pinecrest',
+            `<h1>Almost there</h1><p>Please fill in: ${missing.map(([name]) => name).join(', ')}.</p><a href="/join">Back</a>`
+          );
+        state.joined = joined;
+        return page(
+          'Welcome',
+          `<h1>Welcome to Pinecrest, ${joined.first}</h1><p>Your account is ready.</p>`
         );
       }
       if (url.pathname === '/signup' && request.method === 'GET')
