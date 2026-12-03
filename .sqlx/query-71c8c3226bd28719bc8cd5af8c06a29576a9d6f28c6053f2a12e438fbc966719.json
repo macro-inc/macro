@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE import_entity\n            SET status = 'imported', entity_id = $3, entity_type = $4,\n                team_id = COALESCE($5, team_id), waiting_on = NULL,\n                last_error = NULL, updated_at = NOW()\n            WHERE user_id = $1 AND id = $2 AND status = 'importing'\n            RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,\n                      initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,\n                      updated_at\n            ",
+  "query": "\n            UPDATE import_entity\n            SET status = 'imported', entity_id = $3, entity_type = $4,\n                team_id = COALESCE($5, team_id), waiting_on = NULL,\n                last_error = NULL, updated_at = NOW()\n            WHERE user_id = $1 AND id = $2 AND status = 'importing'\n              AND ($6::uuid IS NULL OR team_id = $6)\n            RETURNING id, user_id, team_id, source, kind, foreign_id, parent_id, review_id, status,\n                      initiator, metadata, entity_id, entity_type, last_error, waiting_on, created_at,\n                      updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -95,6 +95,7 @@
         "Uuid",
         "Text",
         "Text",
+        "Uuid",
         "Uuid"
       ]
     },
@@ -118,5 +119,5 @@
       false
     ]
   },
-  "hash": "8eed1c0cb0d9cbcc4848a9762c8c96bda2f4b481094d777ae8b3f3d5b10eabc0"
+  "hash": "71c8c3226bd28719bc8cd5af8c06a29576a9d6f28c6053f2a12e438fbc966719"
 }

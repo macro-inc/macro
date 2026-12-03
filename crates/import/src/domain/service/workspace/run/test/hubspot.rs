@@ -15,14 +15,20 @@ use crate::domain::models::{CrmLoss, CrmLossCount, NotionImportReport};
 use crate::domain::models::{WrittenKind, WrittenObject};
 use crate::domain::ports::ImportError;
 use crate::domain::ports::{
-    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMember, CrmRecordKind, CrmRequested, CrmTeam,
-    DealOutcome, NewCrmContact, NewDealEntry,
+    CrmCreateRequest, CrmCreated, CrmImportWriter, CrmMatch, CrmMember, CrmRecordKind,
+    CrmRequested, CrmResolved, CrmTarget, CrmTeam, DealOutcome, NewCrmContact, NewDealEntry,
 };
 use crate::domain::service::WorkspaceImporter;
 
+mod busy;
+mod cancel;
 mod contacts;
 mod deals;
+mod handoff;
+mod parked;
+mod recorded;
 mod resume;
+mod team;
 mod teammates;
 
 fn id(value: &str) -> RecordId {
@@ -207,6 +213,9 @@ impl HubspotConnections for Disconnected {
     }
 }
 
+/// Work a create runs first, once.
+pub(super) type Hook = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
+
 /// A team's CRM in memory: natural keys behave like CRM's (one company per
 /// domain, one contact per address).
 #[derive(Default)]
@@ -233,13 +242,12 @@ pub(super) struct Crm {
     /// Creating the company with this name first settles this ledger row
     /// elsewhere, so the write finds it no longer importing.
     settle_on_create: Mutex<Option<(String, PgPool, String)>>,
-    /// When the first pipeline is created, this ledger row is linked to this
-    /// company, as a teammate's write finishing meanwhile would.
-    on_pipeline: Mutex<Option<(PgPool, Uuid, Uuid)>>,
-    /// When the first company is created, this teammate's ledger row and the
-    /// rows waiting on it are linked to this pipeline, as the teammate's write
+    /// Run when the first pipeline is created, as a teammate's write
     /// finishing meanwhile would.
-    on_company: Mutex<Option<(PgPool, Uuid, Uuid)>>,
+    pub(super) on_pipeline: Mutex<Option<Hook>>,
+    /// Run when the first company is created, as a teammate's write
+    /// finishing meanwhile would.
+    pub(super) on_company: Mutex<Option<Hook>>,
     /// The record each create request made, as CRM keeps it: a repeated
     /// request gets that record back.
     requests: Mutex<std::collections::HashMap<CrmCreateRequest, Uuid>>,
@@ -248,6 +256,18 @@ pub(super) struct Crm {
     unfinished: Mutex<HashSet<CrmCreateRequest>>,
     /// The user's team changed since the plan: every request is refused.
     team_changed: std::sync::atomic::AtomicBool,
+    /// Companies and contacts merged away, by the survivor each became.
+    pub(super) merged: Mutex<std::collections::HashMap<Uuid, Uuid>>,
+    /// Creating a company or contact with one of these names first says so
+    /// on the first notify and waits for the second, once each.
+    pub(super) pauses: Mutex<std::collections::HashMap<String, (Arc<Notify>, Arc<Notify>)>>,
+    /// Users from whom every recorded company is hidden.
+    pub(super) hidden_from: Mutex<HashSet<String>>,
+    /// Each user's team as CRM sees it: a resolve for any other team is a
+    /// team change, as CRM's is.
+    pub(super) memberships: Mutex<std::collections::HashMap<String, Uuid>>,
+    /// The user and team of every resolve, in order.
+    pub(super) resolved: Mutex<Vec<(String, Uuid)>>,
 }
 
 impl Crm {
@@ -287,6 +307,15 @@ impl Crm {
         })
     }
 
+    /// Hold a create of `name` until the test lets it go, when asked to.
+    async fn pause(&self, name: &str) {
+        let pause = self.pauses.lock().unwrap().remove(name);
+        if let Some((reached, resume)) = pause {
+            reached.notify_one();
+            resume.notified().await;
+        }
+    }
+
     fn crash(&self, name: &str) -> anyhow::Result<()> {
         if self.crash_after_create.lock().unwrap().remove(name) {
             anyhow::bail!("the process stopped");
@@ -310,15 +339,19 @@ impl CrmImportWriter for Crm {
     async fn company_by_domain(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         domain: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<CrmMatch> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmMatch::TeamChanged);
+        }
         Ok(self
             .companies
             .lock()
             .unwrap()
             .iter()
             .find(|(_, _, d)| d.as_deref() == Some(domain))
-            .map(|(id, _, _)| *id))
+            .map_or(CrmMatch::Missing, |(id, _, _)| CrmMatch::Existing(*id)))
     }
     async fn create_company(
         &self,
@@ -327,6 +360,7 @@ impl CrmImportWriter for Crm {
         domain: Option<&str>,
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
+        self.pause(name).await;
         if let Some(made) = self.replay(request) {
             return Ok(made);
         }
@@ -356,14 +390,8 @@ impl CrmImportWriter for Crm {
             .await?;
         }
         let hook = self.on_company.lock().unwrap().take();
-        if let Some((pool, row, pipeline)) = hook {
-            sqlx::query!(
-                "UPDATE import_entity SET status = 'imported', entity_id = $1, entity_type = 'crm_pipeline', waiting_on = NULL WHERE id = $2 OR waiting_on = $2",
-                pipeline.to_string(),
-                row
-            )
-            .execute(&pool)
-            .await?;
+        if let Some(hook) = hook {
+            hook.await;
         }
         let id = Uuid::now_v7();
         self.companies
@@ -377,8 +405,12 @@ impl CrmImportWriter for Crm {
     async fn contact_by_email(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: Uuid,
         email: &str,
-    ) -> anyhow::Result<Option<Uuid>> {
+    ) -> anyhow::Result<CrmMatch> {
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) {
+            return Ok(CrmMatch::TeamChanged);
+        }
         self.email_lookups.lock().unwrap().push(email.to_owned());
         Ok(self
             .contacts
@@ -386,7 +418,7 @@ impl CrmImportWriter for Crm {
             .unwrap()
             .iter()
             .find(|(_, c)| c.emails.iter().any(|e| e == email))
-            .map(|(id, _)| *id))
+            .map_or(CrmMatch::Missing, |(id, _)| CrmMatch::Existing(*id)))
     }
     async fn create_contact(
         &self,
@@ -394,6 +426,7 @@ impl CrmImportWriter for Crm {
         contact: &NewCrmContact,
         request: CrmCreateRequest,
     ) -> anyhow::Result<CrmCreated> {
+        self.pause(&contact.name).await;
         if let Some(made) = self.replay(request) {
             if let CrmCreated::Replayed(id) = made
                 && self.unfinished.lock().unwrap().remove(&request)
@@ -433,14 +466,8 @@ impl CrmImportWriter for Crm {
             return Ok(made);
         }
         let hook = self.on_pipeline.lock().unwrap().take();
-        if let Some((pool, row, company)) = hook {
-            sqlx::query!(
-                "UPDATE import_entity SET status = 'imported', entity_id = $1, entity_type = 'crm_company', waiting_on = NULL WHERE id = $2",
-                company.to_string(),
-                row
-            )
-            .execute(&pool)
-            .await?;
+        if let Some(hook) = hook {
+            hook.await;
         }
         let id = Uuid::now_v7();
         self.pipelines
@@ -510,6 +537,50 @@ impl CrmImportWriter for Crm {
                 CrmRequested::Unavailable
             }
         })
+    }
+    async fn resolve(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        team: Uuid,
+        target: CrmTarget,
+    ) -> anyhow::Result<CrmResolved> {
+        self.resolved
+            .lock()
+            .unwrap()
+            .push((user.as_ref().to_owned(), team));
+        let member_of = self.memberships.lock().unwrap().get(user.as_ref()).copied();
+        if self.team_changed.load(std::sync::atomic::Ordering::SeqCst) || member_of != Some(team) {
+            return Ok(CrmResolved::TeamChanged);
+        }
+        if matches!(target, CrmTarget::Company(_))
+            && self.hidden_from.lock().unwrap().contains(user.as_ref())
+        {
+            return Ok(CrmResolved::Unavailable);
+        }
+        let live = match target {
+            CrmTarget::Company(id) => {
+                let now = self.merged.lock().unwrap().get(&id).copied().unwrap_or(id);
+                let companies = self.companies.lock().unwrap();
+                companies.iter().any(|(c, ..)| *c == now).then_some(now)
+            }
+            CrmTarget::Contact(id) => {
+                let now = self.merged.lock().unwrap().get(&id).copied().unwrap_or(id);
+                let contacts = self.contacts.lock().unwrap();
+                contacts.iter().any(|(c, _)| *c == now).then_some(now)
+            }
+            CrmTarget::Pipeline(id) => {
+                let pipelines = self.pipelines.lock().unwrap();
+                pipelines.iter().any(|(p, ..)| *p == id).then_some(id)
+            }
+            CrmTarget::DealEntry { pipeline, entry } => {
+                let entries = self.entries.lock().unwrap();
+                entries
+                    .iter()
+                    .any(|(e, p, _)| *e == entry && *p == pipeline)
+                    .then_some(entry)
+            }
+        };
+        Ok(live.map_or(CrmResolved::Unavailable, CrmResolved::Live))
     }
 }
 
@@ -647,6 +718,12 @@ pub(super) fn crm_for(team: Uuid, members: &[&MacroUserIdStr<'static>]) -> Arc<C
                 })
                 .collect(),
         }),
+        memberships: Mutex::new(
+            members
+                .iter()
+                .map(|member| (member.as_ref().to_owned(), team))
+                .collect(),
+        ),
         ..Crm::default()
     })
 }
