@@ -2085,6 +2085,19 @@ fn channel_reply_body_leaves_out_the_quoted_message() {
 }
 
 #[test]
+fn channel_message_plain_text_leaves_out_quotes() {
+    assert_eq!(
+        channel_message_plain_text(&format!("{REPLY_TARGET}\n\nOn it")).as_deref(),
+        Some("On it")
+    );
+    assert_eq!(
+        channel_message_plain_text(&format!("{REPLY_TARGET}\n\n")),
+        None
+    );
+    assert_eq!(channel_message_plain_text("  "), None);
+}
+
+#[test]
 fn channel_message_of_only_an_attachment_says_so_once_stored() {
     let mut send = bot_channel_message_send();
     send.message_content = String::new();

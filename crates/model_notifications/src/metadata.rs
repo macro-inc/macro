@@ -1135,6 +1135,14 @@ fn parse_message_plain_text(content: &str) -> Result<String, Report> {
         .to_string())
 }
 
+/// A channel message's words as plain text, without the quotes of the messages
+/// it replies to; `None` when nothing is left. Content that doesn't parse is
+/// kept as written.
+pub fn channel_message_plain_text(content: &str) -> Option<String> {
+    let text = parse_message_plain_text(content).unwrap_or_else(|_| content.trim().to_string());
+    (!text.is_empty()).then_some(text)
+}
+
 /// A channel message's preview: its text, or [`ATTACHMENT_ONLY_PREVIEW`] when
 /// the message is only an attachment.
 fn parse_message_plain_text_or_attachment(

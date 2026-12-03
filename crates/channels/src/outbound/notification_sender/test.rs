@@ -147,6 +147,51 @@ async fn invite_delivery_preserves_dm_context_for_email_and_push() {
 }
 
 #[tokio::test]
+async fn invite_shows_a_reply_without_the_quote_it_opens_with() {
+    let quote = r#"<m-reply-target>{"parent":{"type":"channel","id":"c1"},"targetMessageId":"m1","targetThreadId":"m1","displayText":"Quoted words","senderId":"macro|someone@example.com"}</m-reply-target>"#;
+    for (content, expected) in [
+        (format!("{quote}\n\nOn it"), json!("On it")),
+        // A reply of nothing but its quote sends the DM wording without a message.
+        (format!("{quote}\n\n"), Value::Null),
+    ] {
+        let ingress = Arc::new(CapturingIngress::default());
+        NotificationChannelSender::new(ingress.clone())
+            .send(ChannelNotificationEffect::Invite {
+                message_id: Some(Uuid::from_u128(2)),
+                channel_id: Uuid::from_u128(1),
+                invited_by_user_id: MacroUserIdStr::try_from_email("sender@example.com").unwrap(),
+                registered_recipient_ids: HashSet::new(),
+                unregistered_recipient_ids: HashSet::from([MacroUserIdStr::try_from_email(
+                    "invitee@example.com",
+                )
+                .unwrap()]),
+                sender_profile_picture_url: None,
+                message_content: Some(content),
+                metadata: ChannelMetadata {
+                    channel_type: ChannelType::DirectMessage,
+                    channel_name: "Direct message".to_string(),
+                    named: false,
+                },
+            })
+            .await
+            .unwrap();
+
+        let sent = ingress.sent.lock().unwrap();
+        let email = sent
+            .iter()
+            .find(|req| !req["build_email"].is_null())
+            .unwrap();
+        assert_eq!(
+            email["req"]["notification"]["content"]["messageContent"],
+            expected
+        );
+        let body = email["build_email"]["content"]["body"].as_str().unwrap();
+        assert!(!body.contains("m-reply-target"));
+        assert!(!body.contains("Quoted words"));
+    }
+}
+
+#[tokio::test]
 async fn dm_email_delivery_keys_are_per_recipient_and_stable_on_retry() {
     let ingress = Arc::new(CapturingIngress::default());
     let effect = ChannelNotificationEffect::Invite {
