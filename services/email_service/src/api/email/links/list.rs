@@ -81,6 +81,7 @@ pub async fn list_links_handler(
                 entry.needs_calendar_permission,
                 inbox.calendar_disabled,
                 inbox.has_calendar_data,
+                entry.access == email::domain::mailbox::catalog::InboxAccess::Own,
             )
         })
         .collect();

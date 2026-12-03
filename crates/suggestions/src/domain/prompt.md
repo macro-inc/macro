@@ -137,17 +137,18 @@ results.push(await told(macro.suggestions.suggest({ kind: 'entity', action: 'rep
 ```typescript
 const out = await macro.suggestions.suggest({ kind: 'entity', action: 'reply', ...rest, about: [{ entity: thread }] });
 results.push({ ok: out.ok, problems: out.problems });
-if (out.suggestion && (await thread.drafts()).length === 0) {
+const inbox = await thread.link();
+if (out.suggestion && (await inbox.isOwn()) && (await thread.drafts()).length === 0) {
   const mine = new Set(await Promise.all((await macro.email.links()).map(async (l) => (await l.emailAddress()).toLowerCase())));
   const [newest] = await thread.messages(); const from = await newest.from();
   if (from && !mine.has(from.email.toLowerCase())) {
-    const draft = await macro.email.createDraft({ thread, replyingTo: newest, to: [{ email: from.email, name: from.name }], subject, bodyText }, await thread.link());
+    const draft = await macro.email.createDraft({ thread, replyingTo: newest, to: [{ email: from.email, name: from.name }], subject, bodyText }, inbox);
     results.push(await told(out.suggestion.attachDraft(draft, reason)));
   }
 }
 ```
 
-  Reply to the thread's newest message (`thread.messages()` lists newest first), and write no draft when the user sent it from one of their inboxes (`macro.email.links()`, each with its `emailAddress()`). Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
+  Write a draft only when the thread's inbox is the user's own (`isOwn()` on `thread.link()`): `attachDraft` refuses one in any other inbox they reach, such as their other account's or a shared mailbox, and it would sit in their mail with nothing saying Macro wrote it. Reply to the thread's newest message (`thread.messages()` lists newest first), and write no draft when the user sent it from one of their inboxes (`macro.email.links()`, each with its `emailAddress()`). Write it short, in the user's voice, from what the thread and their workspace say, and leave out what you would have to guess. Write no draft in a thread that already holds one: it may be the user's, and a reply draft to the same message overwrites it. Never change, send, schedule or delete a draft once written; when a suggestion's draft (`suggestion.draft`) no longer loads, the user deleted it, so don't write another for that suggestion.
 - At most {open_limit} open suggestions at once and {new_per_generation} added or brought back per run; `review()` says how many are left. A suggestion without evidence never earns its place; one with evidence does.
 
 Writes answer `{ ok, problems }`; when `ok` is false, fix what `problems` says and try again. Before writing, shorten each title and summary and replace jargon without changing the meaning.

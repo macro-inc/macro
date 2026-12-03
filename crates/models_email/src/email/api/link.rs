@@ -124,6 +124,10 @@ pub struct Link {
     pub has_calendar_data: bool,
     pub settings: Settings,
     pub is_primary: bool,
+    /// Whether the caller owns this inbox. False for an inbox another account
+    /// owns that the caller reaches through a delegation edge, the caller's
+    /// own other Macro account's included.
+    pub is_own: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -137,6 +141,7 @@ impl Link {
         needs_calendar_permission: bool,
         calendar_disabled: bool,
         has_calendar_data: bool,
+        is_own: bool,
     ) -> Self {
         Link {
             id: source.id,
@@ -153,6 +158,7 @@ impl Link {
             has_calendar_data,
             settings,
             is_primary: source.is_primary,
+            is_own,
             created_at: source.created_at,
             updated_at: source.updated_at,
         }
