@@ -138,6 +138,59 @@ fn resolves_email_label_routes_from_workspace_library_targets() {
 }
 
 #[test]
+fn resolves_a_router_a_facade_re_exports_from_its_split_crate() {
+    let root = tempfile::tempdir().unwrap();
+    workspace(
+        root.path(),
+        &[
+            ("services/email_service", "email_service", None),
+            ("crates/email/email", "email", None),
+            ("crates/email/email/inbound", "email_inbound", None),
+        ],
+    );
+    let write = |file: &str, text: &str| {
+        let path = root.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    };
+    write(
+        "crates/email/email/src/lib.rs",
+        "pub use email_inbound as inbound;\n",
+    );
+    write("crates/email/email/inbound/src/lib.rs", "pub mod axum;\n");
+    write(
+        "crates/email/email/inbound/src/axum.rs",
+        "pub mod list_labels_router;\n",
+    );
+    let target = "crates/email/email/inbound/src/axum/list_labels_router.rs";
+    write(target, "pub fn list_labels_router() {}\n");
+    let caller = "services/email_service/src/api/email/labels.rs";
+    write(
+        caller,
+        "pub use email::inbound::axum::list_labels_router::list_labels_router;\n",
+    );
+
+    let repo = super::Repo::new(root.path());
+    let from = repo.module_of(caller).unwrap();
+    let loc = super::Loc {
+        file: caller.to_owned(),
+        line: 1,
+    };
+    let (module, item) = repo
+        .resolve(
+            &from,
+            &"email::inbound::axum::list_labels_router::list_labels_router"
+                .split("::")
+                .map(str::to_owned)
+                .collect::<Vec<_>>(),
+            &loc,
+        )
+        .unwrap();
+    assert_eq!(module.file, target);
+    assert_eq!(item, "list_labels_router");
+}
+
+#[test]
 fn ambiguous_workspace_library_names_are_reported() {
     let root = tempfile::tempdir().unwrap();
     workspace(

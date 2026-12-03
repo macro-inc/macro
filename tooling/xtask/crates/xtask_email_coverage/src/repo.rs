@@ -239,7 +239,28 @@ impl Repo {
                 module_path.clear();
             }
         }
-        module_path.extend_from_slice(middle);
+        // Walk the rest one module at a time. A segment with no module file
+        // may be re-exported instead (a facade's `pub use email_inbound as
+        // inbound;`): the path then goes on from what it names.
+        for (index, segment) in middle.iter().enumerate() {
+            let mut child = module_path.clone();
+            child.push(segment.clone());
+            if self.module_at(&crate_src, &child).is_some() {
+                module_path = child;
+                continue;
+            }
+            let Some(parent) = self.module_at(&crate_src, &module_path) else {
+                break;
+            };
+            let Some(imported) = use_paths(&*self.parse(&parent.file)?).remove(segment) else {
+                module_path = child;
+                continue;
+            };
+            let mut full = imported;
+            full.extend_from_slice(&middle[index + 1..]);
+            full.push(name.clone());
+            return self.resolve_within(&parent, &full, loc, hops_left);
+        }
 
         let module = self.module_at(&crate_src, &module_path).ok_or_else(|| {
             report!(
