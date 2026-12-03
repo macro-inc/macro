@@ -233,3 +233,49 @@ it("shows a saved LinkedIn link on the contact's page and hover card, and nothin
   });
   dispose();
 });
+
+it('keeps a saved LinkedIn link when an address lookup sent before the save answers after it', async () => {
+  const detail = crmKeys.contact(contact.id).queryKey;
+  const byEmail = crmKeys.contactByEmail('team-1', contact.email).queryKey;
+  const url = 'https://www.linkedin.com/in/example-person';
+  client.setQueryData(detail, { ...contact, company, linkedinUrl: null });
+  let answerBeforeSave = () => {};
+  storage.getContactByEmail
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answerBeforeSave = () =>
+            resolve(ok({ contact: { ...contact, linkedinUrl: null } }));
+        })
+    )
+    .mockResolvedValue(ok({ contact: { ...contact, linkedinUrl: url } }));
+  mountByEmail();
+  await vi.waitFor(() =>
+    expect(storage.getContactByEmail).toHaveBeenCalledTimes(1)
+  );
+
+  type Storage = CrmRecordDependencies['storage'];
+  const setContactLinkedin: Storage['setContactLinkedin'] = async () =>
+    ok({ ...contact, linkedinUrl: url });
+  const saving: Partial<Storage> = { setContactLinkedin };
+  const deps: CrmRecordDependencies = { client, storage: saving as Storage };
+  const { save, dispose } = createRoot((dispose) => ({
+    save: useSetContactLinkedinMutation(deps),
+    dispose,
+  }));
+  await save.mutateAsync({ contactId: contact.id, url });
+  answerBeforeSave();
+
+  await vi.waitFor(() =>
+    expect(client.getQueryData(byEmail)).toEqual({
+      ...contact,
+      linkedinUrl: url,
+    })
+  );
+  expect(client.getQueryData(detail)).toEqual({
+    ...contact,
+    company,
+    linkedinUrl: url,
+  });
+  dispose();
+});

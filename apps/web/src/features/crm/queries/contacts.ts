@@ -17,6 +17,7 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { contactEmails } from '../core/contact';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
 import { inputCanIncludeCrmContacts } from './list-refresh';
@@ -232,6 +233,29 @@ function showsContactLinkedin(contactId: string) {
   };
 }
 
+/**
+ * Lookups of the contact's addresses still on their first answer: they hold
+ * no contact yet, so the cached identity cannot name them.
+ */
+function unresolvedLookupsOf(
+  contact: Pick<CrmContactResponse, 'email' | 'emails'>
+) {
+  const emails = new Set(
+    contactEmails(contact).map((email) => email.trim().toLowerCase())
+  );
+  return (query: Query): boolean => {
+    const key = query.queryKey;
+    return (
+      key[0] === 'crm' &&
+      key[1] === 'contactByEmail' &&
+      typeof key[3] === 'string' &&
+      emails.has(key[3]) &&
+      query.state.data === undefined &&
+      query.state.fetchStatus === 'fetching'
+    );
+  };
+}
+
 async function saveContactLinkedin(
   deps: CrmRecordDependencies,
   contactId: string,
@@ -249,11 +273,20 @@ async function saveContactLinkedin(
           : deps.storage.setContactLinkedin({ contactId, url })
       )
     );
-    // A read sent before the write would put the old link back.
+    // A read sent before the write would put the old link back. A first
+    // address lookup is cancelled too and asked again after the write.
+    const shows = showsContactLinkedin(contactId);
+    const unresolved = deps.client
+      .getQueryCache()
+      .findAll({ predicate: unresolvedLookupsOf(contact) });
     await deps.client.cancelQueries({
-      predicate: showsContactLinkedin(contactId),
+      predicate: (query) => shows(query) || unresolved.includes(query),
     });
     if (canCache()) publishContactLinkedin(deps.client, contact);
+    deps.client.refetchQueries({
+      predicate: (query) => unresolved.includes(query),
+      type: 'active',
+    });
     return contact;
   });
 }
