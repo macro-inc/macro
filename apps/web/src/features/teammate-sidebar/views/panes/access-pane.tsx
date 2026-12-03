@@ -1,3 +1,4 @@
+import { AccountManagerAccessRow } from '@app/features/account-manager/account-manager-access-row';
 import { createAgentRequestSource } from '@app/features/passwords/queries/agent-requests';
 import {
   createPasswordSource,
@@ -79,6 +80,13 @@ export function AccessPane(props: { agent: TeamAgent }) {
           }}
         </Show>
       </Show>
+      <PaneHeading title={t('teammateSidebar.accountManager')} />
+      <ul class="flex flex-col px-2">
+        <AccountManagerAccessRow
+          agentUserId={props.agent.userId}
+          agentName={props.agent.name}
+        />
+      </ul>
       <TeammateChannels agent={props.agent} />
     </div>
   );

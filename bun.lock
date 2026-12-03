@@ -563,7 +563,7 @@
         "uuid": "11.1.1",
       },
     },
-    "services/ai-editing-worker": {
+    "services/ai_editing_service": {
       "name": "ai-editing-worker",
       "version": "0.0.1",
       "dependencies": {
@@ -604,7 +604,7 @@
         "wrangler": "^4.103.0",
       },
     },
-    "services/bots/anthropic-status-bot": {
+    "services/bots_service/anthropic-status-bot": {
       "name": "anthropic-status-bot",
       "version": "0.0.1",
       "dependencies": {
@@ -617,7 +617,7 @@
         "wrangler": "^4.110.0",
       },
     },
-    "services/bots/goalert-bot": {
+    "services/bots_service/goalert-bot": {
       "name": "goalert-bot",
       "version": "0.0.1",
       "dependencies": {
@@ -631,7 +631,7 @@
         "wrangler": "^4.110.0",
       },
     },
-    "services/bots/stripe-payment-bot": {
+    "services/bots_service/stripe-payment-bot": {
       "name": "stripe-payment-bot",
       "version": "0.0.1",
       "dependencies": {
@@ -643,7 +643,7 @@
         "wrangler": "^4.110.0",
       },
     },
-    "services/lexical-service": {
+    "services/lexical_service": {
       "name": "lexical-service",
       "version": "0.0.1",
       "dependencies": {
@@ -689,7 +689,7 @@
         "tsx": "^4.20.3",
       },
     },
-    "services/mcp-chatgpt-worker": {
+    "services/mcp_chatgpt_service": {
       "name": "mcp-chatgpt-worker",
       "version": "0.0.1",
       "dependencies": {
@@ -2347,7 +2347,7 @@
 
     "ai": ["ai@6.0.224", "", { "dependencies": { "@ai-sdk/gateway": "3.0.148", "@ai-sdk/provider": "3.0.14", "@ai-sdk/provider-utils": "4.0.38", "@opentelemetry/api": "^1.9.0" }, "peerDependencies": { "zod": "^3.25.76 || ^4.1.8" } }, "sha512-plo+hHwMANM+P6FjX8RN6W8c8so5NVZGwvDGCWGWwIbvI5tc0ZV1zhr9v/Kq78zyxKZWE50YCSYbqGiPFEhGww=="],
 
-    "ai-editing-worker": ["ai-editing-worker@workspace:services/ai-editing-worker"],
+    "ai-editing-worker": ["ai-editing-worker@workspace:services/ai_editing_service"],
 
     "ai-fallback": ["ai-fallback@2.0.1", "", { "peerDependencies": { "@ai-sdk/provider": ">=3.0.0", "@ai-sdk/provider-utils": ">=4.0.0" } }, "sha512-uF/7dstZFT5Lu5DuHjJI6edCnbg8s8sxqxlsLbfcv9YvWnrYIh8aPAW7j9ij/L334Ad4v1rNjSJiL7gOB/iRfA=="],
 
@@ -2367,7 +2367,7 @@
 
     "ansi-styles": ["ansi-styles@4.3.0", "", { "dependencies": { "color-convert": "^2.0.1" } }, "sha512-zbB9rCJAT1rbjiVDb2hqKFHNYLxgtk8NURxZ3IZwD3F6NtxbXZQCnnSi1Lkx+IDohdPlFp222wVALIheZJQSEg=="],
 
-    "anthropic-status-bot": ["anthropic-status-bot@workspace:services/bots/anthropic-status-bot"],
+    "anthropic-status-bot": ["anthropic-status-bot@workspace:services/bots_service/anthropic-status-bot"],
 
     "any-base": ["any-base@1.1.0", "", {}, "sha512-uMgjozySS8adZZYePpaWs8cxB9/kdzmpX6SgJZ+wbz1K5eYk5QMYDVJaZKhxyIHUdnnJkfR7SVgStgH7LkGUyg=="],
 
@@ -3099,7 +3099,7 @@
 
     "globrex": ["globrex@0.1.2", "", {}, "sha512-uHJgbwAMwNFf5mLst7IWLNg14x1CkeqglJb/K3doi4dw6q2IvAAmM/Y81kevy83wP+Sst+nutFTYOGg3d1lsxg=="],
 
-    "goalert-bot": ["goalert-bot@workspace:services/bots/goalert-bot"],
+    "goalert-bot": ["goalert-bot@workspace:services/bots_service/goalert-bot"],
 
     "goober": ["goober@2.1.19", "", { "peerDependencies": { "csstype": "^3.0.10" } }, "sha512-U7veizMqxyKlM58+Z5j2ngJBH/r9siDmxpvNxSw0PylF6WQvrASJEZrxh1hidRBJc2jqoBVSyOban5u8m+6Rxg=="],
 
@@ -3419,7 +3419,7 @@
 
     "lexical": ["lexical@0.45.0", "", { "dependencies": { "@lexical/internal": "0.45.0" } }, "sha512-z2M9C2ILPW7SopQE1aKbOFdZJbe3HvsrgWnJKveMDrSEvVjU9Hce4UpKVsAdkwY7TgY9RDuCV3+sfrGu0WkL+w=="],
 
-    "lexical-service": ["lexical-service@workspace:services/lexical-service"],
+    "lexical-service": ["lexical-service@workspace:services/lexical_service"],
 
     "libheif-js": ["libheif-js@1.19.8", "", {}, "sha512-vQJWusIxO7wavpON1dusciL8Go9jsIQ+EUrckauFYAiSTjcmLAsuJh3SszLpvkwPci3JcL41ek2n+LUZGFpPIQ=="],
 
@@ -3567,7 +3567,7 @@
 
     "math-intrinsics": ["math-intrinsics@1.1.0", "", {}, "sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g=="],
 
-    "mcp-chatgpt-worker": ["mcp-chatgpt-worker@workspace:services/mcp-chatgpt-worker"],
+    "mcp-chatgpt-worker": ["mcp-chatgpt-worker@workspace:services/mcp_chatgpt_service"],
 
     "mdast-util-find-and-replace": ["mdast-util-find-and-replace@3.0.4", "", { "dependencies": { "@types/mdast": "^4.0.0", "escape-string-regexp": "^5.0.0", "unist-util-is": "^6.0.0", "unist-util-visit-parents": "^6.1.0" } }, "sha512-z4B5c6jrnJ1ltOQemhWYPBSAo6y42Z8Gt2yEgfgNTMcLSU59B8bfj8Z8AnAlJrBGLnqkdAUZ7jdDEqQw3KuipQ=="],
 
@@ -4309,7 +4309,7 @@
 
     "stripe": ["stripe@22.4.0", "", { "peerDependencies": { "@types/node": ">=18" }, "optionalPeers": ["@types/node"] }, "sha512-LVJ+tcSYeqOSnXr3i+Kz2tZ7y0crLLdP2uwD/4wccrmEVyn0g/Heo0pF7as7rxS/sOjJzrb1lxgZY0Y0Dx1pSA=="],
 
-    "stripe-payment-bot": ["stripe-payment-bot@workspace:services/bots/stripe-payment-bot"],
+    "stripe-payment-bot": ["stripe-payment-bot@workspace:services/bots_service/stripe-payment-bot"],
 
     "strnum": ["strnum@1.1.2", "", {}, "sha512-vrN+B7DBIoTTZjnPNewwhx6cBA/H+IS7rfW68n7XxC1y7uoiGQBxaKzqucGUgavX15dJgiGztLJ8vxuEzwqBdA=="],
 

@@ -1,4 +1,4 @@
-# Deploys services/transcription (the working directory) to the LiveKit Cloud
+# Deploys services/transcription_service (the working directory) to the LiveKit Cloud
 # agent of $DEPLOY_ENVIRONMENT. LiveKit Cloud builds the image and rolls it out.
 set -euo pipefail
 

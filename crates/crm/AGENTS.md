@@ -72,7 +72,8 @@ tools/HTTP/GraphQL surfaces over them.
   after the team row. A lock timeout or deadlock (55P03,
   40P01) on the import statements wrapped for it (the member locks, the
   company, contact and pipeline stamps, the deal's team, pipeline and
-  receipt locks, and completion's locks and update) is `Contended`; other
+  receipt locks, completion's locks and update, and the pipeline read lock
+  of an import's resume, `lock_live_for_import`) is `Contended`; other
   import statements, the deal's stamp among them, fail as storage errors.
   A made receipt is resolved as a
   replay before this call's input is validated; otherwise the request is
@@ -83,7 +84,13 @@ tools/HTTP/GraphQL surfaces over them.
   refusal, which stands) rereads it again: a writer whose
   record another write made meanwhile resolves the replay (never a refusal
   or another record holding the domain). A deal entry is authorized on its
-  pipeline and its record before it is reserved. A contact is
+  pipeline and its record before it is reserved, and again at its write; a
+  contact on its explicit company. Each of those checks reads the caller's
+  membership in the same statement as the grant or record (`entity_access`'s
+  import checks) and classifies it first with `auth::import_access`: a team
+  change or lost CRM access stands as that, even beside a direct or channel
+  pipeline grant that outlived the team; an authorized caller who cannot see
+  the entity gets the entity refusal (and its receipt-only replay). A contact is
   completed separately (checked: made, unfinished, its reserved id).
   Receipts never expire; they go with the team. Per kind, a replay returns:
   - company or contact (`CrmService::import_company` / `import_contact`,
@@ -107,6 +114,16 @@ tools/HTTP/GraphQL surfaces over them.
     pipeline write lock's transaction through
     `DatabaseStorageTransactions::apply_storage_ops_in`, the receipt row
     locked). `Unavailable` once the row is deleted or its pipeline trashed.
+  `CrmRecordImports::resolve` reads a record an import recorded without a
+  request (a stopped write's marker, a teammate's link) the same way, for
+  the team the import is written for (`ImportTeamChanged` otherwise): a
+  company or contact by its merge survivor in that team
+  (`CrmService::imported_record_now`) and the viewer's visibility of it, a
+  pipeline or its entry by `PipelineWorkflowService::imported_live`.
+  `CrmRecordImports::company_by_domain` and `contact_by_email` take the
+  import's team too and look only in it, refusing with `ImportTeamChanged`
+  once it is no longer the viewer's, so a lookup after a team move never
+  matches another team's record.
   Import spans (`crm.import.*`) record `request_id` and `outcome` (or
   `error.kind`); a failure emits an error event with only its kind
   (`import_error_kind`), never the message, which can quote a record's
@@ -600,6 +617,36 @@ tools/HTTP/GraphQL surfaces over them.
 - The pipeline `edit` route refuses `sharing` from a scoped agent session
   (`agent_correlation::context::refuse_sharing`, 403); a new sharing field
   joins that check.
+- Mailbox removal (`domain/mailbox_removal`, `inbound/mailbox_removal.rs`,
+  `companies_repo/mailbox_removal.rs`) removes what one mailbox alone added:
+  preview (`POST /crm/mailbox-removals/preview`, read-only) and remove with
+  its revision and a request key (`POST /crm/mailbox-removals`), the Trash
+  under `/crm/trash`. `mailbox_removal/qualify.sql` is the one rule both use:
+  a person whose only source is the mailbox and whom nobody worked on, a
+  company whose people all qualify and nobody worked on (a visible company
+  with `email_sync` off is the team's opt-out and stays, as teardown keeps
+  it; an archived one is the same opt-out, which only an admin or owner can
+  lift, so it qualifies only when `remove` reads an admin under its lock and
+  the preview's caller is one). A new way to work on
+  a record (a new owner of rows that name it) adds a probe there, or a
+  removal deletes work: an `AND NOT EXISTS` on an index, never an `OR`, which
+  turned a 20,000-person mailbox's qualification from under a second into
+  53 s. Its shape takes a team and a link, so depopulation can
+  call it later. A member removes for their own mailbox, an admin for any;
+  an admin's removal stops a still-sharing mailbox first (`stopped_by_admin`
+  in its sharing history and a notice to its owner). A removal that took
+  every person a mailbox found leaves it out of `shared_mailbox`, so `remove`
+  answers a retry for an unlisted mailbox from its request key
+  (`replayed_removal`, for the owner or an admin). Removed rows are deleted
+  with a JSON copy in `crm_removed_records`; a restore re-inserts them under
+  their own ids and skips any whose domain or address CRM has again; skipped
+  ones leave the Trash with the rest. A removal's detail lists archived
+  records only to admins, as other CRM reads do. A restore matches rows against arrays
+  as large as the removal, so its transaction forces custom plans (a generic
+  plan searched each array once per row: minutes for 100,000 people). Nothing
+  touches `crm_blocked_domains`. `crm_trash::purge_expired_removals` (the
+  `trash_purge` feature, sqlx only) is what `deleted_item_poller` runs after
+  30 days.
 
 ## Related
 

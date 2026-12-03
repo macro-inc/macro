@@ -38,6 +38,7 @@ fn seed() -> PersonaSeed {
         job_description: "Runs vendor relations.".to_owned(),
         personality: "Dry, direct, kind.".to_owned(),
         voice: None,
+        portrait: None,
     }
 }
 

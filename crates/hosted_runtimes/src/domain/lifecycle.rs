@@ -140,6 +140,7 @@ pub struct ComputerState {
 /// Why a computer gave up, in terms the team may see. The full error
 /// stays in the logs and the operator page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Failure {
     /// The fleet could not create the guest.
@@ -489,7 +490,23 @@ pub fn transition(
             next.recent_crashes.clear();
             next.failure = None;
             next.retried_by_team = matches!(event, Event::TeamRetry);
-            if state.power == Power::On {
+            if state.power == Power::On
+                && state.macrod_connected
+                && state.failure == Some(Failure::AgentNotStarted)
+            {
+                // Only the agent failed: the guest is up with macrod
+                // connected. Starting it is a no-op on a running guest, and
+                // booting would wait for a reconnection the live macrod never
+                // makes, so retry the hand-off on this connection. Other
+                // give-ups keep `macrod_connected` as last observed, which
+                // says nothing about the guest now: they boot.
+                next.phase = Phase::Running;
+                next.macrod_misses = 0;
+                if state.awaiting_agent {
+                    next.agent_handed_over = true;
+                    deliver_agent(&mut effects, now);
+                }
+            } else if state.power == Power::On {
                 if context.host_has_room {
                     boot(&mut next, &mut effects, now, Some(Effect::Restart { host }));
                 } else {

@@ -26,6 +26,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{any, post},
 };
+use brain_gateway::domain::rejection::{REFUSAL_HEADER, RefusalCode};
 use chrono::Utc;
 use futures::StreamExt;
 use serde_json::{Map, Value};
@@ -142,6 +143,7 @@ async fn unsupported() -> Response {
         outcome: "unsupported_endpoint",
         message: "Macro's Fireworks gateway serves only /v1/chat/completions".into(),
         retry_after: None,
+        refusal: None,
     }
     .into_response()
 }
@@ -562,6 +564,8 @@ struct Rejection {
     message: std::borrow::Cow<'static, str>,
     /// `Retry-After`, for a held agent.
     retry_after: Option<Duration>,
+    /// Sent as `x-macro-refusal`, for a refusal a runtime acts on.
+    refusal: Option<RefusalCode>,
 }
 
 impl Rejection {
@@ -572,6 +576,7 @@ impl Rejection {
         outcome: "upstream_unreachable",
         message: std::borrow::Cow::Borrowed("Fireworks could not be reached"),
         retry_after: None,
+        refusal: None,
     };
 
     const RUNS_UNAVAILABLE: Self = Self {
@@ -581,6 +586,7 @@ impl Rejection {
         outcome: "runs_unavailable",
         message: std::borrow::Cow::Borrowed("the solver run could not be checked; try again"),
         retry_after: None,
+        refusal: None,
     };
 
     /// A run the call may not spend: 403 or 429 with the refusal's `code`.
@@ -596,33 +602,47 @@ impl Rejection {
             outcome: "run_refused",
             message: refusal.message().into(),
             retry_after: None,
+            refusal: None,
         }
     }
 
-    /// The brain check's refusal: 401, 403 or 503 (with `Retry-After` when held).
+    /// The brain check's refusal: 401, 403 (coded `out_of_ai_credits` when
+    /// the payer is out of credits) or 503 (with `Retry-After` when held).
     fn refused(refusal: BrainRefusal) -> Self {
-        let (kind, outcome, message) = match refusal {
-            BrainRefusal::Unauthenticated => (
-                "authentication_error",
-                "unauthenticated",
-                "send the agent teammate's Macro API key as `Authorization: Bearer`",
-            ),
-            BrainRefusal::Forbidden => (
-                "permission_error",
-                "forbidden",
-                "this agent may not spend Macro credits on Fireworks",
-            ),
-            BrainRefusal::Unavailable => (
-                "api_error",
-                "unavailable",
-                "the agent could not be checked; try again",
-            ),
-            BrainRefusal::Held { .. } => (
-                "overloaded_error",
-                "agent_held",
-                "a person is driving this agent's computer; retry after they hand it back",
-            ),
-        };
+        let (kind, code, outcome, message): (_, _, _, std::borrow::Cow<'static, str>) =
+            match refusal {
+                BrainRefusal::Unauthenticated => (
+                    "authentication_error",
+                    None,
+                    "unauthenticated",
+                    "send the agent teammate's Macro API key as `Authorization: Bearer`".into(),
+                ),
+                BrainRefusal::Forbidden => (
+                    "permission_error",
+                    None,
+                    "forbidden",
+                    "this agent may not spend Macro credits on Fireworks".into(),
+                ),
+                BrainRefusal::OutOfAiCredits(reason) => (
+                    "permission_error",
+                    Some(RefusalCode::OutOfAiCredits.as_str()),
+                    RefusalCode::OutOfAiCredits.as_str(),
+                    BrainRefusal::out_of_credits_message(reason).into(),
+                ),
+                BrainRefusal::Unavailable => (
+                    "api_error",
+                    None,
+                    "unavailable",
+                    "the agent could not be checked; try again".into(),
+                ),
+                BrainRefusal::Held { .. } => (
+                    "overloaded_error",
+                    None,
+                    "agent_held",
+                    "a person is driving this agent's computer; retry after they hand it back"
+                        .into(),
+                ),
+            };
         let retry_after = match refusal {
             BrainRefusal::Held { retry_after } => Some(retry_after),
             _ => None,
@@ -630,10 +650,14 @@ impl Rejection {
         Self {
             status: refusal.status(),
             kind,
-            code: None,
+            code,
             outcome,
-            message: message.into(),
+            message,
             retry_after,
+            refusal: match refusal {
+                BrainRefusal::OutOfAiCredits(_) => Some(RefusalCode::OutOfAiCredits),
+                _ => None,
+            },
         }
     }
 
@@ -645,6 +669,7 @@ impl Rejection {
             outcome: "invalid_request",
             message: message.into(),
             retry_after: None,
+            refusal: None,
         }
     }
 
@@ -656,6 +681,7 @@ impl Rejection {
             outcome: "model_not_allowed",
             message: format!("only `{KIMI_K3}` is available on Macro credits").into(),
             retry_after: None,
+            refusal: None,
         }
     }
 }
@@ -673,6 +699,12 @@ impl IntoResponse for Rejection {
             response.headers_mut().insert(
                 axum::http::header::RETRY_AFTER,
                 axum::http::HeaderValue::from(retry_after.as_secs()),
+            );
+        }
+        if let Some(code) = self.refusal {
+            response.headers_mut().insert(
+                axum::http::header::HeaderName::from_static(REFUSAL_HEADER),
+                axum::http::HeaderValue::from_static(code.as_str()),
             );
         }
         response

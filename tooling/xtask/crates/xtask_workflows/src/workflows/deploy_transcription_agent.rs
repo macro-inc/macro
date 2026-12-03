@@ -1,5 +1,5 @@
 //! `Deploy Transcription Agent` — deploys the call transcription agent
-//! (`services/transcription`, the `macro-transcriber` LiveKit agent) to its
+//! (`services/transcription_service`, the `macro-transcriber` LiveKit agent) to its
 //! LiveKit Cloud project with `lk agent deploy`. LiveKit Cloud builds the
 //! image from the service's Dockerfile and rolls it out. Generated into
 //! `deploy_transcription_agent.yml`.
@@ -45,7 +45,7 @@ pub fn deploy_transcription_agent() -> Workflow {
                     .add_path(xtask_paths::repo_glob!(
                         ".github/workflows/deploy_transcription_agent.yml"
                     ))
-                    .add_path(xtask_paths::repo_glob!("services/transcription/**")),
+                    .add_path(xtask_paths::repo_glob!("services/transcription_service/**")),
             )
             .workflow_dispatch(
                 WorkflowDispatch::default().add_input(
@@ -89,11 +89,9 @@ fn deploy() -> Job {
         .runs_on(runners::Runner::Small.with_environment_priority(environment()))
         .timeout_minutes(30u32)
         .defaults(
-            Defaults::default().run(
-                RunDefaults::default().working_directory(
-                    xtask_paths::repo_dir!("services/transcription").to_string(),
-                ),
-            ),
+            Defaults::default().run(RunDefaults::default().working_directory(
+                xtask_paths::repo_dir!("services/transcription_service").to_string(),
+            )),
         )
         .add_step(steps::checkout(false, false))
         .add_step(configure_aws())

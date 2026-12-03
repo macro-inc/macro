@@ -23,10 +23,12 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import { EntityProvider } from '@entity';
 import type { NotificationSource } from '@notifications';
+import { accountManagerKeys } from '@queries/account-managers/keys';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
 import { teamKeys } from '@queries/team/keys';
 import { teamAgentKeys } from '@queries/team-agents/keys';
+import { useTeamAgentsQuery } from '@queries/team-agents/team-agents';
 import { MutationUndoProvider } from '@queries/undo';
 import type { ComputerStatus, ComputerUsage } from '@service-auth/computers';
 import type {
@@ -36,14 +38,18 @@ import type {
   TeamAgentMailbox,
   TeamAgentMailPage,
 } from '@service-auth/team-agents';
+import type { AccountManagerPair } from '@service-storage/generated/schemas/accountManagerPair';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClientProvider } from '@tanstack/solid-query';
+import { type JSX, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { agentDraftChatHost } from '../../channels-view/components/agent-draft-chat-host';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
 import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { currentCostMonth } from '../core/costs';
 import { parseTeammatePane } from '../core/panes';
+import { useConversationName } from '../primitives/conversation-name';
 import {
   TeammateSidebarFrame,
   TeammateSidebarProvider,
@@ -55,6 +61,7 @@ import {
   CHANNEL_ID,
   COMPUTER_ID,
   EMPTY,
+  ME,
   params,
   TEAM_ID,
 } from './stubs/data';
@@ -62,8 +69,9 @@ import {
 /**
  * The real sidebar (frame, header, panes) in a stand-in DM with Atlas, an
  * agent teammate, over data held in memory: nothing reaches a backend.
- * `?pane=tasks|computer|mail|access|costs`, `?state=empty`, `?width=<px>`
- * for the DM pane on desktop, `?dark`.
+ * `?pane=tasks|computer|mail|access|costs`, `?state=empty`, `?mailbox=failed`, `?width=<px>`
+ * for the DM pane on desktop, `?sidebar=<px>` for its width, `?mail=empty`, `?dark`, `?draft` for the agent creator's
+ * draft DM in Chat's layout.
  */
 const dark = params.has('dark');
 for (const [key, token] of Object.entries(
@@ -91,6 +99,11 @@ analytics.posthog.init('local-browser-fixture', {
 
 // The desktop sidebar opens on the pane the test asks for.
 localStorage.setItem('macro:pref:teammate-sidebar:open', 'true');
+if (params.has('sidebar'))
+  localStorage.setItem(
+    'macro:pref:teammate-sidebar:width',
+    JSON.stringify(Number(params.get('sidebar')))
+  );
 localStorage.setItem(
   'macro:pref:teammate-sidebar:pane',
   JSON.stringify(parseTeammatePane(params.get('pane')))
@@ -105,6 +118,8 @@ const agent: TeamAgent = {
   teamId: TEAM_ID,
   computerId: COMPUTER_ID,
   createdAt: '2026-11-20T00:00:00Z',
+  // Its picture was drawn from amber over dunes.
+  portrait: { colour: 'amber', background: 'dunes' },
 };
 
 // Everything the panes read is seeded and never stale; a query without a
@@ -112,7 +127,46 @@ const agent: TeamAgent = {
 queryClient.setDefaultOptions({
   queries: { staleTime: Number.POSITIVE_INFINITY, retry: false },
 });
-window.fetch = async () => Response.json({}, { status: 404 });
+// Edits from the head are answered with the agent as changed, and kept in
+// `window.teammateEdits` for the tests to read.
+const edits: unknown[] = [];
+// Removals from the head's ⋯, in `window.teammateRemovals`; the team's
+// agents read without the removed one after.
+const removals: string[] = [];
+Object.assign(window, { teammateEdits: edits, teammateRemovals: removals });
+window.fetch = async (input, init) => {
+  const url = typeof input === 'string' ? input : input.toString();
+  if (init?.method === 'PATCH' && url.includes('/team_agents/')) {
+    const body = JSON.parse(String(init.body)) as Partial<TeamAgent>;
+    edits.push(body);
+    return Response.json({ ...agent, ...body });
+  }
+  if (init?.method === 'DELETE' && url.includes('/team_agents/')) {
+    removals.push(decodeURIComponent(url.split('/team_agents/')[1] ?? ''));
+    return new Response(null, { status: 204 });
+  }
+  if ((init?.method ?? 'GET') === 'GET' && url.endsWith('/team_agents'))
+    return Response.json({ agents: removals.length > 0 ? [] : [agent] });
+  // `?picture`: the teammate has a stored picture.
+  if (url.endsWith('/user/profile_pictures') && params.has('picture'))
+    return Response.json({ pictures: [{ id: AGENT, url: PICTURE }] });
+  return Response.json({}, { status: 404 });
+};
+// A stored picture: one amber pixel.
+const PICTURE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8v5ahHgAFgAJAnuUIPgAAAABJRU5ErkJggg==';
+// The teammate's status changes, as the gateway's push changes it.
+Object.assign(window, {
+  setTeammateActivity: (line: string) =>
+    queryClient.setQueryData(teamAgentKeys.list(TEAM_ID).queryKey, {
+      agents: [
+        {
+          ...agent,
+          activity: { line, kind: 'working', at: new Date().toISOString() },
+        },
+      ],
+    }),
+});
 
 const computer = {
   id: COMPUTER_ID,
@@ -129,6 +183,9 @@ const computer = {
   createdAt: '2026-11-20T00:00:00Z',
 } satisfies ComputerStatus;
 queryClient.setQueryData(computerKeys.list.queryKey, [computer]);
+queryClient.setQueryData(teamAgentKeys.list(TEAM_ID).queryKey, {
+  agents: [agent],
+});
 const usage: ComputerUsage = {
   computerId: COMPUTER_ID,
   latest: { cpuPercent: 34, memoryBytes: 5.1 * 1024 ** 3 },
@@ -140,15 +197,47 @@ const usage: ComputerUsage = {
 queryClient.setQueryData(computerKeys.usage.queryKey, [usage]);
 queryClient.setQueryData(teamKeys.currentTeam.queryKey, {
   team: { id: TEAM_ID, name: 'Northwind' },
-  members: [],
+  // The panes are owner and admin reads; `?viewer=member` sees it read only.
+  members:
+    params.get('viewer') === 'member' ? [] : [{ user_id: ME, role: 'owner' }],
 });
 
-const address = 'atlas-7f2c@agents.macro.test';
+// As long as the provider's addresses are, so a narrow panel has to wrap it.
+const address = 'atlas_62f03b73@agents.deadsimplemail.test';
+// `?mail=empty`: a ready mailbox that has had no mail yet.
+const noMail = EMPTY || params.get('mail') === 'empty';
+// `?mailbox=failed`: its setup failed at the provider's limit and is retried
+// in five minutes.
+const setupFailed = params.get('mailbox') === 'failed';
 const mailbox: TeamAgentMailbox = {
-  address: EMPTY ? null : address,
-  setup: EMPTY ? { state: 'pending' } : { state: 'ready' },
+  address: EMPTY || setupFailed ? null : address,
+  setup: setupFailed
+    ? {
+        state: 'failed',
+        reason: 'mailbox_limit',
+        attempts: 2,
+        retry_at: new Date(Date.now() + 5 * 60_000).toISOString(),
+      }
+    : EMPTY
+      ? { state: 'pending' }
+      : { state: 'ready' },
 };
 queryClient.setQueryData(teamAgentKeys.mailbox(AGENT).queryKey, mailbox);
+// The agent asks to manage the viewer's account, unless `?manager=none`.
+queryClient.setQueryData(accountManagerKeys.pair(AGENT).queryKey, {
+  grant:
+    params.get('manager') === 'none'
+      ? null
+      : {
+          id: 'grant-1',
+          managedUserId: ME,
+          managerUserId: AGENT,
+          requestedBy: 'manager',
+          status: 'pending',
+          createdAt: '2026-12-01T00:00:00Z',
+          expiresAt: '2026-12-08T00:00:00Z',
+        },
+} satisfies AccountManagerPair);
 const mail: TeamAgentMail[] = [
   {
     id: 'mail-1',
@@ -186,7 +275,7 @@ const mail: TeamAgentMail[] = [
   },
 ];
 const page: TeamAgentMailPage = {
-  messages: EMPTY
+  messages: noMail
     ? []
     : mail.map(({ textBody, ...rest }) => ({
         ...rest,
@@ -235,6 +324,36 @@ const ROUTER = {
   claims: { register: () => () => {}, holderOf: () => undefined },
 } as unknown as SplitRouter;
 
+/** The DM's pane: framed at `?width=` on desktop, the whole screen on touch. */
+function DmPane(props: { children: JSX.Element }) {
+  return (
+    <div
+      data-testid="pane"
+      class="flex flex-col overflow-hidden bg-panel text-ink not-touch:m-4 not-touch:rounded-xl not-touch:border not-touch:border-edge-frame touch:h-dvh"
+      style={
+        isTouchDevice()
+          ? undefined
+          : {
+              width: `${params.get('width') ?? 1100}px`,
+              height: '760px',
+            }
+      }
+    >
+      {props.children}
+    </div>
+  );
+}
+
+/** The DM's title as its header reads it, live through a rename. */
+function ConversationTitle() {
+  const name = useConversationName(CHANNEL_ID, AGENT_NAME);
+  return (
+    <span data-testid="dm-title" class="font-semibold">
+      {name()}
+    </span>
+  );
+}
+
 function Fixture() {
   useHotKeyRoot();
   const [attachSplit, scopeId] = useHotkeyDOMScope('dm-split');
@@ -263,6 +382,11 @@ function Fixture() {
     layoutRefs: {},
     panelRef: () => document.body,
   } as unknown as SplitPanelContextType;
+  // Read as the app reads it, so an edit from the head shows at once.
+  const agents = useTeamAgentsQuery(
+    () => TEAM_ID,
+    () => true
+  );
   const layout = {
     manager: {
       registerOpenViews: () => () => {},
@@ -277,42 +401,61 @@ function Fixture() {
         <div ref={attachSplit}>
           <SplitPanelContext.Provider value={panel}>
             <SplitRouter.Scope pane={DM_PANE}>
-              <TeammateSidebarProvider channelId={CHANNEL_ID} teammate={agent}>
-                <div
-                  data-testid="pane"
-                  class="flex flex-col overflow-hidden bg-panel text-ink not-touch:m-4 not-touch:rounded-xl not-touch:border not-touch:border-edge-frame touch:h-dvh"
-                  style={
-                    isTouchDevice()
-                      ? undefined
-                      : {
-                          width: `${params.get('width') ?? 1100}px`,
-                          height: '760px',
-                        }
-                  }
+              <Show
+                when={!params.has('draft')}
+                fallback={
+                  <TeammateSidebarProvider
+                    channelId={CHANNEL_ID}
+                    teammate={undefined}
+                    draft={{
+                      name: AGENT_NAME,
+                      role: agent.jobDescription,
+                      face: <span class="size-full rounded-full bg-accent" />,
+                    }}
+                  >
+                    <DmPane>
+                      {agentDraftChatHost({
+                        title: <span class="font-semibold">{AGENT_NAME}</span>,
+                        actions: <TeammateSidebarToggle />,
+                        body: (
+                          <p class="p-4 text-sm">
+                            What should {AGENT_NAME} be called?
+                          </p>
+                        ),
+                      })}
+                    </DmPane>
+                  </TeammateSidebarProvider>
+                }
+              >
+                <TeammateSidebarProvider
+                  channelId={CHANNEL_ID}
+                  teammate={agents.isSuccess ? agents.data.agents[0] : agent}
                 >
-                  <TeammateSidebarFrame>
-                    <header class="flex h-12 shrink-0 items-center gap-2 border-b border-edge-muted px-4 touch:pt-2">
-                      <span class="font-semibold">{AGENT_NAME}</span>
-                      <span class="text-sm text-ink-muted">
-                        {agent.jobDescription}
-                      </span>
-                      <span class="ml-auto">
-                        <TeammateSidebarToggle />
-                      </span>
-                    </header>
-                    <div class="flex flex-1 flex-col justify-end gap-3 p-4 text-sm">
-                      <p>
-                        <b>Wolf</b> Can you dig into why the AWS bill jumped
-                        this month?
-                      </p>
-                      <p>
-                        <b>{AGENT_NAME}</b> On it. I made a task and I’m
-                        starting with Cost Explorer.
-                      </p>
-                    </div>
-                  </TeammateSidebarFrame>
-                </div>
-              </TeammateSidebarProvider>
+                  <DmPane>
+                    <TeammateSidebarFrame>
+                      <header class="flex h-12 shrink-0 items-center gap-2 border-b border-edge-muted px-4 touch:pt-2">
+                        <ConversationTitle />
+                        <span class="text-sm text-ink-muted">
+                          {agent.jobDescription}
+                        </span>
+                        <span class="ml-auto">
+                          <TeammateSidebarToggle />
+                        </span>
+                      </header>
+                      <div class="flex flex-1 flex-col justify-end gap-3 p-4 text-sm">
+                        <p>
+                          <b>Wolf</b> Can you dig into why the AWS bill jumped
+                          this month?
+                        </p>
+                        <p>
+                          <b>{AGENT_NAME}</b> On it. I made a task and I’m
+                          starting with Cost Explorer.
+                        </p>
+                      </div>
+                    </TeammateSidebarFrame>
+                  </DmPane>
+                </TeammateSidebarProvider>
+              </Show>
             </SplitRouter.Scope>
           </SplitPanelContext.Provider>
         </div>

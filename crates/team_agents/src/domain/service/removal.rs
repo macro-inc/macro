@@ -181,6 +181,10 @@ where
     /// removal that failed part way finishes when run again.
     async fn release_holdings(&self, agent: &MacroUserIdStr<'_>) -> Result<(), TeamAgentError> {
         self.api_keys.revoke_all(agent).await?;
+        self.repository
+            .set_browser_network_key(agent, None)
+            .await
+            .map_err(TeamAgentError::internal)?;
         // With its computer and keys gone the agent can add none back.
         // Before it leaves the team, so a failure leaves it listed and
         // removing it again finishes; its owner can't see them afterwards.

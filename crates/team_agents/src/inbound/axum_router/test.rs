@@ -1,6 +1,6 @@
 use super::*;
 use crate::domain::{
-    models::{ComputerId, TeamAgents},
+    models::{AgentPortrait, ComputerId, PortraitBackground, PortraitColour, TeamAgents},
     oversight::{
         CostMonth, MailPageRequest, TeamAgentCosts, TeamAgentMail, TeamAgentMailPage,
         TeamAgentMailbox, TeamAgentOversight,
@@ -89,10 +89,33 @@ impl TeamAgentService for Reached {
     ) -> Result<AgentVoice, TeamAgentError> {
         self.reached()
     }
+    async fn update(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: UpdateTeamAgent,
+    ) -> Result<TeamAgent, TeamAgentError> {
+        self.reached()
+    }
     async fn agent_online(
         &self,
         _: EntityAccessReceipt<MemberTeamRole>,
     ) -> Result<(), TeamAgentError> {
+        self.reached()
+    }
+    async fn browser_country(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<BrowserCountry, TeamAgentError> {
+        self.reached()
+    }
+    async fn set_browser_country(
+        &self,
+        _: EntityAccessReceipt<AdminTeamRole>,
+        _: &MacroUserIdStr<'_>,
+        _: BrowserCountry,
+    ) -> Result<BrowserCountry, TeamAgentError> {
         self.reached()
     }
     async fn issue_enrollment(
@@ -275,12 +298,13 @@ impl EntityAccessService for FakeEntityAccessService {
 }
 
 fn router(service: Arc<Reached>) -> axum::Router {
+    router_as(service, TeamRole::Owner)
+}
+
+fn router_as(service: Arc<Reached>, role: TeamRole) -> axum::Router {
     team_agents_router(TeamAgentsRouterState {
         service,
-        entity_access_service: Arc::new(FakeEntityAccessService::with_membership(
-            USER_ID,
-            TeamRole::Owner,
-        )),
+        entity_access_service: Arc::new(FakeEntityAccessService::with_membership(USER_ID, role)),
         authorization_state: MacroAuthorizationState::new(Arc::new(FakeAuthorization)),
     })
 }
@@ -564,4 +588,118 @@ async fn only_an_internal_caller_finishes_a_removal() {
     // Reached answers every call with not found.
     assert_eq!(as_internal.status(), StatusCode::NOT_FOUND);
     assert_eq!(service.0.load(Ordering::SeqCst), 1);
+}
+
+fn update(body: &str) -> Request<Body> {
+    Request::patch("/macro%7Cada%40agents.macro.invalid")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_owned()))
+        .unwrap()
+}
+
+/// Editing an agent is for its team's admins and owner, as its voice is: a
+/// member is refused by the admin receipt before the service is asked.
+#[tokio::test]
+async fn only_a_team_admin_or_owner_reaches_an_agents_edit() {
+    for (role, reached) in [
+        (TeamRole::Member, 0),
+        (TeamRole::Admin, 1),
+        (TeamRole::Owner, 1),
+    ] {
+        let service = Arc::new(Reached::default());
+        let voice = router_as(service.clone(), role)
+            .oneshot(
+                Request::put("/macro%7Cada%40agents.macro.invalid/voice")
+                    .header(header::AUTHORIZATION, "Bearer valid")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"model": "aura-2-thalia-en"}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        let response = router_as(service.clone(), role)
+            .oneshot(update(r#"{"name": "Ada"}"#))
+            .await
+            .unwrap();
+
+        // The same answer as the voice route gives the same caller.
+        assert_eq!(response.status(), voice.status(), "{role:?}");
+        assert_eq!(service.0.load(Ordering::SeqCst), 2 * reached, "{role:?}");
+    }
+}
+
+#[tokio::test]
+async fn an_edit_takes_a_null_picture_and_refuses_unknown_fields() {
+    let service = Arc::new(Reached::default());
+
+    let removal = router(service.clone())
+        .oneshot(update(r#"{"avatarUrl": null}"#))
+        .await
+        .unwrap();
+    assert_eq!(removal.status(), StatusCode::NOT_FOUND);
+    assert_eq!(service.0.load(Ordering::SeqCst), 1);
+
+    let unknown = router(service.clone())
+        .oneshot(update(r#"{"personality": "Dry"}"#))
+        .await
+        .unwrap();
+    assert_eq!(unknown.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(service.0.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_invalid_or_empty_edit_is_a_bad_request() {
+    for error in [
+        TeamAgentError::InvalidName,
+        TeamAgentError::NothingToChange,
+        TeamAgentError::PortraitWithoutPicture,
+    ] {
+        let (status, body) = error_body(error).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(body["message"].is_string());
+    }
+}
+
+#[test]
+fn a_missing_picture_is_kept_and_a_null_one_removed() {
+    let missing: UpdateTeamAgent = serde_json::from_str(r#"{"name": "Ada"}"#).unwrap();
+    assert_eq!(missing.avatar_url, None);
+    let removed: UpdateTeamAgent = serde_json::from_str(r#"{"avatarUrl": null}"#).unwrap();
+    assert_eq!(removed.avatar_url, Some(None));
+    let set: UpdateTeamAgent =
+        serde_json::from_str(r#"{"avatarUrl": "https://static.example.com/ada.png"}"#).unwrap();
+    assert_eq!(
+        set.avatar_url,
+        Some(Some("https://static.example.com/ada.png".to_owned()))
+    );
+}
+
+#[test]
+fn an_edit_reads_a_portrait_in_lowercase_and_a_null_one_as_none() {
+    let drawn: UpdateTeamAgent = serde_json::from_str(
+        r#"{"avatarUrl": "https://static.example.com/ada.png", "portrait": {"colour": "teal", "background": "dunes"}}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        drawn.portrait,
+        Some(Some(AgentPortrait {
+            colour: PortraitColour::Teal,
+            background: PortraitBackground::Dunes,
+        }))
+    );
+    let cleared: UpdateTeamAgent = serde_json::from_str(
+        r#"{"avatarUrl": "https://static.example.com/ada.png", "portrait": null}"#,
+    )
+    .unwrap();
+    assert_eq!(cleared.portrait, Some(None));
+    let left_out: UpdateTeamAgent = serde_json::from_str(r#"{"name": "Ada"}"#).unwrap();
+    assert_eq!(left_out.portrait, None);
+    assert!(
+        serde_json::from_str::<UpdateTeamAgent>(
+            r#"{"avatarUrl": "https://static.example.com/ada.png", "portrait": {"colour": "Teal", "background": "dunes"}}"#,
+        )
+        .is_err()
+    );
 }

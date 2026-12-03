@@ -37,6 +37,9 @@ const analytics = vi.hoisted(() => ({ pageView: vi.fn(), track: vi.fn() }));
 vi.mock('@app/features/teammate-sidebar/context/teammate-sidebar', () => ({
   useTeammateSidebar: () => undefined,
 }));
+vi.mock('@app/features/teammate-sidebar/views/teammate-header-face', () => ({
+  TeammateHeaderFace: (props: { children: unknown }) => props.children,
+}));
 vi.mock('@app/features/teammate-sidebar/views/teammate-sidebar', () => ({
   TeammateSidebarProvider: (props: { children: unknown }) => props.children,
   TeammateSidebarFrame: (props: { children: unknown }) => props.children,

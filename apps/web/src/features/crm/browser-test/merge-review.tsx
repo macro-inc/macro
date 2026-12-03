@@ -26,8 +26,9 @@ import { MergeDialog } from '../views/merge-dialog';
 // online too, as the queue does during a cache owner handoff, until the page
 // gets a `release-held` event. `people=1` gives the companies two groups of
 // people who share an address, merged in the same merge; `people=archived`
-// archives one of them, which keeps the block; `people=grows` files a third
-// Imani with the address before the second review, so her group grows.
+// archives one of them, which keeps the block until she is restored;
+// `people=grows` files a third Imani with the address before the second
+// review, so her group grows.
 const params = new URLSearchParams(location.search);
 applyTheme(params.get('theme') === 'dark' ? 'Macro Dark' : 'Macro Light');
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
@@ -38,6 +39,7 @@ const refuse = params.get('refuse');
 const commitRefuse = params.get('commitRefuse');
 const holdOnline = params.get('holdOnline') === '1';
 const sharedPeople = params.get('people');
+const restoreFails = params.get('restoreFails') === '1';
 
 const online = () =>
   new Promise<void>((resolve) => {
@@ -301,11 +303,34 @@ function Fixture() {
     },
   };
 
+  // Restoring an archived person files them back with their company, so the
+  // next review merges them; `restoreFails=1` refuses it.
+  const restore = {
+    isPending: false,
+    mutate: () => {},
+    async mutateAsync({
+      contactId,
+      hidden,
+    }: {
+      contactId: string;
+      hidden: boolean;
+    }) {
+      if (restoreFails) {
+        log(`restore:failed:${contactId}`);
+        throw new Error('restore refused');
+      }
+      log(`restore:${contactId}:${hidden ? 'hide' : 'show'}`);
+      for (const person of SHARED.flat())
+        if (person.contactId === contactId) person.archived = hidden;
+    },
+  };
+
   const unused = (): never => {
     throw new Error('not used by the merge review fixture');
   };
   const base: Partial<CrmContext> = {
     createMergeCommands: () => commands,
+    hideContact: () => restore,
     // Values here are plain text.
     createPropertyValueLabel: () => (_property, value) =>
       typeof value === 'string' ? value : undefined,

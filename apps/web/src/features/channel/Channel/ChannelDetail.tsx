@@ -22,6 +22,8 @@ import {
   TeamAgentDmStatusChip,
 } from '@app/features/settings/views/team-agent-dm-status';
 import { useTeammateSidebar } from '@app/features/teammate-sidebar/context/teammate-sidebar';
+import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
+import { TeammateHeaderFace } from '@app/features/teammate-sidebar/views/teammate-header-face';
 import {
   TeammateSidebarFrame,
   TeammateSidebarProvider,
@@ -162,11 +164,13 @@ type ChannelDetailHeaderProps = {
 };
 
 export function ChannelDetailTitle(props: ChannelDetailHeaderProps) {
-  const channelName = useChannelName(props.channelId, props.fallbackName);
+  const channelName = useConversationName(props.channelId, props.fallbackName);
 
   return (
     <div class="ph-no-capture flex min-w-0 shrink items-center gap-2">
-      <ChannelTitleIcon channelId={props.channelId} />
+      <TeammateHeaderFace>
+        <ChannelTitleIcon channelId={props.channelId} />
+      </TeammateHeaderFace>
       <span class="truncate text-sm font-semibold">
         {channelName() ?? 'New Channel'}
       </span>
@@ -238,7 +242,7 @@ export function ChannelDetailActions(
   }
 ) {
   const channel = useChannel(props.channelId);
-  const channelName = useChannelName(props.channelId, props.fallbackName);
+  const channelName = useConversationName(props.channelId, props.fallbackName);
   const channelType = useChannelType(props.channelId);
   const dmScreenHarnessId = useDmScreenHarnessId(props.channelId);
   const teammateSidebar = useTeammateSidebar();
@@ -298,7 +302,13 @@ export function ChannelDetailActions(
           />
         </DebugSuspense>
       </Show>
-      <Show when={channelType() === ChannelType.direct_message}>
+      {/* A teammate's DM has it in its sidebar's Access pane instead. */}
+      <Show
+        when={
+          channelType() === ChannelType.direct_message &&
+          !teammateSidebar?.teammate()
+        }
+      >
         <DebugSuspense name="ChannelDetail.account-manager">
           <AccountManagerRequestButton channelId={props.channelId} />
         </DebugSuspense>
@@ -402,7 +412,7 @@ function TouchChannelDetailTopBar(props: ChannelDetailHeaderProps) {
   // An agent teammate's computer is its sidebar's Computer pane instead.
   const screenHarnessId = () =>
     teammateSidebar?.teammate() ? undefined : dmScreenHarnessId();
-  const channelName = useChannelName(props.channelId, props.fallbackName);
+  const channelName = useConversationName(props.channelId, props.fallbackName);
   const channelType = useChannelType(props.channelId);
   const call = useCall(() => props.channelId);
   const { activeTab, setActiveTab } = useChannelTab();
@@ -517,7 +527,10 @@ function ChannelDetailContent(props: ChannelDetailProps) {
   };
   const canCall = useChannelCanCall(channelId);
   const conversationType = useChannelType(channelId);
-  const channelName = useChannelName(channelId, props.fallbackName);
+  const directoryName = useChannelName(channelId, props.fallbackName);
+  // Above the sidebar's provider: a teammate DM's name is its teammate's.
+  const teammate = useDmTeammate(() => channelId);
+  const channelName = () => teammate()?.name ?? directoryName();
   useSplitDisplayName(() => channelName() ?? 'New Channel');
   const analytics = useAnalytics();
   // Keyed by channel id, so this counts one open per channel shown.
@@ -670,8 +683,6 @@ function ChannelDetailContent(props: ChannelDetailProps) {
     callCtx?.syncCallPageTab(channelId, activeTab() === 'call')
   );
   onCleanup(() => callCtx?.syncCallPageTab(channelId, false));
-
-  const teammate = useDmTeammate(() => channelId);
 
   const botManagement = useChannelBotManagement({
     channelId,
