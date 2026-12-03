@@ -1,0 +1,25 @@
+apps/web/src/lib/service-clients/service-agent-fold/generated/types.ts
+  s_9e1901944bc97e::t_ffe4b9ae1d9b0e 1421-1423
+crates/agent_runtime_protocol/src/domain/notification.rs
+  s_9e1901944bc97e::t_967966b5df109d 223-224
+crates/import/src/domain/service/workspace/events.rs
+  s_9e1901944bc97e::t_463317f314de94 241-242
+packages/sdk/generated/agent-fold/index.ts
+  s_9e1901944bc97e::t_aad95c5e2f613b 1275-1277
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a5bdab75917f4c615ec7fc11bb6b25ce140424e2",
+  "prompts": {},
+  "sessions": {
+    "s_9e1901944bc97e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "801120d2-756f-4afe-901a-ab8f06dd802e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

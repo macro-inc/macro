@@ -1,0 +1,28 @@
+apps/web/src/features/connector-import/core/agent-handoff.ts
+  s_bc87ec3176bf01::t_bdd64164f7f3c8 85-98,106
+apps/web/src/features/connector-import/core/catalog.test.ts
+  s_bc87ec3176bf01::t_ce7cca77042284 77-87
+apps/web/src/features/connector-import/core/catalog.ts
+  s_bc87ec3176bf01::t_bdd64164f7f3c8 9,56-61
+  s_bc87ec3176bf01::t_2835bafe966aba 62
+apps/web/src/components/icon/import/autodesk-fusion.svg
+  s_bc87ec3176bf01::t_ce7cca77042284 1-2
+apps/web/src/features/connector-import/core/agent-handoff.test.ts
+  s_bc87ec3176bf01::t_ce7cca77042284 88-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "865e251443a6c182a34795a1ee7c2da83724759a",
+  "prompts": {},
+  "sessions": {
+    "s_bc87ec3176bf01": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c925c616-3c0c-4ad6-85f9-7ef3b482006d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
