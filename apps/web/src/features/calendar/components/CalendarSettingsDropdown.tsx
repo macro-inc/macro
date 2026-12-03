@@ -112,7 +112,7 @@ export function createCalendarSettingsControls() {
   const connectAnotherAccount = () => {
     calendarView.closeEventDetails();
     fireAndForget(
-      startAddInbox({ scopes: 'gmail_and_calendar' }),
+      startAddInbox({ scopes: 'gmail_and_calendar', purpose: 'calendar' }),
       'calendar-settings'
     );
   };

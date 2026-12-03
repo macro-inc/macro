@@ -161,8 +161,9 @@ notifications**. Select **Enable** to request permission through the native
 notification provider on desktop and Android, or browser permissions on the web;
 macOS uses its system permission dialog. **Not now** dismisses the prompt and
 stops it returning on the next load, as does swiping it away on phones. It appears
-with other persistent prompts; on phones it stays under open sheets and their
-pickers.
+with other persistent prompts, only on pages with the app's chrome: booking
+links, calls and sign-in pages never show it, and opening one takes it away until
+you return. On phones it stays under open sheets and their pickers.
 
 ### Notification snoozes
 
@@ -309,8 +310,8 @@ see only the people invite. **Invite Human** and **Invite your team** open the
 people invite dialog. **Invite Agent** and **Invite agents** open the agent
 creator (`features/agent-creator`) as a DM with the agent being invited, in
 the Agents view in the pane they were pressed in: a channel under a
-temporary `agent-draft-` id kept only in that tab (a reload shows the Agents
-view without it). The DM's header shows the agent's face and name as they
+temporary `agent-draft-` id kept only in that tab's memory while the creator
+is open (leaving it without Add, the row's X, or a reload ends it). The DM's header shows the agent's face and name as they
 are typed (**New agent** until named), the Agents sidebar shows the same row
 at the top of its **Agents** section, and the teammate sidebar sits beside it from the start with the face, role
 and "Not added yet". Where the conversation will be, the agent's face and

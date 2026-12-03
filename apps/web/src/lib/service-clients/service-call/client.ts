@@ -7,6 +7,7 @@ import type { ActiveMeeting as ApiActiveMeeting } from '@service-storage/generat
 import type { CallActiveResponse } from '@service-storage/generated/schemas/callActiveResponse';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
 import type { CallRecordingSettings } from '@service-storage/generated/schemas/callRecordingSettings';
+import type { CallRecordingStopped } from '@service-storage/generated/schemas/callRecordingStopped';
 import type { CallTokenResponse as ApiCallTokenResponse } from '@service-storage/generated/schemas/callTokenResponse';
 import type { CreateMeetingRequest } from '@service-storage/generated/schemas/createMeetingRequest';
 import type { GuestChatMessage } from '@service-storage/generated/schemas/guestChatMessage';
@@ -26,6 +27,7 @@ import type { Message } from '@service-storage/messages';
 export type {
   CallRecord,
   CallRecordingSettings,
+  CallRecordingStopped,
   CreateMeetingRequest,
   GuestChatMessage,
   GuestChatPage,
@@ -326,6 +328,17 @@ export const callServiceClient = {
         method: 'PUT',
         body: JSON.stringify(settings),
       }
+    );
+  },
+
+  /**
+   * `POST /call/record/{id}/recording/stop`: the call's owner stops recording
+   * and transcribing the rest of a live call. What was recorded is kept.
+   */
+  async stopCallRecording(callId: string) {
+    return await fetchWithToken<CallRecordingStopped>(
+      `${host}/call/record/${callId}/recording/stop`,
+      { method: 'POST' }
     );
   },
 

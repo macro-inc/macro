@@ -118,6 +118,24 @@ export function createRecordingConsent() {
       });
     },
 
+    /**
+     * The call's owner stopped its recording: nothing is recorded any more,
+     * so nobody is asked to agree. A notice still open closes; the
+     * participant turns on what they want themselves.
+     */
+    stopped(callId: string) {
+      setState((current) => ({
+        recordings: current.recordings.map((recording) =>
+          recording.callId === callId
+            ? { ...recording, recorded: false, consentRequired: false }
+            : recording
+        ),
+        noticeCallId:
+          current.noticeCallId === callId ? null : current.noticeCallId,
+        pending: current.pending?.callId === callId ? null : current.pending,
+      }));
+    },
+
     /** Records consent for the call and returns the media to publish now. */
     consent(callId: string): ConsentedMedia {
       const media =

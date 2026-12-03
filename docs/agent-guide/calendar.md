@@ -624,17 +624,30 @@ Scheduling from the overflow footer, or from
 the section when there is no overflow. Phone booking links stay in the navigation drawer.
 The first sidebar, drawer, or Scheduling mount after a
 primary writable calendar connects sets up the default personal booking link
-(`usePersonalBookingProfile`). Until then the dropdown and drawer offer
-`Connect calendar` instead of links, the workspace's personal Booking links tab
-shows `Connect your calendar` with no New or Create with agent, and the scheduling
+(`usePersonalBookingProfile`). Until then the sidebar section and drawer offer
+`Connect calendar` instead of links, the workspace's personal Booking links,
+Availability and Booking page tabs show `Connect your calendar`
+(`ConnectCalendarPrompt`) with no New or Create with agent, and the scheduling
 service refuses to save a first personal profile. A profile saved earlier keeps
-its links and keeps saving. Public
+its links and keeps saving. Each of those `Connect calendar` actions
+(`useConnectCalendar`) first asks the viewer's own inbox that lacks working
+calendar access for it, primary first, at its provider with its address
+preselected, as the Enable calendar prompt's Grant access (or Reconnect) does;
+a calendar the viewer turned off comes last, and only with no such inbox does
+it connect a new account. It waits for the inbox list when it hasn't loaded,
+and connects a new account if the list can't be read. Public
 `/app/book/:profile/:slug?` pages accept bookings without Macro sign-in. Guests
 choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
 show progress; the event summary and selected time stay visible. Choose another
 time preserves attendee input. Event booking pages do not show an All meetings
 link back to the profile chooser.
+A booking page whose profile read fails on the network or with a 5xx reads it
+again up to three times (after 1, 2 and 4 seconds) while showing `Loading booking
+page…`, then says `We could not load this booking page.` with **Try again**. A link
+the server refuses (no such page, or not an id) says `This booking page is
+unavailable.` at once, without Try again; a rate limit offers Try again without
+retrying by itself. The private receipt reads the same way.
 The private confirmation shows the meeting, date, timezone, location, and guest.
 In the native desktop, iOS and Android apps, standalone booking and receipt pages keep a
 sticky **Back to Macro** button below the device's top safe-area inset. It returns to
@@ -926,8 +939,15 @@ section listing each connected account with a per-account `Enable` (grant calend
 `Reconnect` (expired Google authorization, with or without calendar access, as
 the calendar view says), or `Turn off` action, plus
 `Connect another account` to connect a new Google account
-(email + calendar; the item and the `Connect email` dialog both say the email
-and calendar connect together). A Google consent that leaves the email
+(email + calendar; the item and the account chooser both say the email
+and calendar connect together). Calendar's entry points (this item, the setup
+banner's `Connect calendar`, Settings → Calendar's `Connect account`, the
+sidebar card, the phone sidebar's Calendars `+`, Booking links, an invitation
+card and an agent's event draft) title the chooser `Connect calendar` when
+they open it; Booking links opens it only to connect a new account, and goes
+straight to the consent of an inbox without calendar access. Every other
+entry point, the universal composer's Connect Google included, titles it
+`Connect email`. A Google consent that leaves the email
 permissions unchecked connects nothing: the callback returns to the calendar
 with a persistent `Email access required` prompt whose `Try again` reopens
 `Connect email` asking for the same permissions. The auth service also tries

@@ -53,6 +53,9 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   step records its drive (`capabilities/screen`), and the hand-back wakes the agent to look again
   and carry on. Anything else the agent runs (a Bash `xdotool`) is stopped at its display by the
   image's display gate (`nix/macro-box`).
+- **The agent's tab is the one on its screen.** Every step (and every `withPage` attach) first
+  brings the session's current tab to the front, so the owner watching the screen sees, and can
+  take over, the page the agent works in, never Chrome's first tab with the work in a tab behind.
 - **`withPage` is the only way to Playwright.** It hands `run` the session's current tab over a
   connection of the script's own, disconnects after, and returns what `run` returned as untrusted
   JSON. Attaching checks who drives itself, and while `run` runs who drives is checked every

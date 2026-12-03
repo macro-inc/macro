@@ -220,6 +220,12 @@ function setUpCallState(
     toggleScreenShare: vi.fn(),
     isSharedWithTeam: () => false,
     isRecorded: () => true,
+    recording: {
+      status: () => 'recording' as const,
+      canStop: () => false,
+      stop: async () => false,
+      markStopped: () => {},
+    },
     isVideoMuted: () => false,
     remoteParticipants: participants,
     room: () => ({
