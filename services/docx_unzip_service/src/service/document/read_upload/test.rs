@@ -1,0 +1,166 @@
+use std::io::{Cursor, Write};
+
+use super::*;
+
+const WORD_FIXTURE: &str = "fixtures/documents/simple_test.docx";
+
+/// `simple_test.docx` encrypted with a password by msoffcrypto-tool.
+const PASSWORD_PROTECTED_FIXTURE: &str = "fixtures/documents/password_protected.docx";
+
+fn word_fixture() -> Vec<u8> {
+    std::fs::read(WORD_FIXTURE).expect("the Word fixture is readable")
+}
+
+fn compound_file(streams: &[&str]) -> Vec<u8> {
+    let mut file = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+    for stream in streams {
+        file.create_stream(stream)
+            .unwrap()
+            .write_all(b"stream content")
+            .unwrap();
+    }
+    file.flush().unwrap();
+    file.into_inner().into_inner()
+}
+
+fn zip_archive(entries: &[(&str, &str)]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (path, content) in entries {
+        zip.start_file::<_, ()>(*path, zip::write::FileOptions::default())
+            .unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+    }
+    zip.finish().unwrap().into_inner()
+}
+
+fn content_types(main_part: &str, main_content_type: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/{main_part}" ContentType="{main_content_type}"/></Types>"#
+    )
+}
+
+fn failure(upload: Upload) -> Option<DocumentContentFailure> {
+    match upload {
+        Upload::Unreadable(failure) => Some(failure),
+        Upload::Word(_) | Upload::WithoutParts => None,
+    }
+}
+
+#[test]
+fn a_word_document_is_read_into_its_parts() {
+    let Upload::Word(parts) = read_upload(&word_fixture()) else {
+        panic!("the fixture is a Word document");
+    };
+    assert_eq!(parts.len(), 9);
+}
+
+#[test]
+fn a_word_document_whose_main_part_has_another_name_is_still_word() {
+    let bytes = zip_archive(&[
+        (
+            "[Content_Types].xml",
+            &content_types(
+                "word/document2.xml",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+            ),
+        ),
+        ("word/document2.xml", "<w:document/>"),
+    ]);
+    assert!(matches!(read_upload(&bytes), Upload::Word(_)));
+}
+
+#[test]
+fn a_password_protected_document_is_unreadable() {
+    let bytes =
+        std::fs::read(PASSWORD_PROTECTED_FIXTURE).expect("the encrypted fixture is readable");
+    assert_eq!(
+        failure(read_upload(&bytes)),
+        Some(DocumentContentFailure::PasswordProtected)
+    );
+}
+
+#[test]
+fn a_compound_file_with_the_encryption_streams_is_password_protected() {
+    let bytes = compound_file(&["/EncryptionInfo", "/EncryptedPackage"]);
+    assert_eq!(
+        failure(read_upload(&bytes)),
+        Some(DocumentContentFailure::PasswordProtected)
+    );
+}
+
+#[test]
+fn a_legacy_word_file_under_a_docx_name_has_no_parts() {
+    let bytes = compound_file(&["/WordDocument", "/1Table"]);
+    assert!(matches!(read_upload(&bytes), Upload::WithoutParts));
+}
+
+#[test]
+fn a_compound_file_that_does_not_open_is_damaged() {
+    let mut bytes = COMPOUND_FILE_SIGNATURE.to_vec();
+    bytes.extend_from_slice(&[0; 64]);
+    assert_eq!(
+        failure(read_upload(&bytes)),
+        Some(DocumentContentFailure::Damaged)
+    );
+}
+
+#[test]
+fn a_truncated_word_document_is_damaged() {
+    let mut bytes = word_fixture();
+    bytes.truncate(bytes.len() / 2);
+    assert_eq!(
+        failure(read_upload(&bytes)),
+        Some(DocumentContentFailure::Damaged)
+    );
+}
+
+#[test]
+fn a_word_document_with_corrupted_content_is_damaged() {
+    let mut bytes = word_fixture();
+    let middle = bytes.len() / 2;
+    for byte in &mut bytes[middle..middle + 64] {
+        *byte = !*byte;
+    }
+    assert_eq!(
+        failure(read_upload(&bytes)),
+        Some(DocumentContentFailure::Damaged)
+    );
+}
+
+#[test]
+fn a_spreadsheet_under_a_docx_name_has_no_parts() {
+    let bytes = zip_archive(&[
+        (
+            "[Content_Types].xml",
+            &format!(
+                "{}{}",
+                content_types(
+                    "xl/workbook.xml",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+                ),
+                r#"<Default Extension="docx" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document"/>"#,
+            ),
+        ),
+        ("xl/workbook.xml", "<workbook/>"),
+    ]);
+    assert!(matches!(read_upload(&bytes), Upload::WithoutParts));
+}
+
+#[test]
+fn a_zip_without_content_types_has_no_parts() {
+    let bytes = zip_archive(&[("notes.txt", "hello")]);
+    assert!(matches!(read_upload(&bytes), Upload::WithoutParts));
+}
+
+#[test]
+fn other_files_under_a_docx_name_have_no_parts() {
+    for bytes in [
+        b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n".to_vec(),
+        br"{\rtf1\ansi saved by a word processor\par}".to_vec(),
+        b"<html><body>exported as Word</body></html>".to_vec(),
+        b"plain text saved with a .docx name".to_vec(),
+        Vec::new(),
+    ] {
+        assert!(matches!(read_upload(&bytes), Upload::WithoutParts));
+    }
+}

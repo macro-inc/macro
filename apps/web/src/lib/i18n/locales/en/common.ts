@@ -79,5 +79,7 @@ export default {
     'This file is password-protected. Remove the password and upload it again.',
   previewFailedDamaged: 'This file is damaged.',
   previewFailedNotWordDocument: 'This file isn’t a Word document.',
+  previewOriginalUnavailable:
+    'The original file is no longer available. Upload it again.',
   tryAgain: 'Try again',
 };
