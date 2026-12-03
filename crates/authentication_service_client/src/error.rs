@@ -37,13 +37,19 @@ impl From<anyhow::Error> for AuthServiceClientError {
 /// A failed send, with every cause under it. reqwest's own `Display` stops at
 /// "error sending request" and leaves out why (refused, reset, TLS, DNS),
 /// which is the part anyone debugging needs. The URL is left out: it can name
-/// the user.
+/// the user. An I/O cause is named by its kind alone.
 pub(crate) fn send_failure(error: reqwest::Error) -> AuthServiceClientError {
     let error = error.without_url();
     let mut details = error.to_string();
     let mut cause = std::error::Error::source(&error);
     while let Some(next) = cause {
         details.push_str(": ");
+        // An I/O error's text can quote what the upstream presented (a TLS
+        // certificate's names and addresses): name only its kind.
+        if let Some(io) = next.downcast_ref::<std::io::Error>() {
+            details.push_str(&io.kind().to_string());
+            break;
+        }
         details.push_str(&next.to_string());
         cause = next.source();
     }
