@@ -215,7 +215,7 @@ call_outbound = {workspace = true,  default-features = false}
 channels_core = {workspace = true,  default-features = false}
 ai_chat_core = {workspace = true,  default-features = true}
 ai_chat_inbound = {workspace = true, features = ["ai_tools", "attachment"], default-features = true}
-ai_chat_outbound = {workspace = true, features = ["ai_tools", "attachment"], default-features = true}
+ai_chat_outbound = {workspace = true, default-features = true}
 codex_connection_core = {workspace = true, default-features = false}
 codex_connection_outbound = {workspace = true, default-features = false}
 cognition_core = {workspace = true, default-features = false}

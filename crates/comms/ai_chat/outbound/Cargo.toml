@@ -4,11 +4,6 @@ name = "ai_chat_outbound"
 publish = false
 version = "0.1.0"
 
-[features]
-default = ["ai_tools"]
-ai_tools = []
-attachment = []
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_chat_core = { workspace = true, default-features = false }

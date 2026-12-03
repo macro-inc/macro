@@ -4,9 +4,6 @@ name = "agent_git_inbound"
 publish = false
 version = "0.1.0"
 
-[features]
-default = []
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 agent_credentials = { workspace = true }

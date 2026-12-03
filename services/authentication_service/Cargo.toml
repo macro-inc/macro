@@ -219,7 +219,7 @@ stripe_inbox_inbound = {workspace = true, default-features = false}
 stripe_inbox_outbound = {workspace = true, default-features = false}
 stripe_sdk_types = {workspace = true}
 system_status_core = {workspace = true,  default-features = false}
-system_status_inbound = {workspace = true, features = ["connection_gateway", "postgres"], default-features = false}
+system_status_inbound = {workspace = true, default-features = false}
 system_status_outbound = {workspace = true, features = ["connection_gateway", "postgres"], default-features = false}
 teams_core = {workspace = true,  default-features = true}
 teams_inbound = {workspace = true, features = ["ai_tools"], default-features = true}

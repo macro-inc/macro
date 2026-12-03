@@ -4,9 +4,6 @@ name = "unfurl_outbound"
 publish = false
 version = "0.1.0"
 
-[features]
-all = []
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }

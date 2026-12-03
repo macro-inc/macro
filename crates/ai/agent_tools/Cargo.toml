@@ -125,10 +125,10 @@ calendar_events_inbound = {workspace = true, features = ["ai_tools", "postgres"]
 calendar_events_outbound = {workspace = true, features = ["mutation-client", "postgres"], default-features = false}
 call_core = {workspace = true,  default-features = false}
 call_inbound = {workspace = true, features = ["ai_tools"], default-features = false}
-call_outbound = {workspace = true, features = ["ai_tools"], default-features = false}
+call_outbound = {workspace = true, default-features = false}
 ai_chat_core = {workspace = true,  default-features = true}
 ai_chat_inbound = {workspace = true, features = ["ai_tools"], default-features = true}
-ai_chat_outbound = {workspace = true, features = ["ai_tools"], default-features = true}
+ai_chat_outbound = {workspace = true, default-features = true}
 channels_core = {workspace = true, default-features = false}
 cognition_inbound = {workspace = true, default-features = false}
 cognition_outbound = {workspace = true, default-features = false}

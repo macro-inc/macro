@@ -4,10 +4,6 @@ name = "system_status_inbound"
 publish = false
 version = "0.1.0"
 
-[features]
-postgres = []
-connection_gateway = []
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }

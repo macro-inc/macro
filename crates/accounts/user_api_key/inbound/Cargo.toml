@@ -4,9 +4,6 @@ name = "user_api_key_inbound"
 publish = false
 version = "0.1.0"
 
-[features]
-postgres = []
-
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 axum = { workspace = true }
