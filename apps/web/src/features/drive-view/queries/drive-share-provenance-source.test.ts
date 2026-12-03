@@ -109,6 +109,23 @@ describe('createDriveShareProvenanceSource', () => {
     view.dispose();
   });
 
+  it('reports a failed read until the list is refreshed', async () => {
+    const view = setup(databases(2));
+    await settle();
+    requests[0]?.resolve({ error: new Error('down') });
+    await settle();
+    expect(view.source.hasError()).toBe(true);
+    expect(view.source.isLoading()).toBe(false);
+
+    view.source.refresh();
+    expect(view.source.hasError()).toBe(false);
+    await settle();
+    requests[1]?.resolve({ data: page(['db-0', 'db-1'], []) });
+    await settle();
+    expect(view.source.hasError()).toBe(false);
+    view.dispose();
+  });
+
   it('reads every row again on refresh', async () => {
     const view = setup(databases(2));
     await settle();

@@ -706,9 +706,17 @@ The rail highlights the workspace shown by the **active split**, not every app
 named in the multi-split URL. Nested details keep their owning workspace selected
 (for example, a thread under Email or a document under Home). Selection changes
 when navigation commits; a pending preload or a refused leave guard does not
-select a destination that is not shown. Pressing the current workspace preserves
-its filters and nested detail; during a pending navigation, the same press
-cancels that navigation without adding a duplicate history step.
+select a destination that is not shown. Pressing the current workspace while
+an open item hides its list (a thread in Email, a conversation in a narrow
+Chat split, a preview in a narrow Notifications split, a task, project, file,
+record, review, call or password item that replaced its list) returns to that
+list, as the item's Back does, keeping the list's tab and filters. Customers
+closes Settings and any record at once. Where the list stays on
+screen beside the item (wide Chat, Notifications and Email with the reading
+pane, Home, Agents, External), or at the list, the press preserves the
+workspace as it is; during a pending navigation, the same press cancels that
+navigation without adding a duplicate history step. Pressing another
+workspace still resumes its last item.
 A later ordinary rail press also cancels a new split still preloading from the
 active split's earlier Shift-press. Already-open splits and pending work from
 other splits remain intact.
@@ -986,7 +994,9 @@ Search mode embeds Global Search's editor and result rows with highlighted
 message snippets; there is no filter row. **Search for** holds the whole search,
 as the Search view's field does: the extracted filters are written into it as
 operators before the keywords, and it reads, draws and suggests operators the
-same way. Extraction first selects the search type, the kind of item the draft
+same way. Until extraction answers it holds the words typed, with links and
+mentions written as their text (a person picked with @ as their address).
+Extraction first selects the search type, the kind of item the draft
 asks for whoever wrote it and whatever it is about (“find documents written by
 Teo” is a document search), or every kind when it names none. A request for what
 someone wrote, made, shared or sent that names no kind is a document search, with
@@ -1231,7 +1241,9 @@ entity category pills (see [Search](search.md)). Once every view fits, the
 navigation island stops growing.
 
 The current view's button is full ink while the rest of the island dims; views
-with a filled glyph also swap to it. More carries that selected state while the
+with a filled glyph also swap to it. Tapping it again while an open item hides
+the view's list (a stacked thread, task or file on a phone) returns to the list,
+as the item's Back does; at the list it changes nothing. More carries that selected state while the
 open view is one of the destinations it hides, so the island always shows where
 you are. Search, on its own island, stays an action at full ink.
 
@@ -1859,7 +1871,9 @@ footer have transparent backgrounds.
 With PostHog **enable-universal-input** enabled, typing at least **34 characters**
 (word count does not matter; search operators such as `type:task` or
 `assignee:me` don't count, as in phone Search, so an operator search stays a
-search) turns the menu into the shared Universal Input composer. The current
+search, including operators the rest of the search reads as words, such as
+`from:` beside `type:doc`; a name the search doesn't know, such as `form:`,
+counts) turns the menu into the shared Universal Input composer. The current
 text and insertion point transfer to its rich input in the same header row, with
 the same type size and padding. There is no additional title. The Macro logo hides
 when the rich input wraps or contains multiple lines, then returns on one line;

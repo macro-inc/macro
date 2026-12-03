@@ -15,6 +15,7 @@ import {
   TeamAgentDmSetup,
 } from '@app/features/settings/views/team-agent-dm-status';
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
+import { useConversationName } from '@app/features/teammate-sidebar/primitives/conversation-name';
 import { t } from '@app/lib/i18n';
 import { beginInteraction, useFlow, usePending } from '@app/observability/flow';
 import { startUiOperation } from '@app/observability/ui-operation';
@@ -57,7 +58,6 @@ import {
   useChannel,
   useChannelDirectory,
   useChannelLastViewed,
-  useChannelName,
   useChannelType,
 } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
@@ -173,7 +173,10 @@ import {
 import { createThreadPaginator } from './thread-paginator';
 import { UnifiedEditInput } from './UnifiedEditInput';
 import { UnifiedReplyInput } from './UnifiedReplyInput';
-import { UnreadNotificationsOverlay } from './UnreadNotificationsOverlay';
+import {
+  BELOW_PILL_RESERVE_PX,
+  UnreadNotificationsOverlay,
+} from './UnreadNotificationsOverlay';
 import {
   createUnifiedInputManager,
   type UnifiedReplyTargetSnapshot,
@@ -369,8 +372,19 @@ export function Channel(props: ChannelProps) {
     scrollState: threadListScrollState,
     container: threadListContainerEl,
     insets: threadListScrollInsets,
+    hasNewer: () => messagesQuery.hasPreviousPage,
     onDestinationsChanged: () => threadListNavigation()?.requestLayoutUpdate(),
   });
+  // While the unread pill points down it sits over the list's end: the list
+  // keeps that room free, so the pill never covers the last lines.
+  const threadListInsets = () => {
+    const base = threadListScrollInsets();
+    const pillBelow =
+      !callPanel && !findBar.isOpen() && unread.chip()?.direction === 'below';
+    return pillBelow
+      ? { ...base, end: base.end + BELOW_PILL_RESERVE_PX }
+      : base;
+  };
   // Desktop only: the gutter it fills is beside a wide pane, and its controls
   // appear on hover. Its reads wait until the channel's rows are on screen.
   const notificationGutter = createChannelNotificationGutter({
@@ -564,7 +578,7 @@ export function Channel(props: ChannelProps) {
     channelId: props.channelId,
   });
 
-  const channelName = useChannelName(props.channelId);
+  const channelName = useConversationName(props.channelId);
   const channelType = useChannelType(props.channelId);
   const { popoverSplit } = useSplitLayout();
 
@@ -1050,7 +1064,7 @@ export function Channel(props: ChannelProps) {
                                   ? targetMessageController.activeTargetMessageId()
                                   : undefined
                               }
-                              insets={threadListScrollInsets()}
+                              insets={threadListInsets()}
                               followOnAppend={!messagesQuery.hasPreviousPage}
                               onScrollNearTop={threadPaginator.shiftPaginate}
                               onScrollNearBottom={

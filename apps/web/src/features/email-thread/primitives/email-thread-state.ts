@@ -60,6 +60,20 @@ export type EmailThreadState = {
   messages: {
     unfiltered: Accessor<EmailMessage[]>;
     list: Accessor<EmailMessage[]>;
+    /** The identity a message's card keeps. A reply sent from here can be
+     *  replaced by the server's copy under another id: it keeps the first of
+     *  its ids the thread showed. */
+    cardKey: (message: OpenTargetMessage) => string | undefined;
+    /** The shown message an id stands for: itself while it shows, else the
+     *  copy of its send shown in its place, such as the server's copy of a
+     *  reply sent from here. */
+    shownAs: (id: string | null | undefined) => string | undefined;
+    /** Whether a reply, request or focus attached to one id belongs on the
+     *  shown message `shown`: `shownAs(attached) === shown`. */
+    sameMessage: (
+      attached: string | null | undefined,
+      shown: string | null | undefined
+    ) => boolean;
     /** How many messages of `list`, oldest first, the thread opened with;
      *  later ones arrived while it was open. */
     openedLength: Accessor<number>;
@@ -253,8 +267,79 @@ export function createEmailThreadState(
     ids: readonly string[] | undefined,
     message: OpenTargetMessage
   ) => !!message.db_id && !!ids?.includes(message.db_id);
+  // Every id one message has had across this device's sends: a send undone
+  // and sent again shares an id with the first.
+  const sendGroups = createMemo(() => {
+    const groups = new Map<string, readonly string[]>();
+    for (const send of threadContext.source.sends?.() ?? []) {
+      const ids = new Set(send);
+      for (const id of send)
+        for (const other of groups.get(id) ?? []) ids.add(other);
+      const group = [...ids];
+      for (const id of group) groups.set(id, group);
+    }
+    return groups;
+  });
+  const sendIds = (id: string): readonly string[] =>
+    sendGroups().get(id) ?? [id];
+  const sendKey = (id: string) => {
+    const ids = sendIds(id);
+    if (ids.length === 1) return id;
+    const seen = firstShown()?.seen ?? [];
+    const shown = ids.filter((other) => seen.includes(other));
+    shown.sort((a, b) => seen.indexOf(a) - seen.indexOf(b));
+    return shown[0] ?? id;
+  };
+  const cardKeys = createMemo(() => {
+    const keys = new Map<string, string>();
+    const ids = (selected()?.filtered ?? []).flatMap((message) =>
+      message.db_id ? [message.db_id] : []
+    );
+    // Should both copies of one send show, the copy under the shared key
+    // keeps it and the other keeps a card of its own.
+    for (const id of ids) if (sendKey(id) === id) keys.set(id, id);
+    const taken = new Set(keys.values());
+    for (const id of ids) {
+      if (keys.has(id)) continue;
+      const key = sendKey(id);
+      const kept = taken.has(key) ? `${key}:${id}` : key;
+      taken.add(kept);
+      keys.set(id, kept);
+    }
+    return keys;
+  });
+  const sameSend = (a: string, b: string) =>
+    (threadContext.source.sends?.() ?? []).some(
+      (send) => send.includes(a) && send.includes(b)
+    );
+  // A reply undone and sent again is a new send, and a copy shown beside
+  // another keeps a card of its own: neither stands in for the other.
+  const shownAs = (id: string | null | undefined) => {
+    if (!id) return undefined;
+    const shown = selected()?.filtered ?? [];
+    if (shown.some((message) => message.db_id === id)) return id;
+    const key = sendKey(id);
+    return shown.find(
+      (message) =>
+        !!message.db_id &&
+        cardKeys().get(message.db_id) === key &&
+        sameSend(id, message.db_id)
+    )?.db_id;
+  };
+  const sameMessage = (
+    attached: string | null | undefined,
+    shown: string | null | undefined
+  ) =>
+    !!attached &&
+    !!shown &&
+    (attached === shown || shownAs(attached) === shown);
   const [isScrollingToMessage, setIsScrollingToMessage] = createSignal(false);
   const [focusedMessageId, setFocusedMessageId] = createSignal<string>();
+  // A focused sent reply stays focused when the server's copy takes its place.
+  const focusedId = createMemo(() => {
+    const id = focusedMessageId();
+    return shownAs(id) ?? id;
+  });
   const [hiddenChipFocused, setHiddenChipFocused] = createSignal(false);
   const [hoveredStop, setHoveredStop] = createSignal<HoveredThreadStop>();
   const [replyingToMessageId, setReplyingToMessageId] = createSignal<string>();
@@ -269,7 +354,7 @@ export function createEmailThreadState(
     return (
       !!replies &&
       replies.threadId === selected()?.db_id &&
-      replies.messageIds.includes(messageId)
+      replies.messageIds.some((id) => sameMessage(id, messageId))
     );
   };
   const bottomReplyOpen = () => {
@@ -287,7 +372,7 @@ export function createEmailThreadState(
     setBottomReplies((replies) => {
       const kept =
         replies?.threadId === threadId
-          ? replies.messageIds.filter((id) => id !== messageId)
+          ? replies.messageIds.filter((id) => !sameMessage(id, messageId))
           : [];
       return { threadId, messageIds: open ? [...kept, messageId] : kept };
     });
@@ -332,7 +417,28 @@ export function createEmailThreadState(
       : navigationTarget().messageId;
   const hasHandledTarget = () => handledTarget() === navigationTarget();
 
-  const drafts = createThreadDrafts(selected);
+  const threadDrafts = createThreadDrafts(selected);
+  // A reply to a sent message answers the server's id, even while the thread
+  // still shows that message under the id it was sent under. It belongs to
+  // the card that copy stands in for, as an open reply does.
+  const drafts = {
+    ...threadDrafts,
+    getDraftForMessage: (messageId: string) =>
+      threadDrafts.getDraftForMessage(messageId) ??
+      sendIds(messageId)
+        .filter((id) => id !== messageId && sameMessage(id, messageId))
+        .map((id) => threadDrafts.getDraftForMessage(id))
+        .find((draft) => !!draft),
+    deleteDraftForMessage: (messageId: string) => {
+      for (const id of sendIds(messageId))
+        if (
+          id === messageId ||
+          sameMessage(id, messageId) ||
+          sameMessage(messageId, id)
+        )
+          threadDrafts.deleteDraftForMessage(id);
+    },
+  };
 
   const recipients = createThreadRecipients(
     threadContext.recipients,
@@ -435,7 +541,7 @@ export function createEmailThreadState(
     },
     drafts,
     messages: {
-      focusedId: focusedMessageId,
+      focusedId,
       setFocused,
       hiddenChipFocused,
       setHiddenChipFocused,
@@ -444,6 +550,12 @@ export function createEmailThreadState(
       targetMessageId,
       clearTargetMessage: () => setClearedTarget(navigationTarget()),
       list: createMemo(() => selected()?.filtered ?? []),
+      cardKey: (message) =>
+        message.db_id
+          ? (cardKeys().get(message.db_id) ?? sendKey(message.db_id))
+          : undefined,
+      shownAs,
+      sameMessage,
       openedLength: createMemo(() =>
         openedThreadLength(selected()?.filtered ?? [], firstShown()?.opened)
       ),

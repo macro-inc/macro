@@ -21,6 +21,7 @@ import type {
   Change,
   Committer,
 } from '../../capabilities/heartbeat/committer.ts';
+import { ensureInternal } from '../../capabilities/heartbeat/schedules.ts';
 import {
   answeredWhileRunning,
   claim,
@@ -85,7 +86,7 @@ export const quietAgain = Temporal.Duration.from({ minutes: 30 });
 
 /** What the runner uses of the context. */
 export type Runner = Pick<LaterContext, 'jobs' | 'post' | 'clock'> & {
-  readonly schedules: Pick<Schedules, 'set' | 'remove' | 'list'>;
+  readonly schedules: Pick<Schedules, 'set' | 'remove' | 'list' | 'pause'>;
   readonly trace: Trace;
   readonly log: Pick<Log, 'event'>;
   readonly commits: Pick<Committer, 'soon'>;
@@ -179,6 +180,7 @@ const scheduleQuietCheck = async (
 ): Promise<void> => {
   const set = await schedules.set(quietName(jobId), {
     at: isoText(clock.now().add(after)),
+    internal: true,
     why: `whether job ${jobId} has gone quiet`,
   });
   if (set.kind === 'invalid') throw new Error(set.error);
@@ -786,15 +788,12 @@ export const startUp = async (
 
 /** Makes sure the standing scan exists, leaving it alone if it does. */
 export const ensureScan = async (
-  schedules: Pick<Schedules, 'set' | 'list'>
+  schedules: Pick<Schedules, 'set' | 'list' | 'pause'>
 ): Promise<void> => {
-  if ((await schedules.list()).some(({ name }) => name === scanSchedule))
-    return;
-  const set = await schedules.set(scanSchedule, {
+  await ensureInternal(schedules, scanSchedule, {
     every: scanEvery,
     why: 'Runs the next job if a change to the job files went unseen.',
   });
-  if (set.kind === 'invalid') throw new Error(set.error);
 };
 
 export const laterHandlers = (

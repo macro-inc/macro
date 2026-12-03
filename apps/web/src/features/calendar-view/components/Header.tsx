@@ -18,6 +18,7 @@ import { useCalendarHotkeys } from '@app/features/calendar/hooks/use-calendar-ho
 import { useCalendarSearchUiFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { createLocalToday } from '@app/features/calendar/primitives/create-local-today';
 import {
+  type CalendarMonthLabelFormat,
   calendarMonthLabel,
   calendarPeriodLabel,
 } from '@app/features/calendar/utils/calendar-label';
@@ -64,6 +65,7 @@ import {
 } from './CalendarCreateItems';
 import { CalendarCreateMenu } from './CalendarCreateMenu';
 import { CalendarSearch } from './CalendarSearch';
+import { MonthTitleWidth, monthTitlesOfYear } from './month-title-width';
 
 const HEADER_COLLAPSE_ORDER = [
   'search',
@@ -195,11 +197,18 @@ export function Header(props: {
     ).toLowerCase();
   });
   const isNarrow = () => shell?.aside.isCollapsed() ?? true;
-  const title = () => {
-    if (collapsed('year')) return calendarMonthLabel(currentDate(), 'month');
-    if (collapsed('title')) return calendarMonthLabel(currentDate(), 'short');
-    return calendarMonthLabel(currentDate());
+  const titleFormat = (): CalendarMonthLabelFormat => {
+    if (collapsed('year')) return 'month';
+    if (collapsed('title')) return 'short';
+    return 'full';
   };
+  const title = () => calendarMonthLabel(currentDate(), titleFormat());
+  const titleYear = createMemo(() => currentDate().getFullYear());
+  const titleWidthLabels = createMemo(() =>
+    monthTitlesOfYear(titleYear(), (date) =>
+      calendarMonthLabel(date, titleFormat())
+    )
+  );
   const usesTouchHeader = () => isTouchDevice();
   function TouchHeader(props: ParentProps) {
     return (
@@ -358,7 +367,7 @@ export function Header(props: {
           )}
         >
           <div
-            class="relative flex min-w-0 flex-1 flex-wrap items-center gap-2 @max-[420px]/split-header:gap-1"
+            class="relative flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 @max-[420px]/split-header:gap-1"
             data-calendar-period-controls=""
             ref={(element) => {
               setPeriodControls(element);
@@ -383,29 +392,32 @@ export function Header(props: {
               {todayButton(collapsed('today') ? 'date' : 'label')}
             </div>
             <h1
-              class="min-w-0 max-w-full shrink-0 truncate"
+              class="grid min-w-0 max-w-full shrink-0 grid-cols-[minmax(0,max-content)] overflow-hidden"
               classList={{
                 invisible: searchCoversControls(),
                 'pointer-events-none': searchCoversControls(),
               }}
             >
-              <MonthYearPickerPopover
-                value={currentDate()}
-                open={monthPicker.open}
-                focusGoToDate={monthPicker.focusGoToDate}
-                onOpenChange={(open) =>
-                  setMonthPicker({ open, focusGoToDate: false })
-                }
-                onChange={chooseMonth}
-                onGoToDate={selectDate}
-                showGoToDateHotkey
-                triggerSize="md"
-              >
-                <span class="min-w-0 truncate text-xl font-semibold text-ink">
-                  {title()}
-                </span>
-                <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
-              </MonthYearPickerPopover>
+              <MonthTitleWidth labels={titleWidthLabels()} />
+              <span class="col-start-1 row-start-1 flex min-w-0">
+                <MonthYearPickerPopover
+                  value={currentDate()}
+                  open={monthPicker.open}
+                  focusGoToDate={monthPicker.focusGoToDate}
+                  onOpenChange={(open) =>
+                    setMonthPicker({ open, focusGoToDate: false })
+                  }
+                  onChange={chooseMonth}
+                  onGoToDate={selectDate}
+                  showGoToDateHotkey
+                  triggerSize="md"
+                >
+                  <span class="min-w-0 truncate text-xl font-semibold text-ink tabular-nums">
+                    {title()}
+                  </span>
+                  <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
+                </MonthYearPickerPopover>
+              </span>
             </h1>
             <div class="min-w-0 flex-1" />
             <div
