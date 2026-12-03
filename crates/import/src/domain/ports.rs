@@ -1257,6 +1257,9 @@ pub struct ReviewedApproval {
     pub discard: Vec<Uuid>,
     /// Rows to write.
     pub claim: Vec<Uuid>,
+    /// Rows refused before anything writes them: they stay staged with their
+    /// reason and are never claimed.
+    pub refused: Vec<(Uuid, String)>,
 }
 
 /// Ledger operations a workspace import needs beyond single-row staging.

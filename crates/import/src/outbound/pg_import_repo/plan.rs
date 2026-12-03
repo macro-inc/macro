@@ -395,7 +395,8 @@ impl NotionPlanRepo for PgImportRepo {
             shared = approval.shared.len(),
             personal = approval.personal.len(),
             discard = approval.discard.len(),
-            claim = approval.claim.len()
+            claim = approval.claim.len(),
+            refused = approval.refused.len()
         ),
         err
     )]
@@ -461,6 +462,26 @@ impl NotionPlanRepo for PgImportRepo {
             source.as_ref(),
             review_id,
             &approval.discard,
+        )
+        .execute(&mut *transaction)
+        .await?;
+        // Refused in the approval itself, before any row goes importing, so
+        // no process (an older build's adopter included) ever writes them.
+        let (refused, reasons): (Vec<Uuid>, Vec<String>) =
+            approval.refused.iter().cloned().unzip();
+        sqlx::query!(
+            r#"
+            UPDATE import_entity AS entity
+            SET last_error = refused.reason, updated_at = NOW()
+            FROM unnest($4::uuid[], $5::text[]) AS refused(id, reason)
+            WHERE entity.user_id = $1 AND entity.source = $2 AND entity.review_id = $3
+              AND entity.status = 'staged' AND entity.id = refused.id
+            "#,
+            user.as_ref(),
+            source.as_ref(),
+            review_id,
+            &refused,
+            &reasons,
         )
         .execute(&mut *transaction)
         .await?;

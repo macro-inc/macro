@@ -189,6 +189,13 @@ pub(in crate::domain::service) struct CrmMeta {
     pub team: Option<Uuid>,
 }
 
+/// Whether a CRM plan row names the team it was staged for. A row an older
+/// build staged names none and is refused, at approval and again by the
+/// writer for a write already approved.
+pub(super) fn names_team(row: &ImportEntity) -> bool {
+    serde_json::from_value::<CrmMeta>(row.metadata.clone()).is_ok_and(|meta| meta.team.is_some())
+}
+
 /// What a write links objects to, kept across its phases.
 struct Known {
     /// Earlier phases' records and earlier imports', by plan key.
@@ -337,13 +344,21 @@ where
             })
             .collect();
         // A row a build from before team-bound plans staged names no team
-        // to write it into: it is refused before anything is claimed.
-        let mut failed = 0;
+        // to write it into: the approval refused it, and the write counts it
+        // among its failures. One still importing (approved by that build)
+        // is refused here, before anything is claimed.
+        let planned_before = ImportError::CrmPlannedBeforeUpgrade.to_string();
+        let mut failed = rows
+            .iter()
+            .filter(|row| {
+                row.user_id == user.as_ref()
+                    && row.review_id == Some(review)
+                    && row.status == ImportStatus::Staged
+                    && row.last_error.as_deref() == Some(planned_before.as_str())
+            })
+            .count();
         let (todo, untargeted): (Vec<&ImportEntity>, Vec<&ImportEntity>) =
-            todo.into_iter().partition(|row| {
-                serde_json::from_value::<CrmMeta>(row.metadata.clone())
-                    .is_ok_and(|meta| meta.team.is_some())
-            });
+            todo.into_iter().partition(|row| names_team(row));
         match self
             .refuse_crm_rows(
                 user,

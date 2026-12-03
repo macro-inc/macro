@@ -699,9 +699,13 @@ differs when the write starts has every object refused with
 requests, natural-key lookups (`company_by_domain`, `contact_by_email`,
 which CRM answers only while that team is still the user's, else
 `CrmMatch::TeamChanged`) and `resolve` all name that team. A row an older
-build staged names no team and is refused before anything is claimed
-(`ImportError::CrmPlannedBeforeUpgrade`, through `fail_held` like the team
-change), while the rows that name their team are written.
+build staged names no team and is refused
+(`ImportError::CrmPlannedBeforeUpgrade`): the approval leaves it staged with
+that reason in the transaction that moves the others to `importing`, so no
+process, an older build's adopter included, ever writes it, and the write
+counts it among its failures. One an older build already approved is
+refused by the writer before anything is claimed, through `fail_held` like
+the team change. The rows that name their team are written.
 A run an older build may have held is guarded on adoption and on retry.
 Two kinds of older writer exist: builds from before CRM create receipts
 (#12740) pass no request, so a keyless record they made before journaling
