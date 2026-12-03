@@ -48,6 +48,20 @@ it('leaves requests this client predates to the generic row', () => {
   ).toBeUndefined();
 });
 
+it('reads a request with no host, which the server leaves out', () => {
+  expect(
+    decodeAgentRequestPayload({
+      request_id: 'request-2',
+      agent_user_id: 'macro|agent@example.com',
+      kind: 'credential',
+      need: 'card',
+      purpose: 'Buy the domain.',
+      expires_at: '2026-12-04T12:00:00Z',
+      addressed_to: ['macro|owner@example.com'],
+    })?.host
+  ).toBeNull();
+});
+
 it('reads a live state with nothing answered yet', () => {
   expect(
     decodeCredentialRequestState({

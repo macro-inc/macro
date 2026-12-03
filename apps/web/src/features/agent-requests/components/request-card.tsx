@@ -1,11 +1,12 @@
 import { formatLocale, t } from '@app/lib/i18n';
-import { Item, Card as UiCard } from '@ui';
+import { Item } from '@ui';
 import { type JSX, Match, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import {
   Card,
   CardBody,
   CardFooter,
+  CardHeader,
 } from '../../agent-cards/components/kit/card';
 import { KIND_ICONS } from '../../passwords/components/kind-icon';
 import {
@@ -68,25 +69,22 @@ export function RequestCard(props: {
       busy={props.state.t === 'loading'}
       data-agent-card="agent-request"
     >
-      <UiCard.Header class="pb-2">
-        <Item class="gap-3 border-0 p-0">
+      <CardHeader
+        media={
           <Item.Media class="size-8 shrink-0 overflow-hidden rounded-full">
             {props.face}
           </Item.Media>
-          <Item.Content class="gap-0">
-            <UiCard.Title class="truncate">{props.agentName}</UiCard.Title>
-            <UiCard.Description class="truncate">
-              {needLabel(props.request)}
-            </UiCard.Description>
-          </Item.Content>
-          <Item.Actions aria-hidden="true">
-            <Dynamic
-              component={KIND_ICONS[needKind(props.request.need)]}
-              class="size-4 text-ink-muted"
-            />
-          </Item.Actions>
-        </Item>
-      </UiCard.Header>
+        }
+        title={props.agentName}
+        kind={needLabel(props.request)}
+        trailing={
+          <Dynamic
+            component={KIND_ICONS[needKind(props.request.need)]}
+            aria-hidden="true"
+            class="size-4 text-ink-muted"
+          />
+        }
+      />
       <CardBody class="pb-2">
         <blockquote
           aria-label={t('agentRequests.purposeLabel')}
