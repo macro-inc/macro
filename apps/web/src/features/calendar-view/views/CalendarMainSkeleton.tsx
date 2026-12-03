@@ -41,14 +41,11 @@ export function CalendarHeaderSkeleton(props: {
 }) {
   const searchEnabled = useCalendarSearchUiFlag();
   const [controls, setControls] = createSignal<HTMLDivElement>();
-  const collapsed = createLabelCollapse(controls, () => [
-    'search',
-    'views',
-    'new',
-    'title',
-    'year',
-    'today',
-  ]);
+  const collapsed = createLabelCollapse(
+    controls,
+    () => ['search', 'views', 'new', 'title', 'year', 'today'],
+    { watchContent: true }
+  );
   const titleFormat = (): CalendarMonthLabelFormat => {
     if (collapsed('year')) return 'month';
     if (collapsed('title')) return 'short';
