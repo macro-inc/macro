@@ -353,6 +353,8 @@ function Surface(props: {
   touchHandles?: boolean;
   /** One finger pans instead of going to the tool. */
   fingerPans?: () => boolean;
+  /** Open an artifact to change its contents; absent where that is not offered. */
+  onEditArtifact?: (id: string) => void;
 }) {
   const view = useCanvasView();
   const { state, editor } = view;
@@ -433,6 +435,11 @@ function Surface(props: {
               onEnter={() => state.embeds.enter(itemProps.item.id)}
               onExit={view.exitEmbed}
               onPresent={() => view.setPresenting(itemProps.item.id)}
+              onEdit={
+                props.onEditArtifact
+                  ? () => props.onEditArtifact?.(itemProps.item.id)
+                  : undefined
+              }
             />
           ),
           document: (itemProps) => (

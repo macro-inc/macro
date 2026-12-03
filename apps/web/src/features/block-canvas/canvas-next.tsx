@@ -2,10 +2,12 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { resolvePastedMacroAppUrl } from '@core/component/LexicalMarkdown/plugins/text-paste/textPastePlugin';
+import { toast } from '@core/component/Toast/Toast';
 import {
   fileTypeToBlockName,
   resolveBlockAlias,
 } from '@core/constant/allBlocks';
+import { SERVER_HOSTS, staticFileIdEndpoint } from '@core/constant/servers';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -22,22 +24,32 @@ import {
 import { fetchDocumentMetadata } from '@queries/storage/document-metadata';
 import type { LoroDoc } from 'loro-crdt';
 import { createSignal, onCleanup, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import { CanvasBlockEmbed } from './block-embed-adapter';
 import { createCanvasClipboard } from './clipboard';
+import type { CanvasMode } from './components/canvas-mode-tabs';
 import {
+  type ArtifactImageStore,
   ArtifactLibraryContext,
   NO_ARTIFACT_LIBRARY,
+  useArtifactLibrary,
 } from './context/artifact-library';
 import { readSharedCanvas } from './core/collaboration';
 import type { CanvasFile } from './core/document-format';
+import { isSlideSource } from './core/slide-document';
 import { registerCanvasNextHotkeys } from './hotkeys';
+import { createArtifactComponents } from './primitives/create-artifact-components';
+import {
+  type ArtifactImportFailure,
+  createArtifactImport,
+} from './primitives/create-artifact-import';
 import { createAssetState } from './primitives/create-asset-state';
 import { createCanvasPresence } from './primitives/create-canvas-presence';
 import { createCanvasState } from './primitives/create-canvas-state';
 import { createCanvasInsertState } from './primitives/create-insert-state';
 import { observeObjectSnapping } from './primitives/observe-object-snapping';
 import { importTextClipboard } from './primitives/text-lexical';
-import { canvasAssetSource } from './queries/assets';
+import { canvasAssetSource, uploadCanvasImage } from './queries/assets';
 import type { CanvasSession } from './queries/canvas-session';
 import { CanvasReadOnlyView } from './views/canvas-read-only-view';
 import { CanvasView } from './views/canvas-view';
@@ -45,7 +57,37 @@ import { MobileCanvasEmbeddedView } from './views/mobile/canvas-embedded-view';
 import { MobileCanvasReadOnlyView } from './views/mobile/canvas-read-only-view';
 import { MobileCanvasView } from './views/mobile/canvas-view';
 import type { CanvasViewProps } from './views/shared/canvas-view-parts';
+import { SlidesView } from './views/slides-view';
 import { createCanvasTextMeasurer } from './views/text-content';
+
+/** Uploaded images an artifact shows, kept by the static file service. */
+const ARTIFACT_IMAGES: ArtifactImageStore = {
+  url: staticFileIdEndpoint,
+  sources: [`${SERVER_HOSTS['static-file']}/file/`],
+  upload: uploadCanvasImage,
+};
+
+/** What a failed import tells the person. */
+const importFailureMessage = (failure: ArtifactImportFailure) =>
+  match(failure)
+    .with(
+      { kind: 'no-index' },
+      () =>
+        'Pick the project folder, or its zip, with deck.json or canvas.json in it'
+    )
+    .with({ kind: 'invalid-index' }, ({ path }) => `${path} could not be read`)
+    .with({ kind: 'empty' }, () => 'That project has no slides or artboards')
+    .with({ kind: 'read-only' }, () => 'This canvas cannot be changed')
+    .with({ kind: 'unreadable' }, () => 'That file could not be opened')
+    .exhaustive();
+
+/** A canvas holding slides opens as a deck; any other as the board. */
+const initialMode = (editor: GraphicsEditor): CanvasMode =>
+  Object.values(editor.document.items).some(
+    (item) => item.type === 'artifact' && isSlideSource(item.geometry.html)
+  )
+    ? 'slides'
+    : 'canvas';
 
 export function CanvasNextEditor(props: {
   documentId: string;
@@ -57,6 +99,8 @@ export function CanvasNextEditor(props: {
   isEmbedded?: boolean;
   fitOnLoad?: boolean;
   onReady?: (editor: GraphicsEditor, finishText: () => void) => void;
+  /** Where artifacts' pictures go; the static file service unless a test says. */
+  images?: ArtifactImageStore;
 }) {
   const measurement = createCanvasTextMeasurer();
   onCleanup(measurement.dispose);
@@ -100,6 +144,7 @@ export function CanvasNextEditor(props: {
         setArtifactLibrary(backend.artifactLibrary.read())
       )
     );
+  const component = createArtifactComponents(editor);
   return (
     <ArtifactLibraryContext.Provider
       value={{
@@ -110,6 +155,8 @@ export function CanvasNextEditor(props: {
             ? backend.artifactLibrary.edit
             : undefined;
         },
+        component,
+        images: props.images ?? ARTIFACT_IMAGES,
       }}
     >
       <StaticMarkdownContext>
@@ -207,6 +254,29 @@ function EditableCanvasNext(props: {
     },
     { canvasId: props.documentId, center }
   );
+  const artifacts = useArtifactLibrary();
+  const [mode, setMode] = createSignal(initialMode(editor));
+  const importer = createArtifactImport(state, {
+    uploadImage: (file) =>
+      artifacts.images?.upload(file) ?? Promise.resolve(undefined),
+    editLibrary: () => artifacts.edit,
+  });
+  /** Bring in a Claude project: a deck opens as slides, a design on the board. */
+  const importProject = async (files: File[]) => {
+    const result = await importer.importFiles(files);
+    if (result.isErr()) {
+      toast.alert(importFailureMessage(result.error));
+      return false;
+    }
+    const { kind, artifacts: imported } = result.value;
+    toast.success(
+      kind === 'deck'
+        ? `Imported ${imported.length} slides`
+        : `Imported ${imported.length} artboards`
+    );
+    setMode(kind === 'deck' ? 'slides' : 'canvas');
+    return true;
+  };
   const [attachScope, scopeId] = useHotkeyDOMScope('canvas-next');
   registerCanvasNextHotkeys(
     scopeId,
@@ -266,7 +336,33 @@ function EditableCanvasNext(props: {
     attachScope,
   };
   return (
-    <Show when={isTouchDevice()} fallback={<CanvasView {...view} />}>
+    <Show
+      when={isTouchDevice()}
+      fallback={
+        <Show
+          when={mode() === 'slides'}
+          fallback={
+            <CanvasView
+              {...view}
+              onMode={setMode}
+              importing={importer.busy()}
+              onImport={importProject}
+            />
+          }
+        >
+          <SlidesView
+            editor={editor}
+            editable={props.canEdit()}
+            onMode={setMode}
+            importing={importer.busy()}
+            onImport={(files) =>
+              fireAndForget(importProject(files), 'canvas-artifact-import')
+            }
+            onRefused={(message) => toast.alert(message)}
+          />
+        </Show>
+      }
+    >
       <MobileCanvasView {...view} />
     </Show>
   );

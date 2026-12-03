@@ -1,13 +1,21 @@
 import { useSidePanel } from '@components/app/side-panel';
+import { toast } from '@core/component/Toast/Toast';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import { Layer } from '@ui';
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
+import {
+  type CanvasMode,
+  CanvasModeTabs,
+} from '../components/canvas-mode-tabs';
+import { ArtifactEditor } from './artifact-editor';
 import { CanvasContextMenu } from './canvas-context-menu';
 import {
   CanvasDrawingToolbar,
   CanvasHistoryControls,
   CanvasViewControls,
 } from './canvas-toolbars';
+import { ClaudeImportButton } from './claude-import-button';
 import { CanvasInsertMenu } from './insert-menu';
 import { CanvasInspectorSections } from './shared/canvas-inspector-parts';
 import {
@@ -66,20 +74,22 @@ function CanvasInspectorPanel() {
 }
 
 /** The scene under a right-click menu of clipboard, grouping and layer actions. */
-function CanvasSurfaceWithContextMenu() {
+function CanvasSurfaceWithContextMenu(props: {
+  onEditArtifact: (id: string) => void;
+}) {
   const view = useCanvasView();
-  const { props, state } = view;
+  const { state } = view;
   return (
     <ContextMenu>
       <ContextMenu.Trigger
         class="absolute inset-0"
         disabled={!!state.embeds.active() || !!state.text.draft()}
       >
-        <CanvasViewParts.Surface />
+        <CanvasViewParts.Surface onEditArtifact={props.onEditArtifact} />
       </ContextMenu.Trigger>
       <CanvasContextMenu
         state={state}
-        clipboard={props.clipboard}
+        clipboard={view.props.clipboard}
         imageActions={view.imageActions()}
         onClose={view.focus}
       />
@@ -120,16 +130,80 @@ function CanvasToolbar() {
   );
 }
 
+/** The top left: the switch to the deck, and bringing in Claude projects. */
+function CanvasModeBar(props: {
+  onMode: (mode: CanvasMode) => void;
+  importing: boolean;
+  onImport: (files: File[]) => Promise<boolean>;
+}) {
+  const view = useCanvasView();
+  return (
+    <Layer depth={2}>
+      <div class="absolute left-4 top-4 z-30 flex items-center gap-1 rounded-xl border border-edge-muted bg-surface p-1 shadow-lg">
+        <CanvasModeTabs mode="canvas" onMode={props.onMode} />
+        <ClaudeImportButton
+          busy={props.importing}
+          onFiles={(files) =>
+            fireAndForget(
+              (async () => {
+                if (await props.onImport(files)) view.fitSelection();
+              })(),
+              'canvas-artifact-import'
+            )
+          }
+        />
+      </div>
+    </Layer>
+  );
+}
+
+/** An artifact opened over the canvas to change its contents. */
+function CanvasArtifactEditor(props: { id: string; onClose: () => void }) {
+  const view = useCanvasView();
+  return (
+    <ArtifactEditor
+      editor={view.editor}
+      id={props.id}
+      onRefused={(message) => toast.alert(message)}
+      onClose={() => {
+        props.onClose();
+        view.focus();
+      }}
+    />
+  );
+}
+
 /** The editable canvas on desktop. */
-export function CanvasView(props: CanvasViewProps) {
+export function CanvasView(
+  props: CanvasViewProps & {
+    onMode: (mode: CanvasMode) => void;
+    importing: boolean;
+    /** Bring in Claude project files; true once they are on the canvas, selected. */
+    onImport: (files: File[]) => Promise<boolean>;
+  }
+) {
+  const [editingArtifact, setEditingArtifact] = createSignal<string>();
   return (
     <CanvasViewParts.Root {...props}>
       <CanvasViewParts.Presentation />
       <CanvasInsert />
       <CanvasInspectorPanel />
-      <CanvasSurfaceWithContextMenu />
+      <CanvasSurfaceWithContextMenu onEditArtifact={setEditingArtifact} />
       <CanvasViewParts.EmptyState />
       <CanvasToolbar />
+      <CanvasModeBar
+        onMode={props.onMode}
+        importing={props.importing}
+        onImport={props.onImport}
+      />
+      <Show when={editingArtifact()} keyed>
+        {(id) => (
+          <CanvasArtifactEditor
+            id={id}
+            onClose={() => setEditingArtifact(undefined)}
+          />
+        )}
+      </Show>
     </CanvasViewParts.Root>
   );
 }
