@@ -222,9 +222,34 @@ export function replyCardContent(reply: {
   return { content: summary ?? '', isAttachmentSummary: !!summary };
 }
 
-/** Whether a channel card shows "sent an attachment": nothing to show, and
- * the message itself holds no text, not even a quote of another message. */
-export const sentOnlyAttachments = (
+/** Whether the notification says that message `messageId` sent attachments;
+ * `undefined` when it is about another message or doesn't say. */
+export function notifiedAttachments(
+  messageId: string,
+  notification?: Notification
+): boolean | undefined {
+  const meta = notification?.notification_metadata;
+  if (
+    meta?.tag !== 'channel_message_send' &&
+    meta?.tag !== 'channel_mention' &&
+    meta?.tag !== 'channel_message_reply' &&
+    meta?.tag !== 'document_mention'
+  ) {
+    return;
+  }
+  if (meta.content.messageId !== messageId) return;
+  return meta.content.hasAttachments;
+}
+
+/**
+ * Whether a channel card shows "sent an attachment" in place of the words it
+ * has none of. The notification says so when it is about the message; without
+ * it, only a message with no text at all, not even a quote, needed one.
+ */
+export function sentOnlyAttachments(
   shown: string | undefined,
-  message: string | undefined
-): boolean => !shown?.trim() && message !== undefined && !message.trim();
+  message: { content: string; hasAttachments?: boolean } | undefined
+): boolean {
+  if (shown?.trim() || !message) return false;
+  return message.hasAttachments ?? !message.content.trim();
+}

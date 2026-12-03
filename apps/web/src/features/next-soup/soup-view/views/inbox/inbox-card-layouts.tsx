@@ -89,6 +89,7 @@ import {
   getInboxTaskProperties,
   getNotificationTag,
   itemContent,
+  notifiedAttachments,
   replyCardContent,
   sentOnlyAttachments,
 } from './utils';
@@ -742,7 +743,13 @@ export function ChannelCardLayout(
 
     const contentIsAttachmentSummary = sentOnlyAttachments(
       content,
-      latestMessage?.content
+      latestMessage && {
+        content: latestMessage.content,
+        hasAttachments: notifiedAttachments(
+          latestMessage.messageId,
+          props.item.notification
+        ),
+      }
     );
 
     return {

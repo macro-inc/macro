@@ -1,6 +1,11 @@
 import type { EntityData, Notification } from '@entity';
 import { expect, it } from 'vitest';
-import { itemContent, replyCardContent, sentOnlyAttachments } from './utils';
+import {
+  itemContent,
+  notifiedAttachments,
+  replyCardContent,
+  sentOnlyAttachments,
+} from './utils';
 
 it.each(['view', 'comment', 'edit'] as const)(
   'shows readable %s request and grant previews without a text field',
@@ -135,9 +140,50 @@ it('shows a message naming a document without the quote it opens with', () => {
   expect(itemContent(entity, notification)).toBe('Here is the plan');
 });
 
-it('says a channel message sent an attachment only when it has no text at all', () => {
-  expect(sentOnlyAttachments('', '')).toBe(true);
-  expect(sentOnlyAttachments('', QUOTE)).toBe(false);
-  expect(sentOnlyAttachments('On it', `${QUOTE}On it`)).toBe(false);
+it('reads attachments only from a notification about the same message', () => {
+  const notification = (hasAttachments?: boolean): Notification => ({
+    id: 'notification',
+    entity_id: 'channel',
+    entity_type: 'channel',
+    created_at: '2026-12-03T00:00:00Z',
+    updated_at: '2026-12-03T00:00:00Z',
+    sent: true,
+    state: 'unseen',
+    notification_event_type: 'channel_message_send',
+    notification_metadata: {
+      tag: 'channel_message_send',
+      content: {
+        channelType: 'public',
+        sender: 'sender',
+        messageId: 'message',
+        messageContent: QUOTE,
+        hasAttachments,
+      },
+    },
+  });
+  expect(notifiedAttachments('message', notification(true))).toBe(true);
+  expect(notifiedAttachments('message', notification(false))).toBe(false);
+  expect(notifiedAttachments('another', notification(true))).toBeUndefined();
+  expect(notifiedAttachments('message', notification())).toBeUndefined();
+  expect(notifiedAttachments('message')).toBeUndefined();
+});
+
+it('says a channel message sent an attachment only when it did', () => {
+  // The notification about the message says whether it had attachments.
+  expect(
+    sentOnlyAttachments('', { content: QUOTE, hasAttachments: true })
+  ).toBe(true);
+  expect(
+    sentOnlyAttachments('', { content: QUOTE, hasAttachments: false })
+  ).toBe(false);
+  // Without it, only a message with no text at all needed one.
+  expect(sentOnlyAttachments('', { content: '' })).toBe(true);
+  expect(sentOnlyAttachments('', { content: QUOTE })).toBe(false);
+  expect(
+    sentOnlyAttachments('On it', {
+      content: `${QUOTE}On it`,
+      hasAttachments: true,
+    })
+  ).toBe(false);
   expect(sentOnlyAttachments('', undefined)).toBe(false);
 });
