@@ -29,6 +29,21 @@ export type AgentApiKey = {
 export type AgentApiKeyProvider = 'anthropic' | 'openai';
 
 /**
+ * The look an agent's generated portrait was drawn from. The client draws
+ * the picture; this lets its editor reopen on the same look.
+ */
+export type AgentPortrait = {
+    /**
+     * Its background.
+     */
+    background: PortraitBackground;
+    /**
+     * Its colour.
+     */
+    colour: PortraitColour;
+};
+
+/**
  * What an agent needs to start using the SDK.
  */
 export type AgentSetupResponse = {
@@ -533,6 +548,7 @@ export type CreateTeamAgent = {
      * How the agent behaves and talks. Seeds its workspace.
      */
     personality?: string;
+    portrait?: null | AgentPortrait;
     /**
      * One key per Invite dialog, reused when the invite is retried, so a
      * retry never buys a second computer.
@@ -1769,6 +1785,16 @@ export type PlanCatalogResponse = {
  */
 export type PlanTier = 'free' | 'premium' | 'business' | 'max';
 
+/**
+ * A generated portrait's background.
+ */
+export type PortraitBackground = 'waves' | 'dunes' | 'orbit';
+
+/**
+ * A generated portrait's colour.
+ */
+export type PortraitColour = 'blue' | 'teal' | 'magenta' | 'amber' | 'rose' | 'slate';
+
 export type PostGetNamesRequestBody = {
     user_ids: Array<string>;
 };
@@ -2341,6 +2367,7 @@ export type TeamAgent = {
      * How the agent behaves and talks.
      */
     personality: string;
+    portrait?: null | AgentPortrait;
     /**
      * Where the agent is.
      */
@@ -2856,6 +2883,7 @@ export type UpdateTeamAgent = {
      * New display name, checked as at invite.
      */
     name?: string | null;
+    portrait?: null | AgentPortrait;
 };
 
 /**
