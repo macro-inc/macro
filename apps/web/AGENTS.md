@@ -794,8 +794,9 @@ hiding an hour label the current time would overlap:
 it when calendar details or `src/lib/queries/calendar` change. The same command
 runs the desktop header's case (`calendar-view/browser-test/header`, its own Vite
 server): the whole month and year on one row in 1100–1920px windows, a header
-that never moves while paging months, and a loading skeleton that collapses and wraps
-where the header does in every view. The details fixture
+that never moves while paging months, a loading skeleton that collapses and wraps
+where the header does in every view, labels that, once dropped, stay dropped
+in every narrower pane, and an open Search that hides the controls it covers. The details fixture
 aliases the `src/lib/queries/calendar` modules to `preview-adapters.tsx`, so a module export or
 callback argument the adapters lack leaves every page blank; mirror it there.
 Keep the popover's `flip` limited to `left-start`: an end fallback re-places it

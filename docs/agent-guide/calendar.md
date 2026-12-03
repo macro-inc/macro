@@ -823,9 +823,11 @@ controls. Previous/next and Today precede the month title on the left; view tabs
 and New stay on the right. The hidden sidebar's toggle leads the same row.
 The header measures its own controls in both the full calendar and Home preview,
 restoring labels whenever they fit. It collapses Search to its expanding icon,
-view tabs to a menu, and New to + before shortening the month title and dropping
-the year. Today keeps its label until the narrowest fallback, where it shows the
-date number. These decisions follow content fit, not fixed pane breakpoints.
+view tabs to a menu, and New to + before shortening the month title, then
+tightens the spacing between controls before dropping the year. Today keeps its
+label until the narrowest fallback, where it shows the date number. These
+decisions follow content fit, not fixed pane breakpoints, so a label a pane drops
+stays dropped in every narrower pane.
 The title keeps the width of the year's longest month at each length, so paging
 between months never changes which labels fit or moves the grid. When even the
 shortest labels don't fit, the view menu, New and Search wrap to a second row
@@ -1084,8 +1086,10 @@ The same command runs the desktop header's case (`browser-test/header/`, its own
 Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
 sidebar open or closed, the whole month and year sit on one row; paging through a
 year at narrow pane widths never changes the header's rows or height or moves the
-grid; and the loading skeleton shows the header's title and takes as many rows,
-except within 8px of where the header changes either.
+grid; the loading skeleton shows the header's title and takes as many rows,
+except within 8px of where the header changes either; a narrower pane never
+shows a label or longer title that a wider one dropped; and an open Search in a
+one-row pane hides the controls it covers.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,
