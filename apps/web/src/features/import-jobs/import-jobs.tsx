@@ -9,7 +9,7 @@ import {
 import { type JSX, Show } from 'solid-js';
 import type { ImportJobsContext } from './context/contracts';
 import { ImportJobsProvider } from './context/import-jobs-context';
-import type { WorkspaceSource } from './core/import-job';
+import { sourceAppSlug, type WorkspaceSource } from './core/import-job';
 import {
   onDismissedRunsChange,
   readDismissedRuns,
@@ -50,7 +50,7 @@ function useProductionContext(): ImportJobsContext {
       };
     },
     reconnect(source) {
-      return connectConnector({ key: appConnectorKey(source) });
+      return connectConnector({ key: appConnectorKey(sourceAppSlug(source)) });
     },
     openSession(sessionId) {
       globalSplitManager()?.openWithSplit(

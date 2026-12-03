@@ -84,6 +84,14 @@ export function isWorkspaceSource(
   );
 }
 
+/**
+ * The Connect app a source connects through: its own name, except Fusion,
+ * which connects through Autodesk.
+ */
+export function sourceAppSlug(source: ImportSource): string {
+  return source === 'fusion' ? 'autodesk' : source;
+}
+
 /** Identifies one state of a run, so dismissing it hides only that state. */
 export function importJobKey(run: ImportRun): string {
   return `${run.source}:${run.status}:${run.updated_at}`;

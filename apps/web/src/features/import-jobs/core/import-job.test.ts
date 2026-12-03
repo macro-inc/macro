@@ -1,6 +1,11 @@
 import type { NotionImportReport } from '@service-cognition/import';
 import { describe, expect, it } from 'vitest';
-import { importJob, isWorkspaceSource, visibleImportRuns } from './import-job';
+import {
+  importJob,
+  isWorkspaceSource,
+  sourceAppSlug,
+  visibleImportRuns,
+} from './import-job';
 
 const NOW = Date.parse('2026-11-06T12:00:00Z');
 
@@ -227,5 +232,13 @@ describe('a finished import', () => {
       kind: 'completed',
       outcome: { kind: 'some', problems: null },
     });
+  });
+});
+
+describe('sourceAppSlug', () => {
+  it('reconnects Fusion through Autodesk and every other source by name', () => {
+    expect(sourceAppSlug('fusion')).toBe('autodesk');
+    expect(sourceAppSlug('notion')).toBe('notion');
+    expect(sourceAppSlug('hubspot')).toBe('hubspot');
   });
 });
