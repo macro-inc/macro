@@ -317,4 +317,104 @@ describe('buildDriveSoupInput', () => {
       '"fileType":"pdf"'
     );
   });
+
+  it('expands agent creator presets on My files across owners only in the redesign', () => {
+    const agentSelection: DriveSelection = {
+      ...selection,
+      facets: { 'created-by': ['__my_agents__'] },
+    };
+    const agentContext = {
+      ...facetContext,
+      userId: 'macro|alice@example.com',
+      myAgentIds: ['macro|agent-a@example.com', 'macro|agent-b@example.com'],
+    };
+    const redesign = buildDriveSoupInput({
+      selection: agentSelection,
+      userId: 'macro|alice@example.com',
+      allowCrossOwnerCreatorFilter: true,
+      facetContext: agentContext,
+    }).filters;
+
+    for (const tree of [
+      redesign?.documentFilter,
+      redesign?.databaseFilter,
+      redesign?.formFilter,
+    ]) {
+      const json = JSON.stringify(tree);
+      expect(json).toContain('macro|agent-a@example.com');
+      expect(json).toContain('macro|agent-b@example.com');
+      expect(json).not.toContain('macro|alice@example.com');
+    }
+
+    // Legacy Drive keeps My files to the viewer's own items.
+    const legacy = buildDriveSoupInput({
+      selection: { ...selection, facets: { 'created-by': ['creator-1'] } },
+      userId: 'macro|alice@example.com',
+      facetContext,
+    }).filters;
+    for (const tree of [legacy?.documentFilter, legacy?.databaseFilter]) {
+      const json = JSON.stringify(tree);
+      expect(json).toContain('macro|alice@example.com');
+      expect(json).toContain('creator-1');
+    }
+  });
+
+  it('matches no databases or forms when a creator preset names nobody', () => {
+    const { filters } = buildDriveSoupInput({
+      selection: { ...selection, facets: { 'created-by': ['__my_agents__'] } },
+      userId: 'me',
+      allowCrossOwnerCreatorFilter: true,
+      facetContext: { ...facetContext, userId: 'me', myAgentIds: [] },
+    });
+
+    expect(JSON.stringify(filters?.databaseFilter)).toContain(NIL_UUID);
+    expect(JSON.stringify(filters?.formFilter)).toContain(NIL_UUID);
+  });
+
+  it('compiles Modified presets into Soup updatedAt ranges', () => {
+    const { filters } = buildDriveSoupInput({
+      selection: { ...selection, facets: { modified: ['last-7-days'] } },
+      userId: 'me',
+      facetContext: {
+        ...facetContext,
+        now: new Date('2026-06-15T00:00:00.000Z'),
+      },
+    });
+
+    expect(JSON.stringify(filters?.documentFilter)).toContain('"updatedAt":');
+  });
+
+  it('lists no databases or forms in Starred or Trash', () => {
+    for (const tab of ['starred', 'trash'] as const) {
+      const { filters } = request({
+        ...selection,
+        location: { kind: 'tab', tab },
+      });
+      expect(filters?.databaseFilter).toBeUndefined();
+      expect(filters?.formFilter).toBeUndefined();
+    }
+  });
+});
+
+describe('buildDriveSoupInput sort direction', () => {
+  it('reads names in the redesign direction and timestamps newest first', () => {
+    const byName: DriveSelection = { ...selection, sort: 'name' };
+    expect(request(byName).sortDirection).toBe('ASC');
+    expect(
+      buildDriveSoupInput({
+        selection: byName,
+        userId: 'me',
+        facetContext,
+        nameSortDirection: 'desc',
+      }).sortDirection
+    ).toBe('DESC');
+    expect(
+      buildDriveSoupInput({
+        selection,
+        userId: 'me',
+        facetContext,
+        nameSortDirection: 'asc',
+      }).sortDirection
+    ).toBe('DESC');
+  });
 });

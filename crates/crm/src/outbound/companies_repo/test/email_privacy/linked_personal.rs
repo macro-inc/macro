@@ -122,6 +122,7 @@ async fn linked_personal_parent_consent_and_domain_matrix(pool: PgPool) -> anyho
             repo.change_email_privacy(
                 team,
                 &owner,
+                &EmailPolicyActor::member(),
                 EmailPrivacyChange::AddDomain {
                     scope,
                     domain: domain.into(),
@@ -138,6 +139,7 @@ async fn linked_personal_parent_consent_and_domain_matrix(pool: PgPool) -> anyho
             repo.change_email_privacy(
                 team,
                 &owner,
+                &EmailPolicyActor::member(),
                 EmailPrivacyChange::SetConsent {
                     enabled: false,
                     link_id: Some(link),

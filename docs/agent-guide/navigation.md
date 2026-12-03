@@ -1869,7 +1869,9 @@ footer have transparent backgrounds.
 With PostHog **enable-universal-input** enabled, typing at least **34 characters**
 (word count does not matter; search operators such as `type:task` or
 `assignee:me` don't count, as in phone Search, so an operator search stays a
-search) turns the menu into the shared Universal Input composer. The current
+search, including operators the rest of the search reads as words, such as
+`from:` beside `type:doc`; a name the search doesn't know, such as `form:`,
+counts) turns the menu into the shared Universal Input composer. The current
 text and insertion point transfer to its rich input in the same header row, with
 the same type size and padding. There is no additional title. The Macro logo hides
 when the rich input wraps or contains multiple lines, then returns on one line;

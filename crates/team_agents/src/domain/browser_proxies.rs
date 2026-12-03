@@ -156,6 +156,8 @@ pub struct BrowserProxyServiceImpl<Store, Cipher, Prober, Agents, Computer, Env>
     agents: Agents,
     computers: Computer,
     environment: Env,
+    /// What this replica last said of the pool, so it logs each change once.
+    pool_state: std::sync::Mutex<Option<PoolState>>,
 }
 
 impl<Store, Cipher, Prober, Agents, Computer, Env>
@@ -177,7 +179,18 @@ impl<Store, Cipher, Prober, Agents, Computer, Env>
             agents,
             computers,
             environment,
+            pool_state: std::sync::Mutex::new(None),
         }
+    }
+
+    /// Note the pool's state after a round; `Some` when it changed since this
+    /// replica's last round, to be logged once.
+    fn pool_state_changed(&self, state: PoolState) -> Option<PoolState> {
+        let mut last = self
+            .pool_state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (last.replace(state) != Some(state)).then_some(state)
     }
 }
 
@@ -237,12 +250,6 @@ fn count(items: usize) -> u32 {
     u32::try_from(items).unwrap_or(u32::MAX)
 }
 
-/// Gauge the pool (`agent_browser_proxy.*`) and say when it runs out or
-/// low: the monitors in `infra/stacks/monitoring` read these lines.
-/// Exhausted means agents whose computers are asking browse directly for
-/// want of a proxy (the line was just served, so none is free for them);
-/// running low means most of the pool is leased, or none is free though
-/// nobody waits yet.
 /// Say an agent's browser runs directly, and why: one log line
 /// (`agent browser runs direct`, which the monitors read) and the
 /// `agent_browser_proxy.direct` counter by reason.
@@ -261,7 +268,46 @@ pub(crate) fn runs_direct(agent: &MacroUserIdStr<'_>, reason: BrowserNetworkEven
         );
 }
 
-fn report_pool(counts: PoolCounts) {
+/// What the pool's counts say. An empty or exhausted pool is expected: its
+/// agents browse directly until a proxy frees up, so it is a state to gauge
+/// and log once on change, never an error per round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr, strum::Display)]
+#[strum(serialize_all = "snake_case")]
+pub enum PoolState {
+    /// Proxies to spare.
+    Healthy,
+    /// Most of the pool is leased ([`LOW_WATER`]), or none is free though
+    /// nobody waits yet (an empty pool among them).
+    RunningLow,
+    /// Agents whose computers are asking wait with none free: they browse
+    /// directly meanwhile.
+    Exhausted,
+    /// Agents whose computers are asking wait though proxies are free:
+    /// serving the line failed, a defect rather than the pool.
+    LineNotServed,
+}
+
+impl PoolState {
+    /// The state `counts` (read after the line was served) say.
+    pub fn of(counts: PoolCounts) -> Self {
+        let mostly_leased = f64::from(counts.leased) >= LOW_WATER * f64::from(counts.usable);
+        if counts.waiting_asking > 0 && counts.free() > 0 {
+            Self::LineNotServed
+        } else if counts.waiting_asking > 0 {
+            Self::Exhausted
+        } else if mostly_leased || counts.free() == 0 {
+            Self::RunningLow
+        } else {
+            Self::Healthy
+        }
+    }
+}
+
+/// Gauge the pool (`agent_browser_proxy.*`), and log its state when it
+/// `changed` since this replica's last round: once per change, so an empty
+/// pool (agents browsing directly, by design) is not an error every round.
+/// The monitors in `infra/stacks/monitoring` read these lines.
+fn report_pool(counts: PoolCounts, changed: Option<PoolState>) {
     let meter = global::meter("team_agents");
     for (name, value) in [
         ("agent_browser_proxy.usable", counts.usable),
@@ -275,32 +321,35 @@ fn report_pool(counts: PoolCounts) {
         meter.u64_gauge(name).build().record(u64::from(value), &[]);
     }
 
-    let mostly_leased = f64::from(counts.leased) >= LOW_WATER * f64::from(counts.usable);
-    if counts.waiting_asking > 0 && counts.free() > 0 {
-        // Capacity is there: serving the line failed, not the pool.
-        tracing::error!(
+    let Some(state) = changed else { return };
+    match state {
+        PoolState::LineNotServed => tracing::error!(
             waiting_asking = counts.waiting_asking,
             free = counts.free(),
             "agent browser proxy line not served"
-        );
-    } else if counts.waiting_asking > 0 {
-        tracing::error!(
+        ),
+        PoolState::Exhausted => tracing::warn!(
             waiting = counts.waiting,
             waiting_asking = counts.waiting_asking,
             free = counts.free(),
             leased = counts.leased,
             usable = counts.usable,
             "agent browser proxy pool exhausted"
-        );
-    } else if mostly_leased || counts.free() == 0 {
-        tracing::warn!(
+        ),
+        PoolState::RunningLow => tracing::warn!(
             waiting = counts.waiting,
             waiting_asking = counts.waiting_asking,
             free = counts.free(),
             leased = counts.leased,
             usable = counts.usable,
             "agent browser proxy pool running low"
-        );
+        ),
+        PoolState::Healthy => tracing::info!(
+            free = counts.free(),
+            leased = counts.leased,
+            usable = counts.usable,
+            "agent browser proxy pool has proxies to spare"
+        ),
     }
 }
 
@@ -963,7 +1012,18 @@ where
     #[tracing::instrument(
         name = "team_agents.browser_proxies.round",
         skip_all,
-        fields(lapsed, expired, checked, marked_bad, assigned, waiting, errors)
+        fields(
+            lapsed,
+            expired,
+            checked,
+            marked_bad,
+            assigned,
+            waiting,
+            waiting_asking,
+            free,
+            pool_state,
+            errors
+        )
     )]
     async fn round(&self) -> RoundReport {
         let mut report = RoundReport::default();
@@ -989,7 +1049,9 @@ where
         match self.store.counts().await {
             Ok(counts) => {
                 report.counts = counts;
-                report_pool(counts);
+                let state = PoolState::of(counts);
+                tracing::Span::current().record("pool_state", <&'static str>::from(state));
+                report_pool(counts, self.pool_state_changed(state));
             }
             Err(error) => round_failed(
                 &mut report,
@@ -1009,6 +1071,8 @@ where
         span.record("marked_bad", report.marked_bad);
         span.record("assigned", report.assigned);
         span.record("waiting", report.counts.waiting);
+        span.record("waiting_asking", report.counts.waiting_asking);
+        span.record("free", report.counts.free());
         span.record("errors", report.errors);
         report
     }

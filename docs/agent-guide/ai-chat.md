@@ -413,8 +413,9 @@ reserve space from the returned dimensions, including on image-load failure.
 Historical results without dimensions retain their previous rendering.
 To verify, delay the image download and compare row bounds before and after load
 at desktop and narrow widths; repeat after reopening the conversation.
-Earlier generations saved as DSS documents still render their original document
-card when viewing historical conversations.
+Earlier generations saved as DSS documents still render their document card
+when viewing historical conversations; its preview is a fixed 448×256 frame
+(narrower in a narrow pane) with the image fitted inside, never enlarged.
 Refused prompts, provider failures, and hosts without a Google Generative AI key
 display a failed tool call; the error tells the agent whether to rephrase, retry,
 or stop.
