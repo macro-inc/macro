@@ -1259,7 +1259,8 @@ export function trashEmails(targets: TrashEmailTarget[]): TrashEmailsHandle {
       if (failed) return;
 
       // The threads show again at once: the restore predicts them back as
-      // they were before the trash. It only has to queue behind the trash,
+      // they were before the trash (one the cache could not read first shows
+      // once the restore is answered). It only has to queue behind the trash,
       // not wait for the trash's answer; without the cache's queue it waits
       // for the answer, which can say the trash failed.
       rollback();

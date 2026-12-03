@@ -1,4 +1,4 @@
-import { parseAgentsRoute } from '@app/features/agents-view/core/route';
+import { isAgentsWorkspaceRoute } from '@app/features/agents-view/core/route';
 import { NextMeetingBadgePill } from '@app/features/meetings/components/next-meeting-badge-pill';
 import { unreadLabel } from '@app/features/notifications-inbox/core/inbox-unread';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
@@ -23,6 +23,11 @@ import { NavGlyph } from './nav-glyph';
 import type { SidebarNextNavItem } from './nav-items';
 import { SidebarUnreadDot } from './unread-dot';
 import { useSidebarPrefs } from './use-sidebar-prefs';
+
+async function returnAfter(cancelled: Promise<unknown>, then: () => void) {
+  await cancelled;
+  then();
+}
 
 export type ListNavProps = {
   item: SidebarNextNavItem;
@@ -66,7 +71,7 @@ export const ListNav = (props: ListNavProps) => {
     if (
       props.item.id === 'agents' &&
       activeContent.type === 'component' &&
-      parseAgentsRoute(activeContent.id)
+      isAgentsWorkspaceRoute(activeContent.id)
     )
       return true;
     return (
@@ -82,11 +87,15 @@ export const ListNav = (props: ListNavProps) => {
 
     const split = globalSplitManager()?.activeSplit();
     const selected = isActive();
+    // Whether this press interrupts a navigation; then it only cancels it.
+    let interrupts = false;
+    let cancelled: unknown;
     if (!event.shiftKey) {
       const pane = router.panes().find((pane) => pane.toString() === split?.id);
+      interrupts = pane !== undefined && router.pending(pane) !== undefined;
       // A later ordinary press also supersedes a pending Shift-open from this
       // pane. Cancelling preserves the current entry and split-owned state.
-      if (pane) fireAndForget(router.cancelNavigation(pane), 'sidebar-nav');
+      if (pane) cancelled = router.cancelNavigation(pane);
     }
     if (!selected || event.shiftKey) {
       navigateToSidebarView({
@@ -96,7 +105,18 @@ export const ListNav = (props: ListNavProps) => {
         openWithSplit: layout.openWithSplit,
         referredFrom: 'sidebar',
       });
+    } else if (split && !interrupts) {
+      // A second press on the shown view leaves its open item for its list,
+      // as the item's Back does; at the list it changes nothing. A deferred
+      // cancel would abort the return, so it goes once the cancel has run.
+      const returnToList = () =>
+        globalSplitManager()?.listReturns.returnToList(split.id);
+      if (cancelled instanceof Promise) {
+        fireAndForget(returnAfter(cancelled, returnToList), 'sidebar-nav');
+        cancelled = undefined;
+      } else returnToList();
     }
+    fireAndForget(cancelled, 'sidebar-nav');
     globalSplitManager()?.returnFocus();
   };
 

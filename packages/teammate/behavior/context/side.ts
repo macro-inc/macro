@@ -21,6 +21,8 @@ import type { OpenSession } from '../agent/pi/index.ts';
 import { type ModelChoice, modelName } from '../agent/pi/models.ts';
 import type { ModelRole, Roles } from '../agent/roles.ts';
 import { passthrough, type Trace } from '../agent/trace.ts';
+import { currentWake } from '../agent/wakes.ts';
+import { wakeHeader } from './wake-header.ts';
 
 export type SideCall = {
   readonly prompt: string;
@@ -47,12 +49,15 @@ export const sideCalls = ({
   spend,
   trace = passthrough,
   now,
+  scriptWakeId,
 }: {
   readonly roles: Pick<Roles, ModelRole>;
   readonly runtime: () => Promise<ModelRuntime>;
   /** Records a call's cost on the daily ledger (`budget.ts` `recordSpend`). */
   readonly spend: (entry: object) => Promise<void>;
   readonly trace?: Trace;
+  /** The wake inherited by a capability script running in its own process. */
+  readonly scriptWakeId?: string;
   /** Milliseconds since the epoch, for the message's timestamp. */
   readonly now: () => number;
 }): Side => {
@@ -72,6 +77,7 @@ export const sideCalls = ({
       if (found === undefined)
         throw new Error(`model_not_found: ${modelName(model)}`);
       const traceparent = span.traceparent();
+      const wakeId = currentWake() ?? scriptWakeId;
       const answer = await models.completeSimple(
         found,
         {
@@ -88,7 +94,10 @@ export const sideCalls = ({
           signal: AbortSignal.timeout(timeoutMs),
           // Pi's simple calls say "off" by asking for no reasoning.
           ...(thinking === 'off' ? {} : { reasoning: thinking }),
-          ...(traceparent === undefined ? {} : { headers: { traceparent } }),
+          headers: {
+            ...(traceparent === undefined ? {} : { traceparent }),
+            ...(wakeId === undefined ? {} : { [wakeHeader]: wakeId }),
+          },
         }
       );
       span.set('gen_ai.usage.input_tokens', answer.usage.input);

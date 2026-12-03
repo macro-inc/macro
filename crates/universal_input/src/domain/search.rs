@@ -35,7 +35,8 @@ impl SearchType {
     /// Normalize a provider-selected category span, never the source draft itself.
     pub fn from_scope(scope: Option<&str>) -> Result<Self, InputError> {
         match scope.map(str::trim).map(str::to_lowercase).as_deref() {
-            None | Some("all") => Ok(Self::All),
+            // The fallback model sometimes writes JSON null as a string.
+            None | Some("all" | "null") => Ok(Self::All),
             Some(
                 "channel" | "channels" | "message" | "messages" | "channel message"
                 | "channel messages" | "dm" | "dms" | "direct message" | "direct messages",
@@ -52,6 +53,23 @@ impl SearchType {
             Some("calendar" | "event" | "events" | "calendar event" | "calendar events") => {
                 Ok(Self::Calendar)
             }
+            // A draft naming no category answers what the person did, in its
+            // own words, when the scope prompt lists the verb; Clairic can only
+            // answer words the draft holds. Mail and messages keep their own
+            // types; what they wrote, made, shared or sent is a document, whose
+            // author is the person. Whole words only, so that "postmortem" or
+            // "sent emails" is still refused.
+            Some("emailed" | "mailed") => Ok(Self::Email),
+            Some("messaged" | "posted" | "post" | "posts" | "said" | "say" | "says") => {
+                Ok(Self::Channels)
+            }
+            Some(
+                "wrote" | "write" | "writes" | "written" | "made" | "make" | "makes" | "created"
+                | "create" | "creates" | "shared" | "share" | "shares" | "sent" | "send" | "sends"
+                | "put together"
+                // Clairic has cut "write" short to this.
+                | "writ",
+            ) => Ok(Self::DocumentOrFile),
             _ => Err(InputError::Extraction),
         }
     }
@@ -201,9 +219,10 @@ pub struct DocumentSearchSuggestions {
 
 impl DocumentSearchSuggestions {
     /// A query holding only the author clause ("from Person A", or the name
-    /// alone) repeats the author filter; searching for it as text would hide
-    /// the author's documents, so it is dropped. Any other word keeps the whole
-    /// query.
+    /// alone), with or without the kind of item asked for ("documents from
+    /// Person A"), repeats the filters; searching for it as text would hide the
+    /// author's documents, so it is dropped. Any other word keeps the whole
+    /// query, type words included ("budget documents").
     fn without_author_echo(mut self) -> Self {
         let Some(query) = &self.query else {
             return self;
@@ -223,10 +242,12 @@ impl DocumentSearchSuggestions {
         for name in &names {
             rest = rest.replace(&format!(" {name} "), " ");
         }
-        if rest
-            .split_whitespace()
-            .all(|word| matches!(word, "from" | "by"))
-        {
+        if rest.split_whitespace().all(|word| {
+            matches!(
+                word,
+                "from" | "by" | "document" | "documents" | "doc" | "docs" | "file" | "files"
+            )
+        }) {
             self.query = None;
         }
         self

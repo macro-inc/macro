@@ -23,9 +23,33 @@ struct RecordingResources {
     steps: Mutex<Vec<&'static str>>,
     values: Mutex<Vec<Recorded>>,
     reject_values: bool,
+    stored: HashMap<uuid::Uuid, models_properties::service::property_value::PropertyValue>,
+    reject_read: bool,
 }
 
 impl InitiativeResources for RecordingResources {
+    fn initial_property_values(
+        &self,
+        _: MacroUserIdStr<'static>,
+        _: InitiativeId,
+        property_ids: Vec<uuid::Uuid>,
+    ) -> ResourceFuture<
+        '_,
+        HashMap<uuid::Uuid, models_properties::service::property_value::PropertyValue>,
+    > {
+        self.steps.lock().unwrap().push("verify_initial_properties");
+        Box::pin(async move {
+            if self.reject_read {
+                return Err(InitiativeError::Conflict("read unavailable".into()));
+            }
+            Ok(self
+                .stored
+                .iter()
+                .filter(|(id, _)| property_ids.contains(id))
+                .map(|(id, value)| (*id, value.clone()))
+                .collect())
+        })
+    }
     fn initialize(&self, _id: InitiativeId) -> ResourceFuture<'_, ()> {
         self.steps.lock().unwrap().push("initialize");
         Box::pin(async { Ok(()) })
@@ -48,6 +72,12 @@ impl InitiativeResources for RecordingResources {
     }
     fn purge(&self, _receipt: EntityAccessReceipt<EditAccessLevel>) -> ResourceFuture<'_, ()> {
         panic!("a create never purges through a receipt")
+    }
+    fn audience(
+        &self,
+        _id: InitiativeId,
+    ) -> ResourceFuture<'_, Vec<macro_user_id::user_id::MacroUserIdStr<'static>>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
     fn project_tasks(&self, _id: InitiativeId) -> ResourceFuture<'_, Vec<String>> {
         Box::pin(async { Ok(Vec::new()) })
@@ -179,4 +209,225 @@ async fn invalid_initial_values_are_rejected_before_anything_is_created() {
         )
         .await;
     assert!(matches!(excessive, Err(InitiativeError::BadRequest(_))));
+}
+
+#[tokio::test]
+async fn replay_does_not_acknowledge_a_project_with_missing_initial_values() {
+    let mut repo = MockInitiativeRepo::new();
+    repo.expect_get_detail()
+        .return_once(|_| Box::pin(async { Ok(Some(detail(Vec::new()))) }));
+    let resources = Arc::new(RecordingResources::default());
+    let service = InitiativeServiceImpl::new(
+        repo,
+        MockInitiativeDescriptionSurfaces::new(),
+        resources.clone(),
+    );
+    let result = service
+        .create_imported(
+            &user(OWNER),
+            request(vec![status(1)]),
+            activity::Attribution::direct(activity::Actor::new_from_user(user(OWNER))),
+            initiative_id(),
+            models_permissions::share_permission::InitialLinkShare::EntityDefault,
+        )
+        .await;
+    assert!(matches!(result, Err(InitiativeError::Conflict(_))));
+    assert!(resources.values.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn replay_recovers_matching_values_without_writing_them_again() {
+    use models_properties::service::property_value::PropertyValue;
+
+    for raced in [false, true] {
+        let mut repo = MockInitiativeRepo::new();
+        if raced {
+            repo.expect_get_detail()
+                .times(1)
+                .return_once(|_| Box::pin(async { Ok(None) }));
+            repo.expect_get_team_default_link_share()
+                .return_once(|_| Box::pin(async { Ok(None) }));
+            repo.expect_create().return_once(|_, _, _| {
+                Box::pin(async { Err(InitiativeError::Conflict("already created".into())) })
+            });
+        }
+        repo.expect_get_detail()
+            .times(1)
+            .return_once(|_| Box::pin(async { Ok(Some(detail(Vec::new()))) }));
+        let resources = Arc::new(RecordingResources {
+            stored: HashMap::from([(
+                status(1).property_definition_id,
+                PropertyValue::SelectOption(vec![uuid::Uuid::from_u128(1)]),
+            )]),
+            ..Default::default()
+        });
+        let service = InitiativeServiceImpl::new(
+            repo,
+            MockInitiativeDescriptionSurfaces::new(),
+            resources.clone(),
+        );
+        let result = service
+            .create_imported(
+                &user(OWNER),
+                request(vec![status(1)]),
+                activity::Attribution::direct(activity::Actor::new_from_user(user(OWNER))),
+                initiative_id(),
+                models_permissions::share_permission::InitialLinkShare::EntityDefault,
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.id, initiative_id());
+        assert_eq!(
+            *resources.steps.lock().unwrap(),
+            ["verify_initial_properties", "initialize"]
+        );
+        assert!(resources.values.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn replay_rejects_partial_changed_and_unreadable_values_without_mutation() {
+    use models_properties::service::property_value::PropertyValue;
+
+    for (stored, reject_read) in [
+        (HashMap::new(), false),
+        (
+            HashMap::from([(
+                status(1).property_definition_id,
+                PropertyValue::SelectOption(vec![uuid::Uuid::from_u128(2)]),
+            )]),
+            false,
+        ),
+        (
+            HashMap::from([(
+                status(1).property_definition_id,
+                PropertyValue::SelectOption(vec![uuid::Uuid::from_u128(1)]),
+            )]),
+            true,
+        ),
+    ] {
+        let mut repo = MockInitiativeRepo::new();
+        repo.expect_get_detail()
+            .return_once(|_| Box::pin(async { Ok(Some(detail(Vec::new()))) }));
+        let resources = Arc::new(RecordingResources {
+            stored,
+            reject_read,
+            ..Default::default()
+        });
+        let service = InitiativeServiceImpl::new(
+            repo,
+            MockInitiativeDescriptionSurfaces::new(),
+            resources.clone(),
+        );
+        let result = service
+            .create_imported(
+                &user(OWNER),
+                request(vec![status(1)]),
+                activity::Attribution::direct(activity::Actor::new_from_user(user(OWNER))),
+                initiative_id(),
+                models_permissions::share_permission::InitialLinkShare::EntityDefault,
+            )
+            .await;
+        assert!(result.is_err());
+        assert_eq!(
+            *resources.steps.lock().unwrap(),
+            ["verify_initial_properties"]
+        );
+        assert!(resources.values.lock().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn replay_validates_properties_and_owner_before_reading_values() {
+    let resources = Arc::new(RecordingResources::default());
+    let service = InitiativeServiceImpl::new(
+        MockInitiativeRepo::new(),
+        MockInitiativeDescriptionSurfaces::new(),
+        resources.clone(),
+    );
+    for values in [
+        vec![status(1), status(2)],
+        (0..33)
+            .map(|index| InitialPropertyValue {
+                property_definition_id: uuid::Uuid::from_u128(index),
+                ..status(1)
+            })
+            .collect(),
+    ] {
+        let result = service
+            .create_imported(
+                &user(OWNER),
+                request(values),
+                activity::Attribution::direct(activity::Actor::new_from_user(user(OWNER))),
+                initiative_id(),
+                models_permissions::share_permission::InitialLinkShare::EntityDefault,
+            )
+            .await;
+        assert!(matches!(result, Err(InitiativeError::BadRequest(_))));
+    }
+    let mut repo = MockInitiativeRepo::new();
+    repo.expect_get_detail()
+        .return_once(|_| Box::pin(async { Ok(Some(detail(Vec::new()))) }));
+    let service = InitiativeServiceImpl::new(
+        repo,
+        MockInitiativeDescriptionSurfaces::new(),
+        resources.clone(),
+    );
+    let result = service
+        .create_imported(
+            &user(OTHER),
+            request(vec![status(1)]),
+            activity::Attribution::direct(activity::Actor::new_from_user(user(OTHER))),
+            initiative_id(),
+            models_permissions::share_permission::InitialLinkShare::EntityDefault,
+        )
+        .await;
+    assert!(matches!(result, Err(InitiativeError::Unauthorized)));
+    assert!(resources.steps.lock().unwrap().is_empty());
+}
+
+#[test]
+fn replay_value_verification_uses_storage_normalization_and_keeps_date_precision() {
+    use super::super::initial_value_matches;
+    use models_properties::service::property_value::PropertyValue;
+
+    assert!(initial_value_matches(
+        &PropertyValue::SelectOption(vec![uuid::Uuid::from_u128(2), uuid::Uuid::from_u128(1)]),
+        &SetPropertyValue::MultiSelectOption {
+            option_ids: vec![
+                uuid::Uuid::from_u128(1),
+                uuid::Uuid::from_u128(2),
+                uuid::Uuid::from_u128(1)
+            ]
+        },
+    ));
+    assert!(initial_value_matches(
+        &PropertyValue::Link(vec![
+            "https://example.com/b".into(),
+            "https://example.com/a".into()
+        ]),
+        &SetPropertyValue::MultiLink {
+            urls: vec![
+                "https://example.com/a".into(),
+                "https://example.com/b".into(),
+                "https://example.com/a".into()
+            ]
+        },
+    ));
+    assert!(!initial_value_matches(
+        &PropertyValue::Link(vec!["https://example.com/a".into()]),
+        &SetPropertyValue::MultiLink {
+            urls: vec![
+                "https://example.com/a".into(),
+                "https://example.com/b".into()
+            ]
+        },
+    ));
+    assert!(!initial_value_matches(
+        &PropertyValue::Date(models_properties::shared::DateValue::new(now())),
+        &SetPropertyValue::Date {
+            value: now(),
+            has_time: true
+        },
+    ));
 }

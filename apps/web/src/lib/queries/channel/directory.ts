@@ -19,6 +19,7 @@ import { deepEqual } from '@core/util/compareUtils';
 import { debounce, throttle } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
+import { isCacheNavigationCancellation } from '@graphql-cache/host/navigation-error';
 import type { CacheHost } from '@graphql-cache/host/types';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
@@ -1402,15 +1403,18 @@ export function createByIdReader(
       if (again.length > 0) retryOrFail(again);
     } catch (error) {
       if (reset.aborted) return;
-      Telemetry.error(error, { surface: 'channel-directory-by-id' });
+      if (!isCacheNavigationCancellation(error))
+        Telemetry.error(error, { surface: 'channel-directory-by-id' });
       retryOrFail(ids);
     }
   };
 
   const queuer = new AsyncQueuer<string[]>(readBatch, {
     concurrency: BY_ID_CONCURRENCY,
-    onError: (error) =>
-      Telemetry.error(error, { surface: 'channel-directory-by-id' }),
+    onError: (error) => {
+      if (!isCacheNavigationCancellation(error))
+        Telemetry.error(error, { surface: 'channel-directory-by-id' });
+    },
   });
   const batcher = new Batcher<string>((ids) => queuer.addItem(ids), {
     wait: BY_ID_WAIT_MS,
@@ -2271,7 +2275,8 @@ export function createCachedChannelDirectory(
         render();
       } catch (error) {
         if (signal.aborted || run !== fallbackRun) return;
-        Telemetry.error(error, { surface: 'channel-directory-fallback' });
+        if (!isCacheNavigationCancellation(error))
+          Telemetry.error(error, { surface: 'channel-directory-fallback' });
         span.setAttr('channel_directory.fallback_outcome', 'failed');
         fallback = { status: 'failed' };
         render();
@@ -2401,17 +2406,21 @@ export function createCachedChannelDirectory(
       }
     } catch (error) {
       if (controller.signal.aborted) return false;
+      // A page leaving cancels its reads; they did not fail.
+      const report = !isCacheNavigationCancellation(error);
       if (deadline.aborted) {
         // What it was asked to read waits for the next one, which runs when
         // something asks: running again now would only pile another read
         // behind the one that never answered.
         wantFull = true;
-        Telemetry.error(error, { surface: 'channel-directory-refresh' });
+        if (report)
+          Telemetry.error(error, { surface: 'channel-directory-refresh' });
         return false;
       }
       // Read again in the cache's new hands.
       if (error instanceof ContactDirectoryScopeError) wantFull = true;
-      else Telemetry.error(error, { surface: 'channel-directory-refresh' });
+      else if (report)
+        Telemetry.error(error, { surface: 'channel-directory-refresh' });
     }
     return wantFull || wantKeys.size > 0;
   });

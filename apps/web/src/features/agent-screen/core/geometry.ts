@@ -189,27 +189,6 @@ export function clampViewport(
   };
 }
 
-/**
- * Zoomed until the picture covers the whole container, its top-left corner
- * in view: a landscape desktop in a portrait phone fills the view at a
- * readable size instead of a thin strip.
- */
-export function fillViewport(geometry: ViewGeometry): Viewport {
-  const rotated = rotatedFrame(geometry);
-  const fit = fitScale(geometry);
-  if (fit <= 0) return FIT_VIEWPORT;
-  const cover = Math.max(
-    geometry.container.width / rotated.width,
-    geometry.container.height / rotated.height
-  );
-  // The largest pans keep the top-left corner at the container's.
-  return clampViewport(geometry, {
-    zoom: cover / fit,
-    panX: Number.POSITIVE_INFINITY,
-    panY: Number.POSITIVE_INFINITY,
-  });
-}
-
 function clampPan(pan: number, limit: number): number {
   // Without room to pan the answer is exactly 0, never -0.
   if (limit === 0) return 0;

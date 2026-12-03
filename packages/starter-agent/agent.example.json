@@ -6,5 +6,8 @@
   "timeZone": "America/New_York",
   "model": "anthropic/claude-opus-5-5",
   "budgetUsdPerRun": 5,
-  "budgetUsdPerDay": 50
+  "budgetUsdPerDay": 50,
+  "mcpCallsPerWake": 200,
+  "mcpCallsPerDay": 2000,
+  "jobPool": 3
 }

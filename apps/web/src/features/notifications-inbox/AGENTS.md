@@ -9,7 +9,7 @@ adapters. `core/` owns row/category semantics, `primitives/` owns reactive state
 - Store `selectedCategories`: no selection shows every kind, including future kinds; selected kinds form a union.
 - Carry the empty-selection intent in `InboxScope.allKinds`; selecting every known category still sends an explicit type list.
 - Keep All/Unread independent of the category selection and its badge count.
-- Keep checkbox selection separate from effective visibility: `isSelected` drives filters, while `isShown` limits clear-by-kind actions.
+- Scope every clear to the selected kinds (`clearFor`), and say so: while a type filter is on, the desktop `InboxClearMenu` and touch `InboxClearDrawer` name the kinds ("Filtered to Mentions and Email") and label Clear today and Clear all as filtered; Clear by kind lists only the selected kinds, and drops out when one kind is selected.
 - Convert legacy `hiddenCategories` on read using the existing per-user storage key, and write only the new shape.
 - Reset clears selected categories without changing All/Unread; no hidden-all state exists.
 - Keep desktop `InboxFilterMenu` and touch `InboxFilterDrawer` on the shared groups and filter primitive.

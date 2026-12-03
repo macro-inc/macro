@@ -57,11 +57,21 @@ lane integration supplies that session in production. The wake span records
 the role, model, and thinking level. `decide` is fixed to the platform's Jev
 decision endpoint. Voice calls use their own Pi session on the `call` role.
 
+Side calls made for a wake send its ID to the model gateway so the spending
+cap can recognize work that already started. This includes capability scripts
+and appraisals after a reply. Standalone call-watcher judgments start new work
+and send no wake ID.
+
 A teammate can replace whole role entries in `config/models.json`.
 Each entry has a provider-qualified `model` and a `thinking` level. The
 runtime reads and validates the file at startup, rejecting unknown roles
 or keys. The legacy `agent.json` keys `model` and `thinking` are ignored
 with one startup warning until existing repositories apply migration 01.
+Any other `agent.json` key the runtime doesn't know is ignored too, never a
+reason not to start, since the harness's template can be newer than the
+image's runtime: it is reported as `teammate.settings.unknown_keys`, as
+`settings.unknown_keys` on `agent.start`, and in the heartbeat's
+"Your settings" section.
 The eval can use the same overrides without changing a teammate's
 repository. `bin/agent eval --role-maps arms.json --arms pi,candidate`
 compares the shipped roles with the `candidate` overrides in the JSON
@@ -73,6 +83,12 @@ that role's model and thinking level. The judge uses a separate model.
 `chat` is the worked example of an area. Read these before writing another:
 `behavior/capabilities/chat/*`, `behavior/events/sources/chat.ts`,
 `behavior/events/handlers/chat.ts`, `behavior/index.ts`, `behavior/context/*`.
+
+## Testing
+
+`testing/` is the kit capability tests are written with (fake context, ports,
+scenarios); `TESTING.md` is the guide. Land refuses a new capability with no
+test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
 
 ## An area
 
@@ -131,7 +147,7 @@ internals:
 
 - **Hooks.** `sources.hooks.preWake` adds to a wake's system prompt: an
   area exports a `Section` (who the agent is, the tasks it has handed
-  itself, people cards, secrets decided), and `behavior/index.ts` lists them
+  itself, the tasks running now, people cards, secrets decided), and `behavior/index.ts` lists them
   once in `sectionsInOrder` (`events/handlers/prompt.ts`), so they always
   come in that order; `postReply` and `failed` (one hook, told apart by `kind`) react
   after. A hook handler reads `wake.event.name` and parses

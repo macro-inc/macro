@@ -24,8 +24,55 @@ const html = (body: string, title = 'Fixture') =>
     }
   );
 
+/**
+ * A sign-up form whose widget is rendered from script, its callback only in
+ * reCAPTCHA's config: `solved` is the callback's body, given the token, and
+ * `more` any other script the page runs.
+ */
+const renderedSignup = (solved: string, more = '') =>
+  html(`
+    <form id="signup">
+      <div id="widget" class="g-recaptcha" data-sitekey="${recaptchaTestKey}"></div>
+      <textarea name="g-recaptcha-response" style="display:none"></textarea>
+      <button id="continue" type="button" disabled>Continue</button>
+    </form>
+    <script>
+      window.grecaptcha = { getResponse: () => '' };
+      window.___grecaptcha_cfg = {
+        clients: { 0: { id: 0, Lx: { Dk: { sitekey: '${recaptchaTestKey}', callback: (token) => { ${solved} } } } } },
+      };
+      ${more}
+    </script>`);
+
+/** How long the stand-in verify route takes to answer. */
+export const slowVerifyMs = 2_000;
+
 /** The fixture pages, by path. */
 export const fixturePage = (path: string): Response => {
+  // The callback checks the token with the page's own server, which takes
+  // {@link slowVerifyMs}, then moves on: a redirect after the callback.
+  if (path === '/recaptcha-slow-redirect')
+    return renderedSignup(`
+      fetch('/verify', { method: 'POST', body: token })
+        .then(() => { window.location.href = '/sent'; });`);
+  // The callback says it's done, then moves on two seconds later, on a timer.
+  if (path === '/recaptcha-timer-redirect')
+    return renderedSignup(`
+      setTimeout(() => { window.location.href = '/sent'; }, 2000);`);
+  // The callback only enables Continue; pressing it posts the form to the
+  // page's own API, which turns the token down (`/api/signup`).
+  if (path === '/signup-submit')
+    return renderedSignup(
+      `document.getElementById('continue').disabled = false;`,
+      `document.getElementById('continue').addEventListener('click', async () => {
+        const answer = await fetch('/api/signup?step=details', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ email: 'someone@example.invalid' }),
+        });
+        document.body.dataset.answer = JSON.stringify(await answer.json());
+      });`
+    );
   if (path === '/turnstile')
     return html(`
       <form id="login"><input name="user">
@@ -540,6 +587,13 @@ export const startFixture = ({
     port: 0,
     fetch: async (request) => {
       const { pathname } = new URL(request.url);
+      if (pathname === '/verify') {
+        await Bun.sleep(slowVerifyMs);
+        return Response.json({ ok: true });
+      }
+      // A sign-up API turning the token down, as one did in a live trace.
+      if (pathname === '/api/signup')
+        return Response.json({ ok: false, error: 'captcha_failed' });
       if (!pathname.startsWith('/brain/')) return fixturePage(pathname);
       const body: unknown = await request.json();
       seen.push({

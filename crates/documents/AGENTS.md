@@ -129,6 +129,7 @@ word docs, Illustrator/Photoshop files).
   outbound capability.
 - Create tasks with explicit title pins by passing property definition IDs through `MarkdownSubtype::Task`; `MarkdownInitializationOptions` carries optional pins across the domain ports, leaving omitted pins implicit and preserving explicit empty lists.
 - Persist explicitly pinned empty fields as task-owned null assignments so every authorized task viewer can resolve them.
+- Replay-safe task creation uses `DocumentCreator::create_task_replay_safe` with a caller-supplied ID and serialized attempts. It validates existing task ownership and subtype, awaits durable snapshot persistence even with a detached initializer, strictly applies values and blank pins, then marks content ready; ready retries never rewrite task edits.
 - Create a document from a Notion page: `DocumentCreator::create_notion_markdown`
   (`src/domain/create.rs`) with a `NotionMarkdown` (`src/domain/notion_markdown.rs`);
   lexical-service converts it through `MarkdownInitializationPort::initialize_existing_notion`
@@ -195,6 +196,13 @@ realtime appearance events do not re-ingest history.
   the drain's `FOR UPDATE`, so a document the drain trashed after a reuse
   lookup is never linked. The orphan scan (`released_attachments/orphans.rs`)
   previews the drain through the same `classify` query; keep it shared.
+- A sharing change or a move to another folder reads the document's audience
+  uncached (`DocumentAudience`, set with `DocumentServiceImpl::with_audience`)
+  before and after the write and
+  names the users it left out on `document.updated` (`lost_access`), so Soup
+  realtime removes the document from their lists. Wire it wherever sharing can
+  change (DSS, the AI tool context, the agent harness); a failed read never
+  fails the write.
 - `edit_document.rs` refuses a share permission change from a scoped agent
   session (`agent_correlation::context::refuse_sharing`, 403); a new sharing
   field that isn't a grant joins that check. Grants are checked where they are
