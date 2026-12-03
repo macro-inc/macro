@@ -8,8 +8,8 @@ use crate::{
 };
 use ai_billing_core::TeamSeats;
 use ai_billing_core::{
-    AiAdmissionService, AiPricing, AiUsageBilling, BillingAdmissionService, BillingServiceImpl,
-    ports::NoOpSettlementTrigger,
+    AiAdmissionService, AiPricing, AiStandingReader, AiUsageBilling, BillingAdmissionService,
+    BillingServiceImpl, ports::NoOpSettlementTrigger,
 };
 use ai_usage::{AiUsageEnforcement, UsageRecorder};
 use authentication_service_client::AuthServiceClient;
@@ -136,6 +136,28 @@ where
     P: UserRolesAndPermissionsService,
     T: TeamSeats,
 {
+    Arc::new(billing_admission(
+        pool,
+        permissions,
+        teams,
+        enforcement,
+        pricing,
+    ))
+}
+
+/// Admission over a billing service that never settles, requests
+/// collection or installs funding.
+fn billing_admission<P, T>(
+    pool: PgPool,
+    permissions: P,
+    teams: T,
+    enforcement: AiUsageEnforcement,
+    pricing: AiPricing,
+) -> BillingAdmissionService<impl ai_billing_core::BillingService>
+where
+    P: UserRolesAndPermissionsService,
+    T: TeamSeats,
+{
     let billing = BillingServiceImpl::new(
         RolesTeamsEntitlementSource::new(permissions, teams),
         PgUsageReader::new(pool.clone()),
@@ -144,7 +166,25 @@ where
         pricing,
     )
     .with_enforcement(enforcement);
-    Arc::new(BillingAdmissionService::new(Arc::new(billing), enforcement))
+    BillingAdmissionService::new(Arc::new(billing), enforcement)
+}
+
+/// Compose standing reads that answer as [`pg_admission_service`] admits:
+/// for a host that must notice when a refused user can spend again.
+#[cfg(feature = "pg-admission")]
+pub fn pg_standing_reader<T: TeamSeats>(
+    pool: PgPool,
+    teams: T,
+    enforcement: AiUsageEnforcement,
+    pricing: AiPricing,
+) -> Arc<dyn AiStandingReader> {
+    Arc::new(billing_admission(
+        pool.clone(),
+        pg_roles(&pool),
+        teams,
+        enforcement,
+        pricing,
+    ))
 }
 
 /// Compose the production usage recorder for a host without an existing

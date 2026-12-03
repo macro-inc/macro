@@ -7,7 +7,7 @@ mod test;
 use super::invite_reward::capped_free_bonus_cents;
 use super::ledger::{SettlementPolicy, build_snapshot, decide};
 use super::models::{
-    AiUsageBilling, AllowanceDecision, AllowanceStore, AutoReloadMonthlyBudget,
+    AiUsageBilling, AllowanceDecision, AllowancePosition, AllowanceStore, AutoReloadMonthlyBudget,
     AutoReloadThresholds, BillingError, BillingPeriod, BillingSettings, CREDIT_PACKS_CENTS,
     CreditPurchase, CreditPurchaseSnapshot, CreditPurchaseStatus, CreditReloadKind,
     CreditReloadStatus, Entitlement, MIN_STRIPE_CHARGE_CENTS, OVERAGE_CHARGE_THRESHOLD_CENTS,
@@ -975,6 +975,19 @@ where
         }
         let snapshot = self.snapshot_at(user, &position).await?;
         Ok(decide(&snapshot))
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn allowance_position(&self, user: &MacroUserIdStr<'_>) -> Result<AllowancePosition> {
+        let position = self.position(user, Utc::now()).await?;
+        let snapshot = self.snapshot_at(user, &position).await?;
+        Ok(AllowancePosition {
+            decision: decide(&snapshot),
+            tier: snapshot.tier,
+            unlimited: snapshot.unlimited,
+            remaining_cents: snapshot.remaining_cents,
+            period_start: snapshot.period_start,
+        })
     }
 
     #[tracing::instrument(skip(self), err)]

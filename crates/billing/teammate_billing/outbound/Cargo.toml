@@ -13,7 +13,9 @@ sqlx = { workspace = true }
 teammate_billing_core = { workspace = true, default-features = false }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true, features = ["v5", "v7"] }
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }
-uuid = { workspace = true, features = ["v5", "v7"] }
+rootcause = { workspace = true }
+tokio = { workspace = true }

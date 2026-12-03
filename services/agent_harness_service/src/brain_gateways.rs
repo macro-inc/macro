@@ -25,6 +25,9 @@ impl BrainCallers for AccessCallers {
             .map_err(|refusal| match refusal {
                 BrainRefusal::Unauthenticated => CallerRefusal::Unauthenticated,
                 BrainRefusal::Forbidden => CallerRefusal::Forbidden,
+                BrainRefusal::OutOfAiCredits(reason) => CallerRefusal::OutOfAiCredits {
+                    message: reason.message(),
+                },
                 BrainRefusal::Unavailable => CallerRefusal::Unavailable,
                 BrainRefusal::Held { retry_after } => CallerRefusal::Held { retry_after },
             })?;

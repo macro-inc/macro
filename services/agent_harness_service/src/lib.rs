@@ -1607,10 +1607,39 @@ pub async fn run() -> anyhow::Result<()> {
             ),
         ),
     );
+    // Teammates refused because their payer is out of AI credits: paused by
+    // the brain routes and, where this replica runs the computer operator,
+    // swept every minute and woken once the payer can spend again.
+    let credit_pauses = teammates::credit_pauses(
+        pool.clone(),
+        ai_billing::outbound::composition::pg_standing_reader(
+            pool.clone(),
+            teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+            config.enable_ai_usage_enforcement,
+            config.ai_pricing(),
+        ),
+    );
+    match &agent_waker {
+        Some(waker) => teammates::spawn_sweep(
+            Arc::clone(&credit_pauses),
+            Arc::clone(waker),
+            &computer_tasks,
+            service_shutdown.clone(),
+        ),
+        None => {
+            tracing::info!("no computer operator: teammates paused for credits are not swept here")
+        }
+    }
+    // The agent's own model calls and calls (speech) keep answering: a
+    // take-over pauses only its computer use.
+    let thinking_access = anthropic_gateway::brain::BrainAccess {
+        brains: brains.clone(),
+        rollout: brain_rollout.clone(),
+        admission: admission.clone(),
+        credit_pauses: credit_pauses.clone(),
+    };
     let speech = Arc::new(speech_gateway::SpeechGateway::new(
-        brains.clone(),
-        brain_rollout.clone(),
-        admission.clone(),
+        thinking_access.clone(),
         recorder.clone(),
         speech_gateway::LiveKitKeys {
             api_key: config.livekit_api_key.as_ref(),
@@ -1624,13 +1653,7 @@ pub async fn run() -> anyhow::Result<()> {
         brains: computer_brains,
         rollout: brain_rollout.clone(),
         admission: admission.clone(),
-    };
-    // The agent's own model calls keep answering: a take-over pauses only
-    // its computer use.
-    let thinking_access = anthropic_gateway::brain::BrainAccess {
-        brains: brains.clone(),
-        rollout: brain_rollout.clone(),
-        admission: admission.clone(),
+        credit_pauses: credit_pauses.clone(),
     };
     let capsolver = captcha_gateway::Capsolver::new(
         config.capsolver_api_key.as_ref(),
@@ -1714,6 +1737,7 @@ pub async fn run() -> anyhow::Result<()> {
     let teammate_routes = teammates::router(teammates::TeammateRoutes {
         wakes: Arc::clone(&teammate_wakes),
         work_log: Arc::clone(&teammate_work_log),
+        credit_pauses: Arc::clone(&credit_pauses),
         brains: brains.clone(),
         rollout: brain_rollout.clone(),
     });
@@ -1731,6 +1755,7 @@ pub async fn run() -> anyhow::Result<()> {
             rollout: brain_rollout,
             wakes: teammate_wakes,
             tasks: brain_tasks.clone(),
+            credit_pauses,
         })
         .with_screen_notices(Arc::clone(&screens)),
     )

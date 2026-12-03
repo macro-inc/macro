@@ -70,6 +70,13 @@ impl BillingService for FakeBilling {
         unreachable!()
     }
 
+    async fn allowance_position(
+        &self,
+        _user: &MacroUserIdStr<'_>,
+    ) -> Result<ai_billing_core::AllowancePosition> {
+        unreachable!()
+    }
+
     async fn settle(&self, _user: &MacroUserIdStr<'_>) -> Result<()> {
         unreachable!("the recorder must use the settlement trigger")
     }

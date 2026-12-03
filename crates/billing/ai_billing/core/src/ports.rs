@@ -4,10 +4,10 @@
 use super::financial::FundingPeriod;
 use super::ledger::SettlementPolicy;
 use super::models::{
-    AllowanceDecision, AllowanceStore, AutoReloadThresholds, BillingPeriod, BillingSettings,
-    CreditPurchase, CreditReloadKind, CreditReloadStatus, DailyUsageCost, Entitlement,
-    OpenPeriodStart, OverageChargeStatus, PeriodAllowance, PeriodLedger, Result, SeatAllowance,
-    SeatGeneration, SeatUsage, SubscriptionScope, UsageSnapshot, UserPlan,
+    AllowanceDecision, AllowancePosition, AllowanceStore, AutoReloadThresholds, BillingPeriod,
+    BillingSettings, CreditPurchase, CreditReloadKind, CreditReloadStatus, DailyUsageCost,
+    Entitlement, OpenPeriodStart, OverageChargeStatus, PeriodAllowance, PeriodLedger, Result,
+    SeatAllowance, SeatGeneration, SeatUsage, SubscriptionScope, UsageSnapshot, UserPlan,
 };
 use super::policy::UsageAllocation;
 use ai_usage_core::financial::{
@@ -693,6 +693,13 @@ pub trait BillingService: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<AllowanceDecision>> + Send;
+
+    /// What [`Self::check_allowance`] decides on, read the same way: for a
+    /// host that must notice when a refused user can spend again.
+    fn allowance_position(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<AllowancePosition>> + Send;
 
     /// The user's current-period position.
     fn snapshot(

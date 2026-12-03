@@ -82,6 +82,13 @@ impl ai_billing_core::BillingService for UnavailableBilling {
         panic!("disabled policy must not contact unavailable billing")
     }
 
+    async fn allowance_position(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> ai_billing_core::Result<ai_billing_core::AllowancePosition> {
+        panic!("disabled policy must not contact unavailable billing")
+    }
+
     async fn snapshot(
         &self,
         _: &MacroUserIdStr<'_>,

@@ -283,6 +283,17 @@ still runs, and the prune then fails, which the tick logs.
 - **Default agent**: a bought computer gets an agent teammate in place of the
   default coding agent, named "Agent" until its owner names it.
 - **Mail**: not in v1.
+- **Out of AI credits**: a teammate's model calls are its creator's AI
+  usage. When admission refuses the creator, every brain route answers 403
+  coded `out_of_ai_credits` (the message's leading token and the
+  `x-macro-refusal` header; the runtime matches the code, never the words)
+  and the harness pauses the teammate. Each replica's sweep re-reads paused
+  payers every minute; once one can spend again (credits added, or a new
+  billing period or free month), the pause closes once and the teammate's
+  computer is woken. Its runtime reads the `usage.restored` event
+  (`{reason, remaining}`) from `POST /brain/teammate/usage-restored`,
+  resumes what waited and tells whoever it told it was paused
+  (`crates/billing/teammate_billing`, `credits.rs`).
 
 ## Limits
 

@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 struct FakeBilling {
     decision: Option<AllowanceDecision>,
+    position: Option<crate::AllowancePosition>,
     calls: AtomicUsize,
     fail: bool,
 }
@@ -15,6 +16,7 @@ impl FakeBilling {
     fn new(decision: Option<AllowanceDecision>) -> Arc<Self> {
         Arc::new(Self {
             decision,
+            position: None,
             calls: AtomicUsize::new(0),
             fail: false,
         })
@@ -39,6 +41,19 @@ impl BillingService for FakeBilling {
             )));
         }
         Ok(self.decision.expect("billing must not be called"))
+    }
+
+    async fn allowance_position(
+        &self,
+        user: &MacroUserIdStr<'_>,
+    ) -> BillingResult<crate::AllowancePosition> {
+        assert_eq!(user.as_ref(), "macro|user@example.com");
+        if self.fail {
+            return Err(crate::BillingError::Storage(anyhow::anyhow!(
+                "private database credentials and diagnostics"
+            )));
+        }
+        Ok(self.position.expect("billing must not be read"))
     }
 
     async fn snapshot(&self, _: &MacroUserIdStr<'_>) -> BillingResult<UsageSnapshot> {
@@ -174,6 +189,7 @@ async fn enabled_admission_preserves_allowance_decisions() {
 async fn billing_errors_fail_closed_without_exposing_reports() {
     let billing = Arc::new(FakeBilling {
         decision: None,
+        position: None,
         calls: AtomicUsize::new(0),
         fail: true,
     });
@@ -185,4 +201,84 @@ async fn billing_errors_fail_closed_without_exposing_reports() {
     assert!(!error.to_string().contains("private"));
     assert_eq!(format!("{error:?}"), "Unavailable");
     assert_eq!(billing.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn uncounted_work_stands_admitted_without_reading_billing() {
+    let billing = FakeBilling::new(None);
+    for enforcement in [AiUsageEnforcement::Disabled, AiUsageEnforcement::Enabled] {
+        let standing = BillingAdmissionService::new(billing.clone(), enforcement)
+            .standing(&user(), AiFeature::Dictation)
+            .await
+            .unwrap();
+        assert_eq!(
+            standing,
+            AiStanding {
+                refused: None,
+                metered: None,
+            }
+        );
+    }
+}
+
+fn period_start() -> DateTime<Utc> {
+    "2026-11-01T00:00:00Z".parse().unwrap()
+}
+
+#[tokio::test]
+async fn a_counted_standing_is_what_admission_decides_on() {
+    for (decision, unlimited, refused, remaining_cents) in [
+        (
+            AllowanceDecision::Deny(DenyReason::AllowanceExhausted),
+            false,
+            Some(DenyReason::AllowanceExhausted),
+            Some(0),
+        ),
+        (AllowanceDecision::Allow, false, None, Some(0)),
+        // Enterprise: admitted with nothing bounding it.
+        (AllowanceDecision::Allow, true, None, None),
+    ] {
+        let billing = Arc::new(FakeBilling {
+            decision: None,
+            position: Some(crate::AllowancePosition {
+                decision,
+                tier: crate::PlanTier::Premium,
+                unlimited,
+                remaining_cents: 0,
+                period_start: period_start(),
+            }),
+            calls: AtomicUsize::new(0),
+            fail: false,
+        });
+        let standing = BillingAdmissionService::new(billing, AiUsageEnforcement::Enabled)
+            .standing(&user(), AiFeature::AgentSession)
+            .await
+            .unwrap();
+        assert_eq!(
+            standing,
+            AiStanding {
+                refused,
+                metered: Some(MeteredStanding {
+                    tier: crate::PlanTier::Premium,
+                    period_start: period_start(),
+                    remaining_cents,
+                }),
+            }
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_failed_standing_read_is_unavailable_without_its_diagnostics() {
+    let billing = Arc::new(FakeBilling {
+        decision: None,
+        position: None,
+        calls: AtomicUsize::new(0),
+        fail: true,
+    });
+    let error = BillingAdmissionService::new(billing, AiUsageEnforcement::Enabled)
+        .standing(&user(), AiFeature::AgentSession)
+        .await
+        .unwrap_err();
+    assert_eq!(error, AiAdmissionError::Unavailable);
 }
