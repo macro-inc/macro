@@ -22,7 +22,7 @@ import {
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { dailyRoom, fileLedger } from '../../../agent/budget.ts';
 import { roles } from '../../../agent/roles.ts';
-import type { Trace } from '../../../agent/trace.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sideRuns } from '../../../context/side.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
@@ -232,6 +232,7 @@ const solveWithFallback = async (
             maxOutputTokens: 1_024,
             inputCeilingTokens: 60_000,
           },
+          submitWatchMs: 1_000,
         },
         // The browser's newest tab is the agent's current one here.
         currentTab: () => withCurrentPage(endpoint, targetIdOf),
@@ -242,7 +243,18 @@ const solveWithFallback = async (
             owner.takenOver ? { kind: 'owner' } : driving.driver(),
         },
         fetch: (request) => fetch(request),
+        workLog: {
+          relay: () =>
+            Promise.resolve({ url: 'http://127.0.0.1:1', token: 't' }),
+          fetch: () => Promise.resolve(Response.json({ written: true })),
+          trace: passthrough,
+          timeoutMs: 1_000,
+          log: { event: async () => undefined },
+          wakeId: () => undefined,
+          id: () => crypto.randomUUID(),
+        },
         fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
+        watchSubmit: () => undefined,
       },
       config: { me: 'agent-1@example.invalid' },
       relay: () =>

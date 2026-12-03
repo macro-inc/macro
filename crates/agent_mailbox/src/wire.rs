@@ -1,6 +1,5 @@
 //! Request and response bodies of the agent mailbox routes.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -20,8 +19,11 @@ pub enum AgentMailboxErrorCode {
     NotFound,
     /// Only agent teammates have mailboxes. `403`.
     NotAnAgent,
-    /// A send cap is full; see `retryAt`. `429`.
-    SendLimit,
+    /// The mailbox's queue of sends past the caps is full: cancel a queued
+    /// send or wait for it to drain. `429`.
+    SendQueueFull,
+    /// The queued send is being sent now and can no longer be cancelled. `409`.
+    SendInProgress,
     /// A malformed request. `400`.
     Invalid,
     /// The provider refused the request. `502`.
@@ -39,7 +41,8 @@ impl AgentMailboxErrorCode {
         match error {
             AgentMailboxError::NotFound => Self::NotFound,
             AgentMailboxError::NotAnAgent => Self::NotAnAgent,
-            AgentMailboxError::SendLimit { .. } => Self::SendLimit,
+            AgentMailboxError::QueueFull => Self::SendQueueFull,
+            AgentMailboxError::SendInProgress => Self::SendInProgress,
             AgentMailboxError::Invalid(_) => Self::Invalid,
             AgentMailboxError::Rejected => Self::ProviderRejected,
             AgentMailboxError::Unavailable => Self::ProviderUnavailable,
@@ -57,9 +60,6 @@ pub struct AgentMailboxErrorBody {
     pub code: AgentMailboxErrorCode,
     /// What happened, for the agent or person reading it.
     pub message: String,
-    /// For `send_limit`: when a send fits again.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub retry_at: Option<DateTime<Utc>>,
 }
 
 /// The caller's mailbox, with the fake-provider notice when there is one.
@@ -86,6 +86,35 @@ impl From<MailboxAddress> for AgentMailboxResponse {
             address: mailbox.address,
             vendor_mode: mailbox.vendor_mode,
             notice,
+        }
+    }
+}
+
+/// The agent's mailbox as it stands, for team_agents' read-only view.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct ExistingAgentMailboxResponse {
+    /// The mailbox's address; null while the agent has none.
+    pub address: Option<String>,
+    /// `"fake vendor, not live"` when a fake provider serves the mailbox.
+    pub notice: Option<String>,
+}
+
+impl From<Option<MailboxAddress>> for ExistingAgentMailboxResponse {
+    fn from(mailbox: Option<MailboxAddress>) -> Self {
+        match mailbox {
+            Some(mailbox) => {
+                let mailbox = AgentMailboxResponse::from(mailbox);
+                Self {
+                    address: Some(mailbox.address),
+                    notice: mailbox.notice,
+                }
+            }
+            None => Self {
+                address: None,
+                notice: None,
+            },
         }
     }
 }

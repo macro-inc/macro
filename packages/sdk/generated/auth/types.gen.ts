@@ -461,6 +461,11 @@ export type ComputerUsage = {
     points: Array<null | UsagePoint>;
 };
 
+/**
+ * The currency of every amount.
+ */
+export type CostCurrency = 'usd';
+
 export type CreateAccountMergeRequest = {
     /**
      * The email address to generate the merge link for.
@@ -2349,6 +2354,11 @@ export type SubscriptionStatus = {
      */
     renewalDate?: string | null;
     scheduledChange?: null | ScheduledSeatPlan;
+    /**
+     * When the free trial ends, while the subscription is still in it. Its
+     * first seat above Pro (Business or Max) ends the trial at once.
+     */
+    trialEnd?: string | null;
 };
 
 /**
@@ -2481,6 +2491,54 @@ export type TeamAgentActivity = {
 export type TeamAgentActivityKind = 'working' | 'idle';
 
 /**
+ * One UTC day of an agent's costs.
+ */
+export type TeamAgentCostDay = {
+    /**
+     * The UTC day.
+     */
+    date: string;
+    /**
+     * Model usage, in cents at provider cost: what the agent actually spent.
+     */
+    modelCostCents: number;
+};
+
+/**
+ * What an agent cost in one month.
+ */
+export type TeamAgentCosts = {
+    /**
+     * The part of `model_cost_cents` counted against the AI allowance, as
+     * billing counts it (`count_usage`); agent session usage, for one, is
+     * not.
+     */
+    countedCostCents: number;
+    /**
+     * Always `usd`.
+     */
+    currency: CostCurrency;
+    /**
+     * Every day of the month, oldest first; a day without usage is zero.
+     */
+    days: Array<TeamAgentCostDay>;
+    /**
+     * Model usage over the month, in cents at provider cost: the sum of the
+     * days'. Every model call the agent made, counted against an allowance
+     * or not.
+     */
+    modelCostCents: number;
+    /**
+     * `YYYY-MM`, UTC.
+     */
+    month: string;
+    /**
+     * Everything the agent spent, in cents: the sum of the costs below.
+     */
+    totalCostCents: number;
+};
+
+/**
  * [`ErrorResponse`] plus a stable code for refusals the invite dialog shows
  * its own way rather than as a message.
  */
@@ -2490,6 +2548,124 @@ export type TeamAgentErrorBody = {
      * Human-readable message.
      */
     message: string;
+};
+
+/**
+ * One message of the agent's mailbox. Its content is untrusted mail.
+ */
+export type TeamAgentMail = {
+    /**
+     * Copied addresses.
+     */
+    cc: Array<string>;
+    /**
+     * When the provider received or sent it.
+     */
+    createdAt?: string | null;
+    /**
+     * In or out.
+     */
+    direction: TeamAgentMailDirection;
+    /**
+     * Sender address.
+     */
+    from: string;
+    /**
+     * The provider's id.
+     */
+    id: string;
+    /**
+     * Subject line.
+     */
+    subject: string;
+    /**
+     * Plain-text body, when the provider has one.
+     */
+    textBody?: string | null;
+    /**
+     * The conversation it belongs to.
+     */
+    threadId?: string | null;
+    /**
+     * Recipient addresses.
+     */
+    to: Array<string>;
+};
+
+/**
+ * Whether a message came in or went out.
+ */
+export type TeamAgentMailDirection = 'inbound' | 'outbound';
+
+/**
+ * A page of the agent's messages.
+ */
+export type TeamAgentMailPage = {
+    /**
+     * Newest first.
+     */
+    messages: Array<TeamAgentMailSummary>;
+    /**
+     * Pass as `cursor` for the next page; `null` on the last.
+     */
+    nextCursor?: string | null;
+};
+
+/**
+ * A message in a list: [`TeamAgentMail`] with a short preview in place of
+ * the body.
+ */
+export type TeamAgentMailSummary = {
+    /**
+     * Copied addresses.
+     */
+    cc: Array<string>;
+    /**
+     * When the provider received or sent it.
+     */
+    createdAt?: string | null;
+    /**
+     * In or out.
+     */
+    direction: TeamAgentMailDirection;
+    /**
+     * Sender address.
+     */
+    from: string;
+    /**
+     * The provider's id.
+     */
+    id: string;
+    /**
+     * The body's start on one line, at most [`PREVIEW_CHARS`] characters.
+     */
+    preview?: string | null;
+    /**
+     * Subject line.
+     */
+    subject: string;
+    /**
+     * The conversation it belongs to.
+     */
+    threadId?: string | null;
+    /**
+     * Recipient addresses.
+     */
+    to: Array<string>;
+};
+
+/**
+ * The agent's mailbox, if it has made one.
+ */
+export type TeamAgentMailbox = {
+    /**
+     * Its email address; `null` until the agent first uses email.
+     */
+    address?: string | null;
+    /**
+     * Set when a fake provider serves this deployment: no real mail moves.
+     */
+    notice?: string | null;
 };
 
 /**
@@ -5433,6 +5609,139 @@ export type DeleteTeamAgentResponses = {
 
 export type DeleteTeamAgentResponse = DeleteTeamAgentResponses[keyof DeleteTeamAgentResponses];
 
+export type GetTeamAgentCostsData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: {
+        /**
+         * `YYYY-MM`, UTC; the current month when absent.
+         */
+        month?: string;
+    };
+    url: '/team_agents/{agent_user_id}/costs';
+};
+
+export type GetTeamAgentCostsErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentCostsError = GetTeamAgentCostsErrors[keyof GetTeamAgentCostsErrors];
+
+export type GetTeamAgentCostsResponses = {
+    200: TeamAgentCosts;
+};
+
+export type GetTeamAgentCostsResponse = GetTeamAgentCostsResponses[keyof GetTeamAgentCostsResponses];
+
+export type GetTeamAgentMailboxData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/mailbox';
+};
+
+export type GetTeamAgentMailboxErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type GetTeamAgentMailboxError = GetTeamAgentMailboxErrors[keyof GetTeamAgentMailboxErrors];
+
+export type GetTeamAgentMailboxResponses = {
+    200: TeamAgentMailbox;
+};
+
+export type GetTeamAgentMailboxResponse = GetTeamAgentMailboxResponses[keyof GetTeamAgentMailboxResponses];
+
+export type ListTeamAgentMailData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+    };
+    query?: {
+        /**
+         * The previous page's `nextCursor`.
+         */
+        cursor?: string;
+        /**
+         * 1 to 50; 20 when absent.
+         */
+        limit?: number;
+    };
+    url: '/team_agents/{agent_user_id}/mailbox/messages';
+};
+
+export type ListTeamAgentMailErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type ListTeamAgentMailError = ListTeamAgentMailErrors[keyof ListTeamAgentMailErrors];
+
+export type ListTeamAgentMailResponses = {
+    200: TeamAgentMailPage;
+};
+
+export type ListTeamAgentMailResponse = ListTeamAgentMailResponses[keyof ListTeamAgentMailResponses];
+
+export type GetTeamAgentMailMessageData = {
+    body?: never;
+    path: {
+        /**
+         * The agent's Macro user id.
+         */
+        agent_user_id: string;
+        /**
+         * The message's id, from the list.
+         */
+        message_id: string;
+    };
+    query?: never;
+    url: '/team_agents/{agent_user_id}/mailbox/messages/{message_id}';
+};
+
+export type GetTeamAgentMailMessageErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+};
+
+export type GetTeamAgentMailMessageError = GetTeamAgentMailMessageErrors[keyof GetTeamAgentMailMessageErrors];
+
+export type GetTeamAgentMailMessageResponses = {
+    200: TeamAgentMail;
+};
+
+export type GetTeamAgentMailMessageResponse = GetTeamAgentMailMessageResponses[keyof GetTeamAgentMailMessageResponses];
+
 export type GetTeamAgentVoiceData = {
     body?: never;
     path: {
@@ -5952,6 +6261,9 @@ export type CreateCheckoutSessionV2Data = {
 export type CreateCheckoutSessionV2Errors = {
     400: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * An open checkout changed, a subscription already exists, or the caller is on a team they do not own
+     */
     409: ErrorResponse;
     500: ErrorResponse;
 };
@@ -6013,7 +6325,7 @@ export type ChangePlanErrors = {
      */
     404: ErrorResponse;
     /**
-     * More than one active subscription
+     * More than one active subscription, or a team member's plan, which the team's owner manages
      */
     409: ErrorResponse;
     500: ErrorResponse;

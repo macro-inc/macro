@@ -9,6 +9,7 @@ import type { TraceSpan } from '../../agent/trace.ts';
 import { fill } from '../../prompt/fill.ts';
 import { type LaterContext, tellRunningTask } from '../later/index.ts';
 import type { StatusContext, StatusPorts } from '../status/context.ts';
+import { logSeen } from '../work-log/index.ts';
 import { endRun, type Observed, startRun } from './brain.ts';
 import type { CaptchaContext } from './context.ts';
 import { fallbackTrigger, runFallback } from './fallback.ts';
@@ -270,6 +271,7 @@ export const plainSolver =
           trace: needs.trace,
           ownerDriving: async () =>
             (await captcha.driving.driver()).kind === 'owner',
+          watchSubmit: captcha.watchSubmit,
         },
         { solveId: crypto.randomUUID(), runId }
       );
@@ -446,10 +448,26 @@ export const solveCaptcha = (
     } catch {
       return answer({ outcome: 'browserUnavailable' });
     }
+    // The work log shows each token check met and how it came out; written
+    // by this code, never the model. A failed write is logged by the work log
+    // and never changes the answer. A picture puzzle isn't one of the
+    // challenges the work log takes (`crates/teammate_work_log`), so it is
+    // answered without a row.
+    const kind = 'challenge' in found ? found.challenge.kind : undefined;
+    const answered = async (result: SolveCaptchaResult): Promise<Answer> => {
+      const given = await answer(result);
+      if (kind === undefined) return given;
+      await logSeen(needs.captcha.workLog, {
+        kind: 'captcha',
+        summary: `Met a human check (${kind}): ${result.outcome}`,
+        detail: { challenge: kind, outcome: result.outcome },
+      });
+      return given;
+    };
 
     const leaseId = crypto.randomUUID();
     if (!(await needs.captcha.driving.acquire(leaseId)))
-      return answer({ outcome: 'busy' });
+      return answered({ outcome: 'busy' });
     try {
       const place = placeOf(url);
       // The harness admits the run (one at a time, per-agent caps) and binds every model call and solve to it.
@@ -457,7 +475,7 @@ export const solveCaptcha = (
         startRun({ relay: await needs.relay(), fetch: needs.captcha.fetch })
       );
       // A refused start answers at once: nobody waited, so nothing is said.
-      if (run.outcome !== 'started') return await answer(run);
+      if (run.outcome !== 'started') return await answered(run);
 
       // The run blocks for minutes: whoever waits on the task hears so first,
       // and how it went after, from here rather than the agent, whose own
@@ -500,7 +518,7 @@ export const solveCaptcha = (
         const line = outcomeLine(result, place);
         if (line === undefined) span.set('captcha.outcome_line', 'handOff');
         else await tell(needs, span, 'captcha.outcome_line', line);
-        return await answer(result);
+        return await answered(result);
       } finally {
         needs.status.signal({ kind: 'captcha', phase: 'end' });
         // A failure to end it only delays the next run until the run expires.

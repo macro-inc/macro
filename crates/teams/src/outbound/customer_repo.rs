@@ -1,6 +1,9 @@
 //! Implementation for CustomerRepository using Stripe.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashMap},
+    sync::Arc,
+};
 
 #[cfg(test)]
 mod test;
@@ -12,6 +15,7 @@ use subscription_items::{cadence, item_quantity_updates, update_error};
 mod computer_items;
 mod computer_refunds;
 mod payment_terms;
+mod personal_plans;
 pub use computer_items::{
     COMPUTER_ID_KEY, item_computer_id, item_computer_uuid, list_subscription_items,
 };
@@ -163,6 +167,38 @@ impl CustomerRepository for CustomerRepositoryImpl {
             return Ok(());
         }
         let update = self.seat_item_update(plan, Some(existing), quantity, items.cadence)?;
+
+        self.update_items(subscription_id, vec![update], ItemUpdateOptions::default())
+            .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn seat_counts(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+    ) -> Result<BTreeMap<SeatPlan, u64>, CustomerError> {
+        let items = self.get_seat_items(subscription_id).await?;
+        Ok(items
+            .by_plan
+            .iter()
+            .map(|(plan, item)| (*plan, item.quantity))
+            .collect())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn set_seat_count(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+        plan: SeatPlan,
+        quantity: u64,
+    ) -> Result<(), CustomerError> {
+        let _billing = self.subscription_guard(subscription_id, None).await?;
+        let items = self.get_seat_items(subscription_id).await?;
+        let existing = items.by_plan.get(&plan);
+        if existing.map_or(0, |item| item.quantity) == quantity {
+            return Ok(());
+        }
+        let update = self.seat_item_update(plan, existing, quantity, items.cadence)?;
 
         self.update_items(subscription_id, vec![update], ItemUpdateOptions::default())
             .await
@@ -565,6 +601,13 @@ impl CustomerRepository for CustomerRepositoryImpl {
             .map_err(|e| CustomerError::StorageLayerError(e.into()))?;
 
         Ok(())
+    }
+
+    async fn end_personal_subscriptions(
+        &self,
+        customer_id: &stripe::CustomerId,
+    ) -> Result<Vec<stripe::SubscriptionId>, CustomerError> {
+        CustomerRepositoryImpl::end_personal_subscriptions(self, customer_id).await
     }
 
     #[tracing::instrument(skip(self), err)]

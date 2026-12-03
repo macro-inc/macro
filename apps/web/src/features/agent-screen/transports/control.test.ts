@@ -185,13 +185,13 @@ describe('parseServerMessage', () => {
         JSON.stringify({
           type: 'error',
           code: 'agentNotPausable',
-          message: 'could not freeze the agent',
+          message: 'could not tell the agent',
         })
       )
     ).toEqual({
       type: 'error',
       code: 'agentNotPausable',
-      message: 'could not freeze the agent',
+      message: 'could not tell the agent',
     });
     expect(
       parseServerMessage(

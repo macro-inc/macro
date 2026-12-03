@@ -11,18 +11,33 @@ port. Design: `docs/design/agent-mailboxes.md`.
 ## Start here
 
 - `src/domain/service.rs`: creating the mailbox on first use, the agent's reads
-  and sends, and release.
+  and sends, release, and the one walk of each mailbox's provider listing
+  into the index (`walk_next`, for mail the webhook never recorded).
+  `src/domain/service/queued.rs`: queued sends (mail past the caps), the
+  relay's `send_due`, cancel and the caps.
 - `src/domain/ports.rs`: `MailProvider` (one server-side key),
   `AgentMailboxRepository`, `AgentDirectory`, `TeammatesRollout` (the
   agent's creator's `enable-agent-teammates`, `outbound/rollout.rs`; off
   answers `not_an_agent`, release is never gated).
-- `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`) and the
-  internal release route (`DELETE /internal/agent-mailboxes/user/{agent}`).
+- `src/inbound/axum_router.rs`: agent routes (`/email/agent-mailbox`; a send
+  answers `200 sent` or `202 queued`, `DELETE /queued/{id}`, `GET /caps`) and
+  the internal routes (`/internal/agent-mailboxes/user/{agent}`: `DELETE`
+  release, and the read-only `GET`s team_agents serves to team admins).
 - `src/wire.rs`: route bodies and error codes.
+- `src/domain/arrivals.rs`: mail arriving: the screen, the outbox and the relay
+  (publish `mail.received`, then wake the computer).
+- `src/inbound/webhook.rs`: the provider's signed webhook
+  (`/email/agent-mailbox/webhooks/deadsimple`).
+- `src/bin/register_deadsimple_webhook.rs`: registers the account-wide webhook
+  (`tooling/scripts/register-deadsimple-webhook.sh`), which always delivers.
+  email_service checks it at every startup in dev and prod
+  (`DeadSimple::ensure_mail_received_webhook`), turning it back on if the
+  provider turned it off.
 
 ## Scope
 
-- Owns: `agent_mailboxes`, `agent_mailbox_sends`, the provider adapter.
+- Owns: `agent_mailboxes`, `agent_mailbox_sends`, `agent_mailbox_messages` (the mailbox index, the wake outbox and queued sends),
+  the provider adapter.
 - Not here: when an agent is removed → `crates/team_agents` (calls release
   through authentication_service's `outbound/agent_mailboxes.rs`); the fake
   provider → `crates/agent_mailbox_fake_vendor`.
@@ -31,7 +46,8 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 - Hosted by `email_service` (`composition/agent_mailboxes.rs`).
 - Release is called by authentication_service on agent removal (best effort)
-  and account deletion (retried).
+  and account deletion (retried); the read-only `GET`s by its team_agents
+  oversight reads (`outbound/agent_mailboxes.rs`).
 
 ## Checks
 
@@ -39,9 +55,21 @@ port. Design: `docs/design/agent-mailboxes.md`.
 
 ## Gotchas
 
-- The mailbox is always the caller's own row. Never add a route or tool that
-  takes a mailbox id; the service checks the mailbox the provider reports for
-  every message it returns, since the one server key could read any mailbox.
+- Every environment shares the provider account, so each one's webhook hears
+  every environment's mail. A mailbox not in this environment's database is
+  answered `204` (never a failure the provider counts) and never read.
+- The webhook body is a hint: read only the ids from it and read the message
+  back. Never let anything from mail into the `mail.received` event or a wake
+  text; the screen in `arrivals::screen` runs before any model.
+- An agent only ever reaches its own mailbox: its routes and tools use the
+  caller's own row and never take a mailbox id. The one other way in is its
+  team admins' read-only view through team_agents: the internal `GET` routes
+  keyed by user id (`/internal/agent-mailboxes/user/{user_id}`, `/messages`,
+  `/messages/{id}`) serve only that, after team_agents checks the caller is
+  an admin of the agent's team, and they never make a mailbox
+  (`existing_*` reads). The service checks the mailbox the provider reports
+  for every message it returns, since the one server key could read any
+  mailbox.
 - Every create attempt uses the row's `create_key` as the provider idempotency
   key and records the provider mailbox as soon as it exists. A release deletes
   the row only as it read it (`delete_unchanged`) and goes round again if a
@@ -49,6 +77,13 @@ port. Design: `docs/design/agent-mailboxes.md`.
   it made. Keep both halves.
 - Provider idempotency keys come from `provider_key(mailbox, operation)`;
   never send the agent's key raw.
+- A send past a cap is never refused: it queues (`send_state 'queued'`, id
+  `queued-<send_key>`); the relay claims it as `'sending'` under a lease
+  (cancel answers `409 send_in_progress` then; an expired lease is claimed
+  again) and sends it under the same `send_key`. A
+  send that goes out stores its `send_key` too, so a retry finds it; check
+  `send_by_key` before counting or sending. The queue is capped
+  (`MAX_QUEUED_SENDS`, `send_queue_full`).
 - Provider content (headers, injection scores, webhooks) never authorizes anything.
 - A `401`/`402`/`403` from the provider is `KeyRefused` (a deployment fault, answered 500); the adapter never pays. A `409`
   on create is `AddressTaken` only for a code in `ADDRESS_TAKEN_CODES`

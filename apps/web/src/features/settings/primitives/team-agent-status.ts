@@ -1,7 +1,10 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
+import { useChannelParticipants } from '@channel/use-channel-participants';
 import { toast } from '@core/component/Toast/Toast';
 import { enableAgentTeammates } from '@core/constant/featureFlags';
+import { useUserId } from '@core/context/user';
+import { isAgentAccount, tryMacroId } from '@core/user';
 import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
@@ -15,6 +18,19 @@ import {
   type TeamAgentRunState,
   teamAgentRunState,
 } from '../core/team-agent-setup';
+
+/** The agent account on the other side of a DM, if it is one. */
+export function useDmAgentAccount(channelId: () => string) {
+  const userId = useUserId();
+  const participants = useChannelParticipants(channelId);
+  return () => {
+    const ids = participants.ids();
+    const other = ids.find((id) => id !== userId());
+    // A DM has two people; only an agent account can be a team agent.
+    if (!other || ids.length !== 2) return undefined;
+    return isAgentAccount(tryMacroId(other)) ? other : undefined;
+  };
+}
 
 /**
  * Whether the agent teammate `userId` names can answer, and what it is

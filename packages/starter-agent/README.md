@@ -46,7 +46,7 @@ how it learns its purpose and how to talk. It writes what you tell it to
 | `vaultCredentials` | Use a vault item as an API token in its own code: https calls, sockets, listeners that wake it per message; the value stays in its running process and goes only to the item's pinned hosts | `enable-agent-teammates` and `enable-passwords-v1` on the agent's creator (enforced by the vault) |
 | `calls`     | Join, place and leave Macro calls with a voice; post in a call's chat   | nothing (speech is Macro's gateway) |
 | `browser`   | Its own browser on its screen: open, read, click, type, paste a vault secret into a login form, save a token a page shows to the vault (`saveToVault`), screenshot | `chromium` on the computer, `DISPLAY` |
-| `mailbox`   | Its own email address: read its mailbox, send and reply from it | nothing (Macro makes the mailbox on first use) |
+| `mailbox`   | Its own email address: read its mailbox, send and reply from it; new mail wakes it | nothing (Macro makes the mailbox on first use) |
 | `migrations` | Answer the brain migrations its runtime suggests for its repository (`MIGRATIONS.md`): apply, adapt or decline, asking its owner first | nothing |
 | `telemetry` | Its own recent spans: what ran, how long it took, what failed | nothing |
 
@@ -98,14 +98,16 @@ system prompt, on the model its `brain` role names) only when it is needed.
 Every model request goes through the agent's relay to a Macro gateway.
 
 A run that answers a message only talks. Anything longer the agent hands to
-itself (`doLater`) and is woken for on its own. It commits and pushes its own
-changes as it goes (`git`'s `commit` and `push`); the library commits only
-what it writes itself (jobs, digests, its areas' records).
+itself (`doLater`) and is woken for on its own. A few of those jobs run at
+once (`jobPool` in `agent.json`, 3 unless set), the most urgent first, and
+only one of them on the computer. It commits and pushes its own changes as it
+goes (`git`'s `commit` and `push`); the library commits only what it writes
+itself (jobs, digests, its areas' records).
 
 What a run may spend is capped, per run and per day of its owner, by
 `budgetUsdPerRun` and `budgetUsdPerDay` in `agent.json` (5 and 50 USD unless
-set). Once a day's runs reach the daily cap nothing wakes until the next day,
-and the owner is told once.
+set). Once a day's runs reach the daily cap no new job starts and nothing
+wakes until the next day, and the owner is told once.
 
 Each call the agent is on is a process of its own (`bin/agent joinCall`), so
 a call outlives a restart of the agent.

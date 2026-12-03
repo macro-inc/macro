@@ -21,6 +21,7 @@ import {
   unknown,
 } from '../../capabilities/identity/prompt.ts';
 import { request } from '../../capabilities/later/index.ts';
+import { arrivedWake } from '../../capabilities/mailbox/prompt.ts';
 import { availablePrompt } from '../../capabilities/migrations/prompt.ts';
 import {
   appraisePrompt,
@@ -92,7 +93,8 @@ test('identity sections', () => {
   expect(known('# Ada\n\nI keep the launch on track.')).toMatchSnapshot(
     'known'
   );
-  expect(introduce).toMatchSnapshot('introduce');
+  expect(introduce(false)).toMatchSnapshot('introduce');
+  expect(introduce(true)).toMatchSnapshot('introduce, described');
 });
 
 test('wake requests', () => {
@@ -232,6 +234,12 @@ test('a hand-back after a take-over cut work short', () => {
   expect(returnedWake({ ...base, driver: { name: null } })).toMatchSnapshot(
     'screen returned without a name or note, wake'
   );
+});
+
+test('mail arrived', () => {
+  expect(
+    arrivedWake({ messageId: 'mail-1', injectionRisk: 'medium' })
+  ).toMatchSnapshot('mail arrived, wake');
 });
 
 test('people card', () => {

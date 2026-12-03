@@ -24,6 +24,7 @@ import {
 } from '@macro-inc/muppet/utilities/scripts';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { authorized } from './behavior/agent/authority.ts';
+import { finishWake } from './behavior/agent/billing.ts';
 import {
   agentLedger,
   budgeted,
@@ -55,6 +56,7 @@ import {
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
 import { childEnvironment } from './behavior/context/children.ts';
+import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { mcpTools } from './behavior/context/mcp-tools.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
@@ -509,6 +511,7 @@ const side = sideCalls({
   spend,
   trace,
   now: () => base.clock.now().epochMilliseconds,
+  scriptWakeId: started.invocation?.wakeId,
 });
 
 /** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
@@ -547,6 +550,14 @@ const sideRun = sideRuns({
   cwd: piDirectory,
 });
 
+/** The harness's teammate routes, through the agent's own relay. */
+const harness = {
+  relay: base.relay,
+  fetch: (request: Request) => fetch(request),
+  trace,
+  timeoutMs: harnessTimeoutMs,
+};
+
 const piAgent = agentPi({
   roles: base.config.roles,
   openSession,
@@ -583,6 +594,17 @@ const piAgent = agentPi({
     wakeIds.started(event, id);
     const channelId = conversationChannel(event);
     if (channelId !== undefined) await replyRuns.replying(id, channelId);
+  },
+  billing: {
+    finish: async (wakeId) => {
+      const finished = await finishWake(harness, wakeId);
+      // A wake the harness never heard finish still ends when it goes idle.
+      if (finished.outcome !== 'finished' && finished.outcome !== 'unknown')
+        await base.log.event(wakesLog, {
+          wake_finish: wakeId,
+          ...failure(finished),
+        });
+    },
   },
   trace,
   screenDriver: async () => (await screen.driver()).kind,

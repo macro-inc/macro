@@ -57,6 +57,11 @@ lane integration supplies that session in production. The wake span records
 the role, model, and thinking level. `decide` is fixed to the platform's Jev
 decision endpoint. Voice calls use their own Pi session on the `call` role.
 
+Side calls made for a wake send its ID to the model gateway so the spending
+cap can recognize work that already started. This includes capability scripts
+and appraisals after a reply. Standalone call-watcher judgments start new work
+and send no wake ID.
+
 A teammate can replace whole role entries in `config/models.json`.
 Each entry has a provider-qualified `model` and a `thinking` level. The
 runtime reads and validates the file at startup, rejecting unknown roles
@@ -73,6 +78,12 @@ that role's model and thinking level. The judge uses a separate model.
 `chat` is the worked example of an area. Read these before writing another:
 `behavior/capabilities/chat/*`, `behavior/events/sources/chat.ts`,
 `behavior/events/handlers/chat.ts`, `behavior/index.ts`, `behavior/context/*`.
+
+## Testing
+
+`testing/` is the kit capability tests are written with (fake context, ports,
+scenarios); `TESTING.md` is the guide. Land refuses a new capability with no
+test beside it and records every check in `state/jobs/tests/<day>.jsonl`.
 
 ## An area
 

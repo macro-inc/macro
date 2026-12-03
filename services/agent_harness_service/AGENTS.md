@@ -96,19 +96,24 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   is never forwarded upstream.
   `/brain/anthropic/*` serves agent teammates' brains the same way, but
   authenticates the agent's own Macro API key (`anthropic_gateway/brain.rs`)
-  and counts usage against the agent account, with no session entity. It
+  and admits and bills its calls as its creator's regular AI usage
+  (`BrainCaller::payer`: `team_agents.created_by`, or the team owner when the
+  creator's account is gone), kept per agent in `ai_usage.agent_user_id`
+  (`UsageContext::with_agent_user`), with no session entity. The speech and
+  Fireworks gateways and `crates/brain_gateway` bill the same way. It
   serves only agents with `enable-agent-teammates` on for their creator
   (`BrainRollout` over `agent_credentials::rollout`; PostHog never targets an
   agent's own account; a deleted creator falls back to the team owner; no
   provider, no one to follow or a failed load refuses with
   403). Agent git and agent MCP keys share the same check.
-  While a person drives the agent's computer, `HeldBrains` (around the one
-  `BrainAuthenticator` every `/brain/*` route shares) holds each request until
-  the hand-back, woken by `computer_screen`'s lease notifications, for at most
-  5 minutes (at once on shutdown), then answers 503 `overloaded_error` with
-  `Retry-After: 10`. The agent is also frozen while a person drives (see
-  `guest_files.rs` below), so the hold matters only to an agent that
-  restarted mid-drive. Take-over and hand-back notices (the driver by name,
+  A take-over pauses only the agent's computer use (see `guest_files.rs`
+  below): `/brain/anthropic` and speech keep answering, so replies and calls
+  go on. While a person drives, `HeldBrains` (around the authenticator of the
+  routes that drive the computer: `/brain/captcha/*` and
+  `/brain/fireworks/*`) holds each of those requests until the hand-back,
+  woken by `computer_screen`'s lease notifications, for at most 5 minutes (at
+  once on shutdown), then answers 503 `overloaded_error` with
+  `Retry-After: 10`. Take-over and hand-back notices (the driver by name,
   never their id) go only to the agent's main loop: a
   `/brain/anthropic/v1/messages` request marked `x-macro-agent-loop: main`
   (the starter agent's `behavior/agent/claude.ts` sets it through
@@ -141,7 +146,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Nova-3 English STT on mono PCM16 16 kHz, Aura-2 TTS as PCM16 24 kHz with a
   catalog voice; a second `session.create`, an unknown field or a changed
   voice closes the socket. Forwarded PCM seconds and synthesized characters
-  are recorded once, when the socket closes, against the agent
+  are recorded once, when the socket closes, as the agent's creator's usage
   (`livekit-inference-deepgram-*` pricing rows). Upstream error details stay
   in logs. Span: `speech_gateway.session`; never record transcripts or text.
 - `src/solver_runs.rs` + `src/solver_runs/pg.rs`: the budget of an agent
@@ -206,8 +211,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `capsolver_emulator` in CapSolver's place. Only `solved` costs anything: a
   tracking observation with CapSolver's `taskId` as `provider_request_id` and
   `UnsupportedDimensions` usage, which never bills, and, only with
-  `SolveLimits::charge_users` on, one `ProviderCredits` against the agent at
-  `capsolver-<task>` pricing on the legacy `UsageRecorder` (which settles it).
+  `SolveLimits::charge_users` on, one `ProviderCredits` at `capsolver-<task>`
+  pricing, billed to the agent's creator and kept per agent, on the legacy
+  `UsageRecorder` (which settles it).
   It is off: CapSolver's terms forbid reselling without written approval, so
   Macro absorbs the cost until then. Span `captcha_gateway.solve` /
   `captcha_gateway.start_run` / `captcha_gateway.end_run` (with
@@ -259,7 +265,7 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   (`reasoning_effort: none`, whatever the caller sends: with reasoning on,
   Fireworks took 7-38 s to the first byte against ~1 s), and a stream gets
   `stream_options.include_usage`.
-  Usage (cached prompt tokens as `cache_read`) is billed against the agent at
+  Usage (cached prompt tokens as `cache_read`) is billed to the agent's creator at
   `kimi-k3` pricing on the legacy recorder, draining a stream whose caller
   hung up (the shared `anthropic_gateway::pump`), and observed in the
   tracking journal under the run with Fireworks' response id as
@@ -274,8 +280,8 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   `:streamGenerateContent` (Gemini 4 Hydrogen on
   `GOOGLE_GENERATIVE_AI_API_KEY`, required; Gemini 4 Neon only where
   `gemini_4_api_key` is set) for agent teammates' brains. Agents go through the same
-  `BrainAccess` (key, `enable-agent-teammates`, admission, `HeldBrains`) as
-  every `/brain/*` route, and a request marked `x-macro-agent-loop: main`
+  key, `enable-agent-teammates` and admission check as `/brain/anthropic`
+  (not held while a person drives: only its computer use pauses), and a request marked `x-macro-agent-loop: main`
   that offers tools takes the agent's screen notices (framed by
   `anthropic_gateway/screen_notices.rs`) as one more user message. Policy,
   metering and the error shapes live in the crate (its `AGENTS.md`).
@@ -377,7 +383,9 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   the status pass skips it. The
   `ClaudeStatus` pass (every 60 s) refreshes every awake computer under the
   same lock (a sign-in nobody finished ends there once it is ten minutes old), and `sign_in_ahead.rs` refreshes on connect and then starts a
-  sign-in when setup is unfinished or the credential expired. Spans:
+  sign-in when setup is unfinished or the credential expired, never on an
+  agent teammate's computer (which runs on Macro's model access; `claude.rs`
+  refuses it too). Spans:
   `computer.harnessd.command`/`.refresh`/`.refresh_all`.
 - `src/computers/screen.rs` + `src/computers/screen/`: agent screens over
   VNC (domain in `crates/computer_screen`). `POST
@@ -462,31 +470,31 @@ network/resource-only Pulumi stacks; they do not host extra agent processes.
   Screens count as in use for hibernation (`in_use.rs`); relief reads that
   before it suspends, with no lock against a screen opening meanwhile, so a
   screen opened in that window sees the computer go off and wakes it when
-  opened again. `guest_files.rs`
-  freezes the agent for a drive before a take-over counts (`freeze <drive>`
-  through `socat` to the guest's root-owned `/run/macro-agent-pause/sock`,
-  `nix/macro-box/files/macro-agent-pause`; `frozen`/`idle` let it start,
-  anything else refuses it with `agentNotPausable`), sends `keep <drive>` on
-  each lease renewal (the guest thaws the agent itself 3 minutes after the
-  last; a keep answering `thawed`, `superseded` or `failed` is reported to
-  `ScreenService::refreeze`, which freezes again only while that drive is
-  live, and otherwise ends it with `agentNotPausable` to the driver;
-  `computers/screen/refreezes.rs` runs each computer's refreezes one at a
-  time in their own task, keeping the latest request that comes meanwhile
-  for right after), and
-  `thaw <drive>` after (the guest never freezes a thawed drive again; a few
-  tries off the request path, then `ScreenService::reap`; `superseded` means
-  a newer drive froze it). A computer that isn't running is never exec'd
-  into. An agent computer whose image has no helper fails a freeze and has
-  nothing to keep or thaw (`idle`). A take-over whose access check fails answers
-  `takeOverUnavailable` and keeps the socket. It
-  keeps `/home/macro/agent/state/screen-driver` (`human` while someone
-  drives; only each computer's latest change, written a few computers at a
-  time by one worker, never on a request path) and `state/harness-id`
+  opened again. Before a take-over counts, `guest_files.rs` tells the agent
+  (`TELL_SCRIPT`): `state/screen-drive.json` (drive id, the driver's display
+  name, when; on hand-back also when and the note) then `state/screen-driver`
+  (`human:<driveId>:<takenAtMs>`). The agent is never frozen: its runtime
+  (`packages/teammate/behavior/capabilities/screen`) refuses its own computer
+  use while a person drives, gets the take-over and hand-back as events, and
+  keeps running. Before the records, `TELL_SCRIPT` creates
+  `/run/macro-agent-screen/driver` (the hand-back removes it; an agent's
+  computer where it can't refuses the take-over): the guest's
+  display gate (`nix/macro-box/files/macro-agent-xgate.py`), which every X
+  client of the agent goes through, drops their input while it exists, so
+  not even a Bash `xdotool` reaches the display. That gate is the
+  enforcement; nothing freezes the agent. A tell
+  that fails or takes over 15 s refuses the take-over with
+  `agentNotPausable`; a guest without the agent's state directory (not an
+  agent's computer) has nothing to tell. A take-over whose access check fails
+  answers `takeOverUnavailable` and keeps the socket. The hand-back's files
+  are written off the request path: only each computer's latest change, a
+  few computers at a time by one worker, and never over a newer take-over's
+  files, the gate's driver file among them (`RELEASE_SCRIPT` checks the
+  advisory still names its drive). It also keeps `state/harness-id`
   (written from `sign_in_ahead.rs`). Each replica runs `ScreenService::reap`
-  every minute (lapsed leases, owed thaws).
-  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.driver_file`/
-  `.freeze`/`.thaw`, and `ScreenService::reap`'s per round.
+  every minute (lapsed leases nobody read).
+  Spans: `computer.screen.ticket`/`.session`/`.wake`/`.tunnel`/`.tell`/
+  `.driver_file`, and `ScreenService::reap`'s per round.
 - `src/computers/claude_expiry.rs`: the notices of the operator's
   `ClaudeSignIns` pass (every 60 s), whose sign-ins come from
   `hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns` (active Claude
@@ -721,6 +729,11 @@ every two seconds. It routes delivery and acknowledgments through each
 session's serialized worker. Internal producers use
 `POST /agent-sessions/internal/notifications`; only internal credentials may
 produce events, independently of public session control.
+
+The composition root sets the harness's fan-out slot store (`PgFanoutSlots`,
+`MAX_LIVE_FANOUT`) and runs `wake_waiting_sessions` every five seconds, which
+wakes the sessions in agent teammates' chains that wait for a slot
+(`crates/agent_harness/AGENTS.md`).
 
 ## Canvas media
 

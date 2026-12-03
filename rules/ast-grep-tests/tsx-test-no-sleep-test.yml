@@ -1,0 +1,9 @@
+id: tsx-test-no-sleep
+valid:
+  - |
+    vi.useFakeTimers();
+    setTimeout(cb, 50);
+    vi.advanceTimersByTime(50);
+invalid:
+  - |
+    await new Promise((resolve) => setTimeout(resolve, 25));

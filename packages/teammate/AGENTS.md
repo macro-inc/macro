@@ -14,6 +14,8 @@ version it was made for. The repository's `cli.ts` imports this package's.
 
 - `ARCHITECTURE.md`: layout and the rules the code keeps (no casts, IO only in
   `behavior/context`, paths only through config).
+- `TESTING.md`: how to write capabilities and their tests (the `testing/` kit,
+  conventions, what land checks).
 - `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
 - `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
   `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
@@ -53,6 +55,8 @@ Run from this directory, after `bun install` at the root and `bun run build`
 in `packages/sdk`:
 
 - `bun run check` (typecheck and tests); `just check` for Biome.
+- `bun run scenarios`: only `scenarios/` (full-wake scenarios built with the
+  `testing/` kit), with a longer timeout; `bun run test` already includes them.
 - `../starter-agent`: `bun run check` runs the repository against this package.
 
 ## Gotchas
@@ -83,5 +87,17 @@ in `packages/sdk`:
   Side questions use single model calls through `behavior/context/side.ts`.
   `offline.test.ts` needs
   `unshare` and `strace` and is skipped without them.
+- The harness knows each wake, never from the model: every wake's model
+  calls carry its wake id (Pi's request headers, `wakeHeader` in
+  `context/wake-header.ts`), and every wake, however it ends, finishes
+  (`spannedWakes` in `agent/wake.ts`, `finishWake` in `agent/billing.ts`)
+  through `/brain/teammate/*` on the relay
+  (`behavior/context/harness.ts`: one POST, answers read against the Rust
+  route's type, every failure a value, every call given up after
+  `harnessTimeoutMs` so a hung harness never holds a wake or a script). What the agent costs is its model
+  calls at API prices, metered by the harness. The work
+  log (`capabilities/work-log`) is for people; a failed write is logged in
+  the `work-log` stream, a failed finish in `wakes`. The local budget
+  ledger (`budget.ts`) stays a safety cap on model spend.
 - Its third-party packages are locked by `bun.lock` here
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.
