@@ -77,6 +77,13 @@ export function TeammateSidebarProvider(
     { default: true }
   );
   const [sheetOpen, setSheetOpen] = createSignal(false);
+  // A narrow pane can't dock the sidebar, so it covers the conversation:
+  // there it waits to be asked for.
+  const [narrow, setNarrow] = createSignal(false);
+  const [narrowOpen, setNarrowOpen] = createSignal(false);
+  const deskOpen = () => (narrow() ? narrowOpen() : wideOpen());
+  const setDeskOpen = (open: boolean) =>
+    narrow() ? setNarrowOpen(open) : setWideOpen(open);
   const [storedPane, setStoredPane] = usePreference<string>(
     'macro:pref:teammate-sidebar:pane',
     { default: 'tasks' }
@@ -89,9 +96,13 @@ export function TeammateSidebarProvider(
         draft: () => props.draft,
         harnessId,
         channelId: () => props.channelId,
-        isOpen: () => (isTouchDevice() ? sheetOpen() : wideOpen()),
+        isOpen: () => (isTouchDevice() ? sheetOpen() : deskOpen()),
         setOpen: (open) =>
-          isTouchDevice() ? setSheetOpen(open) : setWideOpen(open),
+          isTouchDevice() ? setSheetOpen(open) : setDeskOpen(open),
+        setNarrow: (next) => {
+          if (next !== narrow()) setNarrowOpen(false);
+          setNarrow(next);
+        },
         pane: () => parseTeammatePane(storedPane()),
         setPane: (pane: TeammatePane) => setStoredPane(pane),
       }}
@@ -147,6 +158,8 @@ export function TeammateSidebarFrame(props: { children: JSX.Element }) {
   const [frame, setFrame] = createSignal<HTMLElement>();
   const size = createElementSize(frame);
   const docked = () => (size.width ?? 0) >= DOCK_MIN_PANE_PX;
+  // The measured width is the DOM's; until it is known, nothing is narrow.
+  createEffect(() => sidebar?.setNarrow(!!size.width && !docked()));
 
   return (
     <div
